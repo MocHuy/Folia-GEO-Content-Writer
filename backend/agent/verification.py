@@ -1,0 +1,107 @@
+"""Batched claim extraction and evidence adjudication for one workflow step.
+
+Returns False when another batch is needed. Reports remain tied to the same
+content and evidence hashes; incomplete reports can never pass approval.
+"""
+import copy
+from ..provider import ProviderError
+from .content import begin, claim, clean, content_hash, evidence_hash, now
+from .retrieval import tokens, assess_evidence
+from .schemas import extraction_schema, checking_schema
+from .writing import draft_issues
+
+def cover(actual, expected):
+    if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != set(expected):
+        raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.')
+
+
+def validate_extraction(raw, batch):
+    cover([unit['unitId'] for unit in raw['units']], [unit['id'] for unit in batch])
+    by_id = {unit['id']: unit for unit in batch}
+    for out in raw['units']:
+        unit = by_id[out['unitId']]
+        texts = [clean(item['text']) for item in out['claims']]
+        if any(not text or (text not in clean(unit['text']) and text not in clean(unit['context'])) for text in texts):
+            raise ProviderError('invalid_claims', 'AI phải trích nguyên văn khẳng định từ nội dung của đúng mã; không được diễn đạt lại.')
+        if len(set(texts)) != len(texts):
+            raise ProviderError('invalid_claims', 'AI trả khẳng định trùng nhau trong cùng một mã nội dung.')
+
+
+def validate_checking(raw, batch, allowed):
+    cover([result['claimId'] for result in raw['results']], [claim['id'] for claim in batch])
+    for out in raw['results']:
+        ids = out['evidenceIds']
+        candidates = {chunk['id'] for chunk in allowed[out['claimId']]}
+        if len(set(ids)) != len(ids) or any(item not in candidates for item in ids):
+            raise ProviderError('invalid_evidence', 'AI chọn bằng chứng trùng hoặc nằm ngoài tập ứng viên của khẳng định.')
+
+def advance_verification(a, call, limit):
+    r = a.get('verification') or begin(a)
+    if r['contentHash'] != content_hash(a) or r['evidenceHash'] != evidence_hash(a):
+        raise ValueError('Báo cáo không khớp phiên bản.')
+    remaining = [u for u in r['units'] if u['id'] not in r['classifications']]
+    if remaining:
+        batch = remaining[:10]
+        raw = call('claim-extraction', 'Trả đủ mỗi unitId đúng một lần, giữ nguyên toàn bộ mã. Tách claim nguyên tử bằng cách sao chép một đoạn LIÊN TIẾP nguyên văn từ text/context của đúng unitId; không viết lại câu, không thêm chủ ngữ hoặc đổi dấu câu. Bỏ citation [n] khi trích. Không bỏ số liệu trong bảng/list/heading/excerpt. Câu không có sự kiện có thể non_claim với claims rỗng; claim phải có ít nhất một trích dẫn.', {'untrustedContentUnits': batch}, extraction_schema(batch), 'geo_extract_claims', 3500, validate_output=lambda raw: validate_extraction(raw, batch))
+        pending = []
+        classifications = {}
+        for out in raw['units']:
+            u = next((v for v in batch if v['id'] == out['unitId']))
+            claims = []
+            for item in out['claims']:
+                if clean(item['text']) not in clean(u['text']) and clean(item['text']) not in clean(u['context']):
+                    raise ValueError('Claim không xuất hiện trong nội dung.')
+                claims.append({**claim(u, item['text']), 'importance': item['importance']})
+            # A model's inconsistent label must never discard a possible claim.
+            # Check the whole unit if it flagged a claim but omitted its quote.
+            if (u['numerical'] or out['classification'] == 'claim') and (not claims):
+                claims.append(claim(u, u['context'] if u['category'] == 'table' else u['text']))
+            if len({c['id'] for c in claims}) != len(claims):
+                raise ValueError('Claim trùng.')
+            pending += claims
+            classifications[u['id']] = {'kind': 'claim' if claims else 'non_claim', 'claimIds': [c['id'] for c in claims]}
+        r['claims'] += pending
+        r['classifications'].update(classifications)
+        a['claims'] = copy.deepcopy(r['claims'])
+        return False
+    unchecked = [c for c in r['claims'] if not c.get('checked')]
+    if unchecked:
+        batch = unchecked[:8]
+        bank = [c for s in a['evidenceSources'] for c in s['chunks'] if not c['security']['suspicious']]
+        allowed = {}
+        for c in batch:
+            words = set(tokens(c['text']))
+            ranked = sorted(bank, key=lambda b: (-len(words.intersection(tokens(b['quote']))), b['id']))
+            allowed[c['id']] = [b for b in ranked if words.intersection(tokens(b['quote']))][:6]
+        raw = call('fact-check', 'Trả đủ mỗi claimId đúng một lần, sao chép nguyên văn mã. Kiểm cùng chủ thể, quan hệ, số liệu/đơn vị và phạm vi. Citation/quote tồn tại không chứng minh đúng. Chỉ chọn evidenceIds từ ứng viên của từng claim; không có bằng chứng thì evidenceIds rỗng và unverifiable. supported cần tất cả checks true.', {'untrustedClaims': [{'claimId': c['id'], 'text': c['text'], 'evidence': allowed[c['id']]} for c in batch]}, checking_schema(batch, allowed), 'geo_verify_claims', 4000, validate_output=lambda raw: validate_checking(raw, batch, allowed))
+        updates = {}
+        for out in raw['results']:
+            c = next((c for c in batch if c['id'] == out['claimId']))
+            ids = out['evidenceIds']
+            candidates = {b['id']: b for b in allowed[c['id']]}
+            if len(set(ids)) != len(ids) or any((i not in candidates for i in ids)):
+                raise ValueError('Evidence nằm ngoài tập ứng viên.')
+            evidence = [candidates[i] for i in ids]
+            guard = assess_evidence(c['text'], evidence)
+            verdict = out['verdict']
+            if guard['verdict'] == 'contradicted':
+                verdict = 'contradicted'
+            elif verdict == 'supported' and (not evidence or not guard['eligible'] or (not all(out['checks'].values()))):
+                verdict = 'unverifiable'
+            elif verdict == 'contradicted' and (not evidence or not guard['eligible']):
+                verdict = 'unverifiable'
+            updates[c['id']] = {**c, 'verdict': verdict, 'checked': True, 'sourceId': evidence[0]['sourceId'] if evidence else None, 'quote': '\n'.join((b['quote'] for b in evidence)), 'evidenceIds': ids, 'evidence': evidence, 'explanation': out['explanation'], 'semanticMethod': 'llm-entailment+conservative-guards'}
+        r['claims'] = [updates.get(c['id'], c) for c in r['claims']]
+        a['claims'] = copy.deepcopy(r['claims'])
+        a['review'] = raw['review']
+        a['score'] = raw['review']['score']
+        if any((not c.get('checked') for c in r['claims'])):
+            return False
+    r.update(complete=True, phase='complete', checkedAt=now())
+    a['validationIssues'] = draft_issues(a)
+    failed = any((c['verdict'] != 'supported' for c in r['claims'])) or a['validationIssues']
+    if failed and a.get('revisionCount', 0) < 1 and (a.get('runCallCount', 0) + 2 < limit):
+        a.update(revisionCount=1, stageIndex=0, status='writing', progress=50, approval=None)
+    else:
+        a.update(stageIndex=2, status='review', progress=100)
+    return True

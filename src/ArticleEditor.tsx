@@ -1,0 +1,368 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  CircleAlert,
+  Loader2,
+  RotateCcw,
+  Save,
+  Scissors,
+} from "lucide-react";
+import type { Article, Section } from "./types";
+import { post } from "./api";
+
+export default function ArticleEditor({
+  article,
+  open,
+  onClose,
+  onSaved,
+  onDirtyChange,
+  selectedText,
+  connected,
+}: {
+  article: Article;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+  onDirtyChange: (dirty: boolean) => void;
+  selectedText?: string;
+  connected: boolean;
+}) {
+  const [content, setContent] = useState<Section[]>([]);
+  const [title, setTitle] = useState("");
+  const [excerpt, setExcerpt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [previewRemoval, setPreviewRemoval] = useState(false);
+  const [undo, setUndo] = useState<Section[] | null>(null);
+  const [locateMessage, setLocateMessage] = useState("");
+  const initial = useRef("");
+  const baseVersion = useRef(article.contentVersion);
+  const paragraphRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    const snapshot = {
+      title: article.title,
+      excerpt: article.excerpt,
+      content: structuredClone(article.content),
+    };
+    setTitle(snapshot.title);
+    setExcerpt(snapshot.excerpt);
+    setContent(snapshot.content);
+    initial.current = JSON.stringify(snapshot);
+    baseVersion.current = article.contentVersion;
+    setError("");
+    setUndo(null);
+    setPreviewRemoval(false);
+    setLocateMessage("");
+    // Polling must not replace an unsaved editing buffer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, article.id]);
+  const dirty =
+    open && initial.current !== JSON.stringify({ title, excerpt, content });
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (!open || !selectedText || !content.length) return;
+    const frame = requestAnimationFrame(() => {
+      const index = content.findIndex((section) =>
+        section.paragraphs.join("\n\n").includes(selectedText),
+      );
+      const target = index >= 0 ? paragraphRefs.current[index] : null;
+      if (target) {
+        const start = target.value.indexOf(selectedText);
+        target.focus();
+        target.setSelectionRange(start, start + selectedText.length);
+        target.scrollIntoView({ block: "center" });
+        setLocateMessage("");
+      } else
+        setLocateMessage(
+          "Không tìm thấy nguyên văn câu trong các đoạn có thể sửa. Hãy đối chiếu phần mở bài, tiêu đề, danh sách hoặc bảng tương ứng.",
+        );
+    });
+    return () => cancelAnimationFrame(frame);
+    // Resolve once per selection; typing must not pull the cursor away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, selectedText, content.length]);
+  function close() {
+    if (
+      !busy &&
+      (!dirty ||
+        window.confirm("Bỏ những thay đổi chưa lưu và quay lại bản thảo?"))
+    ) {
+      onDirtyChange(false);
+      onClose();
+    }
+  }
+  function change(
+    index: number,
+    field: "heading" | "paragraphs" | "list",
+    value: string,
+  ) {
+    setContent((items) =>
+      items.map((section, i) =>
+        i !== index
+          ? section
+          : {
+              ...section,
+              [field]:
+                field === "heading"
+                  ? value
+                  : field === "paragraphs"
+                    ? value.split(/\n\s*\n/)
+                    : value.split("\n").filter(Boolean),
+            },
+      ),
+    );
+  }
+  const unsupported = article.claims
+    .filter((claim) => !claim.checked || claim.verdict !== "supported")
+    .map((claim) => claim.text);
+  function removeUnsupported() {
+    setUndo(structuredClone(content));
+    const clean = (text: string) =>
+      unsupported
+        .reduce((value, claim) => value.replaceAll(claim, ""), text)
+        .trim();
+    setContent((items) =>
+      items.map((section) => ({
+        ...section,
+        paragraphs: section.paragraphs
+          .map(clean)
+          .filter((text) => text.replace(/\[\d+\]/g, "").trim().length > 2),
+        list: section.list?.map(clean).filter(Boolean),
+      })),
+    );
+    setPreviewRemoval(false);
+  }
+  const stale = article.contentVersion !== baseVersion.current;
+  async function save() {
+    if (busy || stale || !connected) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post(`/articles/${article.id}/edit`, { title, excerpt, content });
+      initial.current = JSON.stringify({ title, excerpt, content });
+      onDirtyChange(false);
+      onClose();
+      await onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!open) return null;
+  return (
+    <div className="article-editor inline-editor">
+      <div className="inline-editor-header">
+        <div>
+          <h2>Biên tập bản thảo</h2>
+          <p>
+            Bản {baseVersion.current ?? 0} ·{" "}
+            {dirty ? "Có thay đổi chưa lưu" : "Chưa có thay đổi"}
+          </p>
+        </div>
+        <button
+          className="button button-secondary"
+          onClick={close}
+          disabled={busy}
+        >
+          <ArrowLeft size={15} />
+          Về bản thảo
+        </button>
+      </div>
+      <div className="editor-notice">
+        <CircleAlert size={17} />
+        <p>
+          Lưu tạo phiên bản mới và kiểm tra lại. Báo cáo và duyệt cũ sẽ mất hiệu
+          lực. Giữ dấu [n] cạnh thông tin có nguồn.
+        </p>
+      </div>
+      {locateMessage && (
+        <p className="editor-location-note" role="status">
+          {locateMessage}
+        </p>
+      )}
+      {stale && (
+        <p className="error-inline" role="alert">
+          Phiên bản trên máy chủ đã thay đổi. Sao chép phần bạn cần giữ rồi quay
+          lại bản thảo và mở sửa lại; chưa thể ghi đè bản mới.
+        </p>
+      )}
+      {!!unsupported.length && (
+        <div className="editor-tools">
+          <button
+            className="button button-secondary"
+            onClick={() => setPreviewRemoval((v) => !v)}
+            disabled={busy}
+          >
+            <Scissors size={14} />
+            Xem trước gỡ câu thiếu nguồn
+          </button>
+          {undo && (
+            <button
+              className="button button-ghost"
+              onClick={() => {
+                setContent(undo);
+                setUndo(null);
+              }}
+              disabled={busy}
+            >
+              <RotateCcw size={14} />
+              Hoàn tác lần gỡ câu
+            </button>
+          )}
+        </div>
+      )}
+      {previewRemoval && (
+        <div className="removal-preview">
+          <h3>Các câu sẽ được gỡ nếu trùng nguyên văn</h3>
+          <p>
+            Chỉ gỡ khỏi đoạn văn và danh sách; chưa thay đổi mở bài, tiêu đề
+            hoặc bảng. Bản sửa vẫn phải kiểm tra lại.
+          </p>
+          <ul>
+            {unsupported.map((text, index) => (
+              <li key={index}>{text}</li>
+            ))}
+          </ul>
+          <button
+            className="button button-secondary"
+            onClick={removeUnsupported}
+          >
+            Áp dụng vào bản đang sửa
+          </button>
+        </div>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <fieldset disabled={busy} className="editor-fields">
+          <label>
+            Tiêu đề bài
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              minLength={8}
+              maxLength={180}
+              required
+            />
+          </label>
+          <label>
+            Mở bài
+            <textarea
+              value={excerpt}
+              onChange={(e) => setExcerpt(e.target.value)}
+              minLength={1}
+              maxLength={1200}
+              rows={4}
+              required
+            />
+          </label>
+          {content.map((section, index) => (
+            <section className="editable-section" key={index}>
+              <label>
+                Tiêu đề mục {index + 1}
+                <input
+                  value={section.heading}
+                  onChange={(e) => change(index, "heading", e.target.value)}
+                  maxLength={180}
+                  required
+                />
+              </label>
+              <label>
+                Nội dung mục {index + 1}
+                <textarea
+                  ref={(element) => {
+                    paragraphRefs.current[index] = element;
+                  }}
+                  value={section.paragraphs.join("\n\n")}
+                  onChange={(e) => change(index, "paragraphs", e.target.value)}
+                  rows={Math.min(
+                    15,
+                    Math.max(
+                      5,
+                      Math.ceil(section.paragraphs.join(" ").length / 100),
+                    ),
+                  )}
+                />
+                <small>Mỗi đoạn cách nhau bằng một dòng trống.</small>
+              </label>
+              {!!section.list?.length && (
+                <label>
+                  Danh sách mục {index + 1}
+                  <textarea
+                    value={section.list.join("\n")}
+                    onChange={(e) => change(index, "list", e.target.value)}
+                    rows={4}
+                  />
+                  <small>Mỗi dòng là một ý.</small>
+                </label>
+              )}
+              {!!section.table?.length && (
+                <div className="editable-table">
+                  <h3>Bảng mục {index + 1}</h3>
+                  {section.table.map((row, rowIndex) => (
+                    <div key={rowIndex} className="editable-table-row">
+                      {row.map((cell, cellIndex) => (
+                        <label key={cellIndex}>
+                          <span className="sr-only">
+                            Hàng {rowIndex + 1}, cột {cellIndex + 1}
+                          </span>
+                          <textarea
+                            value={cell}
+                            rows={2}
+                            onChange={(e) =>
+                              setContent((items) =>
+                                items.map((item, at) =>
+                                  at !== index
+                                    ? item
+                                    : {
+                                        ...item,
+                                        table: item.table?.map((cells, r) =>
+                                          r !== rowIndex
+                                            ? cells
+                                            : cells.map((value, c) =>
+                                                c === cellIndex
+                                                  ? e.target.value
+                                                  : value,
+                                              ),
+                                        ),
+                                      },
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          ))}
+        </fieldset>
+        {error && (
+          <p role="alert" className="error-inline">
+            Chưa lưu được. {error} Nội dung bạn sửa vẫn được giữ.
+          </p>
+        )}
+        <div className="editor-savebar">
+          <span>{dirty ? "Chưa lưu thay đổi" : "Bản đang sửa"}</span>
+          <button
+            className="button button-primary"
+            disabled={busy || stale || !connected || !dirty}
+          >
+            {busy ? <Loader2 className="spin" size={15} /> : <Save size={15} />}
+            Lưu và kiểm tra lại
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

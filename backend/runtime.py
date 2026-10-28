@@ -1,0 +1,82 @@
+"""One-process workflow ticking with an optimistic stale-result check."""
+
+import copy
+
+from .agent.content import invalidate
+from .agent.workflow import advance, log
+from .store import demo_step
+from .provider import ProviderError
+
+ACTIVE = {"researching", "writing", "checking"}
+
+
+def tick(store, ai_client):
+    state = store.state
+    with store.lock:
+        article_ids = [
+            article["id"]
+            for article in state["articles"]
+            if article["status"] in ACTIVE
+        ]
+    for article_id in article_ids:
+        with store.lock:
+            original = next(a for a in state["articles"] if a["id"] == article_id)
+            if original["status"] not in ACTIVE:
+                continue
+            if original.get("engine") == "ai" and not ai_client:
+                continue
+            candidate = copy.deepcopy(original)
+            before = copy.deepcopy(original)
+            input_state = {"sources": copy.deepcopy(state["sources"])}
+            trace_start = len(candidate.get('trace', []))
+        try:
+            if candidate.get("engine") == "ai":
+                advance(candidate, input_state, ai_client, getattr(store, 'research_client', None))
+            else:
+                demo_step(candidate, input_state)
+        except Exception as error:
+            stage = next(
+                (event['node'] for event in reversed(candidate.get('trace', [])[trace_start:])
+                 if event['node'] in {'outline', 'writer', 'claim-extraction', 'fact-check', 'kb-search', 'web-search', 'research-query'}),
+                'workflow',
+            )
+            stage_label = {
+                'outline': 'Lập dàn ý', 'writer': 'Viết bài',
+                'claim-extraction': 'Tách khẳng định', 'fact-check': 'Đối chiếu bằng chứng',
+                'kb-search': 'Tìm nguồn', 'workflow': 'Xử lý bài',
+                'web-search': 'Tìm nguồn web',
+                'research-query': 'Mở rộng từ khóa nghiên cứu',
+            }[stage]
+            detail = str(error) if isinstance(error, ProviderError) else 'Có lỗi xử lý nội bộ; hãy thử lại hoặc kiểm tra nhật ký.'
+            candidate.update(
+                status="failed",
+                lastError=f'{stage_label}: {detail}',
+                lastFailure={
+                    'stage': stage,
+                    'code': error.code if isinstance(error, ProviderError) else 'internal_error',
+                    'httpStatus': error.http_status if isinstance(error, ProviderError) else None,
+                },
+            )
+            log(candidate, "error", candidate["lastError"], "warning")
+        with store.lock:
+            ingested = candidate.pop('_ingestedSources', [])
+            current = next(a for a in state["articles"] if a["id"] == article_id)
+            if current != before:
+                log(
+                    current,
+                    "stale-result",
+                    "Bỏ kết quả vì dữ liệu đã đổi trong khi xử lý.",
+                    "warning",
+                )
+                current.update(
+                    status="review",
+                    lastError="Dữ liệu thay đổi trong lúc chạy. Hãy kiểm tra và chạy lại.",
+                )
+                invalidate(current)
+            else:
+                if ingested:
+                    from .research import upsert_sources
+                    upsert_sources(state, ingested)
+                current.clear()
+                current.update(candidate)
+            store.save()

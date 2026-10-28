@@ -1,0 +1,91 @@
+"""Workspace/configuration endpoints and the stable local API dispatcher."""
+import copy
+import re
+from fastapi.responses import JSONResponse
+from .articles import ArticleAPI
+from .errors import ApiError, text
+from .views import article_view
+from .measurements import measure_keywords
+from ..agent.content import invalidate
+from ..agent.retrieval import corpus
+from ..agent.workflow import log
+from ..provider import ProviderError
+from ..research import upsert_sources
+
+class WorkspaceAPI:
+    def __init__(self, store, ai_client, research_client=None):
+        self.store = store
+        self.ai_client = ai_client
+        self.research_client = research_client
+        self.articles = ArticleAPI(store, ai_client)
+
+    def dispatch(self, path, method, b, user=None):
+        store = self.store
+        state = store.state
+        ai_client = self.ai_client
+        view = article_view
+        # Network requests must not hold the workspace lock or block polling.
+        if method == 'POST' and path in {'research/search', 'research/fetch'}:
+            if not self.research_client:
+                raise ApiError(503, 'Chưa cấu hình công cụ nghiên cứu web.')
+            try:
+                if path == 'research/search':
+                    result = self.research_client.search(text(b.get('query'), 'Từ khóa', 3, 300))
+                    sources = result['sources']
+                else:
+                    result = self.research_client.fetch(text(b.get('url'), 'URL', 8, 2000))
+                    sources = [result['source']]
+            except ProviderError as error:
+                raise ApiError(503 if error.code == 'search_unconfigured' else 502, str(error)) from None
+            with store.lock:
+                upsert_sources(state, sources)
+                store.save()
+            return result
+        with store.lock:
+            ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None), 'models': ['solar-mini4', 'solar-pro4'] if ai_client else []}
+            if path == 'health' and method == 'GET':
+                return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
+            if path == 'workspace' and method == 'GET':
+                result = {**state, 'articles': [view(a) for a in state['articles']], 'mode': 'ai-enabled' if ai_client else 'demo', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
+                store.save()
+                return result
+            if path == 'ai/test' and method == 'POST':
+                if not ai_client:
+                    raise ApiError(503, 'Chưa cấu hình AI.')
+                try:
+                    r = ai_client.json(system='Trả JSON xác nhận kết nối.', user='Xác nhận Folio.', schema={'type': 'object', 'properties': {'message': {'type': 'string'}}, 'required': ['message'], 'additionalProperties': False}, name='folio_probe', maxTokens=100)
+                except ProviderError as error:
+                    raise ApiError(502, str(error)) from None
+                except Exception:
+                    raise ApiError(502, 'Không kiểm tra được kết nối provider.') from None
+                return {'ok': True, 'provider': ai['provider'], 'model': r['model'], 'message': r['data']['message'], 'usage': r['usage']}
+            if path == 'brand' and method == 'PUT':
+                brand = copy.deepcopy(state['brand'])
+                for k, lo, hi in [('name', 2, 80), ('tagline', 1, 160), ('description', 10, 2000), ('audience', 5, 1000), ('voice', 5, 1000), ('forbidden', 1, 500)]:
+                    brand[k] = text(b.get(k), k, lo, hi)
+                state['brand'] = brand
+                state['sources'] = corpus(state['sources'], brand)
+                for a in state['articles']:
+                    invalidate(a)
+                    if a['status'] == 'published':
+                        a['status'] = 'review'
+                    for c in a['claims']:
+                        c.update(checked=False, verdict='unverifiable', sourceId=None, quote='', evidenceIds=[], evidence=[])
+                    log(a, 'brand-change', 'Brand đổi; báo cáo và duyệt cũ mất hiệu lực.', 'warning')
+                store.save()
+                return brand
+            if path == 'articles' and method == 'POST':
+                return self.articles.create(b, ai, user)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|recheck|approve|reject|export))?', path)
+            if match:
+                return self.articles.action(match, method, b, user)
+            if path.startswith('sources/') and method == 'GET':
+                s = next((s for s in state['sources'] if s['id'] == path[8:]), None)
+                if not s:
+                    raise ApiError(404, 'Không tìm thấy nguồn.')
+                return s
+            if path == 'visibility' and method == 'POST':
+                result = measure_keywords(state)
+                store.save()
+                return JSONResponse(result, status_code=201)
+            raise ApiError(404, 'Không tìm thấy đường dẫn.')

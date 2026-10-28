@@ -1,0 +1,131 @@
+"""FastAPI app factory; importing never reads .env or calls external services."""
+
+import asyncio
+import json
+import re
+from contextlib import asynccontextmanager
+from urllib.parse import urlparse
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from .api.errors import ApiError, text
+from .auth import Auth, COOKIE, authorize, register_auth_routes
+from .api.workspace import WorkspaceAPI
+from .runtime import ACTIVE, tick
+from .store import Store
+from .web import markdown, register_web_routes
+from .wordpress import WordPressConnection, register_wordpress_routes
+from .research import ResearchService
+
+
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None):
+    store = Store(data_file)
+    auth = Auth(store)
+    store.research_client = research_client or ResearchService()
+    api_handlers = WorkspaceAPI(store, ai_client, store.research_client)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        async def worker():
+            while True:
+                await asyncio.sleep(tick_seconds)
+                await asyncio.to_thread(tick, store, ai_client)
+
+        task = asyncio.create_task(worker())
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.store = store
+    app.state.auth = auth
+    app.state.tick = lambda: tick(store, ai_client)
+    app.state.wordpress = WordPressConnection(wordpress_config, wordpress_transport)
+
+    @app.exception_handler(ApiError)
+    async def api_error(request, error):
+        return JSONResponse({"error": error.message}, status_code=error.status)
+
+    @app.exception_handler(Exception)
+    async def unexpected(request, error):
+        return JSONResponse(
+            {"error": "Có lỗi xử lý; không trả nội dung nội bộ."}, status_code=500
+        )
+
+    @app.middleware("http")
+    async def boundaries(request, call_next):
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            origin = request.headers.get("origin")
+            host = request.headers.get("host", "")
+            if not re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host):
+                return JSONResponse(
+                    {"error": "Demo chỉ nhận localhost."}, status_code=403
+                )
+            if origin:
+                try:
+                    parsed = urlparse(origin)
+                    allowed = (
+                        parsed.hostname in ("localhost", "127.0.0.1")
+                        and parsed.port in (5173, 3001, request.url.port)
+                    )
+                except ValueError:
+                    allowed = False
+                if not allowed:
+                    return JSONResponse(
+                        {"error": "Nguồn gửi không được phép."}, status_code=403
+                    )
+        if request.url.path.startswith("/api/") and request.url.path not in (
+            "/api/health", "/api/auth/login", "/api/auth/me"
+        ):
+            user = auth.user(request.cookies.get(COOKIE))
+            if not user:
+                return JSONResponse({"error": "Vui lòng đăng nhập."}, status_code=401)
+            try:
+                authorize(user, request.url.path[5:], request.method)
+            except ApiError as error:
+                return JSONResponse({"error": error.message}, status_code=error.status)
+            request.state.user = user
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    register_auth_routes(app, auth)
+    register_wordpress_routes(app, app.state.wordpress)
+
+    @app.get("/api/admin/users")
+    async def users():
+        return auth.users()
+
+    @app.api_route(
+        "/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"]
+    )
+    async def api(path, request: Request):
+        body = {}
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            parts = []
+            size = 0
+            async for part in request.stream():
+                size += len(part)
+                if size > 65536:
+                    raise ApiError(413, "Nội dung yêu cầu quá lớn.")
+                parts.append(part)
+            try:
+                body = json.loads(b"".join(parts) or b"{}")
+            except (ValueError, UnicodeError):
+                raise ApiError(400, "Dữ liệu JSON không hợp lệ.") from None
+            if not isinstance(body, dict):
+                raise ApiError(400, "Đầu vào phải là JSON object.")
+        return await asyncio.to_thread(
+            api_handlers.dispatch, path, request.method, body, getattr(request.state, "user", None)
+        )
+
+    register_web_routes(app, store)
+    return app

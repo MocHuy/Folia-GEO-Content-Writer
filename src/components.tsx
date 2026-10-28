@@ -1,0 +1,288 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import type { ReactNode } from "react";
+import {
+  ArrowDownToLine,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  FileText,
+  Loader2,
+  X,
+} from "lucide-react";
+import type { Article, Status } from "./types";
+import { articleStateLabel } from "./features/articles/state";
+
+export const statusLabels: Record<Status, string> = {
+  draft: "Bản nháp",
+  researching: "Nghiên cứu",
+  writing: "Đang viết",
+  checking: "Kiểm chứng",
+  review: "Chờ duyệt",
+  published: "Đã đăng thử nghiệm",
+  rejected: "Cần chỉnh sửa",
+  failed: "Lỗi xử lý",
+};
+export const isRunning = (status: Status) =>
+  ["researching", "writing", "checking"].includes(status);
+export const dateLabel = (value: string) =>
+  new Date(value).toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+  });
+export const timeLabel = (value: string) =>
+  new Date(value).toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+export function StatusTag({
+  status,
+  article,
+}: {
+  status: Status;
+  article?: Article;
+}) {
+  const label = article
+    ? articleStateLabel(article) || statusLabels[status]
+    : statusLabels[status];
+  const semanticState =
+    article?.status === "review" && label === "Sẵn sàng duyệt"
+      ? "status-ready"
+      : (article?.status === "review" && label === "Cần xử lý") ||
+          (article?.status === "published" && !article.approvalCurrent) ||
+          ["rejected", "failed"].includes(status)
+        ? "status-attention"
+        : "";
+  return (
+    <span className={`status-tag status-${status} ${semanticState}`}>
+      {isRunning(status) ? (
+        <Loader2 size={11} className="spin" />
+      ) : (
+        <span className="status-dot" />
+      )}
+      {label}
+    </span>
+  );
+}
+export function Score({ value }: { value: number | null }) {
+  return value === null ? (
+    <span className="muted">—</span>
+  ) : (
+    <span className={`score ${value < 80 ? "score-low" : ""}`}>
+      <span className="score-tick" />
+      {value}
+      <span className="score-denominator">/100</span>
+    </span>
+  );
+}
+export function Empty({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="empty">
+      <FileText size={28} strokeWidth={1.2} />
+      <h3>{title}</h3>
+      <p>{children}</p>
+      {action}
+    </div>
+  );
+}
+export function PageHeading({ title }: { title: string }) {
+  return <h1 className="sr-only">{title}</h1>;
+}
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  wide = false,
+  onCloseAutoFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: string;
+  children: ReactNode;
+  wide?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="modal-overlay" />
+        <Dialog.Content
+          className={`modal-content ${wide ? "modal-wide" : ""}`}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <div className="modal-heading">
+            <div>
+              <Dialog.Title>{title}</Dialog.Title>
+              <Dialog.Description>
+                {description || "Thông tin trong workspace demo của bạn."}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close className="icon-button" aria-label="Đóng">
+              <X size={19} />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+export function verificationLabel(article: Article) {
+  if (article.status === "failed") return "Lỗi xử lý · Xem chi tiết lỗi";
+  if (article.status === "rejected") return "Cần sửa theo góp ý";
+  if (!article.verification) return "Chưa có báo cáo";
+  if (!article.verification.complete) return "Chưa kiểm đủ";
+  const unresolved = article.claims.filter(
+    (claim) => !claim.checked || claim.verdict !== "supported",
+  ).length;
+  if (unresolved) return `${unresolved} câu cần đối chiếu bằng chứng`;
+  if (article.approvalReasons?.length) return "Cần kiểm tra lại điều kiện duyệt";
+  if (!article.claims.length) return "Chưa có khẳng định";
+  return article.engine === "ai" ? "Đã kiểm · Sẵn sàng xem báo cáo" : "Báo cáo mẫu hợp lệ";
+}
+
+export function ArticleTable({
+  articles,
+  openArticle,
+  compact = false,
+}: {
+  articles: Article[];
+  openArticle: (id: string) => void;
+  compact?: boolean;
+}) {
+  if (!articles.length)
+    return (
+      <Empty title="Chưa có bài viết phù hợp">
+        Thử từ khóa khác hoặc tạo bài viết.
+      </Empty>
+    );
+  return (
+    <div
+      className={`table-scroll article-list-table ${compact ? "article-list-table-compact" : ""}`}
+    >
+      <table className={`article-table ${compact ? "table-compact" : ""}`}>
+        <thead>
+          <tr>
+            <th>Bài viết</th>
+            <th>Trạng thái</th>
+            <th>Việc cần làm / Kiểm chứng</th>
+            {!compact && <th>Cập nhật</th>}
+            <th>
+              <span className="sr-only">Mở bài</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {articles.map((article) => {
+            const isFailed = article.status === "failed";
+            const unresolvedCount = article.claims.filter(
+              (claim) => !claim.checked || claim.verdict !== "supported",
+            ).length;
+            const hasIssues = unresolvedCount > 0;
+            return (
+              <tr key={article.id} onClick={() => openArticle(article.id)}>
+                <td>
+                  <button
+                    className="article-title-button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openArticle(article.id);
+                    }}
+                  >
+                    <span
+                      className={`document-icon ${article.status === "published" ? "document-published" : ""}`}
+                    >
+                      <FileText size={17} strokeWidth={1.5} />
+                    </span>
+                    <span>
+                      <strong>{article.title}</strong>
+                      <small>
+                        <span className="row-mode-badge">
+                          {article.engine === "ai"
+                            ? "Nội dung AI"
+                            : "Dữ liệu mẫu"}
+                        </span>
+                        <span className="metadata-dot">·</span>
+                        {article.keyword}
+                        <span className="metadata-dot">·</span>
+                        {article.content.length
+                          ? `${article.wordCount} từ`
+                          : "Chưa có bản thảo"}
+                      </small>
+                    </span>
+                  </button>
+                </td>
+                <td data-label="Trạng thái">
+                  <StatusTag status={article.status} article={article} />
+                </td>
+                <td data-label="Việc cần làm">
+                  <span
+                    className={`verification-summary ${isFailed ? "text-error" : hasIssues ? "text-attention" : ""}`}
+                  >
+                    {verificationLabel(article)}
+                  </span>
+                </td>
+                {!compact && (
+                  <td className="date-cell" data-label="Cập nhật">
+                    <span>{dateLabel(article.updatedAt)}</span>
+                    <small>{timeLabel(article.updatedAt)}</small>
+                  </td>
+                )}
+                <td>
+                  <ChevronRight size={15} className="row-arrow" />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+export function DownloadButton({ article }: { article: Article }) {
+  return (
+    <a
+      className="button button-secondary download-button"
+      aria-label="Xuất Markdown"
+      title="Xuất Markdown"
+      href={`/api/articles/${article.id}/export`}
+      download
+    >
+      <ArrowDownToLine size={15} />
+      <span>Xuất Markdown</span>
+    </a>
+  );
+}
+export function DoneLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="done-label">
+      <Check size={13} />
+      {children}
+    </span>
+  );
+}
+export function TextLink({
+  children,
+  onClick,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button className="text-link" onClick={onClick}>
+      {children}
+      <ArrowRight size={14} />
+    </button>
+  );
+}

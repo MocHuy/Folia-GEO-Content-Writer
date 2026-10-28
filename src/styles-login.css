@@ -1,0 +1,15 @@
+.login-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #f6f4f8; }
+.login-panel { width: min(100%, 420px); padding: 34px 36px; background: #fff; border: 1px solid #e4deec; box-shadow: 0 12px 38px #3224420c; }
+.login-wordmark { display: flex; align-items: center; gap: 10px; color: #252130; font-size: 23px; letter-spacing: -.5px; }
+.login-wordmark .brand-mark { color: #7956a2; }
+.login-kicker { display: flex; align-items: center; gap: 7px; margin: 36px 0 10px; color: #7956a2; font-size: 12px; font-weight: 600; }
+.login-panel h1 { margin: 0; font: 700 30px/1.3 "Be Vietnam Pro", sans-serif; color: #252130; }
+.login-panel > p { margin: 9px 0 28px; color: #666071; font-size: 13px; }
+.login-panel form { display: flex; flex-direction: column; }
+.login-panel label { margin: 0 0 7px; color: #393243; font-size: 13px; font-weight: 600; }
+.login-panel input { width: 100%; height: 43px; margin-bottom: 20px; padding: 0 12px; color: #252130; border: 1px solid #d1c7dc; border-radius: 5px; background: #fff; }
+.login-panel form .button { justify-content: center; margin-top: 4px; }
+.login-error { display: flex; align-items: center; gap: 8px; margin: -4px 0 16px; padding: 10px 12px; background: #fff4f2; border: 1px solid #f9d2cb; border-radius: 4px; color: #944331; font-size: 12px; line-height: 1.5; }
+.login-error-connection { background: #fff8eb; border-color: #fae2b8; color: #875416; }
+.login-note { display: block; border-top: 1px solid #e4deec; margin-top: 31px; padding-top: 16px; color: #666071; font-size: 11px; }
+@media (max-width: 480px) { .login-panel { padding: 28px 24px; } }

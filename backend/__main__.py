@@ -1,0 +1,28 @@
+"""Explicit runtime entry point; this is the only module that loads .env."""
+import os
+import uvicorn
+from dotenv import load_dotenv
+from .app import create_app
+from .provider import Client
+from .wordpress import WordPressConfig
+from .research import ResearchService
+from .research_fetch import DEFAULT_DOMAINS
+
+def main():
+    load_dotenv()
+    key = os.environ.get('UPSTAGE_API_KEY', '').strip()
+    client = Client(key, os.environ.get('UPSTAGE_MODEL', 'solar-mini4'), os.environ.get('UPSTAGE_BASE_URL', 'https://api.upstage.ai/v1')) if key else None
+    wordpress = WordPressConfig(
+        client_id=os.environ.get('WORDPRESS_CLIENT_ID', '').strip(),
+        client_secret=os.environ.get('WORDPRESS_CLIENT_SECRET', '').strip(),
+        redirect_uri=os.environ.get('WORDPRESS_REDIRECT_URI', 'http://localhost:5173/api/wordpress/callback').strip(),
+    )
+    data_file = os.environ.get('DATA_FILE', '.local/workspace.sqlite3')
+    from pathlib import Path
+    research = ResearchService(os.environ.get('TAVILY_API_KEY', ''),
+        domains=os.environ.get('RESEARCH_ALLOWED_DOMAINS', ','.join(DEFAULT_DOMAINS)).split(','),
+        cache_path=Path(data_file).parent / 'research-cache.json')
+    app = create_app(data_file, client, wordpress_config=wordpress, research_client=research)
+    uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')))
+if __name__ == '__main__':
+    main()

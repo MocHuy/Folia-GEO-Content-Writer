@@ -1,0 +1,34 @@
+{
+  "name": "Hiên Trà",
+  "fictional": true,
+  "tagline": "Dịu một tách, nhẹ một ngày.",
+  "description": "Thương hiệu trà thảo mộc hư cấu của nhóm SE373. Tên sản phẩm, thành phần, giá và thông tin kinh doanh trong hồ sơ này chỉ phục vụ minh họa.",
+  "serviceArea": "Cửa hàng trực tuyến giả định tại Việt Nam; không có cửa hàng hoặc giao dịch thật.",
+  "products": [
+    { "name": "Cúc Mộc", "ingredients": ["hoa cúc sấy"], "netWeight": "40 g", "samplePriceVnd": 85000, "evidence": "product-catalog" },
+    { "name": "Gừng Sả", "ingredients": ["gừng sấy", "sả sấy"], "netWeight": "60 g", "samplePriceVnd": 78000, "evidence": "product-catalog" },
+    { "name": "Cam Quế", "ingredients": ["vỏ cam", "quế"], "netWeight": "50 g", "samplePriceVnd": 89000, "evidence": "product-catalog" },
+    { "name": "Atiso Đỏ", "ingredients": ["đài hoa atiso đỏ sấy"], "netWeight": "50 g", "samplePriceVnd": 92000, "evidence": "product-catalog" },
+    { "name": "Bộ Pha Thảnh Thơi", "ingredients": ["bình lọc thủy tinh", "một túi trà Cam Quế"], "samplePriceVnd": 165000, "evidence": "product-catalog" }
+  ],
+  "personas": [
+    { "name": "Lan, nhân viên văn phòng", "need": "Hướng dẫn pha ngắn, định lượng rõ, có thể dùng tại bàn làm việc." },
+    { "name": "Minh, người chọn quà", "need": "Bộ trà gọn, thành phần minh bạch và bao bì có thông tin dễ hiểu." }
+  ],
+  "voice": {
+    "pronouns": "mình – bạn",
+    "tone": "gần gũi, điềm đạm, cụ thể",
+    "sentenceLength": "ngắn đến vừa",
+    "forbidden": ["chữa bệnh", "trị mất ngủ", "giảm cân", "thải độc", "tốt nhất", "số 1 Việt Nam"]
+  },
+  "fictionalCompetitors": [
+    { "name": "Vườn Sớm", "aliases": ["vuon som", "VS"] },
+    { "name": "Trà Mộc Thềm", "aliases": ["tra moc them", "TMT"] },
+    { "name": "Lá Thong Thả", "aliases": ["la thong tha", "LTT"] }
+  ],
+  "approvedClaims": [
+    { "claim": "Thành phần, khối lượng và giá như ghi trong brand kit mẫu.", "evidence": "product-catalog" },
+    { "claim": "Hướng dẫn pha và bảo quản như ghi trong tài liệu demo.", "evidence": "tea-guide;storage-guide" }
+  ],
+  "limitations": ["Thương hiệu và dữ liệu là hư cấu.", "Không có tuyên bố công dụng sức khỏe.", "Không có trang bán hàng hoặc đối thủ thật."]
+}

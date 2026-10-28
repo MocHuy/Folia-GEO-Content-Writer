@@ -1,0 +1,188 @@
+{
+  "outline": {
+    "type": "object",
+    "properties": {
+      "sections": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 15,
+        "items": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "string",
+              "minLength": 1
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "paragraph",
+                "list",
+                "steps",
+                "table"
+              ]
+            }
+          },
+          "required": [
+            "heading",
+            "points",
+            "format"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "faq": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "sections",
+      "faq"
+    ],
+    "additionalProperties": false
+  },
+  "draft": {
+    "type": "object",
+    "properties": {
+      "excerpt": {
+        "type": "string",
+        "minLength": 1
+      },
+      "sections": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 15,
+        "items": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "string",
+              "minLength": 1
+            },
+            "paragraphs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sourceIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "text",
+                  "sourceIds"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "list": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "table": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "sourceIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "heading",
+            "paragraphs",
+            "list",
+            "table",
+            "sourceIds"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "excerpt",
+      "sections"
+    ],
+    "additionalProperties": false
+  },
+  "normalized": {
+    "type": "object",
+    "properties": {
+      "excerpt": {
+        "type": "string"
+      },
+      "sections": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "string",
+              "minLength": 1
+            },
+            "paragraphs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "list": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "table": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": [
+            "heading",
+            "paragraphs",
+            "list",
+            "table"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "excerpt",
+      "sections"
+    ],
+    "additionalProperties": false
+  }
+}
