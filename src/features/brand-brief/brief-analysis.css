@@ -1,0 +1,29 @@
+.brief-analysis { color: #27232e; font-family: "Be Vietnam Pro", sans-serif; font-size: 13px; }
+.brief-toolbar, .brief-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0; }
+.brief-mode { color: #655080; background: #f3eff9; border: 1px solid #e5ddef; padding: 5px 9px; border-radius: 4px; }
+.brief-analysis label { display: block; font-weight: 600; margin: 16px 0 8px; }
+.brief-analysis textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 12px; border: 1px solid #dcd9e2; border-radius: 4px; background: white; font: inherit; line-height: 1.7; }
+.brief-analysis textarea:focus-visible { outline: 2px solid #a18ac1; outline-offset: 2px; }
+.brief-analysis small { color: #706a78; }
+.brief-analysis h2 { font-size: 15px; margin: 0 0 16px; }
+.brief-analysis h3 { font-size: 13px; }
+.brief-notice { padding: 12px 0; border-block: 1px solid #e7e4eb; color: #756139; }
+.brief-columns { display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px; margin-top: 24px; }
+.brief-fields { margin: 0; }
+.brief-fields > div { padding: 10px 0; border-bottom: 1px solid #eeecf1; }
+.brief-fields dt { color: #706a78; font-size: 12px; margin-bottom: 5px; }
+.brief-fields dd { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
+.brief-fields ul, .brief-suggestions ul { padding-left: 18px; margin: 0; }
+.brief-unverified { display: inline-block; font-size: 11px; color: #80602b; background: #faf4e9; padding: 0 5px; margin-left: 6px; }
+.brief-questions { list-style: none; margin: 0; padding: 0; }
+.brief-questions li { border-bottom: 1px solid #eeecf1; padding: 10px 0; }
+.brief-questions p { line-height: 1.7; margin: 6px 0 0; }
+.brief-suggestions { padding: 14px; margin-top: 20px; background: #f6f3fa; border-left: 2px solid #b09bc8; line-height: 1.7; }
+.brief-evidence { margin-top: 28px; padding-top: 16px; border-top: 1px solid #ddd9e4; }
+.brief-evidence summary { cursor: pointer; font-weight: 600; padding-bottom: 12px; }
+.brief-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: #f7f6f8; padding: 14px; line-height: 1.7; }
+.brief-table-scroll { overflow-x: auto; }
+.brief-evidence table { border-collapse: collapse; width: 100%; text-align: left; font-size: 12px; }
+.brief-evidence th, .brief-evidence td { padding: 10px; border-bottom: 1px solid #e7e4eb; vertical-align: top; }
+.brief-evidence caption { text-align: left; color: #706a78; padding: 10px; }
+@media (max-width: 720px) { .brief-columns { grid-template-columns: 1fr; } .brief-toolbar, .brief-actions { flex-wrap: wrap; } }
