@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0.0",
+  "id": "config-1",
+  "version": 1,
+  "brand_profile": {
+    "id": "brand-moc-tra",
+    "version": 1
+  },
+  "prompt_set": {
+    "id": "prompts-moc-tra",
+    "version": 1
+  },
+  "prompt_ids": [
+    "p1"
+  ],
+  "mode": "mini_web_llm_retrieval",
+  "model": {
+    "provider": "fixture-only",
+    "name": "illustrative-model",
+    "revision": "not-executed",
+    "temperature": 0.7,
+    "top_p": 1,
+    "max_output_tokens": 512,
+    "seed": null
+  },
+  "system_prompt": {
+    "reference": {
+      "id": "system-1",
+      "version": 1
+    },
+    "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "retrieval": {
+    "implementation": {
+      "id": "bm25",
+      "version": 1
+    },
+    "top_k": 5,
+    "chunker": {
+      "id": "chunker",
+      "version": 1
+    },
+    "embedding_model": null
+  },
+  "corpora": {
+    "before": {
+      "snapshot": {
+        "id": "before",
+        "version": 1
+      },
+      "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "index": {
+        "id": "index-before",
+        "version": 1
+      },
+      "article_revisions": []
+    },
+    "after": {
+      "snapshot": {
+        "id": "after",
+        "version": 1
+      },
+      "content_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "index": {
+        "id": "index-after",
+        "version": 1
+      },
+      "article_revisions": [
+        {
+          "id": "article-1",
+          "version": 1
+        }
+      ]
+    }
+  },
+  "repeats": 3,
+  "analysis_policy": {
+    "id": "metrics-policy",
+    "version": 1
+  },
+  "budget": {
+    "max_calls": 12,
+    "max_tokens": 12000,
+    "max_cost": null,
+    "currency": "USD"
+  },
+  "retry": {
+    "max_retries": 3,
+    "backoff_seconds": 1
+  }
+}
