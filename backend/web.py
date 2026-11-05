@@ -4,6 +4,7 @@ from fastapi.responses import Response, FileResponse
 from .api.errors import ApiError
 from .agent.content import approval_current
 from .paths import ROOT
+from .n5_schema import script, validate
 
 def markdown(a):
     lines = ['# ' + a['title'], '', a.get('excerpt', '')]
@@ -32,6 +33,9 @@ def register_web_routes(app, store):
                 parts += ['<ul>' + ''.join(('<li>' + esc(v) + '</li>' for v in s.get('list', []))) + '</ul>']
                 parts += ['<table>' + ''.join(('<tr>' + ''.join(('<td>' + esc(c) + '</td>' for c in row)) + '</tr>' for row in s.get('table', []))) + '</table>']
             page = '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' + esc(a['title']) + '</title><style>body{font:16px/1.8 system-ui;max-width:800px;margin:40px auto;padding:20px}td{padding:8px;border-bottom:1px solid #ddd}</style><h1>' + esc(a['title']) + '</h1><aside>Nội dung có AI hỗ trợ, đã được người duyệt. ' + ('Dữ liệu mẫu, chưa gọi LLM. ' if a.get('engine') != 'ai' else 'Viết và kiểm tra bằng ' + esc(str(a.get('model'))) + '. ') + 'Thương hiệu hư cấu. Trang thử nghiệm local.</aside>' + ''.join(parts) + '</html>'
+            schema = a.get('schemaResult') or {}
+            if schema.get('valid') and not validate(schema.get('jsonld'), a, state['brand']):
+                page = page.replace('</html>', script(schema['jsonld']) + '</html>')
             return Response(page, media_type='text/html', headers={'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"})
     @app.get('/{path:path}')
     async def static(path):

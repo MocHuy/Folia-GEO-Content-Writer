@@ -7,6 +7,7 @@
 | Muốn tìm | Đọc |
 | --- | --- |
 | Cài và chạy | [README dự án](../README.md) |
+| N5: code, demo offline, checklist làm tay | [Bàn giao N5](N5/README.md) · [API/contract](N5/contracts.md) · [Kiểm tra](N5/validation.md) |
 | Runtime/API Python đang có | [Kiến trúc hiện hành](architecture.md) |
 | Giao diện và quyền cho Writer, Reviewer, Admin | [Phân tích giao diện ba actor](KiemTraDeTai/09-giao-dien-ba-actor.md) — đề xuất |
 | Quyết định sản phẩm và tổng quan thiết kế lại | [Phân tích đề tài và thiết kế](phan-tich-de-tai-va-thiet-ke.md) |

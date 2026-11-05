@@ -13,13 +13,16 @@ from ..provider import ProviderError
 from ..research import upsert_sources
 
 class WorkspaceAPI:
-    def __init__(self, store, ai_client, research_client=None):
+    def __init__(self, store, ai_client, research_client=None, n5=None):
         self.store = store
         self.ai_client = ai_client
         self.research_client = research_client
         self.articles = ArticleAPI(store, ai_client)
+        self.n5 = n5
 
     def dispatch(self, path, method, b, user=None):
+        if self.n5 and self.n5.handles(path):
+            return self.n5.dispatch(path, method, b, user)
         store = self.store
         state = store.state
         ai_client = self.ai_client

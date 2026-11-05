@@ -10,6 +10,8 @@ from pathlib import Path
 
 from ..demo import TEMPLATE
 from .migration import migrate_workspace
+from ..n5_repository import N5Repository
+from ..api.errors import ApiError
 
 
 class Store:
@@ -29,8 +31,15 @@ class Store:
                 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
             """)
             present = db.execute("SELECT 1 FROM workspace_meta WHERE key='schemaVersion'").fetchone()
+        self.n5 = N5Repository(self)
+        with self.connect() as db:
+            self.generation = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
         if present:
             self.state = self._load()
+            # Additive backfill: existing articles/users/sessions are never reset.
+            with self.connect() as db:
+                for article in self.state['articles']:
+                    self.n5.capture(db, article, self.state['brand'])
         else:
             existing = self.legacy_path.exists()
             state = json.loads(self.legacy_path.read_text(encoding="utf-8-sig")) if existing else copy.deepcopy(TEMPLATE)
@@ -57,6 +66,8 @@ class Store:
 
     def _load(self):
         with self.connect() as db:
+            db.execute('BEGIN')
+            self.generation = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
             state = {key: json.loads(value) for key, value in db.execute("SELECT key, value FROM workspace_meta")}
             state["articles"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM articles ORDER BY position")]
             state["sources"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM sources ORDER BY position")]
@@ -66,6 +77,10 @@ class Store:
 
     def save(self):
         with self.lock, self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            generation = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
+            if generation != self.generation:
+                raise ApiError(409, 'Workspace đã được tiến trình khác thay đổi. Khởi động lại backend để tải dữ liệu mới.')
             for key, value in self.state.items():
                 if key not in ("articles", "sources"):
                     db.execute("INSERT OR REPLACE INTO workspace_meta VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
@@ -79,3 +94,11 @@ class Store:
                 (item["id"], index, json.dumps(item, ensure_ascii=False))
                 for index, item in enumerate(self.state["sources"])
             ))
+            for article in self.state['articles']:
+                self.n5.capture(db, article, self.state['brand'])
+                for historical in article.get('versions', []):
+                    if historical.get('content') and historical.get('contentVersion') is not None:
+                        self.n5.capture(db, {**historical, 'id': article['id'], 'legacyImported': True,
+                                             'legacyContentHash': historical.get('contentHash')}, {})
+            db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")
+            self.generation += 1

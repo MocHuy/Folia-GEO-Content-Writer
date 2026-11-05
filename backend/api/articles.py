@@ -90,6 +90,8 @@ class ArticleAPI:
                 raise ApiError(409, 'Chỉ trả lại bài chờ duyệt.')
             reason = text(b.get('reason'), 'Lý do', 5, 1000)
             a.update(status='rejected', updatedAt=now(), rejectedBy=user['username'] if user else 'local-editor')
+            a.pop('n5SubmissionId', None)
+            a.pop('n5ApprovalId', None)
             log(a, 'review', 'Yêu cầu sửa: ' + reason, 'warning')
         elif action == 'run':
             if a['status'] in ACTIVE or a['status'] == 'published':

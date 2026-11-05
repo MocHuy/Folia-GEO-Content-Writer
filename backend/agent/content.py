@@ -12,13 +12,16 @@ def clean(text):
     return re.sub('\\s+', ' ', re.sub('\\[\\d+\\]', '', text)).strip()
 
 def content_hash(a):
-    return digest({k: a.get(k) for k in ('title', 'excerpt', 'keyword', 'intent', 'aiDisclosure', 'content')})
+    fields = ('title', 'excerpt', 'keyword', 'intent', 'aiDisclosure', 'content')
+    return digest({**{k: a.get(k) for k in fields}, **{k: a[k] for k in ('faq', 'steps') if k in a}})
 
 def evidence_hash(a):
     return digest(a.get('evidenceSources', []))
 
 def invalidate(a):
     a.update(verification=None, approval=None, approvedAt=None)
+    for key in ('schemaResult', 'editorReview', 'n5SubmissionId', 'n5ApprovalId'):
+        a.pop(key, None)
 
 def touch(a):
     h = content_hash(a)
@@ -26,6 +29,7 @@ def touch(a):
         a['contentVersion'] = a.get('contentVersion', 0) + 1
         a['contentHash'] = h
         invalidate(a)
+        a['contentModifiedAt'] = now()
     return h
 
 def units(a):

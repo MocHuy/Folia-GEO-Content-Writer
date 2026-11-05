@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { terminateChild } from "./processes.mjs";
 const python =
@@ -27,6 +27,7 @@ const args =
     : mode === "eval"
       ? ["-m", "backend.eval"]
       : ["-m", "backend"];
+if (mode === "test") mkdirSync(".local", { recursive: true });
 const child = spawn(python, args, { stdio: "inherit" });
 child.on("error", () => {
   console.error("Không chạy được Python. Kiểm tra .venv.");

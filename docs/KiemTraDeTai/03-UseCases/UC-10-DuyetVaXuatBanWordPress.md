@@ -1,5 +1,7 @@
 # UC-10 - Duyệt và xuất bản lên WordPress
 
+> **Cập nhật 05/11/2026:** backend N5 đã bổ sung revision/job bền vững, gửi/rút/duyệt snapshot, gate Editor/JSON-LD, quyết định đích, WordPress adapter và bộ test fault/recovery offline. Xem [bàn giao N5](../../N5/README.md), [contract](../../N5/contracts.md), [bằng chứng](../../N5/validation.md). **Các bảng bên dưới là baseline ngày 27/10**, không dùng để kết luận code mới chưa có chức năng. UI N1/đầu vào thật N3–N4 và nghiệm thu site thật còn cần phối hợp; không tuyên bố UC hoàn tất bằng test stub.
+
 Ngày đối chiếu: 27/10/2026. Nguồn: [PDF đề tài, trang 16-17](../../../doc/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf). Mảng chính: **K5 - Workflow, human-in-the-loop; K8 - Security, observability**. PDF là bản nháp v1; rubric v3 ưu tiên khi mâu thuẫn. Đây là kiểm kê hiện trạng, không phải điểm UC.
 
 ## 1. Yêu cầu của đề

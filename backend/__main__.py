@@ -16,6 +16,9 @@ def main():
         client_id=os.environ.get('WORDPRESS_CLIENT_ID', '').strip(),
         client_secret=os.environ.get('WORDPRESS_CLIENT_SECRET', '').strip(),
         redirect_uri=os.environ.get('WORDPRESS_REDIRECT_URI', 'http://localhost:5173/api/wordpress/callback').strip(),
+        publish_site_id=os.environ.get('WORDPRESS_PUBLISH_SITE_ID', '').strip(),
+        publish_site_url=os.environ.get('WORDPRESS_PUBLISH_SITE_URL', '').strip(),
+        allow_fixture_publish=os.environ.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').strip().lower() == 'true',
     )
     data_file = os.environ.get('DATA_FILE', '.local/workspace.sqlite3')
     from pathlib import Path

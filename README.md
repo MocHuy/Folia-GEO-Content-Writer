@@ -56,7 +56,7 @@ Chỉ chọn một cách chạy. Nhấn **Ctrl+C** để dừng; nếu báo cổ
 
 ## Dữ liệu và kiểm tra
 
-Dữ liệu lưu tại `.local/workspace.sqlite3`. File JSON cũ được nhập tự động một lần và giữ lại làm bản dự phòng. Ba vai trò có quyền thao tác được kiểm tra tại server nhưng vẫn dùng chung workspace local; chưa có phân vùng dữ liệu theo tác giả hoặc quy trình snapshot gửi/rút duyệt đầy đủ. Bài đã duyệt chỉ có preview local, chưa đăng WordPress.
+Dữ liệu lưu tại `.local/workspace.sqlite3`. File JSON cũ được nhập tự động một lần và giữ lại làm bản dự phòng. Ba vai trò có quyền thao tác được kiểm tra tại server nhưng vẫn dùng chung workspace local, chưa phân vùng dữ liệu theo tác giả. N5 có API snapshot gửi/rút/duyệt riêng; giao diện hiện tại chưa nối các API này. Nút duyệt cũ tạo preview local; xuất bản WordPress dùng API N5 và xác nhận đích riêng như hướng dẫn bên dưới.
 
 ```powershell
 npm test
@@ -67,3 +67,16 @@ npm run eval
 Test và eval chạy offline. Eval nhỏ dùng dữ liệu mẫu, không phải phép đo chất lượng model.
 
 Xem thêm: [Kiến trúc](docs/architecture.md) · [Vai trò người dùng](docs/KiemTraDeTai/actors.md) · [Tài liệu dự án](docs/README.md).
+
+## Phần N5: phiên bản, JSON-LD và WordPress
+
+Backend có API riêng cho revision, job bền vững, JSON-LD, gửi/rút/duyệt snapshot và xác nhận hành động WordPress. Giao diện hiện tại vẫn dùng luồng preview local; N1 cần nối các API mới. WordPress thật cần site allowlist, OAuth và đầu ra kiểm chứng/Editor đúng contract; không tự đăng khi viết xong.
+
+Đọc [hướng dẫn N5 và checklist việc cần làm tay](docs/N5/README.md), [contract cho nhóm](docs/N5/contracts.md), [kết quả kiểm tra](docs/N5/validation.md). Demo offline không cần API key:
+
+```powershell
+conda activate se373
+python -m backend.n5_demo
+```
+
+Máy này đã có env `se373` và `FOLIO_PYTHON` để npm dùng Python Conda. Trên máy khác, sau khi cài dependency trong env đang kích hoạt, có thể đặt `$env:FOLIO_PYTHON = (Get-Command python).Source` trước khi chạy các lệnh npm. Demo dùng workspace riêng trong `.local/n5-demo/`, WordPress/Editor giả có nhãn rõ và không gọi mạng.
