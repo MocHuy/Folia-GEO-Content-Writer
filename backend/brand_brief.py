@@ -45,6 +45,12 @@ trường đó, kèm provenance ở path toàn trường. Ưu tiên để missin
 Hệ thống chỉ nhận xác nhận dạng "Không có <tên trường>" hoặc "<tên trường>: không có".
 Gợi ý của bạn chỉ nằm trong suggestions, luôn cần người dùng xác nhận; không đưa vào attributes.
 Không điền gợi ý/diễn giải cho persona name/need. Không tạo lại nguồn hoặc ID hồ sơ.
+Đọc ngữ cảnh toàn câu: không cắt bỏ phủ định để biến thành dữ kiện khẳng định.
+Không gán tên đối thủ thành tên thương hiệu; không có tên brand thì name=null và hỏi lại.
+Nếu cùng một trường có thông tin mâu thuẫn chưa được đính chính rõ, để trường rỗng,
+ghi missing_info để hỏi người dùng, không tự chọn một phía. Dữ kiện thiếu chi tiết
+được giữ nguyên phần đã biết nhưng đánh dấu trường còn thiếu. Không tự thêm giá/đơn vị.
+confirmed_absent cần trích TOÀN BỘ câu xác nhận, không cắt một mệnh đề khỏi câu.
 Phần repair chỉ có code/path lỗi tin cậy do hệ thống cung cấp; trích xuất lại từ brief.
 '''
 
@@ -76,10 +82,15 @@ def validate_brief(brief):
     return brief  # Preserve leading spaces/newlines: offsets refer to the original input.
 
 
+def sentence_spans(brief):
+    """Shared textual boundaries; not a Vietnamese semantic sentence parser."""
+    return re.finditer(r'[^\n]+?(?:[.!?](?=\s|$)|(?=\n)|$)', brief)
+
+
 def quarantine(brief):
     """Mask suspicious sentences, preserving code-point offsets. Heuristic only."""
     spans = []
-    for m in re.finditer(r'[^\n]+?(?:[.!?](?=\s|$)|(?=\n)|$)', brief):
+    for m in sentence_spans(brief):
         if inspect_text(m.group())['suspicious']:
             spans.append((m.start(), m.end()))
     chars = list(brief)
@@ -138,17 +149,23 @@ def materialize(candidate, brief, blocked, profile_id):
             field = path.removeprefix('/attributes/')
             if not explicit_absence(field, p['quote']):
                 issues.append(dict(path=path, code='absence_not_explicit'))
+            # A valid substring can invert meaning if its surrounding clause is omitted.
+            if not any(m.start() <= p['start'] < p['end'] <= m.end()
+                       and m.group().strip() == p['quote'].strip() for m in sentence_spans(brief)):
+                issues.append(dict(path=path, code='absence_context_incomplete'))
     if issues:
         raise ContractError(issues)
     return profile, value['suggestions']
 
 
-def analyze_brief(brief, client):
+def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS):
     """Pure service; caller injects an authorized client. Does not persist anything.
 
     origin is fixture only for clients explicitly labelled fixture; otherwise provider.
     No default Client() prevents accidental external calls from demos/tests.
     """
+    if type(max_repairs) is not int or not 0 <= max_repairs <= MAX_REPAIRS:
+        raise BriefAnalysisError('invalid_repair_limit', 'Số lần sửa phải là số nguyên từ 0 đến 2.')
     brief = validate_brief(brief)
     safe, blocked = quarantine(brief)
     if not safe.strip():
@@ -161,7 +178,7 @@ def analyze_brief(brief, client):
     issues = []
     profile_id = 'brand-' + uuid4().hex
     usage = []
-    for attempt in range(1, MAX_REPAIRS + 2):
+    for attempt in range(1, max_repairs + 2):
         trace.append(dict(event='generate' if attempt == 1 else 'repair', attempt=attempt))
         # Do not replay invalid model content (may contain injected instructions/secrets).
         user = json.dumps(dict(source_id=SOURCE_ID, brief=safe,
@@ -191,5 +208,5 @@ def analyze_brief(brief, client):
                         origin='fixture' if getattr(client, 'origin', None) == 'fixture' else 'provider',
                         attempts=attempt, repairs=attempt - 1, usage=usage, trace=trace)
         trace.append(dict(event='validation_failed', attempt=attempt, issues=issues))
-    raise BriefAnalysisError('invalid_output', 'Đầu ra vẫn không hợp lệ sau hai lần sửa; không tạo hồ sơ.',
-                             attempts=MAX_REPAIRS + 1, issues=issues, trace=trace)
+    raise BriefAnalysisError('invalid_output', f'Đầu ra vẫn không hợp lệ sau {max_repairs} lần sửa; không tạo hồ sơ.',
+                             attempts=max_repairs + 1, issues=issues, trace=trace)
