@@ -1,5 +1,6 @@
 """Durable N5 contracts. All writes use short SQLite transactions, never network I/O."""
 import copy
+import hashlib
 import json
 import time
 from uuid import uuid4
@@ -51,6 +52,13 @@ class N5Repository:
                     id TEXT PRIMARY KEY, job_id TEXT NOT NULL, data TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS n5_audit (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, data TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS n5_brand_profiles (
+                    id TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL,
+                    PRIMARY KEY(id,version));
+                CREATE TRIGGER IF NOT EXISTS n5_brand_no_update BEFORE UPDATE ON n5_brand_profiles
+                    BEGIN SELECT RAISE(ABORT, 'immutable brand profile'); END;
+                CREATE TRIGGER IF NOT EXISTS n5_brand_no_delete BEFORE DELETE ON n5_brand_profiles
+                    BEGIN SELECT RAISE(ABORT, 'immutable brand profile'); END;
                 CREATE TRIGGER IF NOT EXISTS n5_revision_no_update BEFORE UPDATE ON n5_revisions
                     BEGIN SELECT RAISE(ABORT, 'immutable revision'); END;
                 CREATE TRIGGER IF NOT EXISTS n5_revision_no_delete BEFORE DELETE ON n5_revisions
@@ -257,3 +265,34 @@ class N5Repository:
     def attempts(self, job_id):
         with self.store.connect() as db:
             return [json.loads(row[0]) for row in db.execute('SELECT data FROM n5_attempts WHERE job_id=? ORDER BY rowid', (job_id,))]
+
+    def brand_versions(self, profile_id=None):
+        with self.store.connect() as db:
+            if profile_id:
+                rows = db.execute('SELECT data FROM n5_brand_profiles WHERE id=? ORDER BY version', (profile_id,))
+            else:
+                rows = db.execute('SELECT data FROM n5_brand_profiles ORDER BY rowid')
+            return [json.loads(row[0]) for row in rows]
+
+    def brand_profile(self, profile_id, version, db=None):
+        if db is None:
+            with self.store.connect() as conn:
+                return self.brand_profile(profile_id, version, conn)
+        row = db.execute('SELECT data FROM n5_brand_profiles WHERE id=? AND version=?', (profile_id, version)).fetchone()
+        if not row:
+            raise ApiError(404, 'Không tìm thấy phiên bản BrandProfile.')
+        return json.loads(row[0])
+
+    def save_brand_profile(self, profile, *, expected_version, actor, origin, analysis=None, submitted=None):
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            latest = db.execute('SELECT COALESCE(MAX(version),0) FROM n5_brand_profiles WHERE id=?', (profile['id'],)).fetchone()[0]
+            if latest != expected_version or profile['version'] != latest + 1:
+                raise ApiError(409, 'BrandProfile đã đổi phiên bản; tải lại trước khi lưu.')
+            item = {'profile': copy.deepcopy(profile), 'profileHash': hashlib.sha256(encode(profile).encode('utf-8')).hexdigest(),
+                    'createdBy': actor, 'createdAt': now(), 'origin': origin,
+                    'analysis': copy.deepcopy(analysis), 'submittedProfile': copy.deepcopy(submitted)}
+            db.execute('INSERT INTO n5_brand_profiles VALUES (?,?,?)', (profile['id'], profile['version'], encode(item)))
+            self.audit(actor, 'brand-profile-save', 'candidate', db,
+                       profileRef={'id': profile['id'], 'version': profile['version']}, origin=origin)
+            return item

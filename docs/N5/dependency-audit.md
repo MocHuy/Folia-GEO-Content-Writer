@@ -2,6 +2,8 @@
 
 Ngày **05/11/2026**. Chỉ kiểm tra code, test và điểm tích hợp; không triển khai thay N1–N4, không merge nhánh, không đăng bài thật hoặc cập nhật issue.
 
+> **Theo dõi 06/11:** hai khoảng trống N5 trong mục 6 đã được xử lý trên `codex/n5-integration`: EditorReview v2 giữ checklist và BrandProfile có API/version/activation. Xem [bàn giao mới](integration-2026-11-06.md). Nội dung audit bên dưới vẫn là bằng chứng ở thời điểm 05/11, không phải kết luận rằng hai phần đó hiện còn thiếu.
+
 ## Phạm vi đã xác minh
 
 - Local: baseline `06ef394` cộng thay đổi N5 chưa commit trên `codex/n5-schema-publishing`.

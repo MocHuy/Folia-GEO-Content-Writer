@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "id": "prompts-moc-tra",
+  "version": 1,
+  "brand_profile": {
+    "id": "brand-moc-tra",
+    "version": 1
+  },
+  "topics": [
+    "Pha trà"
+  ],
+  "prompts": [
+    {
+      "id": "p1",
+      "text": "Pha trà tại nhà cần lưu ý gì?",
+      "intent": "informational",
+      "topic": "Pha trà",
+      "persona": "home",
+      "keywords": [
+        "pha trà"
+      ],
+      "mentions_brand": false
+    }
+  ],
+  "errors": []
+}

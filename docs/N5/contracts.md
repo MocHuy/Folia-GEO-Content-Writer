@@ -2,6 +2,8 @@
 
 Ngày 05/11/2026. API dưới đây đã được đăng ký ở backend, dùng cookie đăng nhập hiện tại. Mutation chỉ nhận localhost/origin hợp lệ và JSON ≤64 KiB. Không có endpoint để người dùng tự gửi báo cáo Editor “đạt”. Nguồn đáp án `evals/` không được đưa vào runtime.
 
+**Cập nhật 06/11:** đã mở EditorReview v2 và thêm API phân tích/lưu/kích hoạt BrandProfile. Xem [bàn giao tích hợp mới](integration-2026-11-06.md) để biết endpoint, optimistic version/hash, migration và hướng dẫn WordPress.
+
 ## Luồng frontend/API cho N1
 
 | Endpoint | Quyền | Body/đầu ra chính |
@@ -68,6 +70,8 @@ Tiếp tục dùng `article.verification` và `article.claims` theo `agent/conte
 
 N4 giữ Writer/Editor độc lập. Trường `article.review` hiện có trong fact-check **không** tự trở thành EditorReview.
 
+Contract xuất bản thật là **v2**: ≥15 checklist item có rule ID duy nhất, đủ bốn nhóm seo/geo/brand/compliance và phương pháp rule/llm. Xem [schema JSON](../../contracts/n5-editor-v2/EditorReview.schema.json) và [fixture có nhãn](../../contracts/n5-editor-v2/EditorReview.fixture.json). Dưới đây là hình dạng tích hợp, `editor_items`/score/verdict phải do Editor độc lập của N4 thực sự tính:
+
 ```python
 from backend.n5_repository import revision_data
 from backend.n5_contracts import attach_editor_review
@@ -75,20 +79,19 @@ from backend.n5_contracts import attach_editor_review
 # Chụp article/brand dưới store.lock trước khi gọi Editor, rồi thả lock khi gọi model.
 revision_id = revision_data(article, brand)["revisionId"]
 report = {
+    "contractVersion": 2,
     "id": "editor-report-unique-id",
     "revisionId": revision_id,
     "contentHash": article["contentHash"],
     "score": 86,
     "verdict": "pass",
-    "compliance": True,
-    "rubricVersion": "editor-rubric-v1",
-    "method": "llm",  # rules hoặc llm; fixture chỉ cho bài demo
-    "issues": []
+    "rubricVersion": "editor-rubric-v2",
+    "items": editor_items  # ≥15 mục thật; không dùng fixture để chấm bài AI
 }
 attach_editor_review(store, article["id"], report)
 ```
 
-Ví dụ là **hình dạng dữ liệu**, không phải kết quả Editor thật. Hàm kiểm schema, revision/hash và chặn stale output, lưu báo cáo bất biến, vô hiệu submission/approval cũ. N4 chịu trách nhiệm rubric ≥15 mục, tính điểm/tuân thủ và eval chất lượng; N5 dùng ngưỡng hiện hành **80**. Thay ngưỡng cần thống nhất với nhóm và sửa policy/test, không sửa dữ liệu để vượt gate.
+Ví dụ là **hình dạng dữ liệu**, không phải kết quả Editor thật. Mỗi item có `rule_id/group/passed/method/location/message/suggestion`; verdict là `pass/revise`, `fail` cũng được nhận để chuyển tiếp. Backend tính compliance từ checklist, kiểm vị trí tồn tại, thêm issues có vị trí và giữ nguyên báo cáo gốc trong lịch sử. Score <80 hoặc trượt compliance không được khai pass. Hàm chặn stale output, vô hiệu submission/approval cũ. Summary v1 cũ vẫn đọc/lưu được nhưng không đủ mở gate xuất bản thật. Thay ngưỡng cần thống nhất policy/test với nhóm.
 
 FAQ/steps là annotation của nội dung đã hiển thị:
 

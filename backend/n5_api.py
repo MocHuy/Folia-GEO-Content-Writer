@@ -8,8 +8,7 @@ from .api.errors import ApiError, text
 from .n5_repository import revision_data
 from .n5_schema import generate, generate_with_client, profile, structure_errors, validate
 from .n5_wordpress import WordPressPosts, UncertainWrite, remote_fingerprint, render
-from .n5_contracts import EDITOR_SCHEMA
-from jsonschema import Draft202012Validator
+from .n5_contracts import PUBLICATION_POLICY, editor_gate_errors
 
 
 def require(user, *roles):
@@ -33,13 +32,10 @@ def publication_reasons(article, brand, revision_id, allow_fixture=False):
         errors.append('Xuất bản dữ liệu demo bị tắt; không dùng fixture làm bài AI thật.')
     errors += article.get('validationIssues', [])
     review = article.get('editorReview') or {}
-    if (list(Draft202012Validator(EDITOR_SCHEMA).iter_errors(review))
-            or (review.get('method') == 'fixture' and (article.get('engine') == 'ai' or not allow_fixture))
-            or review.get('revisionId') != revision_id or review.get('contentHash') != content_hash(article)
-            or review.get('verdict') != 'pass' or review.get('compliance') is not True
-            or not isinstance(review.get('score'), (int, float)) or isinstance(review.get('score'), bool)
-            or not 80 <= review['score'] <= 100 or not review.get('id') or not review.get('rubricVersion')):
+    editor_errors = editor_gate_errors(review, article, revision_id, allow_fixture)
+    if editor_errors:
         errors.append('Thiếu EditorReview đạt, hiện hành (score ≥80, compliance=true, đúng revision/hash).')
+        errors.extend(editor_errors)
     schema = article.get('schemaResult') or {}
     if (not schema.get('valid') or schema.get('revisionId') != revision_id
             or schema.get('contentHash') != content_hash(article)
@@ -325,6 +321,7 @@ class N5API:
         marker = '<!-- folio-action:' + digest({'request': request_id, 'articleId': article['id'], 'revision': revision_data(article, brand)['revisionId'], 'action': action, 'site': target}) + ' -->'
         content = render(article, article['schemaResult']['jsonld']) + '\n' + marker
         payload = {'articleId': article['id'], 'revisionId': revision_data(article, brand)['revisionId'],
+                   'publicationPolicy': PUBLICATION_POLICY,
                    'binding': report_binding(article, brand), 'contentApprovalId': approval['id'] if approval else None,
                    'reportIds': {'verification': (article.get('verification') or {}).get('id'),
                                  'editor': (article.get('editorReview') or {}).get('id'),
@@ -356,6 +353,8 @@ class N5API:
         reason = text(body.get('reason'), 'Lý do', 5, 1000)
         with self.store.lock:
             if action == 'confirm':
+                if job['payload'].get('publicationPolicy') != PUBLICATION_POLICY:
+                    raise ApiError(409, 'Job theo chính sách cũ; tạo và xác nhận yêu cầu mới với Editor v2.')
                 if job['createdBy'] == user['username']:
                     raise ApiError(403, 'Người tạo yêu cầu không tự xác nhận xuất bản.')
                 article = self.article(job['payload']['articleId'])
@@ -384,6 +383,8 @@ class N5API:
         if job['state'] == 'succeeded':
             return job
         payload = job['payload']
+        if payload.get('publicationPolicy') != PUBLICATION_POLICY:
+            raise ApiError(409, 'Job theo chính sách cũ; không tự gửi lại. Tạo yêu cầu mới hoặc đối soát nếu chưa rõ kết quả.')
         if payload['action'] != 'draft' and (job.get('approval') or {}).get('payloadHash') != job['payloadHash']:
             raise ApiError(409, 'Chưa có quyết định con người cho payload này.')
         if self.posts.target() != payload['site']:

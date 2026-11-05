@@ -79,4 +79,6 @@ conda activate se373
 python -m backend.n5_demo
 ```
 
+Đợt tiếp nối N5 có EditorReview v2 và API phân tích/lưu/kích hoạt BrandProfile của N2. Xem [hướng dẫn tích hợp 06/11](docs/N5/integration-2026-11-06.md); chạy `python -m backend.n5_integration_demo` để thử offline, `python -m backend.n5_preflight` để kiểm biến cấu hình WordPress mà không gọi mạng.
+
 Máy này đã có env `se373` và `FOLIO_PYTHON` để npm dùng Python Conda. Trên máy khác, sau khi cài dependency trong env đang kích hoạt, có thể đặt `$env:FOLIO_PYTHON = (Get-Command python).Source` trước khi chạy các lệnh npm. Demo dùng workspace riêng trong `.local/n5-demo/`, WordPress/Editor giả có nhãn rõ và không gọi mạng.

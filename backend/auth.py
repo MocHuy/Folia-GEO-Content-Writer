@@ -28,7 +28,9 @@ def authorize(user, path, method):
     if method == "GET" or path == "auth/logout":
         return
     allowed = False
-    if path == 'brand/schema-profile' and method == 'PUT':
+    if path.startswith('brand-profiles') and method == 'POST':
+        allowed = role == 'admin'
+    elif path == 'brand/schema-profile' and method == 'PUT':
         allowed = role == 'admin'
     elif path.startswith('publication-jobs/') and method == 'POST':
         action = path.rsplit('/', 1)[-1]

@@ -4,6 +4,8 @@ Cập nhật **05/11/2026** với backend N5; nền tài khoản/ba vai trò t�
 
 ## Backend N5 — bổ sung 05/11
 
+**Tiếp nối 06/11:** `brand_profiles.py` tiếp nhận service B01/B02 đã có của N2, thêm API candidate/version/preview/activate. Bảng `n5_brand_profiles` bất biến giữ provenance/missing-info; activate và invalidation/report/audit commit cùng transaction, rollback cả RAM/SQLite khi lỗi. Editor boundary nhận checklist v2 đầy đủ và chặn summary v1 trên xuất bản thật. Chi tiết API và chính sách nâng cấp job: [tích hợp N5 06/11](N5/integration-2026-11-06.md).
+
 `n5_repository.py` lưu revision/snapshot/decision bất biến, job/attempt/lease/checkpoint và audit append-only trong các bảng `n5_*`. Migration chỉ thêm bảng/index/trigger, backfill dữ liệu hiện có, không thay tài khoản/session. Store kiểm generation trước khi ghi để chặn tiến trình cũ ghi đè; vẫn hỗ trợ một backend worker cho workspace.
 
 `n5_schema.py` sinh/kiểm tập con JSON-LD bằng JSON Schema và đối chiếu nội dung/brand/ngày. Mặc định offline; mode AI là thao tác chủ động qua provider inject, có tối đa hai vòng sửa. `n5_contracts.py` nhận EditorReview độc lập từ N4, chặn kết quả cũ. `n5_api.py` đăng ký luồng revision/schema/submit/withdraw/decide và publication jobs qua dispatcher, kiểm quyền ở server. Xem toàn bộ [contract API](N5/contracts.md).

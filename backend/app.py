@@ -18,16 +18,18 @@ from .web import markdown, register_web_routes
 from .wordpress import WordPressConnection, register_wordpress_routes
 from .research import ResearchService
 from .n5_api import N5API
+from .brand_profiles import BrandProfilesAPI
 
 
-def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None):
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None):
     store = Store(data_file)
     auth = Auth(store)
     store.research_client = research_client or ResearchService()
     wordpress = WordPressConnection(wordpress_config, wordpress_transport)
     n5 = N5API(store, wordpress, ai_client)
     store.n5.recover()
-    api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5)
+    brand_profiles = BrandProfilesAPI(store, brief_client if brief_client is not None else ai_client)
+    api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5, brand_profiles)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -52,6 +54,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.tick = lambda: tick(store, ai_client)
     app.state.wordpress = wordpress
     app.state.n5 = n5
+    app.state.brand_profiles = brand_profiles
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):

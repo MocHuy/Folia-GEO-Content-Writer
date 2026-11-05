@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "id",
+    "revisionId",
+    "contentHash",
+    "score",
+    "verdict",
+    "rubricVersion",
+    "items"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "revisionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "contentHash": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "rubricVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "compliance": {
+      "type": "boolean"
+    },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contractVersion": {
+      "const": 2
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "revise",
+        "fail"
+      ]
+    },
+    "method": {
+      "enum": [
+        "rule",
+        "rules",
+        "llm",
+        "mixed",
+        "fixture"
+      ]
+    },
+    "items": {
+      "type": "array",
+      "minItems": 15,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": [
+          "rule_id",
+          "group",
+          "passed",
+          "method",
+          "location",
+          "message",
+          "suggestion"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "group": {
+            "enum": [
+              "seo",
+              "geo",
+              "brand",
+              "compliance",
+              "SEO",
+              "GEO",
+              "Thương hiệu",
+              "Tuân thủ"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "method": {
+            "enum": [
+              "rule",
+              "llm"
+            ]
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "suggestion": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

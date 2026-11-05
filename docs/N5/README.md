@@ -2,6 +2,10 @@
 
 Triển khai ngày **05/11/2026** trên nhánh `codex/n5-schema-publishing`. Đây là hướng dẫn bàn giao backend cho N5/N1–N4. Kết quả offline kiểm tra logic và contract; chưa phải nghiệm thu WordPress/LLM thật hoặc hoàn thành cả tám UC của nhóm.
 
+**Bổ sung 06/11:** [EditorReview v2, API/version BrandProfile và chuẩn bị WordPress](integration-2026-11-06.md) đã triển khai trên nhánh `codex/n5-integration`. Đây là phần tiếp nối baseline main `61d78fd`; xem tài liệu mới trước khi nối N2/N4.
+
+Nếu bạn mới tập WordPress và chưa có site, đọc [các bước thực hành đầu tiên](wordpress-first-steps.md) rồi mới thiết lập OAuth.
+
 Đã kiểm tra thêm code local và hai nhánh N2 trên GitHub: xem [báo cáo phụ thuộc N1–N4](dependency-audit.md). Báo cáo chỉ rõ phần đã có trên nhánh chưa merge, phần đang chặn N5 và hai contract N5 cần điều chỉnh khi tích hợp.
 
 ## Bắt đầu ở đây
@@ -65,7 +69,7 @@ Không cần học hết mọi dòng ngay. Bắt đầu bằng ba câu: bản n�
 ## Bạn cần tự làm và phối hợp nhóm
 
 1. **Đọc và chạy demo ở trên.** Ghi lại file bằng chứng; tập giải thích vì sao timeout không được gửi lại ngay. Đọc test sáu tình huống UC-10 và năm tình huống UC-06 trước khi báo cáo.
-2. **Gửi contract cho N1–N4 để thống nhất.** N1 nối UI cho các endpoint mới; N2 dùng job repo; N3 cung cấp verification đúng bản; N4 cung cấp EditorReview độc lập và annotation FAQ/steps. Không đổi `review` fact-check cũ thành EditorReview để vượt gate. Luồng N5 cố ý bị chặn nếu chưa có những đầu vào này.
+2. **Gửi contract cho N1–N4 để thống nhất.** N1 nối UI cho các endpoint mới; N2 dùng job repo và BrandProfile API; N3 cung cấp verification đúng bản; N4 cung cấp EditorReview v2 độc lập và annotation FAQ/steps. Không đổi `review` fact-check cũ thành EditorReview để vượt gate. Luồng N5 cố ý bị chặn nếu chưa có những đầu vào này.
 3. **Chốt author/publisher thật hoặc dữ liệu demo được phép dùng.** Admin cấu hình qua `PUT /api/brand/schema-profile`. Đổi brand/profile làm báo cáo cũ mất hiệu lực; chạy kiểm lại và gửi duyệt lại.
 4. **Tạo site WordPress.com thử nghiệm của nhóm**, hạn chế index/khán giả theo công cụ WordPress cung cấp. Đăng ký OAuth app và lấy site ID/URL. Chỉ dùng site có thể xóa dữ liệu demo, không dùng site đang kinh doanh.
 5. **Điền `.env` trên máy**, không đưa secret vào Git/chat: `WORDPRESS_CLIENT_ID`, `WORDPRESS_CLIENT_SECRET`, `WORDPRESS_REDIRECT_URI`, `WORDPRESS_PUBLISH_SITE_ID`, `WORDPRESS_PUBLISH_SITE_URL`. Xem `.env.example`. Nếu dùng fixture minh họa trên site thử, chủ động đặt `WORDPRESS_ALLOW_FIXTURE_PUBLISH=true`; bài vẫn có nhãn mẫu. LLM thật cần `UPSTAGE_API_KEY` riêng nếu muốn thử `mode=ai`.

@@ -53,7 +53,11 @@ def main():
     attach_editor_review(store, 'a1', {
         'id': 'offline-editor', 'revisionId': revision, 'contentHash': content_hash(article),
         'score': 90, 'verdict': 'pass', 'compliance': True, 'issues': [],
-        'method': 'fixture', 'rubricVersion': 'demo-only-not-model-performance'})
+        'method': 'fixture', 'rubricVersion': 'demo-only-not-model-performance',
+        'items': [{'rule_id': f'fixture-{i}', 'group': ['seo', 'geo', 'brand', 'compliance'][i % 4],
+                   'passed': True, 'method': 'rule' if i % 2 == 0 else 'llm', 'location': 'article',
+                   'message': 'Fixture checklist item, not a real Editor judgement.', 'suggestion': ''}
+                  for i in range(15)]})
     client = TestClient(app, base_url='http://localhost')
 
     def call(method, path, body=None):

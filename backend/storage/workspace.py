@@ -76,29 +76,51 @@ class Store:
         return state
 
     def save(self):
-        with self.lock, self.connect() as db:
-            db.execute('BEGIN IMMEDIATE')
-            generation = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
-            if generation != self.generation:
-                raise ApiError(409, 'Workspace đã được tiến trình khác thay đổi. Khởi động lại backend để tải dữ liệu mới.')
-            for key, value in self.state.items():
-                if key not in ("articles", "sources"):
-                    db.execute("INSERT OR REPLACE INTO workspace_meta VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
-            db.execute("DELETE FROM articles")
-            db.executemany("INSERT INTO articles VALUES (?, ?, ?)", (
-                (item["id"], index, json.dumps(item, ensure_ascii=False))
-                for index, item in enumerate(self.state["articles"])
-            ))
-            db.execute("DELETE FROM sources")
-            db.executemany("INSERT INTO sources VALUES (?, ?, ?)", (
-                (item["id"], index, json.dumps(item, ensure_ascii=False))
-                for index, item in enumerate(self.state["sources"])
-            ))
-            for article in self.state['articles']:
-                self.n5.capture(db, article, self.state['brand'])
-                for historical in article.get('versions', []):
-                    if historical.get('content') and historical.get('contentVersion') is not None:
-                        self.n5.capture(db, {**historical, 'id': article['id'], 'legacyImported': True,
-                                             'legacyContentHash': historical.get('contentHash')}, {})
-            db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")
-            self.generation += 1
+        with self.atomic_change():
+            pass
+
+    @contextmanager
+    def atomic_change(self):
+        """Workspace, profile pointers and audit commit together; restore RAM on rollback.
+
+        Callers may only do local DB work while inside this context.
+        """
+        with self.lock:
+            original = copy.deepcopy(self.state)
+            generation = self.generation
+            try:
+                with self.connect() as db:
+                    db.execute('BEGIN IMMEDIATE')
+                    current = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
+                    if current != generation:
+                        raise ApiError(409, 'Workspace đã được tiến trình khác thay đổi. Khởi động lại backend để tải dữ liệu mới.')
+                    yield db
+                    self._write_state(db)
+                self.generation = generation + 1
+            except BaseException:
+                self.state.clear()
+                self.state.update(original)
+                self.generation = generation
+                raise
+
+    def _write_state(self, db):
+        for key, value in self.state.items():
+            if key not in ("articles", "sources"):
+                db.execute("INSERT OR REPLACE INTO workspace_meta VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+        db.execute("DELETE FROM articles")
+        db.executemany("INSERT INTO articles VALUES (?, ?, ?)", (
+            (item["id"], index, json.dumps(item, ensure_ascii=False))
+            for index, item in enumerate(self.state["articles"])
+        ))
+        db.execute("DELETE FROM sources")
+        db.executemany("INSERT INTO sources VALUES (?, ?, ?)", (
+            (item["id"], index, json.dumps(item, ensure_ascii=False))
+            for index, item in enumerate(self.state["sources"])
+        ))
+        for article in self.state['articles']:
+            self.n5.capture(db, article, self.state['brand'])
+            for historical in article.get('versions', []):
+                if historical.get('content') and historical.get('contentVersion') is not None:
+                    self.n5.capture(db, {**historical, 'id': article['id'], 'legacyImported': True,
+                                         'legacyContentHash': historical.get('contentHash')}, {})
+        db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")

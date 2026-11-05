@@ -1,5 +1,7 @@
 # Kiểm tra triển khai N5 — 05/11/2026
 
+**Đợt tiếp nối 06/11:** Editor v2, BrandProfile API/version/activation và preflight đã được kiểm tra với **271 test pass**, build và eval offline thành công. Xem [bàn giao tích hợp 06/11](integration-2026-11-06.md); phần kết quả bên dưới lưu lại đợt baseline 05/11.
+
 Baseline `06ef394`, phát triển trên nhánh `codex/n5-schema-publishing`, bàn giao qua `main` theo yêu cầu. Môi trường: Windows, Conda `se373`, Python 3.12.16, Node.js 22.23.4. Kết quả dưới đây được ghi từ các lần kiểm tra trước commit bàn giao.
 
 ## Kết quả đã thực thi

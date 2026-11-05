@@ -13,14 +13,17 @@ from ..provider import ProviderError
 from ..research import upsert_sources
 
 class WorkspaceAPI:
-    def __init__(self, store, ai_client, research_client=None, n5=None):
+    def __init__(self, store, ai_client, research_client=None, n5=None, brand_profiles=None):
         self.store = store
         self.ai_client = ai_client
         self.research_client = research_client
         self.articles = ArticleAPI(store, ai_client)
         self.n5 = n5
+        self.brand_profiles = brand_profiles
 
     def dispatch(self, path, method, b, user=None):
+        if self.brand_profiles and self.brand_profiles.handles(path):
+            return self.brand_profiles.dispatch(path, method, b, user)
         if self.n5 and self.n5.handles(path):
             return self.n5.dispatch(path, method, b, user)
         store = self.store
@@ -63,6 +66,8 @@ class WorkspaceAPI:
                     raise ApiError(502, 'Không kiểm tra được kết nối provider.') from None
                 return {'ok': True, 'provider': ai['provider'], 'model': r['model'], 'message': r['data']['message'], 'usage': r['usage']}
             if path == 'brand' and method == 'PUT':
+                if state.get('brandProfileRef'):
+                    raise ApiError(409, 'Brand đang dùng hồ sơ versioned; hãy lưu/kích hoạt phiên bản BrandProfile mới.')
                 brand = copy.deepcopy(state['brand'])
                 for k, lo, hi in [('name', 2, 80), ('tagline', 1, 160), ('description', 10, 2000), ('audience', 5, 1000), ('voice', 5, 1000), ('forbidden', 1, 500)]:
                     brand[k] = text(b.get(k), k, lo, hi)

@@ -1,0 +1,145 @@
+{
+  "profile": {
+    "schema_version": "1.0.0",
+    "id": "brand-b6e1e3f421a04886910abd334a8d5031",
+    "version": 1,
+    "sources": [
+      {
+        "id": "brief-1",
+        "kind": "brief",
+        "reference": "user:brief",
+        "text": "Tên thương hiệu: Mộc Trà.\nGiọng thương hiệu: gần gũi, rõ ràng.\nSản phẩm: Trà hoa cúc 50 g.\nTuyên bố: Trà số 1 Việt Nam.\nKhông có tên gọi khác."
+      }
+    ],
+    "attributes": {
+      "name": "Mộc Trà",
+      "tagline": null,
+      "description": null,
+      "audience": null,
+      "voice": "gần gũi, rõ ràng",
+      "aliases": [],
+      "products": [
+        "Trà hoa cúc 50 g"
+      ],
+      "forbidden": [],
+      "website_domains": [],
+      "personas": [],
+      "competitors": [],
+      "claims": [
+        {
+          "text": "Trà số 1 Việt Nam",
+          "status": "unverified",
+          "evidence_refs": []
+        }
+      ]
+    },
+    "provenance": [
+      {
+        "path": "/attributes/name",
+        "source_id": "brief-1",
+        "quote": "Mộc Trà",
+        "start": 17,
+        "end": 24
+      },
+      {
+        "path": "/attributes/voice",
+        "source_id": "brief-1",
+        "quote": "gần gũi, rõ ràng",
+        "start": 45,
+        "end": 61
+      },
+      {
+        "path": "/attributes/products/0",
+        "source_id": "brief-1",
+        "quote": "Trà hoa cúc 50 g",
+        "start": 73,
+        "end": 89
+      },
+      {
+        "path": "/attributes/claims/0/text",
+        "source_id": "brief-1",
+        "quote": "Trà số 1 Việt Nam",
+        "start": 101,
+        "end": 118
+      },
+      {
+        "path": "/attributes/aliases",
+        "source_id": "brief-1",
+        "quote": "Không có tên gọi khác.",
+        "start": 120,
+        "end": 142
+      }
+    ],
+    "confirmed_absent": [
+      "aliases"
+    ],
+    "missing_info": [
+      "audience",
+      "competitors",
+      "description",
+      "forbidden",
+      "personas",
+      "tagline",
+      "website_domains"
+    ],
+    "clarification_questions": [
+      {
+        "field": "audience",
+        "question": "Bạn có thể bổ sung khách hàng mục tiêu không?"
+      },
+      {
+        "field": "competitors",
+        "question": "Bạn có thể bổ sung đối thủ không?"
+      },
+      {
+        "field": "description",
+        "question": "Bạn có thể bổ sung giới thiệu không?"
+      },
+      {
+        "field": "forbidden",
+        "question": "Bạn có thể bổ sung từ cấm không?"
+      },
+      {
+        "field": "personas",
+        "question": "Bạn có thể bổ sung chân dung khách hàng không?"
+      },
+      {
+        "field": "tagline",
+        "question": "Bạn có thể bổ sung khẩu hiệu không?"
+      },
+      {
+        "field": "website_domains",
+        "question": "Bạn có thể bổ sung tên miền không?"
+      }
+    ],
+    "errors": []
+  },
+  "suggestions": [
+    {
+      "field": "audience",
+      "text": "Bạn có muốn mô tả nhóm khách hàng pha trà tại nhà không?",
+      "confirmed": false
+    }
+  ],
+  "origin": "fixture",
+  "attempts": 1,
+  "repairs": 0,
+  "usage": [
+    {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "latencyMs": 0
+    }
+  ],
+  "trace": [
+    {
+      "event": "generate",
+      "attempt": 1
+    },
+    {
+      "event": "validated",
+      "attempt": 1
+    }
+  ]
+}
