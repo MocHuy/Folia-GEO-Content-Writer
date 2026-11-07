@@ -24,7 +24,8 @@ def main():
     from pathlib import Path
     research = ResearchService(os.environ.get('TAVILY_API_KEY', ''),
         domains=os.environ.get('RESEARCH_ALLOWED_DOMAINS', ','.join(DEFAULT_DOMAINS)).split(','),
-        cache_path=Path(data_file).parent / 'research-cache.json')
+        cache_path=Path(data_file).parent / 'research-cache.json',
+        tiers=os.environ.get('RESEARCH_DOMAIN_TIERS'))
     app = create_app(data_file, client, wordpress_config=wordpress, research_client=research)
     uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')))
 if __name__ == '__main__':

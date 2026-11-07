@@ -70,7 +70,7 @@ def advance(a, state, base_client, research_client=None):
             a['researchQueries'] = [variants['vietnameseQuery'], variants['englishQuery']]
             research = retrieve(inputs, query + ' ' + ' '.join(a['researchQueries']), brand=a['brandSnapshot'], top_k=16, max_sources=4)
         a.update(researchResult=research, evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']])
-        log(a, 'kb-search', f'BM25: {len(research['sources'])} nguồn, {research['excludedChunks']} chunk bị loại.')
+        log(a, 'kb-search', f"BM25: {len(research['sources'])} nguồn, {research['excludedChunks']} chunk bị loại.")
         if not a['sourceIds']:
             a.update(status='review', progress=100, validationIssues=['Không đủ nguồn liên quan; không bịa nguồn.'])
             return

@@ -162,6 +162,10 @@ def test_research_api_import_works_without_search_key_and_upserts(tmp_path):
     workspace = client.get('/api/workspace').json()
     assert len([s for s in workspace['sources'] if s['origin'] == 'web']) == 1
     assert workspace['research']['configured'] is False
+    assert 'domainStats' in workspace['research']
+    assert 'recentFailures' in workspace['research']
+    assert isinstance(workspace['research']['domainStats'], dict)
+    assert isinstance(workspace['research']['recentFailures'], list)
     assert client.post('/api/research/search', json={'query': 'coffee'}).status_code == 503
     assert client.post('/api/research/fetch', json={'url': 'https://evil.test/x'}).status_code == 502
 

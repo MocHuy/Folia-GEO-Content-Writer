@@ -15,18 +15,83 @@ export type Page =
   | "activity"
   | "users"
   | "preview";
+export type TrustTier = "A" | "B" | "C";
+
+export interface SourceVersionSummary {
+  version: number;
+  snapshotId: string;
+  contentHash: string;
+  capturedAt: string;
+}
+
+export interface ExtractionQuality {
+  rawCounts?: {
+    tables: number;
+    headings: number;
+    lists: number;
+    images: number;
+  };
+  extractedCounts?: {
+    tables: number;
+    headings: number;
+    lists: number;
+    captions: number;
+  };
+  textChars?: number;
+  textRatio?: number;
+  usedMainContent?: boolean;
+  warnings?: string[];
+  lossWarnings?: string[];
+}
+
+export interface SourceRawHtml {
+  hash: string;
+  path: string;
+  bytes: number;
+}
+
+export interface SourceFetchStats {
+  attemptCount: number;
+  lastAttemptAt: string;
+  lastOutcome: string;
+}
+
+export interface EvidenceChunk {
+  id: string;
+  sourceId: string;
+  snapshotId: string;
+  startOffset: number;
+  endOffset: number;
+  quote: string;
+  trustTier?: TrustTier | null;
+  headingPath?: string[];
+  paraIndex?: number;
+  metadata?: Record<string, unknown>;
+}
+
 export interface Source {
   id: string;
   title: string;
   collection: string;
   domain: string;
   originalUrl: string | null;
+  requestedUrl?: string | null;
+  finalUrl?: string | null;
   origin: string;
+  trustTier?: TrustTier | null;
   fetchedAt?: string;
   publishedAt?: string | null;
   usageBasis?: string;
   license?: string;
   snapshotId?: string;
+  currentSnapshotId?: string;
+  contentHash?: string;
+  snapshotCount?: number;
+  duplicateOf?: string | null;
+  versions?: SourceVersionSummary[];
+  rawHtml?: SourceRawHtml | null;
+  extraction?: ExtractionQuality;
+  fetchStats?: SourceFetchStats;
   security?: { suspicious: boolean; reasons: string[] };
   updatedAt: string;
   content: string;
@@ -152,10 +217,40 @@ export interface Workspace {
   };
 }
 
+export interface DomainStatsItem {
+  attempts: number;
+  success: number;
+  failure: number;
+  cacheHit: number;
+  retries: number;
+  statusCodes: Record<string, number>;
+  errorCodes: Record<string, number>;
+  failureStages: Record<string, number>;
+}
+
+export interface FetchFailureItem {
+  fetchCallId: string;
+  requestedUrl: string;
+  finalUrl: string | null;
+  domain: string;
+  attempt: number;
+  failureStage: string;
+  outcome: string;
+  errorCode: string;
+  errorMessage: string;
+  httpStatus: number | null;
+  retryable: boolean;
+  durationMs: number;
+  timestamp: string;
+}
+
 export interface ResearchStatus {
   configured: boolean;
   provider: string;
   canFetch: boolean;
   allowedDomains: string[];
   maxResults: number;
+  domainTiers?: Record<string, string>;
+  recentFailures?: FetchFailureItem[];
+  domainStats?: Record<string, DomainStatsItem>;
 }
