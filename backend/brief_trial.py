@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 import sys
 
-from .brand_brief import BriefAnalysisError, analyze_brief, validate_brief
+from .brand_brief import BriefAnalysisError, validate_brief
+from .brief_analysis import analyze_brief_two_step, request_limits
 from .provider import Client
 
 
@@ -17,10 +18,14 @@ def main(argv=None, *, environ=None, client_factory=Client, output=None):
     parser.add_argument('--enable-provider', action='store_true')
     parser.add_argument('--brief-file', type=Path, help='Một file UTF-8 chứa một brief, không phải batch.')
     parser.add_argument('--max-repairs', type=int, choices=(0, 1, 2), default=0)
+    parser.add_argument('--debug-invalid-output', action='store_true', help='Opt-in: lưu candidate lỗi theo attempt vào ignored .local/brief-output-debug/; dữ liệu vẫn riêng tư.')
     args = parser.parse_args(argv)
     output = output or sys.stdout
+    recorder = None
 
     def emit(value):
+        value['limits'] = request_limits(args.max_repairs)
+        value['output_debug'] = recorder.summary() if recorder is not None else dict(enabled=False, status='disabled', files=[])
         print(json.dumps(value, ensure_ascii=False, indent=2), file=output)
 
     if not args.enable_provider:
@@ -50,18 +55,23 @@ def main(argv=None, *, environ=None, client_factory=Client, output=None):
         emit(dict(error=dict(code='provider_unconfigured', message='Chưa có UPSTAGE_API_KEY trong môi trường tiến trình.')))
         return 2
     try:
+        client_options, service_options = {}, {}
+        if args.debug_invalid_output:
+            from .brief_output_debug import BriefOutputRecorder
+            recorder = BriefOutputRecorder(key)
+            client_options['invalid_output_observer'] = recorder
+            service_options['invalid_candidate_observer'] = recorder.record_candidate
+            service_options['debug_metadata_observer'] = recorder.record_metadata
         client = client_factory(key, environ.get('UPSTAGE_MODEL', 'solar-mini4'),
-                                environ.get('UPSTAGE_BASE_URL', 'https://api.upstage.ai/v1'))
-        result = analyze_brief(brief, client, max_repairs=args.max_repairs)
+                                environ.get('UPSTAGE_BASE_URL', 'https://api.upstage.ai/v1'), **client_options)
+        result = analyze_brief_two_step(brief, client, max_repairs=args.max_repairs, **service_options)
     except BriefAnalysisError as error:
         emit(error.as_dict())
         return 1
     except Exception:
         emit(dict(error=dict(code='trial_failed', message='Không tạo hoặc chạy được client; không tạo hồ sơ.')))
         return 1
-    emit(dict(result=result, limits=dict(briefs=1, max_repairs=args.max_repairs,
-                                        max_json_calls=1 + args.max_repairs,
-                                        max_transport_attempts=3 * (1 + args.max_repairs)),
+    emit(dict(result=result,
               note='Chưa được chấm chất lượng/ngữ nghĩa; không tự lưu vào workspace.'))
     return 0
 

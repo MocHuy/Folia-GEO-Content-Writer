@@ -122,24 +122,87 @@
     }
   ],
   "origin": "fixture",
-  "attempts": 1,
+  "attempts": 2,
   "repairs": 0,
   "usage": [
     {
-      "inputTokens": 0,
-      "outputTokens": 0,
-      "totalTokens": 0,
-      "latencyMs": 0
+      "phase": "routing",
+      "usage": null
+    },
+    {
+      "phase": "extraction",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0,
+        "latencyMs": 0
+      }
     }
   ],
   "trace": [
     {
       "event": "generate",
+      "phase": "routing",
       "attempt": 1
     },
     {
       "event": "validated",
+      "phase": "routing",
       "attempt": 1
+    },
+    {
+      "event": "generate",
+      "attempt": 2,
+      "phase": "extraction"
+    },
+    {
+      "event": "validated",
+      "attempt": 2,
+      "phase": "extraction"
     }
-  ]
+  ],
+  "limits": {
+    "briefs": 1,
+    "stages": 2,
+    "max_repairs": 2,
+    "max_json_calls": 4,
+    "max_transport_attempts": 12,
+    "output_tokens_per_call": {
+      "routing": 1200,
+      "extraction": 7000
+    },
+    "max_requested_output_tokens": 22200
+  },
+  "routing": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "claims",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-5"
+      }
+    ],
+    "unassigned_segment_ids": [],
+    "semantic_review": "required",
+    "design": "two_step_not_end_to_end_model_verified"
+  }
 }

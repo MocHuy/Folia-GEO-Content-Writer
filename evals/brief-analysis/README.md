@@ -1,6 +1,8 @@
 # Bộ đánh giá phân tích brief B02
 
-`cases.json` chứa **11 brief, 9 nhóm tình huống**, expected outcomes và rubric. Đây là dữ liệu evaluator, không phải corpus/source, system prompt hoặc fixture đầu vào của service runtime. Không đưa file này vào retrieval, prompt model hay demo UI. Bộ này chưa phải benchmark chất lượng model và không thay dataset intent/PromptSet của UC-01.
+`cases.json` phiên bản 1.1.0 chứa **14 brief, 9 nhóm tình huống**, expected outcomes và rubric. Đây là dữ liệu evaluator, không phải corpus/source, system prompt hoặc fixture đầu vào của service runtime. Không đưa file này vào retrieval, prompt model hay demo UI. Bộ này chưa phải benchmark chất lượng model và không thay dataset intent/PromptSet của UC-01.
+
+Ba ca bổ sung: `current-four-facts` phải trích đúng bốn dữ kiện và absent aliases, không tự tạo persona/claim/description; `other-industry` kiểm dịch vụ sửa xe; `unlabelled-prose` kiểm văn xuôi không nhãn. Candidate rỗng có thể đúng B01 nhưng phải trượt các kiểm tra `required:` khi brief có dữ kiện. Phủ định/mâu thuẫn phải được trích đúng hoặc hỏi lại; quote khớp không đủ để chấm nghĩa đúng. Stub chỉ kiểm bộ đánh giá/chuyển đổi, không phải model accuracy.
 
 ## Chạy offline
 

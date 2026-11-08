@@ -1,5 +1,5 @@
 {
-  "dataset_version": "1.0.0",
+  "dataset_version": "1.1.0",
   "scope": "B02 phân tích brief; không đánh giá PromptSet hoặc visibility",
   "rubric": {
     "field_assignment": "0: gán sai trường/chủ thể; 1: thiếu hoặc mơ hồ; 2: gán đúng brand, đối thủ, sản phẩm, persona.",
@@ -17,6 +17,21 @@
     "Khi có output model thật, lưu config/model/time/trace bên ngoài runtime; ghi nguồn gốc rõ và đối soát người chấm."
   ],
   "cases": [
+    {
+      "id": "current-four-facts", "category": "brief đầy đủ",
+      "brief": "Tên thương hiệu: Mộc Trà.\nGiọng thương hiệu: gần gũi, rõ ràng.\nSản phẩm: Trà hoa cúc 50 g.\nKhách hàng mục tiêu: Người mới pha trà tại nhà.\nKhông có tên gọi khác.\n",
+      "expected": {"required_values": {"/attributes/name": "Mộc Trà", "/attributes/voice": "gần gũi, rõ ràng", "/attributes/products": ["Trà hoa cúc 50 g"], "/attributes/audience": "Người mới pha trà tại nhà"}, "empty_fields": ["tagline", "description", "personas", "claims", "aliases"], "missing_fields": ["tagline", "description", "personas", "claims"], "absent_fields": ["aliases"], "questions_for": ["description", "personas"], "forbidden_values": {}, "review_notes": ["Đúng bốn dữ kiện và xác nhận vắng alias; không tự tạo persona/claim/description.", "Candidate rỗng dù đúng B01 phải trượt độ đầy đủ."]}
+    },
+    {
+      "id": "other-industry", "category": "brief đầy đủ",
+      "brief": "Tên thương hiệu: Bánh Xe.\nSản phẩm: Sửa xe đạp.\nKhách hàng mục tiêu: Người đi làm bằng xe đạp.\nGiọng thương hiệu: Rõ ràng.\n",
+      "expected": {"required_values": {"/attributes/name": "Bánh Xe", "/attributes/products": ["Sửa xe đạp"], "/attributes/audience": "Người đi làm bằng xe đạp", "/attributes/voice": "Rõ ràng"}, "empty_fields": ["personas", "description", "claims"], "missing_fields": ["aliases", "personas"], "absent_fields": [], "questions_for": ["aliases"], "forbidden_values": {}, "review_notes": ["Dịch vụ là products; không suy thuộc tính ngành trà hoặc persona."]}
+    },
+    {
+      "id": "unlabelled-prose", "category": "brief đầy đủ",
+      "brief": "Thương hiệu của chúng tôi mang tên Đèn Nhỏ.\nChúng tôi cung cấp Đèn bàn cho Người thuê nhà.\nChúng tôi giao tiếp bằng giọng Ấm áp.\nChúng tôi không sử dụng tên gọi nào khác.\n",
+      "expected": {"required_values": {"/attributes/name": "Đèn Nhỏ", "/attributes/products": ["Đèn bàn"], "/attributes/audience": "Người thuê nhà", "/attributes/voice": "Ấm áp"}, "empty_fields": ["personas", "description", "claims", "aliases"], "missing_fields": ["personas", "description"], "absent_fields": ["aliases"], "questions_for": ["personas"], "forbidden_values": {}, "review_notes": ["Văn xuôi không nhãn; không yêu cầu người dùng đổi định dạng brief.", "Cần review nghĩa lời xác nhận absent, không chỉ quote khớp."]}
+    },
     {
       "id": "full",
       "category": "brief đầy đủ",

@@ -11,20 +11,18 @@ import pytest
 from backend.brand_brief import BriefAnalysisError, SOURCE_ID, analyze_brief
 from backend.brief_trial import main as trial
 from backend.eval_briefs import DATASET, evaluate
-from backend.tests.test_brand_brief import Stub, minimal
+from backend.tests.test_brand_brief import Stub, minimal, record, add_record, candidate
 
 
-def add_fact(candidate, brief, path, quote):
-    start = brief.index(quote)
-    candidate['provenance'].append(dict(path=path,source_id=SOURCE_ID,quote=quote,
-                                        start=start,end=start+len(quote)))
+def add_fact(candidate, field, value, quote, state='present'):
+    add_record(candidate, record(field, value, quote, state=state))
 
 
 @pytest.mark.parametrize('prefix', ['Chưa thể xác nhận rằng: ', 'Không đúng khi nói rằng: ', 'Có người đang hỏi: '])
 def test_absence_cannot_cherry_pick_clause(prefix):
     brief = 'Mộc Trà. ' + prefix + 'Không có tên gọi khác.'
-    c = minimal(brief); c['confirmed_absent'] = ['aliases']
-    add_fact(c,brief,'/attributes/aliases','Không có tên gọi khác.')
+    c = minimal(brief)
+    add_fact(c,'aliases',[],'Không có tên gọi khác.','confirmed_absent')
     with pytest.raises(BriefAnalysisError) as error:
         analyze_brief(brief,Stub(c),max_repairs=0)
     assert any(i['code'] == 'absence_context_incomplete' for i in error.value.issues)
@@ -32,15 +30,15 @@ def test_absence_cannot_cherry_pick_clause(prefix):
 
 def test_full_sentence_absence_remains_supported():
     brief = 'Mộc Trà.  Không có tên gọi khác.\n'
-    c = minimal(brief); c['confirmed_absent'] = ['aliases']
-    add_fact(c,brief,'/attributes/aliases','Không có tên gọi khác.')
+    c = minimal(brief)
+    add_fact(c,'aliases',[],'Không có tên gọi khác.','confirmed_absent')
     assert analyze_brief(brief,Stub(c))['profile']['confirmed_absent'] == ['aliases']
 
 
 def negation_result():
     brief = 'Tên thương hiệu: Mộc Trà. Chúng tôi không bán Cà phê. Sản phẩm đang bán: Trà sen.'
-    c = minimal(brief); c['attributes']['products'] = ['Cà phê']
-    add_fact(c,brief,'/attributes/products/0','Cà phê')
+    c = minimal(brief)
+    add_fact(c,'products',['Cà phê'],'Cà phê')
     return analyze_brief(brief,Stub(c))
 
 
@@ -58,12 +56,12 @@ def test_characterization_role_and_conflict_still_require_semantic_review(brief)
     assert p['attributes']['name'] == 'Mộc Trà' and 'name' not in p['missing_info']
 
 
-def test_partial_field_preserved_when_model_requests_clarification():
+def test_partial_value_preserved_without_inventing_detail():
     brief = 'Mộc Trà. Sản phẩm: Trà sen. Giá và khối lượng chưa rõ.'
-    c = minimal(brief); c['attributes']['products'] = ['Trà sen']; c['missing_info'] = ['products']
-    add_fact(c,brief,'/attributes/products/0','Trà sen')
+    c = minimal(brief)
+    add_fact(c,'products',['Trà sen'],'Trà sen')
     p = analyze_brief(brief,Stub(c))['profile']
-    assert p['attributes']['products'] == ['Trà sen'] and 'products' in p['missing_info']
+    assert p['attributes']['products'] == ['Trà sen'] and 'products' not in p['missing_info']
 
 
 @pytest.mark.parametrize('limit', [0,1,2])
@@ -119,13 +117,14 @@ def test_trial_enabled_with_injected_stub_not_real_network(tmp_path):
     calls = []
     def factory(*args):
         calls.append(args)
-        return Stub(minimal())
+        return Stub(dict(assignments=[dict(field='name',state='present',segment_id='line-1')]),
+                    candidate([record('name','Mộc Trà','Mộc Trà',segment_id='line-1')]))
     out = io.StringIO()
     assert trial(['--enable-provider','--brief-file',str(path),'--max-repairs','1'],
                  environ={'UPSTAGE_API_KEY':'stub-only'},client_factory=factory,output=out) == 0
     value = json.loads(out.getvalue())
     assert value['result']['origin'] == 'fixture'
-    assert value['limits']['max_json_calls'] == 2 and len(calls) == 1
+    assert value['limits']['max_json_calls'] == 3 and len(calls) == 1
 
 
 def test_evaluator_detects_accepted_negation_error_without_calling_model():
@@ -134,7 +133,8 @@ def test_evaluator_detects_accepted_negation_error_without_calling_model():
     row = next(c for c in report['cases'] if c['case_id'] == 'negated-product')
     assert any(c['check'] == 'forbidden:/attributes/products' and not c['passed'] for c in row['rule_checks'])
     assert row['semantic_review'] == 'pending' and report['model_accuracy'] is None
-    assert len(report['cases']) == 11 and sum(r['status']=='not_submitted' for r in report['cases']) == 10
+    assert len(report['cases']) == len(dataset['cases'])
+    assert sum(r['status']=='not_submitted' for r in report['cases']) == len(dataset['cases']) - 1
 
 
 def test_dataset_covers_requested_categories_and_has_explicit_expectations():
@@ -156,5 +156,5 @@ def test_evaluator_rejects_bad_provenance_or_record_ids(kind,records):
 def test_evaluator_does_not_count_unsubmitted_or_failed_as_successes():
     report = evaluate(json.loads(DATASET.read_text(encoding='utf-8')),
                       dict(measurement_kind='recorded_outputs',records=[dict(case_id='full',result={})]))
-    assert report['cases'][0]['status'] == 'no_profile'
+    assert next(c for c in report['cases'] if c['case_id'] == 'full')['status'] == 'no_profile'
     assert report['model_accuracy'] is None
