@@ -1,20 +1,20 @@
 :root {
   font-family: "Be Vietnam Pro", sans-serif;
-  color: #313336;
-  background: #f6f4f8;
+  color: #24211e;
+  background: #f7f6f2;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-size: 13px;
-  --paper: #f6f4f8;
+  --paper: #f7f6f2;
   --white: #fff;
-  --ink: #313336;
-  --muted: #838588;
-  --line: #e1e3e6;
+  --ink: #24211e;
+  --muted: #736c64;
+  --line: #e5dfd5;
   --orange: #bd5738;
-  --green: #3d624d;
-  --serif: "Be Vietnam Pro", sans-serif;
+  --green: #22734c;
+  --serif: "Newsreader", "Playfair Display", Georgia, "Times New Roman", serif;
 }
 * {
   box-sizing: border-box;

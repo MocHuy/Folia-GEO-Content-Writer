@@ -4,15 +4,16 @@ import {
   ArrowRight,
   BookOpen,
   Check,
-  ChevronRight,
   CircleHelp,
   FileText,
   FlaskConical,
   Loader2,
-  LogOut,
-  Menu,
+  Maximize2,
+  Minimize2,
+  Search,
   Settings2,
   Sparkles,
+  UserRound,
   Users as UsersIcon,
   X,
 } from "lucide-react";
@@ -30,9 +31,11 @@ import Brand from "./pages/Brand";
 import Visibility from "./pages/Visibility";
 import Activity from "./pages/Activity";
 import Users from "./pages/Users";
+import Profile from "./pages/Profile";
 import { roleLabels } from "./auth";
 import Login, { type User } from "./Login";
 import { api, post } from "./api";
+import NotchedBottomBar from "./NotchedBottomBar";
 
 const PreviewPage = import.meta.env.DEV
   ? lazy(() => import("./features/preview/PreviewPage"))
@@ -79,6 +82,13 @@ const pages: {
     icon: Sparkles,
     group: "Xem trước đề xuất",
     description: "3 vai trò & 8 UC nghiệp vụ",
+  },
+  {
+    id: "profile",
+    name: "Hồ sơ",
+    icon: UserRound as unknown as typeof FileText,
+    group: "Cá nhân",
+    description: "Tài khoản và không gian làm việc",
   },
 ];
 function routeFromHash() {
@@ -135,19 +145,32 @@ export default function App() {
       await post("/auth/logout");
       dirtyRef.current = false;
       setUser(null);
-      setMenuOpen(false);
     } catch (cause) {
       setToast(cause instanceof Error ? cause.message : "Chưa đăng xuất được. Hãy thử lại.");
     }
   };
   const [helpOpen, setHelpOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
   const [list, setList] = useState<ArticleListState>(() => savedList());
   const [toast, setToast] = useState("");
   const dirtyRef = useRef(false);
   const currentHash = useRef(window.location.hash);
   const currentRoute = useRef(route);
   const listScroll = useRef(0);
+
+  useEffect(() => {
+    const handleFs = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", handleFs);
+    return () => document.removeEventListener("fullscreenchange", handleFs);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
   const onDirtyChange = useCallback((dirty: boolean) => {
     dirtyRef.current = dirty;
   }, []);
@@ -160,7 +183,6 @@ export default function App() {
       return false;
     dirtyRef.current = false;
     window.location.hash = hash;
-    setMenuOpen(false);
     return true;
   }, []);
   useEffect(() => {
@@ -191,7 +213,6 @@ export default function App() {
       currentRoute.current = next;
       currentHash.current = window.location.hash;
       setRoute(next);
-      setMenuOpen(false);
       requestAnimationFrame(() =>
         window.scrollTo({
           top: next.page === "articles" && !next.id ? listScroll.current : 0,
@@ -213,7 +234,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape") setHelpOpen(false);
       const editing = (event.target as HTMLElement).closest(
         "input, textarea, select, [contenteditable]",
       );
@@ -277,8 +298,48 @@ export default function App() {
     !(route.page === "articles" && route.id === "new" && user.role !== "writer");
   const articlePageName = user.role === "reviewer" ? "Hàng chờ duyệt" : "Bài viết";
 
+  const navTabs = availablePages.map((p) => {
+    let badge: number | undefined;
+    let badgeLabel: string | undefined;
+    if (p.id === "articles" && user.role === "reviewer" && data?.articles) {
+      const count = data.articles.filter((a) => a.status === "review").length;
+      if (count > 0) {
+        badge = count;
+        badgeLabel = `${count} bài chờ duyệt`;
+      }
+    }
+    const shortLabel =
+      p.id === "articles"
+        ? user.role === "reviewer"
+          ? "Chờ duyệt"
+          : "Bài viết"
+        : p.id === "knowledge"
+          ? "Tài liệu"
+          : p.id === "brand"
+            ? "Thương hiệu"
+            : p.id === "visibility"
+              ? "Thử nghiệm"
+              : p.id === "activity"
+                ? "Nhật ký"
+                : p.id === "users"
+                  ? "Người dùng"
+                  : p.id === "profile"
+                    ? "Hồ sơ"
+                    : p.id === "preview"
+                      ? "Xem trước"
+                      : p.name;
+    return {
+      id: p.id,
+      name: p.id === "articles" ? articlePageName : p.name,
+      shortLabel,
+      icon: p.icon,
+      badge,
+      badgeLabel,
+    };
+  });
+
   return (
-    <div className="app-shell">
+    <div className="app-shell full-layout">
       <a
         className="skip-link"
         href="#main-content"
@@ -289,167 +350,124 @@ export default function App() {
       >
         Đến nội dung chính
       </a>
-      {menuOpen && (
-        <button
-          className="mobile-backdrop"
-          aria-label="Đóng điều hướng"
-          onClick={() => setMenuOpen(false)}
-        />
-      )}
-      <aside
-        className={`sidebar ${menuOpen ? "sidebar-open" : ""}`}
-        aria-label="Không gian làm việc"
-      >
-        <button
-          className="wordmark"
-          onClick={() => navigate("articles")}
-          aria-label="Folio — Bài viết"
-        >
-          <BrandMark />
-          <span className="wordmark-copy">
-            <strong>Folio</strong>
-            <small>Không gian biên tập</small>
-          </span>
-        </button>
-        <button
-          className="workspace-selector"
-          onClick={() => navigate("brand")}
-          title="Xem và chỉnh sửa hồ sơ thương hiệu"
-        >
-          <span className="workspace-avatar" aria-hidden="true">
-            {(data?.brand.name || "Hiên Trà").slice(0, 1).toUpperCase()}
-          </span>
-          <span className="workspace-identity">
-            <strong>{data?.brand.name || "Hiên Trà"}</strong>
-            <small>Hồ sơ thương hiệu</small>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-        <nav className="sidebar-nav" aria-label="Điều hướng chính">
-          {["Công việc", "Công cụ", "Quản trị", "Xem trước đề xuất"].map((group) => {
-            const groupPages = availablePages.filter((p) => p.group === group);
-            if (!groupPages.length) return null;
-            return (
-              <div className="nav-group" key={group}>
-                <span className="nav-group-label">
-                  {group === "Công việc" ? "Biên tập" : group}
-                </span>
-                {groupPages.map((p) => (
-                  <button
-                    key={p.id}
-                    className={`nav-item ${route.page === p.id ? "nav-active" : ""}`}
-                    onClick={() => navigate(p.id)}
-                    aria-current={route.page === p.id ? "page" : undefined}
-                  >
-                    <p.icon size={18} strokeWidth={1.7} />
-                    <span className="nav-item-copy">
-                      <span>{p.id === "articles" ? articlePageName : p.name}</span>
-                      {p.description && <small>{p.description}</small>}
-                    </span>
 
-                  </button>
-                ))}
-              </div>
-            );
-          })}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-user-block">
-            <div className="sidebar-user-info">
-              <span className="sidebar-user-avatar" aria-hidden="true">
-                {(user.username || "U").slice(0, 1).toUpperCase()}
-              </span>
-              <div className="sidebar-user-details">
-                <strong>{user.username}</strong>
-                <small>{roleLabels[user.role]} ({user.role})</small>
-              </div>
-            </div>
-            <button
-              className="sidebar-logout-btn"
-              onClick={() => void logout()}
-              aria-label="Đăng xuất"
-              title="Đăng xuất khỏi workspace"
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
-          <button
-            className="help-link"
-            aria-label="Hướng dẫn sử dụng"
-            onClick={() => setHelpOpen(true)}
-          >
-            <CircleHelp size={16} />
-            <span>
-              <strong>Hướng dẫn sử dụng</strong>
-              <small>Quy trình tạo và duyệt</small>
-            </span>
-            <ChevronRight size={13} />
-          </button>
-          <div className="sidebar-footer">
-            <div
-              className="workspace-health"
-              title={connected ? "Đã kết nối máy chủ" : "Chưa kết nối máy chủ"}
-            >
-              <span className={connected ? "live-dot" : "small-orange-dot"} />
-              <span>{connected ? "Đã kết nối" : "Mất kết nối"}</span>
-            </div>
-            <button
-              className="about-link"
-              aria-label="Giới thiệu Folio"
-              onClick={() => navigate("home")}
-            >
-              Giới thiệu <ArrowRight size={12} />
-            </button>
-          </div>
-        </div>
-      </aside>
       <div className="main-shell">
         <header className="topbar">
-          <div className="topbar-location">
+          <div className="topbar-left">
             <button
-              className="icon-button mobile-menu"
-              aria-label="Mở điều hướng"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              <Menu size={21} />
-            </button>
-            <button
-              className="mobile-brand"
+              className="topbar-brand"
               onClick={() => navigate("articles")}
               aria-label="Folio — về bài viết"
             >
               <BrandMark />
-              <span>Folio</span>
+              <span className="brand-text">
+                <strong>Folio</strong>
+                <small>Bàn biên tập</small>
+              </span>
             </button>
-            <span className="topbar-workspace">
-              {data?.brand.name || "Hiên Trà"}
-            </span>
-            <ChevronRight size={13} />
-            <strong>{route.page === "articles" ? articlePageName : current.name}</strong>
-            {route.id && (
-              <>
-                <ChevronRight size={13} />
-                <span className="breadcrumb-article">
-                  {route.id === "new"
-                    ? "Tạo bài viết mới"
-                    : article?.title || "Bản thảo"}
+
+            <span className="topbar-divider" aria-hidden="true" />
+
+            <nav className="topbar-breadcrumb" aria-label="Đường dẫn điều hướng">
+              <button
+                className="breadcrumb-item breadcrumb-workspace"
+                onClick={() => navigate("articles")}
+                title={`Không gian làm việc: ${data?.brand.name || "Hiên Trà"}`}
+              >
+                <span className="workspace-dot" aria-hidden="true" />
+                <span>{data?.brand.name || "Hiên Trà"}</span>
+              </button>
+
+              <span className="breadcrumb-separator" aria-hidden="true">/</span>
+
+              {route.id ? (
+                <button
+                  className="breadcrumb-item breadcrumb-ancestor"
+                  onClick={() => navigate("articles")}
+                  title="Quay lại danh sách bài viết"
+                >
+                  {route.page === "articles" ? articlePageName : current.name}
+                </button>
+              ) : (
+                <span className="breadcrumb-item breadcrumb-current">
+                  {route.page === "articles" ? articlePageName : current.name}
                 </span>
-              </>
-            )}
+              )}
+
+              {route.id && (
+                <>
+                  <span className="breadcrumb-separator" aria-hidden="true">/</span>
+                  <span
+                    className="breadcrumb-item breadcrumb-article"
+                    title={
+                      route.id === "new"
+                        ? "Tạo bài viết mới"
+                        : article?.title || "Bản thảo"
+                    }
+                  >
+                    {route.id === "new"
+                      ? "Tạo bài viết mới"
+                      : article?.title || "Bản thảo"}
+                  </span>
+                </>
+              )}
+            </nav>
           </div>
-          <button
-            className="demo-mode"
-            onClick={() => setHelpOpen(true)}
-            title="Xem chế độ chạy và trạng thái AI"
-          >
-            <span />
-            {route.page === "preview"
-              ? "Xem trước giao diện"
-              : data?.ai?.configured
-                ? "AI đã cấu hình"
-                : "Dữ liệu mẫu"}
-          </button>
+
+          <div className="topbar-right">
+            <button
+              className="topbar-search-trigger"
+              onClick={() => {
+                if (route.page !== "articles" || route.id) navigate("articles");
+                setTimeout(() => {
+                  document
+                    .querySelector<HTMLInputElement>('[aria-label="Tìm bài viết"]')
+                    ?.focus();
+                }, 80);
+              }}
+              title="Tìm kiếm bài viết (Ctrl K)"
+            >
+              <Search size={14} />
+              <span>Tìm bài viết...</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+
+            <button
+              className="demo-mode"
+              onClick={() => setHelpOpen(true)}
+              title="Xem chế độ chạy và trạng thái AI"
+            >
+              <span />
+              {route.page === "preview"
+                ? "Xem trước giao diện"
+                : data?.ai?.configured
+                  ? "AI đã cấu hình"
+                  : "Dữ liệu mẫu"}
+            </button>
+
+            <button
+              className="topbar-user-pill"
+              onClick={() => navigate("profile")}
+              title={`Hồ sơ: ${user.username} (${roleLabels[user.role]})`}
+              aria-label="Xem hồ sơ cá nhân"
+            >
+              <span className="topbar-user-avatar" aria-hidden="true">
+                {user.username.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="topbar-user-name">
+                {user.username.charAt(0).toUpperCase() + user.username.slice(1)}
+              </span>
+            </button>
+
+            <button
+              className="topbar-fullscreen-btn"
+              onClick={toggleFullscreen}
+              title={isFullscreen ? "Thu nhỏ (Esc)" : "Toàn màn hình (F11)"}
+              aria-label={isFullscreen ? "Thoát toàn màn hình" : "Chế độ toàn màn hình"}
+            >
+              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            </button>
+          </div>
         </header>
         <main
           id="main-content"
@@ -557,6 +575,7 @@ export default function App() {
                       setList((current) => ({ ...current, ...value }))
                     }
                     onSample={() => navigate("sample")}
+                    sourcesCount={data.sources.length}
                   />
                 ))}
               {route.page === "knowledge" && (
@@ -587,6 +606,15 @@ export default function App() {
                 />
               )}
               {route.page === "users" && <Users username={user.username} />}
+              {route.page === "profile" && data && (
+                <Profile
+                  user={user}
+                  brand={data.brand}
+                  onLogout={() => void logout()}
+                  onOpenHelp={() => setHelpOpen(true)}
+                  onNavigate={navigate}
+                />
+              )}
               {route.page === "preview" && PreviewPage && (
                 <Suspense fallback={<p role="status">Đang tải giao diện xem trước…</p>}>
                   <PreviewPage key={user.role} initialRole={user.role} navigate={navigate} />
@@ -597,6 +625,14 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <NotchedBottomBar
+        tabs={navTabs}
+        activeId={route.page as Page}
+        onSelect={(pageId) => {
+          navigate(pageId);
+        }}
+      />
       <Modal
         open={helpOpen}
         onOpenChange={setHelpOpen}

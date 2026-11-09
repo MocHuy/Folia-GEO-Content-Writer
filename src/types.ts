@@ -14,7 +14,8 @@ export type Page =
   | "visibility"
   | "activity"
   | "users"
-  | "preview";
+  | "preview"
+  | "profile";
 export interface Source {
   id: string;
   title: string;
