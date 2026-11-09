@@ -102,16 +102,58 @@ export interface Section {
   list?: string[];
   table?: string[][];
 }
+export interface ClaimLocation {
+  heading: string;
+  paragraphIndex: number;
+  sentenceIndex: number;
+  path: string;
+  charOffset?: [number, number];
+}
+
+export interface ClaimEvidenceItem {
+  chunkId: string;
+  sourceId: string;
+  snapshotId: string;
+  originalUrl?: string | null;
+  domain: string;
+  trustTier?: TrustTier | null;
+  quote: string;
+  startOffset: number;
+  endOffset: number;
+  relevanceScore?: number;
+  entailmentStatus?: "entails" | "refutes" | "neutral";
+}
+
 export interface Claim {
   id: string;
+  unitId?: string;
+  claimType?: "numerical" | "quantitative" | "comparative" | "qualitative";
   text: string;
   verdict: "supported" | "contradicted" | "unverifiable";
+  abstainReason?:
+    | "no_relevant_sources"
+    | "low_retrieval_confidence"
+    | "insufficient_evidence_density"
+    | "tier_insufficient"
+    | "untrusted_evidence"
+    | null;
+  action?: "keep" | "rewrite" | "remove";
+  suggestedCorrection?: string | null;
+  statusChange?: "resolved" | "persisting_issue" | "new_claim";
   sourceId: string | null;
   quote: string;
   checked?: boolean;
   explanation?: string;
   evidenceIds?: string[];
+  evidence?: ClaimEvidenceItem[];
   importance?: "important" | "minor";
+  location?: ClaimLocation;
+  checks?: {
+    subject: boolean;
+    predicate: boolean;
+    quantity: boolean;
+    scope: boolean;
+  };
 }
 export interface Verification {
   id: string;
@@ -121,10 +163,21 @@ export interface Verification {
   evidenceHash: string;
   complete: boolean;
   phase: "extracting" | "checking" | "complete" | "incomplete";
+  round?: number;
   units: { id: string; path: string; category: string }[];
   classifications: Record<string, { kind: string; claimIds: string[] }>;
   claims: Claim[];
   uncheckedReason?: string;
+  summary?: {
+    totalClaims: number;
+    supported: number;
+    contradicted: number;
+    unverifiable: number;
+    numericalClaims: number;
+    passGate: boolean;
+    score?: number;
+    issues?: string[];
+  };
 }
 export interface Trace {
   id: string;
@@ -142,6 +195,7 @@ export interface Article {
   lastError?: string;
   review?: { score: number; summary: string; issues: string[] };
   verification?: Verification | null;
+  verificationHistory?: Verification[];
   contentVersion?: number;
   contentHash?: string;
   approvalReasons?: string[];

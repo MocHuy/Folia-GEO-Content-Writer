@@ -4,8 +4,10 @@ Returns False when another batch is needed. Reports remain tied to the same
 content and evidence hashes; incomplete reports can never pass approval.
 """
 import copy
+import re
 from ..provider import ProviderError
-from .content import begin, claim, clean, content_hash, evidence_hash, now
+from .content import begin, claim, clean, content_hash, evidence_hash, now, location_from_path
+from .evidence_policy import are_sources_independent, detect_scope_mismatch, resolve_trust_tier
 from .retrieval import tokens, assess_evidence
 from .schemas import extraction_schema, checking_schema
 from .writing import draft_issues
@@ -51,11 +53,15 @@ def advance_verification(a, call, limit):
             for item in out['claims']:
                 if clean(item['text']) not in clean(u['text']) and clean(item['text']) not in clean(u['context']):
                     raise ValueError('Claim không xuất hiện trong nội dung.')
-                claims.append({**claim(u, item['text']), 'importance': item['importance']})
+                c_item = {**claim(u, item['text']), 'importance': item['importance']}
+                c_item['location'] = location_from_path(u['path'], a)
+                claims.append(c_item)
             # A model's inconsistent label must never discard a possible claim.
             # Check the whole unit if it flagged a claim but omitted its quote.
             if (u['numerical'] or out['classification'] == 'claim') and (not claims):
-                claims.append(claim(u, u['context'] if u['category'] == 'table' else u['text']))
+                fallback_claim = claim(u, u['context'] if u['category'] == 'table' else u['text'])
+                fallback_claim['location'] = location_from_path(u['path'], a)
+                claims.append(fallback_claim)
             if len({c['id'] for c in claims}) != len(claims):
                 raise ValueError('Claim trùng.')
             pending += claims
@@ -88,19 +94,101 @@ def advance_verification(a, call, limit):
                 verdict = 'contradicted'
             elif verdict == 'supported' and (not evidence or not guard['eligible'] or (not all(out['checks'].values()))):
                 verdict = 'unverifiable'
-            elif verdict == 'contradicted' and (not evidence or not guard['eligible']):
+            elif verdict == 'contradicted' and not evidence:
                 verdict = 'unverifiable'
-            updates[c['id']] = {**c, 'verdict': verdict, 'checked': True, 'sourceId': evidence[0]['sourceId'] if evidence else None, 'quote': '\n'.join((b['quote'] for b in evidence)), 'evidenceIds': ids, 'evidence': evidence, 'explanation': out['explanation'], 'semanticMethod': 'llm-entailment+conservative-guards'}
+
+            # Scope / year / unit / negation check
+            if evidence:
+                scope_res = detect_scope_mismatch(c['text'], evidence[0]['quote'])
+                if scope_res['mismatch']:
+                    verdict = 'contradicted'
+
+            c_type = c.get('claimType') or ('numerical' if bool(re.search(r'\d', c['text'])) else 'qualitative')
+            action = 'keep'
+            suggested_correction = None
+            abstain_reason = None
+
+            if c_type == 'numerical':
+                tier_a = [e for e in evidence if resolve_trust_tier(e)[0] == 'A']
+                tier_b = [e for e in evidence if resolve_trust_tier(e)[0] == 'B']
+                if not tier_a and (len(tier_b) < 2 or not are_sources_independent(tier_b)):
+                    if verdict == 'supported':
+                        verdict = 'unverifiable'
+                        abstain_reason = 'tier_insufficient'
+                    action = 'rewrite'
+                    suggested_correction = 'Bổ sung nguồn Tier B thứ hai độc lập hoặc chuyển sang câu định tính.'
+
+            if verdict == 'contradicted':
+                action = 'rewrite'
+                if evidence:
+                    suggested_correction = f"Đối chiếu lại với trích dẫn: '{evidence[0]['quote']}'"
+            elif verdict == 'unverifiable':
+                action = 'rewrite' if c_type == 'numerical' else 'remove'
+                if not abstain_reason:
+                    abstain_reason = 'insufficient_evidence_density' if evidence else 'no_relevant_sources'
+
+            updates[c['id']] = {
+                **c,
+                'claimType': c_type,
+                'verdict': verdict,
+                'action': action,
+                'suggestedCorrection': suggested_correction,
+                'abstainReason': abstain_reason,
+                'checked': True,
+                'sourceId': evidence[0]['sourceId'] if evidence else None,
+                'quote': '\n'.join((b['quote'] for b in evidence)),
+                'evidenceIds': ids,
+                'evidence': evidence,
+                'explanation': out['explanation'],
+                'semanticMethod': 'llm-entailment+conservative-guards',
+            }
         r['claims'] = [updates.get(c['id'], c) for c in r['claims']]
         a['claims'] = copy.deepcopy(r['claims'])
         a['review'] = raw['review']
         a['score'] = raw['review']['score']
         if any((not c.get('checked') for c in r['claims'])):
             return False
+
+    current_round = a.get('revisionCount', 0) + 1
+    r['round'] = current_round
+    prev_history = a.get('verificationHistory', [])
+    if current_round >= 2 and prev_history:
+        prev_claims = {pc['text']: pc for pc in prev_history[-1].get('claims', [])}
+        for c in r['claims']:
+            if c['text'] in prev_claims:
+                prev_v = prev_claims[c['text']].get('verdict')
+                if prev_v != 'supported' and c['verdict'] == 'supported':
+                    c['statusChange'] = 'resolved'
+                elif c['verdict'] != 'supported':
+                    c['statusChange'] = 'persisting_issue'
+            else:
+                c['statusChange'] = 'new_claim'
+        a['claims'] = copy.deepcopy(r['claims'])
+
+    hist = a.setdefault('verificationHistory', [])
+    if not any(h.get('id') == r.get('id') for h in hist):
+        hist.append(copy.deepcopy(r))
+
     r.update(complete=True, phase='complete', checkedAt=now())
     a['validationIssues'] = draft_issues(a)
     failed = any((c['verdict'] != 'supported' for c in r['claims'])) or a['validationIssues']
     if failed and a.get('revisionCount', 0) < 1 and (a.get('runCallCount', 0) + 2 < limit):
+        a['feedback'] = {
+            'review': a.get('review'),
+            'claims': [
+                {
+                    'id': c['id'],
+                    'text': c['text'],
+                    'claimType': c.get('claimType'),
+                    'verdict': c.get('verdict'),
+                    'action': c.get('action'),
+                    'suggestedCorrection': c.get('suggestedCorrection'),
+                    'explanation': c.get('explanation'),
+                }
+                for c in r['claims']
+            ],
+            'issues': a['validationIssues'],
+        }
         a.update(revisionCount=1, stageIndex=0, status='writing', progress=50, approval=None)
     else:
         a.update(stageIndex=2, status='review', progress=100)

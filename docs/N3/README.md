@@ -192,9 +192,34 @@ if not report.valid:
 
 ---
 
-## 10. Backward Compatibility & Test Safety
+## 11. N3.2 Hybrid Retrieval (BM25 + Vector Search)
 
-- **N1/N2/N4/N5 Compatibility**: All existing `SourceRecord` fields (`id`, `title`, `collection`, `domain`, `originalUrl`, `snapshotId`, `content`) are preserved without schema breakage.
-- **Restart Stability**: Workspace restart tests in `test_research.py` verify that restarting the backend preserves existing sources, snapshots, and chunk IDs without regressions.
-- **Zero Network in Tests**: Automated tests run entirely offline with mock transports (`httpx.MockTransport`), stubs, and temporary databases. No `.env` secrets or external APIs are accessed during testing.
+Milestone **N3.2** extends the N3 knowledge base infrastructure with hybrid lexical and semantic retrieval:
+
+- **Architecture & Technical Specification**: [`docs/N3/hybrid-retrieval.md`](hybrid-retrieval.md)
+- **Handover Report & Developer Usage Guide**: [`docs/N3/N3.2-handover-report.md`](N3.2-handover-report.md)
+- **Evaluation Smoke Test Queries (20 questions)**: [`evals/retrieval_20_questions.json`](../../evals/retrieval_20_questions.json)
+- **Scaling Benchmarks & Comparison Scripts**:
+  - `scripts/benchmark_vector_store.py`: Benchmark SQLite VectorStore at 1k, 10k, and 100k vectors.
+  - `scripts/benchmark_retrieval_comparison.py`: Side-by-side comparison between BM25, Upstage Solar-2, and CodeFuse F2LLM.
+
+---
+
+## 12. N3.3 Fact-Checker & Evidence Adjudication
+
+Milestone **N3.3** implements independent factual verification:
+
+- **Claim Extraction & 100% Numerical Recall Guarantee**: `backend/agent/claim_extraction.py`
+- **Evidence Policy & Trust Tiers Adjudication (Policy v2)**: `backend/agent/evidence_policy.py`
+- **Unified Fact-Checker Service**: `backend/agent/fact_checker.py`
+- **Data Contract & Schema**: [`contracts/n3-03/README.md`](../../contracts/n3-03/README.md) & [`contracts/n3-03/ClaimReport.schema.json`](../../contracts/n3-03/ClaimReport.schema.json)
+- **Evaluation Dataset (40 Gold Claims & Trap Cases)**: `evals/gold_factcheck_40.json`
+
+---
+
+## 13. General Directory Index & Navigation
+
+For the comprehensive index and navigation across all N3 sub-milestones (N3.1, N3.2, N3.3) and team integration guides, see:
+👉 [**docs/N3/INDEX.md**](INDEX.md)
+
 

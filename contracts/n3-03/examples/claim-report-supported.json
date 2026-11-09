@@ -1,0 +1,63 @@
+{
+  "id": "e4b3c2a1-5d6e-4f8a-9b0c-1d2e3f4a5b6c",
+  "articleId": "art-demo-pho-tra-01",
+  "contentVersion": 1,
+  "contentHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "evidenceHash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "policyVersion": "grounding-python-v2",
+  "checkedAt": "2026-11-08T15:30:00Z",
+  "round": 1,
+  "summary": {
+    "totalClaims": 1,
+    "supported": 1,
+    "contradicted": 0,
+    "unverifiable": 0,
+    "numericalClaims": 1,
+    "passGate": true,
+    "score": 100,
+    "issues": []
+  },
+  "claims": [
+    {
+      "id": "claim:7f8a9b1c2d3e4f5a6b7c8d9e",
+      "unitId": "u:1a2b3c4d5e6f7a8b9c0d1e2f",
+      "claimType": "numerical",
+      "text": "Trà Cúc Mộc có khối lượng đóng gói là 40 g mỗi túi.",
+      "importance": "important",
+      "location": {
+        "heading": "1. Thông tin quy cách và đóng gói",
+        "paragraphIndex": 0,
+        "sentenceIndex": 1,
+        "path": "content.0.paragraphs.0.sentence.1",
+        "charOffset": [145, 195]
+      },
+      "verdict": "supported",
+      "abstainReason": null,
+      "action": "keep",
+      "suggestedCorrection": null,
+      "checks": {
+        "subject": true,
+        "predicate": true,
+        "quantity": true,
+        "scope": true
+      },
+      "evidence": [
+        {
+          "chunkId": "sha256:d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5:c2",
+          "sourceId": "product-catalog",
+          "snapshotId": "sha256:d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5",
+          "originalUrl": null,
+          "domain": "catalog.internal",
+          "trustTier": "A",
+          "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "startOffset": 120,
+          "endOffset": 172,
+          "relevanceScore": 0.95,
+          "entailmentStatus": "entails"
+        }
+      ],
+      "explanation": "Khẳng định khớp chính xác về chủ thể và khối lượng 40g với tài liệu nguồn chính thức Tier A."
+    }
+  ]
+}
+

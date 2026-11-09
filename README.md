@@ -81,4 +81,18 @@ python -m backend.n5_demo
 
 Đợt tiếp nối N5 có EditorReview v2 và API phân tích/lưu/kích hoạt BrandProfile của N2. Xem [hướng dẫn tích hợp 06/11](docs/N5/integration-2026-11-06.md); chạy `python -m backend.n5_integration_demo` để thử offline, `python -m backend.n5_preflight` để kiểm biến cấu hình WordPress mà không gọi mạng.
 
+## Phần N3: thu thập nguồn, hybrid retrieval và kiểm chứng (Fact-checker)
+
+Cấu phần N3 đảm bảo dữ liệu nghiên cứu, trích xuất bằng chứng bất biến và kiểm chứng thông tin trước khi duyệt:
+- **N3.1**: Thu thập nguồn web an toàn, snapshot bất biến, chống trùng nội dung (`duplicateOf`), phân hạng tin cậy [Trust Tiers A/B/C](docs/N3/trust-tiers.md) và lưu sidecar raw HTML.
+- **N3.2**: Truy xuất lai ghép [Hybrid Retrieval](docs/N3/hybrid-retrieval.md) kết hợp BM25 tiếng Việt và Vector Search (SQLite BLOB, Reciprocal Rank Fusion). Chi tiết xem [Báo cáo bàn giao N3.2](docs/N3/N3.2-handover-report.md).
+- **N3.3**: Trích xuất khẳng định nguyên tử bảo đảm 100% recall số liệu, chính sách bằng chứng Policy v2 (1 nguồn Tier A hoặc 2 nguồn Tier B), và sinh [báo cáo kiểm chứng ClaimReport](contracts/n3-03/README.md).
+
+Đọc toàn bộ chỉ mục và bản đồ điều hướng tại [Hướng dẫn N3 (N3.1, N3.2, N3.3)](docs/N3/INDEX.md) hoặc [Tài liệu N3.1](docs/N3/README.md). Chạy kiểm thử offline N3:
+
+```powershell
+conda activate se373
+pytest backend/tests/test_source_snapshots.py backend/tests/test_retrieval_*.py backend/tests/test_factcheck_*.py
+```
+
 Máy này đã có env `se373` và `FOLIO_PYTHON` để npm dùng Python Conda. Trên máy khác, sau khi cài dependency trong env đang kích hoạt, có thể đặt `$env:FOLIO_PYTHON = (Get-Command python).Source` trước khi chạy các lệnh npm. Demo dùng workspace riêng trong `.local/n5-demo/`, WordPress/Editor giả có nhãn rõ và không gọi mạng.

@@ -156,20 +156,30 @@ export default function Knowledge({
       )}
 
       <div className="list-toolbar">
-        <div className="filter-tabs" role="group" aria-label="Lọc bộ sưu tập">
-          {collections.map((collection) => (
-            <button
-              key={collection}
-              aria-pressed={filter === collection}
-              className={filter === collection ? "active" : ""}
-              onClick={() => {
-                setFilter(collection);
-                setSelectedId(null);
-              }}
-            >
-              {collection}
-            </button>
-          ))}
+        <div className="filter-group">
+          <span className="filter-label">Bộ sưu tập:</span>
+          <div className="filter-tabs" role="group" aria-label="Lọc bộ sưu tập">
+            {collections.map((collection) => {
+              const count =
+                collection === "Tất cả"
+                  ? sources.length
+                  : sources.filter((s) => s.collection === collection).length;
+              return (
+                <button
+                  key={collection}
+                  aria-pressed={filter === collection}
+                  className={filter === collection ? "active" : ""}
+                  onClick={() => {
+                    setFilter(collection);
+                    setSelectedId(null);
+                  }}
+                >
+                  <span>{collection}</span>
+                  <span className="filter-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="list-search">
           <Search size={16} />

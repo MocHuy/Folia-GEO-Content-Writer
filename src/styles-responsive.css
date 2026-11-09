@@ -582,30 +582,71 @@ td {
   overflow: hidden;
 }
 .list-toolbar {
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
   margin-bottom: 0;
 }
+.filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+}
+.filter-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
 .filter-tabs {
-  gap: 3px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   flex-wrap: wrap;
   border-bottom: 0;
 }
 .filter-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
-  min-height: 40px;
-  padding: 8px 11px;
+  min-height: 36px;
+  padding: 6px 10px;
   color: var(--muted);
   border-radius: 4px;
-  border-bottom: 0;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+}
+.filter-tabs > button:hover {
+  background: #f8f9fa;
+  color: var(--ink);
 }
 .filter-tabs > button.active {
-  color: var(--green);
-  background: #e8eaed;
-  font-weight: 500;
+  color: var(--accent-ink);
+  background: var(--accent-pale);
+  border-color: var(--accent-border, #d1c7dc);
+  font-weight: 600;
 }
-.filter-tabs > button > span {
-  font-size: 11px;
+.filter-tabs .filter-count {
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 9px;
+  background: #f1f3f5;
+  color: #666;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.filter-tabs > button.active .filter-count {
+  background: #fff;
+  color: var(--accent-strong);
+  border: 1px solid var(--accent-border, #d1c7dc);
 }
 .list-search {
   min-height: 39px;
