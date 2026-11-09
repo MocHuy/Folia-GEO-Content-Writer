@@ -1,0 +1,137 @@
+"""B04 workspace boundary: authenticated callers, immutable snapshots, idempotent runs."""
+import copy
+import hashlib
+import json
+import re
+import sqlite3
+from uuid import uuid4
+from .errors import ApiError
+from ..contracts.brand_visibility import validate_contract
+from ..prompt_generation import prepare_inputs, check_prompt_set
+from ..semantic_dedup import deduplicate_prompt_set
+from ..embedding_provider import MODEL
+
+
+def encode(value):
+    return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+
+
+class PromptDedupAPI:
+    def __init__(self,store,embedding_factory=None,chat=None):
+        self.store,self.embedding_factory,self.chat=store,embedding_factory,chat
+        with store.connect() as db:
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS b04_inputs (
+                    key TEXT PRIMARY KEY, set_id TEXT NOT NULL, version INTEGER NOT NULL,
+                    data TEXT NOT NULL, UNIQUE(set_id,version));
+                CREATE TABLE IF NOT EXISTS b04_runs (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, token TEXT NOT NULL,
+                    fingerprint TEXT NOT NULL UNIQUE, input_key TEXT NOT NULL,
+                    status TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(owner,token));
+            ''')
+
+    def config(self):
+        return dict(configured=bool(self.embedding_factory),chat_configured=bool(self.chat),
+            embedding_model=MODEL,chat_model=getattr(self.chat,'model',None),threshold=0.9,
+            max_refills=2,max_generation_calls=2,max_review_calls=2,
+            review_tokens_per_call=4000,generation_tokens_per_call=12000,
+            embedding_timeout_seconds=60,chat_timeout_seconds=dict(connect=120,read=getattr(self.chat,'read_timeout',120),write=120,pool=120),
+            embedding_retries=0,chat_retry=dict(max_retries=2,statuses=[429,502,503,504],backoff_seconds=[1,2]),
+            review='model_assisted_not_certification')
+
+    def dispatch(self,path,method,b,user):
+        if not user:
+            raise ApiError(401,'Vui lòng đăng nhập.')
+        if method=='POST' and user['role'] not in ('writer','admin'):
+            raise ApiError(403,'Chỉ writer/admin được nhập và chạy B04.')
+        if path=='b04/config' and method=='GET': return self.config()
+        if path=='b04/inputs' and method=='GET':
+            with self.store.connect() as db:
+                return [dict(key=k,**json.loads(d)) for k,d in db.execute('SELECT key,data FROM b04_inputs ORDER BY rowid DESC')]
+        if path=='b04/runs' and method=='GET':
+            with self.store.connect() as db:
+                return [json.loads(d) for (d,) in db.execute('SELECT data FROM b04_runs ORDER BY rowid DESC')]
+        if path=='b04/inputs' and method=='POST': return self.import_input(b)
+        if path=='b04/runs' and method=='POST': return self.run(b,user)
+        raise ApiError(404,'Không tìm thấy thao tác B04.')
+
+    def import_input(self,b):
+        try:
+            brand,ps=b['brand'],b['prompt_set']
+            validate_contract('BrandProfile',brand)
+            validate_contract('PromptSet',ps,brand=brand)
+            prepare_inputs(brand,ps['topics'])
+            if not check_prompt_set(ps,brand,ps['topics'])['passed']: raise ValueError()
+            if b.get('origin') not in ('authored_fixture','user_supplied'): raise ValueError()
+        except Exception:
+            raise ApiError(400,'JSON không hợp lệ B01/B03 hoặc thiếu nhãn nguồn dữ liệu.') from None
+        data=dict(brand=brand,prompt_set=ps,origin=b['origin'])
+        key=hashlib.sha256(encode(data).encode()).hexdigest()
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            old=db.execute('SELECT key,data FROM b04_inputs WHERE set_id=? AND version=?',(ps['id'],ps['version'])).fetchone()
+            if old:
+                if json.loads(old[1])!=data: raise ApiError(409,'ID/version đã có dữ liệu khác; không ghi đè.')
+                return dict(key=old[0],**data)
+            # A BrandProfile version cannot silently acquire different content either.
+            for (raw,) in db.execute('SELECT data FROM b04_inputs'):
+                other=json.loads(raw)['brand']
+                if (other['id'],other['version'])==(brand['id'],brand['version']) and other!=brand:
+                    raise ApiError(409,'BrandProfile ID/version đã có nội dung khác.')
+            try: db.execute('INSERT INTO b04_inputs VALUES (?,?,?,?)',(key,ps['id'],ps['version'],encode(data)))
+            except sqlite3.IntegrityError: raise ApiError(409,'Phiên bản đã được lưu; tải lại danh sách.') from None
+        return dict(key=key,**data)
+
+    def run(self,b,user):
+        budget=b.get('max_refills',0)
+        token=b.get('request_id','')
+        if (type(budget) is not int or not 0<=budget<=2 or not isinstance(token,str)
+            or not re.fullmatch(r'[A-Za-z0-9-]{8,80}',token) or b.get('confirm_provider') is not True):
+            raise ApiError(400,'Cần xác nhận chạy provider, request_id và giới hạn 0–2.')
+        if not self.embedding_factory or (budget and not self.chat):
+            raise ApiError(503,'Chưa cấu hình đủ embedding/chat backend.')
+        key=b.get('input_key')
+        if not isinstance(key,str): raise ApiError(400,'Chọn phiên bản đầu vào.')
+        fingerprint=hashlib.sha256(encode([key,budget,self.config()]).encode()).hexdigest()
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            prior=db.execute('SELECT fingerprint,data FROM b04_runs WHERE owner=? AND token=?',(user['username'],token)).fetchone()
+            if prior and prior[0]!=fingerprint: raise ApiError(409,'request_id đã dùng cho yêu cầu khác.')
+            old=db.execute('SELECT data FROM b04_runs WHERE fingerprint=?',(fingerprint,)).fetchone()
+            if old: return json.loads(old[0])
+            raw=db.execute('SELECT data FROM b04_inputs WHERE key=?',(key,)).fetchone()
+            if not raw: raise ApiError(404,'Không tìm thấy phiên bản đầu vào.')
+            source=json.loads(raw[0])
+            run=dict(id=str(uuid4()),status='pending',input_key=key,input=source,
+                     config=self.config(),max_refills=budget,result=None,output_key=None,
+                     origin='provider',created_by=user['username'])
+            db.execute('INSERT INTO b04_runs VALUES (?,?,?,?,?,?,?)',
+                (run['id'],user['username'],token,fingerprint,key,'pending',encode(run)))
+        # No SQLite or workspace lock held across provider calls.
+        embedding=None
+        try:
+            embedding=self.embedding_factory()
+            result=deduplicate_prompt_set(source['prompt_set'],source['brand'],embedding,
+                embedding_model=embedding.model,generation_client=self.chat,review_client=self.chat,max_refills=budget)
+            run.update(status=result['status'],result=result,
+                       embedding_requests=copy.deepcopy(getattr(embedding,'requests',[])),
+                       origin='fixture' if getattr(embedding,'origin',None)=='fixture' else 'provider')
+        except Exception:
+            run.update(status='failed',error={'code':'b04_execution_failed'})
+        finally:
+            if embedding is not None and hasattr(embedding,'close'): embedding.close()
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if run['status']=='passed':
+                ps=run['result']['prompt_set']
+                data=dict(brand=source['brand'],prompt_set=ps,origin=run['origin'])
+                output_key=hashlib.sha256(encode(data).encode()).hexdigest()
+                try:
+                    db.execute('INSERT INTO b04_inputs VALUES (?,?,?,?)',(output_key,ps['id'],ps['version'],encode(data)))
+                    run['output_key']=output_key
+                except sqlite3.IntegrityError:
+                    run.update(status='needs_review',error={'code':'output_version_conflict'})
+                    run['result'].update(status='needs_review',prompt_set=None)
+            db.execute("UPDATE b04_runs SET status=?,data=? WHERE id=? AND status='pending'",
+                       (run['status'],encode(run),run['id']))
+        return run

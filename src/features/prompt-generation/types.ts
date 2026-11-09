@@ -17,12 +17,13 @@ export interface RuleReport {
   semantic_quality: string;
   semantic_dedup: string;
 }
-export interface PromptResult {
-  prompt_set: {
+export interface PromptSet {
     schema_version: string; id: string; version: number;
     brand_profile: { id: string; version: number }; topics: string[]; prompts: Prompt[];
     errors: { code: string; stage: string; message: string; retryable: boolean }[];
-  };
+}
+export interface PromptResult {
+  prompt_set: PromptSet;
   origin: "fixture" | "provider";
   attempts: number; repairs: number; report: RuleReport;
 }
@@ -32,3 +33,24 @@ export interface PromptFailure {
   attempts: number; repairs: number; report: RuleReport | null;
 }
 export type PromptGenerator = (brand: BrandProfile, topics: string[]) => Promise<PromptResult | PromptFailure>;
+
+export interface SemanticDedupResult {
+  status: "passed" | "not_passed" | "failed" | "needs_review";
+  prompt_set: PromptSet | null;
+  input_ref: { id: string; version: number } | null;
+  proposed_ref: { id: string; version: number } | null;
+  candidate_prompts: Prompt[];
+  comparison_prompts?: Prompt[];
+  report: {
+    threshold: number; kept_ids: string[]; issues: RuleIssue[]; rules: RuleReport | null;
+    compared_count?: number;
+    embedding_model: { provider: string; name: string; revision: string | null } | null;
+    embedding_origin: "fixture" | "client";
+    embedding_calls: number; generator_calls: number;
+    review_calls?: number; reviews?: unknown[];
+    final_pairs: { checked_pairs: number; max_similarity: number | null; all_pairs_below_threshold: boolean } | null;
+    rounds: { round: number; kept_ids: string[];
+      removed: { kept_id: string; dropped_id: string; similarity: number }[] }[];
+  };
+}
+export type SemanticDeduplicator = (brand: BrandProfile, promptSet: PromptSet) => Promise<SemanticDedupResult>;

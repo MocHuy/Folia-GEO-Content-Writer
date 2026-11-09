@@ -11,6 +11,7 @@
 | Contract N2 B01 cho brand/prompt/phép đo | [Schema, ví dụ và bàn giao B01](n2-b01-contracts.md) — đề xuất chờ nhóm thống nhất; chưa tích hợp API |
 | N2.1 B02 phân tích brief | [Service, component mẫu và kiểm chứng B02](n2-b02-brief-analysis.md) — client inject, demo fixture offline; chưa nối API/lưu hồ sơ |
 | N2.2 B03 sinh và kiểm tập prompt | [Service, validator quy tắc và bảng mẫu B03](n2-b03-prompt-generation.md) — client inject, chưa đánh giá ngữ nghĩa/B04 |
+| N2.2 B04 loại prompt trùng ngữ nghĩa | [Bàn giao B04 ngày 10/11/2026](n2-b04-semantic-dedup.md) — đã thử luồng thật và lưu v1/v2; eval 30 cặp nhãn tạm: precision 66.7%, recall 22.2%; chưa nghiệm thu UC-01 |
 | Giao diện và quyền cho Writer, Reviewer, Admin | [Phân tích giao diện ba actor](KiemTraDeTai/09-giao-dien-ba-actor.md) — đề xuất |
 | Quyết định sản phẩm và tổng quan thiết kế lại | [Phân tích đề tài và thiết kế](phan-tich-de-tai-va-thiet-ke.md) |
 | Vai trò và chính sách kiêm nhiệm | [Vai trò người dùng](KiemTraDeTai/actors.md) — đề xuất |

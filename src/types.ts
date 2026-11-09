@@ -8,6 +8,7 @@ export type Status =
   | "rejected"
   | "failed";
 export type Page =
+  | "prompt-dedup"
   | "articles"
   | "knowledge"
   | "brand"
