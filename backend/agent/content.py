@@ -13,14 +13,14 @@ def clean(text):
 
 def content_hash(a):
     fields = ('title', 'excerpt', 'keyword', 'intent', 'aiDisclosure', 'content')
-    return digest({**{k: a.get(k) for k in fields}, **{k: a[k] for k in ('faq', 'steps') if k in a}})
+    return digest({**{k: a.get(k) for k in fields}, **{k: a[k] for k in ('faq', 'steps', 'metaDescription', 'secondaryKeywords', 'targetPrompts', 'citations', 'outline', 'writerMissingInfo') if k in a}})
 
 def evidence_hash(a):
     return digest(a.get('evidenceSources', []))
 
 def invalidate(a):
     a.update(verification=None, approval=None, approvedAt=None)
-    for key in ('schemaResult', 'editorReview', 'n5SubmissionId', 'n5ApprovalId'):
+    for key in ('schemaResult', 'editorReview', 'writerValidation', 'n5SubmissionId', 'n5ApprovalId'):
         a.pop(key, None)
 
 def touch(a):
@@ -123,6 +123,10 @@ def can_approve(a):
         errors.append('Bài chưa có nội dung.')
     if a.get('engine') == 'ai':
         errors += a.get('validationIssues', [])
+        if a.get('writerContractVersion'):
+            editor = a.get('editorReview')
+            if not editor or editor['contentHash'] != content_hash(a) or editor['verdict'] != 'pass':
+                errors.append('Editor toàn bài chưa đạt cho phiên bản hiện tại.')
     return errors + reasons(a)
 
 def approve(a, actor='local-editor'):

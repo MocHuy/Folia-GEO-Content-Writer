@@ -16,6 +16,7 @@ export type Page =
   | "users"
   | "preview";
 export interface Source {
+  chunks?: { id: string; quote: string; security?: { suspicious: boolean } }[];
   id: string;
   title: string;
   collection: string;
@@ -32,6 +33,10 @@ export interface Source {
   content: string;
 }
 export interface Section {
+  id?: string;
+  level?: 2 | 3;
+  format?: "paragraph" | "list" | "steps" | "table";
+  targetPromptIds?: string[];
   heading: string;
   paragraphs: string[];
   list?: string[];
@@ -69,6 +74,15 @@ export interface Trace {
   kind: string;
 }
 export interface Article {
+  writerMissingInfo?: string[];
+  citations?: Citation[];
+  targetPrompts?: { id: string; text: string }[];
+  targetPromptsOrigin?: "selected" | "topic";
+  metaDescription?: string;
+  secondaryKeywords?: string[];
+  outline?: OutlinePlan;
+  editorReview?: EditorReview;
+  writerValidation?: WriterValidation;
   researchMode?: "web" | "library";
   engine?: "ai" | "demo";
   model?: string;
@@ -106,6 +120,69 @@ export interface Article {
   sourceIds: string[];
   claims: Claim[];
   trace: Trace[];
+}
+export interface Citation {
+  sourceId: string;
+  chunkId: string;
+  location: string;
+}
+export interface OutlinePlan {
+  title: string;
+  meta_description: string;
+  primary_keyword: string;
+  secondary_keywords: string[];
+  target_prompts: { id: string; text: string }[];
+  sections: {
+    id: string;
+    heading: string;
+    level: number;
+    answer_first: string;
+    points: string[];
+    format: string;
+    needs_citation: boolean;
+    target_prompt_ids: string[];
+  }[];
+  faq: { question: string; target_prompt_ids: string[] }[];
+}
+export interface EditorItem {
+  rule_id: string;
+  group: "seo" | "geo" | "brand" | "compliance";
+  passed: boolean;
+  method: "rule" | "llm";
+  location: string;
+  message: string;
+  suggestion: string;
+}
+export interface EditorReview {
+  id: string;
+  revisionId: string;
+  contentHash: string;
+  rubricVersion: string;
+  score: number;
+  verdict: "pass" | "revise" | "fail";
+  method: string;
+  compliance: boolean;
+  items: EditorItem[];
+}
+export interface WriterValidation {
+  contentHash: string;
+  wordCount: number;
+  passed: boolean;
+  issues: {
+    rule_id: string;
+    severity: "error" | "warning";
+    group: string;
+    location: string;
+    message: string;
+    suggestion: string;
+  }[];
+  similarity: {
+    ratio: number;
+    threshold: number;
+    passed: boolean;
+    complete: boolean;
+    matches: { kind: string; id: string; location: string; text: string }[];
+  };
 }
 export interface Brand {
   name: string;

@@ -27,7 +27,9 @@ def tick(store, ai_client):
                 continue
             candidate = copy.deepcopy(original)
             before = copy.deepcopy(original)
-            input_state = {"sources": copy.deepcopy(state["sources"])}
+            input_state = {"sources": copy.deepcopy(state["sources"]),
+                           "articles": [{key: copy.deepcopy(a[key]) for key in ('id', 'title', 'excerpt', 'content')}
+                                        for a in state['articles'] if a['id'] != article_id]}
             trace_start = len(candidate.get('trace', []))
         try:
             if candidate.get("engine") == "ai":
@@ -37,7 +39,7 @@ def tick(store, ai_client):
         except Exception as error:
             stage = next(
                 (event['node'] for event in reversed(candidate.get('trace', [])[trace_start:])
-                 if event['node'] in {'outline', 'writer', 'claim-extraction', 'fact-check', 'kb-search', 'web-search', 'research-query'}),
+                 if event['node'] in {'outline', 'writer', 'editor', 'claim-extraction', 'fact-check', 'kb-search', 'web-search', 'research-query'}),
                 'workflow',
             )
             stage_label = {
@@ -46,6 +48,7 @@ def tick(store, ai_client):
                 'kb-search': 'Tìm nguồn', 'workflow': 'Xử lý bài',
                 'web-search': 'Tìm nguồn web',
                 'research-query': 'Mở rộng từ khóa nghiên cứu',
+                'editor': 'Biên tập toàn bài',
             }[stage]
             detail = str(error) if isinstance(error, ProviderError) else 'Có lỗi xử lý nội bộ; hãy thử lại hoặc kiểm tra nhật ký.'
             candidate.update(

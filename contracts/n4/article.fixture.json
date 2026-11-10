@@ -1,0 +1,1618 @@
+{
+  "id": "n4-fixture",
+  "title": "Pha trà tại nhà theo khẩu vị của bạn",
+  "keyword": "pha trà",
+  "engine": "demo",
+  "status": "review",
+  "score": null,
+  "claims": [],
+  "author": "Demo N4",
+  "model": "fixture",
+  "createdAt": "2026-11-09T14:58:07.524Z",
+  "updatedAt": "2026-11-09T14:58:07.524Z",
+  "progress": 100,
+  "intent": "informational",
+  "targetPrompts": [
+    {
+      "id": "p1",
+      "text": "Pha trà tại nhà như thế nào?"
+    }
+  ],
+  "brandSnapshot": {
+    "name": "Hiên Trà",
+    "voice": "Gần gũi, điềm đạm, xưng mình - bạn.",
+    "pronouns": "mình - bạn",
+    "forbidden": "chữa bệnh, tốt nhất",
+    "approvedClaims": []
+  },
+  "evidenceSources": [
+    {
+      "id": "tea-guide",
+      "title": "Nguồn tự biên soạn cho demo N4",
+      "content": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+      "originalUrl": null,
+      "domain": "local",
+      "collection": "Demo N4",
+      "updatedAt": "2026-11-09T00:00:00Z",
+      "origin": "self-authored-fixture",
+      "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+      "chunks": [
+        {
+          "id": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf:c1",
+          "sourceId": "tea-guide",
+          "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+          "originalUrl": null,
+          "quote": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+          "start": 0,
+          "end": 59,
+          "metadata": {
+            "title": "Nguồn tự biên soạn cho demo N4",
+            "domain": "local",
+            "fetchedAt": "2026-11-09T00:00:00Z",
+            "publishedAt": null,
+            "origin": "self-authored-fixture",
+            "license": null
+          },
+          "security": {
+            "suspicious": false,
+            "reasons": []
+          }
+        }
+      ],
+      "security": {
+        "suspicious": false,
+        "reasons": []
+      }
+    }
+  ],
+  "sourceIds": [
+    "tea-guide"
+  ],
+  "content": [
+    {
+      "id": "prepare",
+      "heading": "Pha trà với dụng cụ sẵn có",
+      "level": 2,
+      "format": "table",
+      "targetPromptIds": [
+        "p1"
+      ],
+      "paragraphs": [
+        "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+        "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+        "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+        "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+        "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+        "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+        "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+        "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+        "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+        "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+        "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+        "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+        "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+        "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+        "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+        "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+        "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+        "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+        "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+        "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng."
+      ],
+      "list": [
+        "Xem thêm [kho hướng dẫn](/articles/tea-basics)."
+      ],
+      "table": [
+        [
+          "Dụng cụ",
+          "Cách chọn"
+        ],
+        [
+          "Cốc",
+          "Dễ cầm và chịu nhiệt"
+        ]
+      ]
+    },
+    {
+      "id": "faq-intro",
+      "heading": "Câu hỏi thường gặp",
+      "level": 2,
+      "paragraphs": [
+        "Bạn nên chọn dụng cụ phù hợp, đọc hướng dẫn nguyên liệu và điều chỉnh hương vị theo cảm nhận của mình."
+      ],
+      "list": [],
+      "table": [],
+      "targetPromptIds": []
+    },
+    {
+      "id": "faq-1",
+      "heading": "Chọn cốc thế nào?",
+      "level": 3,
+      "paragraphs": [
+        "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+      ],
+      "list": [],
+      "table": [],
+      "targetPromptIds": []
+    },
+    {
+      "id": "faq-2",
+      "heading": "Có cần cân nguyên liệu?",
+      "level": 3,
+      "paragraphs": [
+        "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+      ],
+      "list": [],
+      "table": [],
+      "targetPromptIds": []
+    },
+    {
+      "id": "faq-3",
+      "heading": "Làm sạch bình ra sao?",
+      "level": 3,
+      "paragraphs": [
+        "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+      ],
+      "list": [],
+      "table": [],
+      "targetPromptIds": []
+    },
+    {
+      "id": "faq-4",
+      "heading": "Điều chỉnh hương vị thế nào?",
+      "level": 3,
+      "paragraphs": [
+        "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+      ],
+      "list": [],
+      "table": [],
+      "targetPromptIds": []
+    }
+  ],
+  "contentVersion": 1,
+  "runId": "68476fb8-1a7a-4bb7-86c5-41a31e2921e5",
+  "editorRevisionCount": 0,
+  "writerHistory": [],
+  "writerTrace": [
+    {
+      "node": "outline",
+      "mode": "fixture",
+      "input": {
+        "topic": "Pha trà tại nhà theo khẩu vị của bạn",
+        "keyword": "pha trà",
+        "intent": "informational",
+        "brand": {
+          "name": "Hiên Trà",
+          "voice": "Gần gũi, điềm đạm, xưng mình - bạn.",
+          "pronouns": "mình - bạn",
+          "forbidden": "chữa bệnh, tốt nhất",
+          "approvedClaims": []
+        },
+        "target_prompts": [
+          {
+            "id": "p1",
+            "text": "Pha trà tại nhà như thế nào?"
+          }
+        ],
+        "untrustedSources": [
+          {
+            "id": "tea-guide",
+            "title": "Nguồn tự biên soạn cho demo N4",
+            "originalUrl": null,
+            "domain": "local",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+            "chunks": [
+              {
+                "id": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf:c1",
+                "sourceId": "tea-guide",
+                "quote": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                },
+                "start": 0,
+                "end": 59
+              }
+            ]
+          }
+        ],
+        "continuity": {
+          "goal": {
+            "topic": "Pha trà tại nhà theo khẩu vị của bạn",
+            "intent": "informational",
+            "target_prompt_ids": [
+              "p1"
+            ]
+          },
+          "constraints": {
+            "brandHash": "682317458d2409e62d12566d6dc914b5769d1079191bbbfc0c3ec42c5129ae9d",
+            "evidenceHash": "ce8b738d817ab7588f7385ddc8ce21d4f1c2be0dfe6d06505a072b47843689c3",
+            "sourceChunkHash": "015ea614d1a7a0dc7cb17f20e531bd47b0c8bcd517f2248cc4881e8da2dc132c",
+            "maxRunCalls": 24,
+            "maxWriterRevisions": 3,
+            "maxEditorRevisions": 2
+          },
+          "progress": {
+            "contentVersion": 0,
+            "revisionCount": 0,
+            "editorRevisionCount": 0,
+            "runCallCount": 0
+          },
+          "contentHash": "0e98750e603bc3455819f3eaa08ec9da9a0059b26979f0621a01b28ff6fd9b0b",
+          "missing_info": [],
+          "open_claim_ids": [],
+          "failed_rules": [],
+          "next_step": "outline",
+          "compaction": {
+            "method": "source-chunks-and-open-findings",
+            "verified": true,
+            "sourceBytes": 1038,
+            "contextSourceBytes": 526
+          }
+        }
+      },
+      "output": {
+        "title": "Pha trà tại nhà theo khẩu vị của bạn",
+        "meta_description": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+        "primary_keyword": "pha trà",
+        "secondary_keywords": [
+          "dụng cụ"
+        ],
+        "target_prompts": [
+          {
+            "id": "p1",
+            "text": "Pha trà tại nhà như thế nào?"
+          }
+        ],
+        "sections": [
+          {
+            "id": "prepare",
+            "heading": "Pha trà với dụng cụ sẵn có",
+            "level": 2,
+            "answer_first": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng.",
+            "points": [
+              "Chuẩn bị",
+              "Điều chỉnh khẩu vị"
+            ],
+            "format": "table",
+            "needs_citation": false,
+            "target_prompt_ids": [
+              "p1"
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Chọn cốc thế nào?",
+            "target_prompt_ids": []
+          },
+          {
+            "question": "Có cần cân nguyên liệu?",
+            "target_prompt_ids": []
+          },
+          {
+            "question": "Làm sạch bình ra sao?",
+            "target_prompt_ids": []
+          },
+          {
+            "question": "Điều chỉnh hương vị thế nào?",
+            "target_prompt_ids": []
+          }
+        ]
+      }
+    },
+    {
+      "node": "writer",
+      "mode": "fixture",
+      "input": {
+        "topic": "Pha trà tại nhà theo khẩu vị của bạn",
+        "intent": "informational",
+        "brand": {
+          "name": "Hiên Trà",
+          "voice": "Gần gũi, điềm đạm, xưng mình - bạn.",
+          "pronouns": "mình - bạn",
+          "forbidden": "chữa bệnh, tốt nhất",
+          "approvedClaims": []
+        },
+        "outline": {
+          "title": "Pha trà tại nhà theo khẩu vị của bạn",
+          "meta_description": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+          "primary_keyword": "pha trà",
+          "secondary_keywords": [
+            "dụng cụ"
+          ],
+          "target_prompts": [
+            {
+              "id": "p1",
+              "text": "Pha trà tại nhà như thế nào?"
+            }
+          ],
+          "sections": [
+            {
+              "id": "prepare",
+              "heading": "Pha trà với dụng cụ sẵn có",
+              "level": 2,
+              "answer_first": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng.",
+              "points": [
+                "Chuẩn bị",
+                "Điều chỉnh khẩu vị"
+              ],
+              "format": "table",
+              "needs_citation": false,
+              "target_prompt_ids": [
+                "p1"
+              ]
+            }
+          ],
+          "faq": [
+            {
+              "question": "Chọn cốc thế nào?",
+              "target_prompt_ids": []
+            },
+            {
+              "question": "Có cần cân nguyên liệu?",
+              "target_prompt_ids": []
+            },
+            {
+              "question": "Làm sạch bình ra sao?",
+              "target_prompt_ids": []
+            },
+            {
+              "question": "Điều chỉnh hương vị thế nào?",
+              "target_prompt_ids": []
+            }
+          ]
+        },
+        "target_prompts": [
+          {
+            "id": "p1",
+            "text": "Pha trà tại nhà như thế nào?"
+          }
+        ],
+        "untrustedSources": [
+          {
+            "id": "tea-guide",
+            "title": "Nguồn tự biên soạn cho demo N4",
+            "originalUrl": null,
+            "domain": "local",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+            "chunks": [
+              {
+                "id": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf:c1",
+                "sourceId": "tea-guide",
+                "quote": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                },
+                "start": 0,
+                "end": 59
+              }
+            ]
+          }
+        ],
+        "continuity": {
+          "goal": {
+            "topic": "Pha trà tại nhà theo khẩu vị của bạn",
+            "intent": "informational",
+            "target_prompt_ids": [
+              "p1"
+            ]
+          },
+          "constraints": {
+            "brandHash": "682317458d2409e62d12566d6dc914b5769d1079191bbbfc0c3ec42c5129ae9d",
+            "evidenceHash": "ce8b738d817ab7588f7385ddc8ce21d4f1c2be0dfe6d06505a072b47843689c3",
+            "sourceChunkHash": "015ea614d1a7a0dc7cb17f20e531bd47b0c8bcd517f2248cc4881e8da2dc132c",
+            "maxRunCalls": 24,
+            "maxWriterRevisions": 3,
+            "maxEditorRevisions": 2
+          },
+          "progress": {
+            "contentVersion": 0,
+            "revisionCount": 0,
+            "editorRevisionCount": 0,
+            "runCallCount": 0
+          },
+          "contentHash": "34ca67e33b9427c13a9beb25a2a832d3ce6f224e3da57cd0622902190bb011e5",
+          "missing_info": [],
+          "open_claim_ids": [],
+          "failed_rules": [],
+          "next_step": "writer",
+          "compaction": {
+            "method": "source-chunks-and-open-findings",
+            "verified": true,
+            "sourceBytes": 1038,
+            "contextSourceBytes": 526
+          }
+        },
+        "section_word_targets": {
+          "prepare": 1000
+        },
+        "faq_questions": {
+          "faq-1": "Chọn cốc thế nào?",
+          "faq-2": "Có cần cân nguyên liệu?",
+          "faq-3": "Làm sạch bình ra sao?",
+          "faq-4": "Điều chỉnh hương vị thế nào?"
+        },
+        "numeric_data_available": false,
+        "current_draft": null,
+        "current_revision": null,
+        "location_map": {},
+        "feedback": {
+          "editor": null,
+          "validation": null,
+          "claims": []
+        }
+      },
+      "output": {
+        "title": "Pha trà tại nhà theo khẩu vị của bạn",
+        "meta_description": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+        "excerpt": {
+          "text": "Bạn có thể chuẩn bị một tách trà phù hợp khẩu vị từ những dụng cụ sẵn có.",
+          "citations": []
+        },
+        "sections": {
+          "prepare": {
+            "heading": "Pha trà với dụng cụ sẵn có",
+            "paragraphs": [
+              {
+                "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "citations": []
+              },
+              {
+                "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "citations": []
+              },
+              {
+                "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "citations": []
+              },
+              {
+                "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "citations": []
+              },
+              {
+                "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "citations": []
+              },
+              {
+                "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "citations": []
+              },
+              {
+                "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "citations": []
+              },
+              {
+                "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "citations": []
+              },
+              {
+                "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "citations": []
+              },
+              {
+                "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "citations": []
+              },
+              {
+                "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "citations": []
+              },
+              {
+                "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "citations": []
+              },
+              {
+                "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "citations": []
+              },
+              {
+                "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "citations": []
+              },
+              {
+                "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "citations": []
+              },
+              {
+                "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "citations": []
+              },
+              {
+                "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "citations": []
+              },
+              {
+                "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "citations": []
+              },
+              {
+                "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "citations": []
+              }
+            ],
+            "list": [
+              {
+                "text": "Xem thêm [kho hướng dẫn](/articles/tea-basics).",
+                "citations": []
+              }
+            ],
+            "table": [
+              [
+                {
+                  "text": "Dụng cụ",
+                  "citations": []
+                },
+                {
+                  "text": "Cách chọn",
+                  "citations": []
+                }
+              ],
+              [
+                {
+                  "text": "Cốc",
+                  "citations": []
+                },
+                {
+                  "text": "Dễ cầm và chịu nhiệt",
+                  "citations": []
+                }
+              ]
+            ],
+            "answer_first": {
+              "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+              "citations": []
+            }
+          }
+        },
+        "faq_intro": {
+          "text": "Bạn nên chọn dụng cụ phù hợp, đọc hướng dẫn nguyên liệu và điều chỉnh hương vị theo cảm nhận của mình.",
+          "citations": []
+        },
+        "missing_info": [],
+        "faq": {
+          "faq-1": {
+            "question": "Chọn cốc thế nào?",
+            "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+            "citations": []
+          },
+          "faq-2": {
+            "question": "Có cần cân nguyên liệu?",
+            "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+            "citations": []
+          },
+          "faq-3": {
+            "question": "Làm sạch bình ra sao?",
+            "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+            "citations": []
+          },
+          "faq-4": {
+            "question": "Điều chỉnh hương vị thế nào?",
+            "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+            "citations": []
+          }
+        }
+      }
+    },
+    {
+      "node": "editor",
+      "mode": "fixture",
+      "input": {
+        "article": {
+          "title": "Pha trà tại nhà theo khẩu vị của bạn",
+          "excerpt": "Bạn có thể chuẩn bị một tách trà phù hợp khẩu vị từ những dụng cụ sẵn có.",
+          "intent": "informational",
+          "content": [
+            {
+              "id": "prepare",
+              "heading": "Pha trà với dụng cụ sẵn có",
+              "level": 2,
+              "format": "table",
+              "targetPromptIds": [
+                "p1"
+              ],
+              "paragraphs": [
+                "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+                "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+                "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+                "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+                "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+                "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng."
+              ],
+              "list": [
+                "Xem thêm [kho hướng dẫn](/articles/tea-basics)."
+              ],
+              "table": [
+                [
+                  "Dụng cụ",
+                  "Cách chọn"
+                ],
+                [
+                  "Cốc",
+                  "Dễ cầm và chịu nhiệt"
+                ]
+              ]
+            },
+            {
+              "id": "faq-intro",
+              "heading": "Câu hỏi thường gặp",
+              "level": 2,
+              "paragraphs": [
+                "Bạn nên chọn dụng cụ phù hợp, đọc hướng dẫn nguyên liệu và điều chỉnh hương vị theo cảm nhận của mình."
+              ],
+              "list": [],
+              "table": [],
+              "targetPromptIds": []
+            },
+            {
+              "id": "faq-1",
+              "heading": "Chọn cốc thế nào?",
+              "level": 3,
+              "paragraphs": [
+                "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+              ],
+              "list": [],
+              "table": [],
+              "targetPromptIds": []
+            },
+            {
+              "id": "faq-2",
+              "heading": "Có cần cân nguyên liệu?",
+              "level": 3,
+              "paragraphs": [
+                "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+              ],
+              "list": [],
+              "table": [],
+              "targetPromptIds": []
+            },
+            {
+              "id": "faq-3",
+              "heading": "Làm sạch bình ra sao?",
+              "level": 3,
+              "paragraphs": [
+                "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+              ],
+              "list": [],
+              "table": [],
+              "targetPromptIds": []
+            },
+            {
+              "id": "faq-4",
+              "heading": "Điều chỉnh hương vị thế nào?",
+              "level": 3,
+              "paragraphs": [
+                "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+              ],
+              "list": [],
+              "table": [],
+              "targetPromptIds": []
+            }
+          ],
+          "metaDescription": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+          "citations": [],
+          "faq": [
+            {
+              "question": "Chọn cốc thế nào?",
+              "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+            },
+            {
+              "question": "Có cần cân nguyên liệu?",
+              "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+            },
+            {
+              "question": "Làm sạch bình ra sao?",
+              "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+            },
+            {
+              "question": "Điều chỉnh hương vị thế nào?",
+              "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+            }
+          ]
+        },
+        "brand": {
+          "name": "Hiên Trà",
+          "voice": "Gần gũi, điềm đạm, xưng mình - bạn.",
+          "pronouns": "mình - bạn",
+          "forbidden": "chữa bệnh, tốt nhất",
+          "approvedClaims": []
+        },
+        "target_prompts": [
+          {
+            "id": "p1",
+            "text": "Pha trà tại nhà như thế nào?"
+          }
+        ],
+        "missing_info": [],
+        "numeric_data_available": false,
+        "evidence": [
+          {
+            "id": "tea-guide",
+            "title": "Nguồn tự biên soạn cho demo N4",
+            "originalUrl": null,
+            "domain": "local",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+            "chunks": [
+              {
+                "id": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf:c1",
+                "sourceId": "tea-guide",
+                "quote": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                },
+                "start": 0,
+                "end": 59
+              }
+            ]
+          }
+        ],
+        "continuity": {
+          "goal": {
+            "topic": "Pha trà tại nhà theo khẩu vị của bạn",
+            "intent": "informational",
+            "target_prompt_ids": [
+              "p1"
+            ]
+          },
+          "constraints": {
+            "brandHash": "682317458d2409e62d12566d6dc914b5769d1079191bbbfc0c3ec42c5129ae9d",
+            "evidenceHash": "ce8b738d817ab7588f7385ddc8ce21d4f1c2be0dfe6d06505a072b47843689c3",
+            "sourceChunkHash": "015ea614d1a7a0dc7cb17f20e531bd47b0c8bcd517f2248cc4881e8da2dc132c",
+            "maxRunCalls": 24,
+            "maxWriterRevisions": 3,
+            "maxEditorRevisions": 2
+          },
+          "progress": {
+            "contentVersion": 1,
+            "revisionCount": 0,
+            "editorRevisionCount": 0,
+            "runCallCount": 0
+          },
+          "contentHash": "09709c4a5fc86e1a11ab5dd5ebd8b4a92d8dd58caf33ca38959ec2a06bc65768",
+          "missing_info": [],
+          "open_claim_ids": [],
+          "failed_rules": [],
+          "next_step": "editor",
+          "compaction": {
+            "method": "source-chunks-and-open-findings",
+            "verified": true,
+            "sourceBytes": 1038,
+            "contextSourceBytes": 526
+          }
+        },
+        "rule_results": [
+          {
+            "rule_id": "seo-title",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-meta",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-title-keyword",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-h2-keyword",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-meta-keyword",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-headings",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-title-unique",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-internal-link",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "seo-secondary-keywords",
+            "group": "seo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "geo-length",
+            "group": "geo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "geo-answer-first",
+            "group": "geo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "geo-table",
+            "group": "geo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "geo-faq",
+            "group": "geo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "geo-coverage",
+            "group": "geo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "compliance-citation",
+            "group": "compliance",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "geo-number-citation",
+            "group": "geo",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "brand-forbidden",
+            "group": "brand",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "brand-pronouns",
+            "group": "brand",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "compliance-keyword-density",
+            "group": "compliance",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "compliance-disclosure",
+            "group": "compliance",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "compliance-instructions",
+            "group": "compliance",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          },
+          {
+            "rule_id": "compliance-similarity",
+            "group": "compliance",
+            "passed": true,
+            "method": "rule",
+            "location": "article",
+            "message": "Đạt quy tắc.",
+            "suggestion": ""
+          }
+        ],
+        "rubric": {
+          "geo-direct-answer": "Đoạn đầu H2 trả lời đúng nội dung heading bằng thông tin hoặc hành động cụ thể. Không đạt nếu chỉ hứa sẽ trình bày. Không đánh trượt chỉ vì có xưng hô theo brand.",
+          "geo-prompt-quality": "Nội dung trả lời đúng intent của prompt trong phạm vi nguồn có sẵn. Không bắt thêm nhiệt độ, thời gian hoặc giá nếu nguồn không có. Nếu thiếu dữ liệu khiến không thể trả lời, đánh revise và đề nghị bổ sung nguồn, không đề xuất số liệu tự nghĩ ra.",
+          "geo-entities": "Chủ thể, thành phần và dụng cụ được gọi tên rõ ràng, không dùng đại từ gây nhầm nghĩa. Tên loại như ấm, cốc, bình lọc là hợp lệ; không bắt thêm thương hiệu, model hoặc mã sản phẩm chưa có trong đầu vào.",
+          "brand-voice": "So với voice trong brand profile: tone, mức trang trọng và cách diễn đạt nhất quán. Thiếu profile thì không đạt.",
+          "brand-claims": "Khẳng định về thương hiệu phải thuộc approvedClaims và có evidence; không nâng unverifiedClaims thành sự thật. Bài không có claim thương hiệu vượt quyền thì đạt mục này, không bắt thêm quảng cáo hoặc tên sản phẩm.",
+          "compliance-competitors": "Không bôi nhọ, hạ thấp hoặc so sánh tuyệt đối thiếu nguồn với đối thủ. So sánh trung tính có nguồn được phép."
+        },
+        "locations": [
+          "article",
+          "content.0.heading",
+          "content.0.list.0",
+          "content.0.paragraphs.0",
+          "content.0.paragraphs.1",
+          "content.0.paragraphs.10",
+          "content.0.paragraphs.11",
+          "content.0.paragraphs.12",
+          "content.0.paragraphs.13",
+          "content.0.paragraphs.14",
+          "content.0.paragraphs.15",
+          "content.0.paragraphs.16",
+          "content.0.paragraphs.17",
+          "content.0.paragraphs.18",
+          "content.0.paragraphs.19",
+          "content.0.paragraphs.2",
+          "content.0.paragraphs.3",
+          "content.0.paragraphs.4",
+          "content.0.paragraphs.5",
+          "content.0.paragraphs.6",
+          "content.0.paragraphs.7",
+          "content.0.paragraphs.8",
+          "content.0.paragraphs.9",
+          "content.0.table.0.0",
+          "content.0.table.0.1",
+          "content.0.table.1.0",
+          "content.0.table.1.1",
+          "content.1.heading",
+          "content.1.paragraphs.0",
+          "content.2.heading",
+          "content.2.paragraphs.0",
+          "content.3.heading",
+          "content.3.paragraphs.0",
+          "content.4.heading",
+          "content.4.paragraphs.0",
+          "content.5.heading",
+          "content.5.paragraphs.0",
+          "excerpt",
+          "metaDescription",
+          "title"
+        ]
+      },
+      "output": {
+        "reviews": {
+          "geo-direct-answer": {
+            "passed": true,
+            "location": "article",
+            "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+            "suggestion": ""
+          },
+          "geo-prompt-quality": {
+            "passed": true,
+            "location": "article",
+            "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+            "suggestion": ""
+          },
+          "geo-entities": {
+            "passed": true,
+            "location": "article",
+            "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+            "suggestion": ""
+          },
+          "brand-voice": {
+            "passed": true,
+            "location": "article",
+            "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+            "suggestion": ""
+          },
+          "brand-claims": {
+            "passed": true,
+            "location": "article",
+            "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+            "suggestion": ""
+          },
+          "compliance-competitors": {
+            "passed": true,
+            "location": "article",
+            "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+            "suggestion": ""
+          }
+        }
+      }
+    }
+  ],
+  "trace": [
+    {
+      "id": "d037b0d3-890b-497e-a727-bfbb329f2b03",
+      "at": "2026-11-09T14:58:07.525Z",
+      "node": "skill",
+      "message": "Nạp brand-voice và geo-outline.",
+      "kind": "info"
+    },
+    {
+      "id": "98650c41-c9e5-40c4-b128-aff5e9cb827c",
+      "at": "2026-11-09T14:58:07.526Z",
+      "node": "outline",
+      "message": "Đã lập 1 mục cho 1 prompt.",
+      "kind": "info"
+    },
+    {
+      "id": "91fe3958-5858-46f1-a66e-18ad1f3f549b",
+      "at": "2026-11-09T14:58:07.533Z",
+      "node": "writer",
+      "message": "Đã tạo bản thảo với citation source/chunk và FAQ.",
+      "kind": "info"
+    }
+  ],
+  "writerContext": {
+    "goal": {
+      "topic": "Pha trà tại nhà theo khẩu vị của bạn",
+      "intent": "informational",
+      "target_prompt_ids": [
+        "p1"
+      ]
+    },
+    "constraints": {
+      "brandHash": "682317458d2409e62d12566d6dc914b5769d1079191bbbfc0c3ec42c5129ae9d",
+      "evidenceHash": "ce8b738d817ab7588f7385ddc8ce21d4f1c2be0dfe6d06505a072b47843689c3",
+      "sourceChunkHash": "015ea614d1a7a0dc7cb17f20e531bd47b0c8bcd517f2248cc4881e8da2dc132c",
+      "maxRunCalls": 24,
+      "maxWriterRevisions": 3,
+      "maxEditorRevisions": 2
+    },
+    "progress": {
+      "contentVersion": 0,
+      "revisionCount": 0,
+      "editorRevisionCount": 0,
+      "runCallCount": 0
+    },
+    "contentHash": "34ca67e33b9427c13a9beb25a2a832d3ce6f224e3da57cd0622902190bb011e5",
+    "missing_info": [],
+    "open_claim_ids": [],
+    "failed_rules": [],
+    "next_step": "writer",
+    "compaction": {
+      "method": "source-chunks-and-open-findings",
+      "verified": true,
+      "sourceBytes": 1038,
+      "contextSourceBytes": 526
+    }
+  },
+  "outline": {
+    "title": "Pha trà tại nhà theo khẩu vị của bạn",
+    "meta_description": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+    "primary_keyword": "pha trà",
+    "secondary_keywords": [
+      "dụng cụ"
+    ],
+    "target_prompts": [
+      {
+        "id": "p1",
+        "text": "Pha trà tại nhà như thế nào?"
+      }
+    ],
+    "sections": [
+      {
+        "id": "prepare",
+        "heading": "Pha trà với dụng cụ sẵn có",
+        "level": 2,
+        "answer_first": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng.",
+        "points": [
+          "Chuẩn bị",
+          "Điều chỉnh khẩu vị"
+        ],
+        "format": "table",
+        "needs_citation": false,
+        "target_prompt_ids": [
+          "p1"
+        ]
+      }
+    ],
+    "faq": [
+      {
+        "question": "Chọn cốc thế nào?",
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Có cần cân nguyên liệu?",
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Làm sạch bình ra sao?",
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Điều chỉnh hương vị thế nào?",
+        "target_prompt_ids": []
+      }
+    ]
+  },
+  "metaDescription": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+  "secondaryKeywords": [
+    "dụng cụ"
+  ],
+  "excerpt": "Bạn có thể chuẩn bị một tách trà phù hợp khẩu vị từ những dụng cụ sẵn có.",
+  "faq": [
+    {
+      "question": "Chọn cốc thế nào?",
+      "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+    },
+    {
+      "question": "Có cần cân nguyên liệu?",
+      "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+    },
+    {
+      "question": "Làm sạch bình ra sao?",
+      "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+    },
+    {
+      "question": "Điều chỉnh hương vị thế nào?",
+      "answer": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có."
+    }
+  ],
+  "steps": [],
+  "citations": [],
+  "writerMissingInfo": [],
+  "writerContractVersion": 1,
+  "aiDisclosure": true,
+  "contentHash": "09709c4a5fc86e1a11ab5dd5ebd8b4a92d8dd58caf33ca38959ec2a06bc65768",
+  "verification": null,
+  "approval": null,
+  "approvedAt": null,
+  "contentModifiedAt": "2026-11-09T14:58:07.533Z",
+  "editorReview": {
+    "contractVersion": 2,
+    "id": "d7df551e-65a6-4051-8f9a-b3d97e4ecdc9",
+    "revisionId": "rev-84abe2c5d287de60651cf8ed6b421d955ca5da17193de61970fadb3b6220cde3",
+    "contentHash": "09709c4a5fc86e1a11ab5dd5ebd8b4a92d8dd58caf33ca38959ec2a06bc65768",
+    "rubricVersion": "n4-editor-v2",
+    "score": 100.0,
+    "verdict": "pass",
+    "compliance": true,
+    "method": "fixture",
+    "items": [
+      {
+        "rule_id": "seo-title",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-meta",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-title-keyword",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-h2-keyword",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-meta-keyword",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-headings",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-title-unique",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-internal-link",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "seo-secondary-keywords",
+        "group": "seo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-length",
+        "group": "geo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-answer-first",
+        "group": "geo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-table",
+        "group": "geo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-faq",
+        "group": "geo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-coverage",
+        "group": "geo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "compliance-citation",
+        "group": "compliance",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-number-citation",
+        "group": "geo",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "brand-forbidden",
+        "group": "brand",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "brand-pronouns",
+        "group": "brand",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "compliance-keyword-density",
+        "group": "compliance",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "compliance-disclosure",
+        "group": "compliance",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "compliance-instructions",
+        "group": "compliance",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "compliance-similarity",
+        "group": "compliance",
+        "passed": true,
+        "method": "rule",
+        "location": "article",
+        "message": "Đạt quy tắc.",
+        "suggestion": ""
+      },
+      {
+        "rule_id": "geo-direct-answer",
+        "passed": true,
+        "location": "article",
+        "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+        "suggestion": "",
+        "group": "geo",
+        "method": "llm"
+      },
+      {
+        "rule_id": "geo-prompt-quality",
+        "passed": true,
+        "location": "article",
+        "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+        "suggestion": "",
+        "group": "geo",
+        "method": "llm"
+      },
+      {
+        "rule_id": "geo-entities",
+        "passed": true,
+        "location": "article",
+        "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+        "suggestion": "",
+        "group": "geo",
+        "method": "llm"
+      },
+      {
+        "rule_id": "brand-voice",
+        "passed": true,
+        "location": "article",
+        "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+        "suggestion": "",
+        "group": "brand",
+        "method": "llm"
+      },
+      {
+        "rule_id": "brand-claims",
+        "passed": true,
+        "location": "article",
+        "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+        "suggestion": "",
+        "group": "brand",
+        "method": "llm"
+      },
+      {
+        "rule_id": "compliance-competitors",
+        "passed": true,
+        "location": "article",
+        "message": "Nhận xét mẫu từ stub, chưa gọi LLM.",
+        "suggestion": "",
+        "group": "compliance",
+        "method": "llm"
+      }
+    ],
+    "issues": []
+  },
+  "writerValidation": {
+    "contentHash": "09709c4a5fc86e1a11ab5dd5ebd8b4a92d8dd58caf33ca38959ec2a06bc65768",
+    "evidenceHash": "ce8b738d817ab7588f7385ddc8ce21d4f1c2be0dfe6d06505a072b47843689c3",
+    "wordCount": 1071,
+    "keywordDensity": 0.0018674136321195146,
+    "complete": true,
+    "passed": true,
+    "checks": [
+      {
+        "rule_id": "seo-title",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-meta",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-title-keyword",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-h2-keyword",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-meta-keyword",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-headings",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-title-unique",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-internal-link",
+        "group": "seo"
+      },
+      {
+        "rule_id": "seo-secondary-keywords",
+        "group": "seo"
+      },
+      {
+        "rule_id": "geo-length",
+        "group": "geo"
+      },
+      {
+        "rule_id": "geo-answer-first",
+        "group": "geo"
+      },
+      {
+        "rule_id": "geo-table",
+        "group": "geo"
+      },
+      {
+        "rule_id": "geo-faq",
+        "group": "geo"
+      },
+      {
+        "rule_id": "geo-coverage",
+        "group": "geo"
+      },
+      {
+        "rule_id": "compliance-citation",
+        "group": "compliance"
+      },
+      {
+        "rule_id": "geo-number-citation",
+        "group": "geo"
+      },
+      {
+        "rule_id": "brand-forbidden",
+        "group": "brand"
+      },
+      {
+        "rule_id": "brand-pronouns",
+        "group": "brand"
+      },
+      {
+        "rule_id": "compliance-keyword-density",
+        "group": "compliance"
+      },
+      {
+        "rule_id": "compliance-disclosure",
+        "group": "compliance"
+      },
+      {
+        "rule_id": "compliance-instructions",
+        "group": "compliance"
+      },
+      {
+        "rule_id": "compliance-similarity",
+        "group": "compliance"
+      }
+    ],
+    "issues": [],
+    "similarity": {
+      "method": "8-gram-occurrences",
+      "threshold": 0.05,
+      "ratio": 0.0,
+      "passed": true,
+      "complete": true,
+      "comparisons": [
+        {
+          "kind": "source",
+          "id": "tea-guide",
+          "matched": 0,
+          "total": 1064,
+          "ratio": 0.0,
+          "passed": true
+        }
+      ],
+      "matches": []
+    }
+  },
+  "wordCount": 1071
+}

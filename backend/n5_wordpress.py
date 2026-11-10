@@ -36,10 +36,12 @@ def render(article, jsonld):
     esc = html.escape
     parts = ['<p>' + esc(article.get('excerpt', '')) + '</p>']
     for section in article['content']:
-        parts.append('<h2>' + esc(section['heading']) + '</h2>')
+        heading = 'h3' if section.get('level') == 3 else 'h2'
+        parts.append('<' + heading + '>' + esc(section['heading']) + '</' + heading + '>')
         parts += ['<p>' + esc(value) + '</p>' for value in section.get('paragraphs', [])]
         if section.get('list'):
-            parts.append('<ul>' + ''.join('<li>' + esc(v) + '</li>' for v in section['list']) + '</ul>')
+            tag = 'ol' if section.get('format') == 'steps' else 'ul'
+            parts.append('<' + tag + '>' + ''.join('<li>' + esc(v) + '</li>' for v in section['list']) + '</' + tag + '>')
         if section.get('table'):
             parts.append('<table>' + ''.join('<tr>' + ''.join('<td>' + esc(c) + '</td>' for c in row) + '</tr>' for row in section['table']) + '</table>')
     parts.append('<p>Nội dung có AI hỗ trợ, được người dùng kiểm duyệt.' +

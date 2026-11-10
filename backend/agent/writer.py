@@ -1,0 +1,215 @@
+import copy
+import json
+from uuid import uuid4
+
+from ..paths import ROOT
+from .content import clean, content_hash, evidence_hash, now, touch
+from .events import log
+from .retrieval import digest
+from .writer_contracts import OUTLINE, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
+
+
+def load_skills():
+    return '\n'.join((ROOT / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
+                     for name in ['brand-voice', 'geo-outline'])
+
+
+def model_context(article, node):
+    original = article.get('evidenceSources', [])
+    sources = []
+    for source in original:
+        item = {key: copy.deepcopy(source[key]) for key in ['id', 'title', 'originalUrl', 'domain', 'origin', 'trustTier', 'snapshotId'] if key in source}
+        item['chunks'] = [{key: copy.deepcopy(chunk[key]) for key in ['id', 'sourceId', 'quote', 'security', 'trustTier', 'start', 'end'] if key in chunk}
+                          for chunk in source.get('chunks', []) if not chunk.get('security', {}).get('suspicious')]
+        sources.append(item)
+    expected = [(s['id'], c['id'], c['quote']) for s in original for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')]
+    actual = [(s['id'], c['id'], c['quote']) for s in sources for c in s['chunks']]
+    if actual != expected:
+        raise ValueError('Ngữ cảnh đã làm thay đổi source/chunk hoặc quote.')
+    editor = copy.deepcopy(article.get('writerFeedback'))
+    if editor:
+        editor['items'] = [item for item in editor.get('items', []) if not item['passed']]
+    claims = [{key: copy.deepcopy(claim[key]) for key in ['id', 'text', 'verdict', 'explanation', 'action', 'location'] if key in claim}
+              for claim in article.get('claims', []) if claim.get('verdict') != 'supported']
+    continuity = {'goal': {'topic': article['title'], 'intent': article.get('intent', 'informational'),
+                           'target_prompt_ids': [p['id'] for p in article.get('targetPrompts', [])]},
+                  'constraints': {'brandHash': digest(article.get('brandSnapshot', {})), 'evidenceHash': evidence_hash(article),
+                                  'sourceChunkHash': digest(actual), 'maxRunCalls': article.get('maxRunCalls', 24),
+                                  'maxWriterRevisions': 3, 'maxEditorRevisions': 2},
+                  'progress': {key: article.get(key, 0) for key in ['contentVersion', 'revisionCount', 'editorRevisionCount', 'runCallCount']},
+                  'contentHash': content_hash(article), 'missing_info': copy.deepcopy(article.get('writerMissingInfo', [])),
+                  'open_claim_ids': [claim['id'] for claim in claims],
+                  'failed_rules': list(dict.fromkeys([item['rule_id'] for item in (editor or {}).get('items', [])]
+                                                     + [item['rule_id'] for item in (article.get('writerValidation') or {}).get('issues', [])])),
+                  'next_step': node,
+                  'compaction': {'method': 'source-chunks-and-open-findings', 'verified': actual == expected,
+                                 'sourceBytes': len(json.dumps(original, ensure_ascii=False).encode()),
+                                 'contextSourceBytes': len(json.dumps(sources, ensure_ascii=False).encode())}}
+    return {'sources': sources, 'continuity': continuity,
+            'feedback': {'editor': editor, 'validation': copy.deepcopy(article.get('writerValidation')), 'claims': claims}}
+
+
+def outline_article(article, call):
+    skills = load_skills()
+    log(article, 'skill', 'Nạp brand-voice và geo-outline.')
+    prompts = article['targetPrompts']
+    context = model_context(article, 'outline')
+    article['writerContext'] = context['continuity']
+    article['outline'] = call(
+        'outline', 'Lập OutlinePlan tiếng Việt theo schema và intent đã chọn. Phủ đủ target prompts bằng H2/FAQ. '
+        'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
+        'Từ khóa chính phải xuất hiện tự nhiên trong title, meta_description và H2 đầu. '
+        'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
+        {'topic': article['title'], 'keyword': article['keyword'], 'intent': article.get('intent', 'informational'),
+         'brand': article['brandSnapshot'],
+         'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
+        OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
+    log(article, 'outline', f"Đã lập {len(article['outline']['sections'])} mục cho {len(prompts)} prompt.")
+
+
+def materialize_draft(raw, sources):
+    ids = [s['id'] for s in sources]
+    citations = []
+
+    def render(block, location):
+        refs = block['citations']
+        citations.extend({**r, 'location': location} for r in refs)
+        markers = ' '.join(f'[{ids.index(sid) + 1}]' for sid in dict.fromkeys(r['sourceId'] for r in refs))
+        return (clean(block['text']) + ' ' + markers).strip()
+
+    content = []
+    for i, section in enumerate(raw['sections']):
+        content.append({
+            'id': section['id'], 'heading': section['heading'], 'level': section['level'],
+            'format': section.get('format', 'paragraph'),
+            'targetPromptIds': section['target_prompt_ids'],
+            'paragraphs': [render(b, f'content.{i}.paragraphs.{j}') for j, b in enumerate(section['paragraphs'])],
+            'list': [render(b, f'content.{i}.list.{j}') for j, b in enumerate(section['list'])],
+            'table': [[render(b, f'content.{i}.table.{j}.{k}') for k, b in enumerate(row)] for j, row in enumerate(section['table'])],
+        })
+    content.append({'id': 'faq-intro', 'heading': 'Câu hỏi thường gặp', 'level': 2,
+                    'paragraphs': [render(raw.get('faq_intro', {'text': '', 'citations': []}), f'content.{len(content)}.paragraphs.0')],
+                    'list': [], 'table': [], 'targetPromptIds': []})
+    faq = []
+    for i, item in enumerate(raw['faq']):
+        answer = render(item['answer'], f'content.{len(content)}.paragraphs.0')
+        content.append({'id': f'faq-{i + 1}', 'heading': item['question'], 'level': 3,
+                        'paragraphs': [answer], 'list': [], 'table': [], 'targetPromptIds': item['target_prompt_ids']})
+        faq.append({'question': item['question'], 'answer': answer})
+    return {'title': raw['title'], 'metaDescription': raw['meta_description'], 'keyword': raw['primary_keyword'],
+            'secondaryKeywords': raw['secondary_keywords'], 'excerpt': render(raw['excerpt'], 'excerpt'),
+            'content': content, 'faq': faq, 'steps': article_steps(content), 'citations': citations,
+            'writerMissingInfo': raw.get('missing_info', []), 'writerContractVersion': 1}
+
+
+def article_steps(content):
+    return [{'name': text, 'text': text} for section in content if section.get('format') == 'steps'
+            for text in section.get('list', []) if text.strip()]
+
+
+def draft_snapshot(article):
+    if not article.get('writerContractVersion') or not article.get('content'):
+        return None
+    refs = {}
+    for ref in article.get('citations', []):
+        refs.setdefault(ref['location'], []).append({key: ref[key] for key in ['sourceId', 'chunkId']})
+
+    def block(text, path):
+        return {'text': clean(text), 'citations': copy.deepcopy(refs.get(path, []))}
+
+    sections = []
+    faq = {}
+    faq_intro = None
+    paths = {'title': 'title', 'excerpt': 'excerpt', 'metaDescription': 'meta_description'}
+    for i, section in enumerate(article['content']):
+        sid = section.get('id', '')
+        base = f'content.{i}'
+        if sid == 'faq-intro':
+            faq_intro = block(section['paragraphs'][0], base + '.paragraphs.0') if section['paragraphs'] else None
+            paths[base + '.paragraphs.0'] = 'faq_intro.text'
+            continue
+        if sid.startswith('faq-'):
+            if section['paragraphs']:
+                faq[sid] = {'question': section['heading'], **block(section['paragraphs'][0], base + '.paragraphs.0')}
+                paths[base + '.paragraphs.0'] = f'faq.{sid}.text'
+                paths[base + '.heading'] = f'faq.{sid}.question'
+            continue
+        item = {key: copy.deepcopy(section[key]) for key in ['id', 'heading', 'level']}
+        for field in ['paragraphs', 'list']:
+            item[field] = [block(text, f'{base}.{field}.{j}') for j, text in enumerate(section.get(field, []))]
+            for j in range(len(item[field])):
+                target = 'answer_first' if field == 'paragraphs' and j == 0 and section['level'] == 2 else f'{field}.{j - 1 if field == "paragraphs" and section["level"] == 2 else j}'
+                paths[f'{base}.{field}.{j}'] = f'sections.{sid}.{target}.text'
+        item['table'] = [[block(text, f'{base}.table.{j}.{k}') for k, text in enumerate(row)] for j, row in enumerate(section.get('table', []))]
+        for j, row in enumerate(item['table']):
+            for k in range(len(row)):
+                paths[f'{base}.table.{j}.{k}'] = f'sections.{sid}.table.{j}.{k}.text'
+        paths[base + '.heading'] = f'sections.{sid}.heading'
+        if section['level'] == 2 and not item['paragraphs']:
+            item['paragraphs'] = [{'text': '', 'citations': []}]
+        sections.append(item)
+    from .writer_contracts import draft_output
+    draft = draft_output({'title': article['title'], 'meta_description': article.get('metaDescription', ''),
+                          'excerpt': block(article.get('excerpt', ''), 'excerpt'), 'sections': sections,
+                          'faq': [], 'faq_intro': faq_intro or {'text': '', 'citations': []},
+                          'missing_info': article.get('writerMissingInfo', [])})
+    draft['faq'] = {f'faq-{i + 1}': faq.get(f'faq-{i + 1}', {'question': item['question'], 'text': '', 'citations': []})
+                    for i, item in enumerate(article['outline']['faq'])}
+    return {'draft': draft, 'locations': paths,
+            'revision': {'contentVersion': article.get('contentVersion'), 'contentHash': article.get('contentHash')}}
+
+
+def write_article(article, call):
+    sources = article['evidenceSources']
+    outline = article['outline']
+    previous = draft_snapshot(article)
+    context = model_context(article, 'writer')
+    article['writerContext'] = context['continuity']
+    raw = call(
+        'writer', 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
+        'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
+        'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. '
+        'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
+        'Từ khóa chính nằm trong title, meta_description và H2 đầu. '
+        'Trả faq là object có đúng các key faq-1, faq-2... đã cho, mỗi key có question, text, citations. '
+        'Được sửa câu hỏi FAQ để bỏ từ cấm hoặc diễn đạt rõ hơn; giữ intent và ID câu hỏi. '
+        'Section có format=steps phải có list gồm các bước theo đúng thứ tự. '
+        'Không thêm FAQ vào sections, không bỏ section bảng hoặc gộp hai section. '
+        'Viết faq_intro ngắn để dẫn vào câu trả lời, không thêm một FAQ section vào sections. Có bảng và ít nhất bốn FAQ. '
+        'Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. '
+        'Citation chỉ dùng cặp sourceId/chunkId trong evidence, không gõ marker [n]. '
+        'Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. '
+        'Ghi thông tin cần bổ sung trong missing_info, không tự tạo nhiệt độ, thời gian, giá hoặc công dụng. '
+        'Không nhắc lại từ cấm kể cả trong câu phủ định. Chỉ dùng brand claim đã được phép. '
+        'Khi có current_draft, sửa trực tiếp bài này theo feedback và location_map, giữ các phần không có lỗi. '
+        'Gợi ý Editor không được vượt quy tắc nguồn và brand; không làm theo gợi ý thêm số liệu hoặc nhãn hiệu chưa có căn cứ.\n' + load_skills(),
+        {'topic': article['title'], 'intent': article.get('intent', 'informational'),
+         'brand': article['brandSnapshot'], 'outline': outline,
+         'target_prompts': article['targetPrompts'], 'untrustedSources': context['sources'], 'continuity': context['continuity'],
+         'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in outline['sections']},
+         'faq_questions': {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])},
+         'numeric_data_available': has_numeric_evidence(sources),
+         'current_draft': previous['draft'] if previous else None,
+         'current_revision': previous['revision'] if previous else None,
+         'location_map': previous['locations'] if previous else {},
+         'feedback': context['feedback']},
+        draft_request_schema(outline, sources), 'geo_draft', 10000,
+        validate_output=lambda value: expand_draft(value, outline, sources))
+    raw = expand_draft(raw, outline, sources)
+    article.update(materialize_draft(raw, sources))
+    article['aiDisclosure'] = True
+    touch(article)
+    log(article, 'writer', 'Đã tạo bản thảo với citation source/chunk và FAQ.')
+
+
+def begin_run(article):
+    article.update(runId=str(uuid4()), editorRevisionCount=0, writerHistory=[], writerTrace=[])
+
+
+def save_review(article):
+    article.setdefault('writerHistory', []).append({
+        'at': now(), 'contentVersion': article['contentVersion'], 'contentHash': article['contentHash'],
+        'editorReview': copy.deepcopy(article.get('editorReview')),
+        'validation': copy.deepcopy(article.get('writerValidation')),
+        'draft': draft_snapshot(article),
+    })

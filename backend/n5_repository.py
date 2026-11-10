@@ -17,7 +17,8 @@ def encode(value):
 def revision_data(article, brand):
     fields = ('id', 'title', 'excerpt', 'keyword', 'intent', 'content', 'faq', 'steps',
               'aiDisclosure', 'engine', 'model', 'createdBy', 'contentVersion',
-              'createdAt', 'contentModifiedAt', 'legacyImported', 'legacyContentHash')
+              'createdAt', 'contentModifiedAt', 'legacyImported', 'legacyContentHash',
+              'metaDescription', 'secondaryKeywords', 'targetPrompts', 'citations', 'outline', 'writerMissingInfo')
     data = {key: copy.deepcopy(article[key]) for key in fields if key in article}
     data['contentHash'] = content_hash(article)
     data['brand'] = copy.deepcopy(brand)

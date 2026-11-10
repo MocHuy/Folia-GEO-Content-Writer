@@ -12,6 +12,14 @@ from ..store import start
 from ..runtime import ACTIVE
 from ..web import markdown
 from ..research import real_sources
+from ..agent.writer_contracts import prompt_set
+from ..provider import ProviderError
+from ..agent.validators import validate_article
+from ..agent.workflow import comparison_sources
+from ..agent.article_text import locations
+from ..agent.schemas import STR, STRINGS, obj
+from ..agent.writer_contracts import REF
+from ..agent.writer import article_steps
 
 class ArticleAPI:
     def __init__(self, store, ai_client):
@@ -33,7 +41,7 @@ class ArticleAPI:
             raise ApiError(400, 'Chế độ hoặc intent không hợp lệ.')
         if engine == 'ai' and (not ai_client):
             raise ApiError(503, 'Chưa cấu hình AI.')
-        if engine == 'ai' and model not in ('solar-mini4', 'solar-pro4'):
+        if engine == 'ai' and model not in ai['models']:
             raise ApiError(400, 'Model không hỗ trợ.')
         research_mode = b.get('researchMode', 'web' if getattr(store, 'research_client', None) and store.research_client.status()['configured'] else 'library')
         if research_mode not in ('web', 'library'):
@@ -43,6 +51,11 @@ class ArticleAPI:
         if sum((a['status'] in ACTIVE for a in state['articles'])) >= 5:
             raise ApiError(409, 'Đã có 5 bài đang xử lý.')
         a = {'id': str(uuid4()), 'title': title, 'keyword': keyword, 'intent': intent, 'engine': engine, 'model': model, 'status': 'draft', 'score': None, 'content': [], 'excerpt': '', 'wordCount': 0, 'createdAt': now(), 'updatedAt': now(), 'author': 'Bạn', 'aiDisclosure': True, 'progress': 0, 'sourceIds': [], 'claims': [], 'trace': [], 'contentVersion': 0}
+        try:
+            a['targetPrompts'] = prompt_set(b.get('targetPrompts', [{'id': 'topic', 'text': title}]))
+        except ProviderError as error:
+            raise ApiError(400, str(error)) from None
+        a['targetPromptsOrigin'] = 'selected' if 'targetPrompts' in b else 'topic'
         touch(a)
         if user:
             a['createdBy'] = user['username']
@@ -99,22 +112,84 @@ class ArticleAPI:
             if a.get('engine') == 'ai' and (not ai_client):
                 raise ApiError(503, 'Chưa cấu hình AI.')
             start(a, state['brand'])
-        elif action in ('edit', 'recheck'):
+        elif action == 'validate':
+            if a['status'] in ACTIVE or not a['content']:
+                raise ApiError(409, 'Cần bản thảo đã dừng xử lý để kiểm tra.')
+            result = validate_article(a, state['articles'], comparison_sources(a, state))
+            a.update(writerValidation=result, validationIssues=[i['message'] for i in result['issues'] if i['severity'] == 'error'])
+        elif action in ('edit', 'recheck', 'editor'):
+            if action == 'editor' and b:
+                raise ApiError(403, 'EditorReview chỉ do server tính, không nhận điểm hoặc verdict từ trình duyệt.')
             if not ai_client or a.get('engine') != 'ai' or a['status'] in ACTIVE or (a['status'] == 'published'):
                 raise ApiError(409, 'Bài hiện không thể sửa/kiểm lại; cần AI đã cấu hình.')
+            if action == 'editor':
+                if not a.get('writerContractVersion'):
+                    raise ApiError(409, 'Bài dùng cấu trúc cũ. Chạy lại Writer để tạo bản thảo theo contract N4 trước khi chấm Editor.')
+                if not a.get('content') or not a.get('evidenceSources'):
+                    raise ApiError(409, 'Cần bản thảo và bằng chứng trước khi chấm Editor.')
+                a.pop('editorReview', None)
+                a.update(stageIndex=2, status='checking', progress=90,
+                         editorRevisionCount=2, runCallCount=0, lastError=None, lastFailure=None)
+                log(a, 'editor', 'Yêu cầu chấm toàn bài hiện tại.')
+                store.save()
+                return view(a)
             if action == 'edit':
+                if a.get('writerContractVersion') and (type(b.get('contentVersion')) is not int or b['contentVersion'] != a.get('contentVersion')):
+                    raise ApiError(409, 'Phiên bản bài đã đổi. Tải lại trước khi lưu.')
                 sections = b.get('content')
                 excerpt = b.get('excerpt', a['excerpt'])
                 if isinstance(sections, list):
-                    sections = [{**s, 'list': s.get('list') or [], 'table': s.get('table') or []} for s in sections if isinstance(s, dict)]
+                    sections = [{**{k: s[k] for k in ('id', 'heading', 'level', 'format', 'targetPromptIds', 'paragraphs') if k in s},
+                                 'list': s.get('list') or [], 'table': s.get('table') or []} for s in sections if isinstance(s, dict)]
+                if not isinstance(sections, list) or not sections:
+                    raise ApiError(400, 'Cần danh sách sections hợp lệ.')
                 try:
-                    validate(SCHEMAS['normalized'], {'excerpt': excerpt, 'sections': sections}, 'Bản sửa')
-                except ValueError:
+                    normalized = [{k: s[k] for k in ('heading', 'paragraphs', 'list', 'table')} for s in sections]
+                    schema = copy.deepcopy(SCHEMAS['normalized'])
+                    if a.get('writerContractVersion'):
+                        schema['properties']['sections']['maxItems'] = 33
+                    validate(schema, {'excerpt': excerpt, 'sections': normalized}, 'Bản sửa')
+                    if a.get('writerContractVersion'):
+                        known = {p['id'] for p in a.get('targetPrompts', [])}
+                        ids = [s.get('id') for s in sections]
+                        if any(not isinstance(value, str) or not value for value in ids) or len(set(ids)) != len(ids):
+                            raise ValueError('Invalid section ID')
+                        if any(s.get('level') not in (2, 3) or not isinstance(s.get('targetPromptIds'), list)
+                               or any(not isinstance(pid, str) or pid not in known for pid in s['targetPromptIds']) for s in sections):
+                            raise ValueError('Invalid section metadata')
+                        if any(s.get('format', 'paragraph') not in {'paragraph', 'list', 'steps', 'table'} for s in sections):
+                            raise ValueError('Invalid section format')
+                except (ValueError, KeyError, TypeError):
                     raise ApiError(400, 'Cấu trúc bản thảo không hợp lệ.') from None
                 title = text(b.get('title', a['title']), 'Tiêu đề', 8, 180)
                 excerpt = text(excerpt, 'Mở bài', 1, 1200)
+                metadata = {}
+                if a.get('writerContractVersion'):
+                    metadata = {'metaDescription': b.get('metaDescription', a.get('metaDescription', '')),
+                                'secondaryKeywords': b.get('secondaryKeywords', a.get('secondaryKeywords', [])),
+                                'citations': b.get('citations', a.get('citations', []))}
+                    try:
+                        validate(obj({'metaDescription': {'type': 'string', 'maxLength': 500},
+                                      'secondaryKeywords': STRINGS,
+                                      'citations': {'type': 'array', 'maxItems': 500, 'items': obj({**REF['properties'], 'location': STR})}}), metadata)
+                        allowed = locations({**a, 'content': sections})
+                        pairs = {(s['id'], c['id']) for s in a.get('evidenceSources', []) for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')}
+                        if any(ref['location'] not in allowed or (ref['sourceId'], ref['chunkId']) not in pairs for ref in metadata['citations']):
+                            raise ValueError('Invalid citation')
+                        keys = [(ref['sourceId'], ref['chunkId'], ref['location']) for ref in metadata['citations']]
+                        if len(set(keys)) != len(keys):
+                            raise ValueError('Duplicate citation')
+                        metadata['secondaryKeywords'] = [value.strip() for value in metadata['secondaryKeywords'] if value.strip()]
+                    except ValueError:
+                        raise ApiError(400, 'Metadata hoặc citation chưa đúng source/chunk/vị trí hiện tại.') from None
                 a.setdefault('versions', []).append({**copy.deepcopy({k: a.get(k) for k in ('title', 'excerpt', 'content', 'claims', 'contentHash', 'contentVersion', 'verification', 'approval')}), 'at': now()})
-                a.update(title=title, excerpt=excerpt, content=sections, wordCount=word_count(sections))
+                faq_ids = {s.get('id') for s in a['content'] if any(f['question'] == s['heading'] for f in a.get('faq', []))}
+                a.update(title=title, excerpt=excerpt, content=sections, wordCount=word_count(sections), **metadata)
+                if a.get('writerContractVersion'):
+                    a['faq'] = [{'question': s['heading'], 'answer': s['paragraphs'][0]} for s in sections if s.get('id') in faq_ids and s['paragraphs']]
+                    a['steps'] = article_steps(sections)
+                elif 'faq' in a:
+                    a['faq'] = [f for f in a['faq'] if any(s['heading'] == f['question'] and f['answer'] in s['paragraphs'] for s in sections)]
             else:
                 if not a['content'] or not a.get('evidenceSources'):
                     raise ApiError(409, 'Chưa có nội dung/nguồn để kiểm lại.')
@@ -123,6 +198,7 @@ class ArticleAPI:
             invalidate(a)
             touch(a)
             a.update(status='checking', stageIndex=1, progress=65, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
+            a['editorRevisionCount'] = 2
             log(a, action, 'Kiểm chứng lại phiên bản hiện tại.')
         else:
             raise ApiError(404, 'Hành động không tồn tại.')

@@ -3,15 +3,14 @@ import os
 import uvicorn
 from dotenv import load_dotenv
 from .app import create_app
-from .provider import Client
+from .provider import configured_client
 from .wordpress import WordPressConfig
 from .research import ResearchService
 from .research_fetch import DEFAULT_DOMAINS
 
 def main():
     load_dotenv()
-    key = os.environ.get('UPSTAGE_API_KEY', '').strip()
-    client = Client(key, os.environ.get('UPSTAGE_MODEL', 'solar-mini4'), os.environ.get('UPSTAGE_BASE_URL', 'https://api.upstage.ai/v1')) if key else None
+    client = configured_client(os.environ)
     wordpress = WordPressConfig(
         client_id=os.environ.get('WORDPRESS_CLIENT_ID', '').strip(),
         client_secret=os.environ.get('WORDPRESS_CLIENT_SECRET', '').strip(),

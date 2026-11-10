@@ -48,7 +48,8 @@ class WorkspaceAPI:
                 store.save()
             return result
         with store.lock:
-            ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None), 'models': ['solar-mini4', 'solar-pro4'] if ai_client else []}
+            ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None),
+                  'models': list(getattr(ai_client, 'models', [ai_client.model])) if ai_client else []}
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
@@ -84,7 +85,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|recheck|approve|reject|export))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|recheck|editor|validate|approve|reject|export))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
             if path.startswith('sources/') and method == 'GET':

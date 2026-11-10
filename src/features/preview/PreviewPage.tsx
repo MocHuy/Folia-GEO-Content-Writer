@@ -33,6 +33,7 @@ import {
 } from "./mockPreviewData";
 
 import { Modal } from "../../components";
+import WriterPreview from "./WriterPreview";
 
 export default function PreviewPage({
   navigate,
@@ -42,7 +43,7 @@ export default function PreviewPage({
   initialRole?: "writer" | "reviewer" | "admin";
 }) {
   const [activeTab, setActiveTab] = useState<
-    "overview" | "writer" | "reviewer" | "admin" | "uc01" | "uc05_06" | "uc07" | "uc10" | "backend"
+    "overview" | "writer" | "reviewer" | "admin" | "uc01" | "uc05_06" | "uc07" | "uc10" | "backend" | "n4"
   >(initialRole);
 
   // Writer state
@@ -152,6 +153,7 @@ export default function PreviewPage({
       {/* Main Tab Navigation for Preview Modes */}
       <div className="preview-tabs-container">
         <div className="preview-tabs" role="tablist">
+          <button role="tab" aria-selected={activeTab === "n4"} className={activeTab === "n4" ? "active" : ""} onClick={() => setActiveTab("n4")}>N4 · Writer/GEO/Editor</button>
           <button
             role="tab"
             aria-selected={activeTab === "overview"}
@@ -242,6 +244,8 @@ export default function PreviewPage({
           <span>{withdrawnNotice}</span>
         </div>
       )}
+
+      {activeTab === "n4" && <WriterPreview />}
 
       {/* 1. OVERVIEW OF 8 USE CASES */}
       {activeTab === "overview" && (

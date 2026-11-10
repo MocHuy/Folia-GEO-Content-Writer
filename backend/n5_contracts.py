@@ -66,7 +66,7 @@ def normalize_editor_review(report, article=None):
             raise ApiError(400, 'Finding chưa đạt cần message và suggestion cụ thể.')
         if article is not None:
             location = item['location']
-            valid = location in {'article', 'title', 'excerpt'}
+            valid = location in {'article', 'title', 'excerpt', 'metaDescription'}
             match = re.fullmatch(r'content\.(\d+)\.(heading|paragraphs|list|table)(?:\.(\d+))?(?:\.(\d+))?', location)
             if match:
                 try:

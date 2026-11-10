@@ -39,7 +39,7 @@ def authorize(user, path, method):
         allowed = role == "writer"
     elif path.startswith("articles/") and method == "POST":
         action = path.rsplit("/", 1)[-1]
-        allowed = (action in {"approve", "reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "recheck", 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer")
+        allowed = (action in {"approve", "reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "recheck", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer")
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
     elif path in {"research/search", "research/fetch"} and method == "POST":

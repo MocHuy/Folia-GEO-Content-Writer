@@ -27,15 +27,17 @@ export default function CreateArticlePage({
 }) {
   const [title, setTitle] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [targetPrompts, setTargetPrompts] = useState("");
   const [intent, setIntent] = useState("informational");
   const [runner, setRunner] = useState("demo");
-  const webSources = data.sources.filter(source => source.origin === "web");
+  const webSources = data.sources.filter((source) => source.origin === "web");
   const [researchMode, setResearchMode] = useState("web");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = !!(
     title ||
     keyword ||
+    targetPrompts ||
     intent !== "informational" ||
     runner !== "demo"
   );
@@ -58,6 +60,15 @@ export default function CreateArticlePage({
         engine: runner === "demo" ? "demo" : "ai",
         model: runner === "demo" ? undefined : runner,
         researchMode,
+        ...(targetPrompts.trim()
+          ? {
+              targetPrompts: targetPrompts
+                .split("\n")
+                .map((value) => value.trim())
+                .filter(Boolean)
+                .map((text, index) => ({ id: `p${index + 1}`, text })),
+            }
+          : {}),
         run: submitter?.value !== "draft",
       });
       onDirtyChange(false);
@@ -123,6 +134,18 @@ export default function CreateArticlePage({
                 Để trống để dùng tối đa 120 ký tự đầu của chủ đề làm từ khóa.
               </small>
             </label>
+            <label>
+              Câu hỏi mục tiêu <small>Mỗi dòng một câu hỏi</small>
+              <textarea
+                value={targetPrompts}
+                rows={4}
+                maxLength={10000}
+                disabled={busy}
+                onChange={(event) => setTargetPrompts(event.target.value)}
+                placeholder="Bài viết cần trả lời những câu hỏi nào?"
+              />
+              <small>Để trống để dùng chủ đề bài làm câu hỏi mục tiêu.</small>
+            </label>
           </section>
           <section className="create-section">
             <div className="create-section-title">
@@ -170,15 +193,40 @@ export default function CreateArticlePage({
                 </span>
               </label>
             </fieldset>
-            {runner !== "demo" && <div className="form-stack"><label>
-              Nguồn nghiên cứu
-              <select aria-label="Nguồn nghiên cứu" value={researchMode} onChange={event => setResearchMode(event.target.value)} disabled={busy}>
-                <option value="web">Tìm nguồn mới trên web bằng Tavily</option>
-                <option value="library">Dùng kho nguồn web đã lưu ({webSources.length})</option>
-              </select>
-              <small>{researchMode === "web" ? data.research?.configured ? "Tìm tối đa 5 trang trong danh sách domain cho phép, đọc và lưu trước khi viết." : "Chưa có khóa Tavily. Thêm khóa trong .env hoặc nhập URL ở Nguồn tài liệu rồi chọn kho đã lưu." : "Chỉ dùng tài liệu đã thu thập từ web; không dùng nguồn mẫu tự biên soạn."}</small>
-            </label><button type="button" className="text-link" onClick={() => navigate("knowledge")}>Mở nguồn tài liệu <ArrowRight size={14} /></button>
-            </div>}
+            {runner !== "demo" && (
+              <div className="form-stack">
+                <label>
+                  Nguồn nghiên cứu
+                  <select
+                    aria-label="Nguồn nghiên cứu"
+                    value={researchMode}
+                    onChange={(event) => setResearchMode(event.target.value)}
+                    disabled={busy}
+                  >
+                    <option value="web">
+                      Tìm nguồn mới trên web bằng Tavily
+                    </option>
+                    <option value="library">
+                      Dùng kho nguồn web đã lưu ({webSources.length})
+                    </option>
+                  </select>
+                  <small>
+                    {researchMode === "web"
+                      ? data.research?.configured
+                        ? "Tìm tối đa 5 trang trong danh sách domain cho phép, đọc và lưu trước khi viết."
+                        : "Chưa có khóa Tavily. Thêm khóa trong .env hoặc nhập URL ở Nguồn tài liệu rồi chọn kho đã lưu."
+                      : "Chỉ dùng tài liệu đã thu thập từ web; không dùng nguồn mẫu tự biên soạn."}
+                  </small>
+                </label>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => navigate("knowledge")}
+                >
+                  Mở nguồn tài liệu <ArrowRight size={14} />
+                </button>
+              </div>
+            )}
             <details className="create-options">
               <summary>
                 <Settings2 size={16} />
@@ -206,7 +254,9 @@ export default function CreateArticlePage({
                 </p>
               )}
               <p>
-                Độ dài theo yêu cầu bài Việt 800–2.000 từ. Trang nguồn không tải được hoặc thiếu bằng chứng sẽ được báo để bạn xem; không tự chuyển sang dữ liệu mẫu.
+                Độ dài theo yêu cầu bài Việt 800–2.000 từ. Trang nguồn không tải
+                được hoặc thiếu bằng chứng sẽ được báo để bạn xem; không tự
+                chuyển sang dữ liệu mẫu.
               </p>
             </details>
           </section>
@@ -233,7 +283,11 @@ export default function CreateArticlePage({
               disabled={
                 busy ||
                 !connected ||
-                (runner !== "demo" && (!data.ai?.configured || (researchMode === "web" ? !data.research?.configured : !webSources.length)))
+                (runner !== "demo" &&
+                  (!data.ai?.configured ||
+                    (researchMode === "web"
+                      ? !data.research?.configured
+                      : !webSources.length)))
               }
             >
               {busy ? (
@@ -274,7 +328,13 @@ export default function CreateArticlePage({
             </div>
             <div>
               <dt>Nguồn</dt>
-              <dd>{runner === "demo" ? `${data.sources.filter(s => s.origin === "self-authored-fixture").length} tài liệu mẫu` : researchMode === "web" ? "Tìm và đọc nguồn web trước khi viết" : `${webSources.length} nguồn web đã lưu`}</dd>
+              <dd>
+                {runner === "demo"
+                  ? `${data.sources.filter((s) => s.origin === "self-authored-fixture").length} tài liệu mẫu`
+                  : researchMode === "web"
+                    ? "Tìm và đọc nguồn web trước khi viết"
+                    : `${webSources.length} nguồn web đã lưu`}
+              </dd>
             </div>
           </dl>
           <button

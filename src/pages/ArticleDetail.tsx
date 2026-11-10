@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 import ArticleEditor from "../ArticleEditor";
 import ArticleDocument from "../features/articles/ArticleDocument";
+import OutlinePanel from "../features/articles/OutlinePanel";
+import EditorPanel from "../features/articles/EditorPanel";
+import "../features/articles/writer.css";
 import { readyToReview } from "../features/articles/state";
 import EvidenceInspector, { claimLabel } from "../EvidenceInspector";
 import SourceDetails from "../SourceDetails";
@@ -36,6 +39,8 @@ import { post } from "../api";
 
 const tabs = [
   { id: "document", name: "Nội dung", icon: FileText },
+  { id: "outline", name: "Dàn ý", icon: BookOpen },
+  { id: "editor", name: "Biên tập", icon: PencilLine },
   { id: "claims", name: "Kiểm tra", icon: ShieldCheck },
   { id: "sources", name: "Nguồn đã dùng", icon: BookOpen },
   { id: "trace", name: "Lịch sử", icon: Flag },
@@ -77,7 +82,7 @@ export default function ArticleDetail({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const readScroll = useRef(0);
   const live = article.engine === "ai";
-  const hasWebSources = sources.some(source => source.origin === "web");
+  const hasWebSources = sources.some((source) => source.origin === "web");
   const running = isRunning(article.status);
   const ready = readyToReview(article);
   const canEdit =
@@ -169,6 +174,25 @@ export default function ArticleDetail({
       setEvidenceOpen(true);
     }
   }
+  function locateIssue(location: string) {
+    setTab("document");
+    setEvidenceOpen(false);
+    requestAnimationFrame(() => {
+      const target =
+        location === "article" || location === "title"
+          ? document.querySelector<HTMLElement>(".article-heading h1")
+          : Array.from(
+              document.querySelectorAll<HTMLElement>("[data-location]"),
+            ).find((element) => element.dataset.location === location);
+      if (target) {
+        const details = target.closest("details");
+        if (details) details.open = true;
+        target.tabIndex = -1;
+        target.scrollIntoView({ block: "center" });
+        target.focus({ preventScroll: true });
+      } else notify("Vị trí đã thay đổi. Hãy chạy kiểm tra lại bản hiện tại.");
+    });
+  }
   async function action(name: string) {
     if (!connected || pending) return;
     setPending(name);
@@ -212,7 +236,8 @@ export default function ArticleDetail({
           <span>{dateLabel(article.updatedAt)}</span>
           <span>{article.wordCount || "—"} từ</span>
           <span className="engine-label">
-            {live ? `${article.model} · AI` : "Dữ liệu mẫu"} · {hasWebSources ? "Nguồn web đã lưu" : "Nguồn mẫu"}
+            {live ? `${article.model} · AI` : "Dữ liệu mẫu"} ·{" "}
+            {hasWebSources ? "Nguồn web đã lưu" : "Nguồn mẫu"}
           </span>
         </div>
       </header>
@@ -268,16 +293,22 @@ export default function ArticleDetail({
             <div>
               <strong>
                 {ready
-                  ? role === "reviewer" ? "Bản thảo sẵn sàng để bạn duyệt" : "Bản thảo đủ điều kiện để reviewer duyệt"
+                  ? role === "reviewer"
+                    ? "Bản thảo sẵn sàng để bạn duyệt"
+                    : "Bản thảo đủ điều kiện để reviewer duyệt"
                   : unresolved.length
                     ? `${unresolved.length} câu cần xử lý`
                     : "Cần xem điều kiện duyệt"}
               </strong>
               <p>
                 {ready
-                  ? role === "reviewer" ? "Đọc bản cuối và xem đích đăng trước khi quyết định." : "Chờ người duyệt đọc bản cuối và quyết định."
+                  ? role === "reviewer"
+                    ? "Đọc bản cuối và xem đích đăng trước khi quyết định."
+                    : "Chờ người duyệt đọc bản cuối và quyết định."
                   : live
-                    ? role === "writer" ? "Xem câu cần xử lý, đối chiếu nguồn rồi sửa và kiểm tra lại." : "Đối chiếu nguồn và ghi lý do trả bài nếu nội dung cần sửa."
+                    ? role === "writer"
+                      ? "Xem câu cần xử lý, đối chiếu nguồn rồi sửa và kiểm tra lại."
+                      : "Đối chiếu nguồn và ghi lý do trả bài nếu nội dung cần sửa."
                     : "Báo cáo mẫu minh họa quy trình. Chỉnh sửa và kiểm lại hiện dành cho bài AI."}
               </p>
             </div>
@@ -292,7 +323,11 @@ export default function ArticleDetail({
                 else switchTab("claims");
               }}
             >
-              {ready ? role === "reviewer" ? "Xem điều kiện và duyệt" : "Xem điều kiện duyệt" : "Xem vấn đề đầu tiên"}
+              {ready
+                ? role === "reviewer"
+                  ? "Xem điều kiện và duyệt"
+                  : "Xem điều kiện duyệt"
+                : "Xem vấn đề đầu tiên"}
               <ArrowRight size={15} />
             </button>
           </div>
@@ -413,6 +448,24 @@ export default function ArticleDetail({
             />
           ) : (
             <>
+              {tab === "outline" && <OutlinePanel outline={article.outline} />}
+              {tab === "editor" && (
+                <EditorPanel
+                  article={article}
+                  onLocate={locateIssue}
+                  onRun={() => void action("editor")}
+                  onValidate={() => void action("validate")}
+                  busy={!!pending || running}
+                  canRun={canEdit && !!article.outline}
+                  canValidate={
+                    role === "writer" &&
+                    !running &&
+                    article.status !== "published" &&
+                    !!article.content.length &&
+                    connected
+                  }
+                />
+              )}
               {tab === "document" &&
                 (article.content.length ? (
                   <ArticleDocument
@@ -439,7 +492,9 @@ export default function ArticleDetail({
                     <h2>Kiểm tra bản thảo</h2>
                     <p>
                       {live
-                        ? hasWebSources ? "AI đối chiếu với các đoạn trích và bản lưu của trang nguồn." : "AI đối chiếu với nguồn mẫu của bài cũ; chưa có nguồn web."
+                        ? hasWebSources
+                          ? "AI đối chiếu với các đoạn trích và bản lưu của trang nguồn."
+                          : "AI đối chiếu với nguồn mẫu của bài cũ; chưa có nguồn web."
                         : "Báo cáo fixture minh họa, không phải fact-check bằng AI."}
                     </p>
                   </div>
@@ -715,7 +770,9 @@ export default function ArticleDetail({
                   ? "Đã đăng thử nghiệm"
                   : "Duyệt cũ không còn hiệu lực"
                 : ready
-                  ? role === "reviewer" ? "Sẵn sàng để bạn quyết định" : "Đủ điều kiện để reviewer quyết định"
+                  ? role === "reviewer"
+                    ? "Sẵn sàng để bạn quyết định"
+                    : "Đủ điều kiện để reviewer quyết định"
                   : "Điều kiện duyệt"}
             </strong>
             <p>
@@ -733,7 +790,6 @@ export default function ArticleDetail({
               >
                 Xem bản duyệt local <ExternalLink size={15} />
               </a>
-
             ) : (
               <p>
                 Preview bị khóa. Cần kiểm tra phiên bản và bằng chứng hiện hành;
@@ -741,7 +797,11 @@ export default function ArticleDetail({
               </p>
             )
           ) : role !== "reviewer" && article.status === "review" ? (
-            <p>{role === "writer" ? "Bản thảo đang chờ người duyệt. Tài khoản writer không có quyền phê duyệt hoặc trả bài." : "Chế độ chỉ đọc. Quản trị viên không có quyền phê duyệt bài."}</p>
+            <p>
+              {role === "writer"
+                ? "Bản thảo đang chờ người duyệt. Tài khoản writer không có quyền phê duyệt hoặc trả bài."
+                : "Chế độ chỉ đọc. Quản trị viên không có quyền phê duyệt bài."}
+            </p>
           ) : article.status === "review" ? (
             <>
               <button
@@ -814,7 +874,9 @@ export default function ArticleDetail({
           <p>
             Đích: trang thử nghiệm local của nhóm, có noindex.{" "}
             {live
-              ? hasWebSources ? "Bài có AI hỗ trợ, đối chiếu với bản lưu nguồn web." : "Bài có AI hỗ trợ, đối chiếu trong kho nguồn mẫu."
+              ? hasWebSources
+                ? "Bài có AI hỗ trợ, đối chiếu với bản lưu nguồn web."
+                : "Bài có AI hỗ trợ, đối chiếu trong kho nguồn mẫu."
               : "Đây là bài và báo cáo mẫu, chưa phải kết quả AI."}
           </p>
           <p>

@@ -95,6 +95,9 @@ def test_runtime_records_stage_and_only_safe_error_messages(known):
     article = copy.deepcopy(TEMPLATE['articles'][0])
     article.update(engine='ai', status='writing', stageIndex=0, model='solar-mini4',
                    runCallCount=0, outline={}, brandSnapshot=copy.deepcopy(TEMPLATE['brand']))
+    from backend.n4_demo import sample
+    data = sample()
+    article.update(outline=data['outline'], targetPrompts=data['outline']['target_prompts'], evidenceSources=data['sources'])
     store = SimpleNamespace(state={'articles': [article], 'sources': []}, lock=threading.RLock(), save=lambda: None)
     class FailingClient:
         model = 'solar-mini4'

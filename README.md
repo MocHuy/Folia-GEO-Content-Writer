@@ -1,5 +1,7 @@
 # Folio — GEO Content Studio
 
+Phần Writer/GEO/Editor N4: [contract, demo offline và hướng dẫn tích hợp](docs/N4/README.md).
+
 Đồ án SE373 hỗ trợ nghiên cứu nguồn, viết và duyệt nội dung cho thương hiệu. Frontend dùng React + TypeScript; backend dùng Python/FastAPI và SQLite.
 
 ## Cài đặt lần đầu
@@ -13,6 +15,8 @@ npm install
 ```
 
 Demo chạy được khi chưa có API key. Nếu cần dùng AI hoặc tích hợp, tạo `.env` theo [.env.example](.env.example), điền cấu hình rồi khởi động lại backend.
+
+AI dùng `BASE_URL`, `API_KEY`, `MODEL` cho cả ứng dụng và runner N4. Backend trả danh sách model đã cấu hình cho FE; không cần sửa code theo tên model hoặc endpoint.
 
 ## Khởi động backend (BE)
 

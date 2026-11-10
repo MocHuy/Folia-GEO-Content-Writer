@@ -1,0 +1,150 @@
+import json
+
+import httpx
+import pytest
+
+from fastapi.testclient import TestClient
+
+from backend.agent.workflow import advance
+from backend.app import create_app
+from backend.n4_demo import FixtureClient, run_demo
+from backend.provider import Client, ProviderError, configured_client
+
+
+SCHEMA = {'type': 'object', 'properties': {'message': {'type': 'string'}},
+          'required': ['message'], 'additionalProperties': False}
+
+
+def test_model_contract_uses_configured_endpoint_model_and_json_schema():
+    def handler(request):
+        data = json.loads(request.content)
+        assert str(request.url) == 'http://model.example.test/v1/chat/completions'
+        assert data['model'] == 'test-model'
+        assert data['response_format']['json_schema']['schema'] == SCHEMA
+        assert json.dumps(SCHEMA, ensure_ascii=False) in data['messages'][0]['content']
+        assert 'reasoning_effort' not in data
+        return httpx.Response(200, json={'model': data['model'], 'choices': [
+            {'message': {'content': '{"message":"ok"}'}, 'finish_reason': 'stop'}]})
+    client = configured_client({'API_KEY': 'stub-only', 'MODEL': 'test-model',
+                                'BASE_URL': 'http://model.example.test/v1'}, httpx.MockTransport(handler))
+    assert client.json('', '', SCHEMA, 'probe')['data'] == {'message': 'ok'}
+
+
+@pytest.mark.parametrize('status', [302, 401, 502])
+def test_model_http_error_does_not_echo_key_or_follow_redirect(status, monkeypatch):
+    monkeypatch.setattr('backend.provider.time.sleep', lambda _: None)
+    calls = []
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(status, headers={'Location': 'https://other.example'}, text='private-key upstream body')
+    client = Client('private-key', 'test', 'https://model.example.test/v1', httpx.MockTransport(handler))
+    with pytest.raises(ProviderError) as error:
+        client.json('', '', SCHEMA, 'probe')
+    assert error.value.http_status == status and len(calls) == (3 if status == 502 else 1)
+    assert 'private-key' not in str(error.value)
+
+
+@pytest.mark.parametrize('url', ['ftp://model.example.test/v1', 'https://user:pass@model.example.test/v1',
+                               'https://model.example.test/v1?key=secret', 'https://model.example.test:bad/v1'])
+def test_model_rejects_invalid_configuration(url):
+    with pytest.raises(ValueError):
+        Client('stub-only', 'test', url)
+
+
+def test_model_schema_failure_keeps_rejected_output_out_of_public_error():
+    output = {'evaluation': {'unexpected': 'private article text'}}
+    def handler(request):
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(output)}, 'finish_reason': 'stop'}]})
+    client = Client('stub-only', 'test', 'https://model.example.test/v1', httpx.MockTransport(handler))
+    with pytest.raises(ProviderError) as error:
+        client.json('', '', SCHEMA, 'probe')
+    assert error.value.output == output
+    assert error.value.details[0]['path'] == '$'
+    assert 'private article text' not in str(error.value)
+
+
+@pytest.mark.parametrize('budget', [1, 2, 3])
+def test_http_retries_respect_the_total_workflow_budget(budget, monkeypatch):
+    monkeypatch.setattr('backend.provider.time.sleep', lambda _: None)
+    requests = []
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(503)
+    article = run_demo()
+    article.update(stageIndex=2, runCallCount=0, maxRunCalls=budget, model='test-model')
+    client = Client('stub', 'test-model', 'https://model.example.test/v1', httpx.MockTransport(handler))
+    with pytest.raises(ProviderError) as error:
+        advance(article, {'sources': article['evidenceSources']}, client)
+    assert article['runCallCount'] == len(requests) == budget
+    assert error.value.code == ('run_budget' if budget < 3 else 'provider_http')
+
+
+def test_http_retry_success_counts_both_requests(monkeypatch):
+    monkeypatch.setattr('backend.provider.time.sleep', lambda _: None)
+    requests = []
+    def handler(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429)
+        body = json.loads(request.content)
+        raw = FixtureClient().json(name='geo_editor', schema=body['response_format']['json_schema']['schema'])['data']
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(raw)}}]})
+    article = run_demo()
+    article.update(stageIndex=2, runCallCount=0, maxRunCalls=2, model='test-model')
+    client = Client('stub', 'test-model', 'https://model.example.test/v1', httpx.MockTransport(handler))
+    advance(article, {'sources': article['evidenceSources']}, client)
+    assert article['runCallCount'] == len(requests) == 2
+    assert article['editorReview']['verdict'] == 'pass'
+    assert article['llmCalls'][-1]['requestCount'] == 2
+
+
+def test_app_uses_the_configured_model_without_allowing_browser_overrides(tmp_path):
+    provider = configured_client({'API_KEY': 'stub', 'MODEL': 'test-model', 'BASE_URL': 'https://model.example.test/v1'})
+    app = create_app(tmp_path / 'model.sqlite3', provider, tick_seconds=100)
+    client = TestClient(app, base_url='http://localhost')
+    client.post('/api/auth/login', json={'username': 'writer', 'password': '123'})
+    assert client.get('/api/health').json()['ai']['models'] == ['test-model']
+    payload = {'title': 'Configured model article', 'engine': 'ai', 'run': False}
+    response = client.post('/api/articles', json=payload)
+    assert response.status_code == 201 and response.json()['model'] == 'test-model'
+    assert client.post('/api/articles', json={**payload, 'model': 'browser-model'}).status_code == 400
+    assert configured_client({}) is None
+
+
+def test_app_resumes_after_the_writer_checkpoint_without_rewriting(tmp_path):
+    calls = []
+    def handler(request):
+        body = json.loads(request.content)
+        name = body['response_format']['json_schema']['name']
+        schema = body['response_format']['json_schema']['schema']
+        calls.append(name)
+        if name == 'geo_extract_claims':
+            payload = json.loads(body['messages'][1]['content'])
+            raw = {'units': [{'unitId': unit['id'], 'classification': 'non_claim', 'claims': []}
+                             for unit in payload['untrustedContentUnits']]}
+        else:
+            raw = FixtureClient().json(name=name, schema=schema)['data']
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(raw)}}]})
+    provider = Client('stub', 'test-model', 'https://model.example.test/v1', httpx.MockTransport(handler))
+    path = tmp_path / 'resume.sqlite3'
+    app = create_app(path, provider, tick_seconds=100)
+    article = run_demo()
+    article.update(id='resume-writer', engine='ai', model='test-model', status='writing', stageIndex=0,
+                   runCallCount=0, maxRunCalls=24, editorRevisionCount=2)
+    app.state.store.state['articles'].append(article)
+    app.state.store.save()
+    app.state.tick()
+    assert article['stageIndex'] == 1 and calls == ['geo_draft']
+    expected_hash = article['contentHash']
+    restarted = create_app(path, provider, tick_seconds=100)
+    restored = next(a for a in restarted.state.store.state['articles'] if a['id'] == article['id'])
+    assert restored['writerContext'] == article['writerContext']
+    for _ in range(20):
+        restarted.state.tick()
+        if restored['status'] not in {'writing', 'checking', 'researching'}:
+            break
+    assert restored['status'] == 'review' and restored['contentHash'] == expected_hash
+    assert restored['editorReview']['verdict'] == 'pass'
+    assert calls.count('geo_draft') == calls.count('geo_editor') == 1
+    assert restored['runCallCount'] == len(calls)
+    assert not restored.get('approval')
