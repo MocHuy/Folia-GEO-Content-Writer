@@ -11,6 +11,7 @@ from pathlib import Path
 from ..demo import TEMPLATE
 from .migration import migrate_workspace
 from ..n5_repository import N5Repository
+from ..source_repository import SourceRepository
 from ..api.errors import ApiError
 
 
@@ -32,6 +33,7 @@ class Store:
             """)
             present = db.execute("SELECT 1 FROM workspace_meta WHERE key='schemaVersion'").fetchone()
         self.n5 = N5Repository(self)
+        self.source_repo = SourceRepository(self)
         with self.connect() as db:
             self.generation = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
         if present:
@@ -40,6 +42,8 @@ class Store:
             with self.connect() as db:
                 for article in self.state['articles']:
                     self.n5.capture(db, article, self.state['brand'])
+                for source in self.state['sources']:
+                    self.source_repo.backfill_source(db, source)
         else:
             existing = self.legacy_path.exists()
             state = json.loads(self.legacy_path.read_text(encoding="utf-8-sig")) if existing else copy.deepcopy(TEMPLATE)
@@ -51,6 +55,9 @@ class Store:
                     shutil.copyfile(self.legacy_path, backup)
             # The original JSON file remains untouched as a migration backup.
             self.state = migrate_workspace(state, existing)
+            with self.connect() as db:
+                for source in self.state['sources']:
+                    self.source_repo.backfill_source(db, source)
             self.save()
 
     @contextmanager
@@ -123,4 +130,6 @@ class Store:
                 if historical.get('content') and historical.get('contentVersion') is not None:
                     self.n5.capture(db, {**historical, 'id': article['id'], 'legacyImported': True,
                                          'legacyContentHash': historical.get('contentHash')}, {})
+        for source in self.state['sources']:
+            self.source_repo.sync_source_snapshot(db, source)
         db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")

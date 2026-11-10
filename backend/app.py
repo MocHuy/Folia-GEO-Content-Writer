@@ -24,7 +24,11 @@ from .brand_profiles import BrandProfilesAPI
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None):
     store = Store(data_file)
     auth = Auth(store)
-    store.research_client = research_client or ResearchService()
+    store.research_client = research_client or ResearchService(store=store)
+    if not getattr(store.research_client, 'store', None):
+        store.research_client.store = store
+    if hasattr(store, 'source_repo') and hasattr(store.research_client, 'fetcher') and not getattr(store.research_client.fetcher, 'log_attempt', None):
+        store.research_client.fetcher.log_attempt = store.source_repo.log_fetch_attempt
     wordpress = WordPressConnection(wordpress_config, wordpress_transport)
     n5 = N5API(store, wordpress, ai_client)
     store.n5.recover()

@@ -1,0 +1,279 @@
+{
+  "$id": "urn:folio:n3-03:ClaimReport:1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClaimReport",
+  "type": "object",
+  "description": "Báo cáo kiểm chứng bài viết độc lập từ Fact-checker N3.3, bao gồm trích xuất claim nguyên tử, định vị vị trí, đối chiếu bằng chứng đa nguồn, xếp hạng trust tier, chính sách abstain và khuyến nghị biên tập.",
+  "required": [
+    "id",
+    "articleId",
+    "contentVersion",
+    "contentHash",
+    "evidenceHash",
+    "policyVersion",
+    "checkedAt",
+    "round",
+    "summary",
+    "claims"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID định danh duy nhất của báo cáo kiểm chứng."
+    },
+    "articleId": {
+      "type": "string",
+      "description": "ID bài viết được kiểm chứng."
+    },
+    "contentVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Phiên bản nội dung bài viết tương ứng tại thời điểm kiểm chứng."
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Mã băm nội dung bài viết để bảo đảm tính toàn vẹn (content-bound)."
+    },
+    "evidenceHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Mã băm trạng thái kho bằng chứng đối chiếu."
+    },
+    "policyVersion": {
+      "type": "string",
+      "const": "grounding-python-v2",
+      "description": "Phiên bản chính sách kiểm chứng áp dụng."
+    },
+    "checkedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Thời điểm hoàn tất kiểm chứng (ISO 8601 UTC)."
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2,
+      "description": "Vòng kiểm chứng (1: bản đầu; 2: sau khi Writer sửa)."
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "totalClaims",
+        "supported",
+        "contradicted",
+        "unverifiable",
+        "numericalClaims",
+        "passGate"
+      ],
+      "properties": {
+        "totalClaims": { "type": "integer", "minimum": 0 },
+        "supported": { "type": "integer", "minimum": 0 },
+        "contradicted": { "type": "integer", "minimum": 0 },
+        "unverifiable": { "type": "integer", "minimum": 0 },
+        "numericalClaims": { "type": "integer", "minimum": 0 },
+        "passGate": {
+          "type": "boolean",
+          "description": "True nếu toàn bộ claim đạt supported và không còn lỗi số liệu."
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Điểm chất lượng kiểm chứng tổng thể."
+        },
+        "issues": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Danh sách các vấn đề chung cần biên tập lại."
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ClaimItem" }
+    }
+  },
+  "$defs": {
+    "ClaimItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "unitId",
+        "claimType",
+        "text",
+        "location",
+        "verdict",
+        "action",
+        "checks",
+        "evidence",
+        "explanation"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^claim:[0-9a-f]{24}$",
+          "description": "Định danh duy nhất của claim: claim:<digest(unitId+text)>[:24]."
+        },
+        "unitId": {
+          "type": "string",
+          "pattern": "^u:[0-9a-f]{24}$",
+          "description": "Khóa ngoại trỏ đến ContentUnit đã sinh ra claim."
+        },
+        "claimType": {
+          "type": "string",
+          "enum": ["numerical", "quantitative", "comparative", "qualitative"],
+          "description": "Phân loại tính chất khẳng định."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nội dung khẳng định nguyên văn hoặc mệnh đề nguyên tử."
+        },
+        "importance": {
+          "type": "string",
+          "enum": ["important", "minor"],
+          "default": "important"
+        },
+        "location": {
+          "type": "object",
+          "required": ["heading", "paragraphIndex", "sentenceIndex", "path"],
+          "properties": {
+            "heading": {
+              "type": "string",
+              "description": "Tiêu đề mục chứa khẳng định, hoặc 'title'/'excerpt'."
+            },
+            "paragraphIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Chỉ số đoạn văn trong mục (0-indexed)."
+            },
+            "sentenceIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Chỉ số câu trong đoạn (0-indexed)."
+            },
+            "path": {
+              "type": "string",
+              "description": "Đường dẫn cấu trúc nội bộ (e.g. content.0.paragraphs.1.sentence.0)."
+            },
+            "charOffset": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 0 },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Tọa độ ký tự [start, end] trong toàn bài."
+            }
+          }
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["supported", "contradicted", "unverifiable"],
+          "description": "Kết luận kiểm chứng."
+        },
+        "abstainReason": {
+          "type": ["string", "null"],
+          "enum": [
+            null,
+            "no_relevant_sources",
+            "low_retrieval_confidence",
+            "insufficient_evidence_density",
+            "tier_insufficient",
+            "untrusted_evidence"
+          ],
+          "description": "Lý do từ chối phán quyết khi verdict là unverifiable."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["keep", "rewrite", "remove"],
+          "description": "Hành động đề xuất cho Writer/Editor."
+        },
+        "suggestedCorrection": {
+          "type": ["string", "null"],
+          "description": "Gợi ý câu viết lại chính xác hơn hoặc trung lập hóa."
+        },
+        "checks": {
+          "type": "object",
+          "required": ["subject", "predicate", "quantity", "scope"],
+          "properties": {
+            "subject": { "type": "boolean", "description": "Đúng chủ thể." },
+            "predicate": { "type": "boolean", "description": "Đúng quan hệ/hành động." },
+            "quantity": { "type": "boolean", "description": "Đúng số lượng/giá trị." },
+            "scope": { "type": "boolean", "description": "Đúng thời gian/phạm vi/điều kiện." }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EvidenceItem" },
+          "description": "Danh sách các bằng chứng đối chiếu độc lập."
+        },
+        "explanation": {
+          "type": "string",
+          "description": "Giải thích chi tiết lý do đưa ra kết luận và khuyến nghị."
+        }
+      }
+    },
+    "EvidenceItem": {
+      "type": "object",
+      "required": [
+        "chunkId",
+        "sourceId",
+        "snapshotId",
+        "domain",
+        "trustTier",
+        "quote",
+        "startOffset",
+        "endOffset"
+      ],
+      "properties": {
+        "chunkId": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}:c[0-9]+$",
+          "description": "ID định danh duy nhất của EvidenceChunk."
+        },
+        "sourceId": {
+          "type": "string",
+          "description": "ID của SourceRecord tương ứng."
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "ID snapshot bất biến đối chiếu."
+        },
+        "originalUrl": {
+          "type": ["string", "null"],
+          "format": "uri"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "trustTier": {
+          "type": ["string", "null"],
+          "enum": ["A", "B", "C", null]
+        },
+        "quote": {
+          "type": "string",
+          "description": "Đoạn trích dẫn nguyên văn từ snapshot."
+        },
+        "startOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "relevanceScore": {
+          "type": "number",
+          "description": "Điểm liên quan truy xuất RRF/BM25."
+        },
+        "entailmentStatus": {
+          "type": "string",
+          "enum": ["entails", "refutes", "neutral"]
+        }
+      }
+    }
+  }
+}
+

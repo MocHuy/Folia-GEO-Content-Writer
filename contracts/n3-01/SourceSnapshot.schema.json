@@ -1,0 +1,143 @@
+{
+  "$id": "urn:folio:n3-01:SourceSnapshot:1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SourceSnapshot",
+  "type": "object",
+  "description": "Immutable snapshot of source content at a point in time. INSERT-only; never UPDATE or DELETE. Content-addressed via contentHash to deduplicate unchanged re-fetches.",
+  "required": ["snapshotId", "sourceId", "version", "capturedAt", "originalUrl", "domain", "title", "content", "contentHash", "chunkCount", "charCount"],
+  "properties": {
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Content-derived ID: sha256 digest of {'id': sourceId, 'url': originalUrl, 'content': cleanedText}, prefixed 'sha256:'. Stable across re-fetches when content unchanged."
+    },
+    "sourceId": {
+      "type": "string",
+      "description": "Foreign key to SourceRecord.id. Multiple snapshots may share one sourceId (versioning)."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Monotonic counter per sourceId. Increments each time content changes."
+    },
+    "capturedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this snapshot was created (first seen)."
+    },
+    "originalUrl": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "URL at capture time. Null for fixtures."
+    },
+    "requestedUrl": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "Requested URL before redirects. Null for fixtures."
+    },
+    "finalUrl": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "Final URL after redirects. Null for fixtures."
+    },
+    "domain": { "type": "string" },
+    "title": { "type": "string" },
+    "trustTier": {
+      "type": ["string", "null"],
+      "enum": ["A", "B", "C", null],
+      "description": "A = government/international organizations; B = reputable media/technical publications; C = wikis/blogs/forums/UGC. Null for fixtures."
+    },
+    "content": {
+      "type": "string",
+      "description": "Full cleaned text. NOT truncated. AI context preparation applies length limits at retrieval projection time, not at storage."
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Hash of NFC-normalized, whitespace-collapsed, trimmed cleaned text, prefixed 'sha256:'. Used for duplicate detection across sources."
+    },
+    "chunkCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of evidence chunks derived from this snapshot."
+    },
+    "charCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Character count of cleaned content."
+    },
+    "rawHtml": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sidecarPath", "byteSize", "sha256"],
+      "properties": {
+        "sidecarPath": {
+          "type": "string",
+          "description": "Relative path to raw HTML file in .local/raw-snapshots/, keyed by snapshotId."
+        },
+        "byteSize": { "type": "integer", "minimum": 0 },
+        "sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Hash of raw HTML bytes for integrity verification."
+        }
+      }
+    },
+    "extraction": {
+      "type": "object",
+      "description": "Extraction quality block."
+    },
+    "chunks": {
+      "type": "array",
+      "description": "Evidence chunks generated from this snapshot."
+    },
+    "rawCounts": {
+      "type": "object",
+      "description": "Structural element counts in raw HTML input.",
+      "additionalProperties": false,
+      "properties": {
+        "tables": { "type": "integer", "minimum": 0 },
+        "headings": { "type": "integer", "minimum": 0 },
+        "lists": { "type": "integer", "minimum": 0 },
+        "images": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "extractedCounts": {
+      "type": "object",
+      "description": "Structural element counts successfully extracted into cleaned text.",
+      "additionalProperties": false,
+      "properties": {
+        "tables": { "type": "integer", "minimum": 0 },
+        "headings": { "type": "integer", "minimum": 0 },
+        "lists": { "type": "integer", "minimum": 0 },
+        "captions": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "extractionWarnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Quality warnings when raw vs extracted counts diverge significantly (e.g., 'tables_lost: 3 tables in HTML, 0 extracted')."
+    },
+    "license": { "type": ["string", "null"] },
+    "usageBasis": { "type": ["string", "null"] },
+    "fetchedAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Original fetch timestamp. Null for fixtures."
+    },
+    "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+    "security": {
+      "type": "object",
+      "required": ["suspicious", "reasons"],
+      "properties": {
+        "suspicious": { "type": "boolean" },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "fetchCallId": {
+      "type": ["string", "null"],
+      "pattern": "^fetch:[0-9a-f-]{36}$",
+      "description": "Links snapshot to the FetchAttempt that produced it. Null for fixtures."
+    }
+  }
+}

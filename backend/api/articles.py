@@ -84,7 +84,7 @@ class ArticleAPI:
             store.save()
             return result
         if method == 'GET' and action == 'export':
-            return Response(markdown(a), media_type='text/markdown', headers={'Content-Disposition': f'attachment; filename="folio-{a['id']}.md"'})
+            return Response(markdown(a), media_type='text/markdown', headers={'Content-Disposition': f"attachment; filename=\"folio-{a['id']}.md\""})
         if method != 'POST':
             raise ApiError(405, 'Phương thức không hỗ trợ.')
         if action == 'approve':

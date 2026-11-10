@@ -1,0 +1,67 @@
+{
+  "$id": "urn:folio:n3-01:ExtractionQuality:1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ExtractionQuality",
+  "type": "object",
+  "description": "Quality checks comparing structural counts and text ratio between raw HTML and cleaned text.",
+  "required": [
+    "rawCounts",
+    "extractedCounts",
+    "textChars",
+    "textRatio",
+    "usedMainContent",
+    "warnings",
+    "lossWarnings"
+  ],
+  "properties": {
+    "rawCounts": {
+      "type": "object",
+      "description": "Structural element counts in raw HTML input.",
+      "additionalProperties": false,
+      "required": ["tables", "headings", "lists", "images"],
+      "properties": {
+        "tables": { "type": "integer", "minimum": 0 },
+        "headings": { "type": "integer", "minimum": 0 },
+        "lists": { "type": "integer", "minimum": 0 },
+        "images": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "extractedCounts": {
+      "type": "object",
+      "description": "Structural element counts preserved after extraction into cleaned text.",
+      "additionalProperties": false,
+      "required": ["tables", "headings", "lists", "captions"],
+      "properties": {
+        "tables": { "type": "integer", "minimum": 0 },
+        "headings": { "type": "integer", "minimum": 0 },
+        "lists": { "type": "integer", "minimum": 0 },
+        "captions": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "textChars": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Character count of cleaned extracted text."
+    },
+    "textRatio": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Ratio of cleaned text length to raw HTML text length."
+    },
+    "usedMainContent": {
+      "type": "boolean",
+      "description": "True if main/article container was used; false if fell back to full body."
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "General extraction warnings."
+    },
+    "lossWarnings": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Specific structural content loss warnings (e.g. missing tables, headings, captions, lists)."
+    }
+  }
+}
+

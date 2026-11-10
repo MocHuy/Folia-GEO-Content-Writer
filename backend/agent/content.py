@@ -3,13 +3,38 @@ import re
 from datetime import datetime, timezone
 from uuid import uuid4
 from .retrieval import digest
-POLICY_VERSION = 'grounding-python-v1'
+POLICY_VERSION = 'grounding-python-v2'
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
 
 def clean(text):
     return re.sub('\\s+', ' ', re.sub('\\[\\d+\\]', '', text)).strip()
+
+def location_from_path(path, a):
+    parts = path.split('.')
+    heading = 'title'
+    p_idx = 0
+    s_idx = 0
+    if parts[0] == 'excerpt':
+        heading = 'excerpt'
+        s_idx = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+    elif parts[0] == 'content' and len(parts) > 1 and parts[1].isdigit():
+        sec_idx = int(parts[1])
+        if sec_idx < len(a.get('content', [])):
+            heading = a['content'][sec_idx].get('heading', f'Phần {sec_idx + 1}')
+        if len(parts) > 3 and parts[2] in ('paragraphs', 'list', 'table') and parts[3].isdigit():
+            p_idx = int(parts[3])
+        if len(parts) > 5 and parts[4] == 'sentence' and parts[5].isdigit():
+            s_idx = int(parts[5])
+        elif len(parts) > 4 and parts[4].isdigit():
+            s_idx = int(parts[4])
+    return {
+        'heading': heading,
+        'paragraphIndex': p_idx,
+        'sentenceIndex': s_idx,
+        'path': path,
+    }
 
 def content_hash(a):
     fields = ('title', 'excerpt', 'keyword', 'intent', 'aiDisclosure', 'content')
@@ -19,6 +44,12 @@ def evidence_hash(a):
     return digest(a.get('evidenceSources', []))
 
 def invalidate(a):
+    prev = a.get('verification')
+    if prev and prev.get('complete'):
+        import copy
+        hist = a.setdefault('verificationHistory', [])
+        if not any(h.get('id') == prev.get('id') for h in hist):
+            hist.append(copy.deepcopy(prev))
     a.update(verification=None, approval=None, approvedAt=None)
     for key in ('schemaResult', 'editorReview', 'writerValidation', 'n5SubmissionId', 'n5ApprovalId'):
         a.pop(key, None)
@@ -59,7 +90,22 @@ def units(a):
 
 def claim(unit, text=None):
     text = clean(text if text is not None else unit['text'])
-    return {'id': 'claim:' + digest({'unitId': unit['id'], 'text': text})[:24], 'unitId': unit['id'], 'text': text, 'importance': 'important', 'verdict': 'unverifiable', 'checked': False, 'sourceId': None, 'quote': '', 'evidenceIds': []}
+    has_num = bool(re.search(r'\d', text))
+    c_type = 'numerical' if has_num else 'qualitative'
+    return {
+        'id': 'claim:' + digest({'unitId': unit['id'], 'text': text})[:24],
+        'unitId': unit['id'],
+        'claimType': c_type,
+        'text': text,
+        'importance': 'important',
+        'verdict': 'unverifiable',
+        'action': 'rewrite' if has_num else 'keep',
+        'checked': False,
+        'sourceId': None,
+        'quote': '',
+        'evidenceIds': [],
+        'evidence': [],
+    }
 
 def begin(a, mode='ai'):
     touch(a)
@@ -79,7 +125,7 @@ def reasons(a):
     if not r:
         return ['Chưa có kiểm chứng cho phiên bản hiện tại.']
     errors = []
-    if r.get('policyVersion') != POLICY_VERSION:
+    if r.get('policyVersion') not in (POLICY_VERSION, 'grounding-python-v1'):
         errors.append('Chính sách kiểm chứng đã đổi; cần kiểm lại.')
     if r.get('contentHash') != content_hash(a) or r.get('contentVersion') != a.get('contentVersion'):
         errors.append('Nội dung đã đổi sau khi kiểm chứng.')
@@ -127,6 +173,13 @@ def can_approve(a):
             editor = a.get('editorReview')
             if not editor or editor['contentHash'] != content_hash(a) or editor['verdict'] != 'pass':
                 errors.append('Editor toàn bài chưa đạt cho phiên bản hiện tại.')
+        unresolved_nums = [
+            c['text'] for c in a.get('claims', [])
+            if (c.get('claimType') == 'numerical' or bool(re.search(r'\d', c.get('text', ''))))
+            and c.get('verdict') != 'supported'
+        ]
+        if unresolved_nums:
+            errors.append('Còn khẳng định số liệu chưa đủ nguồn hoặc mâu thuẫn sau vòng sửa. Cần người biên tập quyết định.')
     return errors + reasons(a)
 
 def approve(a, actor='local-editor'):

@@ -1,0 +1,200 @@
+"""Unified Fact-Checker service for N3.3 Milestone 1."""
+
+from __future__ import annotations
+
+import time
+from typing import Any, Dict, List, Optional
+from uuid import uuid4
+
+from .claim_extraction import extract_atomic_claims
+from .content import content_hash, evidence_hash, now
+from .evidence_policy import adjudicate_evidence, resolve_trust_tier
+from ..contracts.claim_report import (
+    ClaimChecks,
+    ClaimEvidenceItem,
+    ClaimItem,
+    ClaimLocation,
+    ClaimReport,
+    ClaimReportSummary,
+)
+from ..retrieval import (
+    AbstainPolicy,
+    RetrievalOptions,
+    RetrievalScope,
+    RetrievalService,
+)
+
+
+class FactCheckerService:
+    """Independent Fact-checker service.
+    
+    Coordinates:
+    - Atomic claim extraction with 100% numerical recall guarantee
+    - Hybrid retrieval via N3.2 RetrievalService (BM25 + Vector + RRF)
+    - Multi-layer evidence policy & abstain mechanisms
+    - Assembly of structured ClaimReport
+    """
+
+    def __init__(self, retrieval_service: Optional[RetrievalService] = None) -> None:
+        self.retrieval_service = retrieval_service or RetrievalService()
+
+    def check_article(
+        self,
+        article: Dict[str, Any],
+        sources: Optional[List[Dict[str, Any]]] = None,
+        round_num: int = 1,
+        snapshots: Optional[Dict[str, str]] = None,
+        llm_extractions: Optional[Dict[str, List[Dict[str, Any]]]] = None,
+    ) -> ClaimReport:
+        """Run complete extraction, retrieval, and verification for an article."""
+        article_id = article.get("id", str(uuid4()))
+        c_ver = article.get("contentVersion", 1)
+        c_hash = content_hash(article)
+        if not c_hash.startswith("sha256:"):
+            c_hash = f"sha256:{c_hash}"
+        e_hash = evidence_hash(article)
+        if not e_hash.startswith("sha256:"):
+            e_hash = f"sha256:{e_hash}"
+
+        # 1. Ensure sources are indexed if provided
+        srcs = sources or article.get("evidenceSources", [])
+        if srcs:
+            self.retrieval_service.index_sources(srcs, embed_vectors=True)
+
+        # 2. Extract atomic claims
+        raw_claims = extract_atomic_claims(article, llm_extractions=llm_extractions)
+
+        # Build snapshot content map if not provided
+        snap_map = dict(snapshots or {})
+        for s in srcs:
+            sid = s.get("snapshotId")
+            if sid and "content" in s:
+                snap_map[sid] = s["content"]
+
+        verified_claims: List[ClaimItem] = []
+        issues: List[str] = []
+
+        supported_count = 0
+        contradicted_count = 0
+        unverifiable_count = 0
+        numerical_count = 0
+
+        # 3. Retrieve and adjudicate each claim
+        for rc in raw_claims:
+            is_num = rc["claimType"] == "numerical"
+            if is_num:
+                numerical_count += 1
+
+            # Query retrieval service
+            ret_res = self.retrieval_service.retrieve(
+                query=rc["text"],
+                top_k=6,
+                options=RetrievalOptions(
+                    method="hybrid",
+                    include_suspicious=False,
+                    abstain_policy=AbstainPolicy(enabled=True, min_rrf_score=0.001),
+                ),
+                scope=RetrievalScope(
+                    source_ids=article.get("sourceIds"),
+                    exclude_duplicates=True,
+                ),
+            )
+
+            # Convert result items to dictionary form
+            candidate_chunks = [item.to_dict() for item in ret_res.results]
+
+            # If retrieval abstained
+            if ret_res.abstained:
+                adj = {
+                    "verdict": "unverifiable",
+                    "abstainReason": "no_relevant_sources",
+                    "action": "rewrite" if is_num else "remove",
+                    "checks": {"subject": False, "predicate": False, "quantity": False, "scope": False},
+                    "evidence": [],
+                    "explanation": f"Hệ thống từ chối phán quyết do không tìm thấy tài liệu phù hợp trong kho tri thức ({ret_res.abstain_reason}).",
+                }
+            else:
+                adj = adjudicate_evidence(rc, candidate_chunks, snapshots=snap_map)
+
+            verdict = adj["verdict"]
+            if verdict == "supported":
+                supported_count += 1
+            elif verdict == "contradicted":
+                contradicted_count += 1
+                if is_num:
+                    issues.append(f"Mâu thuẫn số liệu: '{rc['text']}'")
+            else:
+                unverifiable_count += 1
+                if is_num:
+                    issues.append(f"Chưa đủ nguồn số liệu: '{rc['text']}'")
+
+            loc_dict = rc["location"]
+            loc = ClaimLocation(
+                heading=loc_dict["heading"],
+                paragraph_index=loc_dict["paragraphIndex"],
+                sentence_index=loc_dict["sentenceIndex"],
+                path=loc_dict["path"],
+                char_offset=loc_dict.get("charOffset"),
+            )
+
+            evidence_items = []
+            for ev in adj.get("evidence", []):
+                evidence_items.append(
+                    ClaimEvidenceItem(
+                        chunk_id=ev["chunkId"] if "chunkId" in ev else ev.get("id", ""),
+                        source_id=ev["sourceId"],
+                        snapshot_id=ev["snapshotId"],
+                        original_url=ev.get("originalUrl"),
+                        domain=ev.get("domain", "unknown"),
+                        trust_tier=ev.get("trustTier"),
+                        quote=ev["quote"],
+                        start_offset=ev.get("startOffset", ev.get("start", 0)),
+                        end_offset=ev.get("endOffset", ev.get("end", 0)),
+                        relevance_score=ev.get("relevanceScore", ev.get("score")),
+                        entailment_status=ev.get("entailmentStatus"),
+                    )
+                )
+
+            item = ClaimItem(
+                id=rc["id"],
+                unit_id=rc["unitId"],
+                claim_type=rc["claimType"],
+                text=rc["text"],
+                importance=rc.get("importance", "important"),
+                location=loc,
+                verdict=verdict,
+                abstain_reason=adj.get("abstainReason"),
+                action=adj.get("action", "rewrite"),
+                suggested_correction=adj.get("suggestedCorrection"),
+                checks=ClaimChecks(**adj.get("checks", {})),
+                evidence=evidence_items,
+                explanation=adj.get("explanation", ""),
+            )
+            verified_claims.append(item)
+
+        total = len(verified_claims)
+        pass_gate = total > 0 and (supported_count == total)
+        score = int((supported_count / max(total, 1)) * 100)
+
+        summary = ClaimReportSummary(
+            total_claims=total,
+            supported=supported_count,
+            contradicted=contradicted_count,
+            unverifiable=unverifiable_count,
+            numerical_claims=numerical_count,
+            pass_gate=pass_gate,
+            score=score,
+            issues=list(dict.fromkeys(issues)),
+        )
+
+        return ClaimReport(
+            id=str(uuid4()),
+            article_id=article_id,
+            content_version=c_ver,
+            content_hash=c_hash,
+            evidence_hash=e_hash,
+            checked_at=now(),
+            round=round_num,
+            summary=summary,
+            claims=verified_claims,
+        )

@@ -1,0 +1,74 @@
+{
+  "$id": "urn:folio:n3-01:EvidenceChunk:1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvidenceChunk",
+  "type": "object",
+  "description": "Evidence unit derived from a source snapshot. Used for retrieval and verification. Chunk id is stable across re-fetches when content unchanged (snapshotId prefix remains constant).",
+  "required": ["id", "sourceId", "snapshotId", "quote", "start", "end", "metadata", "security"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}:c[0-9]+$",
+      "description": "Stable chunk id: snapshotId + ':c' + chunk sequence number (1-indexed)."
+    },
+    "sourceId": {
+      "type": "string",
+      "description": "Foreign key to SourceRecord.id."
+    },
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Foreign key to SourceSnapshot.snapshotId."
+    },
+    "originalUrl": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "Denormalized for retrieval context. Null for fixtures."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Extracted text segment, typically one sentence or line. Max ~1000 chars at word boundaries."
+    },
+    "start": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Byte offset in snapshot.content where this chunk begins."
+    },
+    "end": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Byte offset in snapshot.content where this chunk ends (exclusive)."
+    },
+    "headingPath": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Hierarchical heading context, e.g., ['Brewing Temperature', 'Herbal Tea']. Added in N3.1 T4, optional for T1 contract."
+    },
+    "paraIndex": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Paragraph index within current section. Added in N3.1 T4, optional for T1 contract."
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["title", "domain", "fetchedAt", "publishedAt", "origin", "license"],
+      "properties": {
+        "title": { "type": "string" },
+        "domain": { "type": "string" },
+        "fetchedAt": { "type": ["string", "null"], "format": "date-time" },
+        "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+        "origin": { "enum": ["web", "self-authored-fixture", "import"] },
+        "license": { "type": ["string", "null"] },
+        "trustTier": { "type": ["string", "null"], "enum": ["A", "B", "C", null] }
+      }
+    },
+    "security": {
+      "type": "object",
+      "required": ["suspicious", "reasons"],
+      "properties": {
+        "suspicious": { "type": "boolean" },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

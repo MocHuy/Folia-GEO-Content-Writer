@@ -1,0 +1,32 @@
+{
+  "id": "tea-guide",
+  "title": "Hướng dẫn pha trà thảo mộc",
+  "collection": "Mẫu",
+  "domain": "local",
+  "originalUrl": null,
+  "origin": "self-authored-fixture",
+  "updatedAt": "2026-11-07T09:00:00Z",
+  "fetchedAt": null,
+  "publishedAt": null,
+  "license": null,
+  "usageBasis": null,
+  "content": "Khi pha trà thảo mộc, rót nước từ từ và quan sát màu nước. Nhiệt độ khoảng 85–90 °C.",
+  "snapshotId": "sha256:0132a50f2906e0ae34aa50470f8b9bb4a829291b8bbe1dadaac34122ce68c976",
+  "currentSnapshotId": "sha256:0132a50f2906e0ae34aa50470f8b9bb4a829291b8bbe1dadaac34122ce68c976",
+  "contentHash": "sha256:5edfdc325a1d5cbaf04ace0ceee390fb97686f3283fc3f2ae03c1dfa6735a35a",
+  "duplicateOf": null,
+  "trustTier": null,
+  "snapshotCount": 1,
+  "security": {
+    "suspicious": false,
+    "reasons": []
+  },
+  "fetchStats": {
+    "attempts": 0,
+    "successes": 0,
+    "failures": 0,
+    "cacheHits": 0,
+    "lastOutcome": null,
+    "lastFailure": null
+  }
+}

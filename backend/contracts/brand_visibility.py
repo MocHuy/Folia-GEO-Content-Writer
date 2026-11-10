@@ -124,7 +124,7 @@ class ContractError(ValueError):
 
     def __init__(self, issues):
         self.issues = issues
-        super().__init__('; '.join(f'{e["path"]}: {e["code"]}' for e in issues))
+        super().__init__('; '.join(f"{e['path']}: {e['code']}" for e in issues))
 
 
 def validate_structure(kind, value):
