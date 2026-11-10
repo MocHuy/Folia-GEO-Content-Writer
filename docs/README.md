@@ -10,6 +10,7 @@
 | N5: code, demo offline, checklist làm tay | [Bàn giao N5](N5/README.md) · [API/contract](N5/contracts.md) · [Kiểm tra](N5/validation.md) |
 | N5 tích hợp Editor v2 và BrandProfile N2 | [Bàn giao 06/11 và checklist WordPress](N5/integration-2026-11-06.md) |
 | Runtime/API Python đang có | [Kiến trúc hiện hành](architecture.md) |
+| Contract N2 B01 cho brand/prompt/phép đo | [Schema, ví dụ và bàn giao B01](n2-b01-contracts.md) — đề xuất chờ nhóm thống nhất; chưa tích hợp API |
 | Giao diện và quyền cho Writer, Reviewer, Admin | [Phân tích giao diện ba actor](KiemTraDeTai/09-giao-dien-ba-actor.md) — đề xuất |
 | Quyết định sản phẩm và tổng quan thiết kế lại | [Phân tích đề tài và thiết kế](phan-tich-de-tai-va-thiet-ke.md) |
 | Vai trò và chính sách kiêm nhiệm | [Vai trò người dùng](KiemTraDeTai/actors.md) — đề xuất |
