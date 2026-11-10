@@ -1,0 +1,18 @@
+{
+  "note": "Câu hỏi và nhãn kỳ vọng do người viết, cần review; không phải nhãn chuẩn đã thẩm định. Chỉ text được gửi embedding.",
+  "questions": [
+    {"id":"tea-1","text":"Nên dùng nước bao nhiêu độ để pha trà xanh?"},
+    {"id":"tea-2","text":"Nhiệt độ nước thích hợp khi pha trà xanh là bao nhiêu?"},
+    {"id":"tea-3","text":"Nên ngâm trà xanh trong bao lâu trước khi rót?"},
+    {"id":"bike-1","text":"Làm thế nào kiểm tra áp suất lốp xe đạp?"},
+    {"id":"bike-2","text":"Cách đo độ căng của lốp xe đạp bằng đồng hồ áp suất?"},
+    {"id":"bike-3","text":"Khi nào cần thay xích xe đạp?"}
+  ],
+  "expected_pairs": [
+    {"left":"tea-1","right":"tea-2","relation":"same_meaning"},
+    {"left":"tea-1","right":"tea-3","relation":"related_distinct"},
+    {"left":"tea-1","right":"bike-1","relation":"different_topic"},
+    {"left":"bike-1","right":"bike-2","relation":"same_meaning"},
+    {"left":"bike-1","right":"bike-3","relation":"related_distinct"}
+  ]
+}

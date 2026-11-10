@@ -1,0 +1,56 @@
+import type { BrandProfile } from "../brand-brief/types";
+
+export type Intent = "informational" | "navigational" | "commercial" | "transactional";
+export interface Prompt {
+  id: string; text: string; intent: Intent; topic: string; persona: string;
+  keywords: string[]; mentions_brand: boolean;
+}
+export interface RuleIssue { code: string; path: string; prompt_id?: string }
+export interface RuleReport {
+  passed: boolean;
+  issues: RuleIssue[];
+  total?: number | null;
+  intent_counts?: Record<string, number> | null;
+  brand_mention_count?: number | null;
+  brand_mention_ratio?: number | null;
+  detected_mentions?: { index: number; prompt_id: string; mentions_brand: boolean }[];
+  semantic_quality: string;
+  semantic_dedup: string;
+}
+export interface PromptSet {
+    schema_version: string; id: string; version: number;
+    brand_profile: { id: string; version: number }; topics: string[]; prompts: Prompt[];
+    errors: { code: string; stage: string; message: string; retryable: boolean }[];
+}
+export interface PromptResult {
+  prompt_set: PromptSet;
+  origin: "fixture" | "provider";
+  attempts: number; repairs: number; report: RuleReport;
+}
+export interface PromptFailure {
+  error: { code: string; message: string; issues: RuleIssue[];
+    clarification_questions: { field: string; question: string }[] };
+  attempts: number; repairs: number; report: RuleReport | null;
+}
+export type PromptGenerator = (brand: BrandProfile, topics: string[]) => Promise<PromptResult | PromptFailure>;
+
+export interface SemanticDedupResult {
+  status: "passed" | "not_passed" | "failed" | "needs_review";
+  prompt_set: PromptSet | null;
+  input_ref: { id: string; version: number } | null;
+  proposed_ref: { id: string; version: number } | null;
+  candidate_prompts: Prompt[];
+  comparison_prompts?: Prompt[];
+  report: {
+    threshold: number; kept_ids: string[]; issues: RuleIssue[]; rules: RuleReport | null;
+    compared_count?: number;
+    embedding_model: { provider: string; name: string; revision: string | null } | null;
+    embedding_origin: "fixture" | "client";
+    embedding_calls: number; generator_calls: number;
+    review_calls?: number; reviews?: unknown[];
+    final_pairs: { checked_pairs: number; max_similarity: number | null; all_pairs_below_threshold: boolean } | null;
+    rounds: { round: number; kept_ids: string[];
+      removed: { kept_id: string; dropped_id: string; similarity: number }[] }[];
+  };
+}
+export type SemanticDeduplicator = (brand: BrandProfile, promptSet: PromptSet) => Promise<SemanticDedupResult>;

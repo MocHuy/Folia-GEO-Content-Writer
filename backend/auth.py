@@ -35,6 +35,8 @@ def authorize(user, path, method):
     elif path.startswith('publication-jobs/') and method == 'POST':
         action = path.rsplit('/', 1)[-1]
         allowed = (action in {'confirm', 'cancel', 'reconcile'} and role == 'reviewer') or (action == 'execute' and role in {'writer', 'reviewer'})
+    elif path in {'b04/inputs', 'b04/runs'} and method == 'POST':
+        allowed = role in {'writer', 'admin'}
     elif path == "articles" and method == "POST":
         allowed = role == "writer"
     elif path.startswith("articles/") and method == "POST":

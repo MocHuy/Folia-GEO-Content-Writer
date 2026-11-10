@@ -21,7 +21,7 @@ from .n5_api import N5API
 from .brand_profiles import BrandProfilesAPI
 
 
-def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None):
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None):
     store = Store(data_file)
     auth = Auth(store)
     store.research_client = research_client or ResearchService()
@@ -30,6 +30,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     store.n5.recover()
     brand_profiles = BrandProfilesAPI(store, brief_client if brief_client is not None else ai_client)
     api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5, brand_profiles)
+    from .api.prompt_dedup import PromptDedupAPI
+    b04 = PromptDedupAPI(store, embedding_factory, ai_client)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -142,6 +144,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                 raise ApiError(400, "Dữ liệu JSON không hợp lệ.") from None
             if not isinstance(body, dict):
                 raise ApiError(400, "Đầu vào phải là JSON object.")
+        if path.startswith('b04/'):
+            return await asyncio.to_thread(b04.dispatch,path,request.method,body,getattr(request.state,'user',None))
         return await asyncio.to_thread(
             api_handlers.dispatch, path, request.method, body, getattr(request.state, "user", None)
         )
