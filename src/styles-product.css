@@ -1,11 +1,11 @@
 /* Folio's public, create, and inline editing surfaces. */
 :root {
-  --cobalt: #7956a2;
-  --cobalt-dark: #644387;
-  --surface-cool: #f6f4f8;
-  --ink: #252130;
-  --muted: #666071;
-  --line: #e4deec;
+  --cobalt: var(--accent, #24211e);
+  --cobalt-dark: var(--accent-strong, #171513);
+  --surface-cool: #f4f1ea;
+  --ink: #24211e;
+  --muted: #736c64;
+  --line: #e5dfd5;
 }
 body {
   color: var(--ink);
@@ -16,13 +16,13 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 3px solid #bda6d8;
+  outline: 2px solid var(--accent, #24211e);
   outline-offset: 2px;
 }
 input:focus,
 textarea:focus,
 select:focus {
-  outline: 2px solid #bda6d8;
+  outline: 2px solid var(--accent, #24211e);
   border-color: var(--cobalt);
 }
 .text-link:hover {
@@ -323,7 +323,7 @@ select:focus {
   gap: 9px;
   width: fit-content;
   padding: 9px 12px;
-  background: #f6f4f8;
+  background: var(--surface-cool, #f4f1ea);
   color: var(--muted);
   font-size: 11px;
 }

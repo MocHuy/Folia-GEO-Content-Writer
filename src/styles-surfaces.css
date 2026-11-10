@@ -130,7 +130,7 @@
 .knowledge-notice .outlined-label {
   flex: 0 0 auto;
   color: var(--accent-strong);
-  border-color: #dacde8;
+  border-color: var(--control-line);
   background: var(--accent-pale);
   font-size: 11px;
   letter-spacing: 0.02em;
@@ -812,7 +812,7 @@
 .workflow-progress {
   margin: 0 0 15px;
   padding: 13px 16px;
-  border: 1px solid #dacde8;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   background: var(--accent-pale);
 }
@@ -1029,7 +1029,7 @@
 .selected-claim blockquote {
   margin: 6px 0 10px;
   padding: 11px 12px;
-  border-left: 2px solid #dacde8;
+  border-left: 2px solid var(--control-line);
   border-radius: 0 4px 4px 0;
   background: var(--accent-pale);
   color: var(--ink);
@@ -1089,7 +1089,7 @@
   line-height: 1.6;
 }
 .claim-item blockquote {
-  border-left-color: #dacde8;
+  border-left-color: var(--control-line);
   border-radius: 0 4px 4px 0;
   color: var(--ink);
   font-family: inherit;

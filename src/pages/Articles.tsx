@@ -6,7 +6,15 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { ArticleTable, Empty, PageHeading, isRunning } from "../components";
+import {
+  ArticleTable,
+  Empty,
+  PageHeading,
+  StatusTag,
+  dateLabel,
+  isRunning,
+  timeLabel,
+} from "../components";
 import { needsAttention, readyToReview } from "../features/articles/state";
 import type { Article } from "../types";
 import type { Role } from "../auth";
@@ -26,6 +34,7 @@ export default function Articles({
   onStateChange,
   onSample,
   role,
+  sourcesCount,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -34,6 +43,7 @@ export default function Articles({
   onStateChange: (value: Partial<ArticleListState>) => void;
   onSample: () => void;
   role: Role;
+  sourcesCount: number;
 }) {
   const { query, filter, sort, mode } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
@@ -131,41 +141,133 @@ export default function Articles({
     return "Cần xem lại báo cáo kiểm chứng";
   };
 
+  const queue = articles.filter((a) => a.status === "review");
+  const readyCount = articles.filter(readyToReview).length;
+  const queueUnresolved = queue.reduce(
+    (sum, a) =>
+      sum +
+      a.claims.filter((c) => !c.checked || c.verdict !== "supported").length,
+    0,
+  );
+  const latest = articles.reduce<Article | null>(
+    (acc, a) => (!acc || a.updatedAt > acc.updatedAt ? a : acc),
+    null,
+  );
+  const spotlightClaims = nextArticle?.claims ?? [];
+  const spotlightTotal = spotlightClaims.length;
+  const spotlightChecked = spotlightClaims.filter(
+    (c) => c.checked && c.verdict === "supported",
+  ).length;
+  const spotlightUnresolved = spotlightClaims.filter(
+    (c) => !c.checked || c.verdict !== "supported",
+  ).length;
+
   return (
     <>
       <PageHeading title="Danh sách bài viết" />
-      {role !== "admin" && <div className="article-workflow-note" role="region" aria-label="Bài viết cần chú ý tiếp theo">
-        <FileCheck2
-          className="article-workflow-icon"
-          size={16}
-          strokeWidth={1.5}
-          aria-hidden="true"
-        />
-        <div className="article-workflow-copy">
-          <span className="workflow-status-badge">
-            {nextArticle
-              ? needsAttention(nextArticle)
-                ? "Cần xem"
-                : "Chờ duyệt"
-              : "Bài mẫu"}
+
+      {role !== "admin" && nextArticle && (
+        <section className="spotlight" aria-labelledby="spotlight-title">
+          <div className="spotlight-body">
+            <p className="spotlight-eyebrow">
+              <FileCheck2 size={14} strokeWidth={1.6} aria-hidden="true" />
+              {role === "reviewer" ? "Bài viết cần bạn xem" : "Bài nên xem tiếp"}
+            </p>
+            <h2 className="spotlight-title" id="spotlight-title">
+              {nextArticle.title}
+            </h2>
+            <p className="spotlight-reason">{getNextArticleReason(nextArticle)}</p>
+            <div className="spotlight-meta">
+              <StatusTag status={nextArticle.status} article={nextArticle} />
+              <span className="spotlight-sep" aria-hidden="true" />
+              <span>{nextArticle.engine === "ai" ? "Nội dung AI" : "Dữ liệu mẫu"}</span>
+              <span className="spotlight-sep" aria-hidden="true" />
+              <span>
+                {nextArticle.content.length
+                  ? `${nextArticle.wordCount} từ`
+                  : "Chưa có bản thảo"}
+              </span>
+              <span className="spotlight-sep" aria-hidden="true" />
+              <span>
+                Cập nhật {dateLabel(nextArticle.updatedAt)} ·{" "}
+                {timeLabel(nextArticle.updatedAt)}
+              </span>
+            </div>
+            <div className="spotlight-actions">
+              <button
+                className="button button-primary"
+                onClick={() => openArticle(nextArticle.id)}
+              >
+                {role === "reviewer" ? "Mở để duyệt" : "Mở bài"}
+                <span aria-hidden="true">→</span>
+              </button>
+              <span className="spotlight-hint">
+                {queue.length > 1
+                  ? `Còn ${queue.length - 1} bài khác trong hàng chờ`
+                  : "Bài duy nhất trong hàng chờ"}
+              </span>
+            </div>
+          </div>
+          <aside className="spotlight-aside" aria-label="Tình trạng kiểm chứng">
+            <p className="aside-cap">Hồ sơ kiểm chứng</p>
+            {spotlightTotal ? (
+              <>
+                <p className="aside-num">
+                  <strong>{spotlightChecked}</strong>
+                  <span>/{spotlightTotal} câu có bằng chứng</span>
+                </p>
+                <div
+                  className="aside-meter"
+                  role="img"
+                  aria-label={`${spotlightChecked} trên ${spotlightTotal} câu đã đối chiếu`}
+                >
+                  <span
+                    style={{
+                      width: `${Math.round((spotlightChecked / spotlightTotal) * 100)}%`,
+                    }}
+                  />
+                </div>
+                <p className="aside-note">
+                  {spotlightUnresolved > 0
+                    ? `Còn ${spotlightUnresolved} câu cần bằng chứng`
+                    : "Không còn câu nào chưa đối chiếu"}
+                </p>
+              </>
+            ) : (
+              <p className="aside-note">
+                Bản thảo chưa có khẳng định nào để đối chiếu.
+              </p>
+            )}
+          </aside>
+        </section>
+      )}
+
+      <section className="brief" aria-label="Tổng quan hàng chờ">
+        <div className="brief-item">
+          <span className="brief-label">Chờ duyệt</span>
+          <span className="brief-value">{queue.length}</span>
+          <span className="brief-note">{readyCount} đủ điều kiện</span>
+        </div>
+        <div className="brief-item">
+          <span className="brief-label">Cần đối chiếu</span>
+          <span className="brief-value">{queueUnresolved}</span>
+          <span className="brief-note">câu trên {queue.length} bài</span>
+        </div>
+        <div className="brief-item">
+          <span className="brief-label">Nguồn trong kho</span>
+          <span className="brief-value">{sourcesCount}</span>
+          <span className="brief-note">đã nhập</span>
+        </div>
+        <div className="brief-item">
+          <span className="brief-label">Cập nhật gần nhất</span>
+          <span className="brief-value">
+            {latest ? timeLabel(latest.updatedAt) : "—"}
           </span>
-          <strong className="workflow-article-title">
-            {nextArticle?.title || "Cách đọc báo cáo kiểm chứng"}
-          </strong>
-          <span className="workflow-reason">
-            — {getNextArticleReason(nextArticle)}
+          <span className="brief-note">
+            {latest ? dateLabel(latest.updatedAt) : "chưa có bài"}
           </span>
         </div>
-        <button
-          className="workflow-shortcut-action"
-          onClick={() =>
-            nextArticle ? openArticle(nextArticle.id) : onSample()
-          }
-        >
-          {nextArticle ? "Mở bài" : "Xem ví dụ"}{" "}
-          <span aria-hidden="true">→</span>
-        </button>
-      </div>}
+      </section>
 
       <div className="article-library">
         {/* Row 1: Primary Toolbar (Filter Tabs on Left + Create Button on Right) */}
@@ -287,11 +389,18 @@ export default function Articles({
           ) : (
             <Empty
               title="Chưa có bài viết"
-              action={role === "writer" ?
-                <button className="button button-primary" onClick={onCreate}>
-                  <Plus size={16} />
-                  Tạo bài đầu tiên
-                </button> : undefined
+              action={
+                <>
+                  {role === "writer" && (
+                    <button className="button button-primary" onClick={onCreate}>
+                      <Plus size={16} />
+                      Tạo bài đầu tiên
+                    </button>
+                  )}
+                  <button className="button button-secondary" onClick={onSample}>
+                    Xem ví dụ
+                  </button>
+                </>
               }
             >
               {role === "writer" ? "Bắt đầu với một chủ đề, hoặc xem ví dụ trước khi tạo bài." : "Bài viết sẽ xuất hiện khi người viết tạo bản thảo."}
