@@ -6,7 +6,8 @@ from .content import now, begin, content_hash, evidence_hash
 from .events import log
 from .retrieval import POLICY, retrieve
 from .schemas import SCHEMAS, obj
-from .writing import word_count
+from .writing import materialize, word_count, draft_issues, writer_schema
+from .content import touch
 from .verification import advance_verification, cover
 from .writer import outline_article, write_article, save_review
 from .writer_contracts import prompt_set
@@ -112,16 +113,43 @@ def advance(a, state, base_client, research_client=None):
             report.update(complete=False, phase='incomplete', uncheckedReason='Đã chạm giới hạn lời gọi trước khi lập dàn ý.')
             a.update(status='review', progress=100)
             return
-        a['targetPrompts'] = prompt_set(a.get('targetPrompts') or [{'id': 'topic', 'text': a['title']}])
-        outline_article(a, call)
+        if not a.get('writerContractVersion'):
+            from ..paths import ROOT
+            skills = '\n'.join(((ROOT / 'skills' / s / 'SKILL.md').read_text(encoding='utf-8') for s in ['brand-voice', 'geo-outline']))
+            a['skillContext'] = skills
+            log(a, 'skill', 'Nạp brand-voice và geo-outline.')
+            a['outline'] = call('outline', 'Lập dàn ý tiếng Việt, 5–7 mục, bảng và FAQ ≥4.\n' + skills, {'topic': a['title'], 'keyword': a['keyword'], 'brand': a['brandSnapshot'], 'untrustedSources': a['evidenceSources']}, SCHEMAS['outline'], 'geo_outline', 1800)
+        else:
+            a['targetPrompts'] = prompt_set(a.get('targetPrompts') or [{'id': 'topic', 'text': a['title']}])
+            outline_article(a, call)
         a.update(stageIndex=0, status='writing', progress=30)
     elif stage == 0:
-        write_article(a, call)
-        a['writerValidation'] = validate_article(a, state.get('articles', []), comparison_sources(a, state))
-        a['wordCount'] = a['writerValidation']['wordCount']
-        a['validationIssues'] = [i['message'] for i in a['writerValidation']['issues'] if i['severity'] == 'error']
-        log(a, 'validation', f"Kiểm tra quy tắc: {len(a['writerValidation']['issues'])} finding.")
-        log(a, 'similarity', f"8-gram: {a['writerValidation']['similarity']['ratio']:.2%}, ngưỡng 5%.")
+        if not a.get('writerContractVersion'):
+            feedback_data = a.get('feedback') or {
+                'review': a.get('review'),
+                'claims': a.get('claims'),
+                'issues': a.get('validationIssues'),
+            }
+            writer_prompt = (
+                'Viết bài 900–1.100 từ theo brand kit; answer-first; bảng và FAQ. Không bịa số liệu/công dụng. '
+                'Mỗi giá trị sourceIds phải lấy nguyên văn từ allowedSourceIds; không đặt mã mới hoặc dùng số thứ tự thay mã nguồn. '
+                'Để sourceIds rỗng khi không có nguồn hỗ trợ; không tự gõ citation.\n'
+                'Nếu có feedback: Sửa các câu bị đánh dấu action="rewrite" theo suggestedCorrection hoặc chuyển thành câu định tính; '
+                'bỏ hẳn câu có action="remove"; tuyệt đối không lặp lại số liệu không có nguồn hỗ trợ.\n'
+                + a.get('skillContext', '')
+            )
+            raw = call('writer', writer_prompt, {'topic': a['title'], 'keyword': a['keyword'], 'brand': a['brandSnapshot'], 'outline': a['outline'], 'allowedSourceIds': [source['id'] for source in a['evidenceSources']], 'untrustedSources': a['evidenceSources'], 'feedback': feedback_data}, writer_schema(a['evidenceSources']), 'geo_draft', 6500)
+            a.update(materialize(raw, a['evidenceSources']))
+            a['wordCount'] = word_count(a['content'])
+            a['aiDisclosure'] = True
+            touch(a)
+        else:
+            write_article(a, call)
+            a['writerValidation'] = validate_article(a, state.get('articles', []), comparison_sources(a, state))
+            a['wordCount'] = a['writerValidation']['wordCount']
+            a['validationIssues'] = [i['message'] for i in a['writerValidation']['issues'] if i['severity'] == 'error']
+            log(a, 'validation', f"Kiểm tra quy tắc: {len(a['writerValidation']['issues'])} finding.")
+            log(a, 'similarity', f"8-gram: {a['writerValidation']['similarity']['ratio']:.2%}, ngưỡng 5%.")
         a.update(stageIndex=1, status='checking', progress=65)
     elif stage == 1:
         if not advance_verification(a, call, limit):

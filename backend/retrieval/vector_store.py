@@ -62,6 +62,10 @@ class SQLiteBlobVectorStore:
             self.db_path = str(db_path_or_store)
             self._external_store = None
 
+        if self.db_path and self.db_path != ":memory:":
+            import os
+            os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
+
         self._init_schema()
 
     @contextmanager
