@@ -13,13 +13,19 @@ from ..provider import ProviderError
 from ..research import upsert_sources
 
 class WorkspaceAPI:
-    def __init__(self, store, ai_client, research_client=None):
+    def __init__(self, store, ai_client, research_client=None, n5=None, brand_profiles=None):
         self.store = store
         self.ai_client = ai_client
         self.research_client = research_client
         self.articles = ArticleAPI(store, ai_client)
+        self.n5 = n5
+        self.brand_profiles = brand_profiles
 
     def dispatch(self, path, method, b, user=None):
+        if self.brand_profiles and self.brand_profiles.handles(path):
+            return self.brand_profiles.dispatch(path, method, b, user)
+        if self.n5 and self.n5.handles(path):
+            return self.n5.dispatch(path, method, b, user)
         store = self.store
         state = store.state
         ai_client = self.ai_client
@@ -42,7 +48,8 @@ class WorkspaceAPI:
                 store.save()
             return result
         with store.lock:
-            ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None), 'models': ['solar-mini4', 'solar-pro4'] if ai_client else []}
+            ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None),
+                  'models': list(getattr(ai_client, 'models', [ai_client.model])) if ai_client else []}
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
@@ -60,6 +67,8 @@ class WorkspaceAPI:
                     raise ApiError(502, 'Không kiểm tra được kết nối provider.') from None
                 return {'ok': True, 'provider': ai['provider'], 'model': r['model'], 'message': r['data']['message'], 'usage': r['usage']}
             if path == 'brand' and method == 'PUT':
+                if state.get('brandProfileRef'):
+                    raise ApiError(409, 'Brand đang dùng hồ sơ versioned; hãy lưu/kích hoạt phiên bản BrandProfile mới.')
                 brand = copy.deepcopy(state['brand'])
                 for k, lo, hi in [('name', 2, 80), ('tagline', 1, 160), ('description', 10, 2000), ('audience', 5, 1000), ('voice', 5, 1000), ('forbidden', 1, 500)]:
                     brand[k] = text(b.get(k), k, lo, hi)
@@ -76,7 +85,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|recheck|approve|reject|export))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|recheck|editor|validate|approve|reject|export))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
             if path.startswith('sources/') and method == 'GET':

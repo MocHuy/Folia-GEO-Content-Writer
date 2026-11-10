@@ -1,0 +1,439 @@
+"""N5 backend boundary. Network calls are deliberately outside the workspace lock."""
+import copy
+import re
+
+from .agent.content import content_hash, evidence_hash, invalidate, now, reasons, touch
+from .agent.retrieval import digest
+from .api.errors import ApiError, text
+from .n5_repository import revision_data
+from .n5_schema import generate, generate_with_client, profile, structure_errors, validate
+from .n5_wordpress import WordPressPosts, UncertainWrite, remote_fingerprint, render
+from .n5_contracts import PUBLICATION_POLICY, editor_gate_errors
+
+
+def require(user, *roles):
+    if not user or user.get('role') not in roles:
+        raise ApiError(403, 'Tài khoản không có quyền thực hiện thao tác N5 này.')
+
+
+def report_binding(article, brand):
+    return digest({'content': content_hash(article), 'brand': digest(brand),
+                   'evidence': evidence_hash(article), 'verification': article.get('verification'),
+                   'editorReview': article.get('editorReview'), 'schemaResult': article.get('schemaResult')})
+
+
+def publication_reasons(article, brand, revision_id, allow_fixture=False):
+    errors = reasons(article)
+    if not article.get('aiDisclosure'):
+        errors.append('Thiếu nhãn AI.')
+    if not article.get('content'):
+        errors.append('Bài chưa có nội dung.')
+    if article.get('engine') != 'ai' and not allow_fixture:
+        errors.append('Xuất bản dữ liệu demo bị tắt; không dùng fixture làm bài AI thật.')
+    errors += article.get('validationIssues', [])
+    review = article.get('editorReview') or {}
+    editor_errors = editor_gate_errors(review, article, revision_id, allow_fixture)
+    if editor_errors:
+        errors.append('Thiếu EditorReview đạt, hiện hành (score ≥80, compliance=true, đúng revision/hash).')
+        errors.extend(editor_errors)
+    schema = article.get('schemaResult') or {}
+    if (not schema.get('valid') or schema.get('revisionId') != revision_id
+            or schema.get('contentHash') != content_hash(article)
+            or schema.get('brandHash') != digest(brand)
+            or validate(schema.get('jsonld'), article, brand)):
+        errors.append('Thiếu JSON-LD hợp lệ cho phiên bản/brand hiện tại.')
+    return list(dict.fromkeys(errors))
+
+
+class N5API:
+    def __init__(self, store, connection, ai_client=None):
+        self.store, self.repo = store, store.n5
+        self.posts = WordPressPosts(connection)
+        self.connection = connection
+        self.ai_client = ai_client
+
+    @staticmethod
+    def handles(path):
+        return path == 'brand/schema-profile' or path.startswith('publication-jobs/') or bool(re.fullmatch(
+            r'articles/[^/]+/(revisions(?:/[^/]+)?|structure|schema|submission|submit|withdraw|decide|publication|audit)', path))
+
+    def article(self, article_id):
+        article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+        if not article:
+            raise ApiError(404, 'Không tìm thấy bài.')
+        return article
+
+    def current(self, article):
+        return revision_data(article, self.store.state['brand'])['revisionId']
+
+    def gate(self, article):
+        return publication_reasons(article, self.store.state['brand'], self.current(article),
+                                   self.connection.config.allow_fixture_publish)
+
+    def expect_revision(self, article, body):
+        if body.get('revisionId') != self.current(article):
+            raise ApiError(409, 'Phiên bản đã đổi hoặc thiếu revisionId; tải lại trước khi thao tác.')
+
+    def dispatch(self, path, method, body, user):
+        if path.startswith('publication-jobs/'):
+            parts = path.split('/')
+            job = self.repo.job(parts[1])
+            if job['kind'] != 'wordpress':
+                raise ApiError(404, 'Không tìm thấy publication job.')
+            if len(parts) == 2 and method == 'GET':
+                return {**job, 'attempts': self.repo.attempts(job['id'])}
+            if method != 'POST' or len(parts) != 3:
+                raise ApiError(405, 'Phương thức không hỗ trợ.')
+            action = parts[2]
+            if action in ('confirm', 'cancel'):
+                return self.decide_job(job, action, body, user)
+            if action == 'execute':
+                require(user, 'writer', 'reviewer')
+                return self.execute(job, user)
+            if action == 'reconcile':
+                require(user, 'reviewer')
+                return self.reconcile(job, user)
+            raise ApiError(404, 'Không tìm thấy thao tác job.')
+        with self.store.lock:
+            if path == 'brand/schema-profile':
+                if method == 'GET':
+                    return self.store.state['brand'].get('schemaProfile', {})
+                require(user, 'admin')
+                if method != 'PUT':
+                    raise ApiError(405, 'Dùng PUT để cập nhật schema profile.')
+                brand = copy.deepcopy(self.store.state['brand'])
+                brand['schemaProfile'] = body
+                try:
+                    profile(brand)
+                except ValueError as error:
+                    raise ApiError(400, str(error)) from None
+                self.store.state['brand'] = brand
+                for article in self.store.state['articles']:
+                    invalidate(article)
+                    if article['status'] == 'published':
+                        article['status'] = 'review'
+                self.store.save()
+                self.repo.audit(user['username'], 'schema-profile', 'changed')
+                return brand['schemaProfile']
+            _, article_id, action, *tail = path.split('/')
+            article = self.article(article_id)
+            if action == 'revisions' and method == 'GET':
+                self.store.save()
+                if tail:
+                    revision = self.repo.revision(tail[0])
+                    if revision['id'] != article_id:
+                        raise ApiError(404, 'Phiên bản không thuộc bài này.')
+                    return revision
+                return {'currentRevisionId': self.current(article), 'items': self.repo.revisions(article_id)}
+            if action == 'audit' and method == 'GET':
+                return self.repo.audits(article_id)
+            if action == 'publication' and method == 'GET':
+                return {'items': self.repo.jobs('wordpress', article_id)}
+            if action == 'submission' and method == 'GET':
+                records = self.repo.records('submission', article_id)
+                approvals = self.repo.records('content-decision', article_id)
+                return {'revisionId': self.current(article), 'submissionId': article.get('n5SubmissionId'),
+                        'approvalId': article.get('n5ApprovalId'), 'gateReasons': self.gate(article),
+                        'submissions': records, 'decisions': approvals}
+            if action == 'schema' and method == 'GET':
+                return article.get('schemaResult') or {'valid': False, 'errors': ['Chưa sinh JSON-LD.']}
+            if action == 'schema' and method == 'POST' and body.get('mode') == 'ai':
+                require(user, 'writer')
+                self.expect_revision(article, body)
+                if not self.ai_client:
+                    raise ApiError(503, 'Chưa cấu hình AI; dùng mode=deterministic để sinh offline.')
+                if article['status'] in {'researching', 'writing', 'checking'}:
+                    raise ApiError(409, 'Chờ bài xử lý xong.')
+                captured = copy.deepcopy(article)
+                brand = copy.deepcopy(self.store.state['brand'])
+            elif action == 'publication' and method == 'POST':
+                require(user, 'writer')
+                self.expect_revision(article, body)
+                captured = copy.deepcopy(article)
+                brand = copy.deepcopy(self.store.state['brand'])
+            else:
+                if method != 'POST':
+                    raise ApiError(405, 'Phương thức không hỗ trợ.')
+                return self.article_action(article, action, body, user)
+        # Fetching the remote expected state must not lock the local workspace.
+        if action == 'schema':
+            from .provider import ProviderError
+            try:
+                result = generate_with_client(captured, brand, body['revisionId'], self.ai_client)
+            except ProviderError:
+                raise ApiError(502, 'Provider sinh JSON-LD thất bại; không chuyển sang dữ liệu mẫu.') from None
+            except (ValueError, TypeError, KeyError):
+                raise ApiError(400, 'Thiếu/sai dữ kiện nguồn để sinh JSON-LD.') from None
+            with self.store.lock:
+                article = self.article(article_id)
+                self.expect_revision(article, body)
+                article['schemaResult'] = result
+                article.pop('n5SubmissionId', None)
+                article.pop('n5ApprovalId', None)
+                self.store.save()
+                self.repo.record('schema', article_id, {'schemaResult': result})
+                return result
+        return self.propose(captured, brand, body, user)
+
+    def article_action(self, article, action, body, user):
+        self.expect_revision(article, body)
+        article_id = article['id']
+        if action == 'structure':
+            require(user, 'writer')
+            if article['status'] in {'researching', 'writing', 'checking', 'published'}:
+                raise ApiError(409, 'Không đổi cấu trúc khi bài đang chạy/đã duyệt local.')
+            if set(body) - {'revisionId', 'faq', 'steps'}:
+                raise ApiError(400, 'Chỉ nhận faq/steps và revisionId.')
+            candidate = {**article, 'faq': body.get('faq', []), 'steps': body.get('steps', [])}
+            errors = structure_errors(candidate)
+            if errors:
+                raise ApiError(400, ' '.join(errors))
+            article.update(faq=candidate['faq'], steps=candidate['steps'])
+            touch(article)
+            article.update(status='draft', updatedAt=now())
+            self.store.save()
+            return {'revisionId': self.current(article), 'article': article}
+        if action == 'schema':
+            require(user, 'writer')
+            if body.get('mode', 'deterministic') != 'deterministic':
+                raise ApiError(400, 'mode phải là deterministic/ai.')
+            if article['status'] in {'researching', 'writing', 'checking'}:
+                raise ApiError(409, 'Chờ bài xử lý xong trước khi sinh JSON-LD.')
+            result = generate(article, self.store.state['brand'], self.current(article), body.get('candidate'))
+            article['schemaResult'] = result
+            # Replacing a checked artifact always requires a new submission/decision.
+            article.pop('n5SubmissionId', None)
+            article.pop('n5ApprovalId', None)
+            self.store.save()
+            self.repo.record('schema', article_id, {'schemaResult': result})
+            return result
+        if action == 'submit':
+            require(user, 'writer')
+            if not article.get('content') or article['status'] in {'researching', 'writing', 'checking'}:
+                raise ApiError(409, 'Bài chưa sẵn sàng gửi duyệt.')
+            self.store.save()
+            snapshot = copy.deepcopy(article)
+            for key in ('versions', 'trace', 'n5SubmissionId', 'n5ApprovalId'):
+                snapshot.pop(key, None)
+            submission = self.repo.record('submission', article_id, {
+                'revisionId': self.current(article), 'binding': report_binding(article, self.store.state['brand']),
+                'actor': user['username'], 'snapshot': snapshot,
+                'brand': copy.deepcopy(self.store.state['brand'])})
+            article.update(n5SubmissionId=submission['id'], status='review')
+            article.pop('n5ApprovalId', None)
+            self.store.save()
+            self.repo.audit(user['username'], 'submit', 'pending', articleId=article_id,
+                            revisionId=self.current(article), submissionId=submission['id'])
+            return {'submissionId': submission['id'], 'revisionId': self.current(article), 'gateReasons': self.gate(article)}
+        if action == 'withdraw':
+            require(user, 'writer')
+            if not article.get('n5SubmissionId') or body.get('submissionId') != article['n5SubmissionId']:
+                raise ApiError(409, 'Phiên gửi duyệt không còn hiện hành.')
+            if article.get('createdBy') and article['createdBy'] != user['username']:
+                raise ApiError(403, 'Chỉ tác giả được rút bài.')
+            article.pop('n5SubmissionId', None)
+            article.pop('n5ApprovalId', None)
+            article.update(status='draft')
+            self.store.save()
+            self.repo.audit(user['username'], 'withdraw', 'withdrawn', articleId=article_id,
+                            revisionId=self.current(article), submissionId=body['submissionId'])
+            return {'status': 'withdrawn'}
+        if action == 'decide':
+            require(user, 'reviewer')
+            submission_id = article.get('n5SubmissionId')
+            if not submission_id or body.get('submissionId') != submission_id:
+                raise ApiError(409, 'Phiên duyệt đã đổi hoặc bị rút.')
+            submissions = self.repo.records('submission', article_id)
+            submission = next(item for item in submissions if item['id'] == submission_id)
+            if article.get('n5ApprovalId'):
+                raise ApiError(409, 'Phiên này đã có quyết định; gửi duyệt lại để thay đổi.')
+            if submission['binding'] != report_binding(article, self.store.state['brand']):
+                raise ApiError(409, 'Nội dung/báo cáo đã đổi sau khi gửi; cần gửi duyệt lại.')
+            decision = body.get('decision')
+            if decision not in {'approve', 'reject'}:
+                raise ApiError(400, 'decision phải là approve/reject.')
+            reason = text(body.get('reason'), 'Lý do', 5, 1000)
+            if decision == 'approve':
+                if submission['actor'] == user['username'] or article.get('createdBy') == user['username']:
+                    raise ApiError(403, 'Không tự duyệt bài của chính mình.')
+                errors = self.gate(article)
+                if errors:
+                    raise ApiError(409, ' '.join(errors))
+            record = self.repo.record('content-decision', article_id, {
+                'revisionId': self.current(article), 'submissionId': submission_id,
+                'binding': submission['binding'], 'actor': user['username'], 'decision': decision,
+                'reason': reason, 'reportIds': {
+                    'verification': (article.get('verification') or {}).get('id'),
+                    'editor': (article.get('editorReview') or {}).get('id'),
+                    'schema': (article.get('schemaResult') or {}).get('id')}})
+            article['n5ApprovalId'] = record['id']
+            if decision == 'reject':
+                article.update(status='rejected')
+            self.store.save()
+            self.repo.audit(user['username'], 'content-review', decision, articleId=article_id,
+                            revisionId=self.current(article), submissionId=submission_id, reason=reason)
+            return record
+        raise ApiError(404, 'Không tìm thấy thao tác N5.')
+
+    def approved(self, article, brand):
+        approvals = self.repo.records('content-decision', article['id'])
+        approval = next((a for a in approvals if a['id'] == article.get('n5ApprovalId')), None)
+        if (not approval or approval['decision'] != 'approve' or
+                approval['binding'] != report_binding(article, brand)):
+            raise ApiError(409, 'Cần duyệt nội dung đúng snapshot/báo cáo trước khi xuất bản.')
+        return approval
+
+    def propose(self, article, brand, body, user):
+        action = body.get('action')
+        if action not in {'draft', 'publish', 'update', 'delete', 'slug'}:
+            raise ApiError(400, 'action phải là draft/publish/update/delete/slug.')
+        request_id = text(body.get('requestId'), 'requestId', 8, 120)
+        target = self.posts.target()
+        if body.get('site') != target:
+            raise ApiError(409, 'site phải khớp chính xác website allowlist đã kết nối.')
+        remote_id = body.get('remoteId')
+        if remote_id is not None:
+            if not re.fullmatch(r'[1-9][0-9]*', str(remote_id)):
+                raise ApiError(400, 'remoteId không hợp lệ.')
+            remote_id = str(remote_id)
+        if action in {'update', 'delete', 'slug'} and not remote_id:
+            raise ApiError(400, 'Thao tác này cần remoteId.')
+        errors = publication_reasons(article, brand, revision_data(article, brand)['revisionId'], self.connection.config.allow_fixture_publish)
+        if errors:
+            raise ApiError(409, ' '.join(errors))
+        approval = self.approved(article, brand) if action != 'draft' else None
+        remote = self.posts.read(target, post_id=remote_id) if remote_id else None
+        if remote_id and not remote:
+            raise ApiError(409, 'Không tìm thấy bài WordPress đích.')
+        if action == 'draft' and remote and remote.get('status') != 'draft':
+            raise ApiError(409, 'Không dùng draft để sửa bài đang công khai.')
+        if action in {'update', 'slug'} and remote.get('status') != 'publish':
+            raise ApiError(409, 'update/slug yêu cầu bài đích đang publish.')
+        if action == 'delete' and remote.get('status') == 'trash':
+            raise ApiError(409, 'Bài đã ở thùng rác.')
+        desired = 'draft' if action == 'draft' else 'trash' if action == 'delete' else 'publish'
+        slug = body.get('slug') or (remote or {}).get('slug') or 'folio-' + digest({'site': target, 'articleId': article['id']})[:24]
+        if not isinstance(slug, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,100}', slug):
+            raise ApiError(400, 'Slug chỉ gồm chữ thường ASCII, số và dấu gạch ngang; tối đa 101 ký tự.')
+        # A new create always uses a deterministic slug; arbitrary slugs are a separate approved action.
+        if not remote_id and body.get('slug'):
+            raise ApiError(400, 'Tạo mới dùng slug ổn định của Folio; đổi slug qua action=slug.')
+        marker = '<!-- folio-action:' + digest({'request': request_id, 'articleId': article['id'], 'revision': revision_data(article, brand)['revisionId'], 'action': action, 'site': target}) + ' -->'
+        content = render(article, article['schemaResult']['jsonld']) + '\n' + marker
+        payload = {'articleId': article['id'], 'revisionId': revision_data(article, brand)['revisionId'],
+                   'publicationPolicy': PUBLICATION_POLICY,
+                   'binding': report_binding(article, brand), 'contentApprovalId': approval['id'] if approval else None,
+                   'reportIds': {'verification': (article.get('verification') or {}).get('id'),
+                                 'editor': (article.get('editorReview') or {}).get('id'),
+                                 'schema': (article.get('schemaResult') or {}).get('id')},
+                   'site': target, 'action': action, 'remoteId': remote_id,
+                   'expectedRemote': remote_fingerprint(remote) if remote else None,
+                   'targetUrl': remote.get('URL') if remote else target['url'] + '/?name=' + slug,
+                   'expectedRemoteState': {key: remote.get(key) for key in ('ID', 'URL', 'status', 'modified', 'slug')} if remote else None,
+                   'desiredStatus': desired, 'marker': marker,
+                   'body': {} if action == 'delete' else {'title': article['title'], 'content': content,
+                                                        'excerpt': article.get('excerpt', ''), 'status': desired, 'slug': slug}}
+        # For delete/slug, the confirmed target is still bound to this reviewed content.
+        with self.store.lock:
+            current = self.article(article['id'])
+            if report_binding(current, self.store.state['brand']) != payload['binding']:
+                raise ApiError(409, 'Bài đã đổi trong khi đọc WordPress; lập yêu cầu mới.')
+            if action != 'draft':
+                self.approved(current, self.store.state['brand'])
+            # Conservative single-site serialization covers both create-by-slug and
+            # later actions addressed by remote ID, including unresolved creates.
+            scope = f"wordpress:{target['id']}"
+            return self.repo.enqueue(kind='wordpress', scope=scope, key=request_id, payload=payload,
+                                     actor=user['username'], approved=action == 'draft')
+
+    def decide_job(self, job, action, body, user):
+        require(user, 'reviewer')
+        if body.get('payloadHash') != job['payloadHash']:
+            raise ApiError(409, 'Thiếu/sai payloadHash; quyết định phải khớp payload đã xem.')
+        reason = text(body.get('reason'), 'Lý do', 5, 1000)
+        with self.store.lock:
+            if action == 'confirm':
+                if job['payload'].get('publicationPolicy') != PUBLICATION_POLICY:
+                    raise ApiError(409, 'Job theo chính sách cũ; tạo và xác nhận yêu cầu mới với Editor v2.')
+                if job['createdBy'] == user['username']:
+                    raise ApiError(403, 'Người tạo yêu cầu không tự xác nhận xuất bản.')
+                article = self.article(job['payload']['articleId'])
+                if self.current(article) != job['payload']['revisionId'] or report_binding(article, self.store.state['brand']) != job['payload']['binding']:
+                    raise ApiError(409, 'Bài/báo cáo đã đổi; tạo yêu cầu mới để duyệt.')
+                if self.gate(article):
+                    raise ApiError(409, ' '.join(self.gate(article)))
+                approved = self.approved(article, self.store.state['brand'])
+                if approved['id'] != job['payload']['contentApprovalId'] or self.posts.target() != job['payload']['site']:
+                    raise ApiError(409, 'Quyết định nội dung/website đã đổi.')
+            with self.store.connect() as db:
+                db.execute('BEGIN IMMEDIATE')
+                result = self.repo.transition(job['id'], {'awaiting_approval', 'queued'} if action == 'cancel' else {'awaiting_approval'},
+                                              'cancelled' if action == 'cancel' else 'queued', actor=user['username'],
+                                              updates={'approval': {'actor': user['username'], 'at': now(), 'reason': reason,
+                                                                    'payloadHash': job['payloadHash'], 'decision': action}}, db=db)
+                self.repo.audit(user['username'], 'publication-decision', action, db,
+                                articleId=job['payload']['articleId'], revisionId=job['payload']['revisionId'],
+                                site=job['payload']['site'], actionType=job['payload']['action'],
+                                remoteId=job['payload']['remoteId'], url=job['payload']['targetUrl'],
+                                reportIds=job['payload']['reportIds'], payloadHash=job['payloadHash'], reason=reason)
+                return result
+
+    def execute(self, job, user):
+        job = self.repo.job(job['id'])
+        if job['state'] == 'succeeded':
+            return job
+        payload = job['payload']
+        if payload.get('publicationPolicy') != PUBLICATION_POLICY:
+            raise ApiError(409, 'Job theo chính sách cũ; không tự gửi lại. Tạo yêu cầu mới hoặc đối soát nếu chưa rõ kết quả.')
+        if payload['action'] != 'draft' and (job.get('approval') or {}).get('payloadHash') != job['payloadHash']:
+            raise ApiError(409, 'Chưa có quyết định con người cho payload này.')
+        if self.posts.target() != payload['site']:
+            raise ApiError(409, 'Website không còn khớp quyết định.')
+        claimed = self.repo.claim(job['id'], user['username'], lease_seconds=120)
+        token = claimed['leaseToken']
+        try:
+            if payload['remoteId']:
+                remote = self.posts.read(payload['site'], post_id=payload['remoteId'])
+                if not remote or remote_fingerprint(remote) != payload['expectedRemote']:
+                    raise ApiError(409, 'Bài WordPress đã đổi sau khi xác nhận; cần yêu cầu mới.')
+            else:
+                remote = self.posts.read(payload['site'], slug=payload['body']['slug'])
+                if remote:
+                    # Never overwrite a pre-existing post or create another copy.
+                    matched = self.posts.result(remote, payload)
+                    if matched:
+                        return self.repo.finish(job['id'], token, result=matched)
+                    raise ApiError(409, 'Slug đã tồn tại với nội dung khác; không tạo trùng/ghi đè.')
+            response = self.posts.write(payload)
+            result = self.posts.result(response, payload)
+            if not result:
+                raise UncertainWrite('WordPress chưa xác nhận đúng ID/status/slug/markup. Cần đối soát.')
+            return self.repo.finish(job['id'], token, result=result)
+        except UncertainWrite:
+            return self.repo.finish(job['id'], token, state='uncertain',
+                                    error='Chưa rõ kết quả gửi WordPress; chỉ đối soát, không gửi lại.')
+        except ApiError as error:
+            self.repo.finish(job['id'], token, state='failed', error=error.message)
+            raise
+        except Exception:
+            # An unexpected exception might have occurred after the remote write.
+            self.repo.finish(job['id'], token, state='uncertain', error='Lỗi sau khi nhận lease; cần đối soát.')
+            raise ApiError(502, 'Chưa xác định kết quả WordPress; cần đối soát.') from None
+
+    def reconcile(self, job, user):
+        self.repo.recover()
+        job = self.repo.job(job['id'])
+        if job['state'] == 'succeeded':
+            return job
+        if job['state'] != 'uncertain':
+            raise ApiError(409, 'Chỉ đối soát job chưa rõ kết quả.')
+        payload = job['payload']
+        post = self.posts.read(payload['site'], post_id=payload['remoteId']) if payload['remoteId'] else self.posts.read(payload['site'], slug=payload['body']['slug'])
+        result = self.posts.result(post, payload) if post else None
+        if not result:
+            # A 404 after timeout is not proof that the first request cannot arrive later.
+            self.repo.audit(user['username'], 'reconcile', 'unresolved', jobId=job['id'],
+                            articleId=payload['articleId'], revisionId=payload['revisionId'])
+            return {**job, 'reconcileReason': 'Chưa tìm thấy kết quả đúng marker/ID/status/markup. Giữ khóa đích; không tự tạo lại.'}
+        return self.repo.transition(job['id'], {'uncertain'}, 'succeeded', actor=user['username'],
+                                    updates={'result': result, 'error': None, 'leaseUntil': 0})

@@ -1,5 +1,7 @@
 # UC-06 - Sinh và kiểm tra schema markup JSON-LD
 
+> **Cập nhật 05/11/2026:** backend N5 đã có generator/validator JSON-LD, vòng sửa có giới hạn, mode AI có test stub và bộ case offline riêng. Xem [bàn giao N5](../../N5/README.md), [contract](../../N5/contracts.md), [bằng chứng](../../N5/validation.md). **Phần bên dưới giữ nguyên bản đối chiếu baseline 27/10**, không phải hiện trạng mới. Chưa nghiệm thu model/CMS thật; không lấy test fixture làm số đo chất lượng agent.
+
 Ngày đối chiếu: **27/10/2026**. Nguồn: [PDF đề tài, trang 13](../../../doc/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf). Mảng K chính: **K1 (model/structured output/agent loop), K7 (verification/evaluation)**. Đây là đối chiếu repo, chưa phải điểm UC; PDF là bản nháp v1 và ưu tiên rubric v3 nếu khác nhau.
 
 ## 1. Nội dung UC trong đề

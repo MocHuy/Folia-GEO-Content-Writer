@@ -25,6 +25,9 @@ class WordPressConfig:
     client_id: str = ""
     client_secret: str = field(default="", repr=False)
     redirect_uri: str = "http://localhost:5173/api/wordpress/callback"
+    publish_site_id: str = ""
+    publish_site_url: str = ""
+    allow_fixture_publish: bool = False
 
     @property
     def origin(self):

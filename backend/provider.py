@@ -1,6 +1,7 @@
 """Provider adapter. Environment is provided explicitly by the application entry point."""
 import time
 import math
+import json
 from copy import deepcopy
 from itertools import islice
 from urllib.parse import urlparse
@@ -10,7 +11,8 @@ from .agent.retrieval import POLICY
 
 class ProviderError(ValueError):
     """Only application-authored messages may cross the provider boundary."""
-    def __init__(self, code, message, http_status=None, diagnostics=None, diagnostic_status=None, schema_issues=None):
+    def __init__(self, code, message, http_status=None, diagnostics=None, diagnostic_status=None,
+                 schema_issues=None, *, details=None, output=None):
         super().__init__(message)
         self.code = code
         self.http_status = http_status
@@ -20,6 +22,8 @@ class ProviderError(ValueError):
             'state': ('response_received' if http_status is not None else
                       'no_http_response' if code in ('connection', 'timeout', 'timeout_connect',
                           'timeout_read', 'timeout_write', 'timeout_pool') else 'metadata_unavailable'), 'fields': {}}
+        self.details = details or []
+        self.output = output
 
 
 # Never pass arbitrary upstream strings (including short strings) into errors.
@@ -95,53 +99,41 @@ def http_error_diagnostics(response):
     """Compatibility helper for consumers that only need safe identifiers."""
     return inspect_http_error(response)['identifiers']
 
-def safe_schema_issues(issues, schema):
-    """Only schema-owned names and numeric indices may appear in diagnostics.
 
-    Unknown instance keys become '*'; neither values nor validation messages
-    cross this boundary. Limit output and repair context to 50 diagnostics.
-    """
-    def nodes(node, depth=0):
-        if not isinstance(node, dict) or depth > 20:
-            return []
-        result = [node]
-        ref = node.get('$ref', '')
-        if isinstance(ref, str) and ref.startswith('#/'):
-            target = schema
-            for part in ref[2:].split('/'):
-                target = target.get(part.replace('~1', '/').replace('~0', '~'), {}) if isinstance(target, dict) else {}
-            result += nodes(target, depth + 1)
-        for keyword in ('anyOf', 'oneOf', 'allOf'):
-            for child in node.get(keyword, []):
-                result += nodes(child, depth + 1)
-        return result
+def safe_path(path):
+    if not isinstance(path, str):
+        return '/'
+    tokens = [token.replace('~1', '/').replace('~0', '~') for token in path.split('/')[1:]]
+    cleaned = []
+    for token in tokens:
+        if token.isdigit():
+            cleaned.append(str(int(token)))
+        elif re.fullmatch(r'[A-Za-z0-9_-]{1,64}', token):
+            cleaned.append(token)
+        else:
+            return '/'
+    return '/' + '/'.join(cleaned)
 
-    def safe_path(path):
-        current, safe = nodes(schema), []
-        for part in path.split('/')[1:]:
-            if part == '' and path == '/':
-                break
-            name = part.replace('~1', '/').replace('~0', '~')
-            properties = [n['properties'][name] for n in current if name in n.get('properties', {})]
-            arrays = [n for n in current if n.get('type') == 'array' or 'items' in n or 'prefixItems' in n]
-            if properties:
-                safe.append(part)
-                current = [child for prop in properties for child in nodes(prop)]
-            elif arrays and part.isascii() and part.isdigit() and len(part) <= 10:
-                safe.append(part)
-                children = []
-                for array in arrays:
-                    items = array.get('prefixItems', array.get('items'))
-                    if isinstance(items, list):
-                        items = items[int(part)] if int(part) < len(items) else {}
-                    children += nodes(items)
-                current = children
-            else:
-                safe.append('*')
-                current = []
-        return '/' + '/'.join(safe)
+
+import re
+
+
+def sanitize_schema_issue(issue, root_schema):
+    if not isinstance(issue, dict):
+        return None
+    keyword = issue.get('keyword')
+    if keyword not in Draft202012Validator.VALIDATORS or not isinstance(issue.get('path'), str):
+        return None
+    return dict(code='schema_' + keyword, path=safe_path(issue['path']), keyword=keyword)
+
+
+def safe_schema_issues(issues, root_schema):
+    if not isinstance(issues, list):
+        return []
     result = []
-    for item in islice(issues, 50):
+    for item in issues:
+        if not isinstance(item, dict):
+            continue
         keyword = item.get('keyword')
         path = item.get('path')
         if keyword not in Draft202012Validator.VALIDATORS or not isinstance(path, str):
@@ -153,19 +145,29 @@ def safe_schema_issues(issues, schema):
     return result
 
 
-def validate(schema, data, label='LLM output', *, http_status=None, invalid_output_observer=None):
+def validate(schema, data, label='LLM output', http_status=None, invalid_output_observer=None):
     errors = list(islice(Draft202012Validator(schema).iter_errors(data), 50))
     if errors:
         issues = safe_schema_issues([dict(keyword=e.validator, path='/' + '/'.join(
             str(p).replace('~', '~0').replace('/', '~1') for p in e.absolute_path)) for e in errors], schema)
+        details = [{'path': '.'.join(map(str, error.path)) or '$', 'rule': error.validator,
+                    'expected': error.validator_value} for error in errors[:8]]
         if invalid_output_observer is not None:
             try:
                 invalid_output_observer(data)
             except Exception:
                 pass  # Debug recording cannot change validation or repair behavior.
         raise ProviderError('invalid_output', 'AI trả kết quả không đúng cấu trúc JSON yêu cầu.',
-                            http_status=http_status, schema_issues=issues) from None
+                            http_status=http_status, schema_issues=issues, details=details, output=data) from None
     return data
+
+
+def repair_data(data, error, output=None):
+    import json
+    previous = output if output is not None else getattr(error, 'output', None)
+    details = getattr(error, 'details', [])
+    return {**data, 'repair': {'message': str(error), 'errors': details,
+                             'previous_output': json.dumps(previous, ensure_ascii=False)[:32000] if previous is not None else None}}
 
 
 def provider_request_schema(schema):
@@ -206,47 +208,76 @@ def provider_request_schema(schema):
     visit(result)
     return result
 
+
 class Client:
     provider = 'Upstage'
 
-    def __init__(self, key, model='solar-mini4', base_url='https://api.upstage.ai/v1', transport=None, *, http_error_observer=None, read_timeout=120, invalid_output_observer=None):
+    def __init__(self, key, model='solar-mini4', base_url='https://api.upstage.ai/v1', transport=None, *,
+                 before_request=None, http_error_observer=None, read_timeout=120, invalid_output_observer=None):
         if isinstance(read_timeout, bool) or not isinstance(read_timeout, (int, float)) or not math.isfinite(read_timeout) or read_timeout <= 0:
             raise ValueError('Read timeout phải là số hữu hạn lớn hơn 0.')
-        u = urlparse(base_url)
-        if u.scheme != 'https' or u.hostname != 'api.upstage.ai' or u.username or u.password or u.query or u.fragment:
+        try:
+            u = urlparse(base_url)
+            valid = (u.scheme in {'http', 'https'} and u.hostname and u.port != 0
+                     and u.username is None and u.password is None and not (u.query or u.fragment))
+        except (TypeError, ValueError):
+            valid = False
+        if not valid:
             raise ValueError('Provider URL không hợp lệ.')
+        if not key or not isinstance(model, str) or not model.strip() or len(model) > 128:
+            raise ValueError('Thiếu API_KEY hoặc MODEL hợp lệ.')
         self.key = key
-        self.model = model
+        self.model = model.strip()
         self.base_url = base_url.rstrip('/')
         self.transport = transport
+        self.before_request = before_request
         self.http_error_observer = http_error_observer
         self.read_timeout = read_timeout
         self.invalid_output_observer = invalid_output_observer
         self.json_calls = 0
+        self.provider = 'Upstage' if u.hostname == 'api.upstage.ai' else 'LLM'
+        self.models = list(dict.fromkeys([self.model] + (['solar-mini4', 'solar-pro4'] if self.provider == 'Upstage' else [])))
 
     def for_model(self, model):
-        if model not in ('solar-mini4', 'solar-pro4'):
+        if model not in self.models:
             raise ValueError('Model không được hỗ trợ.')
-        return Client(self.key, model, self.base_url, self.transport, http_error_observer=self.http_error_observer, read_timeout=self.read_timeout, invalid_output_observer=self.invalid_output_observer)
+        return Client(self.key, model, self.base_url, self.transport, before_request=self.before_request,
+                      http_error_observer=self.http_error_observer, read_timeout=self.read_timeout,
+                      invalid_output_observer=self.invalid_output_observer)
+
+    def with_budget(self, reserve):
+        return Client(self.key, self.model, self.base_url, self.transport, before_request=reserve,
+                      http_error_observer=self.http_error_observer, read_timeout=self.read_timeout,
+                      invalid_output_observer=self.invalid_output_observer)
 
     def json(self, system, user, schema, name, maxTokens=5000):
         self.json_calls += 1  # JSON attempts, not transport retries; fresh client per CLI trial.
         json_attempt = self.json_calls
         start = time.monotonic()
         request_schema = provider_request_schema(schema)
-        with httpx.Client(transport=self.transport, timeout=httpx.Timeout(120, read=self.read_timeout)) as http:
+        system += '\nChỉ trả JSON khớp schema, giữ nguyên tên key, không thêm Markdown.\n' + json.dumps(schema, ensure_ascii=False)
+        body = {'model': self.model, 'messages': [{'role': 'system', 'content': POLICY + '\n' + system},
+                                                {'role': 'user', 'content': user}],
+                'temperature': 0.3 if self.provider == 'Upstage' else .2,
+                'max_tokens': maxTokens,
+                'response_format': {'type': 'json_schema', 'json_schema': {'name': name, 'strict': True, 'schema': request_schema}}}
+        if self.provider == 'Upstage':
+            body['reasoning_effort'] = 'none'
+        with httpx.Client(transport=self.transport, timeout=httpx.Timeout(240, read=self.read_timeout), follow_redirects=False) as http:
             for attempt in range(3):
+                if self.before_request:
+                    self.before_request()
                 try:
-                    response = http.post(self.base_url + '/chat/completions', headers={'Authorization': 'Bearer ' + self.key}, json={'model': self.model, 'messages': [{'role': 'system', 'content': POLICY + '\n' + system}, {'role': 'user', 'content': user}], 'temperature': 0.3, 'reasoning_effort': 'none', 'max_tokens': maxTokens, 'response_format': {'type': 'json_schema', 'json_schema': {'name': name, 'strict': True, 'schema': request_schema}}})
+                    response = http.post(self.base_url + '/chat/completions', headers={'Authorization': 'Bearer ' + self.key}, json=body)
                 except (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout, httpx.PoolTimeout) as error:
                     code = {httpx.ConnectTimeout: 'timeout_connect', httpx.ReadTimeout: 'timeout_read',
                             httpx.WriteTimeout: 'timeout_write', httpx.PoolTimeout: 'timeout_pool'}
                     phase = next(value for kind, value in code.items() if isinstance(error, kind))
-                    raise ProviderError(phase, 'Upstage vượt thời gian chờ; hãy kiểm tra cấu hình lần thử.') from None
+                    raise ProviderError(phase, f'{self.provider} vượt thời gian chờ; hãy kiểm tra cấu hình lần thử.') from None
                 except httpx.TimeoutException:
-                    raise ProviderError('timeout', 'Upstage phản hồi quá chậm; hãy thử lại sau.') from None
+                    raise ProviderError('timeout', f'{self.provider} phản hồi quá chậm; hãy thử lại sau.') from None
                 except httpx.HTTPError:
-                    raise ProviderError('connection', 'Không kết nối được Upstage; kiểm tra kết nối mạng.') from None
+                    raise ProviderError('connection', f'Không kết nối được {self.provider}; kiểm tra kết nối mạng.') from None
                 if response.status_code in (429, 502, 503, 504) and attempt < 2:
                     time.sleep(2 ** attempt)
                     continue
@@ -259,24 +290,23 @@ class Client:
                         except Exception:
                             pass  # Debug capture must not alter provider errors/retries.
                     messages = {
-                        400: 'Upstage từ chối yêu cầu; cần kiểm tra model hoặc tham số gửi đi.',
-                        401: 'Khóa API Upstage không hợp lệ hoặc đã hết hiệu lực.',
-                        403: 'Tài khoản Upstage chưa có quyền sử dụng model này.',
-                        429: 'Upstage đang giới hạn lượt gọi hoặc tài khoản đã hết hạn mức.',
+                        400: f'{self.provider} từ chối yêu cầu; cần kiểm tra model hoặc tham số gửi đi.',
+                        401: f'Khóa API {self.provider} không hợp lệ hoặc đã hết hiệu lực.',
+                        403: f'Tài khoản {self.provider} chưa có quyền sử dụng model này.',
+                        429: f'{self.provider} đang giới hạn lượt gọi hoặc tài khoản đã hết hạn mức.',
                     }
-                    message = messages.get(response.status_code, 'Upstage không xử lý được yêu cầu; hãy thử lại sau.')
+                    message = messages.get(response.status_code, f'{self.provider} không xử lý được yêu cầu; hãy thử lại sau.')
                     raise ProviderError('provider_http', f'{message} (HTTP {response.status_code})',
                                         response.status_code, diagnostics=diagnostic['identifiers'],
                                         diagnostic_status=diagnostic['status'])
                 try:
-                    import json
                     raw = response.json()
                     message = raw['choices'][0]
                     content = message['message']
                 except (KeyError, IndexError, TypeError, ValueError):
-                    raise ProviderError('invalid_response', 'Upstage trả phản hồi thiếu hoặc sai cấu trúc.', http_status=200) from None
+                    raise ProviderError('invalid_response', f'{self.provider} trả phản hồi thiếu hoặc sai cấu trúc.', http_status=200) from None
                 if not isinstance(content, dict):
-                    raise ProviderError('invalid_response', 'Upstage trả phản hồi thiếu hoặc sai cấu trúc.', http_status=200)
+                    raise ProviderError('invalid_response', f'{self.provider} trả phản hồi thiếu hoặc sai cấu trúc.', http_status=200)
                 if content.get('tool_calls'):
                     raise ProviderError('tool_call', 'AI yêu cầu thực hiện thao tác ngoài quyền; kết quả đã bị từ chối.', http_status=200)
                 if message.get('finish_reason') == 'length':
@@ -291,14 +321,27 @@ class Client:
                                 parse_position=dict(line=error.lineno, column=error.colno, position=error.pos))
                         except Exception:
                             pass
-                    raise ProviderError('invalid_json', 'AI trả nội dung không đọc được dưới dạng JSON.', http_status=200) from None
+                    raise ProviderError('invalid_json', 'AI trả nội dung không đọc được dưới dạng JSON.', http_status=200, output=content.get('content')) from None
                 except (KeyError, TypeError, ValueError):
-                    raise ProviderError('invalid_json', 'AI trả nội dung không đọc được dưới dạng JSON.', http_status=200) from None
+                    raise ProviderError('invalid_json', 'AI trả nội dung không đọc được dưới dạng JSON.', http_status=200, output=content.get('content')) from None
                 observer = self.invalid_output_observer
                 if observer is not None and hasattr(observer, 'record_schema'):
                     observer = lambda value: self.invalid_output_observer.record_schema(value, attempt=json_attempt)
                 validate(schema, data, name, http_status=response.status_code,
                          invalid_output_observer=observer)
                 usage = raw.get('usage', {})
-                return {'data': data, 'model': raw.get('model', self.model), 'usage': {'inputTokens': usage.get('prompt_tokens', 0), 'outputTokens': usage.get('completion_tokens', 0), 'totalTokens': usage.get('total_tokens', 0), 'latencyMs': round((time.monotonic() - start) * 1000)}}
+                return {'data': data, 'model': raw.get('model', self.model),
+                        'usage': {'inputTokens': usage.get('prompt_tokens', 0),
+                                  'outputTokens': usage.get('completion_tokens', 0),
+                                  'totalTokens': usage.get('total_tokens', 0),
+                                  'requestCount': attempt + 1,
+                                  'latencyMs': round((time.monotonic() - start) * 1000)}}
         raise ValueError('Provider thất bại sau retry.')
+
+
+def configured_client(config, transport=None):
+    key = (config.get('API_KEY') or config.get('UPSTAGE_API_KEY') or '').strip()
+    if not key:
+        return None
+    return Client(key, config.get('MODEL') or config.get('UPSTAGE_MODEL', 'solar-mini4'),
+                  config.get('BASE_URL') or config.get('UPSTAGE_BASE_URL', 'https://api.upstage.ai/v1'), transport)

@@ -1,0 +1,211 @@
+import copy
+import re
+
+from .article_text import words
+from .schemas import STR, STRINGS, obj
+from ..provider import ProviderError, validate
+
+
+PROMPT = obj({'id': STR, 'text': STR})
+FORMAT = {'type': 'string', 'enum': ['paragraph', 'list', 'steps', 'table']}
+REF = obj({'sourceId': STR, 'chunkId': STR})
+SECTION = {
+    'id': STR, 'heading': STR, 'level': {'type': 'integer', 'enum': [2, 3]},
+    'answer_first': STR, 'points': STRINGS, 'format': FORMAT,
+    'needs_citation': {'type': 'boolean'}, 'target_prompt_ids': STRINGS,
+}
+OUTLINE = obj({
+    'title': STR, 'meta_description': STR, 'primary_keyword': STR,
+    'secondary_keywords': STRINGS,
+    'target_prompts': {'type': 'array', 'minItems': 1, 'maxItems': 100, 'items': PROMPT},
+    'sections': {'type': 'array', 'minItems': 1, 'maxItems': 20, 'items': obj(SECTION)},
+    'faq': {'type': 'array', 'minItems': 4, 'maxItems': 12,
+            'items': obj({'question': STR, 'target_prompt_ids': STRINGS})},
+})
+BLOCK = obj({'text': STR, 'citations': {'type': 'array', 'items': REF}})
+DRAFT = obj({
+    'title': STR, 'meta_description': STR, 'primary_keyword': STR, 'secondary_keywords': STRINGS,
+    'excerpt': BLOCK,
+    'sections': {'type': 'array', 'minItems': 1, 'maxItems': 20, 'items': obj({
+        'id': STR, 'heading': STR, 'level': {'type': 'integer', 'enum': [2, 3]},
+        'target_prompt_ids': STRINGS,
+        'paragraphs': {'type': 'array', 'items': BLOCK},
+        'list': {'type': 'array', 'items': BLOCK},
+        'table': {'type': 'array', 'items': {'type': 'array', 'items': BLOCK}},
+    })},
+    'faq': {'type': 'array', 'minItems': 4, 'maxItems': 12, 'items': obj({
+        'question': STR, 'answer': BLOCK, 'target_prompt_ids': STRINGS,
+    })},
+})
+DRAFT['properties'].update(faq_intro=BLOCK, missing_info=STRINGS)
+DRAFT['properties']['sections']['items']['properties']['format'] = FORMAT
+
+
+def prompt_set(values):
+    validate({'type': 'array', 'minItems': 1, 'maxItems': 100, 'items': PROMPT}, values, 'Target prompts')
+    if len({p['id'] for p in values}) != len(values):
+        raise ProviderError('invalid_output', 'Target prompt ID bị trùng.')
+    return copy.deepcopy(values)
+
+
+def mapped_prompts(value):
+    return {pid for section in value['sections'] + value['faq'] for pid in section['target_prompt_ids']}
+
+
+def validate_outline(value, prompts):
+    validate(OUTLINE, value, 'OutlinePlan')
+    if value['target_prompts'] != prompts:
+        raise ProviderError('invalid_output', 'Outline phải giữ nguyên tập prompt đầu vào.')
+    ids = [s['id'] for s in value['sections']]
+    if len(set(ids)) != len(ids) or any(s.startswith('faq-') for s in ids):
+        raise ProviderError('invalid_output', 'Section ID bị trùng hoặc dùng tiền tố faq-.')
+    expected = {p['id'] for p in prompts}
+    if mapped_prompts(value) != expected:
+        raise ProviderError('invalid_output', 'Outline phải ánh xạ đủ prompt, không thêm prompt ID.')
+    if value['sections'][0]['level'] != 2:
+        raise ProviderError('invalid_output', 'Outline phải bắt đầu từ H2.')
+    eligible = {pid for s in value['sections'] if s['level'] == 2 for pid in s['target_prompt_ids']}
+    eligible.update(pid for f in value['faq'] for pid in f['target_prompt_ids'])
+    if eligible != expected:
+        raise ProviderError('invalid_output', 'Target prompt phải được H2 hoặc FAQ trả lời.')
+    return value
+
+
+def draft_schema(sources):
+    pairs = [ref for s in sources for c in s.get('chunks', [])
+             if not c.get('security', {}).get('suspicious')
+             for ref in [{'sourceId': s['id'], 'chunkId': c['id']}]]
+    if not pairs:
+        raise ProviderError('missing_sources', 'Chưa có chunk an toàn để viết bài.')
+    schema = copy.deepcopy(DRAFT)
+
+    def bind(node):
+        if isinstance(node, dict):
+            if node.get('properties') == REF['properties']:
+                node['properties'] = {
+                    'sourceId': {**STR, 'enum': list(dict.fromkeys(r['sourceId'] for r in pairs))},
+                    'chunkId': {**STR, 'enum': list(dict.fromkeys(r['chunkId'] for r in pairs))},
+                }
+            else:
+                for child in node.values():
+                    bind(child)
+        elif isinstance(node, list):
+            for child in node:
+                bind(child)
+    bind(schema)
+    return schema
+
+
+def draft_request_schema(outline, sources):
+    base = draft_schema(sources)
+    props = base['properties']['sections']['items']['properties']
+    sections = {}
+    for section in outline['sections']:
+        body = obj({'heading': {**STR, 'maxLength': 180},
+                    **{field: copy.deepcopy(props[field]) for field in ['paragraphs', 'list', 'table']}})
+        if section['level'] == 2:
+            body['properties']['answer_first'] = copy.deepcopy(base['properties']['excerpt'])
+            body['properties']['answer_first']['properties']['text'] = {**STR, 'maxLength': 350}
+            body['required'].append('answer_first')
+        if section['format'] == 'table':
+            body['properties']['table']['minItems'] = 2
+            body['properties']['table']['items']['minItems'] = 2
+        if section['format'] in {'list', 'steps'}:
+            body['properties']['list']['minItems'] = 1
+        sections[section['id']] = body
+    return obj({'title': {'type': 'string', 'minLength': 8, 'maxLength': 70},
+                'meta_description': {'type': 'string', 'minLength': 50, 'maxLength': 160},
+                'excerpt': copy.deepcopy(base['properties']['excerpt']), 'sections': obj(sections),
+                'faq_intro': copy.deepcopy(base['properties']['excerpt']), 'missing_info': STRINGS,
+                'faq': obj({f'faq-{i + 1}': obj({'question': {**STR, 'maxLength': 180},
+                                               **copy.deepcopy(base['properties']['excerpt']['properties'])})
+                            for i in range(len(outline['faq']))})})
+
+
+def draft_output(value):
+    sections = {}
+    for section in value['sections']:
+        body = {key: copy.deepcopy(section[key]) for key in ['heading', 'paragraphs', 'list', 'table']}
+        if section['level'] == 2:
+            body['answer_first'] = body['paragraphs'].pop(0)
+        sections[section['id']] = body
+    return {'title': value['title'], 'meta_description': value['meta_description'],
+            'excerpt': copy.deepcopy(value['excerpt']), 'sections': sections,
+            'faq_intro': copy.deepcopy(value['faq_intro']), 'missing_info': copy.deepcopy(value.get('missing_info', [])),
+            'faq': {f'faq-{i + 1}': {'question': item['question'], **copy.deepcopy(item['answer'])}
+                    for i, item in enumerate(value['faq'])}}
+
+
+def has_numeric_evidence(sources):
+    return any(re.search(r'\d', c['quote']) for source in sources for c in source.get('chunks', [])
+               if not c.get('security', {}).get('suspicious'))
+
+
+def validate_source_limits(value, sources):
+    if has_numeric_evidence(sources):
+        return
+    errors = []
+
+    def visit(node, path):
+        if isinstance(node, dict):
+            for key, child in node.items():
+                if key in {'text', 'title', 'meta_description', 'heading', 'question'} and isinstance(child, str):
+                    if any(re.search(r'\d', word) for word in words(child)):
+                        errors.append({'path': '.'.join(path + [key]), 'rule': 'numeric_evidence',
+                                       'expected': 'Dùng diễn đạt định tính; evidence chưa có số liệu.'})
+                else:
+                    visit(child, path + [key])
+        elif isinstance(node, list):
+            for i, child in enumerate(node):
+                visit(child, path + [str(i)])
+    visit(value, [])
+    if errors:
+        raise ProviderError('invalid_output', 'Nguồn chưa có số liệu; Writer phải bỏ số liệu và ghi thông tin còn thiếu.',
+                            details=errors[:8], output=value)
+
+
+def expand_draft(value, outline, sources):
+    validate(draft_request_schema(outline, sources), value, 'Writer response')
+    validate_source_limits(value, sources)
+    draft = {key: copy.deepcopy(outline[key]) for key in ['title', 'meta_description', 'primary_keyword', 'secondary_keywords']}
+    draft.update(title=value['title'], meta_description=value['meta_description'])
+    draft['excerpt'] = value['excerpt']
+    draft['sections'] = []
+    for section in outline['sections']:
+        body = copy.deepcopy(value['sections'][section['id']])
+        if section['level'] == 2:
+            answer = body.pop('answer_first')
+            if not 1 <= len(words(answer['text'])) <= 60:
+                raise ProviderError('invalid_output', 'Answer-first của H2 phải có 1-60 từ.', output=value,
+                                    details=[{'path': f"sections.{section['id']}.answer_first.text", 'rule': 'word_count', 'expected': '1-60'}])
+            body['paragraphs'].insert(0, answer)
+        draft['sections'].append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
+    draft['faq'] = [{'question': value['faq'][f'faq-{i + 1}']['question'],
+                     'target_prompt_ids': copy.deepcopy(item['target_prompt_ids']),
+                     'answer': {key: copy.deepcopy(value['faq'][f'faq-{i + 1}'][key]) for key in ['text', 'citations']}}
+                    for i, item in enumerate(outline['faq'])]
+    draft.update(faq_intro=copy.deepcopy(value['faq_intro']), missing_info=copy.deepcopy(value['missing_info']))
+    return validate_draft(draft, outline, sources)
+
+
+def validate_draft(value, outline, sources):
+    validate(draft_schema(sources), value, 'ArticleDraft')
+    if value['primary_keyword'] != outline['primary_keyword']:
+        raise ProviderError('invalid_output', 'Writer phải giữ từ khóa chính của outline.')
+    if [(s['id'], s['level']) for s in value['sections']] != [(s['id'], s['level']) for s in outline['sections']]:
+        raise ProviderError('invalid_output', 'Writer phải giữ section ID, thứ tự và cấp heading của outline.')
+    expected = {p['id'] for p in outline['target_prompts']}
+    if mapped_prompts(value) != expected:
+        raise ProviderError('invalid_output', 'Bản thảo phải ánh xạ đủ prompt đã chọn.')
+    pairs = {(s['id'], c['id']) for s in sources for c in s.get('chunks', [])
+             if not c.get('security', {}).get('suspicious')}
+    blocks = [value['excerpt']] + [f['answer'] for f in value['faq']]
+    if 'faq_intro' in value:
+        blocks.append(value['faq_intro'])
+    for section in value['sections']:
+        blocks += section['paragraphs'] + section['list'] + [c for row in section['table'] for c in row]
+    for block in blocks:
+        refs = [(r['sourceId'], r['chunkId']) for r in block['citations']]
+        if len(set(refs)) != len(refs) or any(r not in pairs for r in refs):
+            raise ProviderError('invalid_output', 'Citation phải trỏ đúng cặp source/chunk của lần chạy.')
+    return value

@@ -7,7 +7,8 @@ import {
   Save,
   Scissors,
 } from "lucide-react";
-import type { Article, Section } from "./types";
+import type { Article, Citation, Section } from "./types";
+import CitationFields from "./features/articles/CitationFields";
 import { post } from "./api";
 
 export default function ArticleEditor({
@@ -30,6 +31,9 @@ export default function ArticleEditor({
   const [content, setContent] = useState<Section[]>([]);
   const [title, setTitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
+  const [metaDescription, setMetaDescription] = useState("");
+  const [secondaryKeywords, setSecondaryKeywords] = useState<string[]>([]);
+  const [citations, setCitations] = useState<Citation[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [previewRemoval, setPreviewRemoval] = useState(false);
@@ -44,10 +48,16 @@ export default function ArticleEditor({
       title: article.title,
       excerpt: article.excerpt,
       content: structuredClone(article.content),
+      metaDescription: article.metaDescription || "",
+      secondaryKeywords: article.secondaryKeywords || [],
+      citations: article.citations || [],
     };
     setTitle(snapshot.title);
     setExcerpt(snapshot.excerpt);
     setContent(snapshot.content);
+    setMetaDescription(snapshot.metaDescription);
+    setSecondaryKeywords(snapshot.secondaryKeywords);
+    setCitations(snapshot.citations);
     initial.current = JSON.stringify(snapshot);
     baseVersion.current = article.contentVersion;
     setError("");
@@ -58,7 +68,16 @@ export default function ArticleEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, article.id]);
   const dirty =
-    open && initial.current !== JSON.stringify({ title, excerpt, content });
+    open &&
+    initial.current !==
+      JSON.stringify({
+        title,
+        excerpt,
+        content,
+        metaDescription,
+        secondaryKeywords,
+        citations,
+      });
   useEffect(() => {
     onDirtyChange(dirty);
     return () => onDirtyChange(false);
@@ -137,13 +156,87 @@ export default function ArticleEditor({
     setPreviewRemoval(false);
   }
   const stale = article.contentVersion !== baseVersion.current;
+  function updateCitationBlock(
+    location: string,
+    changeText: (value: string) => string,
+  ) {
+    if (location === "excerpt") setExcerpt(changeText);
+    else {
+      const [, section, field, row, cell] = location.split(".");
+      setContent((items) => {
+        const next = structuredClone(items);
+        if (!next[Number(section)]) return next;
+        if (field === "paragraphs" || field === "list")
+          if (typeof next[Number(section)][field]?.[Number(row)] === "string")
+            next[Number(section)][field]![Number(row)] = changeText(
+              next[Number(section)][field]![Number(row)],
+            );
+        if (
+          field === "table" &&
+          typeof next[Number(section)].table?.[Number(row)]?.[Number(cell)] ===
+            "string"
+        )
+          next[Number(section)].table![Number(row)][Number(cell)] = changeText(
+            next[Number(section)].table![Number(row)][Number(cell)],
+          );
+        return next;
+      });
+    }
+  }
+  function addCitation(citation: Citation) {
+    if (
+      citations.some(
+        (item) =>
+          item.location === citation.location &&
+          item.chunkId === citation.chunkId,
+      )
+    )
+      return;
+    const marker = `[${article.sourceIds.indexOf(citation.sourceId) + 1}]`;
+    updateCitationBlock(citation.location, (value) =>
+      value.includes(marker) ? value : `${value} ${marker}`,
+    );
+    setCitations((items) => [...items, citation]);
+  }
+  function removeCitation(index: number) {
+    const citation = citations[index];
+    const remaining = citations.filter((_, at) => at !== index);
+    if (
+      !remaining.some(
+        (item) =>
+          item.location === citation.location &&
+          item.sourceId === citation.sourceId,
+      )
+    ) {
+      const marker = `[${article.sourceIds.indexOf(citation.sourceId) + 1}]`;
+      updateCitationBlock(citation.location, (value) =>
+        value.replaceAll(marker, "").trim(),
+      );
+    }
+    setCitations(remaining);
+  }
   async function save() {
     if (busy || stale || !connected) return;
     setBusy(true);
     setError("");
     try {
-      await post(`/articles/${article.id}/edit`, { title, excerpt, content });
-      initial.current = JSON.stringify({ title, excerpt, content });
+      await post(`/articles/${article.id}/edit`, {
+        title,
+        excerpt,
+        content,
+        metaDescription,
+        secondaryKeywords,
+        citations,
+        contentVersion: baseVersion.current,
+      });
+      initial.current = JSON.stringify({
+        title,
+        excerpt,
+        content,
+        metaDescription,
+        secondaryKeywords,
+        citations,
+      });
       onDirtyChange(false);
       onClose();
       await onSaved();
@@ -253,6 +346,32 @@ export default function ArticleEditor({
               required
             />
           </label>
+          {article.outline && (
+            <>
+              <label>
+                Meta description
+                <textarea
+                  value={metaDescription}
+                  maxLength={500}
+                  rows={3}
+                  onChange={(event) => setMetaDescription(event.target.value)}
+                />
+              </label>
+              <label>
+                Từ khóa phụ
+                <input
+                  value={secondaryKeywords.join(", ")}
+                  onChange={(event) =>
+                    setSecondaryKeywords(
+                      event.target.value
+                        .split(",")
+                        .map((value) => value.trim()),
+                    )
+                  }
+                />
+              </label>
+            </>
+          )}
           <label>
             Mở bài
             <textarea
@@ -275,6 +394,57 @@ export default function ArticleEditor({
                   required
                 />
               </label>
+              {section.id && (
+                <div className="writer-review-toolbar">
+                  <label>
+                    Cấp heading{" "}
+                    <select
+                      value={section.level || 2}
+                      onChange={(event) =>
+                        setContent((items) =>
+                          items.map((item, i) =>
+                            i === index
+                              ? {
+                                  ...item,
+                                  level: Number(event.target.value) as 2 | 3,
+                                }
+                              : item,
+                          ),
+                        )
+                      }
+                    >
+                      <option value={2}>H2</option>
+                      <option value={3}>H3</option>
+                    </select>
+                  </label>
+                  <label>
+                    Prompt được trả lời
+                    <select
+                      multiple
+                      value={section.targetPromptIds || []}
+                      onChange={(event) => {
+                        const values = Array.from(
+                          event.target.selectedOptions,
+                          (option) => option.value,
+                        );
+                        setContent((items) =>
+                          items.map((item, i) =>
+                            i === index
+                              ? { ...item, targetPromptIds: values }
+                              : item,
+                          ),
+                        );
+                      }}
+                    >
+                      {article.targetPrompts?.map((prompt) => (
+                        <option value={prompt.id} key={prompt.id}>
+                          {prompt.text}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
               <label>
                 Nội dung mục {index + 1}
                 <textarea
@@ -346,6 +516,15 @@ export default function ArticleEditor({
               )}
             </section>
           ))}
+          {article.outline && (
+            <CitationFields
+              content={content}
+              sources={article.evidenceSources || []}
+              citations={citations}
+              onAdd={addCitation}
+              onRemove={removeCitation}
+            />
+          )}
         </fieldset>
         {error && (
           <p role="alert" className="error-inline">

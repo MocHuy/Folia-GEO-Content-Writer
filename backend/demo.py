@@ -5,6 +5,7 @@ from .paths import ROOT
 from .agent.retrieval import retrieve
 from .agent.content import invalidate, touch, stamp_demo, now
 from .agent.workflow import log, word_count
+from .agent.writer import begin_run
 TEMPLATE = json.loads((ROOT / 'data/runtime/demo-workspace.json').read_text(encoding='utf-8-sig'))
 
 def ground_demo(a):
@@ -21,6 +22,9 @@ def ground_demo(a):
     stamp_demo(a)
 
 def start(a, brand):
+    begin_run(a)
+    for key in ('outline', 'writerFeedback', 'writerValidation', 'citations', 'writerContractVersion'):
+        a.pop(key, None)
     a.update(status='researching', progress=2, stageIndex=-1, score=None, claims=[], validationIssues=[], review=None, llmCalls=[], runCallCount=0, revisionCount=0, lastError=None, lastFailure=None, evidenceSources=[], researchResult=None, brandSnapshot=copy.deepcopy(brand), updatedAt=now())
     invalidate(a)
     a.pop('webResearch', None)

@@ -4,6 +4,8 @@ Cập nhật: **28/10/2026**. Mục tiêu: **8 UC — 01, 02, 03, 04, 05, 06, 07
 
 Kế hoạch này thay bản 5 mốc trước và các bảng phân công minh họa trong preview. Hiện trạng xem [kiến trúc](../architecture.md), nghiệp vụ xem [ba vai trò](09-giao-dien-ba-actor.md). Màn hình mẫu và số test pass chưa chứng minh đã hoàn thành UC.
 
+> **Bàn giao N5 ngày 05/11:** backend cho N5.1/N5.2/N5.3 đã triển khai và kiểm thử offline trên nhánh `codex/n5-schema-publishing`. Xem [hướng dẫn đọc/demo/việc làm tay](../N5/README.md), [contract bàn giao nhóm](../N5/contracts.md), [bằng chứng và phần chưa nghiệm thu](../N5/validation.md). Các checkbox kế hoạch không được tự đánh hoàn tất môn học khi chưa ghép FE, đầu vào thật và site WordPress thử nghiệm.
+
 ## Phân vai
 
 | Người | Chi tiết | UC chính |

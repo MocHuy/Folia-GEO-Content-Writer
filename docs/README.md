@@ -7,6 +7,8 @@
 | Muốn tìm | Đọc |
 | --- | --- |
 | Cài và chạy | [README dự án](../README.md) |
+| N5: code, demo offline, checklist làm tay | [Bàn giao N5](N5/README.md) · [API/contract](N5/contracts.md) · [Kiểm tra](N5/validation.md) |
+| N5 tích hợp Editor v2 và BrandProfile N2 | [Bàn giao 06/11 và checklist WordPress](N5/integration-2026-11-06.md) |
 | Runtime/API Python đang có | [Kiến trúc hiện hành](architecture.md) |
 | Contract N2 B01 cho brand/prompt/phép đo | [Schema, ví dụ và bàn giao B01](n2-b01-contracts.md) — đề xuất chờ nhóm thống nhất; chưa tích hợp API |
 | N2.1 B02 phân tích brief | [Service, component mẫu và kiểm chứng B02](n2-b02-brief-analysis.md) — client inject, demo fixture offline; chưa nối API/lưu hồ sơ |

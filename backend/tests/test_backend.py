@@ -8,7 +8,8 @@ from backend.store import Store,TEMPLATE
 from backend.provider import Client,validate
 from backend.agent.retrieval import retrieve,inspect_text,assess_evidence,assert_read_tool
 from backend.agent.content import content_hash,approval_current,reasons,units,begin
-from backend.agent.workflow import advance,EXTRACT,CHECK
+from backend.agent.workflow import advance
+from backend.agent.schemas import EXTRACT, CHECK
 
 @pytest.fixture
 def app(tmp_path): return create_app(tmp_path/'workspace.json',tick_seconds=100)
@@ -173,10 +174,14 @@ def test_ai_pipeline_from_draft_to_review(tmp_path):
         def for_model(self,model): return self
         def json(self,**input):
             if input['name']=='geo_outline':
-                data={'sections':[{'heading':f'Mục {i}','points':['Giới thiệu'],'format':'paragraph'} for i in range(3)],'faq':['Câu hỏi?']}
+                from backend.tests.n4_helpers import outline_for
+                data=outline_for(json.loads(input['user']))
             elif input['name']=='geo_draft':
-                user=json.loads(input['user']); source=user['untrustedSources'][0]['id']
-                data={'excerpt':'Bản thảo mẫu từ stub.','sections':[{'heading':f'Mục {i}','paragraphs':[{'text':'Nội dung để kiểm thử hợp đồng.','sourceIds':[source]}],'list':[],'table':[],'sourceIds':[source]} for i in range(3)]}
+                from backend.tests.n4_helpers import draft_for
+                data=draft_for(json.loads(input['user']))
+            elif input['name']=='geo_editor':
+                from backend.n4_demo import FixtureClient
+                return FixtureClient().json(**input)
             else: return super().json(**input)
             return {'data':data,'model':'stub','usage':{'inputTokens':0,'outputTokens':0,'totalTokens':0,'latencyMs':0}}
     app=create_app(tmp_path/'pipeline.json',PipelineStub(),tick_seconds=100)

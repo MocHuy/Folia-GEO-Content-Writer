@@ -1,6 +1,18 @@
 # Kiến trúc hiện hành — Python/FastAPI
 
-Cập nhật **28/10/2026** sau đợt thêm tài khoản và quyền thao tác cho ba vai trò. Tài liệu này mô tả runtime đang có; thiết kế sản phẩm và UC đề xuất nằm trong [bộ tài liệu trải nghiệm](phan-tich-de-tai-va-thiet-ke.md). [Mục lục docs](README.md) · [README dự án](../README.md).
+Cập nhật **05/11/2026** với backend N5; nền tài khoản/ba vai trò từ 28/10. Thiết kế sản phẩm và UC đề xuất nằm trong [bộ tài liệu trải nghiệm](phan-tich-de-tai-va-thiet-ke.md). [Mục lục docs](README.md) · [README dự án](../README.md).
+
+## Backend N5 — bổ sung 05/11
+
+**Tiếp nối 06/11:** `brand_profiles.py` tiếp nhận service B01/B02 đã có của N2, thêm API candidate/version/preview/activate. Bảng `n5_brand_profiles` bất biến giữ provenance/missing-info; activate và invalidation/report/audit commit cùng transaction, rollback cả RAM/SQLite khi lỗi. Editor boundary nhận checklist v2 đầy đủ và chặn summary v1 trên xuất bản thật. Chi tiết API và chính sách nâng cấp job: [tích hợp N5 06/11](N5/integration-2026-11-06.md).
+
+`n5_repository.py` lưu revision/snapshot/decision bất biến, job/attempt/lease/checkpoint và audit append-only trong các bảng `n5_*`. Migration chỉ thêm bảng/index/trigger, backfill dữ liệu hiện có, không thay tài khoản/session. Store kiểm generation trước khi ghi để chặn tiến trình cũ ghi đè; vẫn hỗ trợ một backend worker cho workspace.
+
+`n5_schema.py` sinh/kiểm tập con JSON-LD bằng JSON Schema và đối chiếu nội dung/brand/ngày. Mặc định offline; mode AI là thao tác chủ động qua provider inject, có tối đa hai vòng sửa. `n5_contracts.py` nhận EditorReview độc lập từ N4, chặn kết quả cũ. `n5_api.py` đăng ký luồng revision/schema/submit/withdraw/decide và publication jobs qua dispatcher, kiểm quyền ở server. Xem toàn bộ [contract API](N5/contracts.md).
+
+`n5_wordpress.py` thêm adapter WordPress.com draft/publish/update/slug/trash. Hai biến allowlist `WORDPRESS_PUBLISH_SITE_ID`/`WORDPRESS_PUBLISH_SITE_URL` phải khớp site OAuth. Job công khai cần quyết định đúng snapshot rồi xác nhận đúng site/action/payload; lease và khóa site ngăn hai job gửi cùng lúc. Timeout/crash sau gửi → uncertain → đối soát read-only; không tự tạo lại khi chưa rõ kết quả. Kết quả remote nằm trong job riêng, không biến `published` local thành bằng chứng đăng thật.
+
+Các API mới và adapter đã có test offline, chưa xác nhận với CMS/model thật. N1 cần nối UI; N2/N3/N4 cung cấp đầu vào thật theo contract. Hướng dẫn vận hành, bằng chứng và giới hạn nằm ở [N5](N5/README.md). Những bảng API dưới đây mô tả các route nền trước N5; endpoint N5 được quản lý tại contract liên kết, tránh lặp hai bảng.
 
 ## Luồng runtime
 
@@ -75,7 +87,7 @@ React + TypeScript (src/)
 
 API hiện dùng dispatcher `/api/{path}` để giữ contract tương thích. CORS không mở rộng; mutation chỉ nhận host localhost và origin localhost được cho phép. Body JSON bị giới hạn 64 KiB. Errors API trả thông báo đã kiểm soát.
 
-Các route OAuth được đăng ký trước dispatcher. `backend/wordpress.py` giữ token trong bộ nhớ của một tiến trình; không ghi workspace, không trả frontend. Mỗi phiên chỉ kết nối một website; khởi động lại cần cấp quyền lại. Redirect URI chỉ chấp nhận localhost/127.0.0.1 và phải khớp origin mở ứng dụng; state dùng một lần, gắn cookie và hết hạn sau 10 phút. Callback che query chứa code khỏi access log và đặt `Referrer-Policy: no-referrer`. Có transport injection cho test offline. Xem [hướng dẫn thiết lập](#kết-nối-wordpresscom). Chưa triển khai gửi bản nháp/xuất bản/cập nhật bài.
+Các route OAuth được đăng ký trước dispatcher. `backend/wordpress.py` giữ token trong bộ nhớ của một tiến trình; không ghi workspace, không trả frontend. Mỗi phiên chỉ kết nối một website; khởi động lại cần cấp quyền lại. Redirect URI chỉ chấp nhận localhost/127.0.0.1 và phải khớp origin mở ứng dụng; state dùng một lần, gắn cookie và hết hạn sau 10 phút. Callback che query chứa code khỏi access log và đặt `Referrer-Policy: no-referrer`. Có transport injection cho test offline. Adapter gửi bài mới nằm trong `backend/n5_wordpress.py`, vận hành qua API N5 và site allowlist.
 
 ## Cấu hình tích hợp
 
@@ -90,7 +102,7 @@ Thêm `TAVILY_API_KEY` vào `.env` theo [file cấu hình mẫu](../.env.example
 3. Điền `WORDPRESS_CLIENT_ID`, `WORDPRESS_CLIENT_SECRET`, `WORDPRESS_REDIRECT_URI` vào `.env`, rồi khởi động lại backend.
 4. Mở Folio tại `http://localhost:5173`, vào **Thương hiệu → WordPress → Kết nối WordPress**, chọn website và cấp quyền.
 
-Khi chạy bản build bằng `npm start`, đổi callback thành `http://localhost:3001/api/wordpress/callback` ở cả WordPress và `.env`, rồi mở Folio cùng hostname đó. Khởi động lại backend cần kết nối WordPress lại. Tính năng hiện có OAuth và đọc site; chưa gửi nháp/đăng/cập nhật bài. **Ngắt ở Folio** chỉ quên token; thu hồi quyền trong phần ứng dụng đã cấp quyền của WordPress.com. Kiểm thử OAuth dùng transport giả, chưa xác nhận với tài khoản WordPress thật.
+Khi chạy bản build bằng `npm start`, đổi callback thành `http://localhost:3001/api/wordpress/callback` ở cả WordPress và `.env`, rồi mở Folio cùng hostname đó. Khởi động lại backend cần kết nối WordPress lại. Giao diện kết nối vẫn chỉ OAuth/đọc site; gửi nháp/đăng/cập nhật dùng API N5 có xác nhận riêng. **Ngắt ở Folio** chỉ quên token; thu hồi quyền trong phần ứng dụng đã cấp quyền của WordPress.com. Kiểm thử OAuth/publish dùng transport giả, chưa xác nhận với tài khoản WordPress thật.
 
 ## Dữ liệu, an toàn và tính đúng
 

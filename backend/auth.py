@@ -28,11 +28,18 @@ def authorize(user, path, method):
     if method == "GET" or path == "auth/logout":
         return
     allowed = False
-    if path == "articles" and method == "POST":
+    if path.startswith('brand-profiles') and method == 'POST':
+        allowed = role == 'admin'
+    elif path == 'brand/schema-profile' and method == 'PUT':
+        allowed = role == 'admin'
+    elif path.startswith('publication-jobs/') and method == 'POST':
+        action = path.rsplit('/', 1)[-1]
+        allowed = (action in {'confirm', 'cancel', 'reconcile'} and role == 'reviewer') or (action == 'execute' and role in {'writer', 'reviewer'})
+    elif path == "articles" and method == "POST":
         allowed = role == "writer"
     elif path.startswith("articles/") and method == "POST":
         action = path.rsplit("/", 1)[-1]
-        allowed = (action in {"approve", "reject"} and role == "reviewer") or (action in {"run", "edit", "recheck"} and role == "writer")
+        allowed = (action in {"approve", "reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "recheck", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer")
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
     elif path in {"research/search", "research/fetch"} and method == "POST":

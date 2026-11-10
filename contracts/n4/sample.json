@@ -1,0 +1,271 @@
+{
+  "mode": "fixture",
+  "brand": {
+    "name": "Hiên Trà",
+    "voice": "Gần gũi, điềm đạm, xưng mình - bạn.",
+    "pronouns": "mình - bạn",
+    "forbidden": "chữa bệnh, tốt nhất",
+    "approvedClaims": []
+  },
+  "sources": [
+    {
+      "id": "tea-guide",
+      "title": "Nguồn tự biên soạn cho demo N4",
+      "content": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+      "originalUrl": null,
+      "domain": "local",
+      "collection": "Demo N4",
+      "updatedAt": "2026-11-09T00:00:00Z",
+      "origin": "self-authored-fixture",
+      "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+      "chunks": [
+        {
+          "id": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf:c1",
+          "sourceId": "tea-guide",
+          "snapshotId": "sha256:5eed782aa5573ac3cc697cc4e43719ae366ff84353175c8f9c3770ac8da5f3cf",
+          "originalUrl": null,
+          "quote": "Dụng cụ pha trà cần được làm sạch và để khô trước khi dùng.",
+          "start": 0,
+          "end": 59,
+          "metadata": {
+            "title": "Nguồn tự biên soạn cho demo N4",
+            "domain": "local",
+            "fetchedAt": "2026-11-09T00:00:00Z",
+            "publishedAt": null,
+            "origin": "self-authored-fixture",
+            "license": null
+          },
+          "security": {
+            "suspicious": false,
+            "reasons": []
+          }
+        }
+      ],
+      "security": {
+        "suspicious": false,
+        "reasons": []
+      }
+    }
+  ],
+  "outline": {
+    "title": "Pha trà tại nhà theo khẩu vị của bạn",
+    "meta_description": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+    "primary_keyword": "pha trà",
+    "secondary_keywords": [
+      "dụng cụ"
+    ],
+    "target_prompts": [
+      {
+        "id": "p1",
+        "text": "Pha trà tại nhà như thế nào?"
+      }
+    ],
+    "sections": [
+      {
+        "id": "prepare",
+        "heading": "Pha trà với dụng cụ sẵn có",
+        "level": 2,
+        "answer_first": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng.",
+        "points": [
+          "Chuẩn bị",
+          "Điều chỉnh khẩu vị"
+        ],
+        "format": "table",
+        "needs_citation": false,
+        "target_prompt_ids": [
+          "p1"
+        ]
+      }
+    ],
+    "faq": [
+      {
+        "question": "Chọn cốc thế nào?",
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Có cần cân nguyên liệu?",
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Làm sạch bình ra sao?",
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Điều chỉnh hương vị thế nào?",
+        "target_prompt_ids": []
+      }
+    ]
+  },
+  "draft": {
+    "title": "Pha trà tại nhà theo khẩu vị của bạn",
+    "meta_description": "Pha trà tại nhà với hướng dẫn chọn dụng cụ, chuẩn bị nguyên liệu và điều chỉnh hương vị phù hợp với thói quen của bạn.",
+    "primary_keyword": "pha trà",
+    "secondary_keywords": [
+      "dụng cụ"
+    ],
+    "excerpt": {
+      "text": "Bạn có thể chuẩn bị một tách trà phù hợp khẩu vị từ những dụng cụ sẵn có.",
+      "citations": []
+    },
+    "faq_intro": {
+      "text": "Bạn nên chọn dụng cụ phù hợp, đọc hướng dẫn nguyên liệu và điều chỉnh hương vị theo cảm nhận của mình.",
+      "citations": []
+    },
+    "missing_info": [],
+    "sections": [
+      {
+        "id": "prepare",
+        "heading": "Pha trà với dụng cụ sẵn có",
+        "level": 2,
+        "format": "table",
+        "target_prompt_ids": [
+          "p1"
+        ],
+        "paragraphs": [
+          {
+            "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+            "citations": []
+          },
+          {
+            "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+            "citations": []
+          },
+          {
+            "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+            "citations": []
+          },
+          {
+            "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+            "citations": []
+          },
+          {
+            "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+            "citations": []
+          },
+          {
+            "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+            "citations": []
+          },
+          {
+            "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+            "citations": []
+          },
+          {
+            "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+            "citations": []
+          },
+          {
+            "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+            "citations": []
+          },
+          {
+            "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+            "citations": []
+          },
+          {
+            "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+            "citations": []
+          },
+          {
+            "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+            "citations": []
+          },
+          {
+            "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+            "citations": []
+          },
+          {
+            "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+            "citations": []
+          },
+          {
+            "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+            "citations": []
+          },
+          {
+            "text": "Bạn có thể bắt đầu bằng dụng cụ sạch và nguyên liệu có nhãn rõ ràng. Hãy đọc hướng dẫn trên bao bì, chuẩn bị nước phù hợp và thử từng thay đổi nhỏ để tìm hương vị mình thích.",
+            "citations": []
+          },
+          {
+            "text": "Khi chọn cốc, bạn nên chú ý khả năng chịu nhiệt và cảm giác cầm nắm. Một chiếc cốc dễ làm sạch giúp việc chuẩn bị thuận tiện hơn. Không cần mua thêm dụng cụ nếu đồ đang có vẫn đáp ứng hướng dẫn sử dụng.",
+            "citations": []
+          },
+          {
+            "text": "Mỗi loại nguyên liệu có đặc điểm riêng về mùi và vị. Bạn nên xem tên thành phần trước khi phối trộn. Nếu chưa quen một hương vị, hãy thử riêng để dễ nhận biết cảm nhận của mình thay vì thay đổi nhiều thành phần cùng lúc.",
+            "citations": []
+          },
+          {
+            "text": "Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.",
+            "citations": []
+          },
+          {
+            "text": "Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.",
+            "citations": []
+          }
+        ],
+        "list": [
+          {
+            "text": "Xem thêm [kho hướng dẫn](/articles/tea-basics).",
+            "citations": []
+          }
+        ],
+        "table": [
+          [
+            {
+              "text": "Dụng cụ",
+              "citations": []
+            },
+            {
+              "text": "Cách chọn",
+              "citations": []
+            }
+          ],
+          [
+            {
+              "text": "Cốc",
+              "citations": []
+            },
+            {
+              "text": "Dễ cầm và chịu nhiệt",
+              "citations": []
+            }
+          ]
+        ]
+      }
+    ],
+    "faq": [
+      {
+        "question": "Chọn cốc thế nào?",
+        "answer": {
+          "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+          "citations": []
+        },
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Có cần cân nguyên liệu?",
+        "answer": {
+          "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+          "citations": []
+        },
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Làm sạch bình ra sao?",
+        "answer": {
+          "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+          "citations": []
+        },
+        "target_prompt_ids": []
+      },
+      {
+        "question": "Điều chỉnh hương vị thế nào?",
+        "answer": {
+          "text": "Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.",
+          "citations": []
+        },
+        "target_prompt_ids": []
+      }
+    ]
+  }
+}

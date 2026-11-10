@@ -57,13 +57,33 @@ export default function ArticleDocument({
         <span>Bản thảo · Phiên bản {article.contentVersion ?? 0}</span>
       </div>
       <article className="prose">
-        <p className="document-lede">{text(article.excerpt)}</p>
+        <p className="document-lede" data-location="excerpt">
+          {text(article.excerpt)}
+        </p>
+        {(article.outline || article.metaDescription) && (
+          <details>
+            <summary>Meta description</summary>
+            <p data-location="metaDescription">
+              {article.metaDescription || "Chưa có meta description."}
+            </p>
+          </details>
+        )}
         {article.content.map((section, index) => (
           <section key={index}>
-            <h2>{text(section.heading)}</h2>
+            {section.level === 3 ? (
+              <h3 data-location={`content.${index}.heading`}>
+                {text(section.heading)}
+              </h3>
+            ) : (
+              <h2 data-location={`content.${index}.heading`}>
+                {text(section.heading)}
+              </h2>
+            )}
             {section.paragraphs.map((paragraph, p) =>
               index === 0 && p === 0 && paragraph === article.excerpt ? null : (
-                <p key={p}>{text(paragraph)}</p>
+                <p key={p} data-location={`content.${index}.paragraphs.${p}`}>
+                  {text(paragraph)}
+                </p>
               ),
             )}
             {!!section.table?.length && (
@@ -77,7 +97,12 @@ export default function ArticleDocument({
                   <thead>
                     <tr>
                       {section.table[0].map((cell, i) => (
-                        <th key={i}>{text(cell)}</th>
+                        <th
+                          key={i}
+                          data-location={`content.${index}.table.0.${i}`}
+                        >
+                          {text(cell)}
+                        </th>
                       ))}
                     </tr>
                   </thead>
@@ -85,7 +110,12 @@ export default function ArticleDocument({
                     {section.table.slice(1).map((row, i) => (
                       <tr key={i}>
                         {row.map((cell, j) => (
-                          <td key={j}>{text(cell)}</td>
+                          <td
+                            key={j}
+                            data-location={`content.${index}.table.${i + 1}.${j}`}
+                          >
+                            {text(cell)}
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -96,7 +126,9 @@ export default function ArticleDocument({
             {!!section.list?.length && (
               <ol>
                 {section.list.map((item, i) => (
-                  <li key={i}>{text(item)}</li>
+                  <li key={i} data-location={`content.${index}.list.${i}`}>
+                    {text(item)}
+                  </li>
                 ))}
               </ol>
             )}

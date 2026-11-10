@@ -1,0 +1,55 @@
+{
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "enum": [
+              "geo-direct-answer",
+              "geo-prompt-quality",
+              "geo-entities",
+              "brand-voice",
+              "brand-claims",
+              "compliance-competitors"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1800
+          },
+          "suggestion": {
+            "type": "string",
+            "maxLength": 1800
+          }
+        },
+        "required": [
+          "rule_id",
+          "passed",
+          "location",
+          "message",
+          "suggestion"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "items"
+  ],
+  "additionalProperties": false
+}

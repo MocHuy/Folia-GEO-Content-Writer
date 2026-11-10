@@ -98,9 +98,10 @@ def advance_verification(a, call, limit):
         if any((not c.get('checked') for c in r['claims'])):
             return False
     r.update(complete=True, phase='complete', checkedAt=now())
-    a['validationIssues'] = draft_issues(a)
+    if not a.get('writerContractVersion'):
+        a['validationIssues'] = draft_issues(a)
     failed = any((c['verdict'] != 'supported' for c in r['claims'])) or a['validationIssues']
-    if failed and a.get('revisionCount', 0) < 1 and (a.get('runCallCount', 0) + 2 < limit):
+    if failed and not a.get('writerContractVersion') and a.get('revisionCount', 0) < 1 and (a.get('runCallCount', 0) + 2 < limit):
         a.update(revisionCount=1, stageIndex=0, status='writing', progress=50, approval=None)
     else:
         a.update(stageIndex=2, status='review', progress=100)

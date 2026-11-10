@@ -189,7 +189,8 @@ def test_search_is_connected_to_article_workflow_and_persists_sources(tmp_path):
         def json(self, **request):
             sources = json.loads(request['user'])['untrustedSources']
             assert all(source['origin'] == 'web' for source in sources)
-            return {'data': {'sections': [{'heading': 'Cà phê', 'points': [], 'format': 'paragraph'}] * 3, 'faq': []}, 'model': 'stub', 'usage': {}}
+            from backend.tests.n4_helpers import outline_for
+            return {'data': outline_for(json.loads(request['user'])), 'model': 'stub', 'usage': {}}
     app = create_app(tmp_path / 'state.json', OutlineStub(), research_client=SearchStub())
     client = TestClient(app, base_url='http://localhost')
     client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
@@ -227,7 +228,8 @@ def test_cross_language_retrieval_expands_query_without_inventing_sources():
             else:
                 assert request['name'] == 'geo_outline'
                 assert json.loads(request['user'])['untrustedSources'][0]['id'] == 'web-english'
-                data = {'sections': [{'heading': 'Coffee', 'points': [], 'format': 'paragraph'}] * 3, 'faq': []}
+                from backend.tests.n4_helpers import outline_for
+                data = outline_for(json.loads(request['user']))
             return {'data': data, 'model': 'stub', 'usage': {}}
     advance(item, {'sources': [source]}, BilingualStub())
     assert item['status'] == 'writing' and item['runCallCount'] == 2
