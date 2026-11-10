@@ -26,8 +26,9 @@ def main():
         cache_path=Path(data_file).parent / 'research-cache.json',
         tiers=os.environ.get('RESEARCH_DOMAIN_TIERS'))
     from .embedding_provider import UpstageEmbeddings
+    upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
     app = create_app(data_file, client, wordpress_config=wordpress, research_client=research,
-                     embedding_factory=(lambda: UpstageEmbeddings(key)) if key else None)
+                     embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None)
     uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')))
 if __name__ == '__main__':
     main()

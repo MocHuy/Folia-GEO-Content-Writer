@@ -59,13 +59,19 @@ class WorkspaceAPI:
             if path == 'ai/test' and method == 'POST':
                 if not ai_client:
                     raise ApiError(503, 'Chưa cấu hình AI.')
+                target_client = ai_client
+                if b.get('model') and b['model'] in getattr(ai_client, 'models', []):
+                    try:
+                        target_client = ai_client.for_model(b['model'])
+                    except Exception:
+                        pass
                 try:
-                    r = ai_client.json(system='Trả JSON xác nhận kết nối.', user='Xác nhận Folio.', schema={'type': 'object', 'properties': {'message': {'type': 'string'}}, 'required': ['message'], 'additionalProperties': False}, name='folio_probe', maxTokens=100)
+                    r = target_client.json(system='Trả JSON xác nhận kết nối.', user='Xác nhận Folio.', schema={'type': 'object', 'properties': {'message': {'type': 'string'}}, 'required': ['message'], 'additionalProperties': False}, name='folio_probe', maxTokens=100)
                 except ProviderError as error:
                     raise ApiError(502, str(error)) from None
                 except Exception:
                     raise ApiError(502, 'Không kiểm tra được kết nối provider.') from None
-                return {'ok': True, 'provider': ai['provider'], 'model': r['model'], 'message': r['data']['message'], 'usage': r['usage']}
+                return {'ok': True, 'provider': getattr(target_client, 'provider_label', ai['provider']), 'model': r['model'], 'message': r['data']['message'], 'usage': r['usage']}
             if path == 'brand' and method == 'PUT':
                 if state.get('brandProfileRef'):
                     raise ApiError(409, 'Brand đang dùng hồ sơ versioned; hãy lưu/kích hoạt phiên bản BrandProfile mới.')

@@ -1,9 +1,10 @@
-export type Role = "admin" | "editor" | "writer";
 export type Status =
   | "draft"
-  | "in_review"
+  | "researching"
+  | "writing"
+  | "checking"
+  | "review"
   | "published"
-  | "scheduled"
   | "rejected"
   | "failed";
 export type Page =
@@ -163,9 +164,9 @@ export interface Claim {
 }
 export interface Verification {
   id: string;
-  articleId: string;
-  headline: string;
+  mode: "ai" | "demo-fixture";
   contentHash: string;
+  contentVersion: number;
   evidenceHash: string;
   complete: boolean;
   phase: "extracting" | "checking" | "complete" | "incomplete";
@@ -188,8 +189,8 @@ export interface Verification {
 export interface Trace {
   id: string;
   at: string;
-  stage: string;
-  agent: string;
+  node: string;
+  message: string;
   kind: string;
 }
 export interface Article {
@@ -205,8 +206,8 @@ export interface Article {
   researchMode?: "web" | "library";
   engine?: "ai" | "demo";
   model?: string;
-  tokens?: number;
-  cost?: number;
+  evidenceSources?: Source[];
+  validationIssues?: string[];
   lastError?: string;
   review?: { score: number; summary: string; issues: string[] };
   verification?: Verification | null;
@@ -214,32 +215,30 @@ export interface Article {
   contentVersion?: number;
   contentHash?: string;
   approvalReasons?: string[];
-  unresolvedNumericalClaims?: number;
-  passVerificationGate?: boolean;
-  publicationGate?: {
-    ready: boolean;
-    reasons: string[];
-    schemaReady: boolean;
-    wordpressReady: boolean;
-  };
-  wordpress?: {
-    postId?: number;
-    postUrl?: string;
-    status?: string;
-    publishedAt?: string;
-    lastSyncedAt?: string;
-    lastError?: string;
-  };
+  approvalCurrent?: boolean;
+  llmCalls?: {
+    node: string;
+    model: string;
+    totalTokens: number;
+    inputTokens: number;
+    outputTokens: number;
+    latencyMs: number;
+  }[];
   id: string;
   title: string;
-  topic: string;
+  keyword: string;
+  intent: string;
   status: Status;
-  stage: string;
+  score: number | null;
+  content: Section[];
+  excerpt: string;
+  wordCount: number;
+  createdAt: string;
   updatedAt: string;
-  keywords: string[];
-  primaryKeyword?: string;
-  summary: string;
-  sections: Section[];
+  author: string;
+  aiDisclosure: boolean;
+  progress: number;
+  sourceIds: string[];
   claims: Claim[];
   trace: Trace[];
 }
@@ -310,45 +309,44 @@ export interface Brand {
   name: string;
   tagline: string;
   description: string;
-  voice: {
-    tone: string;
-    style: string;
-    rules: string[];
-  };
-  keyMessages: string[];
-  keywords: {
-    primary: string[];
-    secondary: string[];
-    negative: string[];
-  };
-  competitors: string[];
-  targetAudience: string;
+  audience: string;
+  voice: string;
+  forbidden: string;
+  personas?: { name: string; need: string }[];
+  competitors?: { name: string; aliases: string[]; note?: string }[];
+  approvedClaims?: { claim: string; evidenceId: string }[];
+  products: { name: string; detail: string; price: string }[];
 }
-export interface User {
+export interface Measurement {
   id: string;
-  name: string;
-  email: string;
-  role: Role;
-  avatar: string;
-}
-export interface Activity {
-  id: string;
-  userId: string;
-  action: string;
-  target: string;
-  time: string;
-  timestamp?: number;
+  at: string;
+  mode: string;
+  total: number;
+  repeats: number;
+  before: number;
+  after: number;
+  rate: number;
+  publishedCount: number;
+  rows: {
+    id: string;
+    prompt: string;
+    before: number;
+    after: number;
+    citations: string[];
+  }[];
 }
 export interface Workspace {
+  research?: ResearchStatus | null;
   brand: Brand;
-  users: User[];
-  activities: Activity[];
-  config: {
-    llmProvider: string;
-    llmModel: string;
-    temperature: number;
-    geoRouting: boolean;
-    serpProvider: string;
+  sources: Source[];
+  articles: Article[];
+  measurements: Measurement[];
+  mode: "demo" | "ai-enabled";
+  ai?: {
+    configured: boolean;
+    provider: string | null;
+    model: string | null;
+    models: string[];
   };
 }
 

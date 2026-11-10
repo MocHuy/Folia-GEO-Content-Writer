@@ -1,0 +1,389 @@
+"""Unified LLM Client supporting UIT internal models, Upstage and OpenAI-compatible gateways."""
+import json
+import math
+import re
+import time
+from urllib.parse import urlparse
+
+import httpx
+
+from .cleaner import prepare_json_text
+from .config import ModelSpec
+
+
+class Client:
+    provider = "LLM"
+
+    def __init__(
+        self,
+        key,
+        model="solar-mini4",
+        base_url="https://api.upstage.ai/v1",
+        transport=None,
+        *,
+        http_error_observer=None,
+        read_timeout=120,
+        invalid_output_observer=None,
+        before_request=None,
+        provider=None,
+        models=None,
+        spec=None,
+        specs=None,
+    ):
+        if (
+            isinstance(read_timeout, bool)
+            or not isinstance(read_timeout, (int, float))
+            or not math.isfinite(read_timeout)
+            or read_timeout <= 0
+        ):
+            raise ValueError("Read timeout phải là số hữu hạn lớn hơn 0.")
+        try:
+            u = urlparse(base_url)
+            valid = (
+                u.scheme in {"http", "https"}
+                and u.hostname
+                and u.port != 0
+                and u.username is None
+                and u.password is None
+                and not (u.query or u.fragment)
+            )
+        except (TypeError, ValueError):
+            valid = False
+        if not valid:
+            raise ValueError("Provider URL không hợp lệ.")
+        if not key or not isinstance(model, str) or not model.strip() or len(model) > 128:
+            raise ValueError("Thiếu API_KEY hoặc MODEL hợp lệ.")
+
+        self.key = key
+        self.model = model.strip()
+        self.base_url = base_url.rstrip("/")
+        self.transport = transport
+        self.http_error_observer = http_error_observer
+        self.read_timeout = read_timeout
+        self.invalid_output_observer = invalid_output_observer
+        self.before_request = before_request
+        self.spec = spec
+        self.specs = specs or ({model: spec} if spec else {})
+
+        if provider is not None:
+            self.provider = provider
+        elif spec and getattr(spec, "provider", None):
+            self.provider = spec.provider
+        elif u.hostname == "api.upstage.ai":
+            self.provider = "Upstage"
+        else:
+            self.provider = "LLM"
+
+        if models is not None:
+            self.models = list(models)
+        elif self.specs:
+            self.models = list(self.specs.keys())
+        else:
+            self.models = list(
+                dict.fromkeys(
+                    [self.model]
+                    + (["solar-mini4", "solar-pro4"] if self.provider == "Upstage" else [])
+                )
+            )
+
+        self.json_calls = 0
+
+    @classmethod
+    def from_resolved(cls, resolved: dict, transport=None):
+        return cls(
+            key=resolved["key"],
+            model=resolved["default_model"],
+            base_url=resolved["base_url"],
+            transport=transport,
+            read_timeout=resolved.get("timeout", 120.0),
+            provider=resolved["provider"],
+            models=resolved["models"],
+            spec=resolved["specs"].get(resolved["default_model"]),
+            specs=resolved["specs"],
+        )
+
+    def for_model(self, model):
+        if model not in self.models:
+            raise ValueError("Model không được hỗ trợ.")
+        spec = self.specs.get(model) if self.specs else None
+        base_url = spec.base_url if spec else self.base_url
+        provider = spec.provider if spec else self.provider
+        return Client(
+            self.key,
+            model,
+            base_url,
+            self.transport,
+            http_error_observer=self.http_error_observer,
+            read_timeout=self.read_timeout,
+            invalid_output_observer=self.invalid_output_observer,
+            before_request=self.before_request,
+            provider=provider,
+            models=self.models,
+            spec=spec,
+            specs=self.specs,
+        )
+
+    def with_budget(self, reserve):
+        return Client(
+            self.key,
+            self.model,
+            self.base_url,
+            self.transport,
+            http_error_observer=self.http_error_observer,
+            read_timeout=self.read_timeout,
+            invalid_output_observer=self.invalid_output_observer,
+            before_request=reserve,
+            provider=self.provider,
+            models=self.models,
+            spec=self.spec,
+            specs=self.specs,
+        )
+
+    @property
+    def provider_label(self):
+        if self.provider == "uit":
+            return "UIT LLM"
+        return self.provider
+
+    def json(self, system, user, schema, name, maxTokens=5000):
+        # Lazy imports from provider module to avoid circular dependency
+        from ..agent.retrieval import POLICY
+        from ..provider import (
+            ProviderError,
+            inspect_http_error,
+            provider_request_schema,
+            validate,
+        )
+
+        self.json_calls += 1
+        json_attempt = self.json_calls
+        start = time.monotonic()
+        request_schema = provider_request_schema(schema)
+        full_system = (
+            system
+            + "\nChỉ trả JSON khớp schema, giữ nguyên tên key, không thêm Markdown.\n"
+            + json.dumps(schema, ensure_ascii=False)
+        )
+
+        spec_max_tokens = getattr(self.spec, "max_tokens", 32768) if self.spec else 32768
+        effective_max_tokens = min(maxTokens, spec_max_tokens)
+
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": POLICY + "\n" + full_system},
+                {"role": "user", "content": user},
+            ],
+            "temperature": 0.3,
+            "max_tokens": effective_max_tokens,
+        }
+
+        if self.provider == "Upstage":
+            body["reasoning_effort"] = "none"
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": name, "strict": True, "schema": request_schema},
+            }
+        elif self.provider == "uit":
+            if "qwen" in self.model.lower():
+                enable_thinking = (
+                    getattr(self.spec, "enable_thinking", False) if self.spec else False
+                )
+                body["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
+
+            fmt = getattr(self.spec, "response_format_type", "json_object") if self.spec else "json_object"
+            if fmt == "json_schema":
+                body["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": name, "strict": True, "schema": request_schema},
+                }
+            elif fmt == "json_object":
+                body["response_format"] = {"type": "json_object"}
+        else:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": name, "strict": True, "schema": request_schema},
+            }
+
+        provider_lbl = self.provider_label
+
+        with httpx.Client(
+            transport=self.transport,
+            timeout=httpx.Timeout(120, read=self.read_timeout),
+        ) as http:
+            for attempt in range(3):
+                if self.before_request:
+                    self.before_request()
+                try:
+                    response = http.post(
+                        self.base_url + "/chat/completions",
+                        headers={"Authorization": "Bearer " + self.key},
+                        json=body,
+                    )
+                except (
+                    httpx.ConnectTimeout,
+                    httpx.ReadTimeout,
+                    httpx.WriteTimeout,
+                    httpx.PoolTimeout,
+                ) as error:
+                    code = {
+                        httpx.ConnectTimeout: "timeout_connect",
+                        httpx.ReadTimeout: "timeout_read",
+                        httpx.WriteTimeout: "timeout_write",
+                        httpx.PoolTimeout: "timeout_pool",
+                    }
+                    phase = next(value for kind, value in code.items() if isinstance(error, kind))
+                    raise ProviderError(
+                        phase, f"{provider_lbl} vượt thời gian chờ; hãy kiểm tra cấu hình lần thử."
+                    ) from None
+                except httpx.TimeoutException:
+                    raise ProviderError(
+                        "timeout", f"{provider_lbl} phản hồi quá chậm; hãy thử lại sau."
+                    ) from None
+                except (httpx.ConnectError, httpx.NetworkError):
+                    if self.provider == "uit":
+                        raise ProviderError(
+                            "connection",
+                            "Không kết nối được dịch vụ UIT LLM (chỉ truy cập được trong mạng nội bộ UIT); kiểm tra kết nối mạng.",
+                        ) from None
+                    raise ProviderError(
+                        "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
+                    ) from None
+                except httpx.HTTPError:
+                    raise ProviderError(
+                        "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
+                    ) from None
+
+                if response.status_code in (429, 502, 503, 504) and attempt < 2:
+                    time.sleep(2**attempt)
+                    continue
+
+                if response.status_code != 200:
+                    diagnostic = inspect_http_error(response)
+                    if self.http_error_observer is not None:
+                        try:
+                            self.http_error_observer(response.status_code, response.content)
+                        except Exception:
+                            pass
+
+                    if self.provider == "uit":
+                        messages = {
+                            400: "UIT LLM từ chối yêu cầu; cần kiểm tra model hoặc tham số gửi đi.",
+                            401: "Khóa API UIT LLM không hợp lệ hoặc đã hết hiệu lực.",
+                            403: "Tài khoản UIT LLM chưa có quyền sử dụng model này.",
+                            429: "UIT LLM đang giới hạn lượt gọi hoặc hệ thống quá tải.",
+                        }
+                    else:
+                        messages = {
+                            400: f"{self.provider} từ chối yêu cầu; cần kiểm tra model hoặc tham số gửi đi.",
+                            401: f"Khóa API {self.provider} không hợp lệ hoặc đã hết hiệu lực.",
+                            403: f"Tài khoản {self.provider} chưa có quyền sử dụng model này.",
+                            429: f"{self.provider} đang giới hạn lượt gọi hoặc tài khoản đã hết hạn mức.",
+                        }
+
+                    message = messages.get(
+                        response.status_code,
+                        f"{provider_lbl} không xử lý được yêu cầu; hãy thử lại sau.",
+                    )
+                    raise ProviderError(
+                        "provider_http",
+                        f"{message} (HTTP {response.status_code})",
+                        response.status_code,
+                        diagnostics=diagnostic["identifiers"],
+                        diagnostic_status=diagnostic["status"],
+                    )
+
+                try:
+                    raw = response.json()
+                    choice = raw["choices"][0]
+                    content = choice["message"]
+                except (KeyError, IndexError, TypeError, ValueError):
+                    raise ProviderError(
+                        "invalid_response",
+                        f"{provider_lbl} trả phản hồi thiếu hoặc sai cấu trúc.",
+                        http_status=200,
+                    ) from None
+
+                if not isinstance(content, dict):
+                    raise ProviderError(
+                        "invalid_response",
+                        f"{provider_lbl} trả phản hồi thiếu hoặc sai cấu trúc.",
+                        http_status=200,
+                    )
+                if content.get("tool_calls"):
+                    raise ProviderError(
+                        "tool_call",
+                        "AI yêu cầu thực hiện thao tác ngoài quyền; kết quả đã bị từ chối.",
+                        http_status=200,
+                    )
+                if choice.get("finish_reason") == "length":
+                    raise ProviderError(
+                        "token_limit",
+                        "AI đã hết giới hạn token trước khi viết xong kết quả.",
+                        http_status=200,
+                    )
+
+                raw_text = content.get("content", "")
+                if not isinstance(raw_text, str):
+                    raise ProviderError(
+                        "invalid_response",
+                        f"{provider_lbl} trả nội dung không phải chuỗi văn bản.",
+                        http_status=200,
+                    )
+
+                # Preprocess: strip thinking tags and markdown code block fences
+                prepared_text = prepare_json_text(raw_text)
+
+                try:
+                    data = json.loads(prepared_text)
+                except json.JSONDecodeError as error:
+                    if self.invalid_output_observer is not None:
+                        try:
+                            self.invalid_output_observer.record_invalid_json(
+                                raw_text,
+                                attempt=json_attempt,
+                                parse_position=dict(
+                                    line=error.lineno, column=error.colno, position=error.pos
+                                ),
+                            )
+                        except Exception:
+                            pass
+                    raise ProviderError(
+                        "invalid_json",
+                        "AI trả nội dung không đọc được dưới dạng JSON.",
+                        http_status=200,
+                        output=raw_text,
+                    ) from None
+                except (KeyError, TypeError, ValueError):
+                    raise ProviderError(
+                        "invalid_json",
+                        "AI trả nội dung không đọc được dưới dạng JSON.",
+                        http_status=200,
+                        output=raw_text,
+                    ) from None
+
+                observer = self.invalid_output_observer
+                if observer is not None and hasattr(observer, "record_schema"):
+                    observer = lambda value: self.invalid_output_observer.record_schema(
+                        value, attempt=json_attempt
+                    )
+                validate(
+                    schema,
+                    data,
+                    name,
+                    http_status=response.status_code,
+                    invalid_output_observer=observer,
+                )
+                usage = raw.get("usage", {})
+                return {
+                    "data": data,
+                    "model": raw.get("model", self.model),
+                    "usage": {
+                        "inputTokens": usage.get("prompt_tokens", 0),
+                        "outputTokens": usage.get("completion_tokens", 0),
+                        "totalTokens": usage.get("total_tokens", 0),
+                        "requestCount": attempt + 1,
+                        "latencyMs": round((time.monotonic() - start) * 1000),
+                    },
+                }
+        raise ValueError("Provider thất bại sau retry.")
