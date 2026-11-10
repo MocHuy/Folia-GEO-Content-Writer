@@ -28,6 +28,7 @@ import CreateArticlePage from "./features/articles/CreateArticlePage";
 import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
 import Visibility from "./pages/Visibility";
+import PromptDedup from "./pages/PromptDedup";
 import Activity from "./pages/Activity";
 import Users from "./pages/Users";
 import { roleLabels } from "./auth";
@@ -46,6 +47,7 @@ const pages: {
   description?: string;
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
+  { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
   {
     id: "knowledge",
     name: "Nguồn tài liệu",
@@ -562,6 +564,7 @@ export default function App() {
               {route.page === "knowledge" && (
                 <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
               )}
+              {route.page === "prompt-dedup" && <PromptDedup readOnly={user.role === 'reviewer'} />}
               {route.page === "brand" && (
                 <Brand
                   key={user.username}

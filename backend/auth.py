@@ -28,7 +28,9 @@ def authorize(user, path, method):
     if method == "GET" or path == "auth/logout":
         return
     allowed = False
-    if path == "articles" and method == "POST":
+    if path in {'b04/inputs','b04/runs'} and method=='POST':
+        allowed=role in {'writer','admin'}
+    elif path == "articles" and method == "POST":
         allowed = role == "writer"
     elif path.startswith("articles/") and method == "POST":
         action = path.rsplit("/", 1)[-1]
