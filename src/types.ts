@@ -1,3 +1,4 @@
+export type Role = "admin" | "editor" | "writer" | "reviewer";
 export type Status =
   | "draft"
   | "researching"
@@ -72,7 +73,6 @@ export interface EvidenceChunk {
 }
 
 export interface Source {
-  chunks?: { id: string; quote: string; security?: { suspicious: boolean } }[];
   id: string;
   title: string;
   collection: string;
@@ -95,10 +95,12 @@ export interface Source {
   rawHtml?: SourceRawHtml | null;
   extraction?: ExtractionQuality;
   fetchStats?: SourceFetchStats;
-  security?: { suspicious: boolean; reasons: string[] };
+  security?: { suspicious: boolean; reasons?: string[] };
   updatedAt: string;
   content: string;
+  chunks?: { id: string; quote: string; security?: { suspicious: boolean } }[];
 }
+
 export interface Section {
   id?: string;
   level?: 2 | 3;
@@ -109,6 +111,7 @@ export interface Section {
   list?: string[];
   table?: string[][];
 }
+
 export interface ClaimLocation {
   heading: string;
   paragraphIndex: number;
@@ -162,11 +165,14 @@ export interface Claim {
     scope: boolean;
   };
 }
+
 export interface Verification {
   id: string;
-  mode: "ai" | "demo-fixture";
+  mode?: "ai" | "demo-fixture";
+  articleId?: string;
+  headline?: string;
   contentHash: string;
-  contentVersion: number;
+  contentVersion?: number;
   evidenceHash: string;
   complete: boolean;
   phase: "extracting" | "checking" | "complete" | "incomplete";
@@ -186,14 +192,39 @@ export interface Verification {
     issues?: string[];
   };
 }
+
 export interface Trace {
   id: string;
   at: string;
-  node: string;
-  message: string;
+  stage?: string;
+  agent?: string;
+  node?: string;
+  message?: string;
   kind: string;
 }
+
 export interface Article {
+  id: string;
+  title: string;
+  topic?: string;
+  keyword: string;
+  intent: string;
+  status: Status;
+  stage?: string;
+  score: number | null;
+  content: Section[];
+  sections?: Section[];
+  excerpt: string;
+  wordCount: number;
+  createdAt: string;
+  updatedAt: string;
+  author: string;
+  aiDisclosure: boolean;
+  progress: number;
+  sourceIds: string[];
+  keywords?: string[];
+  primaryKeyword?: string;
+  summary?: string;
   writerMissingInfo?: string[];
   citations?: Citation[];
   targetPrompts?: { id: string; text: string }[];
@@ -206,6 +237,8 @@ export interface Article {
   researchMode?: "web" | "library";
   engine?: "ai" | "demo";
   model?: string;
+  tokens?: number;
+  cost?: number;
   evidenceSources?: Source[];
   validationIssues?: string[];
   lastError?: string;
@@ -216,6 +249,22 @@ export interface Article {
   contentHash?: string;
   approvalReasons?: string[];
   approvalCurrent?: boolean;
+  unresolvedNumericalClaims?: number;
+  passVerificationGate?: boolean;
+  publicationGate?: {
+    ready: boolean;
+    reasons: string[];
+    schemaReady: boolean;
+    wordpressReady: boolean;
+  };
+  wordpress?: {
+    postId?: number;
+    postUrl?: string;
+    status?: string;
+    publishedAt?: string;
+    lastSyncedAt?: string;
+    lastError?: string;
+  };
   llmCalls?: {
     node: string;
     model: string;
@@ -224,29 +273,16 @@ export interface Article {
     outputTokens: number;
     latencyMs: number;
   }[];
-  id: string;
-  title: string;
-  keyword: string;
-  intent: string;
-  status: Status;
-  score: number | null;
-  content: Section[];
-  excerpt: string;
-  wordCount: number;
-  createdAt: string;
-  updatedAt: string;
-  author: string;
-  aiDisclosure: boolean;
-  progress: number;
-  sourceIds: string[];
   claims: Claim[];
   trace: Trace[];
 }
+
 export interface Citation {
   sourceId: string;
   chunkId: string;
   location: string;
 }
+
 export interface OutlinePlan {
   title: string;
   meta_description: string;
@@ -265,6 +301,7 @@ export interface OutlinePlan {
   }[];
   faq: { question: string; target_prompt_ids: string[] }[];
 }
+
 export interface EditorItem {
   rule_id: string;
   group: "seo" | "geo" | "brand" | "compliance";
@@ -274,6 +311,7 @@ export interface EditorItem {
   message: string;
   suggestion: string;
 }
+
 export interface EditorReview {
   id: string;
   revisionId: string;
@@ -285,6 +323,7 @@ export interface EditorReview {
   compliance: boolean;
   items: EditorItem[];
 }
+
 export interface WriterValidation {
   contentHash: string;
   wordCount: number;
@@ -305,6 +344,7 @@ export interface WriterValidation {
     matches: { kind: string; id: string; location: string; text: string }[];
   };
 }
+
 export interface Brand {
   name: string;
   tagline: string;
@@ -317,6 +357,24 @@ export interface Brand {
   approvedClaims?: { claim: string; evidenceId: string }[];
   products: { name: string; detail: string; price: string }[];
 }
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  avatar: string;
+}
+
+export interface Activity {
+  id: string;
+  userId: string;
+  action: string;
+  target: string;
+  time: string;
+  timestamp?: number;
+}
+
 export interface Measurement {
   id: string;
   at: string;
@@ -335,8 +393,8 @@ export interface Measurement {
     citations: string[];
   }[];
 }
+
 export interface Workspace {
-  research?: ResearchStatus | null;
   brand: Brand;
   sources: Source[];
   articles: Article[];
@@ -347,6 +405,16 @@ export interface Workspace {
     provider: string | null;
     model: string | null;
     models: string[];
+  };
+  research?: ResearchStatus | null;
+  users?: User[];
+  activities?: Activity[];
+  config?: {
+    llmProvider: string;
+    llmModel: string;
+    temperature: number;
+    geoRouting: boolean;
+    serpProvider: string;
   };
 }
 

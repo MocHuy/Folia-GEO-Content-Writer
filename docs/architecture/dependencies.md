@@ -52,6 +52,9 @@ Dữ liệu di chuyển tuần tự qua các chặng có kiểm soát chất lư
 └──────────────────────────────────────────────────────────┘
 ```
 
+> [!NOTE]
+> **Quan hệ giữa UC-07 và UC-10**: UC-07 (Đo lường AI Visibility) là nhánh phân tích đánh giá độc lập, phục vụ so sánh tỷ lệ trích dẫn trước và sau khi tối ưu nội dung. Kết quả của UC-07 **không phải là điều kiện gác cổng (non-blocking)** trong Server Approval Gate của UC-10. Luồng duyệt xuất bản UC-10 tập trung kiểm soát chất lượng qua UC-04 (Fact-check không còn claim sai), UC-05 (Điểm Editor $\ge 80$), UC-06 (Schema JSON-LD) và xác nhận chủ động từ biên tập viên con người.
+
 ---
 
 ## 2. Phân tầng Kiến trúc (Layered Architecture)

@@ -376,3 +376,280 @@ def test_main_startup_regression_without_key_error(monkeypatch):
     # embedding_factory should be None since UPSTAGE_API_KEY was not set
     _, kwargs = created_apps[0]
     assert kwargs.get("embedding_factory") is None
+
+
+def test_credential_isolation_uit_rejects_upstage_only():
+    """LLM_PROVIDER=uit must never accept UPSTAGE_API_KEY."""
+    env = {
+        "LLM_PROVIDER": "uit",
+        "UPSTAGE_API_KEY": "upstage-secret-token",
+    }
+    assert resolve_llm_config(env) is None
+
+
+def test_credential_isolation_upstage_rejects_uit_only():
+    """LLM_PROVIDER=upstage must never accept UIT_LLM_API_KEY."""
+    env = {
+        "LLM_PROVIDER": "upstage",
+        "UIT_LLM_API_KEY": "uit-secret-token",
+    }
+    assert resolve_llm_config(env) is None
+
+
+def test_credential_isolation_dual_keys_strictly_partitioned():
+    """Dual credentials are partitioned without cross-provider leakage."""
+    env = {
+        "LLM_PROVIDER": "uit",
+        "UIT_LLM_API_KEY": "uit-token",
+        "UPSTAGE_API_KEY": "upstage-token",
+    }
+    uit_res = resolve_llm_config(env)
+    assert uit_res is not None
+    assert uit_res["key"] == "uit-token"
+    assert uit_res["provider"] == "uit"
+
+    env["LLM_PROVIDER"] = "upstage"
+    upstage_res = resolve_llm_config(env)
+    assert upstage_res is not None
+    assert upstage_res["key"] == "upstage-token"
+    assert upstage_res["provider"] == "Upstage"
+
+
+def test_invalid_url_rejected_in_config():
+    """Malformed or invalid scheme URLs in config must be rejected."""
+    env = {
+        "LLM_PROVIDER": "uit",
+        "UIT_LLM_API_KEY": "uit-token",
+        "UIT_LLM_GEMMA_BASE_URL": "ftp://invalid-scheme.uit.edu.vn",
+    }
+    assert resolve_llm_config(env) is None
+
+
+def test_token_budget_context_length_exceeded_on_huge_prompt():
+    """A prompt exceeding UIT's 32,768 token limit raises context_length_exceeded immediately."""
+    called = []
+
+    def handler(request: httpx.Request):
+        called.append(request)
+        return httpx.Response(200, json={})
+
+    client = configured_client(
+        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        transport=httpx.MockTransport(handler),
+    )
+    # 70,000 characters =~ 38,000 tokens (well beyond 32,768 limit)
+    huge_prompt = "Dữ liệu kiểm thử ngữ cảnh lớn. " * 2500
+    with pytest.raises(ProviderError) as exc:
+        client.json(system="", user=huge_prompt, schema=TEST_SCHEMA, name="huge_probe")
+
+    assert exc.value.code == "context_length_exceeded"
+    assert "32.768" in str(exc.value)
+    assert len(called) == 0  # Pre-empted without unnecessary network call
+
+
+def test_token_budget_clamps_effective_max_tokens():
+    """Effective max_tokens sent in request body is bounded by remaining context window."""
+    sent_bodies = []
+
+    def handler(request: httpx.Request):
+        body = json.loads(request.content)
+        sent_bodies.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps({"title": "Bounded", "points": ["P1"]})
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = configured_client(
+        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        transport=httpx.MockTransport(handler),
+    )
+    # Moderate prompt: ~20,000 characters =~ 11,100 tokens
+    # Available completion = 32768 - 11100 - 128 =~ 21540 tokens
+    # If user requests maxTokens=30000, it must be clamped to ~21540
+    moderate_prompt = "Văn bản mẫu dài vừa phải. " * 800
+    client.json(system="", user=moderate_prompt, schema=TEST_SCHEMA, name="clamp_test", maxTokens=30000)
+
+    assert len(sent_bodies) == 1
+    requested_max_tokens = sent_bodies[0]["max_tokens"]
+    assert requested_max_tokens < 30000
+    assert requested_max_tokens > 0
+    # Total estimated prompt + max_tokens <= 32768
+    from backend.llm.client import estimate_prompt_tokens
+    est_prompt = estimate_prompt_tokens(sent_bodies[0]["messages"])
+    assert est_prompt + requested_max_tokens <= 32768
+
+
+def test_structured_output_fallback_on_400_unsupported_parameter():
+    """If UIT gateway returns 400 for unsupported response_format, client drops it and retries."""
+    attempts = []
+
+    def handler(request: httpx.Request):
+        attempts.append(request)
+        body = json.loads(request.content)
+        if len(attempts) == 1:
+            # First attempt sends response_format -> gateway rejects
+            assert "response_format" in body
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "message": "Unsupported parameter: response_format",
+                        "type": "invalid_request_error",
+                        "param": "response_format",
+                        "code": "unsupported_parameter",
+                    }
+                },
+            )
+        # Second attempt without response_format succeeds
+        assert "response_format" not in body
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps({"title": "Fallback OK", "points": ["F1", "F2"]})
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = configured_client(
+        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        transport=httpx.MockTransport(handler),
+    )
+    res = client.json(system="Hệ thống", user="Người dùng", schema=TEST_SCHEMA, name="test_fallback")
+    assert res["data"] == {"title": "Fallback OK", "points": ["F1", "F2"]}
+    assert len(attempts) == 2
+
+
+def test_qwen_thinking_reasoning_content_isolated():
+    """Separate reasoning_content field and thinking tags are stripped from output."""
+    def handler(request: httpx.Request):
+        return httpx.Response(
+            200,
+            json={
+                "model": "qwen3.8-27b",
+                "choices": [
+                    {
+                        "message": {
+                            "content": "<thought>Suy luận bước 1: Lập dàn ý bài viết...</thought>"
+                            + json.dumps({"title": "Trà Shan Tuyết", "points": ["Cổ thụ", "Hà Giang"]}),
+                            "reasoning_content": "Deep reasoning trace that must never leak.",
+                        }
+                    }
+                ],
+            },
+        )
+
+    client = configured_client(
+        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key", "UIT_LLM_DEFAULT_MODEL": "qwen3.8-27b"},
+        transport=httpx.MockTransport(handler),
+    )
+    res = client.json(system="", user="", schema=TEST_SCHEMA, name="qwen_clean")
+    assert res["data"] == {"title": "Trà Shan Tuyết", "points": ["Cổ thụ", "Hà Giang"]}
+    assert "reasoning_content" not in res
+    assert "Suy luận bước 1" not in str(res["data"])
+
+
+def test_api_ai_test_rejects_invalid_model_without_silent_fallback(tmp_path):
+    """POST /api/ai/test with an invalid model must return 400 ApiError, not silently fall back."""
+    from fastapi.testclient import TestClient
+    from backend.app import create_app
+
+    def handler(request: httpx.Request):
+        return httpx.Response(
+            200,
+            json={
+                "model": "gemma-4-26b",
+                "choices": [{"message": {"content": json.dumps({"message": "OK"})}}],
+            },
+        )
+
+    client = configured_client(
+        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        transport=httpx.MockTransport(handler),
+    )
+    app = create_app(tmp_path / "test-ai-test.sqlite3", ai_client=client)
+    test_client = TestClient(app, base_url="http://localhost")
+    # Authenticate as admin
+    login_res = test_client.post("/api/auth/login", json={"username": "admin", "password": "123"})
+    assert login_res.status_code == 200
+
+    # 1. Valid model succeeds
+    res_valid = test_client.post("/api/ai/test", json={"model": "gemma-4-26b"})
+    assert res_valid.status_code == 200
+    assert res_valid.json()["ok"] is True
+    assert res_valid.json()["model"] == "gemma-4-26b"
+
+    # 2. Invalid model returns 400 ApiError (not falling back to default)
+    res_invalid = test_client.post("/api/ai/test", json={"model": "invalid-model-name"})
+    assert res_invalid.status_code == 400
+    assert "không được hỗ trợ" in res_invalid.json()["error"]
+
+
+def test_workflow_repair_multi_step_simulation():
+    """Multi-attempt workflow repair: invalid schema on attempt 1 repaired on attempt 2."""
+    call_count = 0
+
+    def handler(request: httpx.Request):
+        nonlocal call_count
+        call_count += 1
+        body = json.loads(request.content)
+        user_content = body["messages"][1]["content"]
+
+        if call_count == 1:
+            # First attempt: missing required 'points'
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": json.dumps({"title": "Chưa có points"})}}]},
+            )
+        else:
+            # Second attempt receives repair context
+            assert "repair" in user_content or "Sửa lỗi" in user_content
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {"title": "Đã sửa lỗi", "points": ["Điểm 1", "Điểm 2"]}
+                                )
+                            }
+                        }
+                    ]
+                },
+            )
+
+    client = configured_client(
+        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        transport=httpx.MockTransport(handler),
+    )
+
+    # Step 1: Initial call raises ProviderError due to missing required 'points'
+    with pytest.raises(ProviderError) as exc:
+        client.json(system="Hệ thống", user="Viết dàn bài", schema=TEST_SCHEMA, name="repair_sim")
+
+    assert exc.value.code == "invalid_output"
+    assert len(exc.value.schema_issues) > 0
+
+    # Step 2: Use repair_data to construct repair context
+    repair_payload = repair_data({"topic": "Trà Việt"}, exc.value)
+    assert "repair" in repair_payload
+
+    # Step 3: Second call with repair instructions succeeds
+    repair_user = f"Sửa lỗi kết quả trước: {json.dumps(repair_payload, ensure_ascii=False)}"
+    res2 = client.json(system="Hệ thống", user=repair_user, schema=TEST_SCHEMA, name="repair_sim")
+    assert res2["data"] == {"title": "Đã sửa lỗi", "points": ["Điểm 1", "Điểm 2"]}
+    assert call_count == 2
+

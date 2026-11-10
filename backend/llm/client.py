@@ -11,6 +11,16 @@ from .cleaner import prepare_json_text
 from .config import ModelSpec
 
 
+def estimate_prompt_tokens(messages: list) -> int:
+    """Conservatively estimate prompt tokens for multilingual (Vietnamese/English) & JSON input."""
+    total_chars = 0
+    for msg in messages:
+        c = msg.get("content", "")
+        if isinstance(c, str):
+            total_chars += len(c)
+    return math.ceil(total_chars / 1.8) + len(messages) * 4
+
+
 class Client:
     provider = "LLM"
 
@@ -166,14 +176,29 @@ class Client:
         )
 
         spec_max_tokens = getattr(self.spec, "max_tokens", 32768) if self.spec else 32768
-        effective_max_tokens = min(maxTokens, spec_max_tokens)
+        messages = [
+            {"role": "system", "content": POLICY + "\n" + full_system},
+            {"role": "user", "content": user},
+        ]
+
+        if self.provider == "uit":
+            # Conservative token budget: total input + output tokens must not exceed 32,768.
+            est_prompt_tokens = estimate_prompt_tokens(messages)
+            safety_reserve = 128
+            available_completion = spec_max_tokens - est_prompt_tokens - safety_reserve
+            if available_completion <= 0:
+                raise ProviderError(
+                    "context_length_exceeded",
+                    "Đầu vào vượt quá giới hạn tổng ngữ cảnh 32.768 token của UIT LLM.",
+                )
+            effective_max_tokens = min(maxTokens, available_completion)
+            effective_max_tokens = max(1, effective_max_tokens)
+        else:
+            effective_max_tokens = min(maxTokens, spec_max_tokens)
 
         body = {
             "model": self.model,
-            "messages": [
-                {"role": "system", "content": POLICY + "\n" + full_system},
-                {"role": "user", "content": user},
-            ],
+            "messages": messages,
             "temperature": 0.3,
             "max_tokens": effective_max_tokens,
         }
@@ -199,6 +224,7 @@ class Client:
                 }
             elif fmt == "json_object":
                 body["response_format"] = {"type": "json_object"}
+            # "prompting" fmt intentionally omits response_format and relies on system instructions
         else:
             body["response_format"] = {
                 "type": "json_schema",
@@ -266,6 +292,23 @@ class Client:
                         except Exception:
                             pass
 
+                    # Bounded fallback: if UIT gateway rejects response_format (400),
+                    # retry with JSON prompting in system instructions without response_format.
+                    if (
+                        response.status_code == 400
+                        and self.provider == "uit"
+                        and "response_format" in body
+                        and attempt < 2
+                    ):
+                        is_unsupported_format = (
+                            diagnostic["identifiers"].get("param") in ("response_format", "response_format.json_schema")
+                            or diagnostic["identifiers"].get("code") in ("unsupported_parameter", "invalid_json_schema")
+                            or b"response_format" in response.content
+                        )
+                        if is_unsupported_format:
+                            body.pop("response_format", None)
+                            continue
+
                     if self.provider == "uit":
                         messages = {
                             400: "UIT LLM từ chối yêu cầu; cần kiểm tra model hoặc tham số gửi đi.",
@@ -331,8 +374,11 @@ class Client:
                         http_status=200,
                     )
 
-                # Preprocess: strip thinking tags and markdown code block fences
-                prepared_text = prepare_json_text(raw_text)
+                # Redact any accidental credential echo before recording or returning
+                safe_raw_text = raw_text.replace(self.key, "[REDACTED]") if (self.key and isinstance(raw_text, str)) else raw_text
+
+                # Preprocess: strip thinking tags (<think>...</think>, <thought>...</thought>) and markdown code block fences
+                prepared_text = prepare_json_text(safe_raw_text)
 
                 try:
                     data = json.loads(prepared_text)
@@ -340,7 +386,7 @@ class Client:
                     if self.invalid_output_observer is not None:
                         try:
                             self.invalid_output_observer.record_invalid_json(
-                                raw_text,
+                                safe_raw_text,
                                 attempt=json_attempt,
                                 parse_position=dict(
                                     line=error.lineno, column=error.colno, position=error.pos
@@ -352,14 +398,14 @@ class Client:
                         "invalid_json",
                         "AI trả nội dung không đọc được dưới dạng JSON.",
                         http_status=200,
-                        output=raw_text,
+                        output=safe_raw_text,
                     ) from None
                 except (KeyError, TypeError, ValueError):
                     raise ProviderError(
                         "invalid_json",
                         "AI trả nội dung không đọc được dưới dạng JSON.",
                         http_status=200,
-                        output=raw_text,
+                        output=safe_raw_text,
                     ) from None
 
                 observer = self.invalid_output_observer

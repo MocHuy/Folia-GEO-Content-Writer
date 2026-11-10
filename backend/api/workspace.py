@@ -60,11 +60,14 @@ class WorkspaceAPI:
                 if not ai_client:
                     raise ApiError(503, 'Chưa cấu hình AI.')
                 target_client = ai_client
-                if b.get('model') and b['model'] in getattr(ai_client, 'models', []):
+                requested_model = b.get('model')
+                if requested_model:
+                    if requested_model not in getattr(ai_client, 'models', []):
+                        raise ApiError(400, f"Model '{requested_model}' không được hỗ trợ.")
                     try:
-                        target_client = ai_client.for_model(b['model'])
-                    except Exception:
-                        pass
+                        target_client = ai_client.for_model(requested_model)
+                    except Exception as exc:
+                        raise ApiError(400, f"Không thể chọn model '{requested_model}': {exc}") from None
                 try:
                     r = target_client.json(system='Trả JSON xác nhận kết nối.', user='Xác nhận Folio.', schema={'type': 'object', 'properties': {'message': {'type': 'string'}}, 'required': ['message'], 'additionalProperties': False}, name='folio_probe', maxTokens=100)
                 except ProviderError as error:

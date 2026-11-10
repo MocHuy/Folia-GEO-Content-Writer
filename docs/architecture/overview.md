@@ -23,7 +23,7 @@ Folio là hệ thống Agentic AI hỗ trợ sáng tạo và kiểm duyệt nộ
 | **Infrastructure** (External Services) | `backend/llm/`, `backend/storage/`, `backend/research.py`, `backend/wordpress.py` | Kết nối UIT LLM (Gemma/Qwen), Upstage, Tavily Search, WordPress OAuth API, SQLite engine |
 | **Frontend Features** (UI Nghiệp vụ) | `src/features/articles/`, `src/features/brand-brief/`, `src/features/prompt-generation/`, `src/pages/` | Giao diện tương tác người dùng theo từng mảng nghiệp vụ chuyên biệt |
 | **Shared** (Dùng chung) | `backend/auth.py`, `src/types.ts`, `backend/contracts/` | RBAC phân quyền 3 vai trò, hệ thống TypeScript types, JSON Schema contracts |
-| **Tests** (Kiểm chứng hành vi) | `backend/tests/`, `scripts/` | 882 unit/integration tests tự động, bộ đánh giá offline evaluation suite (`npm run eval`) |
+| **Tests** (Kiểm chứng hành vi) | `backend/tests/`, `scripts/` | 892 unit/integration tests tự động (bao gồm 24 tests cho UIT LLM), bộ đánh giá offline evaluation suite (`npm run eval`) |
 
 ---
 
@@ -45,4 +45,4 @@ Hiện tại, mã nguồn backend đang có một số module tập trung trực
 Để bảo vệ độ tin cậy tuyệt đối của codebase và không gây hồi quy (regression) trước khi nghiệm thu:
 1. **Không di chuyển hàng loạt file**: Mọi thay đổi tái cấu trúc lớn được đưa vào danh sách kế hoạch PR tiếp theo, không thực hiện vội vã.
 2. **Không thay đổi API contract hoặc Database Schema**: Các endpoint `/api/*` và bảng SQLite hiện hành được duy trì nguyên trạng.
-3. **Bảo toàn kết quả kiểm thử**: Mọi chỉnh sửa phải luôn đảm bảo 882/882 tests pass, build pass và eval pass.
+3. **Bảo toàn kết quả kiểm thử**: Mọi chỉnh sửa phải luôn đảm bảo 892/892 tests pass, build pass và eval pass.

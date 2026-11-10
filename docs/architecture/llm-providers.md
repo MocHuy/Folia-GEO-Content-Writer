@@ -46,26 +46,24 @@ Hệ thống UIT cung cấp giao diện tương thích OpenAI API (`/chat/comple
 - **Model ID**: `qwen3.8-27b`
 - **Base URL**: `https://llm.uit.edu.vn/qwen/v1`
 - **Đặc tính**: Khả năng suy luận đa bước, lập luận logic phức tạp, phù hợp cho đối chiếu bằng chứng (Fact-checker) và kiểm tra biên tập toàn bài (Editor).
-- **Thinking Mode**: Mặc định gateway bật thinking. Folio hỗ trợ cấu hình bật/tắt qua `UIT_LLM_QWEN_ENABLE_THINKING`.
-  - Khi tắt thinking: Client gửi body JSON:
-    ```json
-    {
-      "model": "qwen3.8-27b",
-      "chat_template_kwargs": {
-        "enable_thinking": false
-      }
-    }
-    ```
-  - Khi bật thinking: Client gửi `enable_thinking: true`. Khối suy luận `<think>...</think>` hoặc `reasoning_content` được bộ lọc `backend/llm/cleaner.py` tự động tách biệt, không đưa vào kết quả nghiệp vụ hoặc trace công khai.
+- **Thinking Mode & Cô lập Suy luận**:
+  - Hỗ trợ bật/tắt thinking qua biến môi trường `UIT_LLM_QWEN_ENABLE_THINKING`.
+  - Khi tắt: Client gửi tham số `chat_template_kwargs: {"enable_thinking": false}`.
+  - Khi bật: Toàn bộ nội dung suy luận được cô lập triệt để:
+    1. Trường `reasoning_content` độc lập trong cấu trúc response của message (nếu gateway trả về) bị loại bỏ hoàn toàn, không đưa vào `data` nghiệp vụ hay vết trace công khai.
+    2. Các thẻ suy luận `<think>...</think>`, `<thought>...</thought>` hoặc thẻ mở chưa đóng trước khối JSON được bộ làm sạch `backend/llm/cleaner.py` bóc tách triệt để trước khi parse JSON.
 
 ### 2.3. Quy tắc chung của UIT Gateway
-- **Token Limit**: Tối đa **32.768 token** cho mỗi request (tổng input + output). Client tự động kiểm soát và giới hạn `max_tokens` không vượt quá trần này.
+- **Token Limit**: Tối đa **32.768 token** cho mỗi request (**tổng input prompt + output completion**).
+  - Do môi trường không tích hợp tokenizer trọng số nặng, client áp dụng giải thuật ước lượng bảo thủ (~1.8 ký tự/token cho văn bản đa ngữ Việt/Anh và cấu trúc JSON, cộng thêm overhead phân tách tin nhắn).
+  - Nếu prompt vượt quá giới hạn tổng ngữ cảnh, client chủ động từ chối bằng lỗi `ProviderError(context_length_exceeded)` ngay lập tức mà không gửi request lãng phí ra mạng.
+  - Client tự động co hẹp `max_tokens` yêu cầu để đảm bảo tổng `input + output + safety_reserve <= 32.768`.
 - **Phạm vi mạng**: **Chỉ truy cập được trong mạng nội bộ UIT** (hoặc qua VPN nội bộ của trường).
-- **Timeout**: Phía dịch vụ cho phép tối đa 20 phút. Phía ứng dụng đặt mặc định là 120s (có thể cấu hình qua `UIT_LLM_TIMEOUT`). Khi chạy ngoài mạng UIT, client ghi nhận lỗi rõ ràng: `Không kết nối được dịch vụ UIT LLM (chỉ truy cập được trong mạng nội bộ UIT)`.
+- **Timeout**: Phía dịch vụ cho phép tối đa 20 phút. Phía ứng dụng đặt mặc định là 120s (có thể cấu hình qua `UIT_LLM_TIMEOUT`). Khi chạy ngoài mạng UIT, client ghi nhận lỗi rõ ràng: `Không kết nối được dịch vụ UIT LLM (chỉ truy cập được trong mạng nội bộ UIT); kiểm tra kết nối mạng.`.
 
 ---
 
-## 3. Cấu hình Môi trường (`.env`)
+## 3. Cấu hình Môi trường (`.env`) và Phân lập Credential
 
 Để kích hoạt UIT LLM, khai báo các biến trong file `.env` (xem `.env.example`):
 
@@ -86,25 +84,30 @@ UIT_LLM_QWEN_BASE_URL=https://llm.uit.edu.vn/qwen/v1
 # Cấu hình suy luận Qwen (mặc định false để phản hồi nhanh và đúng JSON schema)
 UIT_LLM_QWEN_ENABLE_THINKING=false
 
+# Chế độ structured output: "json_object" (mặc định), "json_schema", hoặc "prompting"
+UIT_LLM_RESPONSE_FORMAT=json_object
+
 # Timeout đọc phản hồi (giây)
 UIT_LLM_TIMEOUT=120
 ```
 
-### Chuyển đổi linh hoạt giữa UIT và Upstage:
-- Nếu đặt `LLM_PROVIDER=uit` hoặc có `UIT_LLM_API_KEY`: Hệ thống kích hoạt UIT LLM với 2 model `gemma-4-26b` và `qwen3.8-27b`.
-- Nếu đặt `LLM_PROVIDER=upstage` hoặc chỉ có `UPSTAGE_API_KEY`: Hệ thống chuyển sang Upstage (`solar-mini4`, `solar-pro4`).
+### Nguyên tắc Phân lập Định danh (Credential Isolation):
+- Khi cấu hình `LLM_PROVIDER=uit`: Client **tuyệt đối không nhận hoặc gửi** khóa `UPSTAGE_API_KEY` sang UIT Gateway.
+- Khi cấu hình `LLM_PROVIDER=upstage`: Client **tuyệt đối không nhận hoặc gửi** khóa `UIT_LLM_API_KEY` sang Upstage.
+- Loại bỏ hoàn toàn silent fallback trong endpoint `/api/ai/test`: Khi người dùng truyền `model` không hợp lệ, backend trả mã lỗi 400 rõ ràng thay vì âm thầm chuyển về model mặc định.
+- Che giấu an toàn thông tin nhạy cảm: Mọi exception hoặc log chẩn đoán đều được kiểm soát nghiêm ngặt, khóa API luôn được thay thế bằng nhãn `[REDACTED]`.
 
 ---
 
-## 4. Xử lý Structured Output và Bảo vệ Contract
+## 4. Xử lý Structured Output và Fallback có Giới hạn
 
 Hệ thống GEO Content Writer Agent đòi hỏi tính toàn vẹn tuyệt đối về cấu trúc dữ liệu JSON Schema (bài viết, dàn ý, claim report, editor review). 
 
-1. **JSON Object Mode**: UIT Gateway nhận tham số `"response_format": {"type": "json_object"}`.
-2. **Schema Instruction Injection**: Schema đầy đủ được inject vào system prompt cùng chỉ dẫn nghiêm ngặt: `Chỉ trả JSON khớp schema, giữ nguyên tên key, không thêm Markdown`.
-3. **Clean Code Fences & Think Tags**: Ngay cả khi mô hình trả về markdown code block (````json ... ````) hoặc kèm `<think>`, lớp cleaner tiền xử lý đưa về chuỗi JSON chuẩn.
-4. **Strict Schema Validation**: Luôn dùng `Draft202012Validator` đối soát ở backend. Tuyệt đối không cho phép dữ liệu sai lệch contract đi tiếp vào hệ thống.
-5. **Bounded Repair**: Nếu JSON parse lỗi hoặc sai schema, kích hoạt tối đa 2 vòng repair có kiểm soát bằng `repair_data()`.
+1. **Khả năng tương thích Gateway**: Hệ thống không giả định gateway đã hỗ trợ hoàn hảo `json_object` hay `json_schema`. Biến `UIT_LLM_RESPONSE_FORMAT` cho phép chuyển đổi giữa `json_object`, `json_schema` và `prompting`.
+2. **Cơ chế Bounded Fallback**: Khi client gửi `response_format` nhưng gateway trả về HTTP 400 (do tham số chưa được hỗ trợ), client tự động loại bỏ `response_format` và thử lại ngay lập tức bằng JSON prompting trong system prompt.
+3. **Schema Instruction Injection**: Schema JSON đầy đủ được chèn vào system prompt cùng chỉ dẫn nghiêm ngặt: `Chỉ trả JSON khớp schema, giữ nguyên tên key, không thêm Markdown`.
+4. **Clean Code Fences & Think Tags**: Lớp cleaner tiền xử lý (`backend/llm/cleaner.py`) tự động loại bỏ markdown fences và think tags trước khi parse.
+5. **Strict Schema Validation & Repair**: Backend luôn dùng `Draft202012Validator` đối soát ở tầng cuối. Nếu đầu ra sai schema, kích hoạt tối đa 2 vòng repair có kiểm soát bằng `repair_data()`.
 
 ---
 
@@ -125,12 +128,21 @@ Hệ thống GEO Content Writer Agent đòi hỏi tính toàn vẹn tuyệt đ�
 ```bash
 pytest backend/tests/test_uit_llm_provider.py -v
 ```
-Test suite bao gồm 14 ca kiểm thử chuyên biệt:
-- Định tuyến đúng URL và model cho Gemma và Qwen.
-- Chứng thực Bearer Token an toàn.
-- Bật/tắt thinking mode của Qwen đúng chuẩn `chat_template_kwargs`.
-- Chuyển đổi model linh hoạt bằng `client.for_model()`.
-- Bóc tách markdown code fence và `<think>` tags.
-- Che giấu API key, không rò rỉ trong log hay HTTP errors.
-- Xử lý timeout và mạng nội bộ không truy cập được.
-- Độc lập giữa Chat Key UIT và Upstage Embeddings.
+Test suite bao gồm **24 ca kiểm thử chuyên biệt**, hoàn toàn offline qua `httpx.MockTransport`:
+1. Định tuyến đúng URL và model mặc định cho Gemma và Qwen.
+2. Chứng thực Bearer Token an toàn.
+3. Bật/tắt thinking mode của Qwen đúng chuẩn `chat_template_kwargs`.
+4. Chuyển đổi model linh hoạt bằng `client.for_model()`.
+5. Bóc tách markdown code fence và `<think>`, `<thought>` tags.
+6. Che giấu API key, không rò rỉ trong log hay HTTP errors.
+7. Xử lý timeout và lỗi mất kết nối mạng nội bộ UIT.
+8. Độc lập giữa Chat Key UIT và Upstage Embeddings.
+9. Phân lập credential: UIT từ chối Upstage key, Upstage từ chối UIT key.
+10. Phân vùng nghiêm ngặt khi cả 2 loại key cùng tồn tại trong môi trường.
+11. Từ chối cấu hình khi base URL có định dạng hoặc scheme không hợp lệ.
+12. Ngân sách token: Từ chối prompt vượt quá 32.768 token bằng mã `context_length_exceeded`.
+13. Ngân sách token: Tự động co hẹp `max_tokens` của request không vượt trần 32.768.
+14. Structured output fallback: Tự động thử lại khi gateway trả lỗi 400 không hỗ trợ `response_format`.
+15. Cô lập trường `reasoning_content` và think tags khỏi kết quả nghiệp vụ.
+16. Loại bỏ silent fallback tại `/api/ai/test` khi nhận model không hợp lệ (trả HTTP 400).
+17. Mô phỏng luồng workflow repair đa bước: Thử lại thành công sau khi sửa lỗi schema.

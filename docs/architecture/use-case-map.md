@@ -140,7 +140,7 @@ flowchart TD
 | **Lưu trữ (SQLite)** | Bảng `workspace_meta` (key `measurements`) |
 | **Frontend UI** | `src/pages/Visibility.tsx` (Bảng thống kê tỷ lệ hiển thị theo prompt và biểu đồ) |
 | **Automated Tests** | `test_brand_visibility_contract.py` |
-| **Phụ thuộc** | UC-01 (Bộ prompt mục tiêu), UC-03 (Bài viết đã xuất bản) |
+| **Phụ thuộc** | UC-01 (Bộ prompt mục tiêu), UC-03 (Bài viết phục vụ đo lường). Lưu ý: UC-07 là quy trình đo lường độc lập, không nằm trên đường gác cổng chặn (non-blocking) luồng duyệt và xuất bản UC-10. |
 | **Truy vết Debug** | Đọc trường `measurements` trong `workspace_meta`, đối chiếu các cột `before` và `after` của từng prompt. |
 
 ---
@@ -156,5 +156,5 @@ flowchart TD
 | **Lưu trữ (SQLite)** | Bảng `articles` (`approvedAt`, `approvedBy`, `approvalReasons`), bảng `n5_publication_jobs`, bảng `n5_audit_log` |
 | **Frontend UI** | `src/pages/Articles.tsx` (hàng đợi duyệt), `src/pages/ArticleDetail.tsx` (nút duyệt/trả bài, panel xuất bản WordPress) |
 | **Automated Tests** | `test_n5_publication.py`, `test_wordpress.py`, `test_n5_preflight.py` |
-| **Phụ thuộc** | Toàn bộ kết quả từ UC-03, UC-04, UC-05, UC-06, và OAuth token WordPress |
+| **Phụ thuộc** | Kết quả thẩm định từ UC-03 (nội dung), UC-04 (Fact-checking gate), UC-05 (Editor review gate), UC-06 (Schema markup), và OAuth token WordPress (khi đồng bộ CMS). Hoàn toàn độc lập với phép đo UC-07. |
 | **Truy vết Debug** | Kiểm tra bảng `n5_publication_jobs` (trạng thái `pending_confirmation`, `executing`, `completed`); đọc `n5_audit_log` để xem lịch sử duyệt của người dùng. |
