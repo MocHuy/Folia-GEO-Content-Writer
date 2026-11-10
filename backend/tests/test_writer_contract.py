@@ -70,9 +70,9 @@ def test_provider_transmits_the_run_specific_source_enum():
 
 
 @pytest.mark.parametrize('case,code,status', [
-    ('length', 'token_limit', None), ('json', 'invalid_json', None),
-    ('shape', 'invalid_response', None), ('auth', 'provider_http', 401),
-    ('timeout', 'timeout', None),
+    ('length', 'token_limit', 200), ('json', 'invalid_json', 200),
+    ('shape', 'invalid_response', 200), ('auth', 'provider_http', 401),
+    ('timeout', 'timeout_read', None),
 ])
 def test_provider_failure_keeps_its_reason_without_leaking_content(case, code, status):
     def handler(request):
