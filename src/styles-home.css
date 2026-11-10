@@ -82,7 +82,7 @@
   position: relative;
   padding: 28px;
   background: var(--accent-pale);
-  border: 1px solid #dacde8;
+  border: 1px solid var(--control-line);
   border-radius: 8px;
   box-shadow:
     0 22px 38px -24px rgba(96, 66, 125, 0.24),
@@ -102,7 +102,7 @@
 .home-preview-sheet {
   position: absolute;
   inset: 0;
-  border: 1px solid #dacde8;
+  border: 1px solid var(--control-line);
   border-radius: 8px;
   pointer-events: none;
   transform-style: preserve-3d;
@@ -231,13 +231,13 @@
   padding: 8px 10px;
   color: var(--muted);
   background: #fff;
-  border: 1px solid #dacde8;
+  border: 1px solid var(--control-line);
   border-radius: 5px;
   font-size: 12px;
 }
 .preview-case-switch button[aria-pressed="true"] {
   background: var(--accent-pale);
-  border-color: #dacde8;
+  border-color: var(--control-line);
   color: var(--accent-strong);
   font-weight: 600;
 }
@@ -293,7 +293,7 @@
 .home-workflow li {
   background: transparent;
   padding-top: 18px;
-  border-top: 2px solid #dacde8;
+  border-top: 2px solid var(--control-line);
 }
 .home-workflow h3 {
   margin-top: 0;

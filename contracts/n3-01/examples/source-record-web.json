@@ -1,0 +1,32 @@
+{
+  "id": "web:e940db03b9493baf77dd0223",
+  "title": "Nhiệt độ pha trà lý tưởng",
+  "collection": "Web",
+  "domain": "sca.coffee",
+  "originalUrl": "https://sca.coffee/education/brewing-temperature",
+  "origin": "web",
+  "updatedAt": "2026-11-07T09:00:00Z",
+  "fetchedAt": "2026-11-07T09:00:00Z",
+  "publishedAt": null,
+  "license": null,
+  "usageBasis": null,
+  "content": "Nhiệt độ pha trà thảo mộc\nRót nước ở khoảng 85–90 °C để giữ hương vị. Nước sôi 100 °C có thể làm vị đắng tăng.\nHãm từ 5 đến 7 phút tùy loại lá. Ghi lại thời gian để so sánh các lần pha.",
+  "snapshotId": "sha256:3e65a0556dd55825e465a26a7edae3038bd7e0a30ff8cf08f08688dfe8be15f0",
+  "currentSnapshotId": "sha256:3e65a0556dd55825e465a26a7edae3038bd7e0a30ff8cf08f08688dfe8be15f0",
+  "contentHash": "sha256:0da8d79662ec54de02f9c78fddd73b5361567cdb9e290491aac1fa6d32e6992a",
+  "duplicateOf": null,
+  "trustTier": "B",
+  "snapshotCount": 2,
+  "security": {
+    "suspicious": false,
+    "reasons": []
+  },
+  "fetchStats": {
+    "attempts": 3,
+    "successes": 3,
+    "failures": 0,
+    "cacheHits": 2,
+    "lastOutcome": "cached",
+    "lastFailure": null
+  }
+}

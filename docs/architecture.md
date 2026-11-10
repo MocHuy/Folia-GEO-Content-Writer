@@ -55,6 +55,8 @@ React + TypeScript (src/)
 | `backend/agent/retrieval.py`, `content.py`, `events.py` | Policy/corpus/retrieval, hash-version-approval invariant và trace |
 | `backend/provider.py` | Adapter Upstage, timeout/response và xác thực JSON Schema |
 | `backend/research.py`, `research_fetch.py` | Tavily, cache, tải trang qua allowlist/DNS công khai/robots, trích văn bản và snapshot |
+| `backend/source_repository.py` | Snapshot bất biến (`source_snapshots`), log thu thập (`source_fetch_log`), trigger chặn sửa/xóa, lưu sidecar HTML thô (`.local/raw-snapshots/`) |
+| `backend/source_audit.py` | Trình kiểm định corpus: đối soát quote offset, digest snapshotId, hash nội dung, quan hệ duplicate và domain allowlist |
 | `backend/web.py` | Preview local/noindex, Markdown và static frontend |
 | `backend/store.py` | Re-export tương thích cho store/demo API cũ |
 | `backend/eval.py` | Eval offline; answer keys chỉ evaluator đọc |
@@ -91,9 +93,17 @@ Các route OAuth được đăng ký trước dispatcher. `backend/wordpress.py`
 
 ## Cấu hình tích hợp
 
-### Nghiên cứu nguồn web
+### Nghiên cứu nguồn web (N3.1)
 
 Thêm `TAVILY_API_KEY` vào `.env` theo [file cấu hình mẫu](../.env.example), rồi khởi động lại backend. Trong **Nguồn tài liệu**, dùng **Tìm trên web** để tìm và lưu tối đa 5 trang, hoặc **Nhập đường dẫn** để tải một URL. Nhập URL không cần khóa Tavily. `RESEARCH_ALLOWED_DOMAINS` chứa các hostname chính xác được phép tải; thêm hostname đích nếu trang chuyển hướng. Hiện hỗ trợ HTML/văn bản công khai, chưa đọc PDF hoặc trang cần đăng nhập/JavaScript. AI dùng `UPSTAGE_API_KEY` riêng; khi bật AI, nội dung được gửi tới provider đã cấu hình.
+
+- **Bản lưu snapshot bất biến & Versioning**: Nguồn web được lưu toàn bộ văn bản bóc tách vào bảng append-only `source_snapshots`, bảo vệ bằng trigger SQLite. Khi trang thay đổi nội dung, một snapshot mới được tạo với phiên bản tăng dần; lịch sử được bảo toàn.
+- **Bản lưu HTML thô**: HTML thô được lưu ngoài SQLite tại `.local/raw-snapshots/sha256_*.html`, kiểm tra bằng hash SHA-256; tuyệt đối không đưa vào SQLite hay prompt AI.
+- **Độ tin cậy (Trust Tiers)**: Phân loại A (cơ quan chính phủ/thẩm quyền), B (báo chí/ngành), C (wikis/cộng đồng/blog). Cấu hình qua `RESEARCH_DOMAIN_TIERS`, mặc định domain chưa gán tier là C. Chi tiết tại [N3 Trust Tiers](N3/trust-tiers.md).
+- **Khử trùng lặp (Deduplication)**: Phát hiện nội dung trùng lặp (`contentHash`) với ngưỡng tối thiểu 200 ký tự, gán `duplicateOf` trỏ về nguồn gốc và loại khỏi truy xuất retrieval (`retrievable_sources()`) để tránh lặp bằng chứng.
+- **Giám sát crawler**: Bảng append-only `source_fetch_log` ghi nhận từng lần thử, thử lại (chia sẻ deadline 15s) và cache-hit (`stage: "cache"`, `outcome: "cache-hit"`). Thống kê domain và lỗi gần đây được tổng hợp qua `ResearchService.status()`.
+- **Kiểm định corpus**: Module `backend/source_audit.py` cho phép đối soát toàn diện tính toàn vẹn của nguồn, quote offset, snapshot ID và deduplication.
+Chi tiết thiết kế và hướng dẫn vận hành tại [N3 README](N3/README.md).
 
 ### Kết nối WordPress.com
 

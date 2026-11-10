@@ -1,0 +1,19 @@
+{
+  "fetchCallId": "fetch:971a51a5-f2cd-4f65-aa9e-fe49e11d6497",
+  "url": "https://sca.coffee/education/brewing-temperature",
+  "requestedUrl": "https://sca.coffee/education/brewing-temperature",
+  "finalUrl": null,
+  "domain": "sca.coffee",
+  "attempt": 2,
+  "at": "2026-11-07T09:02:15Z",
+  "outcome": "failure",
+  "httpStatus": 503,
+  "errorCode": null,
+  "errorMessage": "Service temporarily unavailable",
+  "failureStage": "fetch",
+  "retryable": true,
+  "durationMs": 3105,
+  "cacheHit": false,
+  "snapshotId": null,
+  "contentHash": null
+}

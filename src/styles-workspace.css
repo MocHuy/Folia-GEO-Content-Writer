@@ -248,16 +248,16 @@
   --ink: #20242c;
   --muted: #697180;
   --line: #e4e7ec;
-  --green: #7956a2;
+  --green: #22734c;
   --orange: #b54728;
-  --serif: "Be Vietnam Pro", sans-serif;
+  --serif: "Newsreader", "Playfair Display", Georgia, "Times New Roman", serif;
   background: #fff;
 }
 body {
   background: #fff;
 }
 ::selection {
-  background: #eadef5;
+  background: var(--accent-pale, #ede7dc);
 }
 .sidebar {
   width: 200px;
@@ -297,14 +297,14 @@ body {
   gap: 8px;
 }
 .nav-active {
-  background: #f0e9f8;
-  color: #7956a2;
+  background: var(--accent-pale, #ede7dc);
+  color: var(--accent-ink, #24211e);
 }
 .nav-active:before {
   display: none;
 }
 .nav-item:hover {
-  background: #edf0f5;
+  background: var(--accent-pale, #ede7dc);
 }
 .topbar {
   height: 48px;
@@ -328,11 +328,11 @@ body {
   font-size: 12px;
 }
 .button-primary {
-  background: #7956a2;
-  border-color: #7956a2;
+  background: var(--accent, #24211e);
+  border-color: var(--accent, #24211e);
 }
 .button-primary:hover {
-  background: #644387;
+  background: var(--accent-strong, #171513);
 }
 .table-panel,
 .table-scroll {

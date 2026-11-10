@@ -1,0 +1,65 @@
+{
+  "id": "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e",
+  "articleId": "art-demo-pho-tra-01",
+  "contentVersion": 1,
+  "contentHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "evidenceHash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "policyVersion": "grounding-python-v2",
+  "checkedAt": "2026-11-08T15:40:00Z",
+  "round": 1,
+  "summary": {
+    "totalClaims": 1,
+    "supported": 0,
+    "contradicted": 1,
+    "unverifiable": 0,
+    "numericalClaims": 1,
+    "passGate": false,
+    "score": 40,
+    "issues": [
+      "Khẳng định số liệu mâu thuẫn trực tiếp với hướng dẫn kỹ thuật của nguồn Tier B."
+    ]
+  },
+  "claims": [
+    {
+      "id": "claim:9a0b1c2d3e4f5a6b7c8d9e0f",
+      "unitId": "u:4d5e6f7a8b9c0d1e2f3a4b5c",
+      "claimType": "numerical",
+      "text": "Nhiệt độ nước lý tưởng để hãm trà Cúc Mộc là 100°C liên tục trong 15 phút.",
+      "importance": "important",
+      "location": {
+        "heading": "3. Hướng dẫn pha trà đúng điệu",
+        "paragraphIndex": 0,
+        "sentenceIndex": 2,
+        "path": "content.2.paragraphs.0.sentence.2",
+        "charOffset": [890, 965]
+      },
+      "verdict": "contradicted",
+      "abstainReason": null,
+      "action": "rewrite",
+      "suggestedCorrection": "Nhiệt độ nước lý tưởng để hãm trà Cúc Mộc là từ 85°C đến 90°C trong khoảng 3 đến 5 phút.",
+      "checks": {
+        "subject": true,
+        "predicate": false,
+        "quantity": false,
+        "scope": false
+      },
+      "evidence": [
+        {
+          "chunkId": "sha256:a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2:c8",
+          "sourceId": "brewing-guide",
+          "snapshotId": "sha256:a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+          "originalUrl": "https://sca.coffee/guides/brewing-temp",
+          "domain": "sca.coffee",
+          "trustTier": "B",
+          "quote": "Đối với thảo mộc hoa cúc nhạy cảm, khuyến nghị nhiệt độ nước từ 85°C - 90°C, thời gian hãm tối ưu từ 3 - 5 phút để tránh làm đắng cánh hoa.",
+          "startOffset": 320,
+          "endOffset": 455,
+          "relevanceScore": 0.91,
+          "entailmentStatus": "refutes"
+        }
+      ],
+      "explanation": "Bằng chứng từ SCA (Tier B) xác nhận nhiệt độ khuyến nghị là 85°C - 90°C trong 3 - 5 phút. Khẳng định trong bài viết (100°C trong 15 phút) mâu thuẫn hoàn toàn về giá trị nhiệt độ và thời gian."
+    }
+  ]
+}
+

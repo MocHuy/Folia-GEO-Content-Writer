@@ -22,7 +22,7 @@ import OutlinePanel from "../features/articles/OutlinePanel";
 import EditorPanel from "../features/articles/EditorPanel";
 import "../features/articles/writer.css";
 import { readyToReview } from "../features/articles/state";
-import EvidenceInspector, { claimLabel } from "../EvidenceInspector";
+import EvidenceInspector, { claimLabel, actionLabel } from "../EvidenceInspector";
 import SourceDetails from "../SourceDetails";
 import {
   DownloadButton,
@@ -555,14 +555,62 @@ export default function ArticleDetail({
                         {article.claims.indexOf(claim) + 1}
                       </span>
                       <div>
-                        <span className="claim-verdict">
-                          {claim.checked && claim.verdict === "supported" ? (
-                            <CheckCircle2 size={14} />
-                          ) : (
-                            <CircleAlert size={14} />
-                          )}{" "}
-                          {claimLabel(claim)}
-                        </span>
+                        <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", marginBottom: "4px" }}>
+                          <span className="claim-verdict">
+                            {claim.checked && claim.verdict === "supported" ? (
+                              <CheckCircle2 size={14} />
+                            ) : (
+                              <CircleAlert size={14} />
+                            )}{" "}
+                            {claimLabel(claim)}
+                          </span>
+                          {claim.action && (
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                padding: "1px 6px",
+                                borderRadius: "3px",
+                                fontSize: "11px",
+                                fontWeight: 500,
+                                background:
+                                  claim.action === "keep"
+                                    ? "var(--accent-pale)"
+                                    : claim.action === "rewrite"
+                                      ? "#fef3c7"
+                                      : "#fee2e2",
+                                color:
+                                  claim.action === "keep"
+                                    ? "var(--ink)"
+                                    : claim.action === "rewrite"
+                                      ? "#92400e"
+                                      : "#991b1b",
+                                border: `1px solid ${
+                                  claim.action === "keep"
+                                    ? "var(--line)"
+                                    : claim.action === "rewrite"
+                                      ? "#fde68a"
+                                      : "#fecaca"
+                                }`,
+                              }}
+                            >
+                              {actionLabel(claim.action)}
+                            </span>
+                          )}
+                          {claim.statusChange === "resolved" && (
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                padding: "1px 5px",
+                                borderRadius: "3px",
+                                background: "#dcfce7",
+                                color: "#166534",
+                              }}
+                            >
+                              Đã sửa vòng 2
+                            </span>
+                          )}
+                        </div>
                         <h3>{claim.text}</h3>
                         {claim.explanation && <p>{claim.explanation}</p>}
                         <button

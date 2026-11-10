@@ -27,15 +27,36 @@ def source_data(source):
     result = {k: source[k] for k in FIELDS if k in source}
     result.setdefault('originalUrl', None)
     result.setdefault('origin', 'self-authored-fixture')
+    if 'trustTier' in source:
+        result['trustTier'] = source['trustTier']
     return result
+
+def retrievable_sources(sources):
+    """Exclude duplicate sources from retrieval while preserving metadata."""
+    return [s for s in sources if not s.get('duplicateOf')]
 
 def snapshot(source):
     source = source_data(source)
     sid = 'sha256:' + digest({'id': source['id'], 'url': source['originalUrl'], 'content': source['content']})
     chunks = []
-    for match in re.finditer('[^\\n]+', source['content']):
-        cursor = match.start()
-        for part in re.split('(?<=[.!?])\\s+', match.group()):
+    heading_path = []
+    para_index = 0
+    for match in re.finditer(r'[^\n]+', source['content']):
+        line = match.group()
+        line_start = match.start()
+        heading_match = re.match(r'^(#{1,6})\s+(.+)$', line.strip())
+        if heading_match:
+            level = len(heading_match.group(1))
+            htext = heading_match.group(2).strip()
+            heading_path = heading_path[: level - 1]
+            heading_path.append(htext)
+            para_index = 0
+        else:
+            if line.strip():
+                para_index += 1
+
+        cursor = line_start
+        for part in re.split(r'(?<=[.!?])\s+', line):
             start = source['content'].find(part, cursor)
             cursor = start + len(part)
             if not part.strip():
@@ -50,18 +71,45 @@ def snapshot(source):
                         end = boundary
                 quote = part[offset:end]
                 if quote.strip():
-                    chunks.append({'id': f'{sid}:c{len(chunks) + 1}', 'sourceId': source['id'], 'snapshotId': sid, 'originalUrl': source['originalUrl'], 'quote': quote, 'start': start + offset, 'end': start + end, 'metadata': {'title': source['title'], 'domain': source.get('domain', 'local'), 'fetchedAt': source.get('fetchedAt', source.get('updatedAt')), 'publishedAt': source.get('publishedAt'), 'origin': source['origin'], 'license': source.get('license')}, 'security': inspect_text(quote)})
+                    chunk_meta = {
+                        'title': source['title'],
+                        'domain': source.get('domain', 'local'),
+                        'fetchedAt': source.get('fetchedAt', source.get('updatedAt')),
+                        'publishedAt': source.get('publishedAt'),
+                        'origin': source['origin'],
+                        'license': source.get('license'),
+                        'trustTier': source.get('trustTier'),
+                        'headingPath': list(heading_path),
+                        'paraIndex': para_index,
+                    }
+                    chunk = {
+                        'id': f'{sid}:c{len(chunks) + 1}',
+                        'sourceId': source['id'],
+                        'snapshotId': sid,
+                        'originalUrl': source['originalUrl'],
+                        'quote': quote,
+                        'start': start + offset,
+                        'end': start + end,
+                        'startOffset': start + offset,
+                        'endOffset': start + end,
+                        'headingPath': list(heading_path),
+                        'paraIndex': para_index,
+                        'trustTier': source.get('trustTier'),
+                        'metadata': chunk_meta,
+                        'security': inspect_text(quote),
+                    }
+                    chunks.append(chunk)
                 offset = end
     return {**source, 'snapshotId': sid, 'chunks': chunks, 'security': inspect_text(source['content'])}
 
 def corpus(inputs, brand=None):
     result = []
-    for item in inputs:
+    for item in retrievable_sources(inputs):
         source = source_data(item)
         if brand and source['id'] == 'brand-profile':
-            source['content'] = f'{brand['name']} là thương hiệu hư cấu dùng cho đồ án SE373. {brand['description']}'
+            source['content'] = f"{brand['name']} là thương hiệu hư cấu dùng cho đồ án SE373. {brand['description']}"
         if brand and source['id'] == 'product-catalog':
-            source['content'] = ' '.join((f'{p['name']}: {p['detail']}; {p['price']}.' for p in brand['products']))
+            source['content'] = ' '.join((f"{p['name']}: {p['detail']}; {p['price']}." for p in brand['products']))
         result.append(snapshot(source))
     return result
 
