@@ -1,0 +1,31 @@
+# Không gian Làm việc: Võ Thị Xuân Quỳnh
+
+- **GitHub Username:** `wuindapoet`
+- **Domain Nghiệp vụ Chính:** **3. Authoring & Refresh**
+- **Use Cases Phụ trách Chính:**
+  - **UC-03:** Dàn ý và viết bài chuẩn GEO (Outline & Writing)
+  - **UC-08:** Làm mới bài viết cũ (Content Refresh & Revision)
+- **Hạ tầng Chung Quản lý (Platform Ownership):**
+  - **Agent Workflow Orchestrator:** [`backend/agent/workflow.py`](../../backend/agent/workflow.py)
+
+---
+
+## 1. Bản đồ Mã nguồn Phụ trách
+
+| Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
+|---|---|---|
+| **Writer Agent Core** | [`backend/agent/writer.py`](../../backend/agent/writer.py) | Điều phối sinh dàn ý (OutlinePlan) và sinh nội dung hoàn chỉnh. |
+| **Section Batching Pipeline** | [`backend/agent/writer.py`](../../backend/agent/writer.py), [`backend/n4_live.py`](../../backend/n4_live.py) | Cơ chế chia nhỏ bài viết thành từng batch 2 sections/lần gọi LLM để kiểm soát token limit. |
+| **Writing Contracts** | [`backend/agent/writer_contracts.py`](../../backend/agent/writer_contracts.py) | Định nghĩa schema cho dàn ý, trích dẫn citation và section blocks. |
+| **Workflow State Machine** | [`backend/agent/workflow.py`](../../backend/agent/workflow.py) | Chuyển đổi trạng thái bài viết từ bản nháp qua các bước sinh nội dung và sửa đổi. |
+| **Content Refresh** | [`backend/agent/workflow.py`](../../backend/agent/workflow.py) | Tiếp nhận phản hồi kiểm duyệt để kích hoạt vòng sửa bài có định hướng. |
+| **Frontend Editor & Outline** | [`src/ArticleEditor.tsx`](../../src/ArticleEditor.tsx), [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx) | Màn hình soạn thảo trực quan, hiển thị tiến trình sinh bài và cấu trúc dàn ý. |
+
+---
+
+## 2. Kế hoạch Học tập & Ôn tập Bảo vệ
+
+1. **Hiểu sâu cơ chế Batching & Streaming:** Giải thích tại sao không nên yêu cầu LLM viết một bài 2.000 từ trong một lần gọi duy nhất và cách gom cụm context để mô hình giữ được mạch văn mạch lạc giữa các phần.
+2. **Hiểu cấu trúc Answer-First cho GEO:** Giải thích tại sao đoạn mở đầu của mỗi mục H2/H3 phải trả lời trực diện câu hỏi của người dùng và cách đưa định dạng danh sách/bảng biểu vào bài.
+3. **Hiểu cơ chế trích dẫn tự động (Citations):** Giải thích cách Writer Agent ràng buộc nội dung viết ra với danh sách `retrievableSources` để không bịa nguồn.
+

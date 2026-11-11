@@ -1,20 +1,34 @@
-# Bản đồ Use Case → Code (Use Case Map)
+# Bản đồ Toàn diện Use Case → Code (Use Case Map UC-01 đến UC-11)
 
-Tài liệu này ánh xạ chi tiết 8 Use Case (UC) trọng tâm của dự án **GEO Content Writer Agent (Folio)** vào mã nguồn thực tế sau khi đã tích hợp đầy đủ N1–N5 và hỗ trợ UIT LLM.
+Tài liệu này ánh xạ chi tiết toàn bộ **11 Use Case (UC)** của dự án **Folio GEO Content Studio (SE373)** từ giao diện người dùng, điểm cuối API, tầng điều phối Agent, logic nghiệp vụ chuyên biệt đến mô hình lưu trữ SQLite.
 
----
-
-## 1. Thành phần dùng chung (Shared Infrastructure & Domain)
-
-Các module sau được dùng chung cho toàn bộ các Use Case; **tuyệt đối không nhân bản** vào các thư mục UC riêng rẽ:
-- **`backend/storage/workspace.py` (Store)**: Kết nối SQLite, quản lý giao dịch nguyên tử (`atomic_change`), đồng bộ RAM/Disk.
-- **`backend/auth.py` (Auth & RBAC)**: Quản lý 3 vai trò (`writer`, `editor/reviewer`, `admin`), hash mật khẩu, kiểm soát quyền truy cập endpoint.
-- **`backend/provider.py` & `backend/llm/` (LLM Client)**: Bộ quản lý kết nối LLM (Gemma, Qwen, Upstage), retry, timeout, budget và schema validation.
-- **`backend/app.py` & `backend/api/` (Dispatcher & Middlewares)**: Dispatcher tiếp nhận request, kiểm tra localhost/origin, serialize dữ liệu an toàn.
+Tên và phạm vi từng Use Case được đối chiếu trực tiếp với tài liệu đề tài gốc tại [`docs/KiemTraDeTai/03-DanhSachUseCase.md`](../../docs/KiemTraDeTai/03-DanhSachUseCase.md).
 
 ---
 
-## 2. Bản đồ chi tiết 8 Use Case trọng tâm
+## 1. Bảng Tổng hợp Trạng thái Triển khai 11 Use Case
+
+> [!IMPORTANT]
+> **Chuẩn hóa phân loại Use Case**:
+> Toàn bộ **11 Use Case (UC-01 đến UC-11)** đều là **Use Case chính thức** của đề tài theo đề cương môn học SE373 ([`docs/KiemTraDeTai/03-DanhSachUseCase.md`](../../docs/KiemTraDeTai/03-DanhSachUseCase.md)). Mức độ hoàn thiện ("Hoàn thành & Đạt chuẩn", "Triển khai một phần", "Chưa triển khai") là **thuộc tính trạng thái độc lập**, không làm thay đổi bản chất Use Case chính thức.
+
+| Mã UC | Tên Use Case chính thức | Phân nhóm | Trạng thái triển khai | Bằng chứng kiểm thử & Code |
+|---|---|---|---|---|
+| **UC-01** | Phân tích thương hiệu và sinh tập prompt | N2 | **Hoàn thành & Đạt chuẩn** | [`backend/brand_brief.py`](../../backend/brand_brief.py), [`backend/prompt_generation.py`](../../backend/prompt_generation.py), [`backend/semantic_dedup.py`](../../backend/semantic_dedup.py); 12+ tests pass |
+| **UC-02** | Nghiên cứu nguồn và kho tri thức | N3 | **Hoàn thành & Đạt chuẩn** | [`backend/research.py`](../../backend/research.py), [`backend/retrieval/service.py`](../../backend/retrieval/service.py), SQLite snapshot triggers; 18+ tests pass |
+| **UC-03** | Dàn ý và viết bài GEO | N4 | **Hoàn thành & Đạt chuẩn** | [`backend/agent/workflow.py`](../../backend/agent/workflow.py), [`backend/agent/writer.py`](../../backend/agent/writer.py), batching 2 sections/lần; 57+ tests pass |
+| **UC-04** | Fact-checker | N3 | **Hoàn thành & Đạt chuẩn** | [`backend/agent/claim_extraction.py`](../../backend/agent/claim_extraction.py), [`backend/agent/fact_checker.py`](../../backend/agent/fact_checker.py), [`backend/agent/evidence_policy.py`](../../backend/agent/evidence_policy.py); 15+ tests pass |
+| **UC-05** | Editor SEO-GEO | N4 | **Hoàn thành & Đạt chuẩn** | [`backend/agent/editor.py`](../../backend/agent/editor.py), [`backend/agent/validators.py`](../../backend/agent/validators.py), Server Gate score $\ge 80$; 14+ tests pass |
+| **UC-06** | Schema markup JSON-LD | N5 | **Hoàn thành & Đạt chuẩn** | [`backend/n5_schema.py`](../../backend/n5_schema.py), Schema.org Article, FAQPage, HowTo; 11+ tests pass |
+| **UC-07** | Đo AI visibility | N2 | **Triển khai một phần** | [`backend/api/measurements.py`](../../backend/api/measurements.py), [`src/pages/Visibility.tsx`](../../src/pages/Visibility.tsx); đo lường mention rate nội bộ (chưa kết nối live search bot ngoài) |
+| **UC-08** | Làm mới bài cũ | N4/N5 | **Triển khai một phần** | Optimistic lock `contentVersion`, `POST /recheck`, bảng `n5_revisions`; chưa có giao diện visual side-by-side diff |
+| **UC-09** | Lịch nội dung và bộ nhớ dài hạn | N4/N5 | **Triển khai một phần** | Quản lý hàng đợi bài viết `queueTotals`, nén ngữ cảnh [`backend/agent/context_compactor.py`](../../backend/agent/context_compactor.py); chưa có giao diện lịch 4 tuần trực quan |
+| **UC-10** | Duyệt và xuất bản WordPress | N1+N5 | **Hoàn thành & Đạt chuẩn** | [`backend/agent/content.py:can_approve()`](../../backend/agent/content.py), [`backend/n5_wordpress.py`](../../backend/n5_wordpress.py), khóa lease CMS; 24+ tests pass |
+| **UC-11** | MCP server | N/A | **Chưa triển khai** | Chưa có server JSON-RPC chuẩn MCP; hiện tại giao tiếp toàn bộ qua HTTP REST API nội bộ |
+
+---
+
+## 2. Bản đồ Chi tiết Từng Use Case
 
 ```mermaid
 flowchart TD
@@ -26,7 +40,9 @@ flowchart TD
     UC04 --> UC05
     UC03 --> UC06["UC-06: Schema JSON-LD (N5)"]
     UC03 --> UC07["UC-07: AI Visibility (N2)"]
-    UC04 --> UC10["UC-10: Review & Publish (N1+N5)"]
+    UC03 --> UC08["UC-08: Làm mới bài cũ (N4/N5)"]
+    UC09["UC-09: Lịch nội dung và bộ nhớ dài hạn (N4/N5)"] -.-> UC03
+    UC04 --> UC10["UC-10: Duyệt và xuất bản WordPress (N1+N5)"]
     UC05 --> UC10
     UC06 --> UC10
 ```
@@ -34,127 +50,249 @@ flowchart TD
 ---
 
 ### UC-01: Phân tích thương hiệu và sinh tập prompt
-
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N2** (Các gói công việc: B01, B02, B03, B04) |
-| **API Endpoints** | `PUT /api/brand`<br>`POST /api/brand-profiles/analyze`<br>`POST /api/brand-profiles/versions`<br>`POST /api/brand-profiles/activate`<br>`POST /api/b04/inputs`, `POST /api/b04/runs`, `GET /api/b04/runs/:id` |
-| **Services & Agents** | `backend/brand_brief.py`: Phân tích brief, trích xuất thuộc tính<br>`backend/brief_analysis.py`: Nhận diện thông tin thiếu, sinh câu hỏi làm rõ<br>`backend/prompt_generation.py`: Sinh tập prompt theo 4 intent<br>`backend/semantic_dedup.py`: Lọc trùng ngữ nghĩa bằng embeddings |
-| **Validators & Contracts** | `backend/contracts/brand_visibility.py`: `brand_profile_schema()`, `prompt_set_schema()`<br>Luật phân bố prompt: $\ge 30$ prompts, mỗi intent $\ge 15\%$, brand mention $\le 10\%$ chỉ ở navigational.<br>Ngưỡng cosine similarity: 0.90 |
-| **Lưu trữ (SQLite)** | Bảng `workspace_meta` (`brand`), bảng `n5_brand_profiles`, bảng `b04_inputs`, bảng `b04_runs` |
-| **Frontend UI** | `src/pages/Brand.tsx`, `src/pages/PromptDedup.tsx`, `src/features/brand-brief/`, `src/features/prompt-generation/` |
-| **Automated Tests** | `test_brand_brief.py`, `test_brief_*.py`, `test_prompt_generation.py`, `test_prompt_trial.py`, `test_semantic_dedup.py`, `test_b04_workspace.py` |
-| **Phụ thuộc** | Shared Store, LLM Provider (Gemma/Qwen/Upstage), Upstage Embeddings (B04) |
-| **Truy vết Debug** | Tra cứu bảng `b04_runs` theo `fingerprint`; xem log thay đổi cấu hình brand trong `workspace_meta`. |
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-01, Phân nhóm N2).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Tiếp nhận tài liệu thương hiệu (brand brief), phân tích cá tính/giọng văn, sinh câu hỏi làm rõ các điểm khuyết thiếu, phát sinh tập 30+ prompt theo 4 nhóm intent tìm kiếm và lọc trùng lặp ngữ nghĩa bằng cosine similarity embeddings.
+* **Frontend UI**:
+  - [`src/pages/Brand.tsx`](../../src/pages/Brand.tsx): Quản lý Brand Profile và chỉnh sửa phiên bản.
+  - [`src/pages/PromptDedup.tsx`](../../src/pages/PromptDedup.tsx): Giao diện lọc trùng prompt và hiển thị ma trận phân bổ intent.
+  - [`src/features/brand-brief/`](../../src/features/brand-brief/): Form tải tài liệu và panel câu hỏi làm rõ.
+  - [`src/features/prompt-generation/`](../../src/features/prompt-generation/): Danh sách prompt đã sinh và bộ lọc độ tương đồng.
+* **API Endpoints**:
+  - `PUT /api/brand` (Quyền: `admin`): Cập nhật cấu hình thương hiệu active.
+  - `POST /api/brand-profiles/analyze` (Quyền: `admin`): Phân tích brand brief.
+  - `POST /api/brand-profiles/versions` (Quyền: `admin`): Tạo phiên bản cấu hình thương hiệu mới.
+  - `POST /api/brand-profiles/activate` (Quyền: `admin`): Kích hoạt phiên bản thương hiệu.
+  - `POST /api/b04/inputs` (Quyền: `writer`, `admin`): Tiếp nhận danh sách prompt thô.
+  - `POST /api/b04/runs` (Quyền: `writer`, `admin`): Khởi chạy pipeline lọc trùng ngữ nghĩa B04.
+  - `GET /api/b04/runs/:id`: Lấy chi tiết kết quả lọc trùng và phân cụm prompt.
+* **Services & Core Logic**:
+  - [`backend/brand_brief.py`](../../backend/brand_brief.py): Trích xuất thuộc tính định vị và brand voice.
+  - [`backend/brief_analysis.py`](../../backend/brief_analysis.py): Kiểm tra tiêu chí hoàn chỉnh của brief, sinh danh sách câu hỏi làm rõ.
+  - [`backend/prompt_generation.py`](../../backend/prompt_generation.py): Sinh tối thiểu 30 prompt bao phủ 4 intent (`informational`, `navigational`, `commercial`, `transactional`).
+  - [`backend/semantic_dedup.py`](../../backend/semantic_dedup.py): Khử trùng lặp ngữ nghĩa với ngưỡng tương đồng $\ge 0.90$.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `workspace_meta` (key: `brand`).
+  - Bảng `n5_brand_profiles` (id, version, name, data, is_active, created_at).
+  - Bảng `b04_inputs`, bảng `b04_runs` (lưu trữ vector embeddings và kết quả deduplication theo fingerprint).
+* **Automated Tests**:
+  - `backend/tests/test_brand_brief.py`, `test_brief_analysis.py`, `test_prompt_generation.py`, `test_semantic_dedup.py`, `test_b04_workspace.py`.
 
 ---
 
 ### UC-02: Nghiên cứu nguồn và kho tri thức
-
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N3** (Các gói công việc: R01, R02, R03, R04) |
-| **API Endpoints** | `POST /api/research/search` (tìm kiếm web qua Tavily)<br>`POST /api/research/fetch` (tải trang trực tiếp theo URL)<br>`GET /api/sources/:id` (chi tiết nguồn) |
-| **Services & Agents** | `backend/research.py`: Điều phối tìm kiếm & quản lý kho nguồn<br>`backend/research_fetch.py`: Tải trang theo domain allowlist, bóc tách nội dung HTML<br>`backend/retrieval/service.py`: Dịch vụ truy hồi kết hợp BM25 & SQLite vector store |
-| **Validators & Contracts** | `contracts/n3-01/SourceRecord.schema.json`, `SourceSnapshot.schema.json`<br>Phân hạng domain: Trust Tiers A, B, C.<br>Tính bất biến: Mã băm SHA-256 (`contentHash`), SQLite triggers chặn sửa/xóa snapshot |
-| **Lưu trữ (SQLite)** | Bảng `sources`, bảng append-only `source_snapshots`, bảng `source_fetch_log`, sidecar file `.local/raw-snapshots/` |
-| **Frontend UI** | `src/pages/Knowledge.tsx`, `src/SourceDetails.tsx`, `src/EvidenceInspector.tsx` |
-| **Automated Tests** | `test_research.py`, `test_source_snapshots.py`, `test_source_audit.py`, `test_retrieval_*.py`, `test_n3_contracts.py` |
-| **Phụ thuộc** | Tavily Search API (khi tìm kiếm web), SQLite Store, SQLite Vector Store (numpy) |
-| **Truy vết Debug** | Tra cứu bảng `source_fetch_log` để xem HTTP status và failure stage; kiểm tra bảng `source_snapshots` để đối chiếu phiên bản `version`. |
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-02, Phân nhóm N3).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Tìm kiếm nguồn tin qua Tavily API, tải trang theo danh sách tên miền tin cậy (allowlist), bóc tách nội dung HTML thành các đoạn trích (chunks), lưu trữ snapshot bất biến với chữ ký SHA-256 và phân loại Trust Tier (A/B/C), cung cấp dịch vụ truy hồi lai BM25 + Vector Search.
+* **Frontend UI**:
+  - [`src/pages/Knowledge.tsx`](../../src/pages/Knowledge.tsx): Quản trị kho nguồn, tra cứu trạng thái thu thập.
+  - [`src/SourceDetails.tsx`](../../src/SourceDetails.tsx): Xem chi tiết các snapshot và nội dung raw đã lưu.
+  - [`src/EvidenceInspector.tsx`](../../src/EvidenceInspector.tsx): Thanh tra trích dẫn và đối chiếu văn bản gốc.
+* **API Endpoints**:
+  - `POST /api/research/search` (Quyền: `writer`, `admin`): Tìm kiếm web thời gian thực qua Tavily.
+  - `POST /api/research/fetch` (Quyền: `writer`, `admin`): Tải trực tiếp tài liệu từ URL theo domain allowlist.
+  - `GET /api/sources`: Danh sách toàn bộ nguồn tin trong kho tri thức.
+  - `GET /api/sources/:id`: Chi tiết bản ghi nguồn, lịch sử cập nhật và snapshot.
+* **Services & Core Logic**:
+  - [`backend/research.py`](../../backend/research.py): Quản lý kho nguồn và điều phối truy vấn tìm kiếm.
+  - [`backend/research_fetch.py`](../../backend/research_fetch.py): Tải trang HTML an toàn, bóc tách text và lọc mã độc.
+  - [`backend/retrieval/service.py`](../../backend/retrieval/service.py): Dịch vụ truy hồi lai (Hybrid Retrieval Service).
+  - [`backend/retrieval/bm25.py`](../../backend/retrieval/bm25.py): Thuật toán tìm kiếm từ khóa BM25 OKAPI.
+  - [`backend/retrieval/vector_store.py`](../../backend/retrieval/vector_store.py): Lưu trữ và tìm kiếm vector tương đồng trên SQLite (`numpy`).
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `sources`: Định danh nguồn, URL, domain, trust tier, snapshot hiện hành.
+  - Bảng `source_snapshots`: Bảng append-only lưu trữ `contentHash` SHA-256, dung lượng, version. Có SQLite Triggers (`prevent_snapshot_modification`, `prevent_snapshot_deletion`) bảo vệ tính bất biến.
+  - Bảng `source_fetch_log`: Nhật ký tải trang phục vụ debug lỗi mạng.
+* **Automated Tests**:
+  - `backend/tests/test_research.py`, `test_source_snapshots.py`, `test_source_audit.py`, `test_retrieval_service.py`, `test_retrieval_bm25.py`, `test_retrieval_vector.py`, `test_n3_contracts.py`.
 
 ---
 
-### UC-03: Dàn ý và viết bài GEO
-
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N4** (Các gói công việc: W01, W02, W03, W04) |
-| **API Endpoints** | `POST /api/articles` (tạo draft hoặc khởi chạy AI)<br>`POST /api/articles/:id/run` (tiếp tục workflow) |
-| **Services & Agents** | `backend/agent/workflow.py`: Bộ điều phối vòng lặp agent đa bước<br>`backend/agent/writer.py`: Sinh OutlinePlan và Draft bài viết<br>`backend/agent/writing.py`: Cấu trúc hóa phần thân, bóc tách đoạn trích |
-| **Validators & Contracts** | Dàn ý `OutlinePlan` schema, `draft_request_schema()`<br>Luật GEO: Độ dài 800–2.000 từ, cấu trúc answer-first, có FAQ, bảng so sánh dữ liệu.<br>Chống đạo văn: `backend/agent/validators.py` kiểm tra n-gram overlap với nguồn |
-| **Lưu trữ (SQLite)** | Bảng `articles` (cột `data` chứa `outline`, `sections`, `targetPrompts`, `writerValidation`) |
-| **Frontend UI** | `src/pages/Articles.tsx`, `src/features/articles/CreateArticlePage.tsx`, `src/features/articles/ArticleDocument.tsx`, `src/ArticleEditor.tsx` |
-| **Automated Tests** | `test_n4_writer.py`, `test_n4_validation.py`, `test_writer_contract.py`, `test_backend.py` |
-| **Phụ thuộc** | UC-01 (Brand context), UC-02 (Nguồn tài liệu trích dẫn), LLM Client (Gemma/Qwen) |
-| **Truy vết Debug** | Xem mảng `article['trace']` (các bước `outline`, `writer`, token usage); xem `article['writerTrace']` ghi nhận prompt, input, output và attempt từng vòng. |
+### UC-03: Dàn ý và viết bài GEO (Kèm Chunked Section Batching)
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-03, Phân nhóm N4).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Nhận từ khóa/brief, sinh dàn ý có cấu trúc (`OutlinePlan`), viết bản thảo bài viết theo phong cách Answer-First, chèn bảng dữ liệu trực quan và FAQ có định dạng Schema, kiểm tra chống đạo văn bằng thuật toán so khớp n-gram.
+* **Cơ chế Chunked Batching**: Khi dàn ý có nhiều section, module `Writer` tự động chia thành các batch nhỏ (`batch_size=2` sections/lần) để đảm bảo không vượt quá giới hạn token output (`finish_reason=length`) và tránh HTTP Timeout của các model như UIT Qwen/Gemma hay Upstage `solar-mini4`.
+* **Frontend UI**:
+  - [`src/pages/Articles.tsx`](../../src/pages/Articles.tsx): Danh sách bài viết và tiến trình xử lý.
+  - [`src/features/articles/CreateArticlePage.tsx`](../../src/features/articles/CreateArticlePage.tsx): Wizard tạo bài viết mới.
+  - [`src/features/articles/ArticleDocument.tsx`](../../src/features/articles/ArticleDocument.tsx): Trình đọc bài viết hỗ trợ highlight citation.
+  - [`src/ArticleEditor.tsx`](../../src/ArticleEditor.tsx): Trình biên tập nội dung bài viết.
+* **API Endpoints**:
+  - `POST /api/articles` (Quyền: `writer`): Tạo bản nháp hoặc kích hoạt toàn bộ workflow AI.
+  - `POST /api/articles/:id/run` (Quyền: `writer`): Tiếp tục chạy các stage còn dang dở của bài viết.
+  - `GET /api/articles/:id`: Lấy chi tiết toàn bộ trạng thái bài viết và vết thực thi (`trace`).
+* **Services & Core Logic**:
+  - [`backend/agent/workflow.py`](../../backend/agent/workflow.py): Vòng lặp điều phối trạng thái đa bước (`outline` $\rightarrow$ `writer` $\rightarrow$ `factcheck` $\rightarrow$ `editor`).
+  - [`backend/agent/writer.py`](../../backend/agent/writer.py): Sinh dàn ý `OutlinePlan`, sinh section theo batch, hợp nhất bản thảo và FAQ.
+  - [`backend/agent/writer_contracts.py`](../../backend/agent/writer_contracts.py): Contract cấu trúc dữ liệu cho Outline và Section.
+  - [`backend/agent/writing.py`](../../backend/agent/writing.py): Bóc tách tiêu đề, định dạng khối FAQ và Answer-First.
+  - [`backend/agent/validators.py`](../../backend/agent/validators.py): Kiểm tra đạo văn n-gram với tài liệu nguồn.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `articles`: Trường `data` lưu trữ JSON chứa `outline`, `sections`, `targetPrompts`, `writerValidation`, `writerTrace`.
+* **Automated Tests**:
+  - `backend/tests/test_n4_writer.py`, `test_n4_validation.py`, `test_writer_contract.py`, `test_backend.py`.
 
 ---
 
 ### UC-04: Fact-checker
-
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N3** (Các gói công việc: R01, R05, R06, R07) |
-| **API Endpoints** | Tự động thực thi trong workflow hoặc qua `POST /api/articles/:id/recheck` |
-| **Services & Agents** | `backend/agent/claim_extraction.py`: Tách khẳng định nguyên tử và định vị toạ độ câu<br>`backend/agent/fact_checker.py`: Đối soát khẳng định với bằng chứng nguồn tin<br>`backend/agent/evidence_policy.py`: Chính sách xác thực bằng chứng theo Trust Tier |
-| **Validators & Contracts** | `contracts/n3-03/ClaimReport.schema.json`<br>Phán quyết: `supported`, `contradicted`, `unverifiable`.<br>Chính sách số liệu: Số liệu định lượng bắt buộc có $\ge 1$ nguồn Tier A hoặc $\ge 2$ nguồn Tier B độc lập |
-| **Lưu trữ (SQLite)** | Bảng `articles` (cột `verification`, `claims`, `verificationHistory`) |
-| **Frontend UI** | `src/EvidenceInspector.tsx`, `src/pages/ArticleDetail.tsx` (ngăn đối soát bằng chứng) |
-| **Automated Tests** | `test_factcheck_m1.py`, `test_factcheck_m2.py`, `test_verification_contract.py` |
-| **Phụ thuộc** | UC-02 (Snapshot chunks và kho nguồn), UC-03 (Bản thảo bài viết), LLM Provider |
-| **Truy vết Debug** | Xem object `article['verification']`: kiểm tra `phase`, `claims`, lý do `uncheckedReason` hoặc `abstainReason`. |
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-04, Phân nhóm N3).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Trích xuất các khẳng định nguyên tử (atomic claims) từ bài viết kèm tọa độ đoạn/câu, đối soát khẳng định với các đoạn trích từ snapshot nguồn tin, áp dụng chính sách Trust Tier (Số liệu định lượng bắt buộc có $\ge 1$ nguồn Tier A hoặc $\ge 2$ nguồn Tier B độc lập), phát sinh báo cáo phán quyết (`supported`, `contradicted`, `unverifiable`).
+* **Frontend UI**:
+  - [`src/EvidenceInspector.tsx`](../../src/EvidenceInspector.tsx): Thanh tra bằng chứng trực quan, phân tích câu và liên kết nguồn.
+  - [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx): Tab đối soát Fact-check và danh sách claim vi phạm.
+* **API Endpoints**:
+  - Kích hoạt tự động trong vòng lặp workflow (`POST /api/articles/:id/run`).
+  - `POST /api/articles/:id/recheck` (Quyền: `writer`): Chạy lại toàn bộ quy trình kiểm chứng độc lập.
+* **Services & Core Logic**:
+  - [`backend/agent/claim_extraction.py`](../../backend/agent/claim_extraction.py): Tách câu chứa dữ liệu/thông tin thực tế.
+  - [`backend/agent/fact_checker.py`](../../backend/agent/fact_checker.py): Đối chiếu claim với vector chunks nguồn.
+  - [`backend/agent/evidence_policy.py`](../../backend/agent/evidence_policy.py): Thực thi quy tắc phân hạng nguồn tin Tier A/B/C.
+  - `contracts/n3-03/ClaimReport.schema.json`: Schema chuẩn xác nhận claim.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `articles`: Trường `verification` (báo cáo fact-check hiện tại), `claims`, `verificationHistory`.
+* **Automated Tests**:
+  - `backend/tests/test_factcheck_m1.py`, `test_factcheck_m2.py`, `test_verification_contract.py`.
 
 ---
 
 ### UC-05: Editor SEO-GEO
-
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N4** (Các gói công việc: W05, W06, W07) |
-| **API Endpoints** | Tự động kích hoạt ở Stage 2 của workflow bài viết, hoặc qua `POST /api/articles/:id/editor` |
-| **Services & Agents** | `backend/agent/editor.py`: Biên tập toàn bài độc lập<br>`backend/agent/validators.py`: Bộ kiểm tra luật định lượng |
-| **Validators & Contracts** | `EditorReview` contract (rubric v2.0, checklist $\ge 15$ tiêu chí)<br>Nhóm luật: `seo`, `geo`, `brand`, `compliance`. Kết hợp phương thức `rule` (tất định) và `llm` (ngữ nghĩa).<br>Server gate: Điểm số $\ge 80/100$ và `compliance == True` |
-| **Lưu trữ (SQLite)** | Bảng `articles` (`editorReview`, `validationIssues`) |
-| **Frontend UI** | `src/pages/ArticleDetail.tsx` (Bảng điểm Editor, danh sách góp ý sửa đổi theo vị trí) |
-| **Automated Tests** | `test_editor_v2.py`, `test_n4_writer.py` |
-| **Phụ thuộc** | UC-01 (Giọng văn thương hiệu), UC-03 (Bản thảo bài viết), UC-04 (Báo cáo Fact-check) |
-| **Truy vết Debug** | Đọc mảng `article['editorReview']['items']` để xác định chính xác rule nào vi phạm và xem gợi ý sửa đổi. |
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-05, Phân nhóm N4).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Đánh giá toàn diện bản thảo theo 15+ tiêu chí thuộc 4 nhóm (`seo`, `geo`, `brand`, `compliance`), kết hợp bộ luật tất định (rule-based) và chấm điểm ngữ nghĩa qua LLM (semantic scoring), yêu cầu điểm số $\ge 80/100$ và `compliance == True` để bài viết đạt điều kiện xét duyệt xuất bản.
+* **Frontend UI**:
+  - [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx): Bảng điểm Editor review, radar/checklist chi tiết từng tiêu chí, danh sách cảnh báo sửa đổi.
+* **API Endpoints**:
+  - Kích hoạt tự động tại Stage 2 của workflow.
+  - `POST /api/articles/:id/editor` (Quyền: `writer`): Chạy lại đánh giá biên tập độc lập.
+* **Services & Core Logic**:
+  - [`backend/agent/editor.py`](../../backend/agent/editor.py): Điều phối chấm điểm và tạo báo cáo `EditorReview`.
+  - [`backend/agent/validators.py`](../../backend/agent/validators.py): Thực thi các quy tắc kiểm tra độ dài (800-2000 từ), mật độ từ khóa, cấu trúc FAQ, cấu trúc answer-first.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `articles`: Cột `data` chứa `editorReview` (điểm số, chi tiết từng rule, góp ý cải thiện) và `validationIssues`.
+* **Automated Tests**:
+  - `backend/tests/test_editor_v2.py`, `test_n4_writer.py`.
 
 ---
 
 ### UC-06: Schema markup JSON-LD
-
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N5** (Các gói công việc: P01, P02, P03) |
-| **API Endpoints** | `GET /api/n5/revisions/:id/schema`<br>`POST /api/n5/revisions/:id/schema/generate`<br>`POST /api/n5/revisions/:id/schema/validate` |
-| **Services & Agents** | `backend/n5_schema.py`: Sinh và kiểm tra cấu trúc dữ liệu schema.org |
-| **Validators & Contracts** | JSON Schema cho các kiểu dữ liệu `Article`, `NewsArticle`, `FAQPage`.<br>Đối soát tính đồng nhất: `@context`, tiêu đề, thông tin tác giả, nhà xuất bản và ngày tạo |
-| **Lưu trữ (SQLite)** | Bảng `n5_schema_profiles` (lưu snapshot schema gắn liền với revision bài viết) |
-| **Frontend UI** | `src/pages/ArticleDetail.tsx` (Tab xem trước JSON-LD và trạng thái hợp lệ) |
-| **Automated Tests** | `test_n5_schema.py` |
-| **Phụ thuộc** | UC-03 (Nội dung bài viết để trích xuất FAQ/Headline), UC-01 (Brand context) |
-| **Truy vết Debug** | Tra cứu bảng `n5_schema_profiles` theo `revision_id`, xem các cảnh báo trong trường `errors`. |
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-06, Phân nhóm N5).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Trích xuất dữ liệu bài viết và thông tin thương hiệu để sinh dữ liệu có cấu trúc Schema.org theo định dạng JSON-LD (`Article`, `NewsArticle`, `FAQPage`, `HowTo`), kiểm tra tính hợp lệ của schema trước khi xuất bản.
+* **Frontend UI**:
+  - [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx): Tab xem trước Schema JSON-LD và công cụ kiểm tra hợp lệ.
+* **API Endpoints**:
+  - `GET /api/n5/revisions/:id/schema`: Lấy schema markup gắn với revision.
+  - `POST /api/n5/revisions/:id/schema/generate` (Quyền: `writer`): Phát sinh mã schema JSON-LD.
+  - `POST /api/n5/revisions/:id/schema/validate`: Xác thực tính hợp lệ của schema.
+* **Services & Core Logic**:
+  - [`backend/n5_schema.py`](../../backend/n5_schema.py): Trình phát sinh và kiểm tra cấu trúc dữ liệu JSON-LD tuân thủ đặc tả Schema.org.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `n5_schema_profiles`: Lưu trữ schema JSON-LD gắn với `revision_id` và trạng thái `valid`.
+* **Automated Tests**:
+  - `backend/tests/test_n5_schema.py`.
 
 ---
 
 ### UC-07: Đo AI visibility
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-07, Phân nhóm N2).
+* **Trạng thái triển khai**: Triển khai một phần (Partially implemented).
+* **Trách nhiệm nghiệp vụ**: Đo lường tỷ lệ xuất hiện thương hiệu (mention rate) và thứ hạng trích dẫn nguồn trên các câu hỏi tìm kiếm AI mục tiêu trước và sau khi bài viết được tối ưu.
+* **Hiện trạng & Giới hạn**: Đã có module tính toán công thức và UI hiển thị kết quả đo lường nội bộ; chưa tích hợp bot cào dữ liệu tìm kiếm thực tế bên ngoài (Perplexity / Gemini Search bot live querying).
+* **Frontend UI**:
+  - [`src/pages/Visibility.tsx`](../../src/pages/Visibility.tsx): Bảng so sánh tỷ lệ hiển thị theo từng prompt và biểu đồ trực quan.
+* **API Endpoints**:
+  - `POST /api/visibility` (Quyền: `writer`, `reviewer`): Kích hoạt phép đo visibility.
+  - `GET /api/visibility/:id`: Lấy chi tiết lịch sử đo lường.
+* **Services & Core Logic**:
+  - [`backend/api/measurements.py`](../../backend/api/measurements.py): Bộ tính toán tỷ lệ nhắc tên và tần suất trích dẫn.
+  - [`backend/contracts/brand_visibility.py`](../../backend/contracts/brand_visibility.py): Định nghĩa schema cho chỉ số đo lường.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `workspace_meta`: Key `measurements`.
+* **Automated Tests**:
+  - `backend/tests/test_brand_visibility_contract.py`.
 
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N2** (Các gói công việc: B01, B05, B06, B07) |
-| **API Endpoints** | `POST /api/visibility` (thực hiện phép đo)<br>`GET /api/visibility/:id` (chi tiết kết quả) |
-| **Services & Agents** | `backend/api/measurements.py`: Bộ tính toán chỉ số xuất hiện thương hiệu<br>`backend/contracts/brand_visibility.py`: Contract cấu trúc phép đo |
-| **Validators & Contracts** | Đo lường tỷ lệ nhắc tên (mention rate), số lần trích dẫn nguồn trước và sau khi tối ưu nội dung |
-| **Lưu trữ (SQLite)** | Bảng `workspace_meta` (key `measurements`) |
-| **Frontend UI** | `src/pages/Visibility.tsx` (Bảng thống kê tỷ lệ hiển thị theo prompt và biểu đồ) |
-| **Automated Tests** | `test_brand_visibility_contract.py` |
-| **Phụ thuộc** | UC-01 (Bộ prompt mục tiêu), UC-03 (Bài viết phục vụ đo lường). Lưu ý: UC-07 là quy trình đo lường độc lập, không nằm trên đường gác cổng chặn (non-blocking) luồng duyệt và xuất bản UC-10. |
-| **Truy vết Debug** | Đọc trường `measurements` trong `workspace_meta`, đối chiếu các cột `before` và `after` của từng prompt. |
+---
+
+### UC-08: Làm mới bài cũ
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-08, Phân nhóm N4/N5).
+* **Trạng thái triển khai**: Triển khai một phần (Partially implemented).
+* **Trách nhiệm nghiệp vụ**: Quản lý lịch sử chỉnh sửa bài viết qua các snapshot revision, hỗ trợ khóa lạc quan (`optimistic concurrency locking` qua trường `contentVersion`), cơ chế recheck để kiểm định lại bài viết khi kho nguồn tin cập nhật.
+* **Hiện trạng & Giới hạn**: Tầng backend đã cài đặt đầy đủ bảng `n5_revisions`, cơ chế tăng `contentVersion` chống ghi đè dữ liệu đồng thời và API `POST /recheck`; giao diện visual diff so sánh khác biệt 2 phiên bản trực quan chưa hoàn thiện.
+* **Frontend UI**:
+  - [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx): Hiển thị số phiên bản và lịch sử sửa đổi cơ bản.
+* **API Endpoints**:
+  - `POST /api/articles/:id/recheck` (Quyền: `writer`): Kích hoạt kiểm tra lại toàn diện nội dung.
+  - `GET /api/n5/revisions`: Lấy danh sách lịch sử snapshot bài viết.
+* **Services & Core Logic**:
+  - [`backend/storage/workspace.py`](../../backend/storage/workspace.py): Kiểm tra `contentVersion` trong `update_article()`.
+  - [`backend/n5_repository.py`](../../backend/n5_repository.py): Quản lý lưu trữ revision và audit log.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `articles` (cột `contentVersion`).
+  - Bảng `n5_revisions` (lưu trữ snapshot toàn bộ nội dung từng phiên bản).
+* **Automated Tests**:
+  - `backend/tests/test_n5_repository.py`.
+
+---
+
+### UC-09: Lịch nội dung và bộ nhớ dài hạn
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-09, Phân nhóm N4/N5).
+* **Trạng thái triển khai**: Triển khai một phần (Partially implemented).
+* **Trách nhiệm nghiệp vụ**: Sắp xếp hàng đợi sản xuất bài viết, lập kế hoạch nội dung định kỳ và nén ngữ cảnh dài hạn (context compaction) để agent không bị tràn token khi xử lý chuỗi nhiều bài viết liên tiếp.
+* **Hiện trạng & Giới hạn**: Đã có module nén ngữ cảnh ([`backend/agent/context_compactor.py`](../../backend/agent/context_compactor.py)) và logic quản lý hàng đợi `queueTotals`; giao diện Lịch 4 tuần (4-week visual calendar grid $\ge 8$ bài) chưa được dựng trên frontend.
+* **Frontend UI**:
+  - [`src/pages/Articles.tsx`](../../src/pages/Articles.tsx): Thanh lọc hàng đợi (`queueTotals`) và phím tắt chuyển nhanh bài viết kế tiếp.
+* **API Endpoints**:
+  - `GET /api/articles`: Hỗ trợ filter theo trạng thái hàng đợi (`draft`, `review`, `published`).
+* **Services & Core Logic**:
+  - [`backend/agent/context_compactor.py`](../../backend/agent/context_compactor.py): Tóm tắt và nén lịch sử thực thi agent để giữ token trong ngưỡng an toàn.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `articles` (trạng thái `status`, thứ tự ưu tiên).
+* **Automated Tests**:
+  - `backend/tests/test_n4_live.py`.
 
 ---
 
 ### UC-10: Duyệt và xuất bản WordPress
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-10, Phân nhóm N1+N5).
+* **Trạng thái triển khai**: Hoàn thành & Đạt chuẩn (Implemented and thoroughly tested).
+* **Trách nhiệm nghiệp vụ**: Gác cổng phê duyệt bài viết nghiêm ngặt trên máy chủ (Server Approval Gate), ngăn chặn tuyệt đối việc tự động xuất bản mà không có con người xác nhận, đồng bộ bài viết và Schema JSON-LD sang WordPress.com qua OAuth2 REST API kèm cơ chế khóa lease chống race-condition.
+* **Frontend UI**:
+  - [`src/pages/Articles.tsx`](../../src/pages/Articles.tsx): Giao diện hàng đợi duyệt bài (Approval queue).
+  - [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx): Modal duyệt bài, từ chối bài kèm lý do, panel kết nối và kích hoạt job xuất bản WordPress.
+* **API Endpoints & Phân quyền Chi tiết**:
+  - `POST /api/articles/:id/approve` (Quyền bắt buộc: `reviewer` theo [`backend/auth.py:44`](../../backend/auth.py)): Duyệt bài viết local (yêu cầu quyền `reviewer` và thỏa mãn toàn bộ điều kiện gác cổng `can_approve()`; vai trò `admin` hoặc `writer` đều bị từ chối 403).
+  - `POST /api/articles/:id/reject` (Quyền bắt buộc: `reviewer` theo [`backend/auth.py:44`](../../backend/auth.py)): Từ chối bài viết và trả về trạng thái `draft`.
+  - `POST /api/publication-jobs` (Quyền: `writer`, `reviewer` theo [`backend/auth.py:37`](../../backend/auth.py)): Tạo publication job mới ở trạng thái `awaiting_approval`.
+  - `POST /api/publication-jobs/:id/confirm` (Quyền bắt buộc: `reviewer` theo [`backend/auth.py:37`](../../backend/auth.py) và [`backend/n5_api.py:350`](../../backend/n5_api.py)): Xác nhận phát hành bài viết lên remote WordPress site. Thực thi nguyên tắc Two-Person Rule / Bốn mắt: người tạo job không được tự xác nhận (`job['createdBy'] != user['username']`). Vai trò `admin` bị từ chối 403.
+  - `GET /api/wordpress`: Kiểm tra trạng thái kết nối WordPress.
+  - `POST /api/wordpress/connect` (Quyền: `admin`): Bắt đầu luồng OAuth2.
+  - `GET /api/wordpress/callback` (Quyền: `admin`): Xử lý OAuth2 callback từ WordPress.
+* **Services & Core Logic**:
+  - [`backend/agent/content.py:can_approve()`](../../backend/agent/content.py): Server Approval Gate kiểm tra:
+    1. Trạng thái `status == 'review'`.
+    2. Có công bố nguồn gốc AI `aiDisclosure == True`.
+    3. Không còn claim số liệu chưa giải quyết `unresolvedNumericalClaims == 0`.
+    4. Thẩm định Fact-checking đạt chuẩn `passVerificationGate == True`.
+    5. Điểm Editor SEO-GEO $\ge 80$ và `compliance == True`.
+  - [`backend/n5_api.py`](../../backend/n5_api.py): Quản lý vòng đời job xuất bản (state machine: `pending_confirmation` $\rightarrow$ `executing` $\rightarrow$ `completed`/`failed`).
+  - [`backend/n5_wordpress.py`](../../backend/n5_wordpress.py): Adapter kết nối WordPress.com REST API với cơ chế khóa lease và kiểm tra site allowlist.
+* **Mô hình Dữ liệu (SQLite)**:
+  - Bảng `articles`: Các trường `approvedAt`, `approvedBy`, `approvalReasons`.
+  - Bảng `n5_publication_jobs`: Lưu trữ trạng thái job, target site ID, remote post ID, lease token và thời hạn hết hạn.
+  - Bảng `n5_audit_log`: Nhật ký ghi lại toàn bộ hành động duyệt/xuất bản của người dùng.
+* **Automated Tests**:
+  - `backend/tests/test_n5_publication.py`, `test_wordpress.py`, `test_n5_preflight.py`.
 
-| Tiêu chí | Chi tiết triển khai |
-|---|---|
-| **Chủ trì** | **N1 + N5** (N1 phụ trách UI/UX luồng duyệt; N5 phụ trách Backend CMS adapter) |
-| **API Endpoints** | `POST /api/articles/:id/approve` (Duyệt local với server gate khắt khe)<br>`POST /api/articles/:id/reject` (Từ chối bài và trả về bản nháp)<br>`POST /api/n5/publications` (Khởi tạo publication job)<br>`POST /api/n5/publications/:id/confirm` (Con người xác nhận đăng/cập nhật remote)<br>`GET /api/wordpress`, `POST /api/wordpress/connect`, `GET /api/wordpress/callback` |
-| **Services & Agents** | `backend/agent/content.py` (`can_approve()`): Server gate kiểm tra toàn diện<br>`backend/n5_api.py`: Quản lý vòng đời job xuất bản<br>`backend/n5_wordpress.py`: Adapter tương tác với WordPress.com REST API |
-| **Validators & Contracts** | **Server Gate**: Bắt buộc `status == 'review'`, `aiDisclosure == True`, `unresolvedNumericalClaims == 0`, `passVerificationGate == True`, `editorReview.score >= 80`, `editorReview.compliance == True`.<br>**CMS Idempotency**: Kiểm tra site ID allowlist, khóa lease chống race-condition. |
-| **Lưu trữ (SQLite)** | Bảng `articles` (`approvedAt`, `approvedBy`, `approvalReasons`), bảng `n5_publication_jobs`, bảng `n5_audit_log` |
-| **Frontend UI** | `src/pages/Articles.tsx` (hàng đợi duyệt), `src/pages/ArticleDetail.tsx` (nút duyệt/trả bài, panel xuất bản WordPress) |
-| **Automated Tests** | `test_n5_publication.py`, `test_wordpress.py`, `test_n5_preflight.py` |
-| **Phụ thuộc** | Kết quả thẩm định từ UC-03 (nội dung), UC-04 (Fact-checking gate), UC-05 (Editor review gate), UC-06 (Schema markup), và OAuth token WordPress (khi đồng bộ CMS). Hoàn toàn độc lập với phép đo UC-07. |
-| **Truy vết Debug** | Kiểm tra bảng `n5_publication_jobs` (trạng thái `pending_confirmation`, `executing`, `completed`); đọc `n5_audit_log` để xem lịch sử duyệt của người dùng. |
+---
+
+### UC-11: MCP server (Model Context Protocol)
+* **Định danh nghiệp vụ**: Use Case chính thức (UC-11).
+* **Trạng thái triển khai**: Chưa triển khai (Not implemented / Kế hoạch tương lai).
+* **Trách nhiệm nghiệp vụ**: Cung cấp giao diện chuẩn Model Context Protocol (MCP) qua giao thức JSON-RPC để các AI agent bên ngoài (Claude Desktop, Cursor, Custom Agents) có thể truy vấn kho tri thức và kích hoạt quy trình tạo bài viết của Folio như một bộ công cụ tiêu chuẩn.
+* **Hiện trạng**: Toàn bộ hệ thống hiện đang sử dụng giao thức HTTP REST API nội bộ (`/api/*`). MCP Server chưa được lập trình.
+* **Hướng phát triển tương lai**:
+  - Xây dựng module `backend/mcp_server.py` triển khai đặc tả MCP SDK với 2 nhóm capability:
+    1. **Resources**: `sources://{id}`, `articles://{id}` để agent ngoài đọc kho tri thức.
+    2. **Tools**: `research_source(url)`, `verify_claim(text, context)`, `run_seo_editor(article_id)`.

@@ -1,0 +1,40 @@
+# Domain 3: Khởi tạo & Tái sinh Nội dung (Authoring & Refresh)
+
+**Thành viên Phụ trách Chính:** Võ Thị Xuân Quỳnh (`wuindapoet`)  
+**Các Use Case Quản lý:**
+- **UC-03:** Dàn ý và viết bài chuẩn GEO (Outline & Writing)
+- **UC-08:** Làm mới bài viết cũ (Content Refresh & Revision)
+
+---
+
+## 1. Mục tiêu Nghiệp vụ của Domain
+
+Domain này là "công xưởng sáng tạo nội dung", chịu trách nhiệm biến các chỉ dẫn thương hiệu và tài liệu nghiên cứu thành các bài viết hoàn chỉnh:
+1. **Dàn ý & Viết bài Định hướng GEO (UC-03):**
+   - **Lập Dàn ý Thông minh (`OutlinePlan`):** Xác định cấu trúc tiêu đề H1/H2/H3 hợp lý, phân bổ các câu hỏi người dùng mục tiêu, cấu trúc phần hỏi đáp nhanh (FAQ) và các bước hướng dẫn (How-To).
+   - **Mẫu Thiết kế Answer-First (Answer-First Pattern):** Đưa câu trả lời súc tích, trực diện (Direct Summary) lên đầu mỗi mục con trước khi diễn giải chi tiết, giúp các Answer Engine dễ dàng trích dẫn làm đoạn trích nổi bật (Featured Snippet).
+   - **Viết theo Phân đoạn Song song (Batching Execution):** Chia nhỏ bài viết dài (800 - 2.000 từ) thành các batch nhỏ (2 sections/lần gọi LLM) để kiểm soát nghiêm ngặt token limit, tránh hiện tượng mô hình bị cắt cụt văn bản hoặc suy giảm chất lượng ở phần cuối bài.
+   - **Gắn Trích dẫn Nguồn Tự động (Citations):** Mỗi đoạn khẳng định sự thật đều được gắn thẻ nguồn tương ứng từ kết quả truy hồi của Domain 2.
+   - **Kiểm soát Văn phong & Chống Đạo văn:** Tuân thủ giọng văn thương hiệu và giới hạn trùng lặp câu chữ (n-gram repetition $\le 5\%$).
+2. **Làm mới Bài viết Cũ (UC-08):**
+   - Tiếp nhận phản hồi từ Editor Agent hoặc yêu cầu cập nhật khi có dữ liệu/sự thật mới từ Kho tri thức.
+   - Tự động viết lại (Rewrite) có định hướng cho các đoạn vi phạm mà vẫn giữ nguyên vẹn cấu trúc và những phần thông tin chuẩn xác đã có.
+   - Lưu trữ các bản nháp theo lịch sử phiên bản bất biến (`n5_revisions`).
+
+---
+
+## 2. Bản đồ Mã nguồn & Điểm cuối API
+
+| Thành phần | Vị trí File | Chức năng Kỹ thuật |
+|---|---|---|
+| **Frontend** | `src/ArticleEditor.tsx`<br>`src/pages/ArticleDetail.tsx` (Draft view) | Trình soạn thảo văn bản, giao diện xem dàn ý, thanh tiến độ sinh bài theo từng batch |
+| **API Endpoints** | `backend/api/articles.py` | `POST /api/articles/{id}/run`<br>`POST /api/articles/{id}/edit`<br>`POST /api/articles/{id}/recheck` |
+| **Core Logic** | `backend/agent/writer.py`<br>`backend/agent/workflow.py`<br>`backend/agent/writer_contracts.py`<br>`backend/n4_live.py` | Pipeline sinh dàn ý, bộ nạp skill GEO, cơ chế section batching, thuật toán kiểm tra lặp từ |
+| **Kiểm thử** | `backend/tests/test_n4_writer.py`<br>`backend/tests/test_writer_contract.py`<br>`backend/tests/test_n4_live.py` | Kiểm thử sinh dàn ý hợp lệ, batching hoàn chỉnh, bắt lỗi token limit và trích dẫn chuẩn |
+
+---
+
+## 3. Dữ liệu Đánh giá Cần Hoàn thiện (Evaluation Dataset)
+
+- Chuẩn bị ít nhất **5 kịch bản sinh bài hoàn chỉnh** từ các tập prompt khác nhau để đo lường độ phủ của prompt (Prompt Coverage) và tính tự nhiên của bài viết.
+
