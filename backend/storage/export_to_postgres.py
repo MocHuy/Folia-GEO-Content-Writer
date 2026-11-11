@@ -32,7 +32,7 @@ def export_sqlite_to_postgres_sql(sqlite_path: str, output_path: str = None) -> 
     for table in tables:
         cur.execute(f"PRAGMA table_info({table})")
         columns = [col[1] for col in cur.fetchall()]
-        cur.execute(f"SELECT * FROM {table}")
+        cur.execute(f"SELECT * FROM {table} ORDER BY rowid")
         rows = cur.fetchall()
         if not rows:
             continue
@@ -55,6 +55,12 @@ def export_sqlite_to_postgres_sql(sqlite_path: str, output_path: str = None) -> 
                     vals.append(f"'{escaped}'")
             val_str = ", ".join(vals)
             lines.append(f"INSERT INTO {table} ({col_names}) VALUES ({val_str}) ON CONFLICT DO NOTHING;")
+        serial_column = {"n5_audit": "seq", "source_fetch_log": "id"}.get(table)
+        if serial_column:
+            lines.append(
+                f"SELECT setval(pg_get_serial_sequence('{table}', '{serial_column}'), "
+                f"MAX({serial_column})) FROM {table};"
+            )
         lines.append("")
 
     conn.close()

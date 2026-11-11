@@ -3,7 +3,6 @@ import copy
 import hashlib
 import json
 import re
-import sqlite3
 from uuid import uuid4
 from .errors import ApiError
 from ..contracts.brand_visibility import validate_contract
@@ -19,6 +18,8 @@ def encode(value):
 class PromptDedupAPI:
     def __init__(self,store,embedding_factory=None,chat=None):
         self.store,self.embedding_factory,self.chat=store,embedding_factory,chat
+        if getattr(store, "managed_schema", False):
+            return
         with store.connect() as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS b04_inputs (
@@ -78,8 +79,12 @@ class PromptDedupAPI:
                 other=json.loads(raw)['brand']
                 if (other['id'],other['version'])==(brand['id'],brand['version']) and other!=brand:
                     raise ApiError(409,'BrandProfile ID/version đã có nội dung khác.')
-            try: db.execute('INSERT INTO b04_inputs VALUES (?,?,?,?)',(key,ps['id'],ps['version'],encode(data)))
-            except sqlite3.IntegrityError: raise ApiError(409,'Phiên bản đã được lưu; tải lại danh sách.') from None
+            inserted = db.execute(
+                'INSERT INTO b04_inputs (key,set_id,version,data) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
+                (key, ps['id'], ps['version'], encode(data)),
+            )
+            if not inserted.rowcount:
+                raise ApiError(409, 'Phiên bản đã được lưu; tải lại danh sách.')
         return dict(key=key,**data)
 
     def run(self,b,user):
@@ -105,9 +110,9 @@ class PromptDedupAPI:
             run=dict(id=str(uuid4()),status='pending',input_key=key,input=source,
                      config=self.config(),max_refills=budget,result=None,output_key=None,
                      origin='provider',created_by=user['username'])
-            db.execute('INSERT INTO b04_runs VALUES (?,?,?,?,?,?,?)',
+            db.execute('INSERT INTO b04_runs (id,owner,token,fingerprint,input_key,status,data) VALUES (?,?,?,?,?,?,?)',
                 (run['id'],user['username'],token,fingerprint,key,'pending',encode(run)))
-        # No SQLite or workspace lock held across provider calls.
+        # Release the transaction and workspace lock before calling providers.
         embedding=None
         try:
             embedding=self.embedding_factory()
@@ -126,10 +131,13 @@ class PromptDedupAPI:
                 ps=run['result']['prompt_set']
                 data=dict(brand=source['brand'],prompt_set=ps,origin=run['origin'])
                 output_key=hashlib.sha256(encode(data).encode()).hexdigest()
-                try:
-                    db.execute('INSERT INTO b04_inputs VALUES (?,?,?,?)',(output_key,ps['id'],ps['version'],encode(data)))
+                inserted = db.execute(
+                    'INSERT INTO b04_inputs (key,set_id,version,data) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',
+                    (output_key,ps['id'],ps['version'],encode(data)),
+                )
+                if inserted.rowcount:
                     run['output_key']=output_key
-                except sqlite3.IntegrityError:
+                else:
                     run.update(status='needs_review',error={'code':'output_version_conflict'})
                     run['result'].update(status='needs_review',prompt_set=None)
             db.execute("UPDATE b04_runs SET status=?,data=? WHERE id=? AND status='pending'",

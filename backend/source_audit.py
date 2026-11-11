@@ -249,7 +249,10 @@ def validate_corpus(
                 # Check raw HTML sidecar file if path provided
                 raw_meta = db_snap.get("rawHtml") or {}
                 raw_path = raw_meta.get("path") or raw_meta.get("sidecarPath")
-                if raw_path and os.path.exists(raw_path):
+                if raw_meta.get("storage") == "postgresql":
+                    if not source_repo.store.verify_raw_html(raw_meta):
+                        report.add_error("db_immutability", f"Raw HTML hash mismatch for snapshot {snap_id}")
+                elif raw_path and os.path.exists(raw_path):
                     if not verify_raw_html(raw_meta):
                         report.add_error(
                             "db_immutability",

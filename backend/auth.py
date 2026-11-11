@@ -62,7 +62,7 @@ class Auth:
                 if not db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
                     salt = secrets.token_bytes(16)
                     digest = self._hash("123", salt)
-                    db.execute("INSERT INTO users VALUES (?, ?, ?, ?)", (username, salt, digest, role))
+                    db.execute("INSERT INTO users VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING", (username, salt, digest, role))
 
     def users(self):
         with self.store.connect() as db:

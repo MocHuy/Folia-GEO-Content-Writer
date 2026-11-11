@@ -412,6 +412,7 @@ def test_main_startup_regression_without_key_error(monkeypatch):
     monkeypatch.setattr(main_mod.uvicorn, "run", fake_run)
     monkeypatch.setattr(main_mod, "load_dotenv", lambda *a, **kw: None)
 
+    monkeypatch.setenv("DATABASE_URL", "postgresql://folio@localhost/folio")
     # Run with UIT credentials only
     monkeypatch.setenv("LLM_PROVIDER", "uit")
     for name, value in uit_env({}).items():
@@ -423,6 +424,7 @@ def test_main_startup_regression_without_key_error(monkeypatch):
     assert len(created_apps) == 1
     # Client must be properly configured from os.environ
     args, kwargs = created_apps[0]
+    assert args[0] == "postgresql://folio@localhost/folio"
     client = args[1]
     assert client is not None
     assert client.provider == "uit"

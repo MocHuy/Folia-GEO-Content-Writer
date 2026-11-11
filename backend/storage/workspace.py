@@ -16,6 +16,8 @@ from ..api.errors import ApiError
 
 
 class Store:
+    managed_schema = False
+
     def __init__(self, path):
         requested = Path(path)
         self.path = requested if requested.suffix in (".db", ".sqlite", ".sqlite3") else requested.with_suffix(".sqlite3")
@@ -31,6 +33,10 @@ class Store:
                 CREATE TABLE IF NOT EXISTS sessions (token_hash BLOB PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username), expires_at INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
             """)
+        self._initialize(self.legacy_path)
+
+    def _initialize(self, legacy_path=None):
+        with self.connect() as db:
             present = db.execute("SELECT 1 FROM workspace_meta WHERE key='schemaVersion'").fetchone()
         self.n5 = N5Repository(self)
         self.source_repo = SourceRepository(self)
@@ -45,14 +51,14 @@ class Store:
                 for source in self.state['sources']:
                     self.source_repo.backfill_source(db, source)
         else:
-            existing = self.legacy_path.exists()
-            state = json.loads(self.legacy_path.read_text(encoding="utf-8-sig")) if existing else copy.deepcopy(TEMPLATE)
+            existing = legacy_path is not None and legacy_path.exists()
+            state = json.loads(legacy_path.read_text(encoding="utf-8-sig")) if existing else copy.deepcopy(TEMPLATE)
             if state.get("schemaVersion") not in (1, 2, 3):
                 raise ValueError("Workspace không hợp lệ; giữ file để kiểm tra.")
             if existing and state["schemaVersion"] != 3:
-                backup = self.legacy_path.with_suffix(self.legacy_path.suffix + ".before-python.bak")
+                backup = legacy_path.with_suffix(legacy_path.suffix + ".before-python.bak")
                 if not backup.exists():
-                    shutil.copyfile(self.legacy_path, backup)
+                    shutil.copyfile(legacy_path, backup)
             # The original JSON file remains untouched as a migration backup.
             self.state = migrate_workspace(state, existing)
             with self.connect() as db:
@@ -79,7 +85,7 @@ class Store:
             state["articles"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM articles ORDER BY position")]
             state["sources"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM sources ORDER BY position")]
         if state.get("schemaVersion") != 3:
-            raise ValueError("SQLite workspace không tương thích.")
+            raise ValueError("Workspace không tương thích.")
         return state
 
     def save(self):
@@ -113,7 +119,7 @@ class Store:
     def _write_state(self, db):
         for key, value in self.state.items():
             if key not in ("articles", "sources"):
-                db.execute("INSERT OR REPLACE INTO workspace_meta VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
+                db.execute("INSERT INTO workspace_meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value=excluded.value", (key, json.dumps(value, ensure_ascii=False)))
         db.execute("DELETE FROM articles")
         db.executemany("INSERT INTO articles VALUES (?, ?, ?)", (
             (item["id"], index, json.dumps(item, ensure_ascii=False))

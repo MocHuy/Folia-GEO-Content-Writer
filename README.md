@@ -158,7 +158,7 @@ Hệ thống được xây dựng theo kiến trúc phân tầng (Layered Clean 
 | **Backend Framework**| Python 3.11+, FastAPI 0.115+, Uvicorn | API Gateway, Dependency Injection, định tuyến Domain Routers |
 | **AI / LLM** | UIT LLM Gateway (Gemma 2, Qwen 2.5), httpx | Sinh dàn ý, biên soạn bài viết, phân tích khẳng định, chấm điểm biên tập |
 | **RAG & Search** | BM25, Dense Vector Embeddings, RRF | Thuật toán truy xuất lai ghép tài liệu tiếng Việt |
-| **Cơ sở dữ liệu** | PostgreSQL 16 (pgvector) | Lưu trữ workspace, bảng nháp, snapshot bằng chứng, phiên bản bài viết |
+| **Cơ sở dữ liệu** | PostgreSQL 16 | Lưu trữ workspace, bảng nháp, snapshot bằng chứng, phiên bản bài viết |
 | **Bảo mật & Phân quyền**| PBKDF2-HMAC-SHA256, Session Cookies, RBAC | Xác thực người dùng, bảo vệ máy chủ, ngăn chặn truy cập trái phép |
 | **Tích hợp CMS** | WordPress REST API Client | Xuất bản bài viết tự động theo luồng công việc đã duyệt |
 
@@ -212,7 +212,7 @@ nhom-19/
 │   └── TongQuanDoAn/                    # Yêu cầu đề tài, diễn giải 11 Use Case & Tiêu chí
 ├── evals/                               # Bộ dữ liệu đánh giá Offline Eval
 ├── scripts/                             # Scripts tiện ích & init database
-│   └── init_postgres.sql                # DDL khởi tạo PostgreSQL 17 bảng & triggers
+│   └── init_postgres.sql                # DDL tham khảo từ cấu hình Docker cũ
 ├── Dockerfile                           # Đóng gói Backend container
 ├── Dockerfile.frontend                  # Đóng gói Frontend container
 ├── docker-compose.yml                   # Điều phối toàn bộ dịch vụ (DB + BE + FE)
@@ -233,7 +233,7 @@ Dự án hỗ trợ 2 hình thức khởi chạy: **Chạy tự động bằng D
 
 Đây là phương thức nhanh nhất. Bạn **không cần cài đặt Python, Node.js hay PostgreSQL trên máy tính**. Docker sẽ tự động thiết lập toàn bộ 3 dịch vụ:
 
-- **Database:** PostgreSQL 16 (tích hợp `pgvector`, tự nạp 17 bảng DDL) tại cổng `5432`.
+- **Database:** PostgreSQL 16 tại cổng `5432`. Backend tự tạo schema khi khởi động và lưu dữ liệu trong volume `folio_pgdata`.
 - **Backend:** FastAPI Server tại cổng `3001`.
 - **Frontend:** React + Vite tại cổng `5173`.
 
@@ -244,16 +244,27 @@ Dự án hỗ trợ 2 hình thức khởi chạy: **Chạy tự động bằng D
 Mở terminal tại thư mục gốc và chạy:
 
 ```bash
-docker compose up
+docker compose up --build
 ```
 
 *(Nếu muốn chạy ngầm để tiếp tục dùng terminal, thêm cờ `-d`: `docker compose up -d`)*
 
 - Truy cập giao diện ứng dụng: **[http://localhost:5173](http://localhost:5173)**
-- Truy cập tài liệu API Swagger: **[http://localhost:3001/docs](http://localhost:3001/docs)**
+- Kiểm tra API: **[http://localhost:3001/api/health](http://localhost:3001/api/health)**
 - Kết nối trực tiếp cơ sở dữ liệu: `localhost:5432` (User: `folio`, Password: `folio_password`, Database: `folio_db`)
 
-> **Cơ chế Hot-Reload:** Mã nguồn thư mục `./src` và `./backend` đã được gắn trực tiếp (Volume Mount). Bạn mở code trên máy tính sửa đổi thì trang web sẽ tự động cập nhật ngay lập tức mà không cần build lại container.
+Vite tự cập nhật khi sửa mã nguồn frontend. Sau khi sửa mã Python, chạy `docker compose restart backend`.
+
+Lần khởi động đầu tiên trên database trống sẽ tạo dữ liệu demo. Nếu cần chuyển dữ liệu từ `.local/workspace.sqlite3`, chạy các lệnh sau trước khi khởi động backend lần đầu trên volume mới:
+
+```bash
+docker compose up -d --wait postgres
+.venv/bin/python -m backend.storage.export_to_postgres
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U folio -d folio_db < .local/workspace_postgres_dump.sql
+docker compose up --build
+```
+
+File SQL chứa dữ liệu workspace và thông tin xác thực đã băm. Giữ file trong `.local/`. HTML thu thập ở bản SQLite cũ có thể nằm trong các file riêng dưới `.local/raw-snapshots/`; lệnh xuất SQL chỉ chuyển dữ liệu trong database.
 
 #### 3. Dừng ứng dụng
 Khi không sử dụng nữa:
@@ -272,6 +283,7 @@ Dành cho các thành viên muốn chạy trực tiếp bằng trình thông d�
 - **Python:** Phiên bản `3.11` trở lên.
 - **Node.js:** Phiên bản `20.0` trở lên (Khuyến nghị `22.x`).
 - **npm:** Phiên bản `10.x` trở lên.
+- **PostgreSQL:** Một database PostgreSQL mà backend có quyền tạo bảng và ghi dữ liệu.
 
 #### 2. Cài đặt các gói phụ thuộc
 ```bash
@@ -291,11 +303,11 @@ pip install -r requirements.txt
 npm install
 ```
 
-#### 3. Cấu hình biến môi trường (Tùy chọn)
+#### 3. Cấu hình biến môi trường
 ```bash
 cp .env.example .env
 ```
-*(Hệ thống hỗ trợ cấu hình mặc định nên có thể khởi chạy và thử nghiệm ngay lập tức mà không cần API key).*
+Đặt `DATABASE_URL` trong `.env` theo database của bạn. API key là tùy chọn khi chạy demo.
 
 #### 4. Khởi chạy đồng thời Backend và Frontend
 Tại thư mục gốc, chạy lệnh:
@@ -318,10 +330,10 @@ Nếu bạn muốn chạy database PostgreSQL bằng Docker nhưng muốn chạy
 
 ```bash
 # 1. Bật riêng cơ sở dữ liệu PostgreSQL chạy ngầm
-docker compose up postgres -d
+docker compose up -d postgres
 
 # 2. Khởi chạy ứng dụng ngoài máy thật
-npm run dev
+DATABASE_URL=postgresql://folio:folio_password@127.0.0.1:5432/folio_db npm run dev
 ```
 
 ---

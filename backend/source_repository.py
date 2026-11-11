@@ -81,6 +81,8 @@ def verify_raw_html(raw_html_meta: Optional[Dict[str, Any]]) -> bool:
 class SourceRepository:
     def __init__(self, store):
         self.store = store
+        if getattr(store, "managed_schema", False):
+            return
         with store.connect() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS source_snapshots (
@@ -290,7 +292,7 @@ class SourceRepository:
                 {
                     "version": row[0],
                     "snapshotId": row[1],
-                    "capturedAt": row[2],
+                    "capturedAt": row[2].isoformat() if hasattr(row[2], "isoformat") else row[2],
                 }
                 for row in history
             ],

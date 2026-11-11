@@ -45,10 +45,11 @@ def test_export_sqlite_to_postgres(tmp_path):
     assert "'\\x010203'::bytea" in dump
 
 
-def test_storage_factory(tmp_path):
+def test_storage_factory(tmp_path, monkeypatch):
     sqlite_target = tmp_path / "local.sqlite3"
     store = get_workspace_store(str(sqlite_target))
     assert isinstance(store, Store)
 
+    monkeypatch.setattr(PostgresWorkspaceAdapter, "_bootstrap", lambda self: None)
     pg_store = get_workspace_store("postgresql://user:pass@localhost:5432/folio")
     assert isinstance(pg_store, PostgresWorkspaceAdapter)

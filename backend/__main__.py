@@ -1,6 +1,5 @@
 """Explicit runtime entry point; this is the only module that loads .env."""
 import os
-from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 from .app import create_app
@@ -10,7 +9,10 @@ from .research import ResearchService
 from .research_fetch import DEFAULT_DOMAINS
 
 def main():
-    load_dotenv(override=True)
+    load_dotenv()
+    database_url = os.environ.get('DATABASE_URL', '').strip()
+    if not database_url.startswith(('postgresql://', 'postgres://')):
+        raise SystemExit('Thiết lập DATABASE_URL trỏ đến PostgreSQL trước khi chạy backend.')
     client = configured_client(os.environ)
     wordpress = WordPressConfig(
         client_id=os.environ.get('WORDPRESS_CLIENT_ID', '').strip(),
@@ -20,14 +22,12 @@ def main():
         publish_site_url=os.environ.get('WORDPRESS_PUBLISH_SITE_URL', '').strip(),
         allow_fixture_publish=os.environ.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').strip().lower() == 'true',
     )
-    data_file = os.environ.get('DATA_FILE', '.local/workspace.sqlite3')
     research = ResearchService(os.environ.get('TAVILY_API_KEY', ''),
         domains=os.environ.get('RESEARCH_ALLOWED_DOMAINS', ','.join(DEFAULT_DOMAINS)).split(','),
-        cache_path=Path(data_file).parent / 'research-cache.json',
         tiers=os.environ.get('RESEARCH_DOMAIN_TIERS'))
     from .embedding_provider import UpstageEmbeddings
     upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
-    app = create_app(data_file, client, wordpress_config=wordpress, research_client=research,
+    app = create_app(database_url, client, wordpress_config=wordpress, research_client=research,
                      embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None)
     uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')))
 if __name__ == '__main__':

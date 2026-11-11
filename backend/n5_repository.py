@@ -33,6 +33,8 @@ def revision_data(article, brand):
 class N5Repository:
     def __init__(self, store):
         self.store = store
+        if getattr(store, "managed_schema", False):
+            return
         with store.connect() as db:
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS n5_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -76,7 +78,7 @@ class N5Repository:
 
     def capture(self, db, article, brand):
         revision = revision_data(article, brand)
-        db.execute('INSERT OR IGNORE INTO n5_revisions VALUES (?, ?, ?, ?, ?)',
+        db.execute('INSERT INTO n5_revisions (id, article_id, version, created_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
                    (revision['revisionId'], article['id'], article.get('contentVersion', 0), now(), encode(revision)))
         return revision
 
@@ -97,7 +99,7 @@ class N5Repository:
         if db is None:
             with self.store.connect() as conn:
                 return self.record(kind, article_id, result, conn)
-        db.execute('INSERT INTO n5_records VALUES (?, ?, ?, ?, ?)',
+        db.execute('INSERT INTO n5_records (id,kind,article_id,created_at,data) VALUES (?, ?, ?, ?, ?)',
                    (result['id'], kind, article_id, result['at'], encode(result)))
         return result
 
@@ -159,7 +161,7 @@ class N5Repository:
                'payloadHash': digest(payload), 'state': 'queued' if approved else 'awaiting_approval',
                'createdBy': actor, 'createdAt': now(), 'attempt': 0, 'checkpoint': None,
                'result': None, 'error': None, 'leaseUntil': 0}
-        db.execute('INSERT INTO n5_jobs VALUES (?,?,?,?,?,?)',
+        db.execute('INSERT INTO n5_jobs (id,kind,scope,state,lease_until,data) VALUES (?,?,?,?,?,?)',
                    (job_id, kind, scope, job['state'], 0, encode(job)))
         self.audit(actor, 'enqueue', job['state'], db, jobId=job_id,
                    articleId=payload.get('articleId'), revisionId=payload.get('revisionId'))
@@ -201,7 +203,7 @@ class N5Repository:
             job.update(state='running', leaseUntil=timestamp + lease_seconds, leaseToken=token,
                        worker=worker, attempt=job['attempt'] + 1)
             self._write_job(db, job)
-            db.execute('INSERT INTO n5_attempts VALUES (?,?,?)',
+            db.execute('INSERT INTO n5_attempts (id,job_id,data) VALUES (?,?,?)',
                        (token, job_id, encode({'number': job['attempt'], 'worker': worker, 'startedAt': now()})))
             self.audit(worker, 'claim', 'running', db, jobId=job_id,
                        articleId=job['payload'].get('articleId'))
@@ -293,7 +295,7 @@ class N5Repository:
             item = {'profile': copy.deepcopy(profile), 'profileHash': hashlib.sha256(encode(profile).encode('utf-8')).hexdigest(),
                     'createdBy': actor, 'createdAt': now(), 'origin': origin,
                     'analysis': copy.deepcopy(analysis), 'submittedProfile': copy.deepcopy(submitted)}
-            db.execute('INSERT INTO n5_brand_profiles VALUES (?,?,?)', (profile['id'], profile['version'], encode(item)))
+            db.execute('INSERT INTO n5_brand_profiles (id,version,data) VALUES (?,?,?)', (profile['id'], profile['version'], encode(item)))
             self.audit(actor, 'brand-profile-save', 'candidate', db,
                        profileRef={'id': profile['id'], 'version': profile['version']}, origin=origin)
             return item

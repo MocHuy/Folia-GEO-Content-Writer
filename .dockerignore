@@ -1,0 +1,20 @@
+# Git metadata and local configuration
+.git
+**/.env
+**/.env.*
+**/.envrc
+!.env.example
+.local
+
+# Dependencies installed on the host
+**/node_modules
+**/.venv
+
+# Build output and test caches
+dist
+**/*.tsbuildinfo
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+test-results
+playwright-report

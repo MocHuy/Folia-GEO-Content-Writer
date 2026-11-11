@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: postgres:16
     container_name: folio-postgres
     restart: unless-stopped
     environment:
@@ -11,9 +11,8 @@ services:
       - "5432:5432"
     volumes:
       - folio_pgdata:/var/lib/postgresql/data
-      - ./scripts/init_postgres.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U folio -d folio_db"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U folio -d folio_db"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,7 +34,6 @@ services:
       - "3001:3001"
     volumes:
       - ./backend:/app/backend
-      - ./.local:/app/.local
 
   frontend:
     build:

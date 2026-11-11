@@ -13,7 +13,7 @@ from .api.errors import ApiError, text
 from .auth import Auth, COOKIE, authorize, register_auth_routes
 from .api.workspace import WorkspaceAPI
 from .runtime import ACTIVE, tick
-from .store import Store
+from .storage.factory import get_workspace_store
 from .web import markdown, register_web_routes
 from .wordpress import WordPressConnection, register_wordpress_routes
 from .paths import ROOT
@@ -39,13 +39,15 @@ def _seed_b04_trial_if_empty(b04):
 
 
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None):
-    store = Store(data_file)
+    store = get_workspace_store(data_file)
     auth = Auth(store)
     store.research_client = research_client or ResearchService(store=store)
     if not getattr(store.research_client, 'store', None):
         store.research_client.store = store
     if hasattr(store, 'source_repo') and hasattr(store.research_client, 'fetcher') and not getattr(store.research_client.fetcher, 'log_attempt', None):
         store.research_client.fetcher.log_attempt = store.source_repo.log_fetch_attempt
+    if store.managed_schema and hasattr(store.research_client, 'fetcher'):
+        store.research_client.fetcher.save_raw_html = store.save_raw_html
     wordpress = WordPressConnection(wordpress_config, wordpress_transport)
     n5 = N5API(store, wordpress, ai_client)
     store.n5.recover()
@@ -53,7 +55,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5, brand_profiles)
     from .api.prompt_dedup import PromptDedupAPI
     b04 = PromptDedupAPI(store, embedding_factory, ai_client)
-    if str(data_file).endswith('.local/workspace.sqlite3'):
+    if store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3'):
         _seed_b04_trial_if_empty(b04)
 
     @asynccontextmanager

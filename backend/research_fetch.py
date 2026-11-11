@@ -227,6 +227,7 @@ class PageFetcher:
         self.transport = transport
         self.resolver = resolver
         self.log_attempt = log_attempt
+        self.save_raw_html = save_raw_html
         self.pacing_lock = threading.Lock()
         self.next_request = {}
 
@@ -364,7 +365,7 @@ class PageFetcher:
 
                 source_id = 'web:' + digest(target_url)[:24]
                 snapshot_id = 'sha256:' + digest({'id': source_id, 'url': target_url, 'content': result['content']})
-                raw_meta = save_raw_html(snapshot_id, body)
+                raw_meta = self.save_raw_html(snapshot_id, body)
                 content_hash = normalized_content_hash(result['content'])
 
                 if self.log_attempt:
