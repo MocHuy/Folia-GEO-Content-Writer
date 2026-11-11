@@ -20,6 +20,7 @@ import ArticleEditor from "../ArticleEditor";
 import ArticleDocument from "../features/articles/ArticleDocument";
 import OutlinePanel from "../features/articles/OutlinePanel";
 import EditorPanel from "../features/articles/EditorPanel";
+import PublicationPanel from "../features/articles/PublicationPanel";
 import "../features/articles/writer.css";
 import { readyToReview } from "../features/articles/state";
 import EvidenceInspector, { claimLabel, actionLabel } from "../EvidenceInspector";
@@ -805,7 +806,8 @@ export default function ArticleDetail({
           />
         </aside>
       </div>
-      {!editorOpen && (
+      {!editorOpen && !running && !!article.content.length && <PublicationPanel article={article} role={role} connected={connected} refresh={refresh} />}
+      {!editorOpen && (running || !article.content.length) && (
         <section
           id="article-decision"
           className="article-decision"

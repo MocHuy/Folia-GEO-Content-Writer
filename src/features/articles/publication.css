@@ -1,0 +1,72 @@
+.publication-panel {
+  margin: 1.5rem 0 7rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+}
+.publication-panel h2 {
+  font-size: 1.25rem;
+  margin: 0 0 0.5rem;
+}
+.publication-step {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--border, #ddd);
+  margin-top: 1rem;
+}
+.publication-step h3 {
+  font-size: 1rem;
+  margin: 0 0 0.75rem;
+}
+.publication-panel label {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.75rem 0;
+  max-width: 650px;
+}
+.publication-panel input,
+.publication-panel select,
+.publication-panel textarea {
+  width: 100%;
+}
+.publication-panel textarea {
+  min-height: 80px;
+}
+.publication-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+.publication-panel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 380px;
+  overflow: auto;
+  padding: 1rem;
+  background: #f7f7fa;
+}
+.publication-panel details {
+  margin: 0.75rem 0;
+}
+.publication-job {
+  padding: 1rem 0;
+  border-top: 1px solid #ddd;
+  overflow-wrap: anywhere;
+}
+.publication-job .button {
+  margin: 0.5rem 0.5rem 0.5rem 0;
+}
+.publication-revision {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  font-size: 0.85rem;
+}
+@media (max-width: 600px) {
+  .publication-panel {
+    padding: 1rem;
+  }
+  .publication-actions .button {
+    width: 100%;
+  }
+}

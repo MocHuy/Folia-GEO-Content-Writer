@@ -10,7 +10,7 @@ from .agent.content import content_hash
 from .n5_repository import revision_data
 
 TEXT = {'type': 'string', 'minLength': 1, 'maxLength': 2000}
-PUBLICATION_POLICY = 'n5-publication-editor-v2'
+PUBLICATION_POLICY = 'n5-content-then-schema-v3'
 GROUPS = {'seo': 'seo', 'geo': 'geo', 'brand': 'brand', 'compliance': 'compliance',
           'SEO': 'seo', 'GEO': 'geo', 'Thương hiệu': 'brand', 'Tuân thủ': 'compliance'}
 BASE = {

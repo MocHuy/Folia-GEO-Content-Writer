@@ -246,7 +246,7 @@ def test_server_gate_blocks_approval_when_numerical_claim_persists_after_round_2
         approve(art, actor="editor")
 
 
-def test_server_gate_allows_approval_when_all_claims_are_supported():
+def test_server_gate_requires_web_evidence_even_when_fixture_claims_are_supported():
     art = make_test_article()
     stub = MultiRoundStub(revision_claim_text="Cúc Mộc là hoa cúc sấy túi 40 g với giá 85.000 ₫.")
 
@@ -259,10 +259,6 @@ def test_server_gate_allows_approval_when_all_claims_are_supported():
 
     assert art["status"] == "review"
     errors = can_approve(art)
-    assert not errors, f"Approval should have passed without errors, got: {errors}"
-
-    approve(art, actor="local-editor")
-    assert art["approvedAt"] is not None
-    assert art["approval"]["actor"] == "local-editor"
-    art["status"] = "published"
-    assert art["status"] == "published"
+    assert any('bằng chứng web' in error for error in errors)
+    with pytest.raises(ValueError):
+        approve(art, actor="local-editor")

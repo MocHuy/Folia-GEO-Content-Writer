@@ -70,14 +70,14 @@ def main():
         call('POST', 'auth/login', {'username': role, 'password': '123'})
 
     login('writer')
-    schema = call('POST', 'articles/a1/schema', {'revisionId': revision})
-    assert schema['valid']
     submission = call('POST', 'articles/a1/submit', {'revisionId': revision})
     login('reviewer')
     decision = call('POST', 'articles/a1/decide', {
         'revisionId': revision, 'submissionId': submission['submissionId'],
         'decision': 'approve', 'reason': 'Kiểm tra hợp đồng fixture offline'})
     login('writer')
+    schema = call('POST', 'articles/a1/schema', {'revisionId': revision})
+    assert schema['valid']
     job = call('POST', 'articles/a1/publication', {
         'revisionId': revision, 'site': site, 'requestId': 'offline-demo-request', 'action': 'publish'})
     blocked = client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code

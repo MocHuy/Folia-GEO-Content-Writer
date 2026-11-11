@@ -38,6 +38,19 @@ class FactCheckerService:
     def __init__(self, retrieval_service: Optional[RetrievalService] = None) -> None:
         self.retrieval_service = retrieval_service or RetrievalService()
 
+    def check_and_attach(self, store, article_id: str):
+        """Compute outside workspace lock, then validate against the current revision."""
+        import copy
+        from ..claim_report_boundary import attach_claim_report
+        from ..api.errors import ApiError
+        with store.lock:
+            article = next((a for a in store.state['articles'] if a['id'] == article_id), None)
+            if article is None:
+                raise ApiError(404, 'Không tìm thấy bài.')
+            snapshot = copy.deepcopy(article)
+        report = self.check_article(snapshot)
+        return attach_claim_report(store, article_id, report)
+
     def check_article(
         self,
         article: Dict[str, Any],

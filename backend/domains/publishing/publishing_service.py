@@ -22,6 +22,25 @@ def calculate_report_binding(article: dict, brand: dict) -> str:
     })
 
 
+def content_binding(article: dict, brand: dict) -> str:
+    """Content approval survives markup generation, never a change to its inputs."""
+    return digest({"content": content_hash(article), "brand": digest(brand),
+                   "evidence": evidence_hash(article), "verification": article.get("verification"),
+                   "editorReview": article.get("editorReview")})
+
+
+def evaluate_content_gate(article: dict, brand: dict, revision_id: str) -> list[str]:
+    errors = reasons(article)
+    if not article.get("aiDisclosure"):
+        errors.append("Thiếu nhãn AI.")
+    if not article.get("content"):
+        errors.append("Bài chưa có nội dung.")
+    errors += article.get("validationIssues", [])
+    errors += editor_gate_errors(article.get("editorReview") or {}, article, revision_id,
+                                 allow_fixture=article.get("engine") != "ai")
+    return list(dict.fromkeys(errors))
+
+
 def evaluate_publication_gate(article: dict, brand: dict, revision_id: str, allow_fixture: bool = False) -> list[str]:
     errors = reasons(article)
     if not article.get("aiDisclosure"):

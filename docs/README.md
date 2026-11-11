@@ -1,5 +1,7 @@
 # Tài liệu Dự án Folio GEO Content Studio (SE373)
 
+Cập nhật N5: [luồng duyệt nội dung → JSON-LD → WordPress và kiểm thử trình duyệt](domains/05-publishing-and-governance/publication-v3.md).
+
 Chào mừng bạn đến với kho tài liệu chính quy của dự án **Folio GEO Content Writer Agent** — Đề tài 04 môn **Kỹ nghệ Tác tử (SE373)**.
 
 Hệ thống tài liệu được thiết kế lại toàn diện theo **5 Domain nghiệp vụ**, phân công trách nhiệm rõ ràng cho **5 thành viên**, phân lập **3 tuyến công việc độc lập (Tracks A, B, C)**, bảo đảm tính truy vết 1-1 với mã nguồn thực tế và chuẩn bị đầy đủ cho buổi nghiệm thu, bảo vệ trước hội đồng giảng viên.

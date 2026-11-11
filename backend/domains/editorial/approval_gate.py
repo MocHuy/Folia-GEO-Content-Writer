@@ -31,8 +31,12 @@ def reasons(a):
     r = a.get("verification")
     if not r:
         return ["Chưa có kiểm chứng cho phiên bản hiện tại."]
+    if not isinstance(r, dict) or not isinstance(r.get('claims'), list):
+        return ['Báo cáo kiểm chứng sai cấu trúc.']
+    if 'summary' in r and 'adapterVersion' not in r:
+        return ['ClaimReport cần được gắn qua attach_claim_report để kiểm tra snapshot và coverage.']
     errors = []
-    if r.get("policyVersion") not in (POLICY_VERSION, "grounding-python-v1"):
+    if r.get("policyVersion") != POLICY_VERSION:
         errors.append("Chính sách kiểm chứng đã đổi; cần kiểm lại.")
     if r.get("contentHash") != content_hash(a) or r.get("contentVersion") != a.get("contentVersion"):
         errors.append("Nội dung đã đổi sau khi kiểm chứng.")
@@ -64,6 +68,8 @@ def reasons(a):
         if c["quote"] != "\n".join((bank[i]["quote"] for i in ids)) or c.get("sourceId") != bank[ids[0]]["sourceId"]:
             errors.append("Quote/source không khớp snapshot.")
             break
+    from ...claim_report_boundary import grounding_errors
+    errors += grounding_errors(a, r.get('claims', []))
     return list(dict.fromkeys(errors))
 
 

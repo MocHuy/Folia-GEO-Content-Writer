@@ -93,7 +93,11 @@ def prepare(tmp_path, *, fixture=True):
         'rubricVersion': 'n5-test-only', 'method': 'fixture', 'issues': []})
     client = TestClient(app, base_url='http://localhost')
     login(client, 'writer')
-    schema = ok(client.post('/api/articles/a1/schema', json={'revisionId': revision_id}))
+    # Arrange a precomputed fixture; HTTP ordering is exercised in the v3 tests.
+    from backend.n5_schema import generate
+    schema = generate(article, store.state['brand'], revision_id)
+    article['schemaResult'] = schema
+    store.save()
     assert schema['valid'], schema['errors']
     return app, client, remote, revision_id
 
@@ -317,6 +321,8 @@ def test_legacy_reject_revokes_n5_content_approval(tmp_path):
 
 def test_profile_roles_schema_stale_request_and_regeneration(tmp_path):
     app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    login(client, 'writer')
     profile = app.state.store.state['brand']['schemaProfile']
     assert client.put('/api/brand/schema-profile', json=profile).status_code == 403
     assert client.post('/api/articles/a1/schema', json={'revisionId': 'old'}).status_code == 409
@@ -334,6 +340,8 @@ def test_schema_ai_network_does_not_hold_workspace_lock_and_rejects_stale_result
     import threading
     from backend.n5_schema import build
     app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    login(client, 'writer')
     captured_article = copy.deepcopy(app.state.store.state['articles'][0])
     brand = copy.deepcopy(app.state.store.state['brand'])
     started, release = threading.Event(), threading.Event()

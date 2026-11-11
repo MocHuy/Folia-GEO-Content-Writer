@@ -20,6 +20,7 @@ from .domains.publishing import (
     calculate_report_binding as report_binding,
     evaluate_publication_gate as publication_reasons,
 )
+from .domains.publishing.publishing_service import content_binding, evaluate_content_gate
 
 
 class N5API:
@@ -46,6 +47,9 @@ class N5API:
     def gate(self, article):
         return publication_reasons(article, self.store.state['brand'], self.current(article),
                                    self.connection.config.allow_fixture_publish)
+
+    def content_gate(self, article):
+        return evaluate_content_gate(article, self.store.state['brand'], self.current(article))
 
     def expect_revision(self, article, body):
         if body.get('revisionId') != self.current(article):
@@ -109,14 +113,18 @@ class N5API:
             if action == 'submission' and method == 'GET':
                 records = self.repo.records('submission', article_id)
                 approvals = self.repo.records('content-decision', article_id)
+                approved = next((a for a in approvals if a['id'] == article.get('n5ApprovalId')
+                                 and a['decision'] == 'approve' and a['binding'] == content_binding(article, self.store.state['brand'])), None)
                 return {'revisionId': self.current(article), 'submissionId': article.get('n5SubmissionId'),
-                        'approvalId': article.get('n5ApprovalId'), 'gateReasons': self.gate(article),
+                        'approvalId': article.get('n5ApprovalId'), 'contentApproved': bool(approved),
+                        'contentGateReasons': self.content_gate(article), 'gateReasons': self.gate(article),
                         'submissions': records, 'decisions': approvals}
             if action == 'schema' and method == 'GET':
                 return article.get('schemaResult') or {'valid': False, 'errors': ['Chưa sinh JSON-LD.']}
             if action == 'schema' and method == 'POST' and body.get('mode') == 'ai':
                 require(user, 'writer')
                 self.expect_revision(article, body)
+                self.approved(article, self.store.state['brand'])
                 if not self.ai_client:
                     raise ApiError(503, 'Chưa cấu hình AI; dùng mode=deterministic để sinh offline.')
                 if article['status'] in {'researching', 'writing', 'checking'}:
@@ -144,9 +152,10 @@ class N5API:
             with self.store.lock:
                 article = self.article(article_id)
                 self.expect_revision(article, body)
+                self.approved(article, self.store.state['brand'])
+                if content_binding(article, self.store.state['brand']) != content_binding(captured, brand):
+                    raise ApiError(409, 'Báo cáo đã đổi trong khi sinh JSON-LD; cần chạy lại.')
                 article['schemaResult'] = result
-                article.pop('n5SubmissionId', None)
-                article.pop('n5ApprovalId', None)
                 self.store.save()
                 self.repo.record('schema', article_id, {'schemaResult': result})
                 return result
@@ -172,15 +181,14 @@ class N5API:
             return {'revisionId': self.current(article), 'article': article}
         if action == 'schema':
             require(user, 'writer')
+            self.approved(article, self.store.state['brand'])
             if body.get('mode', 'deterministic') != 'deterministic':
                 raise ApiError(400, 'mode phải là deterministic/ai.')
             if article['status'] in {'researching', 'writing', 'checking'}:
                 raise ApiError(409, 'Chờ bài xử lý xong trước khi sinh JSON-LD.')
             result = generate(article, self.store.state['brand'], self.current(article), body.get('candidate'))
             article['schemaResult'] = result
-            # Replacing a checked artifact always requires a new submission/decision.
-            article.pop('n5SubmissionId', None)
-            article.pop('n5ApprovalId', None)
+            # Markup is checked after content approval. Content binding excludes it.
             self.store.save()
             self.repo.record('schema', article_id, {'schemaResult': result})
             return result
@@ -193,7 +201,7 @@ class N5API:
             for key in ('versions', 'trace', 'n5SubmissionId', 'n5ApprovalId'):
                 snapshot.pop(key, None)
             submission = self.repo.record('submission', article_id, {
-                'revisionId': self.current(article), 'binding': report_binding(article, self.store.state['brand']),
+                'revisionId': self.current(article), 'binding': content_binding(article, self.store.state['brand']),
                 'actor': user['username'], 'snapshot': snapshot,
                 'brand': copy.deepcopy(self.store.state['brand'])})
             article.update(n5SubmissionId=submission['id'], status='review')
@@ -201,7 +209,7 @@ class N5API:
             self.store.save()
             self.repo.audit(user['username'], 'submit', 'pending', articleId=article_id,
                             revisionId=self.current(article), submissionId=submission['id'])
-            return {'submissionId': submission['id'], 'revisionId': self.current(article), 'gateReasons': self.gate(article)}
+            return {'submissionId': submission['id'], 'revisionId': self.current(article), 'gateReasons': self.content_gate(article)}
         if action == 'withdraw':
             require(user, 'writer')
             if not article.get('n5SubmissionId') or body.get('submissionId') != article['n5SubmissionId']:
@@ -224,7 +232,7 @@ class N5API:
             submission = next(item for item in submissions if item['id'] == submission_id)
             if article.get('n5ApprovalId'):
                 raise ApiError(409, 'Phiên này đã có quyết định; gửi duyệt lại để thay đổi.')
-            if submission['binding'] != report_binding(article, self.store.state['brand']):
+            if submission['binding'] != content_binding(article, self.store.state['brand']):
                 raise ApiError(409, 'Nội dung/báo cáo đã đổi sau khi gửi; cần gửi duyệt lại.')
             decision = body.get('decision')
             if decision not in {'approve', 'reject'}:
@@ -233,7 +241,7 @@ class N5API:
             if decision == 'approve':
                 if submission['actor'] == user['username'] or article.get('createdBy') == user['username']:
                     raise ApiError(403, 'Không tự duyệt bài của chính mình.')
-                errors = self.gate(article)
+                errors = self.content_gate(article)
                 if errors:
                     raise ApiError(409, ' '.join(errors))
             record = self.repo.record('content-decision', article_id, {
@@ -256,7 +264,7 @@ class N5API:
         approvals = self.repo.records('content-decision', article['id'])
         approval = next((a for a in approvals if a['id'] == article.get('n5ApprovalId')), None)
         if (not approval or approval['decision'] != 'approve' or
-                approval['binding'] != report_binding(article, brand)):
+                approval['binding'] != content_binding(article, brand)):
             raise ApiError(409, 'Cần duyệt nội dung đúng snapshot/báo cáo trước khi xuất bản.')
         return approval
 
