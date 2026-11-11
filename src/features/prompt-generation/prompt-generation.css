@@ -19,3 +19,333 @@
 .prompt-issues { padding: 12px 0; border-bottom: 1px solid #e4dfeb; }
 .prompt-issues summary { cursor: pointer; }
 .prompt-issues ul { line-height: 1.8; overflow-wrap: anywhere; }
+
+/* Dedicated Folio workspace styles for B04 Prompt Dedup page */
+.prompt-dedup-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  font-family: "Be Vietnam Pro", sans-serif;
+  color: var(--ink, #282330);
+}
+
+.prompt-dedup-banner {
+  padding: 16px 20px;
+  border: 1px solid var(--line, #e5e0eb);
+  border-left: 4px solid var(--accent, #68527e);
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prompt-dedup-banner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prompt-dedup-banner-header h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink, #282330);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prompt-dedup-banner p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, #5c5264);
+  line-height: 1.6;
+}
+
+.prompt-dedup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.prompt-dedup-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: #f4f0f8;
+  border: 1px solid #e4ddec;
+  color: #583f73;
+  font-weight: 500;
+}
+
+.prompt-dedup-card {
+  background: #fff;
+  border: 1px solid var(--line, #e4dfea);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.prompt-dedup-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink, #282330);
+  margin: 0 0 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prompt-dedup-controls-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.8fr) minmax(130px, 0.8fr);
+  gap: 16px;
+  align-items: end;
+}
+
+@media (max-width: 640px) {
+  .prompt-dedup-controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.prompt-dedup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prompt-dedup-field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink, #3a3243);
+}
+
+.prompt-dedup-field select {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid #ded9e5;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink, #282330);
+}
+
+.prompt-dedup-disclaimer {
+  font-size: 12px;
+  color: var(--muted, #756c7b);
+  line-height: 1.6;
+  margin-top: 14px;
+  padding: 10px 12px;
+  background: #faf8fc;
+  border-radius: 6px;
+  border: 1px dashed #e4dfeb;
+}
+
+.prompt-dedup-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line, #ede8f2);
+}
+
+.prompt-dedup-action-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink, #3a3243);
+  flex-wrap: wrap;
+}
+
+.prompt-dedup-action-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.prompt-dedup-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.prompt-dedup-status-badge.status-pending {
+  background: #fdf3d8;
+  color: #8a6100;
+  border: 1px solid #f2e0a6;
+}
+
+.prompt-dedup-status-badge.status-passed {
+  background: #eef8f2;
+  color: #1e7040;
+  border: 1px solid #c9ebd4;
+}
+
+.prompt-dedup-status-badge.status-needs_review {
+  background: #fdf6ea;
+  color: #9c6308;
+  border: 1px solid #f6deb4;
+}
+
+.prompt-dedup-status-badge.status-not_passed,
+.prompt-dedup-status-badge.status-failed {
+  background: #fdf1f1;
+  color: #ad2828;
+  border: 1px solid #f7cece;
+}
+
+.prompt-dedup-status-badge.status-idle {
+  background: #f4f3f6;
+  color: #696272;
+  border: 1px solid #e3e0e7;
+}
+
+.prompt-dedup-import {
+  border: 1px solid var(--line, #e4dfea);
+  border-radius: 8px;
+  background: #fff;
+  padding: 16px 20px;
+}
+
+.prompt-dedup-import summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: #43394d;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+}
+
+.prompt-dedup-import-body {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prompt-dedup-import-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.prompt-dedup-import-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+@media (max-width: 768px) {
+  .prompt-dedup-import-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.prompt-dedup-import-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink, #3a3243);
+}
+
+.prompt-dedup-import-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 10px;
+  border: 1px solid #ded9e5;
+  border-radius: 4px;
+  background: #fff;
+  resize: vertical;
+}
+
+.prompt-dedup-panel-card {
+  background: #fff;
+  border: 1px solid var(--line, #e4dfea);
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.prompt-dedup-history {
+  border: 1px solid var(--line, #e4dfea);
+  border-radius: 8px;
+  background: #fff;
+  padding: 16px 20px;
+}
+
+.prompt-dedup-history summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: #43394d;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  user-select: none;
+}
+
+.prompt-dedup-history-list {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prompt-dedup-history-item {
+  padding: 12px 14px;
+  border: 1px solid #ede8f2;
+  border-radius: 6px;
+  background: #faf9fc;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prompt-dedup-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.prompt-dedup-json-preview {
+  background: #25222b;
+  color: #e9e4f0;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: monospace;
+  overflow-x: auto;
+  max-height: 280px;
+  margin-top: 8px;
+}
+

@@ -14,7 +14,7 @@ from .provider import ProviderError, configured_client, repair_data, validate
 from .web import markdown
 
 
-def run_writer(client, root, revisions=1, max_calls=10):
+def run_writer(client, root, revisions=1, max_calls=10, batch_size=None):
     data = sample()
     article = {'id': 'n4-live-' + uuid4().hex[:12], 'engine': 'ai', 'model': client.model,
                'title': data['outline']['title'], 'keyword': data['outline']['primary_keyword'],
@@ -23,6 +23,8 @@ def run_writer(client, root, revisions=1, max_calls=10):
                'evidenceSources': data['sources'], 'sourceIds': [s['id'] for s in data['sources']],
                'createdAt': now(), 'updatedAt': now(), 'claims': [], 'status': 'writing', 'score': None,
                'runCallCount': 0, 'maxRunCalls': max_calls, 'inputOrigin': 'self-authored-fixture', 'factCheckStatus': 'not-run'}
+    if batch_size is not None:
+        article['writerBatchSize'] = batch_size
     begin_run(article)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -106,6 +108,7 @@ def main():
     parser.add_argument('--model')
     parser.add_argument('--revisions', type=int, choices=range(3), default=1)
     parser.add_argument('--max-calls', type=int, default=10)
+    parser.add_argument('--batch-size', type=int, default=None)
     args = parser.parse_args()
     from dotenv import dotenv_values
     config = {**dotenv_values('.env'), **os.environ}
@@ -121,7 +124,7 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
     else:
         root = Path('.local/n4-live') / (now().replace(':', '').replace('.', '') + '-' + uuid4().hex[:6])
-        result = run_writer(client, root, args.revisions, args.max_calls)
+        result = run_writer(client, root, args.revisions, args.max_calls, args.batch_size)
         print(json.dumps({'output': str(root), 'status': result['status'], 'calls': result['runCallCount']}, ensure_ascii=False))
         if result['status'] == 'failed':
             raise SystemExit(1)

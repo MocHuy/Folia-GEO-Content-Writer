@@ -556,3 +556,168 @@ def test_context_compaction_keeps_evidence_constraints_and_open_work():
     assert context['feedback']['claims'][0]['action'] == 'rewrite'
     assert summary['next_step'] == 'writer' and summary['compaction']['verified']
     assert summary['compaction']['contextSourceBytes'] < summary['compaction']['sourceBytes']
+
+
+
+def test_writer_truncated_output_raises_token_limit_and_rejects_partial_json():
+    import httpx
+    from backend.agent.workflow import advance
+    from backend.llm.client import Client
+    from backend.n4_demo import sample
+
+    data = sample()
+    article = {
+        'id': 'n4-truncation-test', 'engine': 'ai', 'model': 'solar-mini4',
+        'title': data['outline']['title'], 'keyword': data['outline']['primary_keyword'],
+        'intent': 'informational', 'excerpt': '', 'content': [], 'contentVersion': 0,
+        'targetPrompts': data['outline']['target_prompts'], 'brandSnapshot': data['brand'],
+        'evidenceSources': data['sources'], 'sourceIds': [s['id'] for s in data['sources']],
+        'status': 'writing', 'stageIndex': 0, 'runCallCount': 0, 'maxRunCalls': 5,
+        'outline': data['outline'], 'claims': [], 'writerTrace': [],
+    }
+
+    def handler(request):
+        truncated_json = '{"title": "Hướng dẫn trà thảo mộc tại nhà", "meta_description": "Hướng dẫn'
+        return httpx.Response(200, json={
+            'model': 'solar-mini4',
+            'choices': [{
+                'message': {'role': 'assistant', 'content': truncated_json},
+                'finish_reason': 'length',
+            }],
+            'usage': {'prompt_tokens': 300, 'completion_tokens': 4096, 'total_tokens': 4396},
+        })
+
+    client = Client('fake-key', 'solar-mini4', 'https://api.upstage.ai/v1', httpx.MockTransport(handler))
+
+    with pytest.raises(ProviderError) as exc_info:
+        advance(article, {'sources': article['evidenceSources']}, client)
+
+    assert exc_info.value.code == 'token_limit'
+    assert 'hết giới hạn token' in str(exc_info.value)
+    assert article['content'] == []
+    assert article['excerpt'] == ''
+    assert len(article['writerTrace']) == 1
+    assert article['writerTrace'][0]['error'] == 'token_limit'
+    assert article['writerTrace'][0]['output'] is None
+
+
+def test_writer_multi_batch_completion_with_mock_transport():
+    import httpx
+    from backend.agent.validators import validate_article
+    from backend.agent.writer import write_article
+    from backend.agent.writer_contracts import draft_output
+    from backend.llm.client import Client
+    from backend.n4_demo import sample
+
+    data = sample()
+    outline = copy.deepcopy(data['outline'])
+    # Add a second section to test multi-batch splitting
+    sec2 = copy.deepcopy(outline['sections'][0])
+    sec2.update(id='second', heading='Mục tiếp theo', level=3, format='paragraph')
+    outline['sections'].append(sec2)
+
+    full_draft = draft_output(data['draft'])
+    ref = {'sourceId': data['sources'][0]['id'], 'chunkId': data['sources'][0]['chunks'][0]['id']}
+    full_draft['sections']['prepare']['answer_first']['citations'] = [ref]
+    sec2_body = copy.deepcopy(full_draft['sections']['prepare'])
+    sec2_body['heading'] = 'Mục tiếp theo'
+    # level 3 has no answer_first in draft_request_schema
+    if 'answer_first' in sec2_body:
+        sec2_body['paragraphs'].insert(0, sec2_body.pop('answer_first'))
+    full_draft['sections']['second'] = sec2_body
+
+    article = {
+        'id': 'n4-multi-batch-test', 'engine': 'ai', 'model': 'solar-mini4',
+        'title': outline['title'], 'keyword': outline['primary_keyword'],
+        'intent': 'informational', 'excerpt': '', 'content': [], 'contentVersion': 0,
+        'targetPrompts': outline['target_prompts'], 'brandSnapshot': data['brand'],
+        'evidenceSources': data['sources'], 'sourceIds': [s['id'] for s in data['sources']],
+        'status': 'writing', 'stageIndex': 0, 'runCallCount': 0, 'maxRunCalls': 10,
+        'outline': outline, 'claims': [], 'writerTrace': [],
+    }
+    calls_received = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        schema_name = body['response_format']['json_schema']['name']
+        calls_received.append(schema_name)
+
+        if schema_name == 'geo_draft_batch_1':
+            batch_1_data = {
+                'title': full_draft['title'],
+                'meta_description': full_draft['meta_description'],
+                'excerpt': full_draft['excerpt'],
+                'sections': {outline['sections'][0]['id']: full_draft['sections'][outline['sections'][0]['id']]},
+                'missing_info': [],
+            }
+            return httpx.Response(200, json={
+                'model': 'solar-mini4',
+                'choices': [{
+                    'message': {'role': 'assistant', 'content': json.dumps(batch_1_data)},
+                    'finish_reason': 'stop',
+                }],
+                'usage': {'prompt_tokens': 200, 'completion_tokens': 400, 'total_tokens': 600},
+            })
+        elif schema_name == 'geo_draft_batch_2':
+            batch_2_data = {
+                'sections': {s['id']: full_draft['sections'][s['id']] for s in outline['sections'][1:]},
+                'faq_intro': full_draft['faq_intro'],
+                'faq': full_draft['faq'],
+                'missing_info': [],
+            }
+            return httpx.Response(200, json={
+                'model': 'solar-mini4',
+                'choices': [{
+                    'message': {'role': 'assistant', 'content': json.dumps(batch_2_data)},
+                    'finish_reason': 'stop',
+                }],
+                'usage': {'prompt_tokens': 200, 'completion_tokens': 500, 'total_tokens': 700},
+            })
+        raise ValueError(f'Unexpected schema: {schema_name}')
+
+    client = Client('fake-key', 'solar-mini4', 'https://api.upstage.ai/v1', httpx.MockTransport(handler))
+
+    def call_wrapper(node, system, payload, schema, name, max_tokens, validate_output=None):
+        article['runCallCount'] += 1
+        res = client.json(system, json.dumps(payload), schema, name, maxTokens=max_tokens)
+        validated = validate(schema, res['data'])
+        if validate_output:
+            validate_output(validated)
+        return validated
+
+    write_article(article, call_wrapper, batch_size=1)
+
+    assert calls_received == ['geo_draft_batch_1', 'geo_draft_batch_2']
+    assert article['runCallCount'] == 2
+    section_ids = [s['id'] for s in article['content'] if not s['id'].startswith('faq')]
+    assert section_ids == [s['id'] for s in outline['sections']]
+    assert len(article['faq']) == len(outline['faq'])
+    assert article['title'] == outline['title']
+    assert article['metaDescription'] == full_draft['meta_description']
+    assert len(article['citations']) > 0
+
+    validation = validate_article(article)
+    critical_errors = [i for i in validation['issues'] if i['severity'] == 'error']
+    assert len(critical_errors) == 0
+
+
+def test_upstage_model_output_limits_registry():
+    from backend.llm.config import resolve_llm_config, resolve_upstage_model_max_tokens
+
+    # Default limits per model
+    assert resolve_upstage_model_max_tokens('solar-mini4', {}) == 131072
+    assert resolve_upstage_model_max_tokens('solar-mini4-260922', {}) == 131072
+    assert resolve_upstage_model_max_tokens('solar-pro4', {}) == 131072
+    assert resolve_upstage_model_max_tokens('solar-1-mini-chat', {}) == 4096
+    assert resolve_upstage_model_max_tokens('unknown-model', {}) == 4096
+
+    # Clamped overrides
+    assert resolve_upstage_model_max_tokens('solar-mini4', {'UPSTAGE_MAX_TOKENS': '8192'}) == 8192
+    assert resolve_upstage_model_max_tokens('solar-mini4', {'UPSTAGE_MAX_TOKENS': '9999999'}) == 131072
+    assert resolve_upstage_model_max_tokens('solar-mini4', {'UPSTAGE_MAX_TOKENS': 'invalid'}) == 131072
+    assert resolve_upstage_model_max_tokens('solar-mini4', {'UPSTAGE_MAX_TOKENS': '-100'}) == 131072
+
+    # Resolved config specs
+    cfg = resolve_llm_config({'LLM_PROVIDER': 'upstage', 'UPSTAGE_API_KEY': 'k'})
+    assert cfg['specs']['solar-mini4'].max_tokens == 131072
+    assert cfg['specs']['solar-pro4'].max_tokens == 131072

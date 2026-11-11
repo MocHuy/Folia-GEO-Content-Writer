@@ -16,9 +16,25 @@ from .runtime import ACTIVE, tick
 from .store import Store
 from .web import markdown, register_web_routes
 from .wordpress import WordPressConnection, register_wordpress_routes
+from .paths import ROOT
 from .research import ResearchService
 from .n5_api import N5API
 from .brand_profiles import BrandProfilesAPI
+
+
+def _seed_b04_trial_if_empty(b04):
+    brand_file = ROOT / "data/runtime/b04-trial-brand.json"
+    prompts_file = ROOT / "data/runtime/b04-trial-prompts.json"
+    if brand_file.exists() and prompts_file.exists():
+        with b04.store.connect() as db:
+            count = db.execute("SELECT count(*) FROM b04_inputs").fetchone()[0]
+        if count == 0:
+            try:
+                brand = json.loads(brand_file.read_text(encoding="utf-8"))
+                ps = json.loads(prompts_file.read_text(encoding="utf-8"))
+                b04.import_input({"brand": brand, "prompt_set": ps, "origin": "authored_fixture"})
+            except Exception:
+                pass
 
 
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None):
@@ -36,6 +52,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5, brand_profiles)
     from .api.prompt_dedup import PromptDedupAPI
     b04 = PromptDedupAPI(store, embedding_factory, ai_client)
+    if str(data_file).endswith('.local/workspace.sqlite3'):
+        _seed_b04_trial_if_empty(b04)
 
     @asynccontextmanager
     async def lifespan(app):

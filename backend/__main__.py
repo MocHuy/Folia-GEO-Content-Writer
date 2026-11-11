@@ -1,5 +1,6 @@
 """Explicit runtime entry point; this is the only module that loads .env."""
 import os
+from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 from .app import create_app
@@ -9,7 +10,7 @@ from .research import ResearchService
 from .research_fetch import DEFAULT_DOMAINS
 
 def main():
-    load_dotenv()
+    load_dotenv(override=True)
     client = configured_client(os.environ)
     wordpress = WordPressConfig(
         client_id=os.environ.get('WORDPRESS_CLIENT_ID', '').strip(),
@@ -20,7 +21,6 @@ def main():
         allow_fixture_publish=os.environ.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').strip().lower() == 'true',
     )
     data_file = os.environ.get('DATA_FILE', '.local/workspace.sqlite3')
-    from pathlib import Path
     research = ResearchService(os.environ.get('TAVILY_API_KEY', ''),
         domains=os.environ.get('RESEARCH_ALLOWED_DOMAINS', ','.join(DEFAULT_DOMAINS)).split(','),
         cache_path=Path(data_file).parent / 'research-cache.json',

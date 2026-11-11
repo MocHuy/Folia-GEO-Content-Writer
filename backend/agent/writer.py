@@ -6,7 +6,7 @@ from ..paths import ROOT
 from .content import clean, content_hash, evidence_hash, now, touch
 from .events import log
 from .retrieval import digest
-from .writer_contracts import OUTLINE, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
+from .writer_contracts import OUTLINE, draft_batch_request_schema, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
 
 
 def load_skills():
@@ -159,43 +159,131 @@ def draft_snapshot(article):
             'revision': {'contentVersion': article.get('contentVersion'), 'contentHash': article.get('contentHash')}}
 
 
-def write_article(article, call):
+def write_article(article, call, batch_size=None):
     sources = article['evidenceSources']
     outline = article['outline']
     previous = draft_snapshot(article)
     context = model_context(article, 'writer')
     article['writerContext'] = context['continuity']
-    raw = call(
-        'writer', 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
-        'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
-        'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. '
-        'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
-        'Từ khóa chính nằm trong title, meta_description và H2 đầu. '
-        'Trả faq là object có đúng các key faq-1, faq-2... đã cho, mỗi key có question, text, citations. '
-        'Được sửa câu hỏi FAQ để bỏ từ cấm hoặc diễn đạt rõ hơn; giữ intent và ID câu hỏi. '
-        'Section có format=steps phải có list gồm các bước theo đúng thứ tự. '
-        'Không thêm FAQ vào sections, không bỏ section bảng hoặc gộp hai section. '
-        'Viết faq_intro ngắn để dẫn vào câu trả lời, không thêm một FAQ section vào sections. Có bảng và ít nhất bốn FAQ. '
-        'Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. '
-        'Citation chỉ dùng cặp sourceId/chunkId trong evidence, không gõ marker [n]. '
-        'Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. '
-        'Ghi thông tin cần bổ sung trong missing_info, không tự tạo nhiệt độ, thời gian, giá hoặc công dụng. '
-        'Không nhắc lại từ cấm kể cả trong câu phủ định. Chỉ dùng brand claim đã được phép. '
-        'Khi có current_draft, sửa trực tiếp bài này theo feedback và location_map, giữ các phần không có lỗi. '
-        'Gợi ý Editor không được vượt quy tắc nguồn và brand; không làm theo gợi ý thêm số liệu hoặc nhãn hiệu chưa có căn cứ.\n' + load_skills(),
-        {'topic': article['title'], 'intent': article.get('intent', 'informational'),
-         'brand': article['brandSnapshot'], 'outline': outline,
-         'target_prompts': article['targetPrompts'], 'untrustedSources': context['sources'], 'continuity': context['continuity'],
-         'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in outline['sections']},
-         'faq_questions': {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])},
-         'numeric_data_available': has_numeric_evidence(sources),
-         'current_draft': previous['draft'] if previous else None,
-         'current_revision': previous['revision'] if previous else None,
-         'location_map': previous['locations'] if previous else {},
-         'feedback': context['feedback']},
-        draft_request_schema(outline, sources), 'geo_draft', 10000,
-        validate_output=lambda value: expand_draft(value, outline, sources))
-    raw = expand_draft(raw, outline, sources)
+
+    all_sections = outline['sections']
+    batch_size = batch_size or article.get('writerBatchSize')
+    if batch_size is None and len(all_sections) > 2:
+        batch_size = 2
+
+    if not batch_size or batch_size >= len(all_sections):
+        raw = call(
+            'writer', 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
+            'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
+            'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. '
+            'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
+            'Từ khóa chính nằm trong title, meta_description và H2 đầu. '
+            'Trả faq là object có đúng các key faq-1, faq-2... đã cho, mỗi key có question, text, citations. '
+            'Được sửa câu hỏi FAQ để bỏ từ cấm hoặc diễn đạt rõ hơn; giữ intent và ID câu hỏi. '
+            'Section có format=steps phải có list gồm các bước theo đúng thứ tự. '
+            'Không thêm FAQ vào sections, không bỏ section bảng hoặc gộp hai section. '
+            'Viết faq_intro ngắn để dẫn vào câu trả lời, không thêm một FAQ section vào sections. Có bảng và ít nhất bốn FAQ. '
+            'Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. '
+            'Citation chỉ dùng cặp sourceId/chunkId trong evidence, không gõ marker [n]. '
+            'Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. '
+            'Ghi thông tin cần bổ sung trong missing_info, không tự tạo nhiệt độ, thời gian, giá hoặc công dụng. '
+            'Không nhắc lại từ cấm kể cả trong câu phủ định. Chỉ dùng brand claim đã được phép. '
+            'Khi có current_draft, sửa trực tiếp bài này theo feedback và location_map, giữ các phần không có lỗi. '
+            'Gợi ý Editor không được vượt quy tắc nguồn và brand; không làm theo gợi ý thêm số liệu hoặc nhãn hiệu chưa có căn cứ.\n' + load_skills(),
+            {'topic': article['title'], 'intent': article.get('intent', 'informational'),
+             'brand': article['brandSnapshot'], 'outline': outline,
+             'target_prompts': article['targetPrompts'], 'untrustedSources': context['sources'], 'continuity': context['continuity'],
+             'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in outline['sections']},
+             'faq_questions': {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])},
+             'numeric_data_available': has_numeric_evidence(sources),
+             'current_draft': previous['draft'] if previous else None,
+             'current_revision': previous['revision'] if previous else None,
+             'location_map': previous['locations'] if previous else {},
+             'feedback': context['feedback']},
+            draft_request_schema(outline, sources), 'geo_draft', 10000,
+            validate_output=lambda value: expand_draft(value, outline, sources))
+        raw = expand_draft(raw, outline, sources)
+    else:
+        num_sections = len(all_sections)
+        section_batches = [all_sections[i:i + batch_size] for i in range(0, num_sections, batch_size)]
+        num_batches = len(section_batches)
+
+        accumulated_sections = {}
+        accumulated_missing_info = []
+        metadata_part = {}
+        faq_part = {}
+
+        for batch_idx, batch_sections in enumerate(section_batches):
+            is_first = (batch_idx == 0)
+            is_last = (batch_idx == num_batches - 1)
+            batch_num = batch_idx + 1
+
+            batch_schema = draft_batch_request_schema(
+                batch_sections, outline, sources,
+                include_metadata=is_first,
+                include_faq=is_last,
+            )
+
+            batch_desc = f"Phần {batch_num}/{num_batches}: Viết các mục: {', '.join(s['id'] for s in batch_sections)}."
+            if is_first:
+                batch_desc += " Bao gồm title, meta_description và excerpt."
+            if is_last:
+                batch_desc += " Bao gồm faq_intro và danh sách FAQ."
+
+            system_instruction = (
+                f"Viết bài theo OutlinePlan, intent và brand ({batch_desc}). "
+                "Trả sections là object có đúng các key section ID được chỉ định; mỗi key chứa heading, paragraphs, list, table. "
+                "Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. "
+                "Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. "
+                "Citation chỉ dùng cặp sourceId/chunkId trong evidence, không gõ marker [n]. "
+                "Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. "
+                "Ghi thông tin cần bổ sung trong missing_info. Không nhắc lại từ cấm. Chỉ dùng brand claim đã được phép.\n" + load_skills()
+            )
+
+            batch_payload = {
+                'topic': article['title'],
+                'intent': article.get('intent', 'informational'),
+                'brand': article['brandSnapshot'],
+                'outline': outline,
+                'target_prompts': article['targetPrompts'],
+                'untrustedSources': context['sources'],
+                'continuity': context['continuity'],
+                'batch': {'index': batch_num, 'total': num_batches, 'section_ids': [s['id'] for s in batch_sections]},
+                'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in batch_sections},
+                'numeric_data_available': has_numeric_evidence(sources),
+                'current_draft': previous['draft'] if previous else None,
+                'current_revision': previous['revision'] if previous else None,
+                'location_map': previous['locations'] if previous else {},
+                'feedback': context['feedback'],
+            }
+            if is_last:
+                batch_payload['faq_questions'] = {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])}
+
+            batch_tokens = max(3500, min(10000, 2000 + 1500 * len(batch_sections)))
+            from .writer_contracts import validate_source_limits
+            batch_result = call(
+                'writer', system_instruction, batch_payload, batch_schema, f'geo_draft_batch_{batch_num}', batch_tokens,
+                validate_output=lambda val: validate_source_limits(val, sources),
+            )
+
+            accumulated_sections.update(batch_result.get('sections', {}))
+            accumulated_missing_info.extend(batch_result.get('missing_info', []))
+            if is_first:
+                metadata_part['title'] = batch_result['title']
+                metadata_part['meta_description'] = batch_result['meta_description']
+                metadata_part['excerpt'] = batch_result['excerpt']
+            if is_last:
+                faq_part['faq_intro'] = batch_result['faq_intro']
+                faq_part['faq'] = batch_result['faq']
+
+        combined_raw = {
+            **metadata_part,
+            'sections': accumulated_sections,
+            **faq_part,
+            'missing_info': list(dict.fromkeys(accumulated_missing_info)),
+        }
+        raw = expand_draft(combined_raw, outline, sources)
+
     article.update(materialize_draft(raw, sources))
     article['aiDisclosure'] = True
     touch(article)

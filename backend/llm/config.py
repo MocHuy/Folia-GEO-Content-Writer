@@ -1,4 +1,5 @@
 """LLM Provider and Model Registry configuration."""
+from collections.abc import Mapping
 from dataclasses import dataclass
 import math
 from typing import Dict, List, Optional
@@ -21,6 +22,46 @@ UIT_GEMMA_DEFAULT_URL = "https://llm.uit.edu.vn/gemma/v1"
 UIT_QWEN_DEFAULT_URL = "https://llm.uit.edu.vn/qwen/v1"
 UIT_DEFAULT_MAX_TOKENS = 32768
 
+UPSTAGE_MODEL_LIMITS = {
+    "solar-mini4": 131072,
+    "solar-pro4": 131072,
+    "solar-1-mini-chat": 4096,
+}
+UPSTAGE_DEFAULT_OUTPUT_LIMIT = 4096
+UPSTAGE_MAX_ALLOWED_OUTPUT_TOKENS = 131072
+
+
+def resolve_upstage_model_max_tokens(model_name: str, config: Mapping) -> int:
+    """Resolve validated max output tokens for an Upstage model.
+
+    Official limits:
+      - solar-mini4: 131,072 max output tokens (512K context)
+      - solar-pro4: 131,072 max output tokens (512K context)
+      - solar-1-mini-chat: 4,096 max output tokens
+      - default fallback: 4,096 max output tokens
+
+    Configured overrides via UPSTAGE_<MODEL>_MAX_TOKENS or UPSTAGE_MAX_TOKENS
+    are validated and clamped to the official ceiling.
+    """
+    matched_limit = UPSTAGE_DEFAULT_OUTPUT_LIMIT
+    for prefix, limit in UPSTAGE_MODEL_LIMITS.items():
+        if model_name == prefix or model_name.startswith(prefix + "-"):
+            matched_limit = limit
+            break
+
+    m_key = model_name.upper().replace("-", "_").replace(".", "_")
+    configured_val = config.get(f"UPSTAGE_{m_key}_MAX_TOKENS") or config.get("UPSTAGE_MAX_TOKENS")
+
+    if configured_val is not None and str(configured_val).strip():
+        try:
+            val = int(str(configured_val).strip())
+            if val > 0:
+                return min(val, matched_limit)
+        except (ValueError, TypeError):
+            pass
+
+    return matched_limit
+
 
 def is_valid_http_url(url: str) -> bool:
     if not isinstance(url, str) or not url.strip():
@@ -39,8 +80,8 @@ def is_valid_http_url(url: str) -> bool:
         return False
 
 
-def resolve_llm_config(config: dict) -> Optional[dict]:
-    """Resolve LLM provider configuration from an environment-like dictionary.
+def resolve_llm_config(config: Mapping) -> Optional[dict]:
+    """Resolve LLM provider configuration from an environment-like mapping.
 
     Supports:
       1. UIT LLM provider (LLM_PROVIDER=uit or UIT_LLM_API_KEY present)
@@ -51,7 +92,7 @@ def resolve_llm_config(config: dict) -> Optional[dict]:
       - UIT will NEVER receive UPSTAGE_API_KEY.
       - Upstage will NEVER receive UIT_LLM_API_KEY.
     """
-    if not isinstance(config, dict):
+    if not isinstance(config, Mapping):
         return None
 
     provider_env = (config.get("LLM_PROVIDER") or "").strip().lower()
@@ -230,7 +271,7 @@ def resolve_llm_config(config: dict) -> Optional[dict]:
                 name=m,
                 provider="Upstage",
                 base_url=base_url,
-                max_tokens=4096,
+                max_tokens=resolve_upstage_model_max_tokens(m, config),
                 supports_thinking=False,
                 enable_thinking=False,
                 response_format_type="json_schema",

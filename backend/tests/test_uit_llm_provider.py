@@ -350,7 +350,7 @@ def test_embedding_independence_uit_key_does_not_activate_upstage_embedding():
 
 
 def test_main_startup_regression_without_key_error(monkeypatch):
-    """Regression test ensuring backend/__main__.py does not crash with NameError: name 'key' is not defined."""
+    """Regression test ensuring backend/__main__.py does not crash and initializes client with os.environ."""
     import backend.__main__ as main_mod
 
     created_apps = []
@@ -364,7 +364,7 @@ def test_main_startup_regression_without_key_error(monkeypatch):
 
     monkeypatch.setattr(main_mod, "create_app", fake_create_app)
     monkeypatch.setattr(main_mod.uvicorn, "run", fake_run)
-    monkeypatch.setattr(main_mod, "load_dotenv", lambda: None)
+    monkeypatch.setattr(main_mod, "load_dotenv", lambda *a, **kw: None)
 
     # Run with UIT credentials only
     monkeypatch.setenv("LLM_PROVIDER", "uit")
@@ -373,9 +373,35 @@ def test_main_startup_regression_without_key_error(monkeypatch):
 
     main_mod.main()
     assert len(created_apps) == 1
+    # Client must be properly configured from os.environ
+    args, kwargs = created_apps[0]
+    client = args[1]
+    assert client is not None
+    assert client.provider == "uit"
+    assert client.model == "gemma-4-26b"
     # embedding_factory should be None since UPSTAGE_API_KEY was not set
-    _, kwargs = created_apps[0]
     assert kwargs.get("embedding_factory") is None
+
+
+def test_os_environ_mapping_accepted_by_configured_client(monkeypatch):
+    """Regression test: configured_client(os.environ) must accept os._Environ (Mapping), not just dict."""
+    import os
+    from collections.abc import Mapping
+    from backend.provider import configured_client
+
+    monkeypatch.setenv("LLM_PROVIDER", "uit")
+    monkeypatch.setenv("UIT_LLM_API_KEY", "uit-token-regression")
+    monkeypatch.delenv("UPSTAGE_API_KEY", raising=False)
+
+    assert not isinstance(os.environ, dict)
+    assert isinstance(os.environ, Mapping)
+
+    client = configured_client(os.environ)
+    assert client is not None
+    assert client.provider == "uit"
+    assert client.model == "gemma-4-26b"
+    assert "gemma-4-26b" in client.models
+    assert "qwen3.8-27b" in client.models
 
 
 def test_credential_isolation_uit_rejects_upstage_only():

@@ -1,56 +1,478 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, post } from '../api';
-import type { BrandProfile } from '../features/brand-brief/types';
-import type { PromptSet, PromptResult, SemanticDedupResult } from '../features/prompt-generation/types';
-import PromptGenerationPanel from '../features/prompt-generation/PromptGenerationPanel';
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertCircle,
+  Cpu,
+  FileCode,
+  History,
+  Layers,
+  Loader2,
+  Play,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import { api, post } from "../api";
+import { Empty, PageHeading } from "../components";
+import type { BrandProfile } from "../features/brand-brief/types";
+import type {
+  PromptResult,
+  PromptSet,
+  SemanticDedupResult,
+} from "../features/prompt-generation/types";
+import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
+import trialBrand from "../../data/runtime/b04-trial-brand.json";
+import trialPrompts from "../../data/runtime/b04-trial-prompts.json";
 
-type Input = {key:string; brand:BrandProfile; prompt_set:PromptSet; origin:string};
-type Run = {id:string; input_key:string; input:Input; status:string; origin:string; result:SemanticDedupResult|null};
-type Config = {configured:boolean; chat_configured:boolean; embedding_model:string; chat_model:string|null};
-const unused = async ():Promise<never> => { throw new Error('Chỉ xem tập đã nhập.'); };
-const states:Record<string,string> = {pending:'Đang xử lý',passed:'Đạt quy tắc',not_passed:'Không đạt',needs_review:'Cần người review',failed:'Lỗi'};
+type Input = {
+  key: string;
+  brand: BrandProfile;
+  prompt_set: PromptSet;
+  origin: string;
+};
+type Run = {
+  id: string;
+  input_key: string;
+  input: Input;
+  status: string;
+  origin: string;
+  result: SemanticDedupResult | null;
+};
+type Config = {
+  configured: boolean;
+  chat_configured: boolean;
+  embedding_model: string;
+  chat_model: string | null;
+};
 
-export default function PromptDedup({readOnly}:{readOnly:boolean}) {
-  const [inputs,setInputs]=useState<Input[]>([]), [runs,setRuns]=useState<Run[]>([]);
-  const [config,setConfig]=useState<Config|null>(null), [selected,setSelected]=useState('');
-  const [brand,setBrand]=useState(''), [prompts,setPrompts]=useState('');
-  const [origin,setOrigin]=useState('user_supplied'), [budget,setBudget]=useState(0);
-  const [confirmed,setConfirmed]=useState(false), [busy,setBusy]=useState(false), [error,setError]=useState('');
-  const guard=useRef(false);
+const unused = async (): Promise<never> => {
+  throw new Error("Chỉ xem tập đã nhập.");
+};
+
+const states: Record<string, { label: string; class: string }> = {
+  pending: { label: "Đang xử lý", class: "status-pending" },
+  passed: { label: "Đạt quy tắc", class: "status-passed" },
+  needs_review: { label: "Cần người review", class: "status-needs_review" },
+  not_passed: { label: "Không đạt", class: "status-not_passed" },
+  failed: { label: "Lỗi xử lý", class: "status-failed" },
+};
+
+export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
+  const [inputs, setInputs] = useState<Input[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [config, setConfig] = useState<Config | null>(null);
+  const [selected, setSelected] = useState("");
+  const [brand, setBrand] = useState("");
+  const [prompts, setPrompts] = useState("");
+  const [origin, setOrigin] = useState("authored_fixture");
+  const [budget, setBudget] = useState(0);
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const guard = useRef(false);
+
   async function refresh() {
-    const [i,r,c]=await Promise.all([api<Input[]>('/b04/inputs'),api<Run[]>('/b04/runs'),api<Config>('/b04/config')]);
-    setInputs(i);setRuns(r);setConfig(c);
+    const [i, r, c] = await Promise.all([
+      api<Input[]>("/b04/inputs"),
+      api<Run[]>("/b04/runs"),
+      api<Config>("/b04/config"),
+    ]);
+    setInputs(i);
+    setRuns(r);
+    setConfig(c);
+    setSelected((current) =>
+      current && i.some((item) => item.key === current)
+        ? current
+        : (i[0]?.key ?? ""),
+    );
   }
-  useEffect(()=>{void refresh().catch(e=>setError(e.message));},[]);
-  useEffect(()=>{if(!runs.some(r=>r.status==='pending'))return;const timer=setInterval(()=>{void refresh().catch(e=>setError(e.message));},3000);return()=>clearInterval(timer);},[runs]);
-  const input=inputs.find(i=>i.key===selected);
-  const run=runs.find(r=>r.input_key===selected);
-  const display=useMemo<PromptResult|undefined>(()=>input ? ({prompt_set:input.prompt_set,
-    origin:input.origin==='authored_fixture'||input.origin==='fixture'?'fixture':'provider',attempts:0,repairs:0,
-    report:{passed:true,issues:[],semantic_quality:'not_evaluated',semantic_dedup:'not_run'}}) : undefined,[input]);
-  async function perform(action:()=>Promise<void>) {
-    if(guard.current)return;guard.current=true;setBusy(true);setError('');
-    try{await action();await refresh();}catch(e){setError(e instanceof Error?e.message:'Không xử lý được.');}
-    finally{guard.current=false;setBusy(false);}
+
+  useEffect(() => {
+    void refresh().catch((e) =>
+      setError(e instanceof Error ? e.message : "Lỗi tải dữ liệu"),
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!runs.some((r) => r.status === "pending")) return;
+    const timer = setInterval(() => {
+      void refresh().catch((e) =>
+        setError(e instanceof Error ? e.message : "Lỗi kiểm tra tiến trình"),
+      );
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [runs]);
+
+  const input = inputs.find((i) => i.key === selected);
+  const run = runs.find((r) => r.input_key === selected);
+
+  const display = useMemo<PromptResult | undefined>(
+    () =>
+      input
+        ? {
+            prompt_set: input.prompt_set,
+            origin:
+              input.origin === "authored_fixture" || input.origin === "fixture"
+                ? "fixture"
+                : "provider",
+            attempts: 0,
+            repairs: 0,
+            report: {
+              passed: true,
+              issues: [],
+              semantic_quality: "not_evaluated",
+              semantic_dedup: "not_run",
+            },
+          }
+        : undefined,
+    [input],
+  );
+
+  async function perform(action: () => Promise<void>) {
+    if (guard.current) return;
+    guard.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Không xử lý được.");
+    } finally {
+      guard.current = false;
+      setBusy(false);
+    }
   }
-  return <section className="prompt-generation" aria-busy={busy}>
-    <h1 className="sr-only">Lọc trùng prompt B04</h1>
-    <p>Nhập BrandProfile và PromptSet B01. Không tự chuyển brand demo của workspace thành dữ liệu B01.</p>
-    {!readOnly && <details><summary>Nhập JSON và kiểm tra phía server</summary>
-      <label>BrandProfile<textarea rows={5} value={brand} onChange={e=>setBrand(e.target.value)} disabled={busy}/></label>
-      <label>PromptSet<textarea rows={5} value={prompts} onChange={e=>setPrompts(e.target.value)} disabled={busy}/></label>
-      <label>Nguồn đầu vào<select value={origin} onChange={e=>setOrigin(e.target.value)} disabled={busy}><option value="user_supplied">Người dùng cung cấp</option><option value="authored_fixture">Fixture viết sẵn</option></select></label>
-      <button className="button" disabled={busy} onClick={()=>void perform(async()=>{const saved=await post<Input>('/b04/inputs',{brand:JSON.parse(brand),prompt_set:JSON.parse(prompts),origin});setSelected(saved.key);})}>Kiểm tra và lưu phiên bản</button>
-    </details>}
-    <label>Tập / phiên bản<select disabled={busy} value={selected} onChange={e=>{setSelected(e.target.value);setConfirmed(false);}}><option value="">Chọn tập đã lưu</option>{inputs.map(i=><option key={i.key} value={i.key}>{i.prompt_set.id} · v{i.prompt_set.version} · {i.origin}</option>)}</select></label>
-    <p>Embedding: {config?.embedding_model??'—'} · Chat/review: {config?.chat_model??'chưa cấu hình'} · Loại cosine ≥0.9.</p>
-    <label>Vòng bổ sung<select value={budget} disabled={busy||readOnly} onChange={e=>{setBudget(Number(e.target.value));setConfirmed(false);}}>{[0,1,2].map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-    <p>Tối đa {budget} lượt sinh + {budget} lượt review, mỗi call chat tối đa 3 HTTP attempts; tối đa {2*(budget+1)} POST embedding, không retry. Review ≤4.000 token/call; sinh ≤12.000 token/call. Timeout embedding 60s/pha, chat 120s/pha. Review tự động không chứng nhận chất lượng; tập đầu vào chưa được review toàn diện.</p>
-    {!readOnly && <><label><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> Tôi đồng ý gửi câu hỏi/thuộc tính cần thiết tới Upstage để chạy thật.</label>
-      <button className="button button-primary" disabled={busy||!input||!confirmed||!config?.configured||(budget>0&&!config.chat_configured)||run?.status==='pending'} onClick={()=>void perform(async()=>{await post('/b04/runs',{input_key:selected,request_id:crypto.randomUUID(),max_refills:budget,confirm_provider:true});})}>{busy?'Đang xử lý…':'Bắt đầu B04'}</button></>}
-    <p role="status">{busy?'Đang xử lý…':run?`${states[run.status]||run.status} · ${run.origin}`:input?'Chưa chạy B04':'Chưa chọn tập prompt'}</p>
-    {error&&<p role="alert">{error}</p>}
-    {input&&display&&<PromptGenerationPanel key={input.key} brand={input.brand} generate={unused} mode={display.origin} suppliedResult={display} suppliedDedup={run?.result}/>}
-    <details><summary>Lịch sử bất biến ({runs.length})</summary>{runs.map(r=><div key={r.id}><button className="button" onClick={()=>setSelected(r.input_key)}>{r.id} · {states[r.status]||r.status}</button><details><summary>Báo cáo JSON</summary><pre>{JSON.stringify(r,null,2)}</pre></details></div>)}</details>
-  </section>;
+
+  const loadSampleData = () => {
+    setBrand(JSON.stringify(trialBrand, null, 2));
+    setPrompts(JSON.stringify(trialPrompts, null, 2));
+    setOrigin("authored_fixture");
+  };
+
+  const runStatus = run ? states[run.status] || { label: run.status, class: "status-idle" } : null;
+
+  return (
+    <div className="prompt-dedup-page" aria-busy={busy}>
+      <PageHeading title="Lọc trùng prompt B04" />
+
+      {/* Top Banner Notice */}
+      <section className="prompt-dedup-banner" aria-label="Thông tin công cụ B04">
+        <div className="prompt-dedup-banner-header">
+          <h2>
+            <Layers size={18} />
+            Lọc trùng ngữ nghĩa & Khử lặp tập prompt (B04)
+          </h2>
+          <div className="prompt-dedup-chips">
+            <span className="prompt-dedup-chip" title="Mô hình vector hóa ngữ nghĩa">
+              <Cpu size={13} />
+              Embedding: {config?.embedding_model ?? "solar-embedding-2-query"}
+            </span>
+            <span className="prompt-dedup-chip" title="Mô hình kiểm duyệt và sinh bổ sung">
+              <Sparkles size={13} />
+              Chat / Review: {config?.chat_model ?? (config?.chat_configured ? "UIT LLM" : "Chưa cấu hình")}
+            </span>
+            <span className="prompt-dedup-chip" title="Ngưỡng phát hiện trùng ngữ nghĩa">
+              <ShieldCheck size={13} />
+              Cosine loại: ≥ 0.9
+            </span>
+          </div>
+        </div>
+        <p>
+          Nhập BrandProfile và PromptSet B01 để đối chiếu trùng lặp ngữ nghĩa theo tiêu chí B04. Không tự ý chuyển hồ sơ thương hiệu demo thành dữ liệu B01.
+        </p>
+      </section>
+
+      {/* Execution Controls Card */}
+      <section className="prompt-dedup-card" aria-label="Cấu hình phiên bản và thực thi">
+        <div className="prompt-dedup-card-title">
+          <span>Phiên bản & Tham số đối chiếu</span>
+          {input && (
+            <span className="prompt-mode">
+              Nguồn: {input.origin === "authored_fixture" ? "Fixture viết sẵn" : "Người dùng cung cấp"} · v{input.prompt_set.version}
+            </span>
+          )}
+        </div>
+
+        <div className="prompt-dedup-controls-grid">
+          <div className="prompt-dedup-field">
+            <label htmlFor="b04-set-select">Tập prompt / Phiên bản đã lưu</label>
+            <select
+              id="b04-set-select"
+              disabled={busy}
+              value={selected}
+              onChange={(e) => {
+                setSelected(e.target.value);
+                setConfirmed(false);
+              }}
+            >
+              <option value="">-- Chọn tập prompt đã lưu --</option>
+              {inputs.map((i) => (
+                <option key={i.key} value={i.key}>
+                  {i.prompt_set.id} · v{i.prompt_set.version} · {i.origin === "authored_fixture" ? "Fixture" : "User"} ({i.prompt_set.prompts.length} câu)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="prompt-dedup-field">
+            <label htmlFor="b04-budget-select">Vòng bổ sung khi loại trùng</label>
+            <select
+              id="b04-budget-select"
+              value={budget}
+              disabled={busy || readOnly}
+              onChange={(e) => {
+                setBudget(Number(e.target.value));
+                setConfirmed(false);
+              }}
+            >
+              {[0, 1, 2].map((n) => (
+                <option key={n} value={n}>
+                  {n} vòng bổ sung {n === 0 ? "(chỉ lọc)" : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="prompt-dedup-disclaimer">
+          Tối đa {budget} lượt sinh + {budget} lượt review, mỗi call chat tối đa 3 HTTP attempts; tối đa {2 * (budget + 1)} POST embedding, không retry. Review ≤4.000 token/call; sinh ≤12.000 token/call. Timeout embedding 60s/pha, chat 120s/pha. Review tự động không chứng nhận chất lượng; tập đầu vào chưa được review toàn diện.
+        </div>
+
+        <div className="prompt-dedup-action-bar">
+          <div className="prompt-dedup-action-left">
+            {!readOnly && (
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  disabled={busy}
+                  onChange={(e) => setConfirmed(e.target.checked)}
+                />
+                <span>Tôi đồng ý gửi câu hỏi/thuộc tính cần thiết tới model để chạy lọc trùng thật.</span>
+              </label>
+            )}
+          </div>
+
+          <div className="prompt-dedup-action-right">
+            <div role="status">
+              {busy ? (
+                <span className="prompt-dedup-status-badge status-pending">
+                  <Loader2 size={13} className="spin" /> Đang xử lý…
+                </span>
+              ) : runStatus ? (
+                <span className={`prompt-dedup-status-badge ${runStatus.class}`}>
+                  {runStatus.label} · {run?.origin}
+                </span>
+              ) : input ? (
+                <span className="prompt-dedup-status-badge status-idle">
+                  Chưa chạy B04
+                </span>
+              ) : (
+                <span className="prompt-dedup-status-badge status-idle">
+                  Chưa chọn tập prompt
+                </span>
+              )}
+            </div>
+
+            {!readOnly && (
+              <button
+                className="button button-primary"
+                disabled={
+                  busy ||
+                  !input ||
+                  !confirmed ||
+                  !config?.configured ||
+                  (budget > 0 && !config.chat_configured) ||
+                  run?.status === "pending"
+                }
+                onClick={() =>
+                  void perform(async () => {
+                    await post("/b04/runs", {
+                      input_key: selected,
+                      request_id: crypto.randomUUID(),
+                      max_refills: budget,
+                      confirm_provider: true,
+                    });
+                  })
+                }
+              >
+                {busy ? (
+                  <>
+                    <Loader2 size={15} className="spin" /> Đang xử lý…
+                  </>
+                ) : (
+                  <>
+                    <Play size={15} /> Bắt đầu B04
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <p role="alert" className="error-inline" style={{ marginTop: 12 }}>
+            <AlertCircle size={15} /> {error}
+          </p>
+        )}
+      </section>
+
+      {/* JSON Import Section for Writer / Admin */}
+      {!readOnly && (
+        <details className="prompt-dedup-import">
+          <summary>
+            <Upload size={16} />
+            <span>Nhập JSON B01/B03 mới và kiểm tra phía server</span>
+          </summary>
+          <div className="prompt-dedup-import-body">
+            <div className="prompt-dedup-import-toolbar">
+              <button
+                type="button"
+                className="button"
+                disabled={busy}
+                onClick={loadSampleData}
+                title="Tự động điền dữ liệu fixture chuẩn B01/B03 để thử nghiệm"
+              >
+                <Sparkles size={14} /> Điền mẫu B01/B03 viết sẵn
+              </button>
+
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                <label htmlFor="b04-origin-select" style={{ fontSize: 12, fontWeight: 500 }}>
+                  Nguồn dữ liệu:
+                </label>
+                <select
+                  id="b04-origin-select"
+                  value={origin}
+                  onChange={(e) => setOrigin(e.target.value)}
+                  disabled={busy}
+                  style={{ padding: "4px 8px", fontSize: 12, borderRadius: 4, border: "1px solid #ded9e5" }}
+                >
+                  <option value="authored_fixture">Fixture viết sẵn</option>
+                  <option value="user_supplied">Người dùng cung cấp</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="prompt-dedup-import-grid">
+              <label>
+                <span>Hồ sơ thương hiệu (BrandProfile JSON)</span>
+                <textarea
+                  rows={8}
+                  value={brand}
+                  placeholder="Dán JSON BrandProfile hợp lệ theo hợp đồng B01..."
+                  onChange={(e) => setBrand(e.target.value)}
+                  disabled={busy}
+                />
+              </label>
+              <label>
+                <span>Tập câu hỏi (PromptSet JSON)</span>
+                <textarea
+                  rows={8}
+                  value={prompts}
+                  placeholder="Dán JSON PromptSet hợp lệ theo hợp đồng B03..."
+                  onChange={(e) => setPrompts(e.target.value)}
+                  disabled={busy}
+                />
+              </label>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <button
+                className="button button-primary"
+                disabled={busy || !brand.trim() || !prompts.trim()}
+                onClick={() =>
+                  void perform(async () => {
+                    const saved = await post<Input>("/b04/inputs", {
+                      brand: JSON.parse(brand),
+                      prompt_set: JSON.parse(prompts),
+                      origin,
+                    });
+                    setSelected(saved.key);
+                    setBrand("");
+                    setPrompts("");
+                  })
+                }
+              >
+                <FileCode size={15} /> Kiểm tra và lưu phiên bản
+              </button>
+            </div>
+          </div>
+        </details>
+      )}
+
+      {/* Main Results Panel */}
+      {input && display ? (
+        <div className="prompt-dedup-panel-card">
+          <PromptGenerationPanel
+            key={input.key}
+            brand={input.brand}
+            generate={unused}
+            mode={display.origin}
+            suppliedResult={display}
+            suppliedDedup={run?.result}
+          />
+        </div>
+      ) : (
+        <Empty
+          title="Chưa chọn tập prompt"
+          children={
+            <p>
+              Hãy chọn một tập prompt đã lưu từ danh sách phía trên hoặc nạp dữ liệu mẫu B01/B03 để hiển thị danh sách câu hỏi và trạng thái lọc trùng.
+            </p>
+          }
+        />
+      )}
+
+      {/* Immutable Execution History */}
+      <details className="prompt-dedup-history">
+        <summary>
+          <History size={16} />
+          <span>Lịch sử bất biến ({runs.length} lượt chạy)</span>
+        </summary>
+        <div className="prompt-dedup-history-list">
+          {runs.length === 0 ? (
+            <p style={{ margin: "12px 0", color: "var(--muted, #756c7b)", fontSize: 13 }}>
+              Chưa có lượt chạy B04 nào được ghi nhận.
+            </p>
+          ) : (
+            runs.map((r) => {
+              const rStatus = states[r.status] || { label: r.status, class: "status-idle" };
+              return (
+                <div key={r.id} className="prompt-dedup-history-item">
+                  <div className="prompt-dedup-history-row">
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span className={`prompt-dedup-status-badge ${rStatus.class}`}>
+                        {rStatus.label}
+                      </span>
+                      <strong style={{ fontSize: 13, fontFamily: "monospace" }}>{r.id.slice(0, 18)}…</strong>
+                      <span style={{ fontSize: 12, color: "var(--muted, #756c7b)" }}>
+                        Nguồn: {r.origin}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="button"
+                      onClick={() => setSelected(r.input_key)}
+                    >
+                      Xem phiên bản này
+                    </button>
+                  </div>
+
+                  <details>
+                    <summary style={{ fontSize: 12, color: "var(--accent, #68527e)", cursor: "pointer", marginTop: 4 }}>
+                      Chi tiết chẩn đoán JSON
+                    </summary>
+                    <pre className="prompt-dedup-json-preview">
+                      {JSON.stringify(r, null, 2)}
+                    </pre>
+                  </details>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </details>
+    </div>
+  );
 }

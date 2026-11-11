@@ -96,11 +96,11 @@ def draft_schema(sources):
     return schema
 
 
-def draft_request_schema(outline, sources):
+def draft_batch_request_schema(sections_subset, outline, sources, include_metadata=True, include_faq=True):
     base = draft_schema(sources)
     props = base['properties']['sections']['items']['properties']
     sections = {}
-    for section in outline['sections']:
+    for section in sections_subset:
         body = obj({'heading': {**STR, 'maxLength': 180},
                     **{field: copy.deepcopy(props[field]) for field in ['paragraphs', 'list', 'table']}})
         if section['level'] == 2:
@@ -113,13 +113,36 @@ def draft_request_schema(outline, sources):
         if section['format'] in {'list', 'steps'}:
             body['properties']['list']['minItems'] = 1
         sections[section['id']] = body
-    return obj({'title': {'type': 'string', 'minLength': 8, 'maxLength': 70},
-                'meta_description': {'type': 'string', 'minLength': 50, 'maxLength': 160},
-                'excerpt': copy.deepcopy(base['properties']['excerpt']), 'sections': obj(sections),
-                'faq_intro': copy.deepcopy(base['properties']['excerpt']), 'missing_info': STRINGS,
-                'faq': obj({f'faq-{i + 1}': obj({'question': {**STR, 'maxLength': 180},
-                                               **copy.deepcopy(base['properties']['excerpt']['properties'])})
-                            for i in range(len(outline['faq']))})})
+
+    schema_props = {
+        'sections': obj(sections),
+        'missing_info': STRINGS,
+    }
+    required = ['sections', 'missing_info']
+
+    if include_metadata:
+        schema_props = {
+            'title': {'type': 'string', 'minLength': 8, 'maxLength': 70},
+            'meta_description': {'type': 'string', 'minLength': 50, 'maxLength': 160},
+            'excerpt': copy.deepcopy(base['properties']['excerpt']),
+            **schema_props,
+        }
+        required = ['title', 'meta_description', 'excerpt'] + required
+
+    if include_faq:
+        schema_props.update({
+            'faq_intro': copy.deepcopy(base['properties']['excerpt']),
+            'faq': obj({f'faq-{i + 1}': obj({'question': {**STR, 'maxLength': 180},
+                                            **copy.deepcopy(base['properties']['excerpt']['properties'])})
+                        for i in range(len(outline['faq']))}),
+        })
+        required = required + ['faq_intro', 'faq']
+
+    return {'type': 'object', 'properties': schema_props, 'required': required, 'additionalProperties': False}
+
+
+def draft_request_schema(outline, sources):
+    return draft_batch_request_schema(outline['sections'], outline, sources, include_metadata=True, include_faq=True)
 
 
 def draft_output(value):
