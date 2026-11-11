@@ -718,6 +718,8 @@ def test_upstage_model_output_limits_registry():
     assert resolve_upstage_model_max_tokens('solar-mini4', {'UPSTAGE_MAX_TOKENS': '-100'}) == 131072
 
     # Resolved config specs
-    cfg = resolve_llm_config({'LLM_PROVIDER': 'upstage', 'UPSTAGE_API_KEY': 'k'})
+    cfg = resolve_llm_config({'LLM_PROVIDER': 'upstage', 'API_KEY': 'k',
+                              'BASE_URL': 'https://api.upstage.ai/v1',
+                              'MODEL': 'solar-mini4', 'MODELS': 'solar-pro4'})
     assert cfg['specs']['solar-mini4'].max_tokens == 131072
     assert cfg['specs']['solar-pro4'].max_tokens == 131072

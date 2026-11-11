@@ -1,8 +1,9 @@
 """LLM Provider and Model Registry configuration."""
 from collections.abc import Mapping
 from dataclasses import dataclass
+import json
 import math
-from typing import Dict, List, Optional
+from typing import Optional
 from urllib.parse import urlparse
 
 @dataclass(frozen=True)
@@ -18,9 +19,7 @@ class ModelSpec:
     description: str = ""
 
 
-UIT_GEMMA_DEFAULT_URL = "https://llm.uit.edu.vn/gemma/v1"
-UIT_QWEN_DEFAULT_URL = "https://llm.uit.edu.vn/qwen/v1"
-UIT_DEFAULT_MAX_TOKENS = 32768
+DEFAULT_MAX_TOKENS = 32768
 
 UPSTAGE_MODEL_LIMITS = {
     "solar-mini4": 131072,
@@ -80,257 +79,82 @@ def is_valid_http_url(url: str) -> bool:
         return False
 
 
+def _setting(config: Mapping, name: str) -> str:
+    value = str(config.get(name) or "").strip()
+    return "" if value.startswith("your_") else value
+
+
 def resolve_llm_config(config: Mapping) -> Optional[dict]:
-    """Resolve LLM provider configuration from an environment-like mapping.
-
-    Supports:
-      1. UIT LLM provider (LLM_PROVIDER=uit or UIT_LLM_API_KEY present)
-      2. Upstage official provider (LLM_PROVIDER=upstage or UPSTAGE_API_KEY present)
-      3. Generic OpenAI-compatible provider (LLM_PROVIDER=generic/openai or API_KEY + BASE_URL)
-
-    Strict credential isolation is enforced:
-      - UIT will NEVER receive UPSTAGE_API_KEY.
-      - Upstage will NEVER receive UIT_LLM_API_KEY.
-    """
+    """Resolve shared chat settings without using embedding credentials."""
     if not isinstance(config, Mapping):
         return None
 
-    provider_env = (config.get("LLM_PROVIDER") or "").strip().lower()
-    uit_key = (config.get("UIT_LLM_API_KEY") or "").strip()
-    upstage_key = (config.get("UPSTAGE_API_KEY") or "").strip()
-    generic_key = (config.get("API_KEY") or "").strip()
-    base_url_env = (config.get("BASE_URL") or "").strip()
-    upstage_base_url_env = (config.get("UPSTAGE_BASE_URL") or "").strip()
-
-    # Determine target provider
-    if provider_env == "uit":
-        target_provider = "uit"
-    elif provider_env == "upstage":
-        target_provider = "upstage"
-    elif provider_env in ("openai", "generic"):
-        target_provider = "generic"
-    elif not provider_env:
-        # Auto-detect without cross-provider leakage
-        if uit_key and not upstage_key:
-            target_provider = "uit"
-        elif upstage_key and not uit_key:
-            target_provider = "upstage"
-        elif uit_key and upstage_key:
-            if "uit.edu.vn" in base_url_env:
-                target_provider = "uit"
-            elif "upstage.ai" in base_url_env or "upstage.ai" in upstage_base_url_env:
-                target_provider = "upstage"
-            else:
-                target_provider = "uit"  # Default when ambiguous and uit_key present
-        elif generic_key:
-            if "uit.edu.vn" in base_url_env:
-                target_provider = "uit"
-            elif "upstage.ai" in base_url_env or "upstage.ai" in upstage_base_url_env:
-                target_provider = "upstage"
-            elif is_valid_http_url(base_url_env):
-                target_provider = "generic"
-            else:
-                target_provider = "upstage"
-        else:
-            return None
-    else:
-        # Unknown provider_env
+    key = _setting(config, "API_KEY")
+    default_model = _setting(config, "MODEL")
+    base_url = _setting(config, "BASE_URL").rstrip("/")
+    if not key or not default_model or not is_valid_http_url(base_url):
         return None
 
-    # 1. UIT Provider
-    if target_provider == "uit":
-        # Resolve key: never use UPSTAGE_API_KEY
-        if uit_key:
-            key = uit_key
-        elif generic_key and not upstage_key and "upstage.ai" not in base_url_env and "upstage.ai" not in upstage_base_url_env:
-            key = generic_key
-        else:
-            return None
+    provider = _setting(config, "LLM_PROVIDER").lower()
+    if not provider:
+        provider = "upstage" if urlparse(base_url).hostname == "api.upstage.ai" else "generic"
+    if provider not in {"generic", "openai", "uit", "upstage"}:
+        return None
+    provider_label = {"uit": "uit", "upstage": "Upstage"}.get(provider, "LLM")
 
-        gemma_url = (config.get("UIT_LLM_GEMMA_BASE_URL") or UIT_GEMMA_DEFAULT_URL).strip().rstrip("/")
-        qwen_url = (config.get("UIT_LLM_QWEN_BASE_URL") or UIT_QWEN_DEFAULT_URL).strip().rstrip("/")
+    models = list(dict.fromkeys([default_model] + [
+        model.strip() for model in _setting(config, "MODELS").split(",") if model.strip()
+    ]))
+    if any(model.startswith("your_") or len(model) > 128 for model in models):
+        return None
 
-        if not is_valid_http_url(gemma_url) or not is_valid_http_url(qwen_url):
-            return None
+    try:
+        model_urls = json.loads(_setting(config, "MODEL_BASE_URLS") or "{}")
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(model_urls, dict) or any(
+        not isinstance(model, str) or not model.strip() or not is_valid_http_url(url)
+        for model, url in model_urls.items()
+    ):
+        return None
 
-        qwen_thinking = str(config.get("UIT_LLM_QWEN_ENABLE_THINKING", "false")).strip().lower() in ("true", "1", "yes")
-
-        timeout_val = config.get("UIT_LLM_TIMEOUT") or config.get("TIMEOUT") or 120.0
-        try:
-            timeout = float(timeout_val)
-            if not math.isfinite(timeout) or timeout <= 0:
-                timeout = 120.0
-        except (ValueError, TypeError):
+    try:
+        timeout = float(_setting(config, "TIMEOUT") or 120.0)
+        if not math.isfinite(timeout) or timeout <= 0:
             timeout = 120.0
+    except (ValueError, TypeError):
+        timeout = 120.0
 
-        default_model = (config.get("UIT_LLM_DEFAULT_MODEL") or "gemma-4-26b").strip()
-        response_format_type = (config.get("UIT_LLM_RESPONSE_FORMAT") or "json_object").strip().lower()
-        if response_format_type not in ("json_object", "json_schema", "prompting"):
-            response_format_type = "json_object"
+    response_format = _setting(config, "RESPONSE_FORMAT").lower()
+    if not response_format:
+        response_format = "json_object" if provider == "uit" else "json_schema"
+    if response_format not in {"json_object", "json_schema", "prompting"}:
+        return None
+    thinking = _setting(config, "ENABLE_THINKING").lower() in {"true", "1", "yes"}
 
-        specs: Dict[str, ModelSpec] = {
-            "gemma-4-26b": ModelSpec(
-                name="gemma-4-26b",
-                provider="uit",
-                base_url=gemma_url,
-                max_tokens=UIT_DEFAULT_MAX_TOKENS,
-                supports_thinking=False,
-                enable_thinking=False,
-                response_format_type=response_format_type,
-                timeout=timeout,
-                description="UIT Gemma 4 (26B) - Tác vụ nhanh, trích xuất thông tin và tạo bài",
+    specs = {}
+    for model in models:
+        supports_thinking = provider == "uit" and "qwen" in model.lower()
+        specs[model] = ModelSpec(
+            name=model,
+            provider=provider_label,
+            base_url=model_urls.get(model, base_url).strip().rstrip("/"),
+            max_tokens=(
+                resolve_upstage_model_max_tokens(model, config)
+                if provider == "upstage" else DEFAULT_MAX_TOKENS
             ),
-            "qwen3.8-27b": ModelSpec(
-                name="qwen3.8-27b",
-                provider="uit",
-                base_url=qwen_url,
-                max_tokens=UIT_DEFAULT_MAX_TOKENS,
-                supports_thinking=True,
-                enable_thinking=qwen_thinking,
-                response_format_type=response_format_type,
-                timeout=timeout,
-                description="UIT Qwen 3.8 (27B) - Tác vụ suy luận nhiều bước, kiểm tra phản biện",
-            ),
-        }
+            supports_thinking=supports_thinking,
+            enable_thinking=supports_thinking and thinking,
+            response_format_type=response_format,
+            timeout=timeout,
+        )
 
-        # Support registering additional custom models via UIT_LLM_MODELS
-        custom_models_str = (config.get("UIT_LLM_MODELS") or "").strip()
-        if custom_models_str:
-            for m in [x.strip() for x in custom_models_str.split(",") if x.strip()]:
-                if m not in specs:
-                    m_key = m.upper().replace("-", "_").replace(".", "_")
-                    m_url = (config.get(f"UIT_LLM_{m_key}_BASE_URL") or gemma_url).strip().rstrip("/")
-                    if is_valid_http_url(m_url):
-                        specs[m] = ModelSpec(
-                            name=m,
-                            provider="uit",
-                            base_url=m_url,
-                            max_tokens=UIT_DEFAULT_MAX_TOKENS,
-                            supports_thinking=False,
-                            enable_thinking=False,
-                            response_format_type=response_format_type,
-                            timeout=timeout,
-                            description=f"UIT Custom Model {m}",
-                        )
-
-        if default_model not in specs:
-            specs[default_model] = ModelSpec(
-                name=default_model,
-                provider="uit",
-                base_url=gemma_url,
-                max_tokens=UIT_DEFAULT_MAX_TOKENS,
-                supports_thinking=False,
-                enable_thinking=False,
-                response_format_type=response_format_type,
-                timeout=timeout,
-                description=f"UIT Model {default_model}",
-            )
-
-        models = list(specs.keys())
-        if default_model in models:
-            models.remove(default_model)
-            models.insert(0, default_model)
-
-        return {
-            "key": key,
-            "default_model": default_model,
-            "base_url": specs[default_model].base_url,
-            "provider": "uit",
-            "models": models,
-            "specs": specs,
-            "timeout": timeout,
-        }
-
-    # 2. Upstage Provider
-    if target_provider == "upstage":
-        # Resolve key: never use UIT_LLM_API_KEY
-        if upstage_key:
-            key = upstage_key
-        elif generic_key and not uit_key:
-            key = generic_key
-        else:
-            return None
-
-        model = (config.get("MODEL") or config.get("UPSTAGE_MODEL") or "solar-mini4").strip()
-        base_url = (upstage_base_url_env or base_url_env or "https://api.upstage.ai/v1").strip().rstrip("/")
-
-        if not is_valid_http_url(base_url):
-            return None
-
-        timeout_val = config.get("TIMEOUT") or 120.0
-        try:
-            timeout = float(timeout_val)
-            if not math.isfinite(timeout) or timeout <= 0:
-                timeout = 120.0
-        except (ValueError, TypeError):
-            timeout = 120.0
-
-        models = list(dict.fromkeys([model, "solar-mini4", "solar-pro4"]))
-        specs = {
-            m: ModelSpec(
-                name=m,
-                provider="Upstage",
-                base_url=base_url,
-                max_tokens=resolve_upstage_model_max_tokens(m, config),
-                supports_thinking=False,
-                enable_thinking=False,
-                response_format_type="json_schema",
-                timeout=timeout,
-            )
-            for m in models
-        }
-
-        return {
-            "key": key,
-            "default_model": model,
-            "base_url": base_url,
-            "provider": "Upstage",
-            "models": models,
-            "specs": specs,
-            "timeout": timeout,
-        }
-
-    # 3. Generic OpenAI-compatible Provider
-    if target_provider == "generic":
-        key = generic_key
-        if not key:
-            return None
-
-        model = (config.get("MODEL") or "default-model").strip()
-        base_url = base_url_env.strip().rstrip("/")
-
-        if not is_valid_http_url(base_url):
-            return None
-
-        timeout_val = config.get("TIMEOUT") or 120.0
-        try:
-            timeout = float(timeout_val)
-            if not math.isfinite(timeout) or timeout <= 0:
-                timeout = 120.0
-        except (ValueError, TypeError):
-            timeout = 120.0
-
-        specs = {
-            model: ModelSpec(
-                name=model,
-                provider="LLM",
-                base_url=base_url,
-                max_tokens=32768,
-                supports_thinking=False,
-                enable_thinking=False,
-                response_format_type="json_schema",
-                timeout=timeout,
-            )
-        }
-
-        return {
-            "key": key,
-            "default_model": model,
-            "base_url": base_url,
-            "provider": "LLM",
-            "models": [model],
-            "specs": specs,
-            "timeout": timeout,
-        }
-
-    return None
+    return {
+        "key": key,
+        "default_model": default_model,
+        "base_url": specs[default_model].base_url,
+        "provider": provider_label,
+        "models": models,
+        "specs": specs,
+        "timeout": timeout,
+    }

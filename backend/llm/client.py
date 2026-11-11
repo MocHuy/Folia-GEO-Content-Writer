@@ -203,10 +203,6 @@ class Client:
 
         if self.provider == "Upstage":
             body["reasoning_effort"] = "none"
-            body["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": name, "strict": True, "schema": request_schema},
-            }
         elif self.provider == "uit":
             if "qwen" in self.model.lower():
                 enable_thinking = (
@@ -214,20 +210,15 @@ class Client:
                 )
                 body["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
 
-            fmt = getattr(self.spec, "response_format_type", "json_object") if self.spec else "json_object"
-            if fmt == "json_schema":
-                body["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {"name": name, "strict": True, "schema": request_schema},
-                }
-            elif fmt == "json_object":
-                body["response_format"] = {"type": "json_object"}
-            # "prompting" fmt intentionally omits response_format and relies on system instructions
-        else:
+        default_format = "json_object" if self.provider == "uit" else "json_schema"
+        fmt = self.spec.response_format_type if self.spec else default_format
+        if fmt == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": name, "strict": True, "schema": request_schema},
             }
+        elif fmt == "json_object":
+            body["response_format"] = {"type": "json_object"}
 
         provider_lbl = self.provider_label
 

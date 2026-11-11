@@ -11,6 +11,9 @@ from backend.llm.client import Client
 from backend.provider import ProviderError, configured_client, repair_data, validate
 
 
+TEST_BASE_URL = "http://testserver/v1"
+TEST_ALT_BASE_URL = "http://testserver-alt/v1"
+
 TEST_SCHEMA = {
     "type": "object",
     "properties": {
@@ -22,36 +25,79 @@ TEST_SCHEMA = {
 }
 
 
-def test_uit_config_resolution_defaults():
-    env = {
-        "LLM_PROVIDER": "uit",
-        "UIT_LLM_API_KEY": "uit-secret-token",
+def uit_env(config):
+    return {
+        "MODEL": "gemma-test",
+        "BASE_URL": TEST_BASE_URL,
+        "MODEL_BASE_URLS": json.dumps({"qwen-test": TEST_ALT_BASE_URL}),
+        "MODELS": "qwen-test",
+        **config,
     }
+
+
+@pytest.mark.parametrize('config', [
+    {'LLM_PROVIDER': 'uit'},
+    {'LLM_PROVIDER': 'uit', 'API_KEY': ''},
+    {'LLM_PROVIDER': 'uit', 'API_KEY': 'stub-key'},
+    {'LLM_PROVIDER': 'uit', 'API_KEY': 'your_api_key',
+     'MODEL': 'your_model', 'BASE_URL': 'your_base_url'},
+])
+def test_uit_missing_configuration_does_not_create_a_client(config):
+    assert resolve_llm_config(config) is None
+    assert configured_client(config) is None
+
+
+@pytest.mark.parametrize('model', ['gemma-test', 'qwen-test'])
+def test_uit_single_model_requires_only_its_configured_endpoint(model):
+    config = {'LLM_PROVIDER': 'uit', 'API_KEY': 'stub-key',
+              'MODEL': model, 'BASE_URL': TEST_BASE_URL}
+    resolved = resolve_llm_config(config)
+    assert resolved['models'] == [model]
+    assert resolved['base_url'] == config['BASE_URL']
+
+
+def test_uit_uses_explicit_model_endpoints_and_shared_settings():
+    config = uit_env({'LLM_PROVIDER': 'uit', 'API_KEY': 'stub-key',
+                      'MODELS': 'extra-test',
+                      'MODEL_BASE_URLS': json.dumps({'extra-test': TEST_ALT_BASE_URL})})
+    resolved = resolve_llm_config(config)
+    assert resolved['specs']['extra-test'].base_url == TEST_ALT_BASE_URL
+    shared = resolve_llm_config({'LLM_PROVIDER': 'uit', 'API_KEY': 'stub-key',
+                                'MODEL': 'custom-test', 'BASE_URL': TEST_BASE_URL})
+    assert shared['default_model'] == 'custom-test'
+    assert shared['base_url'] == TEST_BASE_URL
+
+
+def test_uit_config_resolution_from_environment():
+    env = uit_env({
+        "LLM_PROVIDER": "uit",
+        "API_KEY": "uit-secret-token",
+    })
     resolved = resolve_llm_config(env)
     assert resolved is not None
     assert resolved["key"] == "uit-secret-token"
     assert resolved["provider"] == "uit"
-    assert resolved["default_model"] == "gemma-4-26b"
-    assert resolved["base_url"] == "https://llm.uit.edu.vn/gemma/v1"
-    assert "gemma-4-26b" in resolved["models"]
-    assert "qwen3.8-27b" in resolved["models"]
-    assert resolved["specs"]["qwen3.8-27b"].base_url == "https://llm.uit.edu.vn/qwen/v1"
-    assert resolved["specs"]["qwen3.8-27b"].enable_thinking is False
+    assert resolved["default_model"] == "gemma-test"
+    assert resolved["base_url"] == TEST_BASE_URL
+    assert "gemma-test" in resolved["models"]
+    assert "qwen-test" in resolved["models"]
+    assert resolved["specs"]["qwen-test"].base_url == TEST_ALT_BASE_URL
+    assert resolved["specs"]["qwen-test"].enable_thinking is False
 
 
 def test_uit_config_custom_model_and_thinking():
-    env = {
+    env = uit_env({
         "LLM_PROVIDER": "uit",
-        "UIT_LLM_API_KEY": "uit-token",
-        "UIT_LLM_DEFAULT_MODEL": "qwen3.8-27b",
-        "UIT_LLM_QWEN_ENABLE_THINKING": "true",
-        "UIT_LLM_TIMEOUT": "90",
-    }
+        "API_KEY": "uit-token",
+        "MODEL": "qwen-test",
+        "ENABLE_THINKING": "true",
+        "TIMEOUT": "90",
+    })
     resolved = resolve_llm_config(env)
     assert resolved is not None
-    assert resolved["default_model"] == "qwen3.8-27b"
-    assert resolved["base_url"] == "https://llm.uit.edu.vn/qwen/v1"
-    assert resolved["specs"]["qwen3.8-27b"].enable_thinking is True
+    assert resolved["default_model"] == "qwen-test"
+    assert resolved["base_url"] == TEST_ALT_BASE_URL
+    assert resolved["specs"]["qwen-test"].enable_thinking is True
     assert resolved["timeout"] == 90.0
 
 
@@ -61,16 +107,16 @@ def test_gemma_request_contract_and_bearer_auth():
     def handler(request: httpx.Request):
         sent_requests.append(request)
         assert request.headers.get("Authorization") == "Bearer uit-test-key"
-        assert str(request.url) == "https://llm.uit.edu.vn/gemma/v1/chat/completions"
+        assert str(request.url) == TEST_BASE_URL + "/chat/completions"
         body = json.loads(request.content)
-        assert body["model"] == "gemma-4-26b"
+        assert body["model"] == "gemma-test"
         assert "chat_template_kwargs" not in body  # Gemma does not use Qwen thinking kwargs
         assert "reasoning_effort" not in body      # Upstage-specific parameter not sent
         assert body["response_format"] == {"type": "json_object"}
         return httpx.Response(
             200,
             json={
-                "model": "gemma-4-26b",
+                "model": "gemma-test",
                 "choices": [
                     {
                         "message": {
@@ -84,12 +130,12 @@ def test_gemma_request_contract_and_bearer_auth():
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-test-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-test-key"}),
         transport=httpx.MockTransport(handler),
     )
     res = client.json(system="Hệ thống", user="Người dùng", schema=TEST_SCHEMA, name="test_gemma")
     assert res["data"] == {"title": "Trà Việt", "points": ["Đậm đà", "Hương cốm"]}
-    assert res["model"] == "gemma-4-26b"
+    assert res["model"] == "gemma-test"
     assert res["usage"]["totalTokens"] == 70
     assert len(sent_requests) == 1
 
@@ -99,14 +145,14 @@ def test_qwen_thinking_disabled_sends_chat_template_kwargs():
 
     def handler(request: httpx.Request):
         sent_requests.append(request)
-        assert str(request.url) == "https://llm.uit.edu.vn/qwen/v1/chat/completions"
+        assert str(request.url) == TEST_ALT_BASE_URL + "/chat/completions"
         body = json.loads(request.content)
-        assert body["model"] == "qwen3.8-27b"
+        assert body["model"] == "qwen-test"
         assert body.get("chat_template_kwargs") == {"enable_thinking": False}
         return httpx.Response(
             200,
             json={
-                "model": "qwen3.8-27b",
+                "model": "qwen-test",
                 "choices": [
                     {
                         "message": {
@@ -120,12 +166,12 @@ def test_qwen_thinking_disabled_sends_chat_template_kwargs():
         )
 
     client = configured_client(
-        {
+        uit_env({
             "LLM_PROVIDER": "uit",
-            "UIT_LLM_API_KEY": "uit-test-key",
-            "UIT_LLM_DEFAULT_MODEL": "qwen3.8-27b",
-            "UIT_LLM_QWEN_ENABLE_THINKING": "false",
-        },
+            "API_KEY": "uit-test-key",
+            "MODEL": "qwen-test",
+            "ENABLE_THINKING": "false",
+        }),
         transport=httpx.MockTransport(handler),
     )
     res = client.json(system="", user="", schema=TEST_SCHEMA, name="test_qwen")
@@ -143,7 +189,7 @@ def test_qwen_thinking_enabled_sends_chat_template_kwargs():
         return httpx.Response(
             200,
             json={
-                "model": "qwen3.8-27b",
+                "model": "qwen-test",
                 "choices": [
                     {
                         "message": {
@@ -156,12 +202,12 @@ def test_qwen_thinking_enabled_sends_chat_template_kwargs():
         )
 
     client = configured_client(
-        {
+        uit_env({
             "LLM_PROVIDER": "uit",
-            "UIT_LLM_API_KEY": "uit-test-key",
-            "UIT_LLM_DEFAULT_MODEL": "qwen3.8-27b",
-            "UIT_LLM_QWEN_ENABLE_THINKING": "true",
-        },
+            "API_KEY": "uit-test-key",
+            "MODEL": "qwen-test",
+            "ENABLE_THINKING": "true",
+        }),
         transport=httpx.MockTransport(handler),
     )
     res = client.json(system="", user="", schema=TEST_SCHEMA, name="test_qwen_think")
@@ -183,20 +229,20 @@ def test_for_model_dynamically_switches_endpoint():
         )
 
     base_client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "key"}),
         transport=httpx.MockTransport(handler),
     )
     # Default is Gemma
-    assert base_client.model == "gemma-4-26b"
+    assert base_client.model == "gemma-test"
     base_client.json("", "", TEST_SCHEMA, "probe")
-    assert urls_called[-1] == "https://llm.uit.edu.vn/gemma/v1/chat/completions"
+    assert urls_called[-1] == TEST_BASE_URL + "/chat/completions"
 
     # Switch to Qwen
-    qwen_client = base_client.for_model("qwen3.8-27b")
-    assert qwen_client.model == "qwen3.8-27b"
-    assert qwen_client.base_url == "https://llm.uit.edu.vn/qwen/v1"
+    qwen_client = base_client.for_model("qwen-test")
+    assert qwen_client.model == "qwen-test"
+    assert qwen_client.base_url == TEST_ALT_BASE_URL
     qwen_client.json("", "", TEST_SCHEMA, "probe")
-    assert urls_called[-1] == "https://llm.uit.edu.vn/qwen/v1/chat/completions"
+    assert urls_called[-1] == TEST_ALT_BASE_URL + "/chat/completions"
 
     # Unsupported model raises ValueError
     with pytest.raises(ValueError, match="Model không được hỗ trợ"):
@@ -209,11 +255,11 @@ def test_cleaner_strips_markdown_code_fences():
         fenced = "```json\n" + json.dumps({"title": "Fenced Title", "points": ["P1"]}) + "\n```"
         return httpx.Response(
             200,
-            json={"model": "gemma-4-26b", "choices": [{"message": {"content": fenced}}]},
+            json={"model": "gemma-test", "choices": [{"message": {"content": fenced}}]},
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "key"}),
         transport=httpx.MockTransport(handler),
     )
     res = client.json("", "", TEST_SCHEMA, "test_fenced")
@@ -231,11 +277,11 @@ def test_cleaner_strips_thinking_tags():
         )
         return httpx.Response(
             200,
-            json={"model": "qwen3.8-27b", "choices": [{"message": {"content": content}}]},
+            json={"model": "qwen-test", "choices": [{"message": {"content": content}}]},
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "key", "UIT_LLM_DEFAULT_MODEL": "qwen3.8-27b"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "key", "MODEL": "qwen-test"}),
         transport=httpx.MockTransport(handler),
     )
     res = client.json("", "", TEST_SCHEMA, "test_think_tags")
@@ -253,7 +299,7 @@ def test_api_key_redacted_on_http_errors(monkeypatch):
             )
 
         client = configured_client(
-            {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-super-secret-key"},
+            uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-super-secret-key"}),
             transport=httpx.MockTransport(handler),
         )
         with pytest.raises(ProviderError) as exc:
@@ -268,7 +314,7 @@ def test_network_unreachable_error_message():
         raise httpx.ConnectError("Connection refused by internal gateway")
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     with pytest.raises(ProviderError) as exc:
@@ -293,7 +339,7 @@ def test_token_limit_finish_reason():
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     with pytest.raises(ProviderError) as exc:
@@ -311,7 +357,7 @@ def test_schema_validation_and_repair_data_on_bad_output():
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     with pytest.raises(ProviderError) as exc:
@@ -329,10 +375,10 @@ def test_embedding_independence_uit_key_does_not_activate_upstage_embedding():
     from backend.app import create_app
 
     # 1. UIT key provided, but no UPSTAGE_API_KEY -> embedding factory is None
-    env = {
+    env = uit_env({
         "LLM_PROVIDER": "uit",
-        "UIT_LLM_API_KEY": "uit-llm-key",
-    }
+        "API_KEY": "uit-llm-key",
+    })
     client = configured_client(env)
     assert client.provider == "uit"
 
@@ -368,7 +414,9 @@ def test_main_startup_regression_without_key_error(monkeypatch):
 
     # Run with UIT credentials only
     monkeypatch.setenv("LLM_PROVIDER", "uit")
-    monkeypatch.setenv("UIT_LLM_API_KEY", "uit-mock-key")
+    for name, value in uit_env({}).items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("API_KEY", "uit-mock-key")
     monkeypatch.delenv("UPSTAGE_API_KEY", raising=False)
 
     main_mod.main()
@@ -378,7 +426,7 @@ def test_main_startup_regression_without_key_error(monkeypatch):
     client = args[1]
     assert client is not None
     assert client.provider == "uit"
-    assert client.model == "gemma-4-26b"
+    assert client.model == "gemma-test"
     # embedding_factory should be None since UPSTAGE_API_KEY was not set
     assert kwargs.get("embedding_factory") is None
 
@@ -390,7 +438,9 @@ def test_os_environ_mapping_accepted_by_configured_client(monkeypatch):
     from backend.provider import configured_client
 
     monkeypatch.setenv("LLM_PROVIDER", "uit")
-    monkeypatch.setenv("UIT_LLM_API_KEY", "uit-token-regression")
+    for name, value in uit_env({}).items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("API_KEY", "uit-token-regression")
     monkeypatch.delenv("UPSTAGE_API_KEY", raising=False)
 
     assert not isinstance(os.environ, dict)
@@ -399,55 +449,107 @@ def test_os_environ_mapping_accepted_by_configured_client(monkeypatch):
     client = configured_client(os.environ)
     assert client is not None
     assert client.provider == "uit"
-    assert client.model == "gemma-4-26b"
-    assert "gemma-4-26b" in client.models
-    assert "qwen3.8-27b" in client.models
+    assert client.model == "gemma-test"
+    assert "gemma-test" in client.models
+    assert "qwen-test" in client.models
 
 
-def test_credential_isolation_uit_rejects_upstage_only():
-    """LLM_PROVIDER=uit must never accept UPSTAGE_API_KEY."""
-    env = {
-        "LLM_PROVIDER": "uit",
+@pytest.mark.parametrize('provider', ['generic', 'uit', 'upstage'])
+def test_embedding_key_does_not_configure_chat(provider):
+    env = uit_env({
+        "LLM_PROVIDER": provider,
         "UPSTAGE_API_KEY": "upstage-secret-token",
-    }
+    })
     assert resolve_llm_config(env) is None
 
 
-def test_credential_isolation_upstage_rejects_uit_only():
-    """LLM_PROVIDER=upstage must never accept UIT_LLM_API_KEY."""
-    env = {
-        "LLM_PROVIDER": "upstage",
-        "UIT_LLM_API_KEY": "uit-secret-token",
-    }
-    assert resolve_llm_config(env) is None
-
-
-def test_credential_isolation_dual_keys_strictly_partitioned():
-    """Dual credentials are partitioned without cross-provider leakage."""
-    env = {
-        "LLM_PROVIDER": "uit",
-        "UIT_LLM_API_KEY": "uit-token",
+@pytest.mark.parametrize('provider,label', [('generic', 'LLM'), ('uit', 'uit'), ('upstage', 'Upstage')])
+def test_chat_always_uses_shared_key_when_embedding_key_exists(provider, label):
+    env = uit_env({
+        "LLM_PROVIDER": provider,
+        "API_KEY": "chat-token",
         "UPSTAGE_API_KEY": "upstage-token",
-    }
-    uit_res = resolve_llm_config(env)
-    assert uit_res is not None
-    assert uit_res["key"] == "uit-token"
-    assert uit_res["provider"] == "uit"
+    })
+    resolved = resolve_llm_config(env)
+    assert resolved is not None
+    assert resolved["key"] == "chat-token"
+    assert resolved["provider"] == label
 
-    env["LLM_PROVIDER"] = "upstage"
-    upstage_res = resolve_llm_config(env)
-    assert upstage_res is not None
-    assert upstage_res["key"] == "upstage-token"
-    assert upstage_res["provider"] == "Upstage"
+
+@pytest.mark.parametrize('base_url,label', [
+    ('https://api.upstage.ai/v1', 'Upstage'),
+    (TEST_BASE_URL, 'LLM'),
+    ('https://api.upstage.ai.example.test/v1', 'LLM'),
+])
+def test_provider_detection_uses_chat_endpoint(base_url, label):
+    resolved = resolve_llm_config({'API_KEY': 'chat-key', 'MODEL': 'test-model',
+                                   'BASE_URL': base_url, 'UPSTAGE_API_KEY': 'embedding-key'})
+    assert resolved['provider'] == label
+    assert resolved['key'] == 'chat-key'
+    assert resolved['models'] == ['test-model']
+
+
+@pytest.mark.parametrize('provider', ['generic', 'uit', 'upstage'])
+@pytest.mark.parametrize('field', ['API_KEY', 'BASE_URL', 'MODEL'])
+@pytest.mark.parametrize('value', ['', 'your_value'])
+def test_shared_required_settings_reject_missing_and_placeholder_values(provider, field, value):
+    config = uit_env({'LLM_PROVIDER': provider, 'API_KEY': 'chat-key', field: value})
+    assert configured_client(config) is None
+
+
+@pytest.mark.parametrize('value', ['invalid', '[]', 'null', '{"extra-test": 4}',
+                                   '{"extra-test": "ftp://extra.example.test"}',
+                                   '{"extra-test": "https://secret@extra.example.test/v1"}'])
+def test_invalid_model_endpoint_mapping_rejected(value):
+    config = uit_env({'API_KEY': 'chat-key', 'MODEL_BASE_URLS': value})
+    assert configured_client(config) is None
+
+
+@pytest.mark.parametrize('provider', ['generic', 'uit', 'upstage'])
+@pytest.mark.parametrize('response_format', ['json_schema', 'json_object', 'prompting'])
+def test_shared_options_apply_when_switching_models(provider, response_format):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json={'choices': [{'message': {
+            'content': json.dumps({'title': 'Sample', 'points': []}),
+        }}]})
+
+    client = configured_client({
+        'LLM_PROVIDER': provider, 'API_KEY': 'chat-key', 'MODEL': 'primary-test',
+        'BASE_URL': TEST_BASE_URL,
+        'MODELS': 'extra-test,primary-test,extra-test',
+        'MODEL_BASE_URLS': json.dumps({'extra-test': TEST_ALT_BASE_URL}),
+        'TIMEOUT': '45', 'RESPONSE_FORMAT': response_format,
+    }, transport=httpx.MockTransport(handler))
+    assert client.models == ['primary-test', 'extra-test']
+    other = client.for_model('extra-test')
+    result = other.json('Write a title.', 'Sample', TEST_SCHEMA, 'sample')
+    assert result['data']['title'] == 'Sample'
+    assert other.read_timeout == 45
+    assert len(requests) == 1
+    request = requests[0]
+    assert str(request.url) == TEST_ALT_BASE_URL + "/chat/completions"
+    assert request.headers['Authorization'] == 'Bearer chat-key'
+    body = json.loads(request.content)
+    assert body['model'] == 'extra-test'
+    if response_format == 'prompting':
+        assert 'response_format' not in body
+        assert 'additionalProperties' in body['messages'][0]['content']
+    else:
+        assert body['response_format']['type'] == response_format
+    with pytest.raises(ValueError):
+        client.for_model('unregistered-test')
 
 
 def test_invalid_url_rejected_in_config():
     """Malformed or invalid scheme URLs in config must be rejected."""
-    env = {
+    env = uit_env({
         "LLM_PROVIDER": "uit",
-        "UIT_LLM_API_KEY": "uit-token",
-        "UIT_LLM_GEMMA_BASE_URL": "ftp://invalid-scheme.uit.edu.vn",
-    }
+        "API_KEY": "uit-token",
+        "BASE_URL": "ftp://invalid.example.test",
+    })
     assert resolve_llm_config(env) is None
 
 
@@ -460,7 +562,7 @@ def test_token_budget_context_length_exceeded_on_huge_prompt():
         return httpx.Response(200, json={})
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     # 70,000 characters =~ 38,000 tokens (well beyond 32,768 limit)
@@ -494,7 +596,7 @@ def test_token_budget_clamps_effective_max_tokens():
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     # Moderate prompt: ~20,000 characters =~ 11,100 tokens
@@ -550,7 +652,7 @@ def test_structured_output_fallback_on_400_unsupported_parameter():
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     res = client.json(system="Hệ thống", user="Người dùng", schema=TEST_SCHEMA, name="test_fallback")
@@ -564,7 +666,7 @@ def test_qwen_thinking_reasoning_content_isolated():
         return httpx.Response(
             200,
             json={
-                "model": "qwen3.8-27b",
+                "model": "qwen-test",
                 "choices": [
                     {
                         "message": {
@@ -578,7 +680,7 @@ def test_qwen_thinking_reasoning_content_isolated():
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key", "UIT_LLM_DEFAULT_MODEL": "qwen3.8-27b"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key", "MODEL": "qwen-test"}),
         transport=httpx.MockTransport(handler),
     )
     res = client.json(system="", user="", schema=TEST_SCHEMA, name="qwen_clean")
@@ -596,13 +698,13 @@ def test_api_ai_test_rejects_invalid_model_without_silent_fallback(tmp_path):
         return httpx.Response(
             200,
             json={
-                "model": "gemma-4-26b",
+                "model": "gemma-test",
                 "choices": [{"message": {"content": json.dumps({"message": "OK"})}}],
             },
         )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
     app = create_app(tmp_path / "test-ai-test.sqlite3", ai_client=client)
@@ -612,10 +714,10 @@ def test_api_ai_test_rejects_invalid_model_without_silent_fallback(tmp_path):
     assert login_res.status_code == 200
 
     # 1. Valid model succeeds
-    res_valid = test_client.post("/api/ai/test", json={"model": "gemma-4-26b"})
+    res_valid = test_client.post("/api/ai/test", json={"model": "gemma-test"})
     assert res_valid.status_code == 200
     assert res_valid.json()["ok"] is True
-    assert res_valid.json()["model"] == "gemma-4-26b"
+    assert res_valid.json()["model"] == "gemma-test"
 
     # 2. Invalid model returns 400 ApiError (not falling back to default)
     res_invalid = test_client.post("/api/ai/test", json={"model": "invalid-model-name"})
@@ -658,7 +760,7 @@ def test_workflow_repair_multi_step_simulation():
             )
 
     client = configured_client(
-        {"LLM_PROVIDER": "uit", "UIT_LLM_API_KEY": "uit-key"},
+        uit_env({"LLM_PROVIDER": "uit", "API_KEY": "uit-key"}),
         transport=httpx.MockTransport(handler),
     )
 
