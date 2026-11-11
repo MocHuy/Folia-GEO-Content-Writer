@@ -55,7 +55,8 @@ docs/
 │   ├── member-technical-notes-template.md
 │   └── member-demo-script-template.md
 │
-└── TongQuanDoAn/                 # Hồ sơ gốc của môn học (Đề bài PDF, Rubric chấm điểm)
+├── archive/                      # Lưu trữ lịch sử (Ghi chép sprint cũ N2-N5, legacy specs)
+└── TongQuanDoAn/                 # Hồ sơ gốc của môn học (Đề bài PDF, Rubric, đề cương và KiemTraDeTai)
 ```
 
 ---

@@ -1,11 +1,18 @@
-# Lịch sử tài liệu
+# Lịch sử tài liệu dự án
 
-[Về mục lục](../README.md). Đây là ghi nhận ở thời điểm cũ, **không phải kiến trúc, hướng giao diện hoặc kết quả kiểm thử hiện hành**.
+Tài liệu trong thư mục này là các tài liệu lưu trữ ở các giai đoạn trước (sprints cũ, tài liệu phân tích ban đầu, ghi chép thử nghiệm).
 
-| Tài liệu | Phạm vi |
-| --- | --- |
-| [Phân tích 22/10](phan-tich-de-tai-va-thiet-ke-2026-10-22.md) | Giữ nội dung phân tích cũ; có Node, olive/serif, Desk và kết quả ở phiên bản trước. Chỉ chỉnh đường link tương đối khi lưu trữ |
-| [Thử Upstage 19/10](ai-testing-node-2026-10-19.md) | Các lần gọi model trên Node/mẫu cà phê, không đại diện Python hiện tại |
-| [Chuyển Python 22/10](python-migration-2026-10-22.md) | Quyết định migration/hash, kiểm tra được ghi tại thời điểm chuyển đổi |
+---
 
-Không cộng kết quả ở các phiên bản khác nhau thành một bộ eval hiện tại. Không tái dùng quyết định duyệt cũ sau thay đổi hash hoặc nội dung. Các đường dẫn code được nhắc bằng chữ trong bản lịch sử có thể không còn tồn tại.
+## 1. Mục lục tài liệu lưu trữ
+
+| Khu vực lưu trữ | Nội dung |
+|---|---|
+| `sprints/n2/` | Đặc tả và ghi chép sprint N2 (B01 contracts, B02 brief analysis, B03 prompt gen, B04 dedup). |
+| `sprints/n3/` | Đặc tả và báo cáo bàn giao sprint N3 (Hybrid retrieval, trust tiers). |
+| `sprints/n4/` | Đặc tả và ghi chép sprint N4 (Writer agent). |
+| `sprints/n5/` | Đặc tả và biên bản kiểm tra sprint N5 (Schema publishing, WordPress adapter). |
+| `legacy-specs/` | Bản đặc tả kiến trúc ban đầu và tài liệu phân tích hệ thống phiên bản đầu (`architecture.md`, `phan-tich-de-tai-va-thiet-ke.md`). |
+| `screenshots/` | Ảnh chụp màn hình giao diện các phiên bản cũ. |
+| `ai-testing-node-2026-10-19.md` | Thử nghiệm mô hình trên nền Node ban đầu. |
+| `python-migration-2026-10-22.md` | Biên bản di chuyển sang Python backend. |

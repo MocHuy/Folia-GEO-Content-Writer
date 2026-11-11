@@ -2,7 +2,7 @@
 
 Tài liệu này ánh xạ chi tiết toàn bộ **11 Use Case (UC)** của dự án **Folio GEO Content Studio (SE373)** từ giao diện người dùng, điểm cuối API, tầng điều phối Agent, logic nghiệp vụ chuyên biệt đến mô hình lưu trữ SQLite.
 
-Tên và phạm vi từng Use Case được đối chiếu trực tiếp với tài liệu đề tài gốc tại [`docs/KiemTraDeTai/03-DanhSachUseCase.md`](../../docs/KiemTraDeTai/03-DanhSachUseCase.md).
+Tên và phạm vi từng Use Case được đối chiếu trực tiếp với tài liệu đề tài gốc tại [`docs/TongQuanDoAn/KiemTraDeTai/03-DanhSachUseCase.md`](../../docs/TongQuanDoAn/KiemTraDeTai/03-DanhSachUseCase.md).
 
 ---
 
@@ -10,7 +10,7 @@ Tên và phạm vi từng Use Case được đối chiếu trực tiếp với t
 
 > [!IMPORTANT]
 > **Chuẩn hóa phân loại Use Case**:
-> Toàn bộ **11 Use Case (UC-01 đến UC-11)** đều là **Use Case chính thức** của đề tài theo đề cương môn học SE373 ([`docs/KiemTraDeTai/03-DanhSachUseCase.md`](../../docs/KiemTraDeTai/03-DanhSachUseCase.md)). Mức độ hoàn thiện ("Hoàn thành & Đạt chuẩn", "Triển khai một phần", "Chưa triển khai") là **thuộc tính trạng thái độc lập**, không làm thay đổi bản chất Use Case chính thức.
+> Toàn bộ **11 Use Case (UC-01 đến UC-11)** đều là **Use Case chính thức** của đề tài theo đề cương môn học SE373 ([`docs/TongQuanDoAn/KiemTraDeTai/03-DanhSachUseCase.md`](../../docs/TongQuanDoAn/KiemTraDeTai/03-DanhSachUseCase.md)). Mức độ hoàn thiện ("Hoàn thành & Đạt chuẩn", "Triển khai một phần", "Chưa triển khai") là **thuộc tính trạng thái độc lập**, không làm thay đổi bản chất Use Case chính thức.
 
 | Mã UC | Tên Use Case chính thức | Phân nhóm | Trạng thái triển khai | Bằng chứng kiểm thử & Code |
 |---|---|---|---|---|
