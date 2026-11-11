@@ -1,0 +1,48 @@
+from ...shared.crypto_utils import content_hash, digest, evidence_hash
+from ..editorial.approval_gate import reasons
+from ...n5_contracts import editor_gate_errors
+from ...n5_schema import validate as validate_schema_jsonld
+
+
+class PublishingDomainError(Exception):
+    def __init__(self, message: str, code: str = "publishing_error"):
+        super().__init__(message)
+        self.message = message
+        self.code = code
+
+
+def calculate_report_binding(article: dict, brand: dict) -> str:
+    return digest({
+        "content": content_hash(article),
+        "brand": digest(brand),
+        "evidence": evidence_hash(article),
+        "verification": article.get("verification"),
+        "editorReview": article.get("editorReview"),
+        "schemaResult": article.get("schemaResult"),
+    })
+
+
+def evaluate_publication_gate(article: dict, brand: dict, revision_id: str, allow_fixture: bool = False) -> list[str]:
+    errors = reasons(article)
+    if not article.get("aiDisclosure"):
+        errors.append("Thiếu nhãn AI.")
+    if not article.get("content"):
+        errors.append("Bài chưa có nội dung.")
+    if article.get("engine") != "ai" and not allow_fixture:
+        errors.append("Xuất bản dữ liệu demo bị tắt; không dùng fixture làm bài AI thật.")
+    errors += article.get("validationIssues", [])
+    review = article.get("editorReview") or {}
+    editor_errors = editor_gate_errors(review, article, revision_id, allow_fixture)
+    if editor_errors:
+        errors.append("Thiếu EditorReview đạt, hiện hành (score ≥80, compliance=true, đúng revision/hash).")
+        errors.extend(editor_errors)
+    schema = article.get("schemaResult") or {}
+    if (
+        not schema.get("valid")
+        or schema.get("revisionId") != revision_id
+        or schema.get("contentHash") != content_hash(article)
+        or schema.get("brandHash") != digest(brand)
+        or validate_schema_jsonld(schema.get("jsonld"), article, brand)
+    ):
+        errors.append("Thiếu JSON-LD hợp lệ cho phiên bản/brand hiện tại.")
+    return list(dict.fromkeys(errors))
