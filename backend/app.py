@@ -20,6 +20,7 @@ from .paths import ROOT
 from .research import ResearchService
 from .n5_api import N5API
 from .brand_profiles import BrandProfilesAPI
+from .api.routers import register_domain_routers
 
 
 def _seed_b04_trial_if_empty(b04):
@@ -79,6 +80,9 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.wordpress = wordpress
     app.state.n5 = n5
     app.state.brand_profiles = brand_profiles
+    app.state.api_handlers = api_handlers
+    app.state.b04 = b04
+    app.state.ai_client = ai_client
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):
@@ -131,46 +135,6 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     register_auth_routes(app, auth)
     register_wordpress_routes(app, app.state.wordpress)
-
-    @app.get("/api/admin/users")
-    async def users():
-        return auth.users()
-
-    @app.get('/api/wordpress/publication-config')
-    async def publication_config():
-        try:
-            target = n5.posts.target()
-            error = None
-        except ApiError as issue:
-            target, error = None, issue.message
-        return {'site': target, 'ready': target is not None, 'error': error,
-                'allowFixturePublish': wordpress.config.allow_fixture_publish,
-                'editorThreshold': 80, 'humanConfirmation': ['publish', 'update', 'delete', 'slug']}
-
-    @app.api_route(
-        "/api/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"]
-    )
-    async def api(path, request: Request):
-        body = {}
-        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-            parts = []
-            size = 0
-            async for part in request.stream():
-                size += len(part)
-                if size > 65536:
-                    raise ApiError(413, "Nội dung yêu cầu quá lớn.")
-                parts.append(part)
-            try:
-                body = json.loads(b"".join(parts) or b"{}")
-            except (ValueError, UnicodeError):
-                raise ApiError(400, "Dữ liệu JSON không hợp lệ.") from None
-            if not isinstance(body, dict):
-                raise ApiError(400, "Đầu vào phải là JSON object.")
-        if path.startswith('b04/'):
-            return await asyncio.to_thread(b04.dispatch,path,request.method,body,getattr(request.state,'user',None))
-        return await asyncio.to_thread(
-            api_handlers.dispatch, path, request.method, body, getattr(request.state, "user", None)
-        )
-
+    register_domain_routers(app)
     register_web_routes(app, store)
     return app
