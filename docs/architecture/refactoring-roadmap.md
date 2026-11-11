@@ -1,156 +1,237 @@
-# Lộ trình Tái cấu trúc Kiến trúc (Refactoring Roadmap P0 – P3)
+# Lộ trình Tái cấu trúc Toàn diện Codebase & Kế hoạch Chuyển đổi PostgreSQL (Roadmap 6 Đợt Thống Nhất)
 
-Tài liệu này xác định cấu trúc repository mục tiêu của **Folio GEO Content Studio (SE373)** và lập kế hoạch tái cấu trúc từng bước theo mức độ ưu tiên từ **P0** đến **P3**.
-
-Mỗi bước đều có phân tích rủi ro, kế hoạch kiểm thử và phương án chuyển tiếp an toàn (backward compatibility shims) nhằm đảm bảo không làm gián đoạn 896 tests đang hoạt động và không phá vỡ hợp đồng API giữa N1–N5.
+Tài liệu này xác định lộ trình tái cấu trúc toàn diện kiến trúc phần mềm của dự án **Folio GEO Content Studio (SE373)**. Mục tiêu cốt lõi là thiết lập một codebase có tính module hóa cao, ranh giới trách nhiệm rõ ràng, dễ bảo trì, sẵn sàng cho môi trường Production, và đặc biệt là **hỗ trợ 5 thành viên phát triển các Use Case nghiệp vụ song song mà hạn chế tối đa xung đột mã nguồn (Git conflicts)**.
 
 ---
 
-## 1. Cấu trúc Thư mục Hiện tại vs. Cấu trúc Mục tiêu
+## 1. Phân Tách Rạch Ròi Ba Tuyến Công Việc (Three Independent Tracks)
 
-### 1.1. Những vấn đề lớn của cấu trúc hiện tại
-1. **Gốc `backend/` quá phẳng**: Các script thử nghiệm cũ (`brief_trial.py`, `prompt_trial.py`, `semantic_dedup_trial.py`) và các module domain N5 (`n5_schema.py`, `n5_wordpress.py`) nằm lẫn với các file khởi động chính (`app.py`, `provider.py`).
-2. **Module đa trách nhiệm ([`backend/agent/content.py`](../../backend/agent/content.py))**: File này vừa chứa tiện ích chuỗi (`clean_text`), hàm băm mật mã (`content_hash`), vừa chứa quy tắc Server Approval Gate (`can_approve()`), dẫn đến việc cả tầng API, Workflow và Storage đều phụ thuộc vào một file.
-3. **Phân tán logic Domain**: Logic Nguồn tin vừa nằm ở [`backend/research.py`](../../backend/research.py), vừa ở [`backend/retrieval/`](../../backend/retrieval/). Logic Thương hiệu vừa ở [`backend/brand_brief.py`](../../backend/brand_brief.py), vừa ở [`backend/prompt_generation.py`](../../backend/prompt_generation.py).
-4. **Nguy cơ phụ thuộc vòng**: [`backend/storage/workspace.py`](../../backend/storage/workspace.py) khởi tạo `N5Repository` và `SourceRepository`, trong khi các repository này lại nhận `Store`.
+Để tránh nhầm lẫn giữa việc cải tiến kiến trúc mã nguồn với việc hoàn thiện tính năng và chuẩn bị bảo vệ đề tài, dự án phân định rạch ròi 3 tuyến công việc độc lập:
 
-### 1.2. Sơ đồ Cấu trúc Thư mục Mục tiêu (Target Architecture)
+```mermaid
+flowchart TD
+    subgraph TrackA["Track A: Repository Architecture Refactoring (6 Đợt Kỹ thuật)"]
+        D1["Đợt 1: Docs & Cleanup (Xong)"] --> D2["Đợt 2: Backend Foundation & Shared"]
+        D2 --> D3["Đợt 3: API Routing & Composition"]
+        D3 --> D4["Đợt 4: Domain Modularization"]
+        D4 --> D5["Đợt 5: Storage & PostgreSQL"]
+        D5 --> D6["Đợt 6: Frontend Modularization (Sau Track B)"]
+    end
 
-```text
-nhom-19/
-├── backend/
-│   ├── api/                    # TẦNG API ADAPTER (Chỉ chứa HTTP Handlers & Routers)
-│   │   ├── app.py              # Dispatcher chính, Origin/Host check, error handling
-│   │   ├── articles.py         # Endpoints /api/articles/*
-│   │   ├── sources.py          # Endpoints /api/sources/* & /api/research/*
-│   │   ├── brand.py            # Endpoints /api/brand/* & /api/brand-profiles/*
-│   │   ├── prompts.py          # Endpoints /api/b04/* & prompt dedup
-│   │   ├── publications.py     # Endpoints /api/n5/publications/* & WordPress
-│   │   └── visibility.py       # Endpoints /api/visibility/*
-│   │
-│   ├── orchestration/          # TẦNG ĐIỀU PHỐI WORKFLOW & AGENT RUNNER
-│   │   ├── workflow.py         # Multi-step state machine (Outline -> Writer -> Factcheck -> Editor)
-│   │   ├── runner.py           # CLI n4_live runner & eval runner
-│   │   └── context.py          # Context compactor & memory management
-│   │
-│   ├── domains/                # TẦNG LOGIC NGHIỆP VỤ CỐT LÕI (Domain Core Logic)
-│   │   ├── brand/              # Domain Thương hiệu & Prompt Generation (UC-01, UC-07)
-│   │   │   ├── brief_service.py
-│   │   │   ├── clarification.py
-│   │   │   ├── prompt_generator.py
-│   │   │   └── dedup_service.py
-│   │   ├── retrieval/          # Domain Kho tri thức & Nghiên cứu nguồn (UC-02)
-│   │   │   ├── service.py
-│   │   │   ├── bm25.py
-│   │   │   ├── vector_store.py
-│   │   │   ├── fetcher.py
-│   │   │   └── source_repository.py
-│   │   ├── writing/            # Domain Viết bài & Dàn ý GEO (UC-03)
-│   │   │   ├── writer.py       # Chunked Section Batching
-│   │   │   ├── writing_utils.py
-│   │   │   └── plagiarism.py   # N-gram overlap checker
-│   │   ├── verification/       # Domain Thẩm định & Fact-checking (UC-04)
-│   │   │   ├── claim_extractor.py
-│   │   │   ├── fact_checker.py
-│   │   │   └── evidence_policy.py
-│   │   ├── editorial/          # Domain Biên tập SEO-GEO (UC-05)
-│   │   │   ├── editor.py
-│   │   │   └── rubric_evaluator.py
-│   │   └── publishing/         # Domain Đóng gói & Xuất bản (UC-06, UC-08, UC-10)
-│   │       ├── approval_gate.py    # Server Gate (tách từ content.py)
-│   │       ├── schema_generator.py # JSON-LD Schema.org
-│   │       ├── wordpress_client.py # OAuth2 & REST client
-│   │       └── n5_repository.py
-│   │
-│   ├── infrastructure/         # TẦNG HẠ TẦNG DÙNG CHUNG (Shared Infrastructure)
-│   │   ├── storage/            # SQLite Store & Atomic Transactions
-│   │   │   ├── db.py
-│   │   │   └── workspace_store.py
-│   │   ├── auth/               # RBAC & HttpOnly Session Management
-│   │   │   └── auth_service.py
-│   │   └── llm/                # LLM Client Facade (UIT LLM, Upstage, Budgets)
-│   │       ├── client.py
-│   │       ├── config.py
-│   │       └── contracts.py
-│   │
-│   ├── shared/                 # TIỆN ÍCH DÙNG CHUNG KHÔNG CHỨA LOGIC NGHIỆP VỤ
-│   │   ├── crypto.py           # SHA-256 Hashing (tách từ content.py)
-│   │   └── string_utils.py     # Clean text, slugify
-│   │
-│   ├── contracts/              # Shared TypedDicts & JSON Schema contracts
-│   └── tests/                  # Automated Tests (giữ nguyên cấu trúc song song)
-│
-├── src/                        # TẦNG PRESENTATION (FRONTEND REACT + TS)
-│   ├── features/               # Theo tính năng nghiệp vụ rõ ràng
-│   │   ├── articles/           # UC-03, UC-05, UC-10: Article Editor, Viewer, Queue
-│   │   ├── knowledge/          # UC-02, UC-04: Source Management & Evidence Inspector
-│   │   ├── brand/              # UC-01: Brand Brief & Profile Management
-│   │   ├── prompts/            # UC-01: Prompt Generation & Dedup Matrix
-│   │   └── visibility/         # UC-07: Visibility Measurement Graphs
-│   ├── shared/                 # UI components dùng chung (Modal, Toast, Layout)
-│   └── types.ts                # TypeScript interfaces thống nhất
+    subgraph TrackB["Track B: Core Use Case Development (Nghiệp vụ Tác tử)"]
+        UC_Core["8 Use Case Cốt lõi (01, 02, 03, 04, 05, 06, 07, 10)"]
+        UC_Ext["3 Use Case Mở rộng (08, 09, 11)"]
+        FE_Orch["Tech Lead trực tiếp điều phối App.tsx, Routing & State"]
+        UC_Core --> FE_Orch
+        UC_Ext --> FE_Orch
+    end
+
+    subgraph TrackC["Track C: Evaluation & Defense (Thực nghiệm & Bảo vệ)"]
+        Eval_Sets["Bộ dữ liệu Eval: 40 Prompts, 40 Claims, 20 RAG, 10 Editor"]
+        Eval_Bench["Đo lường AI Visibility & Recall/Precision Fact-check"]
+        Demo_Prep["5 Kịch bản Demo Cá nhân & Slide Báo cáo Cuối kỳ"]
+        Eval_Sets --> Eval_Bench --> Demo_Prep
+    end
+
+    TrackA -.->|Cung cấp nền tảng kiến trúc sạch| TrackB
+    TrackB -.->|Sinh dữ liệu và log thực nghiệm| TrackC
 ```
 
----
-
-## 2. Lộ trình Triển khai Chi tiết P0 – P3
-
-### Giai đoạn P0: Tài liệu hóa & Thiết lập Ranh giới (Không di chuyển file)
-* **Mục tiêu**: Chuẩn hóa toàn bộ tài liệu kiến trúc, làm rõ ranh giới các tầng, không làm thay đổi bất kỳ file source code nào để đảm bảo an toàn tuyệt đối cho nhánh làm việc hiện tại.
-* **Thời gian**: **Đã hoàn thành ngay trong đợt làm việc này**.
-* **Kết quả**:
-  - `docs/architecture/overview.md`: Cập nhật 3 sơ đồ phân lập (Runtime Flow, Import Dependencies, Frontend HTTP), bảng trạng thái 11 Use Case.
-  - `docs/architecture/dependencies.md`: Quy định import rules, phân tích 3 điểm nghẽn circular dependency, phân tầng kiến trúc, quản lý contracts.
-  - `docs/architecture/use-case-map.md`: Ánh xạ toàn diện 11 Use Case từ UI đến DB với đường dẫn tương đối chuẩn GitHub.
-  - `docs/architecture/module-responsibilities.md`: Quy định trách nhiệm từng file, module đa nghiệp vụ và cẩm nang debug lỗi.
-  - `docs/architecture/refactoring-roadmap.md`: Bản kế hoạch hành động P0–P3.
-* **Xác minh**: Chạy `git diff --check`, `pytest` (896 passed), `npm run eval` (100%), `npm run build`.
+1. **Track A — Repository Architecture Refactoring:** Gồm 6 đợt tái cấu trúc nền tảng kỹ thuật.
+2. **Track B — Core Use Case Development:** Phát triển, kết nối và tinh chỉnh logic nghiệp vụ của 8 UC cốt lõi và 3 UC mở rộng. **Tech Lead tiếp tục trực tiếp phụ trách và điều phối các luồng nghiệp vụ chính trên Frontend (`App.tsx`, state, routing).**
+3. **Track C — Evaluation & Defense:** Xây dựng các bộ dataset đánh giá, chạy benchmark định lượng (Accuracy, Precision, Recall, Visibility score), soạn kịch bản demo cho 5 thành viên và chuẩn bị báo cáo bảo vệ đồ án SE373.
 
 ---
 
-### Giai đoạn P1: Tách các Module Độc lập & Giảm Coupling (Low Risk PR)
-* **Mục tiêu**: Tách các tiện ích cơ bản, cô lập contracts của LLM, dọn dẹp các script thử nghiệm cũ (`trial`) ra khỏi gốc `backend/`.
-* **Kế hoạch PR chi tiết**:
+## 2. Kết Quả Kiểm Toán Thực Tế Codebase (Baseline Audit)
 
-| STT | File hiện tại | Vị trí đề xuất | Lý do kiến trúc | Dependencies | Rủi ro | Ưu tiên | Chiến lược di chuyển an toàn |
-|---|---|---|---|---|---|---|---|
-| **P1-1** | `backend/brief_trial.py`<br>`backend/prompt_trial.py`<br>`backend/semantic_dedup_trial.py` | `legacy/trials/` hoặc `backend/tests/fixtures/trials/` | Đây là các script thử nghiệm N2 cũ, không tham gia vào luồng runtime chính nhưng đang làm bẩn gốc `backend/`. | Chỉ phục vụ chạy CLI độc lập hoặc test cũ. | Thấp: Một số test cũ (`test_*_trial.py`) có thể import trực tiếp. | Medium | 1. Tạo file shim tại vị trí cũ chứa cảnh báo Deprecation.<br>2. Cập nhật import trong `test_*_trial.py`. |
-| **P1-2** | Tách hàm băm mật mã và chuỗi từ `backend/agent/content.py` | `backend/shared/crypto_utils.py` (`content_hash`, `evidence_hash`) | Phá vỡ việc tầng Infrastructure (`storage`) và tầng Domain đều phải import `backend/agent/content.py`. | Python `hashlib`. | Rất thấp. | High | 1. Tạo `backend/shared/crypto_utils.py`.<br>2. Trong `backend/agent/content.py`, re-export lại: `from backend.shared.crypto_utils import content_hash, evidence_hash`. Giữ nguyên compatibility. |
-| **P1-3** | Tách exceptions và schemas từ `backend/provider.py` | `backend/contracts/llm_contracts.py` (`ProviderError`, validation rules) | Giải quyết dứt điểm circular dependency hotspot giữa `backend/provider.py` và `backend/llm/client.py`. | `backend/contracts/` | Thấp. | High | 1. Tạo `llm_contracts.py`.<br>2. `provider.py` và `client.py` import từ `llm_contracts.py`.<br>3. `provider.py` re-export `ProviderError`. |
+### 2.1. Kiểm toán Database: Giải quyết Dứt điểm Điểm Bất nhất
+- **Hiện trạng thực tế:**
+  - **Workspace Database (`.local/workspace.sqlite3`):** Chứa chính xác **16 bảng người dùng** + **1 bảng hệ thống `sqlite_sequence`** (tổng 17 bảng vật lý), **12 Triggers bất biến** (2 triggers cấm sửa/xóa trên mỗi bảng trong 6 bảng audit/snapshot/revision) và **7 explicit indexes**.
+  - **Vector Database (`.local/retrieval_vectors.sqlite3`):** Chứa chính xác **1 bảng người dùng (`chunk_embeddings`)**, **0 Triggers** và **1 explicit index**.
+  - **Tổng cộng:** **17 bảng người dùng thực tế** trên 2 tập tin SQLite riêng biệt.
+- **Hiện trạng PostgreSQL:**
+  - Thư viện `SQLAlchemy 2.x`, `psycopg 3`, `Alembic`, `pgvector`: **0% trong mã nguồn (Chưa cài đặt, chưa có model hay migration nào)**.
+  - Hệ thống hiện tại đang chạy 100% trên SQLite cục bộ.
+
+### 2.2. Kiểm toán Backend & Điểm nghẽn Kiến trúc
+- **Gốc `backend/` quá phẳng và lộn xộn:** Hơn 16 file script thử nghiệm, debug và demo cũ (`brief_trial.py`, `prompt_trial.py`, `semantic_dedup_trial.py`, `provider_http_debug.py`,...) đang nằm trực tiếp ở gốc `backend/` làm phân tán sự chú ý.
+- **Điểm nóng phụ thuộc vòng (Circular Dependency Hotspot):**
+  - Đã phát hiện chu trình import: `backend.provider` $\leftrightarrow$ `backend.llm.client`. File `backend/llm/client.py` hiện phải dùng cơ chế lazy import trong phương thức để né crash.
+- **Module đa trách nhiệm (`backend/agent/content.py`):**
+  - Có tới **28 importers** trong toàn hệ thống. File này vừa chứa tiện ích xử lý chuỗi (`clean_text`), hàm băm mật mã (`content_hash`, `evidence_hash`), vừa chứa quy tắc **Server Approval Gate (`can_approve`)**, khiến tầng API, Storage và Workflow bị dính chặt vào nhau.
+- **Monolithic Catch-all Dispatcher trong `backend/app.py`:**
+  - Endpoint `@app.api_route("/api/{path:path}")` bắt toàn bộ request và dispatch thủ công bằng chuỗi trong `WorkspaceAPI.dispatch` ([`backend/api/workspace.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/api/workspace.py)), gây xung đột Git nghiêm trọng khi nhiều thành viên cùng bổ sung API.
+
+### 2.3. Kiểm toán Frontend & Chiến lược Điều phối
+- `src/App.tsx` (600+ dòng) đóng vai trò trung tâm điều phối trạng thái, routing và modal.
+- `src/ArticleEditor.tsx`, `src/EvidenceInspector.tsx`, `src/SourceDetails.tsx` nằm rải rác ở gốc `src/`.
+- **Nguyên tắc bất biến:** Tech Lead trực tiếp làm chủ Frontend luồng chính; **tuyệt đối không refactor giao diện lúc này** để không làm gián đoạn việc ghép nối 8 Use Case.
 
 ---
 
-### Giai đoạn P2: Gom cụm Domain Modules có Kiểm soát (Controlled Domain Refactoring)
-* **Mục tiêu**: Đưa các file nghiệp vụ rời rạc ở gốc `backend/` vào đúng thư mục domain của chúng trong `backend/domains/`, sử dụng facade shim tại vị trí cũ để không làm gãy các import hiện có.
-* **Kế hoạch PR chi tiết**:
+## 3. Lộ Trình Chi Tiết 6 Đợt Tái Cấu Trúc (Track A)
 
-| STT | File hiện tại | Vị trí đề xuất | Lý do kiến trúc | Dependencies | Rủi ro | Ưu tiên | Chiến lược di chuyển an toàn |
-|---|---|---|---|---|---|---|---|
-| **P2-1** | `backend/brand_brief.py`<br>`backend/brief_analysis.py`<br>`backend/prompt_generation.py`<br>`backend/semantic_dedup.py` | `backend/domains/brand/` | Gom nhóm toàn bộ nghiệp vụ Thương hiệu & Prompt Generation (UC-01) vào một domain duy nhất. | `provider.py`, `contracts/` | Medium: Nhiều file test trong `backend/tests/` import trực tiếp. | Medium | 1. Di chuyển code sang `backend/domains/brand/`.<br>2. Để lại file gốc làm shim re-export: `from backend.domains.brand.brand_brief import *`.<br>3. Chạy `pytest` xác minh 100% test pass. |
-| **P2-2** | `backend/research.py`<br>`backend/research_fetch.py`<br>`backend/source_repository.py` | `backend/domains/retrieval/` | Hợp nhất logic tìm kiếm Tavily, tải trang và truy hồi lai (UC-02) vào chung thư mục `retrieval/`. | `storage/workspace.py` | Medium: `backend/api/sources.py` import trực tiếp. | Medium | 1. Di chuyển vào `backend/retrieval/`.<br>2. Tạo shim tại vị trí cũ.<br>3. Cập nhật import trong `backend/api/sources.py`. |
-| **P2-3** | `backend/n5_schema.py`<br>`backend/n5_wordpress.py`<br>`backend/n5_repository.py` | `backend/domains/publishing/` | Đưa logic Schema JSON-LD (UC-06) và WordPress adapter (UC-10) vào domain Publishing. | `storage/workspace.py` | Medium: `backend/n5_api.py` import trực tiếp. | Medium | 1. Di chuyển vào `backend/domains/publishing/`.<br>2. Tạo shim tại `backend/n5_*.py`.<br>3. Cập nhật `n5_api.py`. |
-| **P2-4** | Hàm `can_approve()` trong `backend/agent/content.py` | `backend/domains/publishing/approval_gate.py` | Đưa Server Approval Gate (UC-10) về đúng domain Publishing thay vì nằm lẫn trong text utilities. | `contracts/` | High: `backend/api/articles.py` và các test duyệt bài phụ thuộc trực tiếp. | High | 1. Tạo `approval_gate.py`.<br>2. Trong `content.py`: `from backend.domains.publishing.approval_gate import can_approve`.<br>3. Xác minh test `test_n5_publication.py` và `test_backend.py`. |
+### Đợt 1 — Documentation & Repository Cleanup
+* **Trạng thái:** ✅ **ĐÃ HOÀN THÀNH 100% (Commit `eca9433`)**.
+* **Nội dung thực hiện:**
+  - Xóa bỏ an toàn toàn bộ thư mục `legacy/node-backend/` (24 files không dùng).
+  - Di chuyển và bảo toàn nguyên vẹn 3 file đề tài gốc sang `docs/TongQuanDoAn/`, xóa bỏ thư mục trùng lặp `doc/`.
+  - Khởi tạo cấu trúc tài liệu chuẩn hóa 7 nhóm: `docs/project/`, `docs/platform/`, `docs/domains/`, `docs/phases/`, `docs/members/`, `docs/templates/`, `docs/README.md`.
+  - Ban hành 4 tài liệu kiến trúc kỹ thuật ban đầu.
 
 ---
 
-### Giai đoạn P3: Chuẩn hóa Dependency Inversion & Frontend Restructuring (Major PR)
-* **Mục tiêu**: Áp dụng Dependency Inversion Principle (DIP) cho tầng lưu trữ, xóa bỏ hoàn toàn circular import tiềm ẩn giữa `Store` và các sub-repositories; chuẩn hóa toàn bộ thư mục `src/features/` trên frontend.
-* **Kế hoạch PR chi tiết**:
+### Đợt 2 — Backend Foundation & Shared Modules (Low Risk)
+* **Trạng thái:** ⏳ **Sẵn sàng triển khai**.
+* **Mục tiêu:** Dọn sạch các file thử nghiệm ở gốc `backend/`, cô lập các module dùng chung và triệt tiêu chu trình import vòng.
+* **Nhiệm vụ cụ thể:**
+  1. **Dọn dẹp scripts thử nghiệm:** Di chuyển các file `brief_trial.py`, `prompt_trial.py`, `semantic_dedup_trial.py`, `trial_support.py`, `provider_http_debug.py`,... vào thư mục `backend/scripts/`. Tạo các facade shim tương thích ngược tại vị trí cũ để không làm gãy test.
+  2. **Tách tiện ích băm và chuỗi:** Trích xuất `content_hash()`, `evidence_hash()` từ `backend/agent/content.py` sang `backend/shared/crypto_utils.py`. Trong `content.py`, re-export lại hàm cũ.
+  3. **Cô lập Contracts của LLM:** Trích xuất `ProviderError`, `provider_request_schema` sang `backend/contracts/llm_contracts.py`. Triệt tiêu hoàn toàn chu trình phụ thuộc vòng giữa `backend/provider.py` và `backend/llm/client.py`, loại bỏ các lazy import.
+* **Tiêu chuẩn nghiệm thu:**
+  - Toàn bộ 896 tests giữ trạng thái xanh 100%.
+  - `python scripts/python.mjs test` và `npm run eval` pass 100%.
+  - Đóng gói đúng **1 commit duy nhất**: `refactor(backend): extract shared foundation modules and isolate contracts`.
 
-| STT | Hạng mục thay đổi | Lý do kiến trúc | Rủi ro | Kế hoạch kiểm thử & Triển khai |
+---
+
+### Đợt 3 — API Routing & Application Composition (Medium Risk)
+* **Trạng thái:** ⏳ **Chờ Đợt 2 hoàn tất**.
+* **Mục tiêu:** Loại bỏ hoàn toàn monolithic catch-all dispatcher `@app.api_route("/api/{path:path}")` trong `backend/app.py`, phân chia các endpoint thành các FastAPI `APIRouter` chuyên biệt theo từng Domain.
+* **Nhiệm vụ cụ thể:**
+  1. Xây dựng các router chuẩn FastAPI:
+     - `backend/api/articles.py`: Các routes `/api/articles/*` (UC-03, UC-05, UC-10).
+     - `backend/api/sources.py`: Các routes `/api/sources/*`, `/api/research/*` (UC-02, UC-04).
+     - `backend/api/brand.py`: Các routes `/api/brand/*`, `/api/brand-profiles/*` (UC-01).
+     - `backend/api/prompts.py`: Các routes `/api/b04/*` (UC-01, B04 Dedup).
+     - `backend/api/publications.py`: Các routes `/api/n5/publications/*`, WordPress jobs (UC-06, UC-10).
+     - `backend/api/visibility.py`: Các routes `/api/visibility/*` (UC-07).
+  2. Thu gọn `backend/app.py` thành **Application Composition Root**: Chỉ làm nhiệm vụ khởi tạo Store, Auth, nạp Middleware bảo vệ, và gọi `app.include_router()`.
+* **Ràng buộc nghiêm ngặt:**
+  - **Giữ nguyên 100% URL path, HTTP method và định dạng JSON request/response.**
+  - Tuyệt đối không làm gãy giao diện Frontend hay các contract test hiện hành.
+* **Tiêu chuẩn nghiệm thu:**
+  - 896 backend tests pass.
+  - Frontend gọi API bình thường, không xuất hiện lỗi 404 hay 500.
+  - Đóng gói đúng **1 commit duy nhất**: `refactor(api): modularize fastapi domain routers and remove monolithic dispatcher`.
+
+---
+
+### Đợt 4 — Domain Modularization & Dependency Boundaries (Medium-High Risk)
+* **Trạng thái:** ⏳ **Chờ Đợt 3 hoàn tất**.
+* **Mục tiêu:** Gom cụm mã nguồn nghiệp vụ vào đúng 5 Domain packages trong `backend/domains/`, thiết lập ranh giới trách nhiệm rõ ràng giữa Router, Business Service, Domain Logic và Contracts.
+* **Nhiệm vụ cụ thể:**
+  1. **Domain 01 (`backend/domains/brand/`):** Gom `brand_brief.py`, `brief_analysis.py`, `prompt_generation.py`, `prompt_refill.py`, `prompt_review.py`, `semantic_dedup.py`.
+  2. **Domain 02 (`backend/domains/retrieval/`):** Gom `research.py`, `research_fetch.py`, `source_repository.py`, hợp nhất với thư mục `backend/retrieval/`.
+  3. **Domain 03 (`backend/domains/writing/`):** Gom `agent/writer.py`, `agent/writer_contracts.py`, `agent/writing.py`.
+  4. **Domain 04 (`backend/domains/editorial/`):** Gom `agent/editor.py`, `agent/validators.py`.
+  5. **Domain 05 (`backend/domains/publishing/`):** Gom `n5_schema.py`, `n5_wordpress.py`, `n5_repository.py`.
+  6. **Tách Server Approval Gate:** Di chuyển hàm `can_approve()` ra khỏi `backend/agent/content.py` để đưa về `backend/domains/publishing/approval_gate.py`.
+  7. **Tạo Compatibility Facade Shims:** Tại các vị trí file cũ, tạo file shim re-export lại toàn bộ symbols để các caller chưa kịp cập nhật đường dẫn vẫn hoạt động trơn tru.
+* **Tiêu chuẩn nghiệm thu:**
+  - Quét `git grep` xác minh không có circular dependency giữa các domain.
+  - 896 tests pass 100%.
+  - Đóng gói đúng **1 commit duy nhất**: `refactor(architecture): structure core backend domains with facade shims`.
+
+---
+
+### Đợt 5 — Storage Architecture & PostgreSQL Migration (High Risk)
+* **Trạng thái:** ⏳ **Chờ Đợt 4 hoàn tất**.
+* **Mục tiêu:** Trừu tượng hóa Data Access Layer (DAL) và xây dựng bộ adapter song song hỗ trợ chuyển dịch lên PostgreSQL + SQLAlchemy 2.x + Alembic + pgvector cho môi trường Production.
+* **Nhiệm vụ cụ thể (Theo 4 giai đoạn an toàn):**
+  1. **Giai đoạn 1 (DAL Interface):** Định nghĩa `Repository Protocols` trong `backend/storage/interfaces/`. Đóng gói các hàm SQL thô trong `Store`, `SourceRepository`, `N5Repository`, `PromptDedupAPI`. Mặc định chạy SQLite adapter.
+  2. **Giai đoạn 2 (Postgres Adapter & Alembic):**
+     - Tạo `backend/storage/postgres/` chứa SQLAlchemy 2.x Models cho toàn bộ 17 bảng.
+     - Cấu hình Alembic migrations.
+     - Viết PL/pgSQL triggers thay thế 12 SQLite triggers bảo đảm tính bất biến.
+     - Viết script ETL `scripts/migrate_sqlite_to_pg.py` chuyển đổi dữ liệu từ SQLite sang PostgreSQL (JSON string $\rightarrow$ JSONB, BLOB $\rightarrow$ pgvector).
+  3. **Giai đoạn 3 (Dual-Run Matrix Test):** Cung cấp biến môi trường `DB_BACKEND=sqlite` hoặc `DB_BACKEND=postgres`. Chạy song song test suite xác minh tính tương thích 100%.
+  4. **Giai đoạn 4 (Cutover Strategy):** Thiết lập PostgreSQL làm mặc định khi deploy production, duy trì SQLite làm phương án fail-safe rollback trong buổi demo.
+* **Tiêu chuẩn nghiệm thu:**
+  - Script ETL migrate thành công dữ liệu `.local/workspace.sqlite3` sang Postgres mà không mất mát bản ghi nào.
+  - Test suite chạy pass trên cả 2 backend database.
+  - Đóng gói commit: `feat(storage): implement postgresql adapter, alembic migrations and etl pipeline`.
+
+---
+
+### Đợt 6 — Frontend Modularization & System Stabilization (Medium Risk)
+* **Trạng thái:** ⏳ **Chỉ triển khai sau khi Tech Lead hoàn thành các luồng nghiệp vụ Frontend cốt lõi của Track B**.
+* **Mục tiêu:** Module hóa giao diện người dùng theo 5 Domain, chia nhỏ các Page khổng lồ, chuẩn hóa component dùng chung mà không làm thay đổi phong cách UI.
+* **Nhiệm vụ cụ thể:**
+  1. Tổ chức thư mục `src/features/` đồng bộ với 5 Domain backend:
+     - `src/features/brand/`: Brief analysis, prompt generation, prompt dedup panel.
+     - `src/features/knowledge/`: Research panel, evidence inspector, source details.
+     - `src/features/writing/`: Article document, outline panel, citation fields.
+     - `src/features/editorial/`: Editor review panel, quality rubric scorecards.
+     - `src/features/publishing/`: WordPress connection modal, approval gate bar, schema validator.
+  2. Đưa `src/ArticleEditor.tsx`, `src/EvidenceInspector.tsx`, `src/SourceDetails.tsx` vào đúng feature folders.
+  3. Giữ nguyên toàn bộ visual design utility (Be Vietnam Pro, pale lavender, thin rules, compact controls).
+* **Tiêu chuẩn nghiệm thu:**
+  - `npm run build` hoàn thành với 0 lỗi TypeScript.
+  - Giao diện người dùng responsive mượt mà, không gãy luồng tương tác nào.
+  - Đóng gói đúng **1 commit duy nhất**: `refactor(frontend): modularize domain features and decouple workspace components`.
+
+---
+
+## 4. Ma Trận Phân Công 5 Thành Viên & Quy Tắc Quản Trị Module Dùng Chung
+
+### 4.1. Ma trận Trách nhiệm Chính
+
+| Thành viên | Domain phụ trách chính | Use Cases cốt lõi | Vai trò chuyên môn | Thư mục & Modules làm chủ (Ownership) |
 |---|---|---|---|---|
-| **P3-1** | Trừu tượng hóa `Store` connection | Hiện tại `N5Repository` và `SourceRepository` nhận `Store` cụ thể. Cần định nghĩa `DatabaseConnection` protocol/interface để các repository chỉ phụ thuộc interface. | High: Liên quan trực tiếp tới giao dịch SQLite `atomic_change()` và tính toàn vẹn dữ liệu. | 1. Định nghĩa `RepositoryConnection` Protocol.<br>2. Cập nhật constructor của `N5Repository`.<br>3. Viết unit test riêng cho SQLite transaction rollback. |
-| **P3-2** | Chuẩn hóa Frontend Shared Components | Đưa `src/EvidenceInspector.tsx`, `src/SourceDetails.tsx`, `src/ArticleEditor.tsx` vào `src/features/` hoặc `src/components/shared/` theo đúng chức năng nghiệp vụ. | Low-Medium: Chủ yếu là thay đổi đường dẫn import trên React. | 1. Di chuyển file component.<br>2. Cập nhật import trong `src/pages/*.tsx`.<br>3. Chạy `npm run build` và kiểm tra giao diện thủ công. |
-| **P3-3** | Xóa bỏ hoàn toàn các file Re-export Shims | Sau khi toàn bộ codebase đã chuyển sang import theo đường dẫn mới (`backend/domains/*`), tiến hành xóa các file shim tương thích ngược cũ. | Medium: Có thể sót import trong các script ngoài hoặc tool test. | Dùng `git grep` quét toàn bộ codebase để đảm bảo không còn dòng code nào import đường dẫn cũ trước khi xóa. |
+| **Lai Mộc Huy** (`MocHuy`) | **Domain 05:** Publishing & Governance | **UC-06, UC-10, UC-11** | Technical Lead, Backend Architect & Frontend Orchestrator | `backend/domains/publishing/`, `backend/storage/`, `src/App.tsx`, `src/pages/Articles.tsx`, Frontend routing/state |
+| **Nguyễn Hữu Nghĩa** (`huunghiac`) | **Domain 01:** Brand & Visibility | **UC-01, UC-07** | LLM Gateway Owner & Brand Strategist | `backend/domains/brand/`, `backend/llm/`, `src/pages/Brand.tsx`, `src/pages/PromptDedup.tsx`, `src/pages/Visibility.tsx` |
+| **Trần Ánh Dương** (`elaine-tran-24`) | **Domain 02:** Knowledge & Verification | **UC-02, UC-04** | Hybrid Retrieval & Fact-Checker Owner | `backend/domains/retrieval/`, `backend/agent/fact_checker.py`, `backend/agent/claim_extraction.py`, `src/pages/Knowledge.tsx` |
+| **Võ Thị Xuân Quỳnh** (`wuindapoet`) | **Domain 03:** Authoring & Refresh | **UC-03, UC-08** | Content Writer Agent Owner | `backend/domains/writing/`, `backend/agent/workflow.py`, `src/features/articles/` |
+| **Đặng Bá Đông** (`donguit2006`) | **Domain 04:** Editorial & Lifecycle | **UC-05, UC-09** | Senior Editor Agent & UI Visual QA Coordinator | `backend/domains/editorial/`, `backend/agent/editor.py`, `src/styles-*.css`, `src/NotchedBottomBar.tsx` |
+
+### 4.2. Quản trị Module Dùng Chung & Quy tắc Phối hợp Tránh Conflict
+
+1. **Ranh giới Bất biến của Hợp đồng (Contract Boundary):**
+   - Hợp đồng Frontend - Backend: `contracts/domain.ts` và `contracts/wordpress.ts`.
+   - Hợp đồng Backend Agents: `backend/contracts/`.
+   - **Quy tắc Two-Person Approval:** Bất kỳ thay đổi nào đối với schemas, kiểu dữ liệu hay API contracts dùng chung bắt buộc phải được ít nhất **2 thành viên** (trong đó có Owner của module phụ thuộc) thảo luận và chấp thuận.
+2. **Quy định về Nhánh và Cam kết (Git Discipline):**
+   - Tuyệt đối không commit trực tiếp vào `main`.
+   - Tên nhánh: `feat/<domain>-<feature-name>` hoặc `fix/<domain>-<bug-name>`.
+   - Mỗi đợt refactor kỹ thuật chỉ được thực hiện trên nhánh riêng và đóng gói thành 1 commit có kiểm thử toàn diện trước khi mở PR.
+3. **Quy định về Frontend Luồng Chính:**
+   - Trong quá trình phát triển Track B, các thành viên phát triển component mẫu bên trong thư mục domain của mình (ví dụ `src/features/brand-brief/demo.tsx`).
+   - Tech Lead (`MocHuy`) chịu trách nhiệm tích hợp các component này vào luồng người dùng chính trong `App.tsx` để bảo đảm tính đồng nhất và kiểm soát toàn diện state machine.
 
 ---
 
-## 3. Các Rủi ro Tuyệt đối Cần tránh khi Thực thi Refactor
+## 5. Quy Trình Thực Thi Chuẩn Cho Từng Đợt Refactor (Standard Execution Protocol)
+
+Để bảo đảm an toàn tuyệt đối cho hệ thống, mỗi đợt trong 6 đợt refactor tương lai bắt buộc tuân thủ quy trình 10 bước:
+
+```text
+[BƯỚC 1: Kiểm tra Git status sạch] 
+       │
+[BƯỚC 2: Khoanh vùng chính xác danh sách file được sửa]
+       │
+[BƯỚC 3: Kiểm tra phụ thuộc trước khi di chuyển module]
+       │
+[BƯỚC 4: Tạo Compatibility Shims tại vị trí cũ]
+       │
+[BƯỚC 5: Thực hiện refactor trong phạm vi đã duyệt]
+       │
+[BƯỚC 6: Chạy kiểm thử đơn vị của module]
+       │
+[BƯỚC 7: Chạy toàn bộ pytest (896 tests pass)]
+       │
+[BƯỚC 8: Chạy build Frontend (tsc -b && vite build)]
+       │
+[BƯỚC 9: Rà soát git diff, xác nhận không đổi business logic]
+       │
+[BƯỚC 10: Commit duy nhất theo format chuẩn và lập báo cáo]
+```
 
 > [!CAUTION]
-> Trong suốt quá trình thực hiện tái cấu trúc, các thành viên trong nhóm bắt buộc tuân thủ 5 điều cấm sau:
-> 1. **KHÔNG đổi tên hoặc thay đổi định dạng API endpoints**: Tất cả các URL `/api/*` phải giữ nguyên 100% contract, method và cấu trúc JSON trả về để không làm gãy Frontend React.
-> 2. **KHÔNG thay đổi SQLite Schema hoặc vị trí lưu trữ**: File cơ sở dữ liệu tiếp tục nằm tại `.local/workspace.db`; các trigger bảo vệ snapshot bất biến (`prevent_snapshot_modification`, `prevent_snapshot_deletion`) không được phép vô hiệu hóa.
-> 3. **KHÔNG đưa điều kiện UC-07 vào Server Gate UC-10**: Giữ đúng kiến trúc độc lập giữa đo lường AI Visibility và gác cổng xuất bản CMS.
-> 4. **KHÔNG bypass Server Approval Gate**: Hàm `can_approve()` bắt buộc phải được gọi tại máy chủ khi thực hiện duyệt hoặc xuất bản; chỉ cho phép người dùng có vai trò `reviewer` (theo [`backend/auth.py`](../../backend/auth.py)).
-> 5. **KHÔNG phá vỡ cơ chế Chunked Section Batching**: Module `Writer` ([`backend/agent/writer.py`](../../backend/agent/writer.py)) bắt buộc duy trì việc chia batch khi sinh sections để không làm tràn token output của các LLM như Upstage Solar hay UIT LLM.
+> **5 Điều Cấm Kỵ Tuyệt Đối Trong Quá Trình Refactor:**
+> 1. **KHÔNG đổi tên hoặc thay đổi định dạng API endpoints hiện có.**
+> 2. **KHÔNG tự ý sửa đổi SQLite Schema khi chưa có kịch bản di chuyển tương ứng.**
+> 3. **KHÔNG bypass Server Approval Gate (`can_approve`) trong bất kỳ tình huống nào.**
+> 4. **KHÔNG phá vỡ cơ chế Chunked Section Batching của Writer Agent.**
+> 5. **KHÔNG xóa các test case cũ để "làm xanh" pipeline.**

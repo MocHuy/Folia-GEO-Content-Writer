@@ -2,7 +2,7 @@
 
 Chào mừng bạn đến với kho tài liệu chính quy của dự án **Folio GEO Content Writer Agent** — Đề tài 04 môn **Kỹ nghệ Tác tử (SE373)**.
 
-Hệ thống tài liệu được thiết kế lại toàn diện theo **5 Domain nghiệp vụ**, phân công trách nhiệm rõ ràng cho **5 thành viên**, bảo đảm tính truy vết 1-1 với mã nguồn thực tế và chuẩn bị đầy đủ cho buổi nghiệm thu, bảo vệ trước hội đồng giảng viên.
+Hệ thống tài liệu được thiết kế lại toàn diện theo **5 Domain nghiệp vụ**, phân công trách nhiệm rõ ràng cho **5 thành viên**, phân lập **3 tuyến công việc độc lập (Tracks A, B, C)**, bảo đảm tính truy vết 1-1 với mã nguồn thực tế và chuẩn bị đầy đủ cho buổi nghiệm thu, bảo vệ trước hội đồng giảng viên.
 
 ---
 
@@ -10,15 +10,23 @@ Hệ thống tài liệu được thiết kế lại toàn diện theo **5 Domai
 
 ```text
 docs/
+├── architecture/                 # Kiến trúc Kỹ thuật & Lộ trình Tái cấu trúc
+│   ├── refactoring-roadmap.md    # Lộ trình tái cấu trúc 6 đợt & Chuyển đổi PostgreSQL
+│   ├── overview.md               # Tổng quan kiến trúc hệ thống 4 tầng & 3 Tracks
+│   ├── dependencies.md           # Mạng lưới phụ thuộc, coupling hotspots & ranh giới import
+│   ├── module-responsibilities.md# Phân định trách nhiệm module, ownership 5 thành viên & debug
+│   ├── use-case-map.md           # Bản đồ ánh xạ 11 Use Case -> Mã nguồn -> DB
+│   └── llm-providers.md          # Hướng dẫn cấu hình Gateway UIT LLM (Gemma/Qwen) & Solar
+│
 ├── project/                      # Tổng quan đề tài SE373, mục tiêu, ma trận 11 UC, phủ K1-K8
 │   ├── overview.md               # Giới thiệu đề tài, bối cảnh GEO và mục tiêu
 │   ├── use-case-matrix.md        # Ma trận 11 Use Case -> Mã nguồn -> Test suite
 │   ├── knowledge-coverage-k1-k8.md # Minh chứng phủ trọn vẹn 8 mảng kiến thức K1-K8
-│   └── team-coordination-rules.md # Quy tắc phân quyền, quy chuẩn Git và hợp đồng
+│   └── team-coordination-rules.md # Quy tắc phân quyền 5 thành viên, Git workflow và hợp đồng
 │
 ├── platform/                     # Hạ tầng Kỹ thuật Dùng chung (Platform Foundation)
 │   ├── llm-gateway.md            # Thiết kế Gateway, UIT Provider (Gemma/Qwen), Token budget
-│   ├── storage-engine.md         # Quản lý giao dịch SQLite, khóa đa luồng và snapshot
+│   ├── storage-engine.md         # Báo cáo kiểm toán SQLite (17 bảng, 12 triggers) & Kế hoạch PostgreSQL
 │   ├── server-approval-gate.md   # Thiết kế chốt chặn an toàn `can_approve()` và binding băm
 │   └── contract-specifications.md# Quy chuẩn hợp đồng TypeScript và Pydantic schemas
 │
@@ -47,7 +55,6 @@ docs/
 │   ├── member-technical-notes-template.md
 │   └── member-demo-script-template.md
 │
-├── architecture/                 # Tài liệu Phân tích Kỹ thuật & Báo cáo Kiến trúc
 └── TongQuanDoAn/                 # Hồ sơ gốc của môn học (Đề bài PDF, Rubric chấm điểm)
 ```
 
@@ -59,6 +66,24 @@ docs/
 |---|---|---|---|---|
 | **Lai Mộc Huy** | `MocHuy` | **5. Publishing & Governance** | **UC-06, UC-10, UC-11** | Storage Engine, Server Approval Gate, Frontend Integration Lead |
 | **Nguyễn Hữu Nghĩa** | `huunghiac` | **1. Brand & Visibility** | **UC-01, UC-07** | LLM Gateway & Provider Client |
-| **Trần Ánh Dương** | `elaine-tran-24` | **2. Knowledge & Verification** | **UC-02, UC-04** | Hybrid Retrieval Engine (BM25 + Vector + RRF) |
+| **Trần Ánh Dương** | `elaine-tran-24` | **2. Knowledge & Verification** | **UC-02, UC-04** | Hybrid Retrieval Engine (BM25 + Dense Vector + RRF) |
 | **Võ Thị Xuân Quỳnh** | `wuindapoet` | **3. Authoring & Refresh** | **UC-03, UC-08** | Agent Workflow Orchestrator Pipeline |
 | **Đặng Bá Đông** | `donguit2006` | **4. Editorial & Lifecycle** | **UC-05, UC-09** | Frontend Common UI Layout & Styling System |
+
+---
+
+## 3. Ba Tuyến Công Việc Độc Lập (3 Independent Tracks)
+
+1. **Track A — Repository Architecture Refactoring (6 Đợt Kỹ thuật):**
+   - Đợt 1 (Đã xong): Dọn dẹp tài liệu & tập trung hồ sơ đề tài.
+   - Đợt 2: Tách module nền tảng, dọn dẹp scripts thử nghiệm & cô lập contracts LLM.
+   - Đợt 3: Phân chia FastAPI Domain Routers, loại bỏ catch-all monolithic dispatcher.
+   - Đợt 4: Gom cụm 5 Domain packages trong `backend/domains/` với Facade Shims.
+   - Đợt 5: Trừu tượng hóa DAL, xây dựng adapter PostgreSQL + Alembic + pgvector cho Production.
+   - Đợt 6: Phân chia `src/features/` trên Frontend (chỉ thực hiện sau khi Track B hoàn tất luồng chính).
+2. **Track B — Core Use Case Development (Nghiệp vụ Cốt lõi):**
+   - Hoàn thiện và ghép nối 8 Use Case chính (01, 02, 03, 04, 05, 06, 07, 10).
+   - Tech Lead trực tiếp điều phối `App.tsx`, routing và state management trên Frontend.
+3. **Track C — Evaluation & Defense (Thực nghiệm & Bảo vệ):**
+   - Xây dựng 4 bộ dataset đánh giá định lượng (40 Prompts, 40 Claims, 20 RAG, 10 Editor).
+   - Đo lường AI Visibility, soạn kịch bản demo cho 5 thành viên và chuẩn bị slide bảo vệ.
