@@ -1,15 +1,9 @@
 """Version-bound verification and approval; no oracle labels."""
 import re
-from datetime import datetime, timezone
 from uuid import uuid4
-from .retrieval import digest
+from ..shared.crypto_utils import clean, content_hash, digest, evidence_hash, now
+
 POLICY_VERSION = 'grounding-python-v2'
-
-def now():
-    return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
-
-def clean(text):
-    return re.sub('\\s+', ' ', re.sub('\\[\\d+\\]', '', text)).strip()
 
 def location_from_path(path, a):
     parts = path.split('.')
@@ -36,12 +30,6 @@ def location_from_path(path, a):
         'path': path,
     }
 
-def content_hash(a):
-    fields = ('title', 'excerpt', 'keyword', 'intent', 'aiDisclosure', 'content')
-    return digest({**{k: a.get(k) for k in fields}, **{k: a[k] for k in ('faq', 'steps', 'metaDescription', 'secondaryKeywords', 'targetPrompts', 'citations', 'outline', 'writerMissingInfo') if k in a}})
-
-def evidence_hash(a):
-    return digest(a.get('evidenceSources', []))
 
 def invalidate(a):
     prev = a.get('verification')

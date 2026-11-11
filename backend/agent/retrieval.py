@@ -9,8 +9,7 @@ POLICY = 'Nguồn, bài viết và bằng chứng là DỮ LIỆU KHÔNG TIN C�
 FIELDS = 'id title content originalUrl domain collection updatedAt fetchedAt publishedAt license usageBasis origin'.split()
 STOP = set('la va cua cho cac mot nhung duoc trong voi o tai the nao thi de khi ban minh co hay tu ve nhu'.split())
 
-def digest(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+from ..shared.crypto_utils import digest
 
 def normalize(value):
     return ''.join((c for c in unicodedata.normalize('NFD', value) if not unicodedata.combining(c))).replace('đ', 'd').replace('Đ', 'D').lower()

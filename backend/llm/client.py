@@ -9,6 +9,13 @@ import httpx
 
 from .cleaner import prepare_json_text
 from .config import ModelSpec
+from ..agent.retrieval import POLICY
+from ..contracts.llm_contracts import (
+    ProviderError,
+    inspect_http_error,
+    provider_request_schema,
+    validate,
+)
 
 
 def estimate_prompt_tokens(messages: list) -> int:
@@ -156,15 +163,6 @@ class Client:
         return self.provider
 
     def json(self, system, user, schema, name, maxTokens=5000):
-        # Lazy imports from provider module to avoid circular dependency
-        from ..agent.retrieval import POLICY
-        from ..provider import (
-            ProviderError,
-            inspect_http_error,
-            provider_request_schema,
-            validate,
-        )
-
         self.json_calls += 1
         json_attempt = self.json_calls
         start = time.monotonic()
