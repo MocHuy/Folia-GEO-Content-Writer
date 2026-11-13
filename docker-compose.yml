@@ -5,10 +5,10 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: folio
-      POSTGRES_PASSWORD: folio_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: folio_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - folio_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,14 +26,23 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    env_file:
+      - .env
     environment:
-      - DATABASE_URL=postgresql://folio:folio_password@postgres:5432/folio_db
-      - PORT=3001
-      - HOST=0.0.0.0
+      DATABASE_URL: postgresql://folio@postgres:5432/folio_db
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PORT: "3001"
+      HOST: 0.0.0.0
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3001/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     volumes:
-      - ./backend:/app/backend
+      - ./backend:/app/backend:z
+      - folio_runtime:/app/.local
 
   frontend:
     build:
@@ -42,19 +51,22 @@ services:
     container_name: folio-frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     environment:
       - VITE_HOST=0.0.0.0
       - BACKEND_HOST=backend
       - PORT=3001
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
-      - ./src:/app/src
-      - ./public:/app/public
-      - ./index.html:/app/index.html
-      - ./vite.config.ts:/app/vite.config.ts
+      - ./src:/app/src:z
+      - ./public:/app/public:z
+      - ./data/runtime:/app/data/runtime:ro,z
+      - ./index.html:/app/index.html:z
+      - ./vite.config.ts:/app/vite.config.ts:z
       - /app/node_modules
 
 volumes:
   folio_pgdata:
+  folio_runtime:

@@ -12,24 +12,11 @@ import httpx
 from .api.errors import ApiError
 from .agent.retrieval import digest
 from .n5_schema import script
-from .wordpress import API
+from .wordpress import API, site_origin
 
 
 class UncertainWrite(Exception):
     pass
-
-
-def site_origin(value):
-    try:
-        parsed = urlsplit(value)
-        valid = (parsed.scheme == 'https' and parsed.hostname and not parsed.username
-                 and not parsed.password and parsed.port in (None, 443)
-                 and parsed.path in ('', '/') and not parsed.query and not parsed.fragment)
-    except (ValueError, TypeError):
-        valid = False
-    if not valid:
-        raise ApiError(403, 'Website xuất bản phải là origin HTTPS được cấu hình rõ ràng.')
-    return 'https://' + parsed.hostname.lower()
 
 
 def render(article, jsonld):
@@ -67,23 +54,25 @@ class WordPressPosts:
                 raise ApiError(503, 'Cần cấu hình WORDPRESS_PUBLISH_SITE_ID và WORDPRESS_PUBLISH_SITE_URL.')
             origin = site_origin(config.publish_site_url)
             if not site or not token:
+                if not config.configured:
+                    raise ApiError(503, 'Cần cấu hình ứng dụng và callback WordPress.com trước khi kết nối.')
                 raise ApiError(503, 'Cần kết nối lại WordPress sau khi khởi động backend.')
             if site['id'] != configured_id or site_origin(site['url']) != origin:
                 raise ApiError(403, 'Website đã kết nối không thuộc allowlist xuất bản.')
             return {'id': configured_id, 'url': origin}
 
     def _request(self, method, target, suffix, body=None, write=False):
-        if self.target() != target:
-            raise ApiError(409, 'Website đã thay đổi; cần quyết định xuất bản mới.')
         # Hold the connection lock only while copying credentials, never over I/O.
         with self.connection.lock:
+            if self.target() != target:
+                raise ApiError(409, 'Website đã thay đổi; cần quyết định xuất bản mới.')
             token = self.connection._token
         try:
             with httpx.Client(transport=self.connection.transport, timeout=20,
                               trust_env=False, follow_redirects=False) as client:
                 response = client.request(method, API + f"/rest/v1.1/sites/{target['id']}/posts/{suffix}",
                                           headers={'Authorization': 'Bearer ' + token},
-                                          data=body, params={'context': 'edit'} if method == 'GET' else None)
+                                          data=body, params={'context': 'edit'})
                 if method == 'GET' and response.status_code == 404:
                     return None
                 if response.status_code >= 500:

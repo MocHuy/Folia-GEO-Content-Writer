@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 
@@ -13,12 +14,25 @@ from .api.errors import ApiError
 
 COOKIE = "folio_session"
 SESSION_SECONDS = 12 * 60 * 60
-DEMO_ACCOUNTS = {"user": "writer", "writer": "writer", "reviewer": "reviewer", "admin": "admin"}
+DEFAULT_ACCOUNTS = {"admin": "admin", "user": "writer", "user2": "reviewer"}
+LEGACY_ACCOUNTS = {"writer": "user", "reviewer": "user2"}
+
+
+def account_matches(user, username):
+    return bool(username) and username in (user["username"], user.get("previousUsername"))
 
 
 def authorize(user, path, method):
     """Deny ungranted mutations even when called outside the frontend."""
     role = user["role"]
+    if path == "newsrooms" or path.startswith("newsrooms/"):
+        return
+    if path == "auth/logout":
+        return
+    if role == "owner":
+        if path == "admin/users":
+            raise ApiError(403, "Hãy quản lý thành viên trong tòa soạn.")
+        return
     if role not in {"writer", "reviewer", "admin"}:
         raise ApiError(403, "Vai trò không được hỗ trợ.")
     if path == "admin/users" and role != "admin":
@@ -34,14 +48,19 @@ def authorize(user, path, method):
         allowed = role == 'admin'
     elif path.startswith('publication-jobs/') and method == 'POST':
         action = path.rsplit('/', 1)[-1]
-        allowed = (action in {'confirm', 'cancel', 'reconcile'} and role == 'reviewer') or (action == 'execute' and role in {'writer', 'reviewer'})
+        if user.get("newsroomId"):
+            allowed = (action in {'confirm', 'cancel', 'reconcile', 'execute'} and user.get('canPublish')) or (action == 'cancel' and role == 'reviewer')
+        else:
+            allowed = (action in {'confirm', 'cancel', 'reconcile'} and role == 'reviewer') or (action == 'execute' and role in {'writer', 'reviewer'})
     elif path in {'b04/inputs', 'b04/runs'} and method == 'POST':
         allowed = role in {'writer', 'admin'}
     elif path == "articles" and method == "POST":
         allowed = role == "writer"
     elif path.startswith("articles/") and method == "POST":
         action = path.rsplit("/", 1)[-1]
-        allowed = (action in {"approve", "reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "recheck", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer")
+        if action == "passage-note" and role in {"writer", "reviewer"} and user.get("newsroomId"):
+            return
+        allowed = (action in {"approve", "reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "revise", "recheck", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
     elif path in {"research/search", "research/fetch"} and method == "POST":
@@ -58,15 +77,47 @@ class Auth:
     def __init__(self, store):
         self.store = store
         with store.connect() as db:
-            for username, role in DEMO_ACCOUNTS.items():
+            for username, role in DEFAULT_ACCOUNTS.items():
                 if not db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
                     salt = secrets.token_bytes(16)
                     digest = self._hash("123", salt)
                     db.execute("INSERT INTO users VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING", (username, salt, digest, role))
 
+    def retire_legacy_defaults(self):
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for previous, current in LEGACY_ACCOUNTS.items():
+                row = db.execute("SELECT salt, password_hash, role FROM users WHERE username=?", (previous,)).fetchone()
+                if not row or row[2] != DEFAULT_ACCOUNTS[current] or not hmac.compare_digest(self._hash("123", row[0]), row[1]):
+                    continue
+                replacement = db.execute("SELECT role FROM users WHERE username=?", (current,)).fetchone()
+                if not replacement or replacement[0] == "member":
+                    continue
+                db.execute("UPDATE newsrooms SET owner=? WHERE owner=?", (current, previous))
+                db.execute(
+                    """INSERT INTO newsroom_members (newsroom_id, username, role, can_publish)
+                       SELECT newsroom_id, ?, role, can_publish FROM newsroom_members WHERE username=?
+                       ON CONFLICT (newsroom_id, username) DO UPDATE SET
+                         role=CASE WHEN excluded.role='owner' THEN 'owner' ELSE newsroom_members.role END,
+                         can_publish=CASE WHEN excluded.can_publish=1 THEN 1 ELSE newsroom_members.can_publish END""",
+                    (current, previous),
+                )
+                db.execute("DELETE FROM newsroom_members WHERE username=?", (previous,))
+                db.execute("DELETE FROM sessions WHERE username=?", (previous,))
+                db.execute("UPDATE users SET role='retired' WHERE username=?", (previous,))
+
+    def request_user(self, user):
+        username = user["username"]
+        previous = next((name for name, current in LEGACY_ACCOUNTS.items() if current == username), None)
+        if previous:
+            with self.store.connect() as db:
+                if db.execute("SELECT 1 FROM users WHERE username=? AND role='retired'", (previous,)).fetchone():
+                    return {**user, "previousUsername": previous}
+        return user
+
     def users(self):
         with self.store.connect() as db:
-            rows = db.execute("SELECT username, role FROM users ORDER BY username").fetchall()
+            rows = db.execute("SELECT username, role FROM users WHERE role!='retired' ORDER BY username").fetchall()
         return [{"username": row[0], "role": row[1]} for row in rows]
 
     @staticmethod
@@ -81,7 +132,7 @@ class Auth:
         if not isinstance(username, str) or not isinstance(password, str) or len(username) > 100 or len(password) > 1000:
             raise ApiError(400, "Thông tin đăng nhập không hợp lệ.")
         with self.store.connect() as db:
-            row = db.execute("SELECT salt, password_hash, role FROM users WHERE username=?", (username,)).fetchone()
+            row = db.execute("SELECT salt, password_hash, role FROM users WHERE username=? AND role!='retired'", (username,)).fetchone()
             valid = row is not None and hmac.compare_digest(self._hash(password, row[0]), row[1])
             if not valid:
                 raise ApiError(401, "Sai tài khoản hoặc mật khẩu.")
@@ -91,11 +142,27 @@ class Auth:
             db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (self._token_hash(token), username, now + SESSION_SECONDS))
         return token, {"username": username, "role": row[2]}
 
+    def register(self, username, password):
+        if not isinstance(username, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}", username):
+            raise ApiError(400, "Tên tài khoản cần 3–32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.")
+        if not isinstance(password, str) or not 8 <= len(password) <= 1000:
+            raise ApiError(400, "Mật khẩu cần ít nhất 8 ký tự.")
+        salt = secrets.token_bytes(16)
+        digest = self._hash(password, salt)
+        with self.store.connect() as db:
+            result = db.execute(
+                "INSERT INTO users (username, salt, password_hash, role) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING username",
+                (username, salt, digest, "member"),
+            ).fetchone()
+        if not result:
+            raise ApiError(409, "Tên tài khoản đã được sử dụng.")
+        return {"username": username}
+
     def user(self, token):
         if not token:
             return None
         with self.store.connect() as db:
-            row = db.execute("SELECT users.username, users.role FROM sessions JOIN users USING (username) WHERE token_hash=? AND expires_at>?", (self._token_hash(token), int(time.time()))).fetchone()
+            row = db.execute("SELECT users.username, users.role FROM sessions JOIN users USING (username) WHERE token_hash=? AND expires_at>? AND users.role!='retired'", (self._token_hash(token), int(time.time()))).fetchone()
         return {"username": row[0], "role": row[1]} if row else None
 
     def logout(self, token):
@@ -105,6 +172,12 @@ class Auth:
 
 
 def register_auth_routes(app, auth):
+    @app.post("/api/auth/register", status_code=201)
+    async def register(request: Request):
+        from .api.routers.dependencies import parse_body
+        body = await parse_body(request, max_size=4096)
+        return auth.register(body.get("username"), body.get("password"))
+
     @app.post("/api/auth/login")
     async def login(request: Request):
         parts = []

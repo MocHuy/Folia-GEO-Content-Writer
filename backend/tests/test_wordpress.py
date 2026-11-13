@@ -10,8 +10,8 @@ from backend.app import create_app
 from backend.wordpress import COOKIE, WordPressConfig
 
 
-def client_for(tmp_path, handler=None, configured=True):
-    config = WordPressConfig("123", "test-secret", "http://localhost/api/wordpress/callback") if configured else None
+def client_for(tmp_path, handler=None, configured=True, **target):
+    config = WordPressConfig("123", "test-secret", "http://localhost/api/wordpress/callback", **target) if configured else None
     app = create_app(tmp_path / "workspace.json", wordpress_config=config,
                      wordpress_transport=httpx.MockTransport(handler or successful))
     client = TestClient(app, base_url="http://localhost")
@@ -28,13 +28,14 @@ def successful(request):
     return httpx.Response(200, json={"ID": 77, "name": "Hiên &amp; Trà", "URL": "https://example.wordpress.com", "capabilities": {"edit_posts": True}})
 
 
-def begin(client):
+def begin(client, blog=None):
     response = client.post("/api/wordpress/connect")
     assert response.status_code == 200
     url = urlsplit(response.json()["authorizationUrl"])
     assert url.netloc == "public-api.wordpress.com"
     params = parse_qs(url.query)
     assert "scope" not in params
+    assert params.get("blog") == ([blog] if blog else None)
     assert "test-secret" not in response.text
     assert "HttpOnly" in response.headers["set-cookie"]
     return params["state"][0]
@@ -122,3 +123,19 @@ def test_disconnect_invalidates_pending_authorization(tmp_path):
     client.cookies.set(COOKIE, nonce, path="/api/wordpress")
     callback(client, state)
     assert app.state.wordpress._token is None
+
+
+@pytest.mark.parametrize("site_id,url,expected", [
+    ("77", "https://example.wordpress.com/", True),
+    ("", "https://example.wordpress.com", True),
+    ("88", "https://example.wordpress.com", False),
+    ("77", "https://other.wordpress.com", False),
+])
+def test_oauth_pins_site_and_rechecks_returned_id_and_origin(tmp_path, site_id, url, expected):
+    client, app = client_for(tmp_path, publish_site_id=site_id, publish_site_url=url)
+    callback(client, begin(client, urlsplit(url).hostname))
+    status = client.get("/api/wordpress").json()
+    assert status["connected"] is expected
+    assert (app.state.wordpress._token is not None) is expected
+    config = client.get("/api/wordpress/publication-config").json()
+    assert config["ready"] is (expected and bool(site_id))

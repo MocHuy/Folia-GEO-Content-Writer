@@ -2,6 +2,7 @@
 import copy
 import re
 
+from .auth import account_matches
 from .agent.content import content_hash, evidence_hash, invalidate, now, reasons, touch
 from .agent.retrieval import digest
 from .api.errors import ApiError, text
@@ -12,7 +13,7 @@ from .n5_contracts import PUBLICATION_POLICY, editor_gate_errors
 
 
 def require(user, *roles):
-    if not user or user.get('role') not in roles:
+    if not user or (user.get('role') != 'owner' and user.get('role') not in roles):
         raise ApiError(403, 'Tài khoản không có quyền thực hiện thao tác N5 này.')
 
 
@@ -72,7 +73,8 @@ class N5API:
                 require(user, 'writer', 'reviewer')
                 return self.execute(job, user)
             if action == 'reconcile':
-                require(user, 'reviewer')
+                if not user.get('newsroomId') or not user.get('canPublish'):
+                    require(user, 'reviewer')
                 return self.reconcile(job, user)
             raise ApiError(404, 'Không tìm thấy thao tác job.')
         with self.store.lock:
@@ -122,7 +124,8 @@ class N5API:
             if action == 'schema' and method == 'GET':
                 return article.get('schemaResult') or {'valid': False, 'errors': ['Chưa sinh JSON-LD.']}
             if action == 'schema' and method == 'POST' and body.get('mode') == 'ai':
-                require(user, 'writer')
+                if not user.get('newsroomId') or not user.get('canPublish'):
+                    require(user, 'writer')
                 self.expect_revision(article, body)
                 self.approved(article, self.store.state['brand'])
                 if not self.ai_client:
@@ -132,7 +135,8 @@ class N5API:
                 captured = copy.deepcopy(article)
                 brand = copy.deepcopy(self.store.state['brand'])
             elif action == 'publication' and method == 'POST':
-                require(user, 'writer')
+                if not user.get('newsroomId') or not user.get('canPublish'):
+                    require(user, 'writer')
                 self.expect_revision(article, body)
                 captured = copy.deepcopy(article)
                 brand = copy.deepcopy(self.store.state['brand'])
@@ -180,7 +184,8 @@ class N5API:
             self.store.save()
             return {'revisionId': self.current(article), 'article': article}
         if action == 'schema':
-            require(user, 'writer')
+            if not user.get('newsroomId') or not user.get('canPublish'):
+                require(user, 'writer')
             self.approved(article, self.store.state['brand'])
             if body.get('mode', 'deterministic') != 'deterministic':
                 raise ApiError(400, 'mode phải là deterministic/ai.')
@@ -214,7 +219,7 @@ class N5API:
             require(user, 'writer')
             if not article.get('n5SubmissionId') or body.get('submissionId') != article['n5SubmissionId']:
                 raise ApiError(409, 'Phiên gửi duyệt không còn hiện hành.')
-            if article.get('createdBy') and article['createdBy'] != user['username']:
+            if article.get('createdBy') and not account_matches(user, article['createdBy']):
                 raise ApiError(403, 'Chỉ tác giả được rút bài.')
             article.pop('n5SubmissionId', None)
             article.pop('n5ApprovalId', None)
@@ -239,7 +244,7 @@ class N5API:
                 raise ApiError(400, 'decision phải là approve/reject.')
             reason = text(body.get('reason'), 'Lý do', 5, 1000)
             if decision == 'approve':
-                if submission['actor'] == user['username'] or article.get('createdBy') == user['username']:
+                if user.get('role') != 'owner' and (account_matches(user, submission['actor']) or account_matches(user, article.get('createdBy'))):
                     raise ApiError(403, 'Không tự duyệt bài của chính mình.')
                 errors = self.content_gate(article)
                 if errors:
@@ -302,7 +307,7 @@ class N5API:
             raise ApiError(400, 'Slug chỉ gồm chữ thường ASCII, số và dấu gạch ngang; tối đa 101 ký tự.')
         # A new create always uses a deterministic slug; arbitrary slugs are a separate approved action.
         if not remote_id and body.get('slug'):
-            raise ApiError(400, 'Tạo mới dùng slug ổn định của Folio; đổi slug qua action=slug.')
+            raise ApiError(400, 'Tạo mới dùng slug ổn định của Folia; đổi slug qua action=slug.')
         marker = '<!-- folio-action:' + digest({'request': request_id, 'articleId': article['id'], 'revision': revision_data(article, brand)['revisionId'], 'action': action, 'site': target}) + ' -->'
         content = render(article, article['schemaResult']['jsonld']) + '\n' + marker
         payload = {'articleId': article['id'], 'revisionId': revision_data(article, brand)['revisionId'],
@@ -332,7 +337,8 @@ class N5API:
                                      actor=user['username'], approved=action == 'draft')
 
     def decide_job(self, job, action, body, user):
-        require(user, 'reviewer')
+        if not user.get('newsroomId') or not user.get('canPublish'):
+            require(user, 'reviewer')
         if body.get('payloadHash') != job['payloadHash']:
             raise ApiError(409, 'Thiếu/sai payloadHash; quyết định phải khớp payload đã xem.')
         reason = text(body.get('reason'), 'Lý do', 5, 1000)
@@ -340,7 +346,7 @@ class N5API:
             if action == 'confirm':
                 if job['payload'].get('publicationPolicy') != PUBLICATION_POLICY:
                     raise ApiError(409, 'Job theo chính sách cũ; tạo và xác nhận yêu cầu mới với Editor v2.')
-                if job['createdBy'] == user['username']:
+                if account_matches(user, job['createdBy']) and not user.get('canPublish'):
                     raise ApiError(403, 'Người tạo yêu cầu không tự xác nhận xuất bản.')
                 article = self.article(job['payload']['articleId'])
                 if self.current(article) != job['payload']['revisionId'] or report_binding(article, self.store.state['brand']) != job['payload']['binding']:
@@ -390,13 +396,18 @@ class N5API:
                         return self.repo.finish(job['id'], token, result=matched)
                     raise ApiError(409, 'Slug đã tồn tại với nội dung khác; không tạo trùng/ghi đè.')
             response = self.posts.write(payload)
-            result = self.posts.result(response, payload)
-            if not result:
-                raise UncertainWrite('WordPress chưa xác nhận đúng ID/status/slug/markup. Cần đối soát.')
+            remote_id = str(response.get('ID', ''))
+            try:
+                stored = self.posts.read(payload['site'], post_id=remote_id)
+            except (ApiError, UncertainWrite):
+                raise UncertainWrite('Đã gửi nhưng chưa đọc lại được bài WordPress.') from None
+            result = self.posts.result(stored, payload) if stored else None
+            if not result or result['remoteId'] != remote_id:
+                raise UncertainWrite('Nội dung đã lưu chưa khớp ID/status/slug/markup. Cần đối soát.')
             return self.repo.finish(job['id'], token, result=result)
-        except UncertainWrite:
+        except UncertainWrite as error:
             return self.repo.finish(job['id'], token, state='uncertain',
-                                    error='Chưa rõ kết quả gửi WordPress; chỉ đối soát, không gửi lại.')
+                                    error=str(error) + ' Chỉ đối soát, không gửi lại.')
         except ApiError as error:
             self.repo.finish(job['id'], token, state='failed', error=error.message)
             raise

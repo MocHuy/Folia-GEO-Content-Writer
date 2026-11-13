@@ -1,6 +1,5 @@
 import {
   ArrowDownWideNarrow,
-  FileCheck2,
   Plus,
   Search,
   SlidersHorizontal,
@@ -10,15 +9,12 @@ import {
   ArticleTable,
   Empty,
   PageHeading,
-  StatusTag,
-  dateLabel,
   isRunning,
-  timeLabel,
 } from "../components";
 import { needsAttention, readyToReview } from "../features/articles/state";
 import type { Article } from "../types";
 import type { Role } from "../auth";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 export interface ArticleListState {
   query: string;
@@ -34,7 +30,8 @@ export default function Articles({
   onStateChange,
   onSample,
   role,
-  sourcesCount,
+  newsroomName,
+  tools,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -43,7 +40,8 @@ export default function Articles({
   onStateChange: (value: Partial<ArticleListState>) => void;
   onSample: () => void;
   role: Role;
-  sourcesCount: number;
+  newsroomName?: string;
+  tools: ReactNode;
 }) {
   const { query, filter, sort, mode } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
@@ -89,6 +87,7 @@ export default function Articles({
     { id: "all", label: "Tất cả", count: articles.length },
   ] : [
     { id: "all", label: "Tất cả", count: articles.length },
+    ...(role === "owner" ? [{ id: "review", label: "Chờ duyệt", count: articles.filter((a) => a.status === "review").length }] : []),
     {
       id: "attention",
       label: "Cần xử lý",
@@ -141,133 +140,45 @@ export default function Articles({
     return "Cần xem lại báo cáo kiểm chứng";
   };
 
-  const queue = articles.filter((a) => a.status === "review");
-  const readyCount = articles.filter(readyToReview).length;
-  const queueUnresolved = queue.reduce(
-    (sum, a) =>
-      sum +
-      a.claims.filter((c) => !c.checked || c.verdict !== "supported").length,
-    0,
-  );
-  const latest = articles.reduce<Article | null>(
-    (acc, a) => (!acc || a.updatedAt > acc.updatedAt ? a : acc),
-    null,
-  );
-  const spotlightClaims = nextArticle?.claims ?? [];
-  const spotlightTotal = spotlightClaims.length;
-  const spotlightChecked = spotlightClaims.filter(
-    (c) => c.checked && c.verdict === "supported",
-  ).length;
-  const spotlightUnresolved = spotlightClaims.filter(
-    (c) => !c.checked || c.verdict !== "supported",
-  ).length;
+  if (newsroomName && !articles.length) {
+    const canCreate = role === "writer" || role === "owner";
+    return (
+      <>
+        <PageHeading title={`Bài viết · ${newsroomName}`} />
+        <div className="newsroom-tools">{tools}</div>
+        <section className="table-panel">
+          <Empty
+            title="Tòa soạn chưa có bài viết"
+            action={canCreate && (
+              <button className="button button-primary" onClick={onCreate}>
+                <Plus size={16} /> Tạo bài viết
+              </button>
+            )}
+          >
+            {canCreate ? "Tạo bản thảo đầu tiên cho tòa soạn." : "Bài sẽ xuất hiện khi người viết lưu bản thảo."}
+          </Empty>
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHeading title="Danh sách bài viết" />
+      <PageHeading title={newsroomName ? `Bài viết · ${newsroomName}` : "Danh sách bài viết"} />
+      <div className="newsroom-tools">{tools}</div>
 
       {role !== "admin" && nextArticle && (
-        <section className="spotlight" aria-labelledby="spotlight-title">
-          <div className="spotlight-body">
-            <p className="spotlight-eyebrow">
-              <FileCheck2 size={14} strokeWidth={1.6} aria-hidden="true" />
-              {role === "reviewer" ? "Bài viết cần bạn xem" : "Bài nên xem tiếp"}
-            </p>
-            <h2 className="spotlight-title" id="spotlight-title">
-              {nextArticle.title}
-            </h2>
-            <p className="spotlight-reason">{getNextArticleReason(nextArticle)}</p>
-            <div className="spotlight-meta">
-              <StatusTag status={nextArticle.status} article={nextArticle} />
-              <span className="spotlight-sep" aria-hidden="true" />
-              <span>{nextArticle.engine === "ai" ? "Nội dung AI" : "Dữ liệu mẫu"}</span>
-              <span className="spotlight-sep" aria-hidden="true" />
-              <span>
-                {nextArticle.content.length
-                  ? `${nextArticle.wordCount} từ`
-                  : "Chưa có bản thảo"}
-              </span>
-              <span className="spotlight-sep" aria-hidden="true" />
-              <span>
-                Cập nhật {dateLabel(nextArticle.updatedAt)} ·{" "}
-                {timeLabel(nextArticle.updatedAt)}
-              </span>
-            </div>
-            <div className="spotlight-actions">
-              <button
-                className="button button-primary"
-                onClick={() => openArticle(nextArticle.id)}
-              >
-                {role === "reviewer" ? "Mở để duyệt" : "Mở bài"}
-                <span aria-hidden="true">→</span>
-              </button>
-              <span className="spotlight-hint">
-                {queue.length > 1
-                  ? `Còn ${queue.length - 1} bài khác trong hàng chờ`
-                  : "Bài duy nhất trong hàng chờ"}
-              </span>
-            </div>
+        <section className="next-article" aria-label="Bài viết tiếp theo">
+          <div>
+            <span>{role === "reviewer" ? "Bài cần duyệt" : "Bài cần xử lý"}</span>
+            <strong>{nextArticle.title}</strong>
+            <small>{getNextArticleReason(nextArticle)}</small>
           </div>
-          <aside className="spotlight-aside" aria-label="Tình trạng kiểm chứng">
-            <p className="aside-cap">Hồ sơ kiểm chứng</p>
-            {spotlightTotal ? (
-              <>
-                <p className="aside-num">
-                  <strong>{spotlightChecked}</strong>
-                  <span>/{spotlightTotal} câu có bằng chứng</span>
-                </p>
-                <div
-                  className="aside-meter"
-                  role="img"
-                  aria-label={`${spotlightChecked} trên ${spotlightTotal} câu đã đối chiếu`}
-                >
-                  <span
-                    style={{
-                      width: `${Math.round((spotlightChecked / spotlightTotal) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <p className="aside-note">
-                  {spotlightUnresolved > 0
-                    ? `Còn ${spotlightUnresolved} câu cần bằng chứng`
-                    : "Không còn câu nào chưa đối chiếu"}
-                </p>
-              </>
-            ) : (
-              <p className="aside-note">
-                Bản thảo chưa có khẳng định nào để đối chiếu.
-              </p>
-            )}
-          </aside>
+          <button className="button button-secondary" onClick={() => openArticle(nextArticle.id)}>
+            {role === "reviewer" ? "Mở để duyệt" : "Mở bài"}
+          </button>
         </section>
       )}
-
-      <section className="brief" aria-label="Tổng quan hàng chờ">
-        <div className="brief-item">
-          <span className="brief-label">Chờ duyệt</span>
-          <span className="brief-value">{queue.length}</span>
-          <span className="brief-note">{readyCount} đủ điều kiện</span>
-        </div>
-        <div className="brief-item">
-          <span className="brief-label">Cần đối chiếu</span>
-          <span className="brief-value">{queueUnresolved}</span>
-          <span className="brief-note">câu trên {queue.length} bài</span>
-        </div>
-        <div className="brief-item">
-          <span className="brief-label">Nguồn trong kho</span>
-          <span className="brief-value">{sourcesCount}</span>
-          <span className="brief-note">đã nhập</span>
-        </div>
-        <div className="brief-item">
-          <span className="brief-label">Cập nhật gần nhất</span>
-          <span className="brief-value">
-            {latest ? timeLabel(latest.updatedAt) : "—"}
-          </span>
-          <span className="brief-note">
-            {latest ? dateLabel(latest.updatedAt) : "chưa có bài"}
-          </span>
-        </div>
-      </section>
 
       <div className="article-library">
         {/* Row 1: Primary Toolbar (Filter Tabs on Left + Create Button on Right) */}
@@ -289,7 +200,7 @@ export default function Articles({
               </button>
             ))}
           </div>
-          {role === "writer" && <button className="button button-primary" onClick={onCreate}>
+          {(role === "writer" || role === "owner") && <button className="button button-primary" onClick={onCreate}>
             <Plus size={16} />
             Tạo bài viết
           </button>}
@@ -391,7 +302,7 @@ export default function Articles({
               title="Chưa có bài viết"
               action={
                 <>
-                  {role === "writer" && (
+                  {(role === "writer" || role === "owner") && (
                     <button className="button button-primary" onClick={onCreate}>
                       <Plus size={16} />
                       Tạo bài đầu tiên
@@ -403,7 +314,7 @@ export default function Articles({
                 </>
               }
             >
-              {role === "writer" ? "Bắt đầu với một chủ đề, hoặc xem ví dụ trước khi tạo bài." : "Bài viết sẽ xuất hiện khi người viết tạo bản thảo."}
+              {(role === "writer" || role === "owner") ? "Bắt đầu với một chủ đề, hoặc xem ví dụ trước khi tạo bài." : "Bài viết sẽ xuất hiện khi người viết tạo bản thảo."}
             </Empty>
           )}
         </section>

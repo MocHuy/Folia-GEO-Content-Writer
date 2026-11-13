@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Activity as ActivityIcon,
   ArrowRight,
   BookOpen,
+  Building2,
   Check,
   CircleHelp,
   FileText,
   FlaskConical,
+  House,
   Loader2,
   Maximize2,
   Minimize2,
@@ -17,26 +18,29 @@ import {
   Users as UsersIcon,
   X,
 } from "lucide-react";
-import type { Article, Page } from "./types";
+import type { Article, NavigationPage, Page } from "./types";
 import { Modal, timeLabel } from "./components";
 import { useWorkspace } from "./app/useWorkspace";
 import Home from "./pages/Home";
-import BrandMark from "./BrandMark";
+import SampleArticle from "./pages/SampleArticle";
+import WorkspaceHome from "./pages/WorkspaceHome";
+import BrandMark, { BrandName } from "./BrandMark";
 import Articles from "./pages/Articles";
 import type { ArticleListState } from "./pages/Articles";
 import ArticleDetail from "./pages/ArticleDetail";
 import CreateArticlePage from "./features/articles/CreateArticlePage";
 import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
-import Visibility from "./pages/Visibility";
 import PromptDedup from "./pages/PromptDedup";
-import Activity from "./pages/Activity";
 import Users from "./pages/Users";
 import Profile from "./pages/Profile";
+import Newsrooms, { type Newsroom } from "./pages/Newsrooms";
+import Collaboration from "./pages/Collaboration";
 import { roleLabels } from "./auth";
 import Login, { type User } from "./Login";
-import { api, post } from "./api";
-import NotchedBottomBar from "./NotchedBottomBar";
+import { api, ApiError, post, setActiveNewsroom } from "./api";
+import { newsroomDisplayName } from "./app/newsroomIdentity";
+import WorkspaceNavigation, { type WorkspaceNavItem } from "./WorkspaceNavigation";
 
 const PreviewPage = import.meta.env.DEV
   ? lazy(() => import("./features/preview/PreviewPage"))
@@ -51,27 +55,6 @@ const pages: {
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
   { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
-  {
-    id: "knowledge",
-    name: "Nguồn tài liệu",
-    icon: BookOpen,
-    group: "Công việc",
-  },
-  { id: "brand", name: "Thương hiệu", icon: Settings2, group: "Công việc" },
-  {
-    id: "visibility",
-    name: "Thử nghiệm từ khóa",
-    icon: FlaskConical,
-    group: "Công cụ",
-    description: "So khớp từ khóa · Không đo AI visibility",
-  },
-  {
-    id: "activity",
-    name: "Nhật ký hoạt động",
-    icon: ActivityIcon,
-    group: "Công cụ",
-    description: "Sự kiện và quyết định",
-  },
   {
     id: "users",
     name: "Người dùng",
@@ -93,18 +76,38 @@ const pages: {
     description: "Tài khoản và không gian làm việc",
   },
 ];
-function routeFromHash() {
-  const [requested, id] = window.location.hash
+type DeskTool = "brand" | "knowledge" | "wordpress";
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean };
+
+function routeFromHash(): Route {
+  const segments = window.location.hash
     .slice(1)
     .replace(/^\/+/, "")
     .split("/");
-  const page = requested === "desk" ? "articles" : requested;
-  if (page === "home" || page === "sample")
-    return { page: page === "sample" ? "sample" : "home", id: undefined };
+  const [requested, second] = segments;
+  if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
+  const newsroomId = requested === "newsrooms" ? second : undefined;
+  if (!requested) return { page: "home" };
+  if (!newsroomId && (requested === "home" || requested === "sample" || requested === "login" || requested === "register" || requested === "newsrooms" || requested === "collaboration"))
+    return { page: requested };
+  const section = newsroomId ? segments[2] : requested;
+  if (section === "activity") return { page: "home" };
+  if (section === "brand" || section === "knowledge") return { page: "articles", newsroomId, panel: section };
+  const page = section === "desk" ? "articles" : section;
   return {
     page: (pages.some((item) => item.id === page) ? page : "articles") as Page,
-    id: page === "articles" ? id : undefined,
+    id: page === "articles" ? segments[newsroomId ? 3 : 1] : undefined,
+    newsroomId,
   };
+}
+
+function newsroomHash(newsroomId: string, page = "articles") {
+  return page === "articles" ? `newsrooms/${newsroomId}` : `newsrooms/${newsroomId}/${page}`;
+}
+
+function readSession(key: string) {
+  try { return sessionStorage.getItem(key); }
+  catch { return null; }
 }
 const initialList: ArticleListState = {
   query: "",
@@ -112,12 +115,12 @@ const initialList: ArticleListState = {
   sort: "newest",
   mode: "all",
 };
-function savedList(user?: User) {
-  const defaults = { ...initialList, ...(user?.role === "reviewer" ? { filter: "review", sort: "oldest" } : {}) };
+function savedList(key: string, role?: User["role"]) {
+  const defaults = { ...initialList, ...(role === "reviewer" ? { filter: "review", sort: "oldest" } : {}) };
   try {
     return {
       ...defaults,
-      ...JSON.parse(user ? sessionStorage.getItem(`folio.article-list.${user.username}`) || "{}" : "{}"),
+      ...JSON.parse(readSession(key) || "{}"),
     } as ArticleListState;
   } catch {
     return defaults;
@@ -126,39 +129,97 @@ function savedList(user?: User) {
 
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
-  const publicPage = route.page === "home" || route.page === "sample";
-  const [user, setUser] = useState<User | null>(null);
+  const deskPage = route.page === "articles" || route.page === "prompt-dedup" ||
+    route.page === "preview" || route.page === "users" || (route.page === "profile" && !!route.newsroomId);
+  const viewingNewsrooms = route.page === "newsrooms";
+  const [account, setUser] = useState<User | null>(null);
+  const [newsrooms, setNewsrooms] = useState<{
+    username: string;
+    rooms: Newsroom[];
+    checkedRoomId?: string;
+    error?: string;
+  } | null>(null);
+  const [newsroomAttempt, setNewsroomAttempt] = useState(0);
+  const memberships = newsrooms?.username === account?.username ? newsrooms : null;
+  const selectionKey = `folio.newsroom.${account?.username}`;
+  const requestedRoomId = route.newsroomId ?? (deskPage && account ? readSession(selectionKey) : null);
+  const selectedRoom = memberships?.rooms.find((item) => item.id === requestedRoomId);
   const [checkingAuth, setCheckingAuth] = useState(true);
+  const workspaceEnabled = deskPage && !!account && !!memberships &&
+    (!!selectedRoom || (!route.newsroomId && account.role !== "member"));
   const { data, error, connected, updatedAt, refresh } =
-    useWorkspace(!publicPage && !!user, user?.username);
+    useWorkspace(workspaceEnabled, account?.username, selectedRoom?.id);
+  const room = selectedRoom && data?.membership?.id === selectedRoom.id
+    ? { ...selectedRoom, ...data.membership }
+    : selectedRoom;
+  const user = account && room ? { ...account, role: room.role, canPublish: room.canPublish } : account;
+  useLayoutEffect(() => {
+    setActiveNewsroom(selectedRoom?.id || "");
+  }, [selectedRoom?.id]);
+  useEffect(() => {
+    if (!selectedRoom) return;
+    try { sessionStorage.setItem(selectionKey, selectedRoom.id); }
+    catch { /* Session storage may be unavailable. */ }
+  }, [selectedRoom?.id, selectionKey]);
   useEffect(() => {
     let active = true;
     api<User>("/auth/me")
-      .then((value) => { if (active) { setList(savedList(value)); setUser(value); } })
+      .then((value) => { if (active) setUser(value); })
       .catch(() => { if (active) setUser(null); })
       .finally(() => { if (active) setCheckingAuth(false); });
-    const expired = () => setUser(null);
+    const expired = () => {
+      setActiveNewsroom("");
+      setNewsrooms(null);
+      setUser(null);
+    };
     window.addEventListener("folio:session-expired", expired);
     return () => { active = false; window.removeEventListener("folio:session-expired", expired); };
   }, []);
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    api<Newsroom[]>("/newsrooms")
+      .then((rooms) => {
+        if (active) setNewsrooms({ username: account.username, rooms, checkedRoomId: route.newsroomId });
+      })
+      .catch((cause: Error) => {
+        if (active) setNewsrooms((previous) => ({
+          username: account.username,
+          rooms: previous?.username === account.username ? previous.rooms : [],
+          checkedRoomId: route.newsroomId,
+          error: cause instanceof ApiError && cause.status === 404
+            ? "Máy chủ đang chạy chưa có tính năng tòa soạn. Hãy khởi động lại backend Folia rồi thử lại."
+            : cause.message,
+        }));
+      });
+    return () => { active = false; };
+  }, [account?.username, route.newsroomId, viewingNewsrooms, newsroomAttempt]);
   const logout = async () => {
     if (dirtyRef.current && !window.confirm("Bạn có thay đổi chưa lưu. Bỏ thay đổi và đăng xuất?")) return;
     try {
       await post("/auth/logout");
       dirtyRef.current = false;
+      setActiveNewsroom("");
+      setNewsrooms(null);
       setUser(null);
+      navigate("");
     } catch (cause) {
       setToast(cause instanceof Error ? cause.message : "Chưa đăng xuất được. Hãy thử lại.");
     }
   };
   const [helpOpen, setHelpOpen] = useState(false);
+  const [focusSearch, setFocusSearch] = useState(false);
+  const [deskTool, setDeskTool] = useState<DeskTool | null>(null);
+  const openTool = deskTool ?? route.panel;
   const [isFullscreen, setIsFullscreen] = useState(() => !!document.fullscreenElement);
-  const [list, setList] = useState<ArticleListState>(() => savedList());
+  const [lists, setLists] = useState<Record<string, ArticleListState>>({});
+  const listKey = room ? `folio.article-list.${user?.username}.${room.id}` : `folio.article-list.${user?.username}`;
+  const list = lists[listKey] ?? savedList(listKey, user?.role);
   const [toast, setToast] = useState("");
   const dirtyRef = useRef(false);
   const currentHash = useRef(window.location.hash);
   const currentRoute = useRef(route);
-  const listScroll = useRef(0);
+  const listScroll = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const handleFs = () => setIsFullscreen(!!document.fullscreenElement);
@@ -177,7 +238,7 @@ export default function App() {
     dirtyRef.current = dirty;
   }, []);
   const navigate = useCallback((hash: string) => {
-    if (window.location.hash === `#${hash}`) return true;
+    if (window.location.hash === (hash ? `#${hash}` : "")) return true;
     if (
       dirtyRef.current &&
       !window.confirm("Bạn có thay đổi chưa lưu. Bỏ thay đổi và rời trang?")
@@ -187,13 +248,19 @@ export default function App() {
     window.location.hash = hash;
     return true;
   }, []);
-  useEffect(() => {
-    try {
-      if (user) sessionStorage.setItem(`folio.article-list.${user.username}`, JSON.stringify(list));
-    } catch {
-      /* Storage may be unavailable. */
+  const navigateDesk = useCallback((page: string) => {
+    return navigate(room ? newsroomHash(room.id, page) : page);
+  }, [room?.id, navigate]);
+  const openArticleSearch = useCallback(() => {
+    if ((route.page === "articles" && !route.id) || navigateDesk("articles")) {
+      setFocusSearch(true);
     }
-  }, [list, user]);
+  }, [route.page, route.id, navigateDesk]);
+  useEffect(() => {
+    if (!focusSearch || route.page !== "articles" || route.id || !data) return;
+    document.querySelector<HTMLInputElement>('#main-content [aria-label="Tìm bài viết"]')?.focus();
+    setFocusSearch(false);
+  }, [data, focusSearch, route.page, route.id]);
   useEffect(() => {
     const change = () => {
       if (
@@ -210,14 +277,15 @@ export default function App() {
       }
       dirtyRef.current = false;
       if (currentRoute.current.page === "articles" && !currentRoute.current.id)
-        listScroll.current = window.scrollY;
+        listScroll.current[currentRoute.current.newsroomId || "legacy"] = window.scrollY;
       const next = routeFromHash();
+      setDeskTool(null);
       currentRoute.current = next;
       currentHash.current = window.location.hash;
       setRoute(next);
       requestAnimationFrame(() =>
         window.scrollTo({
-          top: next.page === "articles" && !next.id ? listScroll.current : 0,
+          top: next.page === "articles" && !next.id ? listScroll.current[next.newsroomId || "legacy"] || 0 : 0,
         }),
       );
     };
@@ -240,20 +308,14 @@ export default function App() {
       const editing = (event.target as HTMLElement).closest(
         "input, textarea, select, [contenteditable]",
       );
-      if ((event.metaKey || event.ctrlKey) && event.key === "k") {
+      if ((workspaceEnabled || (route.page === "profile" && user?.role !== "member" && !!user)) &&
+          (event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
-        if (route.page !== "articles" || route.id) navigate("articles");
-        setTimeout(
-          () =>
-            document
-              .querySelector<HTMLInputElement>('[aria-label="Tìm bài viết"]')
-              ?.focus(),
-          80,
-        );
+        openArticleSearch();
       }
       if (
-        !publicPage &&
-        user?.role === "writer" &&
+        workspaceEnabled &&
+        (user?.role === "writer" || user?.role === "owner") &&
         !editing &&
         !event.ctrlKey &&
         !event.metaKey &&
@@ -262,12 +324,12 @@ export default function App() {
         !document.querySelector('[role="dialog"]')
       ) {
         event.preventDefault();
-        navigate("articles/new");
+        navigateDesk("articles/new");
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [route, publicPage, helpOpen, navigate, user]);
+  }, [workspaceEnabled, helpOpen, navigateDesk, openArticleSearch, route.page, user]);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 5000);
@@ -276,31 +338,51 @@ export default function App() {
   }, [toast]);
   const onCreated = (article: Article) => {
     dirtyRef.current = false;
-    navigate(`articles/${article.id}`);
+    navigateDesk(`articles/${article.id}`);
     void refresh().catch((err: Error) =>
       setToast(`Bài đã lưu nhưng chưa tải lại được: ${err.message}`),
     );
   };
-  if (publicPage)
-    return <Home sample={route.page === "sample"} navigate={navigate} />;
   if (checkingAuth)
     return <main className="login-page"><div className="login-panel" role="status">Đang kiểm tra phiên đăng nhập…</div></main>;
-  if (!user) return <Login onLogin={(value) => {
-    setList(savedList(value));
-    setUser(value);
-    navigate("articles");
-  }} />;
+  if (!user) {
+    if (route.page === "home" || route.page === "sample") {
+      return <Home sample={route.page === "sample"} navigate={navigate} />;
+    }
+    return <Login initialRegister={route.page === "register"} onHome={() => navigate("")} onLogin={(value) => {
+      setActiveNewsroom("");
+      setNewsrooms(null);
+      setUser(value);
+      if (route.page === "login" || route.page === "register") navigate("home");
+    }} />;
+  }
+  const page = route.page === "login" || route.page === "register" ? "home" : route.page;
+  const retryNewsrooms = () => setNewsroomAttempt((attempt) => attempt + 1);
+  const checkingRoom = deskPage && (!memberships || (!!route.newsroomId && !room && memberships.checkedRoomId !== route.newsroomId));
+  const missingRoom = !!route.newsroomId && !room;
+  const openNewsroom = (selected: Newsroom, articleId?: string) => {
+    if (!navigate(newsroomHash(selected.id, articleId ? `articles/${articleId}` : "articles"))) return;
+    setNewsrooms({
+      username: user.username,
+      rooms: [...(memberships?.rooms ?? []).filter((item) => item.id !== selected.id), selected],
+    });
+  };
   const article = data?.articles.find((item) => item.id === route.id);
   const availablePages = pages.filter((page) =>
     (page.id !== "users" || user.role === "admin") &&
-    (page.id !== "visibility" || user.role !== "admin") &&
     (page.id !== "preview" || import.meta.env.DEV));
   const current = availablePages.find((item) => item.id === route.page) || pages[0];
   const allowedPage = availablePages.some((page) => page.id === route.page) &&
-    !(route.page === "articles" && route.id === "new" && user.role !== "writer");
+    !(route.page === "articles" && route.id === "new" && (user.role !== "writer" && user.role !== "owner"));
   const articlePageName = user.role === "reviewer" ? "Hàng chờ duyệt" : "Bài viết";
 
-  const navTabs = availablePages.map((p) => {
+  const navTabs: WorkspaceNavItem[] = [
+    { id: "home", name: "Trang chủ", icon: House },
+    { id: "newsrooms", name: "Tòa soạn", icon: Building2 },
+    { id: "profile", name: "Hồ sơ", icon: UserRound },
+  ];
+  if (workspaceEnabled) for (const p of availablePages) {
+    if (p.id === "profile" || p.id === "preview" || p.id === "prompt-dedup" || (route.newsroomId && p.id === "articles")) continue;
     let badge: number | undefined;
     let badgeLabel: string | undefined;
     if (p.id === "articles" && user.role === "reviewer" && data?.articles) {
@@ -315,33 +397,22 @@ export default function App() {
         ? user.role === "reviewer"
           ? "Chờ duyệt"
           : "Bài viết"
-        : p.id === "knowledge"
-          ? "Tài liệu"
-          : p.id === "brand"
-            ? "Thương hiệu"
-            : p.id === "visibility"
-              ? "Thử nghiệm"
-              : p.id === "prompt-dedup"
-                ? "Lọc trùng"
-                : p.id === "activity"
-                ? "Nhật ký"
-                : p.id === "users"
-                  ? "Người dùng"
-                  : p.id === "profile"
-                    ? "Hồ sơ"
-                    : p.id === "preview"
-                      ? "Xem trước"
-                      : p.name;
-    return {
+        : p.name;
+    navTabs.push({
       id: p.id,
       name: p.id === "articles" ? articlePageName : p.name,
       shortLabel,
       icon: p.icon,
       badge,
       badgeLabel,
-    };
-  });
-
+      secondary: p.id !== "articles",
+    });
+  }
+  const pageTitle = page === "sample" ? "Bài mẫu" : page === "articles"
+    ? (route.newsroomId ? "Bài viết" : articlePageName)
+    : current.name;
+  const activeNav = page === "sample" ? undefined : route.newsroomId ? "newsrooms" : page;
+  const workspaceName = room ? newsroomDisplayName(room.name, data?.brand.name) : data?.brand.name;
   return (
     <div className="app-shell full-layout">
       <a
@@ -360,98 +431,42 @@ export default function App() {
           <div className="topbar-left">
             <button
               className="topbar-brand"
-              onClick={() => navigate("articles")}
-              aria-label="Folio — về bài viết"
+              onClick={() => navigate("home")}
+              aria-label="Folia — về trang chủ"
             >
               <BrandMark />
               <span className="brand-text">
-                <strong>Folio</strong>
-                <small>Bàn biên tập</small>
+                <BrandName />
               </span>
             </button>
-
-            <span className="topbar-divider" aria-hidden="true" />
-
-            <nav className="topbar-breadcrumb" aria-label="Đường dẫn điều hướng">
-              <button
-                className="breadcrumb-item breadcrumb-workspace"
-                onClick={() => navigate("articles")}
-                title={`Không gian làm việc: ${data?.brand.name || "Hiên Trà"}`}
-              >
-                <span className="workspace-dot" aria-hidden="true" />
-                <span>{data?.brand.name || "Hiên Trà"}</span>
-              </button>
-
-              <span className="breadcrumb-separator" aria-hidden="true">/</span>
-
-              {route.id ? (
-                <button
-                  className="breadcrumb-item breadcrumb-ancestor"
-                  onClick={() => navigate("articles")}
-                  title="Quay lại danh sách bài viết"
-                >
-                  {route.page === "articles" ? articlePageName : current.name}
-                </button>
-              ) : (
-                <span className="breadcrumb-item breadcrumb-current">
-                  {route.page === "articles" ? articlePageName : current.name}
-                </span>
-              )}
-
-              {route.id && (
-                <>
-                  <span className="breadcrumb-separator" aria-hidden="true">/</span>
-                  <span
-                    className="breadcrumb-item breadcrumb-article"
-                    title={
-                      route.id === "new"
-                        ? "Tạo bài viết mới"
-                        : article?.title || "Bản thảo"
-                    }
-                  >
-                    {route.id === "new"
-                      ? "Tạo bài viết mới"
-                      : article?.title || "Bản thảo"}
-                  </span>
-                </>
-              )}
-            </nav>
           </div>
+          <WorkspaceNavigation
+            tabs={navTabs}
+            activeId={activeNav}
+            onSelect={(pageId) => {
+              if (pageId === "home" || pageId === "newsrooms" || pageId === "collaboration") navigate(pageId);
+              else navigateDesk(pageId);
+            }}
+          />
 
           <div className="topbar-right">
-            <button
+            {workspaceEnabled && (!room || (data?.articles.length && (route.page !== "articles" || route.id))) ? <button
               className="topbar-search-trigger"
-              onClick={() => {
-                if (route.page !== "articles" || route.id) navigate("articles");
-                setTimeout(() => {
-                  document
-                    .querySelector<HTMLInputElement>('[aria-label="Tìm bài viết"]')
-                    ?.focus();
-                }, 80);
-              }}
+              onClick={openArticleSearch}
               title="Tìm kiếm bài viết (Ctrl K)"
             >
               <Search size={14} />
               <span>Tìm bài viết...</span>
               <kbd>Ctrl K</kbd>
-            </button>
+            </button> : null}
 
-            <button
-              className="demo-mode"
-              onClick={() => setHelpOpen(true)}
-              title="Xem chế độ chạy và trạng thái AI"
-            >
-              <span />
-              {route.page === "preview"
-                ? "Xem trước giao diện"
-                : data?.ai?.configured
-                  ? "AI đã cấu hình"
-                  : "Dữ liệu mẫu"}
-            </button>
+            {data && <button className="icon-button" onClick={() => setHelpOpen(true)} aria-label="Hướng dẫn sử dụng Folia" title="Hướng dẫn sử dụng Folia">
+              <CircleHelp size={17} />
+            </button>}
 
             <button
               className="topbar-user-pill"
-              onClick={() => navigate("profile")}
+              onClick={() => navigateDesk("profile")}
               title={`Hồ sơ: ${user.username} (${roleLabels[user.role]})`}
               aria-label="Xem hồ sơ cá nhân"
             >
@@ -473,12 +488,90 @@ export default function App() {
             </button>
           </div>
         </header>
+        {((deskPage && (!route.id || route.id === "new")) || page === "sample") && (
+          <nav className="topbar-breadcrumb" aria-label="Đường dẫn điều hướng">
+            {room && workspaceName && <>
+              <button className="breadcrumb-item breadcrumb-ancestor breadcrumb-newsrooms" onClick={() => navigate("newsrooms")}>
+                Tòa soạn
+              </button>
+              <span className="breadcrumb-separator breadcrumb-newsrooms" aria-hidden="true">/</span>
+              <button
+                className="breadcrumb-item breadcrumb-workspace"
+                onClick={() => navigate(newsroomHash(room.id))}
+                title={workspaceName}
+              >
+                <span>{workspaceName}</span>
+              </button>
+              <span className="breadcrumb-separator" aria-hidden="true">/</span>
+            </>}
+
+            {route.id ? (
+              <button
+                className="breadcrumb-item breadcrumb-ancestor"
+                onClick={() => navigateDesk("articles")}
+                title="Quay lại danh sách bài viết"
+              >
+                {pageTitle}
+              </button>
+            ) : (
+              <span className="breadcrumb-item breadcrumb-current">
+                {pageTitle}
+              </span>
+            )}
+
+            {route.id === "new" && (
+              <>
+                <span className="breadcrumb-separator" aria-hidden="true">/</span>
+                <span
+                  className="breadcrumb-item breadcrumb-article"
+                  aria-current="page"
+                >
+                  Tạo bài viết mới
+                </span>
+              </>
+            )}
+          </nav>
+        )}
         <main
           id="main-content"
           tabIndex={-1}
-          className={`main-content page-${route.page} ${route.id && route.id !== "new" ? "page-detail" : ""}`}
+          className={`main-content page-${page} ${route.id && route.id !== "new" ? "page-detail" : ""}`}
         >
-          {!data ? (
+          {page === "home" ? (
+            <WorkspaceHome
+              key={user.username} username={user.username} rooms={memberships?.rooms}
+              activeRoomId={readSession(selectionKey)} loadError={memberships?.error}
+              onRetry={retryNewsrooms} navigate={navigate}
+            />
+          ) : page === "sample" ? (
+            <SampleArticle inWorkspace navigate={navigate} />
+          ) : page === "newsrooms" ? (
+            <Newsrooms
+              rooms={memberships?.rooms}
+              listError={memberships?.error}
+              creating={!!route.createNewsroom}
+              onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "newsrooms")}
+              onRetry={retryNewsrooms}
+              onChoose={openNewsroom}
+            />
+          ) : page === "collaboration" ? (
+            <Collaboration username={user.username} onChoose={openNewsroom} />
+          ) : checkingRoom ? (
+            <div className="app-loading" role="status">Đang tải tòa soạn…</div>
+          ) : missingRoom ? (
+            <section className="newsrooms-panel" role="alert">
+              <h1>Không mở được tòa soạn</h1>
+              <p>{memberships?.error || "Tòa soạn không có trong danh sách của tài khoản này."}</p>
+              <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
+            </section>
+          ) : page === "profile" ? (
+            <Profile user={user} brand={data?.brand} onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
+          ) : !workspaceEnabled ? (
+            <section className="newsrooms-panel">
+              <h1>Mở một tòa soạn để xem bài viết</h1>
+              <button className="button button-primary" onClick={() => navigate("newsrooms")}>Mở tòa soạn</button>
+            </section>
+          ) : !data ? (
             <div className="app-loading">
               {error ? (
                 <>
@@ -497,7 +590,7 @@ export default function App() {
                     className="text-link"
                     onClick={() => navigate("home")}
                   >
-                    Về trang giới thiệu <ArrowRight size={14} />
+                    Về trang chủ <ArrowRight size={14} />
                   </button>
                 </>
               ) : (
@@ -529,7 +622,7 @@ export default function App() {
               {!allowedPage ? <div className="empty" role="alert">
                 <h2>Không có quyền truy cập</h2>
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
-                <button className="button button-secondary" onClick={() => navigate("articles")}>Về bài viết</button>
+                <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
               {route.page === "articles" &&
                 (route.id === "new" ? (
@@ -537,32 +630,38 @@ export default function App() {
                     data={data}
                     connected={connected}
                     onCreated={onCreated}
-                    navigate={navigate}
+                    navigate={navigateDesk}
+                    onOpenSources={() => setDeskTool("knowledge")}
                     onDirtyChange={onDirtyChange}
                   />
                 ) : route.id ? (
                   article ? (
                     <ArticleDetail
                       role={user.role}
-                      key={`${user.username}:${article.id}`}
+                      canPublish={room ? room.canPublish : undefined}
+                      newsroomId={room?.id}
+                      key={`${listKey}:${article.id}`}
                       article={article}
                       sources={article.evidenceSources || data.sources}
-                      back={() => navigate("articles")}
                       refresh={refresh}
                       notify={setToast}
                       connected={connected}
                       aiConfigured={!!data.ai?.configured}
+                      researchConfigured={!!data.research?.configured}
+                      librarySourceCount={data.sources.filter((source) => source.origin === "web").length}
+                      onOpenSources={() => setDeskTool("knowledge")}
+                      onOpenSettings={() => setDeskTool("wordpress")}
                       onDirtyChange={onDirtyChange}
                     />
                   ) : (
                     <div className="empty">
                       <h2>Không tìm thấy bài viết</h2>
                       <p>
-                        Bài có thể chưa tải về hoặc không còn trong workspace.
+                        Bài này không còn trong tòa soạn đang mở.
                       </p>
                       <button
                         className="button button-secondary"
-                        onClick={() => navigate("articles")}
+                        onClick={() => navigateDesk("articles")}
                       >
                         Về bài viết
                       </button>
@@ -570,59 +669,35 @@ export default function App() {
                   )
                 ) : (
                   <Articles
+                    key={listKey}
+                    newsroomName={room ? workspaceName : undefined}
                     role={user.role}
                     articles={data.articles}
-                    onCreate={() => navigate("articles/new")}
-                    openArticle={(id) => navigate(`articles/${id}`)}
+                    onCreate={() => navigateDesk("articles/new")}
+                    openArticle={(id) => navigateDesk(`articles/${id}`)}
                     state={list}
-                    onStateChange={(value) =>
-                      setList((current) => ({ ...current, ...value }))
-                    }
+                    onStateChange={(value) => {
+                      const next = { ...list, ...value };
+                      setLists((current) => ({ ...current, [listKey]: next }));
+                      try { sessionStorage.setItem(listKey, JSON.stringify(next)); }
+                      catch { /* Session storage may be unavailable. */ }
+                    }}
                     onSample={() => navigate("sample")}
-                    sourcesCount={data.sources.length}
+                    tools={<>
+                      <button className="button button-secondary" onClick={() => setDeskTool("knowledge")}>
+                        <BookOpen size={15} /> Nguồn tài liệu <small>{data.sources.length}</small>
+                      </button>
+                      <button className="button button-secondary" onClick={() => setDeskTool("brand")}>
+                        <Settings2 size={15} /> Cài đặt tòa soạn
+                      </button>
+                    </>}
                   />
                 ))}
-              {route.page === "knowledge" && (
-                <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
-              )}
               {route.page === "prompt-dedup" && <PromptDedup readOnly={user.role === 'reviewer'} />}
-              {route.page === "brand" && (
-                <Brand
-                  key={user.username}
-                  readOnly={user.role !== "admin"}
-                  brand={data.brand}
-                  refresh={refresh}
-                  notify={setToast}
-                  onDirtyChange={onDirtyChange}
-                />
-              )}
-              {route.page === "visibility" && (
-                <Visibility
-                  measurements={data.measurements}
-                  refresh={refresh}
-                  notify={setToast}
-                  openArticle={(id) => navigate(`articles/${id}`)}
-                />
-              )}
-              {route.page === "activity" && (
-                <Activity
-                  articles={data.articles}
-                  openArticle={(id) => navigate(`articles/${id}`)}
-                />
-              )}
               {route.page === "users" && <Users username={user.username} />}
-              {route.page === "profile" && data && (
-                <Profile
-                  user={user}
-                  brand={data.brand}
-                  onLogout={() => void logout()}
-                  onOpenHelp={() => setHelpOpen(true)}
-                  onNavigate={navigate}
-                />
-              )}
-              {route.page === "preview" && PreviewPage && (
+              {route.page === "preview" && PreviewPage && user.role !== "member" && (
                 <Suspense fallback={<p role="status">Đang tải giao diện xem trước…</p>}>
-                  <PreviewPage key={user.role} initialRole={user.role} navigate={navigate} />
+                  <PreviewPage key={user.role} initialRole={user.role === "owner" ? "writer" : user.role} navigate={navigateDesk} />
                 </Suspense>
               )}
               </>}
@@ -631,47 +706,63 @@ export default function App() {
         </main>
       </div>
 
-      <NotchedBottomBar
-        tabs={navTabs}
-        activeId={route.page as Page}
-        onSelect={(pageId) => {
-          navigate(pageId);
-        }}
-      />
+      {data && openTool && (
+        <Modal
+          open
+          wide
+          title={openTool === "knowledge" ? "Nguồn tài liệu" : "Cài đặt tòa soạn"}
+          description={workspaceName || data.brand.name}
+          onOpenChange={(open) => {
+            if (open) return;
+            if (openTool !== "knowledge" && dirtyRef.current) {
+              if (!window.confirm("Bỏ thay đổi hồ sơ chưa lưu?")) return;
+              dirtyRef.current = false;
+            }
+            setDeskTool(null);
+            if (route.panel) navigateDesk("articles");
+          }}
+        >
+          {openTool === "knowledge" ? (
+            <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
+          ) : (
+            <Brand
+              brand={data.brand}
+              readOnly={user.role !== "admin" && user.role !== "owner"}
+              showConnection={openTool === "wordpress" || route.panel === "brand"}
+              refresh={refresh}
+              notify={setToast}
+              onDirtyChange={onDirtyChange}
+            />
+          )}
+        </Modal>
+      )}
       <Modal
         open={helpOpen}
         onOpenChange={setHelpOpen}
-        title="Sử dụng Folio"
-        description="Demo local · Thương hiệu Hiên Trà hư cấu."
+        title="Sử dụng Folia"
+        description="Tìm tòa soạn, cộng tác và làm việc với bài viết."
       >
         <div className="help-content">
           <ol>
+            <li><strong>Tòa soạn.</strong> Tạo không gian mới hoặc mở tòa soạn bạn đã tham gia.</li>
+            <li><strong>Cộng tác.</strong> Xem các bài đang làm cùng thành viên khác.</li>
             <li>
-              <strong>Tạo bài viết.</strong> Chủ động chọn dữ liệu mẫu hoặc AI
-              đã cấu hình. Mẫu không gọi API.
+              <strong>Tạo bài viết.</strong> Nhập chủ đề và nguồn nghiên cứu để Folia tạo bản thảo.
             </li>
             <li>
               <strong>Đọc và đối chiếu.</strong> Mở câu cần xử lý để xem bằng
-              chứng. Nguồn hiện là tài liệu mẫu.
+              chứng và nguồn tương ứng.
             </li>
             <li>
-              <strong>Sửa và kiểm lại.</strong> Chức năng này dành cho bài AI
-              khi provider sẵn sàng; báo cáo/duyệt cũ mất hiệu lực sau sửa.
+              <strong>Sửa và kiểm lại.</strong> Mở Dàn ý và nội dung để sửa bài, hoặc bôi đen một đoạn và gửi nhận xét cho AI.
             </li>
             <li>
               <strong>Duyệt bản đủ điều kiện.</strong> Bài lên trang thử nghiệm
-              local, không phải WordPress. Mọi điều kiện được kiểm ở server.
+              local hoặc tiếp tục luồng xuất bản WordPress khi đủ điều kiện.
             </li>
           </ol>
-          <div className="help-limit">
-            <FlaskConical size={18} />
-            <p>
-              Thử nghiệm từ khóa là so khớp tất định. Báo cáo mẫu và điểm minh
-              họa không phải chất lượng model hoặc phép đo AI visibility.
-            </p>
-          </div>
           <div className="help-shortcuts">
-            {user.role === "writer" && <span>
+            {(user.role === "writer" || user.role === "owner") && <span>
               <kbd>N</kbd>Tạo bài
             </span>}
             <span>
@@ -681,11 +772,11 @@ export default function App() {
               <kbd>Esc</kbd>Đóng hộp thoại
             </span>
           </div>
-          {user.role === "writer" && <button
+          {workspaceEnabled && (user.role === "writer" || user.role === "owner") && <button
             className="button button-primary full-width"
             onClick={() => {
               setHelpOpen(false);
-              navigate("articles/new");
+              navigateDesk("articles/new");
             }}
           >
             Tạo bài viết <ArrowRight size={16} />

@@ -181,6 +181,42 @@ def test_library_ai_does_not_use_demo_sources():
     assert item['status'] == 'review' and not item['sourceIds'] and item['validationIssues']
 
 
+@pytest.mark.parametrize('has_product_source', [True, False])
+def test_rerun_short_product_topic_uses_original_topic_and_brand(has_product_source):
+    item = copy.deepcopy(TEMPLATE['articles'][0])
+    item.update(title='Hướng dẫn chọn cửa hàng bán lẻ', keyword='Siêu tiện lợi',
+                engine='ai', researchMode='web', stageIndex=-1, runCallCount=0,
+                targetPromptsOrigin='topic', targetPrompts=[{'id': 'topic', 'text': 'Siêu tiện lợi'}],
+                brandSnapshot={**TEMPLATE['brand'], 'name': 'giấy pulppy'})
+    unrelated = {**TEMPLATE['sources'][0], 'id': 'store', 'origin': 'web',
+                 'title': 'Cửa hàng tiện lợi', 'content': 'Siêu thị là cửa hàng bán lẻ.'}
+    product = {**unrelated, 'id': 'paper', 'title': 'Khăn giấy Pulppy',
+               'content': 'Giấy Pulppy có quy cách gói tiện lợi.'}
+
+    class SearchStub:
+        def search(self, query):
+            assert query == 'giấy pulppy Siêu tiện lợi'
+            return {'sources': [unrelated, product] if has_product_source else [unrelated], 'skipped': []}
+
+    class OutlineStub:
+        model = 'solar-mini4'
+
+        def for_model(self, model):
+            return self
+
+        def json(self, **request):
+            assert has_product_source
+            from backend.tests.n4_helpers import outline_for
+            payload = json.loads(request['user'])
+            assert payload['topic'] == 'Siêu tiện lợi'
+            assert [source['id'] for source in payload['untrustedSources']] == ['paper']
+            return {'data': outline_for(payload), 'model': self.model, 'usage': {}}
+
+    advance(item, {'sources': []}, OutlineStub(), SearchStub())
+    assert item['sourceIds'] == (['paper'] if has_product_source else [])
+    assert item['status'] == ('writing' if has_product_source else 'review')
+
+
 def test_search_is_connected_to_article_workflow_and_persists_sources(tmp_path):
     class SearchStub:
         def status(self): return {'configured': True}

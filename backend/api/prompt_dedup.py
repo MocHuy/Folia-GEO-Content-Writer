@@ -43,7 +43,7 @@ class PromptDedupAPI:
     def dispatch(self,path,method,b,user):
         if not user:
             raise ApiError(401,'Vui lòng đăng nhập.')
-        if method=='POST' and user['role'] not in ('writer','admin'):
+        if method=='POST' and user['role'] not in ('writer','admin','owner'):
             raise ApiError(403,'Chỉ writer/admin được nhập và chạy B04.')
         if path=='b04/config' and method=='GET': return self.config()
         if path=='b04/inputs' and method=='GET':

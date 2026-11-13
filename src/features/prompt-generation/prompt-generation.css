@@ -1,22 +1,22 @@
-.prompt-generation { font-family: "Be Vietnam Pro", sans-serif; color: #282330; font-size: 13px; }
+.prompt-generation { font-family: "Be Vietnam Pro", sans-serif; color: var(--ink); font-size: 13px; }
 .prompt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
-.prompt-mode { color: #68527e; background: #f3eff9; border: 1px solid #e6dfed; border-radius: 4px; padding: 5px 9px; }
+.prompt-mode { color: var(--accent-ink); background: var(--surface-cool); border: 1px solid var(--accent-pale); border-radius: 4px; padding: 5px 9px; }
 .prompt-generation label { display: block; font-weight: 500; }
-.prompt-generation textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px; font: inherit; line-height: 1.7; border: 1px solid #ded9e5; border-radius: 4px; background: white; margin-top: 8px; }
-.prompt-generation textarea:focus-visible, .prompt-generation select:focus-visible { outline: 2px solid #a48bbf; outline-offset: 2px; }
-.prompt-generation small { color: #756c7b; }
-.prompt-report { padding: 14px 0; margin: 16px 0; border-block: 1px solid #e4dfeb; line-height: 1.7; }
+.prompt-generation textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px; font: inherit; line-height: 1.7; border: 1px solid var(--line); border-radius: 4px; background: white; margin-top: 8px; }
+.prompt-generation textarea:focus-visible, .prompt-generation select:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
+.prompt-generation small { color: var(--muted); }
+.prompt-report { padding: 14px 0; margin: 16px 0; border-block: 1px solid var(--line); line-height: 1.7; }
 .prompt-report p { margin: 6px 0 0; }
 .prompt-report p:last-child { color: #806635; }
 .prompt-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; padding: 10px 0; }
-.prompt-filters select { display: block; margin-top: 6px; padding: 6px; font: inherit; border: 1px solid #ded9e5; border-radius: 4px; background: white; max-width: 280px; }
-.prompt-filters span { color: #756c7b; margin-left: auto; padding-bottom: 6px; }
+.prompt-filters select { display: block; margin-top: 6px; padding: 6px; font: inherit; border: 1px solid var(--line); border-radius: 4px; background: white; max-width: 280px; }
+.prompt-filters span { color: var(--muted); margin-left: auto; padding-bottom: 6px; }
 .prompt-table-scroll { overflow-x: auto; }
 .prompt-generation table { border-collapse: collapse; width: 100%; text-align: left; min-width: 820px; }
-.prompt-generation th, .prompt-generation td { padding: 12px 10px; border-bottom: 1px solid #e8e4ed; vertical-align: top; line-height: 1.7; overflow-wrap: anywhere; }
-.prompt-generation th { color: #766d7e; font-weight: 500; font-size: 12px; background: #f8f7fa; }
+.prompt-generation th, .prompt-generation td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.7; overflow-wrap: anywhere; }
+.prompt-generation th { color: var(--muted); font-weight: 500; font-size: 12px; background: var(--paper); }
 .prompt-generation td:nth-child(2) { min-width: 260px; }
-.prompt-issues { padding: 12px 0; border-bottom: 1px solid #e4dfeb; }
+.prompt-issues { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .prompt-issues summary { cursor: pointer; }
 .prompt-issues ul { line-height: 1.8; overflow-wrap: anywhere; }
 
@@ -27,13 +27,13 @@
   gap: 18px;
   width: 100%;
   font-family: "Be Vietnam Pro", sans-serif;
-  color: var(--ink, #282330);
+  color: var(--ink, var(--ink));
 }
 
 .prompt-dedup-banner {
   padding: 16px 20px;
-  border: 1px solid var(--line, #e5e0eb);
-  border-left: 4px solid var(--accent, #68527e);
+  border: 1px solid var(--line, var(--line));
+  border-left: 4px solid var(--accent, var(--accent-ink));
   border-radius: 8px;
   background: #fff;
   display: flex;
@@ -53,7 +53,7 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--ink, #282330);
+  color: var(--ink, var(--ink));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -62,7 +62,7 @@
 .prompt-dedup-banner p {
   margin: 0;
   font-size: 13px;
-  color: var(--muted, #5c5264);
+  color: var(--muted, var(--muted));
   line-height: 1.6;
 }
 
@@ -80,15 +80,15 @@
   font-size: 12px;
   padding: 3px 9px;
   border-radius: 4px;
-  background: #f4f0f8;
-  border: 1px solid #e4ddec;
-  color: #583f73;
+  background: var(--surface-cool);
+  border: 1px solid var(--accent-pale);
+  color: var(--accent-ink);
   font-weight: 500;
 }
 
 .prompt-dedup-card {
   background: #fff;
-  border: 1px solid var(--line, #e4dfea);
+  border: 1px solid var(--line, var(--line));
   border-radius: 8px;
   padding: 20px;
 }
@@ -96,7 +96,7 @@
 .prompt-dedup-card-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--ink, #282330);
+  color: var(--ink, var(--ink));
   margin: 0 0 16px 0;
   display: flex;
   align-items: center;
@@ -127,29 +127,29 @@
 .prompt-dedup-field label {
   font-size: 13px;
   font-weight: 500;
-  color: var(--ink, #3a3243);
+  color: var(--ink, var(--ink));
 }
 
 .prompt-dedup-field select {
   min-height: 38px;
   padding: 6px 12px;
-  border: 1px solid #ded9e5;
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: #fff;
   font: inherit;
   font-size: 13px;
-  color: var(--ink, #282330);
+  color: var(--ink, var(--ink));
 }
 
 .prompt-dedup-disclaimer {
   font-size: 12px;
-  color: var(--muted, #756c7b);
+  color: var(--muted, var(--muted));
   line-height: 1.6;
   margin-top: 14px;
   padding: 10px 12px;
-  background: #faf8fc;
+  background: var(--surface);
   border-radius: 6px;
-  border: 1px dashed #e4dfeb;
+  border: 1px dashed var(--line);
 }
 
 .prompt-dedup-action-bar {
@@ -160,7 +160,7 @@
   gap: 14px;
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid var(--line, #ede8f2);
+  border-top: 1px solid var(--line, var(--surface-cool));
 }
 
 .prompt-dedup-action-left {
@@ -168,7 +168,7 @@
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  color: var(--ink, #3a3243);
+  color: var(--ink, var(--ink));
   flex-wrap: wrap;
 }
 
@@ -215,13 +215,13 @@
 }
 
 .prompt-dedup-status-badge.status-idle {
-  background: #f4f3f6;
-  color: #696272;
-  border: 1px solid #e3e0e7;
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--line);
 }
 
 .prompt-dedup-import {
-  border: 1px solid var(--line, #e4dfea);
+  border: 1px solid var(--line, var(--line));
   border-radius: 8px;
   background: #fff;
   padding: 16px 20px;
@@ -230,7 +230,7 @@
 .prompt-dedup-import summary {
   font-size: 14px;
   font-weight: 600;
-  color: #43394d;
+  color: var(--ink);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -271,7 +271,7 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink, #3a3243);
+  color: var(--ink, var(--ink));
 }
 
 .prompt-dedup-import-grid textarea {
@@ -281,7 +281,7 @@
   font-size: 12px;
   line-height: 1.5;
   padding: 10px;
-  border: 1px solid #ded9e5;
+  border: 1px solid var(--line);
   border-radius: 4px;
   background: #fff;
   resize: vertical;
@@ -289,13 +289,13 @@
 
 .prompt-dedup-panel-card {
   background: #fff;
-  border: 1px solid var(--line, #e4dfea);
+  border: 1px solid var(--line, var(--line));
   border-radius: 8px;
   padding: 20px;
 }
 
 .prompt-dedup-history {
-  border: 1px solid var(--line, #e4dfea);
+  border: 1px solid var(--line, var(--line));
   border-radius: 8px;
   background: #fff;
   padding: 16px 20px;
@@ -304,7 +304,7 @@
 .prompt-dedup-history summary {
   font-size: 14px;
   font-weight: 600;
-  color: #43394d;
+  color: var(--ink);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -321,9 +321,9 @@
 
 .prompt-dedup-history-item {
   padding: 12px 14px;
-  border: 1px solid #ede8f2;
+  border: 1px solid var(--surface-cool);
   border-radius: 6px;
-  background: #faf9fc;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -338,8 +338,8 @@
 }
 
 .prompt-dedup-json-preview {
-  background: #25222b;
-  color: #e9e4f0;
+  background: var(--ink);
+  color: var(--line);
   padding: 12px;
   border-radius: 6px;
   font-size: 11px;

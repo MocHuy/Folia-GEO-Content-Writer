@@ -34,8 +34,8 @@ class Vectors:
         return dict(vectors=vectors,model=self.model,usage=None)
 
 
-def login(client,username='writer'):
-    assert client.post('/api/auth/login',json=dict(username=username,password='123')).status_code==200
+def login(client,username='user'):
+    assert client.post('/api/auth/login',json=dict(username={'writer': 'user', 'reviewer': 'user2'}.get(username, username),password='123')).status_code==200
 
 
 @pytest.mark.parametrize('role,allowed',[('writer',True),('admin',True),('reviewer',False)])

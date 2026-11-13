@@ -1,12 +1,20 @@
 import {
   ArrowRight,
-  BookOpen,
   FileCheck2,
   FileText,
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import BrandMark from "../BrandMark";
+import BrandMark, { BrandName } from "../BrandMark";
+import HomeWorkflow from "./HomeWorkflow";
+import SampleArticle from "./SampleArticle";
+
+function scrollToWorkflow() {
+  const workflow = document.getElementById("how-it-works");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById("story-heading")?.focus({ preventScroll: true });
+  workflow?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth" });
+}
 
 export default function Home({
   sample,
@@ -16,7 +24,38 @@ export default function Home({
   navigate: (hash: string) => void;
 }) {
   const [showIssue, setShowIssue] = useState(false);
+  const [workflowVisible, setWorkflowVisible] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
+  const pendingWorkflow = useRef(false);
+
+  useEffect(() => {
+    if (sample) return;
+    const workflow = document.getElementById("how-it-works");
+    if (!workflow) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setWorkflowVisible(entry.isIntersecting),
+      { rootMargin: "-80px 0px -96px" },
+    );
+    observer.observe(workflow);
+    const frame = requestAnimationFrame(() => {
+      if (!pendingWorkflow.current) return;
+      pendingWorkflow.current = false;
+      scrollToWorkflow();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [sample]);
+
+  function openWorkflow() {
+    if (sample) {
+      pendingWorkflow.current = true;
+      navigate("home");
+      return;
+    }
+    scrollToWorkflow();
+  }
 
   // Lucian UX/UI Prompt #216 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#216
   // The paper stack and pointer tilt are reauthored for the article preview.
@@ -107,30 +146,14 @@ export default function Home({
   return (
     <div className="public-site">
       <header className="public-header">
-        <button className="public-wordmark" onClick={() => navigate("home")}>
+        <button className="public-wordmark" onClick={() => navigate("")}>
           <BrandMark />
-          <span className="public-brand-copy">
-            <strong>Folio</strong>
-            <small>Không gian biên tập</small>
-          </span>
+          <BrandName />
         </button>
         <nav aria-label="Điều hướng giới thiệu">
           <button
             className="public-nav-link"
-            onClick={() => {
-              navigate("home");
-              setTimeout(
-                () =>
-                  document.getElementById("how-it-works")?.scrollIntoView({
-                    behavior: window.matchMedia(
-                      "(prefers-reduced-motion: reduce)",
-                    ).matches
-                      ? "auto"
-                      : "smooth",
-                  }),
-                50,
-              );
-            }}
+            onClick={openWorkflow}
           >
             Cách hoạt động
           </button>
@@ -138,76 +161,19 @@ export default function Home({
             className="public-nav-link"
             onClick={() => navigate("sample")}
           >
-            Xem bài mẫu
+            Xem bài minh họa
           </button>
           <button
             className="button button-primary"
-            onClick={() => navigate("articles")}
+            onClick={() => navigate("login")}
           >
-            Bắt đầu <ArrowRight size={16} />
+            Đăng nhập <ArrowRight size={16} />
           </button>
         </nav>
       </header>
       <main id="main-content" tabIndex={-1}>
         {sample ? (
-          <section className="sample-page">
-            <button className="back-link" onClick={() => navigate("home")}>
-              ← Giới thiệu Folio
-            </button>
-            <div className="sample-disclosure">
-              <FileText size={16} />
-              <span>
-                Bản minh họa chỉ đọc · Không phải kết quả gọi AI hoặc kiểm chứng
-                thật
-              </span>
-            </div>
-            <h1>Cách bảo quản trà thảo mộc tại nhà</h1>
-            <p className="sample-lede">
-              Ví dụ dưới đây minh họa cách đọc một bài có trích dẫn và nhận biết
-              thông tin cần xem lại.
-            </p>
-            <div className="sample-reading">
-              <article>
-                <h2>Giữ trà trong hộp kín, nơi khô ráo</h2>
-                <p>
-                  Đóng kín hộp sau mỗi lần sử dụng, tránh ánh nắng trực tiếp và
-                  những nơi có độ ẩm cao. <sup>[1]</sup>
-                </p>
-                <h2>Không suy ra hạn dùng từ mùi trà</h2>
-                <p>
-                  “Mọi loại trà thảo mộc đều dùng tốt trong 24 tháng” là một câu
-                  cần kiểm tra thêm, vì ví dụ này chưa cung cấp bằng chứng cho
-                  mọi loại trà.
-                </p>
-              </article>
-              <aside>
-                <span className="outlined-label">VÍ DỤ ĐỐI CHIẾU</span>
-                <h3>Chưa đủ bằng chứng</h3>
-                <p>Chưa có tài liệu hỗ trợ mốc 24 tháng cho mọi loại trà.</p>
-                <hr />
-                <h3>Nguồn [1]</h3>
-                <p>
-                  Hướng dẫn bảo quản Hiên Trà — tài liệu mẫu tự biên soạn, không
-                  có URL gốc.
-                </p>
-                <blockquote>
-                  “Bảo quản nơi khô ráo, tránh nắng; đóng kín sau khi dùng.”
-                </blockquote>
-              </aside>
-            </div>
-            <div className="sample-end">
-              <p>
-                Muốn thử luồng tạo bài và duyệt? Vào workspace dùng dữ liệu mẫu,
-                không cần API key.
-              </p>
-              <button
-                className="button button-primary"
-                onClick={() => navigate("articles")}
-              >
-                Vào bài viết <ArrowRight size={16} />
-              </button>
-            </div>
-          </section>
+          <SampleArticle navigate={navigate} />
         ) : (
           <>
             <section className="home-hero">
@@ -224,20 +190,11 @@ export default function Home({
                 <div className="home-actions">
                   <button
                     className="button button-primary"
-                    onClick={() => navigate("articles")}
+                    onClick={() => navigate("login")}
                   >
-                    Bắt đầu <ArrowRight size={17} />
-                  </button>
-                  <button
-                    className="button button-secondary"
-                    onClick={() => navigate("sample")}
-                  >
-                    Xem bài mẫu <BookOpen size={16} />
+                    Mở tòa soạn <ArrowRight size={17} />
                   </button>
                 </div>
-                <small>
-                  Demo đồ án SE373 · Thương hiệu hư cấu · Có chế độ không gọi AI
-                </small>
               </div>
               <div className="home-preview-scene" ref={previewRef}>
                 <div
@@ -250,7 +207,7 @@ export default function Home({
                       <FileText size={16} />
                       Bản thảo
                     </span>
-                    <span className="preview-label">Bản mẫu</span>
+                    <span className="preview-label">Ví dụ biên tập</span>
                   </div>
                   <h2>Trà thảo mộc, từ chọn đến pha</h2>
                   <p>
@@ -261,7 +218,7 @@ export default function Home({
                   <div
                     className="preview-case-switch"
                     role="group"
-                    aria-label="Thử xem bằng chứng mẫu"
+                    aria-label="Các trạng thái đối chiếu"
                   >
                     <button
                       onClick={() => setShowIssue(false)}
@@ -291,12 +248,14 @@ export default function Home({
                       <p>
                         {showIssue
                           ? "Không có nguồn trong ví dụ này hỗ trợ mốc 24 tháng cho mọi loại trà. Cần sửa trước khi duyệt."
-                          : "Nguồn mẫu Hiên Trà: “Bảo quản nơi khô ráo, tránh nắng; đóng kín sau khi dùng.”"}
+                          : "Hướng dẫn bảo quản Hiên Trà: “Bảo quản nơi khô ráo, tránh nắng; đóng kín sau khi dùng.”"}
                       </p>
                     </div>
                   </div>
                   <div className="preview-bottom">
-                    <span>Minh họa chỉ đọc · Không gọi AI</span>
+                    <button className="text-link" type="button" onClick={() => navigate("sample")}>
+                      Đọc bài minh họa <ArrowRight size={14} aria-hidden="true" />
+                    </button>
                     <FileCheck2 size={18} />
                   </div>
                 </div>
@@ -310,72 +269,32 @@ export default function Home({
                 />
               </div>
             </section>
-            <section id="how-it-works" className="home-workflow">
-              <div className="home-section-title">
-                <h2>Từ ý tưởng đến bài được duyệt.</h2>
-              </div>
-              <ol>
-                <li>
-                  <h3>Nêu chủ đề</h3>
-                  <p>
-                    Chọn mục đích, thương hiệu và chế độ mẫu hoặc AI trước khi
-                    bắt đầu.
-                  </p>
-                </li>
-                <li>
-                  <h3>Đọc và đối chiếu</h3>
-                  <p>
-                    Xem bản thảo, câu cần xử lý và nguồn đã dùng. Thông tin kỹ
-                    thuật mở khi cần.
-                  </p>
-                </li>
-                <li>
-                  <h3>Sửa và duyệt</h3>
-                  <p>
-                    Kiểm tra lại bản đã sửa. Bạn quyết định duyệt để đăng lên
-                    trang thử nghiệm local.
-                  </p>
-                </li>
-              </ol>
-            </section>
+            <HomeWorkflow />
             <section className="home-faq">
               <div className="home-section-title">
-                <h2>Một vài điều cần biết.</h2>
+                <h2>Câu hỏi thường gặp</h2>
               </div>
               <div>
                 <details>
-                  <summary>Có cần tài khoản hoặc API key không?</summary>
+                  <summary>Làm sao để bắt đầu?</summary>
                   <p>
-                    Demo trên máy này chưa cần đăng nhập. Chế độ dữ liệu mẫu
-                    không cần API key. AI chỉ dùng được khi provider đã được cấu
-                    hình ở backend và bạn chủ động chọn chạy.
+                    Tạo tài khoản để mở tòa soạn của bạn. Nếu đã được mời vào
+                    một tòa soạn, bạn có thể vào làm việc cùng nhóm sau khi đăng nhập.
                   </p>
                 </details>
                 <details>
-                  <summary>Dữ liệu mẫu khác AI như thế nào?</summary>
+                  <summary>Nhóm phân công viết và duyệt bài thế nào?</summary>
                   <p>
-                    Mẫu dựng bài và báo cáo từ fixture để thử luồng thao tác,
-                    không phải LLM viết hoặc kiểm chứng thật. Chế độ AI gọi
-                    provider nhưng kho nguồn hiện vẫn là tài liệu mẫu.
+                    Chủ tòa soạn thêm thành viên và phân vai người viết hoặc
+                    người duyệt. Người viết gửi bản thảo, còn người duyệt có
+                    thể yêu cầu sửa hoặc duyệt phiên bản đã nộp.
                   </p>
                 </details>
                 <details>
-                  <summary>Bài được đăng ở đâu?</summary>
+                  <summary>Bài có tự đăng sau khi được duyệt không?</summary>
                   <p>
-                    Sau khi đủ điều kiện và được bạn duyệt, bài có preview local
-                    với noindex. Có thể kết nối tài khoản WordPress.com trong
-                    mục Thương hiệu; chức năng đăng bài lên WordPress chưa được
-                    bật.
-                  </p>
-                </details>
-                <details>
-                  <summary>
-                    Folio đã đo được khả năng AI trích dẫn chưa?
-                  </summary>
-                  <p>
-                    Chưa. Công cụ hiện có là thử nghiệm so khớp từ khóa tất
-                    định; không đại diện kết quả ChatGPT, Google hoặc các answer
-                    engine ngoài hệ thống.
+                    Bạn có thể duyệt bản cuối trước khi quyết định xuất bản.
+                    Người có quyền đăng sẽ xác nhận đích và thời điểm đăng.
                   </p>
                 </details>
               </div>
@@ -384,21 +303,36 @@ export default function Home({
               <h2>Bắt đầu bằng một bài viết.</h2>
               <button
                 className="button button-primary"
-                onClick={() => navigate("articles")}
+                onClick={() => navigate("login")}
               >
-                Vào không gian biên tập <ArrowRight size={17} />
+                Mở tòa soạn <ArrowRight size={17} />
               </button>
             </section>
           </>
         )}
       </main>
       <footer className="public-footer">
-        <strong>Folio</strong>
-        <span>Đồ án SE373 · Hiên Trà là thương hiệu hư cấu</span>
-        <button className="text-link" onClick={() => navigate("articles")}>
-          Vào bài viết <ArrowRight size={14} />
-        </button>
+        <BrandName />
       </footer>
+      <nav className="public-dock" aria-label="Điều hướng nhanh Folia">
+        <button
+          type="button"
+          aria-current={!sample && workflowVisible ? "location" : undefined}
+          onClick={openWorkflow}
+        >
+          Quy trình
+        </button>
+        <button
+          type="button"
+          aria-current={sample ? "page" : undefined}
+          onClick={() => { if (!sample) navigate("sample"); }}
+        >
+          Bài minh họa
+        </button>
+        <button className="public-dock-cta" type="button" onClick={() => navigate("login")}>
+          Mở tòa soạn <ArrowRight size={14} aria-hidden="true" />
+        </button>
+      </nav>
     </div>
   );
 }

@@ -11,13 +11,10 @@ export type Status =
 export type Page =
   | "prompt-dedup"
   | "articles"
-  | "knowledge"
-  | "brand"
-  | "visibility"
-  | "activity"
   | "users"
   | "preview"
   | "profile";
+export type NavigationPage = Page | "home" | "newsrooms" | "collaboration";
 export type TrustTier = "A" | "B" | "C";
 
 export interface SourceVersionSummary {
@@ -193,6 +190,34 @@ export interface Verification {
   };
 }
 
+export interface ActivityPage {
+  url: string;
+  title?: string;
+  status: "opening" | "read" | "unavailable";
+}
+
+export interface DraftPreview {
+  title: string;
+  excerpt: string;
+  sections: Section[];
+  sourceIds: string[];
+}
+
+export interface ActiveArticleActivity {
+  node: string;
+  at: string;
+  message: string;
+  subject?: string;
+  criterion?: string;
+  batchCount?: number;
+  model?: string;
+  page?: ActivityPage;
+  preview?: DraftPreview;
+  sectionIds?: string[];
+  location?: string;
+  revising?: boolean;
+}
+
 export interface Trace {
   id: string;
   at: string;
@@ -201,6 +226,23 @@ export interface Trace {
   node?: string;
   message?: string;
   kind: string;
+  model?: string;
+  activityId?: string;
+  recipient?: "research" | "outline" | "writer" | "check" | "editor";
+  actor?: string;
+  points?: string[];
+  editorialNote?: string;
+  selection?: string;
+  page?: ActivityPage;
+  subject?: string;
+  criterion?: string;
+  batchCount?: number;
+  location?: string;
+}
+
+export interface ArticleAssignment {
+  writer: string | null;
+  reviewer: string | null;
 }
 
 export interface Article {
@@ -219,8 +261,14 @@ export interface Article {
   createdAt: string;
   updatedAt: string;
   author: string;
+  createdBy?: string;
+  lastEditedBy?: string;
+  assignment?: ArticleAssignment;
+  n5SubmissionId?: string;
+  n5ApprovalId?: string;
   aiDisclosure: boolean;
   progress: number;
+  stageIndex?: number;
   sourceIds: string[];
   keywords?: string[];
   primaryKeyword?: string;
@@ -232,6 +280,7 @@ export interface Article {
   metaDescription?: string;
   secondaryKeywords?: string[];
   outline?: OutlinePlan;
+  pendingOutline?: OutlinePlan;
   editorReview?: EditorReview;
   writerValidation?: WriterValidation;
   researchMode?: "web" | "library";
@@ -242,6 +291,7 @@ export interface Article {
   evidenceSources?: Source[];
   validationIssues?: string[];
   lastError?: string;
+  lastFailure?: { stage: string; code: string } | null;
   review?: { score: number; summary: string; issues: string[] };
   verification?: Verification | null;
   verificationHistory?: Verification[];
@@ -275,6 +325,10 @@ export interface Article {
   }[];
   claims: Claim[];
   trace: Trace[];
+  activeActivity?: ActiveArticleActivity | null;
+  activityId?: string;
+  editorialRequest?: { kind: "outline" | "comment" | "chat" };
+  webResearch?: { skipped?: { url: string }[]; fetchedAt?: string };
 }
 
 export interface Citation {
@@ -395,6 +449,11 @@ export interface Measurement {
 }
 
 export interface Workspace {
+  membership?: {
+    id: string;
+    role: "owner" | "writer" | "reviewer";
+    canPublish: boolean;
+  };
   brand: Brand;
   sources: Source[];
   articles: Article[];

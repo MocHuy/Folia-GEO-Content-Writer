@@ -24,7 +24,7 @@ function Demo() {
     return structuredClone(dedupFixture.cases[scenario]) as SemanticDedupResult;
   }, [scenario]);
   return <main style={{ maxWidth: 1280, margin: "32px auto", padding: "0 24px" }}>
-    <nav aria-label="Breadcrumb">Folio / Mẫu B03–B04</nav>
+    <nav aria-label="Breadcrumb">Folia / Mẫu B03–B04</nav>
     <h1 className="sr-only">Sinh và kiểm tra tập prompt</h1>
     <p>{dedupFixture.label}</p>
     <label>Ca cơ chế B04 <select value={scenario} onChange={e => setScenario(e.target.value as typeof scenario)}>

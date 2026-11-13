@@ -12,6 +12,20 @@ from ..agent.workflow import log
 from ..provider import ProviderError
 from ..research import upsert_sources
 
+def parse_brand_fields(brand):
+    fields = {
+        "name": ("Tên thương hiệu", 2, 80),
+        "description": ("Giới thiệu thương hiệu", 10, 2000),
+        "audience": ("Độc giả mục tiêu", 5, 1000),
+        "voice": ("Giọng văn", 5, 1000),
+        "tagline": ("Thông điệp thương hiệu", 0, 160),
+        "forbidden": ("Từ và khẳng định không sử dụng", 0, 500),
+    }
+    return {
+        key: text(brand.get(key, ""), label, minimum, maximum)
+        for key, (label, minimum, maximum) in fields.items()
+    }
+
 class WorkspaceAPI:
     def __init__(self, store, ai_client, research_client=None, n5=None, brand_profiles=None):
         self.store = store
@@ -53,7 +67,9 @@ class WorkspaceAPI:
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
-                result = {**state, 'articles': [view(a) for a in state['articles']], 'mode': 'ai-enabled' if ai_client else 'demo', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
+                result = {**state, 'articles': [view(a, store.live_activity.get(a['id'])) for a in state['articles']], 'mode': 'ai-enabled' if ai_client else 'demo', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
+                if user and user.get('newsroomId'):
+                    result['membership'] = {'id': user['newsroomId'], 'role': user['role'], 'canPublish': user.get('canPublish', False)}
                 store.save()
                 return result
             if path == 'ai/test' and method == 'POST':
@@ -79,8 +95,7 @@ class WorkspaceAPI:
                 if state.get('brandProfileRef'):
                     raise ApiError(409, 'Brand đang dùng hồ sơ versioned; hãy lưu/kích hoạt phiên bản BrandProfile mới.')
                 brand = copy.deepcopy(state['brand'])
-                for k, lo, hi in [('name', 2, 80), ('tagline', 1, 160), ('description', 10, 2000), ('audience', 5, 1000), ('voice', 5, 1000), ('forbidden', 1, 500)]:
-                    brand[k] = text(b.get(k), k, lo, hi)
+                brand.update(parse_brand_fields(b))
                 state['brand'] = brand
                 state['sources'] = corpus(state['sources'], brand)
                 for a in state['articles']:
@@ -94,7 +109,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|recheck|editor|validate|approve|reject|export))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|passage-note|recheck|editor|validate|approve|reject|export))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
             if path.startswith('sources/') and method == 'GET':

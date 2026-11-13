@@ -72,7 +72,7 @@ class BrandProfilesAPI:
 
     @staticmethod
     def admin(user):
-        if not user or user.get('role') != 'admin':
+        if not user or user.get('role') not in ('admin', 'owner'):
             raise ApiError(403, 'Chỉ admin được phân tích/lưu/kích hoạt hồ sơ thương hiệu.')
 
     def dispatch(self, path, method, body, user):

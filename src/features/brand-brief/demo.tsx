@@ -19,7 +19,7 @@ const analyzeFixture: BriefAnalyzer = async (brief) => {
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <main style={{ maxWidth: 1080, margin: "32px auto", padding: "0 24px" }}>
-      <nav aria-label="Breadcrumb">Folio / Mẫu B02</nav>
+      <nav aria-label="Breadcrumb">Folia / Mẫu B02</nav>
       <h1 className="sr-only">Phân tích brief thương hiệu</h1>
       <BriefAnalysisPanel analyze={analyzeFixture} mode="fixture" sampleBrief={sampleBrief} />
     </main>

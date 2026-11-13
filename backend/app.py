@@ -38,8 +38,8 @@ def _seed_b04_trial_if_empty(b04):
                 pass
 
 
-def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None):
-    store = get_workspace_store(data_file)
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None, initial_state=None):
+    store = get_workspace_store(data_file, initial_state=initial_state)
     auth = Auth(store)
     store.research_client = research_client or ResearchService(store=store)
     if not getattr(store.research_client, 'store', None):
@@ -55,7 +55,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5, brand_profiles)
     from .api.prompt_dedup import PromptDedupAPI
     b04 = PromptDedupAPI(store, embedding_factory, ai_client)
-    if store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3'):
+    if initial_state is None and (store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3')):
         _seed_b04_trial_if_empty(b04)
 
     @asynccontextmanager
@@ -64,6 +64,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
             while True:
                 await asyncio.sleep(tick_seconds)
                 await asyncio.to_thread(tick, store, ai_client)
+                for tenant in newsroom_services.active():
+                    await asyncio.to_thread(tick, tenant.store, ai_client)
 
         task = asyncio.create_task(worker())
         try:
@@ -103,7 +105,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
             host = request.headers.get("host", "")
             if not re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host):
                 return JSONResponse(
-                    {"error": "Demo chỉ nhận localhost."}, status_code=403
+                    {"error": "Máy chủ chỉ nhận yêu cầu thay đổi từ localhost."}, status_code=403
                 )
             if origin:
                 try:
@@ -119,12 +121,23 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                         {"error": "Nguồn gửi không được phép."}, status_code=403
                     )
         if request.url.path.startswith("/api/") and request.url.path not in (
-            "/api/health", "/api/auth/login", "/api/auth/me"
+            "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me"
         ):
             user = auth.user(request.cookies.get(COOKIE))
             if not user:
                 return JSONResponse({"error": "Vui lòng đăng nhập."}, status_code=401)
             try:
+                user = auth.request_user(user)
+                newsroom_id = request.headers.get("X-Folio-Newsroom")
+                if not newsroom_id and re.fullmatch(r"/api/articles/[^/]+/preview", request.url.path):
+                    newsroom_id = request.query_params.get("newsroom")
+                if request.url.path == "/api/wordpress/callback" and not newsroom_id:
+                    newsroom_id = request.cookies.get("folio_oauth_newsroom")
+                if newsroom_id and not request.url.path.startswith("/api/newsrooms"):
+                    membership = newsrooms.membership(user["username"], newsroom_id)
+                    tenant = await asyncio.to_thread(newsroom_services.get, newsroom_id, membership["name"])
+                    request.state.services = tenant
+                    user = {**user, "role": membership["role"], "canPublish": membership["canPublish"], "newsroomId": newsroom_id}
                 authorize(user, request.url.path[5:], request.method)
             except ApiError as error:
                 return JSONResponse({"error": error.message}, status_code=error.status)
@@ -136,6 +149,14 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
         return response
 
     register_auth_routes(app, auth)
+    from .newsrooms import NewsroomServices, register_newsroom_routes
+    newsrooms = register_newsroom_routes(app, store)
+    auth.retire_legacy_defaults()
+    newsroom_services = NewsroomServices(
+        store, newsrooms, ai_client, brief_client, embedding_factory,
+        wordpress_config, wordpress_transport, store.research_client,
+    )
+    app.state.newsroom_services = newsroom_services
     register_wordpress_routes(app, app.state.wordpress)
     register_domain_routers(app)
     register_web_routes(app, store)

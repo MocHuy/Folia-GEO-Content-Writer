@@ -21,7 +21,7 @@ def client(app):
 
 @pytest.fixture
 def reviewer(client):
-    assert client.post('/api/auth/login', json={'username':'reviewer','password':'123'}).status_code == 200
+    assert client.post('/api/auth/login', json={'username':'user2','password':'123'}).status_code == 200
     return client
 
 def test_workspace_and_seed(client):
@@ -58,13 +58,16 @@ def test_reject_reason(reviewer, client):
 
 def test_create_validate(client):
     assert client.post('/api/articles',json={'title':'x'}).status_code==400
-    assert client.post('/api/articles',json={'title':'Chủ đề trà đủ dài','engine':'ai'}).status_code==503
+    assert client.post('/api/articles',json={'title':'Chủ đề trà đủ dài'}).status_code==503
+    draft = client.post('/api/articles', json={'title': 'Chủ đề trà đủ dài', 'run': False})
+    assert draft.status_code == 201 and draft.json()['engine'] == 'ai'
+    assert client.post(f"/api/articles/{draft.json()['id']}/run").status_code == 503
     assert client.post('/api/articles',json={'title':'Chủ đề trà đủ dài','intent':'invalid'}).status_code==400
 
 def test_demo_restart(tmp_path):
     path=tmp_path/'workspace.json'; app=create_app(path); c=TestClient(app,base_url='http://localhost')
     c.post('/api/auth/login',json={'username':'user','password':'123'})
-    a=c.post('/api/articles',json={'title':'Cách pha trà tại nhà','keyword':'trà'}).json(); app.state.tick()
+    a=c.post('/api/articles',json={'title':'Cách pha trà tại nhà','keyword':'trà','engine':'demo'}).json(); app.state.tick()
     second=create_app(path); c2=TestClient(second,base_url='http://localhost')
     c2.post('/api/auth/login',json={'username':'user','password':'123'})
     for _ in range(4): second.state.tick()
@@ -91,7 +94,7 @@ def test_brand_invalidates(client):
     brand=client.get('/api/workspace').json()['brand']; brand['name']='Hiên Trà Mới'
     client.post('/api/auth/login',json={'username':'admin','password':'123'})
     assert client.put('/api/brand',json=brand).status_code==200
-    client.post('/api/auth/login',json={'username':'reviewer','password':'123'})
+    client.post('/api/auth/login',json={'username':'user2','password':'123'})
     assert client.get('/api/articles/a3').json()['status']=='review'
     assert client.post('/api/articles/a1/approve').status_code==409
 
@@ -197,7 +200,7 @@ def test_ai_pipeline_from_draft_to_review(tmp_path):
     assert current['verification']['complete']
     assert current['approvalReasons']
     assert {'outline','writer','claim-extraction','fact-check'} <= {call['node'] for call in current['llmCalls']}
-    c.post('/api/auth/login',json={'username':'reviewer','password':'123'})
+    c.post('/api/auth/login',json={'username':'user2','password':'123'})
     assert c.post('/api/articles/'+a['id']+'/approve').status_code==409
 
 def test_preview_escapes_text(client,app):

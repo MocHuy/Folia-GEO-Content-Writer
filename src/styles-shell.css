@@ -62,7 +62,7 @@ select:focus {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #666071;
+  color: var(--muted);
   opacity: 1;
 }
 .button {
@@ -141,7 +141,7 @@ textarea::placeholder {
   color: #944331;
 }
 .back-link {
-  color: #666071;
+  color: var(--muted);
   font-size: 13px;
   margin-bottom: 22px;
 }
@@ -179,9 +179,8 @@ textarea::placeholder {
 }
 .brand-mark {
   width: 26px;
-  height: 30px;
+  height: 26px;
   flex: none;
-  color: var(--ink, #24211e);
 }
 .wordmark > .wordmark-copy {
   display: flex;
@@ -315,7 +314,7 @@ textarea::placeholder {
   font-size: 12px;
   line-height: 1.5;
   font-weight: 600;
-  color: #666071;
+  color: var(--muted);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -329,14 +328,14 @@ textarea::placeholder {
   margin: 3px 0;
   border: 0;
   border-radius: 6px;
-  color: #4c4657;
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.5;
   text-align: left;
   font-weight: 400;
 }
 .nav-item > svg {
-  color: #716b7a;
+  color: var(--muted);
   width: 18px;
   height: 18px;
   flex: none;
@@ -353,13 +352,13 @@ textarea::placeholder {
   font-weight: 500;
 }
 .nav-item-copy small {
-  color: #666071;
+  color: var(--muted);
   font-size: 11px;
   line-height: 1.5;
 }
 .nav-group + .nav-group {
   padding-top: 19px;
-  border-top: 1px solid #e4deec;
+  border-top: 1px solid var(--line);
 }
 .nav-group + .nav-group .nav-item {
   padding-top: 10px;
@@ -603,7 +602,7 @@ textarea::placeholder {
   display: flex;
   align-items: center;
   gap: 5px;
-  color: #666071;
+  color: var(--muted);
   font-size: 11px;
   min-height: 24px;
 }
@@ -713,9 +712,7 @@ textarea::placeholder {
 }
 .topbar-brand .brand-mark {
   width: 22px;
-  height: 26px;
-  color: var(--ink, #24211e);
-  flex: none;
+  height: 22px;
 }
 .topbar-brand .brand-text {
   display: flex;
@@ -976,12 +973,12 @@ textarea::placeholder {
   line-height: 1.7;
 }
 .empty > svg {
-  color: #766d80;
+  color: var(--muted);
 }
 .toast {
   border-radius: 6px;
   font-size: 13px;
-  background: #252130;
+  background: var(--ink);
   color: white;
 }
 .modal-content {
@@ -1039,7 +1036,7 @@ textarea::placeholder {
     height: 40px;
     align-items: center;
     justify-content: center;
-    color: #666071;
+    color: var(--muted);
   }
   .mobile-backdrop {
     display: block;

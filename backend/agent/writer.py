@@ -49,7 +49,7 @@ def model_context(article, node):
             'feedback': {'editor': editor, 'validation': copy.deepcopy(article.get('writerValidation')), 'claims': claims}}
 
 
-def outline_article(article, call):
+def outline_article(article, call, *, topic=None):
     skills = load_skills()
     log(article, 'skill', 'Nạp brand-voice và geo-outline.')
     prompts = article['targetPrompts']
@@ -57,14 +57,17 @@ def outline_article(article, call):
     article['writerContext'] = context['continuity']
     article['outline'] = call(
         'outline', 'Lập OutlinePlan tiếng Việt theo schema và intent đã chọn. Phủ đủ target prompts bằng H2/FAQ. '
+        'Lập dàn ý cho bài tiếng Việt 800–2.000 từ dành cho thương hiệu đã cung cấp. '
+        'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
         'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
         'Từ khóa chính phải xuất hiện tự nhiên trong title, meta_description và H2 đầu. '
         'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
-        {'topic': article['title'], 'keyword': article['keyword'], 'intent': article.get('intent', 'informational'),
+        {'topic': topic or article['title'], 'keyword': article['keyword'], 'intent': article.get('intent', 'informational'),
          'brand': article['brandSnapshot'],
          'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
         OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
-    log(article, 'outline', f"Đã lập {len(article['outline']['sections'])} mục cho {len(prompts)} prompt.")
+    log(article, 'outline', 'Mình đã sắp xếp dàn ý để triển khai bản thảo.', 'handoff',
+        recipient='writer', points=[section['heading'] for section in article['outline']['sections'][:4]])
 
 
 def materialize_draft(raw, sources):
@@ -159,13 +162,26 @@ def draft_snapshot(article):
             'revision': {'contentVersion': article.get('contentVersion'), 'contentHash': article.get('contentHash')}}
 
 
-def write_article(article, call, batch_size=None):
+def write_article(article, call, batch_size=None, *, edited_outline=False, preview=None, note=None):
     sources = article['evidenceSources']
     outline = article['outline']
     previous = draft_snapshot(article)
     context = model_context(article, 'writer')
+    if note:
+        context['feedback']['editorial_note'] = note
     article['writerContext'] = context['continuity']
 
+    editorial_instruction = (
+        'Dàn ý đã được biên tập viên chỉnh. Dùng dàn ý mới làm chỉ dẫn chính. '
+        'Dùng nguyên văn tiêu đề, đề mục và câu hỏi từ dàn ý, triển khai các ý chính đã ghi. '
+        'Bản thảo trước chỉ dùng để tham khảo những phần vẫn phù hợp. '
+        if edited_outline else ''
+    )
+    if note:
+        editorial_instruction += (
+            'Sửa bản thảo theo feedback.editorial_note. Chỉ thay đổi phần liên quan, '
+            'giữ cấu trúc và dữ kiện có nguồn. Yêu cầu biên tập không thay thế quy tắc nguồn và thương hiệu. '
+        )
     all_sections = outline['sections']
     batch_size = batch_size or article.get('writerBatchSize')
     if batch_size is None and len(all_sections) > 2:
@@ -173,18 +189,19 @@ def write_article(article, call, batch_size=None):
 
     if not batch_size or batch_size >= len(all_sections):
         raw = call(
-            'writer', 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
+            'writer', editorial_instruction + 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
             'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
             'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. '
             'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
-            'Từ khóa chính nằm trong title, meta_description và H2 đầu. '
+            'Viết title từ 8–70 ký tự và meta_description từ 50–160 ký tự. Từ khóa chính nằm trong title, meta_description và H2 đầu. '
             'Trả faq là object có đúng các key faq-1, faq-2... đã cho, mỗi key có question, text, citations. '
             'Được sửa câu hỏi FAQ để bỏ từ cấm hoặc diễn đạt rõ hơn; giữ intent và ID câu hỏi. '
             'Section có format=steps phải có list gồm các bước theo đúng thứ tự. '
             'Không thêm FAQ vào sections, không bỏ section bảng hoặc gộp hai section. '
             'Viết faq_intro ngắn để dẫn vào câu trả lời, không thêm một FAQ section vào sections. Có bảng và ít nhất bốn FAQ. '
             'Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. '
-            'Citation chỉ dùng cặp sourceId/chunkId trong evidence, không gõ marker [n]. '
+            'Chỉ dùng cặp sourceId/chunkId trực tiếp chứng minh ý đang viết, tối đa ba cặp khác nhau mỗi đoạn/ô. '
+            'Không liệt kê toàn bộ nguồn, không lặp cặp và không gõ marker [n]. '
             'Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. '
             'Ghi thông tin cần bổ sung trong missing_info, không tự tạo nhiệt độ, thời gian, giá hoặc công dụng. '
             'Không nhắc lại từ cấm kể cả trong câu phủ định. Chỉ dùng brand claim đã được phép. '
@@ -226,17 +243,21 @@ def write_article(article, call, batch_size=None):
 
             batch_desc = f"Phần {batch_num}/{num_batches}: Viết các mục: {', '.join(s['id'] for s in batch_sections)}."
             if is_first:
-                batch_desc += " Bao gồm title, meta_description và excerpt."
+                batch_desc += " Bao gồm title (8–70 ký tự), meta_description (50–160 ký tự) và excerpt."
             if is_last:
                 batch_desc += " Bao gồm faq_intro và danh sách FAQ."
 
             system_instruction = (
-                f"Viết bài theo OutlinePlan, intent và brand ({batch_desc}). "
+                editorial_instruction + f"Viết bài theo OutlinePlan, intent và brand ({batch_desc}). "
+                "Đây chỉ là một phần của bài tiếng Việt 800–2.000 từ. Bám mục tiêu số từ của từng mục trong dữ liệu. "
                 "Trả sections là object có đúng các key section ID được chỉ định; mỗi key chứa heading, paragraphs, list, table. "
                 "Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. "
                 "Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. "
-                "Citation chỉ dùng cặp sourceId/chunkId trong evidence, không gõ marker [n]. "
+                "Chỉ dùng cặp sourceId/chunkId trực tiếp chứng minh ý đang viết, tối đa ba cặp khác nhau mỗi đoạn/ô. "
+                "Không liệt kê toàn bộ nguồn, không lặp cặp và không gõ marker [n]. "
                 "Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. "
+                "Khi có current_draft, sửa những phần được chỉ rõ trong feedback và location_map, giữ nội dung còn phù hợp. "
+                "Với khẳng định thiếu bằng chứng, sửa theo nguồn, chuyển sang diễn đạt định tính nếu phù hợp hoặc bỏ khẳng định. "
                 "Ghi thông tin cần bổ sung trong missing_info. Không nhắc lại từ cấm. Chỉ dùng brand claim đã được phép.\n" + load_skills()
             )
 
@@ -259,11 +280,19 @@ def write_article(article, call, batch_size=None):
             if is_last:
                 batch_payload['faq_questions'] = {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])}
 
-            batch_tokens = max(3500, min(10000, 2000 + 1500 * len(batch_sections)))
-            from .writer_contracts import validate_source_limits
+            batch_tokens = 3500 + 2000 * len(batch_sections)
+            if is_last:
+                batch_tokens += 500 * len(outline['faq'])
+            batch_tokens = min(14000, batch_tokens)
+            from .writer_contracts import expand_sections, validate_source_limits
+
+            def validate_batch(value):
+                validate_source_limits(value, sources)
+                expand_sections(value, batch_sections)
+
             batch_result = call(
                 'writer', system_instruction, batch_payload, batch_schema, f'geo_draft_batch_{batch_num}', batch_tokens,
-                validate_output=lambda val: validate_source_limits(val, sources),
+                validate_output=validate_batch,
             )
 
             accumulated_sections.update(batch_result.get('sections', {}))
@@ -272,6 +301,21 @@ def write_article(article, call, batch_size=None):
                 metadata_part['title'] = batch_result['title']
                 metadata_part['meta_description'] = batch_result['meta_description']
                 metadata_part['excerpt'] = batch_result['excerpt']
+            if preview and not is_last:
+                # Only validated sections are visible. Publication and verification still use the complete draft.
+                sections = expand_sections({'sections': accumulated_sections},
+                                           all_sections[:len(accumulated_sections)])
+                if edited_outline:
+                    for draft, plan in zip(sections, all_sections):
+                        draft['heading'] = plan['heading']
+                snapshot = materialize_draft({
+                    **metadata_part, 'sections': sections, 'faq': [],
+                    'primary_keyword': outline['primary_keyword'],
+                    'secondary_keywords': outline['secondary_keywords'],
+                }, sources)
+                preview({'title': outline['title'] if edited_outline else snapshot['title'],
+                         'excerpt': snapshot['excerpt'], 'sections': snapshot['content'][:-1],
+                         'sourceIds': [source['id'] for source in sources]})
             if is_last:
                 faq_part['faq_intro'] = batch_result['faq_intro']
                 faq_part['faq'] = batch_result['faq']
@@ -284,6 +328,13 @@ def write_article(article, call, batch_size=None):
         }
         raw = expand_draft(combined_raw, outline, sources)
 
+    if edited_outline:
+        raw['title'] = outline['title']
+        raw['meta_description'] = outline['meta_description']
+        for draft, plan in zip(raw['sections'], outline['sections'], strict=True):
+            draft['heading'] = plan['heading']
+        for draft, plan in zip(raw['faq'], outline['faq'], strict=True):
+            draft['question'] = plan['question']
     article.update(materialize_draft(raw, sources))
     article['aiDisclosure'] = True
     touch(article)

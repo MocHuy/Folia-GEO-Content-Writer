@@ -16,7 +16,12 @@ type Submission = {
 type Config = {
   site: { id: string; url: string } | null;
   ready: boolean;
-  error?: string;
+};
+type Connection = {
+  configured: boolean;
+  connected: boolean;
+  publishSiteUrl?: string;
+  publishSiteId?: string;
 };
 type SchemaResult = {
   valid: boolean;
@@ -57,16 +62,24 @@ const states: Record<string, string> = {
 export default function PublicationPanel({
   article,
   role,
+  canPublish,
   connected,
   refresh,
+  onOpenSettings,
 }: {
   article: Article;
   role: Role;
+  canPublish?: boolean;
+  onOpenSettings: () => void;
   connected: boolean;
   refresh: () => Promise<void>;
 }) {
   const [submission, setSubmission] = useState<Submission | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
+  const [connection, setConnection] = useState<Connection | null>(null);
+  const mayConfirm = canPublish ?? (role === "reviewer");
+  const mayExecute = canPublish ?? (role === "writer" || role === "reviewer");
+  const mayPrepare = role === "writer" || role === "owner" || canPublish === true;
   const [schema, setSchema] = useState<SchemaResult | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [profile, setProfile] = useState<Profile>({});
@@ -88,12 +101,13 @@ export default function PublicationPanel({
   const base = `/articles/${encodeURIComponent(article.id)}`;
   const load = useCallback(async () => {
     const ticket = ++generation.current;
-    const [s, c, m, j, p] = await Promise.all([
+    const [s, c, m, j, p, w] = await Promise.all([
       api<Submission>(`${base}/submission`),
       api<Config>("/wordpress/publication-config"),
       api<SchemaResult>(`${base}/schema`),
       api<{ items: Job[] }>(`${base}/publication`),
       api<Profile>("/brand/schema-profile"),
+      api<Connection>("/wordpress"),
     ]);
     if (ticket !== generation.current) return;
     if (!Array.isArray(s.contentGateReasons))
@@ -102,6 +116,7 @@ export default function PublicationPanel({
       );
     setSubmission(s);
     setConfig(c);
+    setConnection(w);
     setSchema(m);
     setJobs(j.items);
     setProfile(p);
@@ -167,18 +182,25 @@ export default function PublicationPanel({
       ...(action === "slug" ? { slug } : {}),
     });
   };
-  const currentSchema =
-    schema?.valid && schema.revisionId === submission?.revisionId;
+  const currentSchema = schema?.valid && schema.revisionId === submission?.revisionId;
+  const contentIssues = (submission?.contentGateReasons ?? []).filter(Boolean);
+  const otherIssues = (submission?.gateReasons ?? []).filter(
+    (issue) => issue && !contentIssues.includes(issue) && !issue.startsWith("Thiếu JSON-LD"),
+  );
+  const needsRemoteId = ["update", "delete", "slug"].includes(action);
+  const mayRequest = mayPrepare && config?.ready && currentSchema &&
+    !submission?.gateReasons.length && (action === "draft" || submission?.contentApproved);
+  const destinationStatus = !connection ? "Đang tải trạng thái…"
+    : !connection.configured && !config?.ready ? "Quản trị viên cần thiết lập WordPress cho Folio."
+      : !connection.connected ? "Chưa kết nối. Chủ tòa soạn có thể kết nối trong cài đặt."
+        : "Website đã kết nối chưa được phép xuất bản. Liên hệ quản trị viên.";
   return (
     <section
       id="article-decision"
       className="publication-panel"
       aria-label="Duyệt và xuất bản"
     >
-      <h2>Duyệt và xuất bản</h2>
-      <p className="text-muted">
-        Duyệt nội dung → kiểm tra JSON-LD → xác nhận đích WordPress.
-      </p>
+
       {loadError && (
         <p role="alert">
           Không tải được trạng thái: {loadError}{" "}
@@ -194,36 +216,48 @@ export default function PublicationPanel({
           {error}
         </p>
       )}
-      <div className="publication-step">
-        <h3>1. Duyệt nội dung</h3>
-        <p>
-          {submission?.contentApproved
-            ? "Nội dung đã được duyệt cho bản hiện tại."
-            : submission?.submissionId
-              ? "Bản hiện tại đã gửi người duyệt."
-              : "Chưa gửi duyệt bản hiện tại."}
-        </p>
-        <details>
-          <summary>Báo cáo và điều kiện duyệt</summary>
+      <section className="publication-step">
+        <div className="publication-section-heading">
+          <h2>Website đích</h2>
+          <button type="button" className="text-link" onClick={onOpenSettings}>
+            Cài đặt tòa soạn
+          </button>
+        </div>
+        {config?.ready && config.site ? (
+          <p><a href={config.site.url} target="_blank" rel="noreferrer">{config.site.url}</a> · Đã kết nối</p>
+        ) : (
+          <div>
+            {connection?.publishSiteUrl && (
+              <p>
+                <a href={connection.publishSiteUrl} target="_blank" rel="noreferrer">{connection.publishSiteUrl}</a>
+                {" · "}
+                <span className="text-muted">
+                  {connection.configured ? "OAuth đã cấu hình (chưa cấp quyền)" : "Chưa cấu hình"}
+                </span>
+              </p>
+            )}
+            <p>{destinationStatus}</p>
+          </div>
+        )}
+      </section>
+      <section className="publication-step">
+        <h2>Điều kiện xuất bản</h2>
+        <div className="publication-condition">
+          <h3>Duyệt nội dung</h3>
           <p>
-            Fact-check:{" "}
-            {article.verification?.complete ? "Đã hoàn tất" : "Chưa hoàn tất"}.
-            Editor:{" "}
-            {article.editorReview
-              ? `${article.editorReview.score}/100 · ${article.editorReview.verdict}`
-              : "Chưa có báo cáo"}
-            .
+            {submission?.contentApproved
+              ? "Nội dung đã được duyệt cho bản hiện tại."
+              : submission?.submissionId
+                ? "Bản hiện tại đã gửi người duyệt."
+                : "Chưa gửi duyệt bản hiện tại."}
           </p>
-          <ul>
-            {submission?.contentGateReasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-          <p>
-            Đọc bản xem trước, tab Kiểm tra, Biên tập và Nguồn đã dùng phía trên
-            trước khi quyết định.
-          </p>
-        </details>
+          {!!contentIssues.length && (
+            <details>
+              <summary>{contentIssues.length} mục cần xử lý trước khi duyệt</summary>
+              <p>Mở tab Nội dung và xem mục Kiểm tra để sửa bài, rồi kiểm tra lại.</p>
+              <ul>{contentIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+            </details>
+          )}
         {submission?.decisions.length ? (
           <details>
             <summary>Lịch sử quyết định</summary>
@@ -237,7 +271,7 @@ export default function PublicationPanel({
           </details>
         ) : null}
         <div className="publication-actions">
-          {role === "writer" && (
+          {(role === "writer" || role === "owner") && (
             <>
               <button
                 className="button button-primary"
@@ -267,7 +301,7 @@ export default function PublicationPanel({
             </>
           )}
         </div>
-        {role === "reviewer" &&
+        {(role === "reviewer" || role === "owner") &&
           submission?.submissionId &&
           !submission.contentApproved && (
             <>
@@ -301,9 +335,9 @@ export default function PublicationPanel({
               </div>
             </>
           )}
-      </div>
-      <div className="publication-step">
-        <h3>2. JSON-LD</h3>
+        </div>
+        <div className="publication-condition">
+        <h3>JSON-LD</h3>
         <p>
           {currentSchema
             ? "JSON-LD hợp lệ cho bản hiện tại."
@@ -316,10 +350,16 @@ export default function PublicationPanel({
             ))}
           </ul>
         ) : null}
-        {!profile.author && (
-          <p>Cần admin cấu hình tác giả và đơn vị xuất bản trong brand kit.</p>
+        {submission && !currentSchema && (
+          <p>{!profile.author || !profile.publisher
+            ? "Nhờ quản trị viên hoặc chủ tòa soạn thiết lập tác giả và đơn vị xuất bản."
+            : !submission.contentApproved
+              ? "Duyệt nội dung trước khi tạo JSON-LD."
+              : "Tạo JSON-LD cho phiên bản hiện tại."}</p>
         )}
-        {role === "admin" && (
+        {(role === "admin" || role === "owner") && (
+          <details>
+            <summary>Thiết lập tác giả và đơn vị xuất bản</summary>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -358,11 +398,12 @@ export default function PublicationPanel({
               Lưu tác giả và đơn vị xuất bản
             </button>
           </form>
+          </details>
         )}
-        {role === "writer" && (
+        {mayPrepare && (
           <button
             className="button button-secondary"
-            disabled={disabled || !submission?.contentApproved}
+            disabled={disabled || !submission?.contentApproved || !profile.author || !profile.publisher}
             onClick={() =>
               void mutate(`${base}/schema`, {
                 revisionId: submission?.revisionId,
@@ -379,31 +420,24 @@ export default function PublicationPanel({
             <pre>{JSON.stringify(schema.jsonld, null, 2)}</pre>
           </details>
         )}
-      </div>
-      <div className="publication-step">
-        <h3>3. WordPress</h3>
-        <p>
-          {config?.site ? (
-            <>
-              Site được phép:{" "}
-              <a href={config.site.url} target="_blank" rel="noreferrer">
-                {config.site.url}
-              </a>
-            </>
-          ) : (
-            config?.error || "Chưa có site WordPress sẵn sàng."
-          )}
-        </p>
-        <details>
-          <summary>Điều kiện xuất bản</summary>
-          <ul>
-            {submission?.gateReasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-        </details>
-        {role === "writer" && (
+        </div>
+        {!!otherIssues.length && (
+          <details>
+            <summary>{otherIssues.length} điều kiện khác cần xử lý</summary>
+            <ul>{otherIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+          </details>
+        )}
+      </section>
+      <section className="publication-step">
+        <h2>Hành động</h2>
+        {mayPrepare ? (
           <>
+            {submission && !mayRequest && (
+              <p>{!config?.ready ? "Kết nối website đích trong cài đặt tòa soạn."
+                : !submission.contentApproved && action !== "draft" ? "Hoàn tất duyệt nội dung trước khi lập yêu cầu."
+                  : !currentSchema ? "Tạo JSON-LD hợp lệ trước khi lập yêu cầu."
+                    : "Xử lý các mục còn thiếu trong Điều kiện xuất bản."}</p>
+            )}
             <label htmlFor="publication-action">Thao tác</label>
             <select
               id="publication-action"
@@ -420,7 +454,7 @@ export default function PublicationPanel({
               <option value="delete">Chuyển bài vào thùng rác</option>
             </select>
             <label>
-              ID bài WordPress (bắt buộc khi cập nhật/đổi slug/xóa)
+              {needsRemoteId ? "ID bài WordPress (bắt buộc)" : "ID bài WordPress (nếu dùng lại bài đã có)"}
               <input
                 value={remoteId}
                 inputMode="numeric"
@@ -446,27 +480,22 @@ export default function PublicationPanel({
               className="button button-primary"
               disabled={
                 disabled ||
-                !config?.ready ||
-                !currentSchema ||
-                !!submission?.gateReasons.length ||
-                (action !== "draft" && !submission?.contentApproved) ||
-                (["update", "delete", "slug"].includes(action) && !remoteId)
+                !mayRequest ||
+                (needsRemoteId && !remoteId.trim()) ||
+                (action === "slug" && !slug.trim())
               }
               onClick={() => void propose()}
             >
               Lập yêu cầu WordPress
             </button>
           </>
-        )}
+        ) : <p>Người có quyền chuẩn bị bài đăng sẽ lập yêu cầu WordPress.</p>}
         {jobs.map((job) => (
           <div className="publication-job" key={job.id}>
             <strong>
               {job.payload.action} · {states[job.state] || job.state}
             </strong>
             <p>Đích: {job.payload.targetUrl}</p>
-            <p className="publication-revision">
-              Bản: {job.payload.revisionId}
-            </p>
             {job.error && <p role="alert">{job.error}</p>}
             {job.result?.remoteId && (
               <p>
@@ -478,7 +507,7 @@ export default function PublicationPanel({
                 Xem kết quả WordPress
               </a>
             )}
-            {role === "reviewer" && job.state === "awaiting_approval" && (
+            {mayConfirm && job.state === "awaiting_approval" && (
               <button
                 className="button button-secondary"
                 disabled={disabled}
@@ -490,7 +519,7 @@ export default function PublicationPanel({
                 Xem và xác nhận đích
               </button>
             )}
-            {role === "reviewer" &&
+            {(role === "owner" || (role === "reviewer" && canPublish !== false) || mayConfirm) &&
               ["awaiting_approval", "queued"].includes(job.state) && (
                 <button
                   className="button button-secondary"
@@ -503,7 +532,7 @@ export default function PublicationPanel({
                   Hủy yêu cầu
                 </button>
               )}
-            {role !== "admin" && job.state === "queued" && (
+            {mayExecute && job.state === "queued" && (
               <button
                 className="button button-primary"
                 disabled={disabled}
@@ -515,7 +544,7 @@ export default function PublicationPanel({
                 Gửi thao tác đã xác nhận
               </button>
             )}
-            {role === "reviewer" && job.state === "uncertain" && (
+            {mayConfirm && job.state === "uncertain" && (
               <button
                 className="button button-secondary"
                 disabled={disabled}
@@ -528,7 +557,7 @@ export default function PublicationPanel({
             )}
           </div>
         ))}
-      </div>
+      </section>
       <Modal
         open={!!confirm}
         onOpenChange={(open) => {
@@ -546,14 +575,8 @@ export default function PublicationPanel({
               Thao tác: <strong>{confirm.job.payload.action}</strong> · trạng
               thái đích: {confirm.job.payload.body.status || "trash"}
             </p>
-            <p>Site: {confirm.job.payload.site.url}</p>
+            <p>Website: {confirm.job.payload.site.url}</p>
             <p>URL bài: {confirm.job.payload.targetUrl}</p>
-            <p className="publication-revision">
-              Revision: {confirm.job.payload.revisionId}
-            </p>
-            <p className="publication-revision">
-              Payload hash: {confirm.job.payloadHash}
-            </p>
             {confirm.action !== "execute" && (
               <label>
                 Lý do xác nhận

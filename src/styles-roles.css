@@ -20,7 +20,7 @@
 .account-table th, .account-table td { width: auto; text-align: left; padding: 16px; }
 .account-table tbody tr { cursor: default; }
 .account-alias { display: block; margin-top: 3px; color: var(--muted); }
-.brand-form input[readonly], .brand-form textarea[readonly] { background: #f8f7fa; color: var(--ink); }
+.brand-form input[readonly], .brand-form textarea[readonly] { background: var(--paper); color: var(--ink); }
 .article-library > .list-toolbar .filter-tabs { min-width: 0; }
 .list-search-wrapper { min-width: 0; }
 .list-search-wrapper > .list-search { min-width: 0; flex: 1; }

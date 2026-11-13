@@ -1,0 +1,470 @@
+import {
+  ArrowUpRight,
+  BookOpen,
+  CircleAlert,
+  ExternalLink,
+  Loader2,
+  History,
+  PenLine,
+  Send,
+} from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  agentByNode,
+  articleAgents,
+  type ArticleAgent,
+} from "./articleAgents";
+import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
+import type { ActivityPage, Article, Trace } from "../../types";
+import ArticleRevisions from "./ArticleRevisions";
+
+function eventSummary(event: Trace) {
+  const message = event.message ?? "";
+  if (event.node === "kb-search")
+    return message.match(/(\d+) nguồn/)?.[1]
+      ? `Đã chọn ${message.match(/(\d+) nguồn/)![1]} nguồn để làm căn cứ.`
+      : "Đã tra cứu kho nguồn.";
+  if (event.node === "editor" && /\/100/.test(message)) {
+    return message
+      .replace("Editor toàn bài: ", "Đánh giá toàn bài · ")
+      .replace(", pass.", " · Đạt.")
+      .replace(", revise.", " · Cần sửa.")
+      .replace(", fail.", " · Chưa đạt.");
+  }
+  if (event.node === "writer" && message.startsWith("Đã tạo bản thảo"))
+    return "Đã hoàn tất bản thảo và gắn nguồn tham khảo.";
+  if (event.node === "validation" || event.node === "similarity") return "";
+  if (event.node === "outline" && event.kind === "completed") return "";
+  if (event.node === "web-search" && (message.startsWith("Tìm trang công khai") || message.startsWith("Tải được"))) return "";
+  if (/Gọi model|Nạp brand-voice/.test(message)) return "";
+  if (message.includes("giới hạn token"))
+    return "Cần thêm một lượt để hoàn thành phần đang viết.";
+  if (message.includes("sửa schema")) return "";
+  return message;
+}
+
+function pageAddress(url: string) {
+  try {
+    const address = new URL(url);
+    return address.protocol === "https:" || address.protocol === "http:"
+      ? address
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function PageRow({ page }: { page: ActivityPage }) {
+  const address = pageAddress(page.url);
+  if (!address) return null;
+  return (
+    <a
+      className="activity-source"
+      href={address.href}
+      target="_blank"
+      rel="noreferrer"
+    >
+      <BookOpen size={14} />
+      <span>
+        <strong>{page.title || address.hostname}</strong>
+        <small>
+          {page.status === "opening"
+            ? "Đang đọc"
+            : page.status === "read"
+              ? "Đã đọc"
+              : "Chưa đọc được"}{" "}
+          · {address.hostname}
+        </small>
+      </span>
+      <ExternalLink size={13} />
+    </a>
+  );
+}
+
+export default function ArticleActivity({
+  article,
+  onLocate,
+  onRevise,
+  onOutline,
+  onSend,
+  mode = "chat",
+}: {
+  article: Article;
+  onLocate: (location: string) => void;
+  onRevise?: () => void;
+  onOutline?: () => void;
+  onSend?: (note: string, recipient: ArticleAgent) => Promise<void>;
+  mode?: "chat" | "notes";
+}) {
+  const [historyView, setHistoryView] = useState<"chat" | "versions">("chat");
+  const [showHistory, setShowHistory] = useState(false);
+  const [note, setNote] = useState("");
+  const [recipient, setRecipient] = useState<ArticleAgent>("writer");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const chat = useRef<HTMLDivElement>(null);
+  const chatList = useRef<HTMLOListElement>(null);
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const [readingHistory, setReadingHistory] = useState(false);
+  const latest = article.activityId ?? "";
+  const running = isRunning(article.status);
+  const events = article.trace;
+  const current = running ? article.activeActivity : null;
+  const latestEvents = events.filter((event) => (event.activityId || "") === latest);
+  const failure = latestEvents
+    .slice()
+    .reverse()
+    .find((event) => event.node === "error" || event.node === "stale-result");
+  const finished = latestEvents
+    .slice()
+    .reverse()
+    .find((event) => event.node === "editorial-result");
+  const activeRole =
+    running
+      ? (current && agentByNode[current.node]) ||
+        (article.status === "researching"
+          ? "research"
+          : article.status === "writing"
+            ? "writer"
+            : article.stageIndex === 2 ? "editor" : "check")
+      : undefined;
+  const focusIndex = current?.location?.match(/^content\.(\d+)\./)?.[1];
+  const focusHeading = focusIndex === undefined
+    ? current?.location === "title" ? "Tiêu đề bài" : current?.location === "excerpt" ? "Mở bài" : undefined
+    : article.content[Number(focusIndex)]?.heading;
+  const classifiedCount = Object.keys(article.verification?.classifications ?? {}).length;
+  const unitCount = article.verification?.units.length ?? 0;
+  const checkedClaims = article.verification?.mode === "ai"
+    ? article.claims.filter((claim) => claim.checked)
+    : [];
+  const claimIssues = checkedClaims.filter((claim) => claim.verdict !== "supported");
+  const checkedSample = [
+    ...claimIssues.slice(-2).reverse(),
+    ...checkedClaims.filter((claim) => claim.verdict === "supported").slice(-1),
+  ];
+  const editorItems = article.editorReview?.method === "mixed" &&
+    article.editorReview.contentHash === article.contentHash ? article.editorReview.items : [];
+  const editorSample = [
+    ...editorItems.filter((item) => !item.passed).slice(0, 2),
+    ...editorItems.filter((item) => item.passed && item.method === "llm").slice(0, 1),
+  ];
+  const notes = article.engine === "ai" ? [
+    ...checkedSample.map((claim) => ({
+      id: claim.id,
+      agent: "check" as const,
+      path: claim.location?.path?.split(".sentence.")[0],
+      quote: claim.text,
+      passed: claim.verdict === "supported",
+      label: claim.verdict === "supported" ? "Có nguồn xác nhận" :
+        claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ bằng chứng",
+      reason: claim.explanation,
+      action: claim.suggestedCorrection ?? (claim.action === "remove" ? "Đề nghị Bé Gạo bỏ câu này nếu chưa có nguồn." :
+        claim.action === "rewrite" ? "Đề nghị Bé Gạo sửa theo nguồn." : undefined),
+    })),
+    ...editorSample.map((item) => ({
+      id: item.rule_id,
+      agent: "editor" as const,
+      path: item.location,
+      quote: undefined,
+      passed: item.passed,
+      label: item.passed ? "Đạt" : "Cần chỉnh",
+      reason: item.message,
+      action: item.suggestion,
+    })),
+  ] : [];
+  const pagesByRun = new Map<string, { firstId: string; pages: Map<string, ActivityPage> }>();
+  for (const event of events) {
+    if (!event.page) continue;
+    const run = event.activityId ?? "";
+    const group = pagesByRun.get(run) ?? { firstId: event.id, pages: new Map() };
+    group.pages.set(event.page.url, event.page);
+    pagesByRun.set(run, group);
+  }
+  const messages = events.flatMap((event) => {
+    const agent = agentByNode[event.node ?? ""];
+    if ((!agent && event.node !== "editorial-chat") || event.kind === "started" ||
+        (event.kind === "completed" && event.node !== "outline")) return [];
+    const body = eventSummary(event);
+    const sourceGroup = event.page ? pagesByRun.get(event.activityId ?? "") : undefined;
+    const pages = sourceGroup?.firstId === event.id ? [...sourceGroup.pages.values()] : [];
+    return body && !event.page || pages.length ? [{ event, agent, body, pages }] : [];
+  });
+  const runStarts = new Map(events.filter((event) => event.node === "start")
+    .map((event) => [event.activityId ?? "", event]));
+  const firstMessages = new Map<string, Trace>();
+  const requests = new Map<string, Trace>();
+  for (const { event } of messages) {
+    const run = event.activityId ?? "";
+    if (!firstMessages.has(run)) firstMessages.set(run, event);
+    if (event.node === "editorial-chat" && event.kind !== "passage-note") requests.set(run, event);
+  }
+  function runTitle(run: string) {
+    const request = requests.get(run)?.message;
+    if (request) return request.length > 64 ? request.slice(0, 63).trimEnd() + "…" : request;
+    const message = runStarts.get(run)?.message ?? "";
+    if (/kiểm chứng|đối chiếu/.test(message)) return "Kiểm chứng bản thảo";
+    if (/dàn ý/.test(message)) return "Viết theo dàn ý";
+    if (/góp ý|nhận xét/.test(message)) return "Sửa bài theo góp ý";
+    return run ? "Soạn và rà soát bản thảo" : "Trao đổi ban đầu";
+  }
+  const hasMessages = messages.length > 0 || !!activeRole;
+  useLayoutEffect(() => {
+    const scroller = chat.current;
+    const list = chatList.current;
+    if (!scroller || !list) return;
+    function scrollToLatest() {
+      if (!readingHistory && scroller) scroller.scrollTop = scroller.scrollHeight;
+    }
+    scrollToLatest();
+    const observer = new ResizeObserver(scrollToLatest);
+    observer.observe(scroller);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [hasMessages, mode, readingHistory]);
+
+  useLayoutEffect(() => {
+    if (!readingHistory && chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+  }, [messages.at(-1)?.event.id, current?.at, readingHistory]);
+
+  return (
+    <aside className={mode === "chat" ? "article-activity article-activity-chat" : "article-activity"} aria-label={mode === "chat" ? "Quá trình làm bài" : "Nhận xét"}>
+      {mode === "chat" && <header className="article-activity-heading">
+        <h2>Trao đổi của các bé</h2>
+        {article.engine !== "ai" && <small>Dữ liệu mẫu</small>}
+        <button ref={historyButton} type="button" className="icon-button activity-history-toggle" aria-haspopup="dialog"
+          onClick={() => { setHistoryView("chat"); setShowHistory(true); }}>
+          <History size={14} /> Lịch sử
+        </button>
+      </header>}
+      {mode === "chat" && showHistory && (
+        <Modal open onOpenChange={setShowHistory} title="Lịch sử bài viết" description="Xem các lượt trao đổi hoặc bản thảo đã lưu."
+          onCloseAutoFocus={(event) => { event.preventDefault(); historyButton.current?.focus({ preventScroll: true }); }}>
+          <div className="activity-history-switch" role="group" aria-label="Loại lịch sử">
+            <button type="button" aria-pressed={historyView === "chat"} onClick={() => setHistoryView("chat")}>Trao đổi</button>
+            <button type="button" aria-pressed={historyView === "versions"} onClick={() => setHistoryView("versions")}>Phiên bản</button>
+          </div>
+          {historyView === "versions" ? <ArticleRevisions articleId={article.id} /> : (
+        <nav className="activity-history" aria-label="Lịch sử trao đổi">
+          {[...firstMessages].reverse().map(([run, event]) => (
+            <button key={run} type="button" onClick={() => {
+              setReadingHistory(run !== latest);
+              setShowHistory(false);
+              requestAnimationFrame(() => {
+                const list = chat.current;
+                const marker = list?.querySelector<HTMLElement>(`[data-chat-run="${CSS.escape(run)}"]`);
+                if (list && marker) list.scrollTop += marker.getBoundingClientRect().top - list.getBoundingClientRect().top;
+              });
+            }}>
+              <strong>{runTitle(run)}</strong>
+              <small>{dateLabel(event.at)} · {timeLabel(event.at)}</small>
+            </button>
+          ))}
+          {!firstMessages.size && <p className="activity-request">Chưa có trao đổi.</p>}
+        </nav>
+          )}
+        </Modal>
+      )}
+      {mode === "notes" && (claimIssues.length > 0 || editorItems.some((item) => !item.passed)) && (
+        <div className="activity-review-summary">
+          <p>
+            {claimIssues.length > 0 && <span>{claimIssues.length} khẳng định cần xử lý</span>}
+            {editorItems.some((item) => !item.passed) && <span>{editorItems.filter((item) => !item.passed).length} góp ý biên tập</span>}
+          </p>
+          {!running && onRevise && (
+            <button type="button" className="button button-primary" onClick={onRevise}>
+              <PenLine size={14} /> Giao Bé Gạo sửa
+            </button>
+          )}
+        </div>
+      )}
+      {mode === "notes" && !notes.length && <p className="activity-request">Chưa có nhận xét trên bản thảo.</p>}
+      {mode === "notes" && notes.length > 0 && (
+        <section className="activity-findings" aria-label="Nhận xét trên bản thảo">
+          <h3>Nhận xét trên bản thảo</h3>
+          {notes.map((note) => {
+            const index = note.path?.match(/^content\.(\d+)\./)?.[1];
+            const location = index !== undefined
+              ? article.content[Number(index)]?.heading
+              : note.path === "title" ? "Tiêu đề bài" : note.path === "excerpt" ? "Mở bài" :
+                note.path === "metaDescription" ? "Mô tả bài" : "Toàn bài";
+            return (
+              <details key={`${note.agent}-${note.id}`} className="activity-finding" data-agent={note.agent}>
+                <summary>
+                  <span className="activity-finding-meta">
+                    <strong>{articleAgents[note.agent].name}</strong>
+                    <span data-passed={note.passed}>{note.label}</span>
+                  </span>
+                  <span className="activity-finding-location">{location}</span>
+                  {note.quote && <q>{note.quote}</q>}
+                </summary>
+                <div className="activity-finding-detail">
+                  {note.reason && <p>{note.reason}</p>}
+                  {!note.passed && note.action && <p><strong>Gợi ý sửa</strong> {note.action}</p>}
+                  {note.path && (
+                    <button type="button" className="text-link" onClick={() => onLocate(note.path!)}>
+                      Tới đoạn <ArrowUpRight size={13} />
+                    </button>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </section>
+      )}
+      {mode === "chat" && <>
+      <div className="activity-chat-scroll" ref={chat} onScroll={(event) => {
+        const list = event.currentTarget;
+        if (list.scrollHeight - list.scrollTop - list.clientHeight < 32) setReadingHistory(false);
+      }}>
+      {!events.length && !running && (
+        <p className="activity-request">Chưa có bước xử lý nào.</p>
+      )}
+      {hasMessages && (
+        <ol ref={chatList} className="activity-chat" aria-label="Trao đổi trong tòa soạn">
+          {messages.map(({ event, agent, body, pages }) => {
+            const speaker = agent ? articleAgents[agent] : undefined;
+            const run = event.activityId ?? "";
+            const beginsRun = firstMessages.get(run) === event;
+            const focusIndex = event.location?.match(/^content\.(\d+)\./)?.[1];
+            const eventFocusHeading = focusIndex === undefined
+              ? event.location === "title" ? "Tiêu đề bài" : event.location === "excerpt" ? "Mở bài" : undefined
+              : article.content[Number(focusIndex)]?.heading;
+            return (
+              <li key={event.id} className="activity-chat-message" data-agent={agent}
+                data-chat-run={beginsRun ? run : undefined}>
+                {beginsRun && <h3 className="activity-chat-run-title">{runTitle(run)}</h3>}
+                <span className="activity-role-icon">{speaker ? <speaker.icon size={15} /> : <PenLine size={15} />}</span>
+                <div>
+                  <div className="activity-chat-byline">
+                    {agent === "outline" && onOutline ? (
+                      <button type="button" className="agent-outline-link" onClick={onOutline}>
+                        {articleAgents.outline.name}
+                      </button>
+                    ) : <strong>{speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
+                    <time dateTime={event.at}>{timeLabel(event.at)}</time>
+                    {event.kind === "passage-note" && <span>Ghi chú</span>}
+                  </div>
+                  <div className="activity-chat-body">
+                    {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
+                    {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
+                    {body && !event.page && <p>{body}</p>}
+                    {!!event.points?.length && (
+                      <ul className="activity-chat-points">
+                        {event.points.map((point, index) => <li key={index}>{point}</li>)}
+                      </ul>
+                    )}
+                    {event.kind === "focus" && event.subject && (
+                      <div className="activity-focus">
+                        <strong>{eventFocusHeading || "Đoạn đang kiểm tra"}{(event.batchCount ?? 0) > 1 && ` · Nhóm ${event.batchCount} mục`}</strong>
+                        <q>{event.subject}</q>
+                        {event.criterion && <p>{event.criterion}</p>}
+                      </div>
+                    )}
+                    {!!pages.length && (
+                      <details className="activity-detail" open={run === latest}>
+                        <summary>Đã xem {pages.length} trang nguồn</summary>
+                        {pages.map((page) => <PageRow key={page.url} page={page} />)}
+                      </details>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+          {activeRole && (
+            <li className="activity-chat-message" data-agent={activeRole}>
+              <span className="activity-role-icon"><Loader2 className="spin" size={15} /></span>
+              <div>
+                <div className="activity-chat-byline">
+                  <strong>{articleAgents[activeRole].name}</strong>
+                  <span>Đang làm</span>
+                </div>
+                <div className="activity-chat-body">
+                  <p>{current?.message || articleAgents[activeRole].role}</p>
+                  {current?.subject && (
+                    <div className="activity-focus">
+                      <strong>{focusHeading || "Đoạn đang kiểm tra"}{(current.batchCount ?? 0) > 1 && ` · Nhóm ${current.batchCount} mục`}</strong>
+                      <q>{current.subject}</q>
+                      <p>{current.criterion}</p>
+                    </div>
+                  )}
+                  {current?.page && <PageRow page={current.page} />}
+                  {activeRole === "check" && article.verification && (
+                    <p className="activity-count">
+                      {classifiedCount < unitCount
+                        ? `Đã đọc ${classifiedCount}/${unitCount} câu và mục.`
+                        : `Đã đối chiếu ${checkedClaims.length}/${article.claims.length} khẳng định.`}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </li>
+          )}
+        </ol>
+      )}
+      {onOutline && !messages.some(({ agent }) => agent === "outline") && (
+        <button type="button" className="agent-outline-link activity-outline-shortcut" onClick={onOutline}>
+          Bé Mè
+        </button>
+      )}
+      {finished?.editorialNote && (
+        <details className="activity-detail activity-editorial-note">
+          <summary>Nhận xét đã gửi</summary>
+          <blockquote>{finished.selection}</blockquote>
+          <p>{finished.editorialNote}</p>
+        </details>
+      )}
+      {failure && (
+        <p className="workflow-error">
+          <CircleAlert size={15} />
+          {failure.message}
+        </p>
+      )}
+      </div>
+      {readingHistory && (
+        <button type="button" className="activity-latest" onClick={() => setReadingHistory(false)}>
+          Về tin mới nhất ↓
+        </button>
+      )}
+      {onSend && (
+        <form className="activity-composer" onSubmit={async (event) => {
+          event.preventDefault();
+          if (running || sending || note.trim().length < 3) return;
+          setSending(true);
+          setSendError("");
+          try {
+            await onSend(note.trim(), recipient);
+            setReadingHistory(false);
+            if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+            setNote("");
+          } catch (error) {
+            setSendError((error as Error).message);
+          } finally {
+            setSending(false);
+          }
+        }}>
+          <label className="activity-recipient">
+            Gửi đến
+            <select value={recipient} onChange={(event) => setRecipient(event.target.value as ArticleAgent)}>
+              {Object.entries(articleAgents).map(([id, agent]) => (
+                <option key={id} value={id}>{agent.name} · {agent.role}</option>
+              ))}
+            </select>
+          </label>
+          <div className="activity-composer-input">
+            <textarea aria-label="Tin nhắn" rows={2} maxLength={1000} value={note}
+              placeholder={running ? "Soạn tin nhắn trong khi các bé làm việc…" : recipient === "writer"
+                ? "Ví dụ: Rút gọn mở bài còn hai câu." : `Nhắn ${articleAgents[recipient].name}…`}
+              onChange={(event) => setNote(event.target.value)} />
+            <button type="submit" className="button button-primary" aria-label="Gửi tin nhắn"
+              disabled={running || sending || note.trim().length < 3}>
+              <Send size={15} />
+            </button>
+          </div>
+          {sendError && <p className="error-inline" role="alert">{sendError}</p>}
+        </form>
+      )}
+      </>}
+    </aside>
+  );
+}

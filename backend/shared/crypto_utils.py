@@ -10,10 +10,10 @@ import re
 from typing import Any, Dict
 
 
-def digest(value: Any) -> str:
+def digest(value: Any, *, sort_keys: bool = False) -> str:
     """Deterministic SHA-256 digest of a JSON-serializable value."""
     return hashlib.sha256(
-        json.dumps(value, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        json.dumps(value, ensure_ascii=False, separators=(',', ':'), sort_keys=sort_keys).encode('utf-8')
     ).hexdigest()
 
 
@@ -41,9 +41,10 @@ def content_hash(article: Dict[str, Any]) -> str:
         )
         if k in article
     }
-    return digest({**core, **extras})
+    # PostgreSQL JSONB can reorder object keys when a draft is reloaded.
+    return digest({**core, **extras}, sort_keys=True)
 
 
 def evidence_hash(article: Dict[str, Any]) -> str:
     """Calculate deterministic hash of article evidence sources."""
-    return digest(article.get('evidenceSources', []))
+    return digest(article.get('evidenceSources', []), sort_keys=True)

@@ -20,6 +20,19 @@ API = "https://public-api.wordpress.com"
 COOKIE = "folio_wordpress_oauth"
 
 
+def site_origin(value):
+    try:
+        parsed = urlsplit(value)
+        valid = (parsed.scheme == "https" and parsed.hostname and not parsed.username
+                 and not parsed.password and parsed.port in (None, 443)
+                 and parsed.path in ("", "/") and not parsed.query and not parsed.fragment)
+    except (ValueError, TypeError):
+        valid = False
+    if not valid:
+        raise ApiError(403, "Website xuất bản phải là origin HTTPS được cấu hình rõ ràng.")
+    return "https://" + parsed.hostname.lower()
+
+
 @dataclass(frozen=True)
 class WordPressConfig:
     client_id: str = ""
@@ -71,6 +84,8 @@ class WordPressConnection:
                 "connected": self._token is not None,
                 "site": dict(self._site) if self._site else None,
                 "redirectUri": self.config.redirect_uri,
+                "publishSiteUrl": self.config.publish_site_url,
+                "publishSiteId": self.config.publish_site_id,
                 "error": self._error,
                 "sessionOnly": True,
             }
@@ -79,19 +94,20 @@ class WordPressConnection:
         if not self.config.configured:
             raise ApiError(503, "Cần cấu hình ứng dụng WordPress.com trước khi kết nối.")
         if origin != self.config.origin:
-            raise ApiError(400, f"Mở Folio tại {self.config.origin} để kết nối, hoặc sửa WORDPRESS_REDIRECT_URI cho đúng địa chỉ đang dùng.")
+            raise ApiError(400, f"Mở Folia tại {self.config.origin} để kết nối, hoặc sửa WORDPRESS_REDIRECT_URI cho đúng địa chỉ đang dùng.")
+        params = {
+            "client_id": self.config.client_id,
+            "redirect_uri": self.config.redirect_uri,
+            "response_type": "code",
+        }
+        if self.config.publish_site_url:
+            params["blog"] = urlsplit(site_origin(self.config.publish_site_url)).hostname
         state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         with self.lock:
             self._generation += 1
             self._pending = {state: (hashlib.sha256(nonce.encode()).digest(), time.monotonic() + 600, self._generation)}
             self._error = None
-        # No global scope: WordPress asks the user to choose/authorize a single site.
-        url = API + "/oauth2/authorize?" + urlencode({
-            "client_id": self.config.client_id,
-            "redirect_uri": self.config.redirect_uri,
-            "response_type": "code",
-            "state": state,
-        })
+        url = API + "/oauth2/authorize?" + urlencode({**params, "state": state})
         return url, nonce
 
     def complete(self, params, nonce):
@@ -130,6 +146,9 @@ class WordPressConnection:
                 parsed = urlsplit(url)
                 if str(site.get("ID")) != site_id or parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
                     raise ApiError(502, "Thông tin website WordPress không hợp lệ.")
+                if (self.config.publish_site_id and site_id != self.config.publish_site_id
+                        or self.config.publish_site_url and site_origin(url) != site_origin(self.config.publish_site_url)):
+                    raise ApiError(403, "Website được cấp quyền không khớp website xuất bản đã cấu hình.")
                 if site.get("capabilities", {}).get("edit_posts") is False:
                     raise ApiError(403, "Tài khoản này không có quyền viết bài trên website đã chọn.")
                 info = {"id": site_id, "name": html.unescape(re.sub(r"<[^>]*>", "", str(site.get("name") or parsed.hostname)))[:160], "url": url}
@@ -151,19 +170,25 @@ class WordPressConnection:
 
 def register_wordpress_routes(app, connection):
     @app.get("/api/wordpress")
-    async def wordpress_status():
+    async def wordpress_status(request: Request):
+        connection = getattr(request.state, "services", request.app.state).wordpress
         return connection.status()
 
     @app.post("/api/wordpress/connect")
     async def wordpress_connect(request: Request):
+        connection = getattr(request.state, "services", request.app.state).wordpress
         origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
         url, nonce = connection.start(origin)
         response = JSONResponse({"authorizationUrl": url})
         response.set_cookie(COOKIE, nonce, max_age=600, httponly=True, samesite="lax", secure=connection.config.redirect_uri.startswith("https:"), path="/api/wordpress")
+        newsroom_id = getattr(request.state, "user", {}).get("newsroomId")
+        if newsroom_id:
+            response.set_cookie("folio_oauth_newsroom", newsroom_id, max_age=600, httponly=True, samesite="lax", secure=connection.config.redirect_uri.startswith("https:"), path="/api/wordpress/callback")
         return response
 
     @app.get("/api/wordpress/callback")
     async def wordpress_callback(request: Request):
+        connection = getattr(request.state, "services", request.app.state).wordpress
         params = dict(request.query_params)
         # Avoid recording the authorization code in Uvicorn's access log.
         request.scope["query_string"] = b"oauth_callback=redacted"
@@ -172,12 +197,16 @@ def register_wordpress_routes(app, connection):
         except ApiError as error:
             with connection.lock:
                 connection._error = error.message
-        response = RedirectResponse(connection.config.origin + "/#brand", status_code=303, headers={"Referrer-Policy": "no-referrer"})
+        newsroom_id = request.state.user.get("newsroomId")
+        destination = f"/#newsrooms/{newsroom_id}/brand" if newsroom_id else "/#brand"
+        response = RedirectResponse(connection.config.origin + destination, status_code=303, headers={"Referrer-Policy": "no-referrer"})
         response.delete_cookie(COOKIE, path="/api/wordpress")
+        response.delete_cookie("folio_oauth_newsroom", path="/api/wordpress/callback")
         return response
 
     @app.post("/api/wordpress/disconnect")
-    async def wordpress_disconnect():
+    async def wordpress_disconnect(request: Request):
+        connection = getattr(request.state, "services", request.app.state).wordpress
         connection.disconnect()
         response = JSONResponse(connection.status())
         response.delete_cookie(COOKIE, path="/api/wordpress")

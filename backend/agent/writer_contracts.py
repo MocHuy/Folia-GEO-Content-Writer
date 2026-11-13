@@ -71,7 +71,7 @@ def validate_outline(value, prompts):
     return value
 
 
-def draft_schema(sources):
+def draft_schema(sources, max_citations=None):
     pairs = [ref for s in sources for c in s.get('chunks', [])
              if not c.get('security', {}).get('suspicious')
              for ref in [{'sourceId': s['id'], 'chunkId': c['id']}]]
@@ -81,6 +81,8 @@ def draft_schema(sources):
 
     def bind(node):
         if isinstance(node, dict):
+            if max_citations is not None and node.get('items') == REF:
+                node.update(maxItems=max_citations, uniqueItems=True)
             if node.get('properties') == REF['properties']:
                 node['properties'] = {
                     'sourceId': {**STR, 'enum': list(dict.fromkeys(r['sourceId'] for r in pairs))},
@@ -97,7 +99,7 @@ def draft_schema(sources):
 
 
 def draft_batch_request_schema(sections_subset, outline, sources, include_metadata=True, include_faq=True):
-    base = draft_schema(sources)
+    base = draft_schema(sources, max_citations=3)
     props = base['properties']['sections']['items']['properties']
     sections = {}
     for section in sections_subset:
@@ -122,7 +124,7 @@ def draft_batch_request_schema(sections_subset, outline, sources, include_metada
 
     if include_metadata:
         schema_props = {
-            'title': {'type': 'string', 'minLength': 8, 'maxLength': 70},
+            'title': {'type': 'string', 'minLength': 8, 'maxLength': 180},
             'meta_description': {'type': 'string', 'minLength': 50, 'maxLength': 160},
             'excerpt': copy.deepcopy(base['properties']['excerpt']),
             **schema_props,
@@ -187,22 +189,27 @@ def validate_source_limits(value, sources):
                             details=errors[:8], output=value)
 
 
+def expand_sections(value, sections):
+    result = []
+    for section in sections:
+        body = copy.deepcopy(value['sections'][section['id']])
+        if section['level'] == 2:
+            answer = body.pop('answer_first')
+            if not words(answer['text']):
+                raise ProviderError('invalid_output', 'Answer-first của H2 phải có nội dung.', output=value,
+                                    details=[{'path': f"sections.{section['id']}.answer_first.text", 'rule': 'word_count', 'expected': 'Ít nhất một từ'}])
+            body['paragraphs'].insert(0, answer)
+        result.append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
+    return result
+
+
 def expand_draft(value, outline, sources):
     validate(draft_request_schema(outline, sources), value, 'Writer response')
     validate_source_limits(value, sources)
     draft = {key: copy.deepcopy(outline[key]) for key in ['title', 'meta_description', 'primary_keyword', 'secondary_keywords']}
     draft.update(title=value['title'], meta_description=value['meta_description'])
     draft['excerpt'] = value['excerpt']
-    draft['sections'] = []
-    for section in outline['sections']:
-        body = copy.deepcopy(value['sections'][section['id']])
-        if section['level'] == 2:
-            answer = body.pop('answer_first')
-            if not 1 <= len(words(answer['text'])) <= 60:
-                raise ProviderError('invalid_output', 'Answer-first của H2 phải có 1-60 từ.', output=value,
-                                    details=[{'path': f"sections.{section['id']}.answer_first.text", 'rule': 'word_count', 'expected': '1-60'}])
-            body['paragraphs'].insert(0, answer)
-        draft['sections'].append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
+    draft['sections'] = expand_sections(value, outline['sections'])
     draft['faq'] = [{'question': value['faq'][f'faq-{i + 1}']['question'],
                      'target_prompt_ids': copy.deepcopy(item['target_prompt_ids']),
                      'answer': {key: copy.deepcopy(value['faq'][f'faq-{i + 1}'][key]) for key in ['text', 'citations']}}

@@ -1,26 +1,70 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Loader2, LockKeyhole, WifiOff } from "lucide-react";
-import BrandMark from "./BrandMark";
+import { ArrowRight, Check, Eye, EyeOff, Loader2, LockKeyhole, WifiOff } from "lucide-react";
+import BrandMark, { BrandName } from "./BrandMark";
 import { post } from "./api";
 
 import type { User } from "./auth";
 export type { User } from "./auth";
 
-export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
+const USERNAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/;
+
+export default function Login({
+  onLogin,
+  onHome,
+  initialRegister = false,
+}: {
+  onLogin: (user: User) => void;
+  onHome: () => void;
+  initialRegister?: boolean;
+}) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isConnectionError, setIsConnectionError] = useState(false);
   const [pending, setPending] = useState(false);
+  const [registering, setRegistering] = useState(initialRegister);
+  const [showPassword, setShowPassword] = useState(false);
+
+  const trimmedUsername = username.trim();
+  const isUsernameValid = USERNAME_REGEX.test(trimmedUsername);
+  const isPasswordValid = password.length >= 8;
+
+  const validateForm = (): string | null => {
+    if (!trimmedUsername) {
+      return "Vui lòng nhập tên tài khoản.";
+    }
+    if (registering) {
+      if (!isUsernameValid) {
+        return "Tên tài khoản cần 3–32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.";
+      }
+      if (!isPasswordValid) {
+        return "Mật khẩu cần ít nhất 8 ký tự.";
+      }
+    } else {
+      if (!password) {
+        return "Vui lòng nhập mật khẩu.";
+      }
+    }
+    return null;
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (pending) return;
+
+    const validationMsg = validateForm();
+    if (validationMsg) {
+      setError(validationMsg);
+      setIsConnectionError(false);
+      return;
+    }
+
     setPending(true);
     setError("");
     setIsConnectionError(false);
     try {
-      onLogin(await post<User>("/auth/login", { username, password }));
+      if (registering) await post("/auth/register", { username: trimmedUsername, password });
+      onLogin(await post<User>("/auth/login", { username: trimmedUsername, password }));
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : "Không đăng nhập được.";
       if (
@@ -30,13 +74,13 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
         msg.includes("Máy chủ chưa sẵn sàng")
       ) {
         setIsConnectionError(true);
-        setError("Không thể kết nối máy chủ backend. Vui lòng kiểm tra backend FastAPI đang chạy trên cổng 3001.");
-      } else if (
+        setError("Chưa thể kết nối với Folia. Hãy thử lại sau ít phút.");
+      } else if (!registering && (
         msg.includes("401") ||
         msg.toLowerCase().includes("unauthorized") ||
         msg.toLowerCase().includes("mật khẩu") ||
         msg.toLowerCase().includes("tài khoản")
-      ) {
+      )) {
         setIsConnectionError(false);
         setError("Sai tên tài khoản hoặc mật khẩu. Hãy kiểm tra lại thông tin đăng nhập.");
       } else {
@@ -51,31 +95,66 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-title">
-        <div className="login-wordmark"><BrandMark /><strong>Folio</strong></div>
+        <button className="text-link" onClick={onHome}>Về trang giới thiệu</button>
+        <div className="login-wordmark"><BrandMark /><BrandName /></div>
         <div className="login-kicker"><LockKeyhole size={15} /> Không gian biên tập</div>
-        <h1 id="login-title">Đăng nhập</h1>
-        <p>Đăng nhập để vào không gian làm việc của bạn.</p>
+        <h1 id="login-title">{registering ? "Tạo tài khoản" : "Đăng nhập"}</h1>
+        <p>{registering ? "Tạo tài khoản để bắt đầu với tòa soạn của bạn." : "Đăng nhập để vào không gian làm việc của bạn."}</p>
         <form onSubmit={submit}>
           <label htmlFor="login-username">Tài khoản</label>
-          <input
-            id="login-username"
-            autoComplete="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-            autoFocus
-            disabled={pending}
-          />
+          <div className={`login-field-wrap ${registering ? "has-hint" : ""}`}>
+            <input
+              id="login-username"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              autoFocus
+              disabled={pending}
+            />
+          </div>
+          {registering && (
+            trimmedUsername.length === 0 ? (
+              <div className="login-field-hint">3–32 ký tự (chữ, số, dấu chấm, gạch dưới hoặc gạch ngang)</div>
+            ) : isUsernameValid ? (
+              <div className="login-field-hint is-valid"><Check size={13} /> Tên tài khoản hợp lệ</div>
+            ) : (
+              <div className="login-field-hint is-warn">Bắt đầu bằng chữ/số, 3–32 ký tự không dấu</div>
+            )
+          )}
+
           <label htmlFor="login-password">Mật khẩu</label>
-          <input
-            id="login-password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            disabled={pending}
-          />
+          <div className={`login-input-wrap ${registering ? "has-hint" : ""}`}>
+            <input
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={registering ? "new-password" : "current-password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              disabled={pending}
+            />
+            <button
+              type="button"
+              className="login-pw-toggle"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              title={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              tabIndex={-1}
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          {registering && (
+            password.length === 0 ? (
+              <div className="login-field-hint">Tối thiểu 8 ký tự</div>
+            ) : isPasswordValid ? (
+              <div className="login-field-hint is-valid"><Check size={13} /> Đã đủ độ dài tối thiểu ({password.length} ký tự)</div>
+            ) : (
+              <div className="login-field-hint is-warn">Cần thêm {8 - password.length} ký tự nữa</div>
+            )
+          )}
+
           {error && (
             <div className={`login-error ${isConnectionError ? "login-error-connection" : ""}`} role="alert">
               {isConnectionError && <WifiOff size={15} />}
@@ -89,15 +168,25 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
               </>
             ) : (
               <>
-                Vào workspace <ArrowRight size={16} />
+                {registering ? "Tạo tài khoản" : "Đăng nhập"} <ArrowRight size={16} />
               </>
             )}
           </button>
         </form>
-        <div className="login-demo-accounts">
-          <strong>Tài khoản demo cục bộ</strong>
-          <p><code>writer</code> · <code>reviewer</code> · <code>admin</code></p>
-          <span>Mật khẩu chung: <code>123</code></span>
+        <div className="login-switch">
+          <span>{registering ? "Đã có tài khoản?" : "Chưa có tài khoản?"}</span>
+          <button
+            type="button"
+            className="login-switch-action"
+            onClick={() => {
+              setRegistering(!registering);
+              setError("");
+              setShowPassword(false);
+            }}
+            aria-label={registering ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký"}
+          >
+            {registering ? "Đăng nhập" : "Đăng ký"}
+          </button>
         </div>
       </section>
     </main>

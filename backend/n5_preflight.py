@@ -8,8 +8,7 @@ import os
 from pathlib import Path
 
 from .api.errors import ApiError
-from .n5_wordpress import site_origin
-from .wordpress import WordPressConfig
+from .wordpress import WordPressConfig, site_origin
 
 REQUIRED = ('WORDPRESS_CLIENT_ID', 'WORDPRESS_CLIENT_SECRET', 'WORDPRESS_REDIRECT_URI',
             'WORDPRESS_PUBLISH_SITE_ID', 'WORDPRESS_PUBLISH_SITE_URL')
@@ -24,8 +23,8 @@ def preflight(values):
                              publish_site_id=values.get('WORDPRESS_PUBLISH_SITE_ID', ''),
                              publish_site_url=values.get('WORDPRESS_PUBLISH_SITE_URL', ''))
     issues = []
-    if not config.configured:
-        issues.append('OAuth app/callback chưa hợp lệ; callback phải là localhost/127.0.0.1/api/wordpress/callback.')
+    if all(key not in missing for key in REQUIRED[:3]) and not config.configured:
+        issues.append('OAuth app/callback chưa hợp lệ. Client ID phải là số và callback phải trỏ về /api/wordpress/callback trên localhost hoặc 127.0.0.1.')
     if not config.publish_site_id.isdecimal() or int(config.publish_site_id or '0') <= 0:
         issues.append('WORDPRESS_PUBLISH_SITE_ID phải là ID số dương của site thử nghiệm.')
     try:
@@ -35,10 +34,10 @@ def preflight(values):
     return {'configurationReady': not missing and not issues, 'missingVariables': missing,
             'issues': issues, 'fixturePublishingEnabled': values.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').lower() == 'true',
             'networkCalls': 0, 'liveVerified': False,
-            'nextSteps': ['Điền biến còn thiếu trong .env; không gửi secret qua chat/Git.',
-                          'Restart backend, đăng nhập admin và cấp quyền OAuth đúng site.',
+            'nextSteps': ['Lấy Client ID và Client Secret tại https://developer.wordpress.com/apps/ rồi điền vào .env.',
+                          'Nạp cấu hình với docker compose up -d backend hoặc khởi động lại backend cục bộ. Cấp quyền OAuth trong tòa soạn.',
                           'Kiểm GET /api/wordpress/publication-config; chuẩn bị báo cáo thật và reviewer.',
-                          'Thử draft/JSON-LD trước, sau đó xác nhận payload để publish trên site thử.']}
+                          'Kiểm tra một draft được cho phép. Chỉ nghiệm thu xuất bản khi WordPress giữ đủ nội dung và JSON-LD.']}
 
 
 def main():

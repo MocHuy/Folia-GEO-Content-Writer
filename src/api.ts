@@ -1,3 +1,15 @@
+let activeNewsroom = "";
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export function setActiveNewsroom(id: string) {
+  activeNewsroom = id;
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
@@ -6,7 +18,11 @@ export async function api<T>(
   try {
     response = await fetch(`/api${path}`, {
       ...options,
-      headers: { "Content-Type": "application/json", ...options.headers },
+      headers: {
+        "Content-Type": "application/json",
+        ...(activeNewsroom ? { "X-Folio-Newsroom": activeNewsroom } : {}),
+        ...options.headers,
+      },
     });
   } catch {
     throw new Error("Không kết nối được máy chủ. Hãy khởi động ứng dụng rồi thử lại.");
@@ -20,7 +36,7 @@ export async function api<T>(
   if (response.status === 401 && !path.startsWith("/auth/"))
     window.dispatchEvent(new Event("folio:session-expired"));
   if (!response.ok)
-    throw new Error(result.error || "Không thể kết nối với máy chủ.");
+    throw new ApiError(response.status, result.error || "Không thể kết nối với máy chủ.");
   return result;
 }
 export const post = <T>(path: string, data: unknown = {}) =>

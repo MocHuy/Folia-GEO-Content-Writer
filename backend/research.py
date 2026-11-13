@@ -200,7 +200,7 @@ class ResearchService:
         permitted_url(source['originalUrl'], self.domains)
         return {'source': source, 'cached': cached}
 
-    def search(self, query):
+    def search(self, query, *, on_page=None):
         if not self.key:
             raise ProviderError('search_unconfigured', 'Chưa có TAVILY_API_KEY. Thêm khóa vào .env và khởi động lại backend, hoặc nhập URL trong Nguồn tài liệu.')
         if not self.domains:
@@ -245,11 +245,17 @@ class ResearchService:
             urls, cached = self._cached('search:' + query, 900, discover)
         sources, skipped = [], []
         for url in urls:
+            if on_page:
+                on_page(url, 'opening')
             try:
                 source = self.fetch(url)['source']
                 if source['id'] not in {item['id'] for item in sources}:
                     sources.append(source)
+                if on_page:
+                    on_page(source.get('originalUrl') or url, 'read', source['title'])
             except ProviderError as error:
+                if on_page:
+                    on_page(url, 'unavailable')
                 skipped.append({'url': url, 'code': error.code, 'message': str(error)})
         return {'query': query, 'provider': 'Tavily', 'cached': cached, 'sources': sources, 'skipped': skipped,
                 'resultCount': len(urls), 'fetchedAt': now()}

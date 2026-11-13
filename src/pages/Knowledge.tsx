@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Activity, ArrowUpRight, FileText, Flag, Search } from "lucide-react";
-import { Empty, PageHeading, dateLabel, timeLabel } from "../components";
+import { Empty, dateLabel, timeLabel } from "../components";
 import SourceDetails from "../SourceDetails";
 import ResearchPanel from "../features/research/ResearchPanel";
 import type { Source, ResearchStatus } from "../types";
@@ -57,7 +57,7 @@ export default function Knowledge({
       ),
   );
 
-  const selected = list.find((source) => source.id === selectedId) || list[0];
+  const selected = list.find((source) => source.id === selectedId);
 
   const webSources = sources.filter((s) => s.origin === "web");
   const fixtureSources = sources.filter(
@@ -74,7 +74,6 @@ export default function Knowledge({
 
   return (
     <>
-      <PageHeading title="Nguồn tài liệu" />
       {!readOnly && (
         <ResearchPanel
           status={research}
@@ -155,7 +154,7 @@ export default function Knowledge({
         </details>
       )}
 
-      <div className="list-toolbar">
+      {sources.length > 0 && <div className="list-toolbar">
         <div className="filter-group">
           <span className="filter-label">Bộ sưu tập:</span>
           <div className="filter-tabs" role="group" aria-label="Lọc bộ sưu tập">
@@ -190,7 +189,7 @@ export default function Knowledge({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-      </div>
+      </div>}
 
       {list.length ? (
         <div className="knowledge-layout">
@@ -270,14 +269,14 @@ export default function Knowledge({
             }
             aria-label="Chi tiết nguồn"
           >
-            {selected && <SourceDetails source={selected} />}
+            {selected ? <SourceDetails source={selected} /> : <p>Chọn một tài liệu để xem nội dung và thông tin nguồn.</p>}
           </aside>
         </div>
-      ) : (
+      ) : sources.length ? (
         <Empty title="Không tìm thấy tài liệu">
           Đổi bộ lọc hoặc thử từ khóa khác.
         </Empty>
-      )}
+      ) : <Empty title="Tòa soạn chưa có tài liệu" />}
     </>
   );
 }

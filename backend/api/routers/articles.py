@@ -9,30 +9,37 @@ router = APIRouter(prefix="/api/articles", tags=["articles"])
 @router.post("")
 async def create_article(request: Request):
     body = await parse_body(request)
-    api_handlers = request.app.state.api_handlers
+    api_handlers = getattr(request.state, "services", request.app.state).api_handlers
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(api_handlers.dispatch, "articles", "POST", body, user)
 
 
 @router.get("/{article_id}")
 async def get_article(article_id: str, request: Request):
-    api_handlers = request.app.state.api_handlers
+    api_handlers = getattr(request.state, "services", request.app.state).api_handlers
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(api_handlers.dispatch, f"articles/{article_id}", "GET", {}, user)
 
 
 @router.get("/{article_id}/export")
 async def export_article(article_id: str, request: Request):
-    api_handlers = request.app.state.api_handlers
+    api_handlers = getattr(request.state, "services", request.app.state).api_handlers
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(api_handlers.dispatch, f"articles/{article_id}/export", "GET", {}, user)
 
 
+@router.get("/{article_id}/preview")
+async def preview_article(article_id: str, request: Request):
+    from ...web import render_preview
+    store = getattr(request.state, "services", request.app.state).store
+    return await asyncio.to_thread(render_preview, store, article_id)
+
+
 @router.post("/{article_id}/{action}")
 async def article_action(article_id: str, action: str, request: Request):
-    if action not in ("run", "edit", "recheck", "editor", "validate", "approve", "reject"):
+    if action not in ("run", "edit", "revise", "passage-note", "recheck", "editor", "validate", "approve", "reject"):
         raise ApiError(404, "Không tìm thấy thao tác bài viết.")
     body = await parse_body(request)
-    api_handlers = request.app.state.api_handlers
+    api_handlers = getattr(request.state, "services", request.app.state).api_handlers
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(api_handlers.dispatch, f"articles/{article_id}/{action}", "POST", body, user)

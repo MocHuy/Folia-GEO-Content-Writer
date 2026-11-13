@@ -357,7 +357,7 @@ body {
   display: none;
 }
 .article-table tr:hover {
-  background: #fcfaff;
+  background: var(--surface);
 }
 .article-heading h1 {
   font-family: inherit;
@@ -424,7 +424,7 @@ body {
   font-weight: 600;
 }
 .prose mark {
-  background: #efe6f8;
+  background: var(--accent-pale);
 }
 .article-decision {
   display: flex;
@@ -456,8 +456,8 @@ body {
 }
 .claim-filters button[aria-pressed="true"],
 .claim-list button[aria-pressed="true"] {
-  background: #f4edfb;
-  border-color: #c9b4e3;
+  background: var(--surface-cool);
+  border-color: var(--control-line);
 }
 .knowledge-detail,
 .brand-form,

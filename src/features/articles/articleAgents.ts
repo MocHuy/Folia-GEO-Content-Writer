@@ -1,0 +1,46 @@
+import { BookOpen, ListTree, PenLine, Search, ShieldCheck } from "lucide-react";
+import type { Trace } from "../../types";
+
+export const articleAgents = {
+  research: { name: "Bé Tiêu", role: "Nghiên cứu nguồn", icon: Search },
+  outline: { name: "Bé Mè", role: "Lập dàn ý", icon: ListTree },
+  writer: { name: "Bé Gạo", role: "Viết bản thảo", icon: PenLine },
+  check: { name: "Bé Đậu", role: "Kiểm chứng", icon: ShieldCheck },
+  editor: { name: "Bé Cám", role: "Rà soát biên tập", icon: BookOpen },
+};
+
+export type ArticleAgent = keyof typeof articleAgents;
+
+export function editorialRounds(events: Trace[]) {
+  const rounds: Trace[][] = [[]];
+  for (const event of events) {
+    if (event.node === "writer-revision") rounds.push([]);
+    rounds[rounds.length - 1].push(event);
+  }
+  return rounds;
+}
+
+export function agentTask(agent: ArticleAgent, round: number) {
+  if (!round) return articleAgents[agent].role;
+  if (agent === "writer") return `Sửa theo góp ý · Lượt ${round}`;
+  if (agent === "check") return "Kiểm chứng bản sửa";
+  if (agent === "editor") return "Rà soát bản sửa";
+  return articleAgents[agent].role;
+}
+
+export const agentByNode: Record<string, ArticleAgent> = {
+  "web-search": "research",
+  "kb-search": "research",
+  "research-query": "research",
+  research: "research",
+  outline: "outline",
+  writer: "writer",
+  "writer-revision": "writer",
+  "editorial-result": "writer",
+  "claim-extraction": "check",
+  "fact-check": "check",
+  recheck: "check",
+  editor: "editor",
+  validation: "editor",
+  similarity: "editor",
+};

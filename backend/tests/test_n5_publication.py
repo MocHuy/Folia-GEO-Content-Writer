@@ -25,6 +25,7 @@ class FakeWordPress:
         self.timeout_after_write = False
         self.timeout_before_write = False
         self.strip_markup = False
+        self.strip_marker = False
         self.redirect = False
 
     def __call__(self, request):
@@ -33,6 +34,7 @@ class FakeWordPress:
         prefix = '/rest/v1.1/sites/77/posts/'
         assert request.url.path.startswith(prefix)
         suffix = request.url.path.removeprefix(prefix)
+        assert request.url.params['context'] == 'edit'
         if request.method == 'GET':
             self.reads += 1
             if suffix.startswith('slug:'):
@@ -56,16 +58,19 @@ class FakeWordPress:
             if suffix.endswith('/delete'):
                 post['status'] = 'trash'
         post['modified'] = 'version-' + str(self.writes)
+        stored = post.copy()
         if self.strip_markup:
-            post['content'] = post.get('content', '').replace('application/ld+json', 'removed-by-cms')
-        self.posts[post_id] = post
+            stored['content'] = stored['content'].replace('application/ld+json', 'removed-by-cms')
+        if self.strip_marker:
+            stored['content'] = stored['content'].rsplit('\n<!-- folio-action:', 1)[0]
+        self.posts[post_id] = stored
         if self.timeout_after_write:
             raise httpx.ReadTimeout('accepted remotely then response lost', request=request)
         return httpx.Response(200, json=post)
 
 
 def login(client, role):
-    assert client.post('/api/auth/login', json={'username': role, 'password': '123'}).status_code == 200
+    assert client.post('/api/auth/login', json={'username': {'writer': 'user', 'reviewer': 'user2'}.get(role, role), 'password': '123'}).status_code == 200
 
 
 def ok(response, code=200):
@@ -84,7 +89,7 @@ def prepare(tmp_path, *, fixture=True):
         'author': {'@type': 'Person', 'name': 'Tác giả fixture'},
         'publisher': {'@type': 'Organization', 'name': store.state['brand']['name']}}
     article = store.state['articles'][0]
-    article['createdBy'] = 'writer'
+    article['createdBy'] = 'user'
     store.save()
     revision_id = app.state.n5.current(article)
     attach_editor_review(store, article['id'], {
@@ -139,7 +144,7 @@ def test_approved_publish_and_duplicate_execute_one_write(tmp_path):
     ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
     assert remote.writes == 1
     audit = ok(client.get('/api/articles/a1/audit'))
-    assert any(item['action'] == 'publication-decision' and item['actor'] == 'reviewer' for item in audit)
+    assert any(item['action'] == 'publication-decision' and item['actor'] == 'user2' for item in audit)
     assert any(item.get('url') == result['result']['url'] for item in audit)
     data = (tmp_path / 'workspace.sqlite3').read_bytes()
     assert b'n5-stub-token' not in data
@@ -267,6 +272,7 @@ def test_draft_publish_update_slug_delete_and_remote_conflict(tmp_path):
     result = ok(client.post('/api/publication-jobs/' + draft['id'] + '/execute'))
     remote_id = result['result']['remoteId']
     assert result['result']['status'] == 'draft'
+    assert remote.reads == 2  # Check the slug, then verify persisted markup by ID.
     approve_content(client, revision)
     publish = ok(proposal(client, revision, remote_id=remote_id, request_id='publish-request'))
     ok(confirm(client, publish))
@@ -299,14 +305,16 @@ def test_two_reviewers_race_only_one_confirmation_wins(tmp_path):
         assert sorted(pool.map(decide, [1, 2])) == [200, 409]
 
 
-def test_removed_markup_is_not_reported_as_success(tmp_path):
+@pytest.mark.parametrize('removed', ['strip_markup', 'strip_marker'])
+def test_removed_markup_is_not_reported_as_success(tmp_path, removed):
     app, client, remote, revision = prepare(tmp_path)
-    approve_content(client, revision)
-    job = ok(proposal(client, revision))
-    ok(confirm(client, job))
-    remote.strip_markup = True
+    job = ok(proposal(client, revision, action='draft'))
+    setattr(remote, removed, True)
     result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
     assert result['state'] == 'uncertain'
+    assert remote.writes == 1 and remote.reads == 2
+    assert next(iter(remote.posts.values()))['status'] == 'draft'
+    login(client, 'reviewer')
     assert ok(client.post('/api/publication-jobs/' + job['id'] + '/reconcile'))['state'] == 'uncertain'
 
 

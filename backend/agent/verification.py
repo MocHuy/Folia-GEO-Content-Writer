@@ -7,6 +7,7 @@ import copy
 import re
 from ..provider import ProviderError
 from .content import begin, claim, clean, content_hash, evidence_hash, now, location_from_path
+from .events import log
 from .evidence_policy import are_sources_independent, detect_scope_mismatch, resolve_trust_tier
 from .retrieval import tokens, assess_evidence
 from .schemas import extraction_schema, checking_schema
@@ -17,16 +18,22 @@ def cover(actual, expected):
         raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.')
 
 
-def validate_extraction(raw, batch):
+def anchor_extraction(raw, batch):
     cover([unit['unitId'] for unit in raw['units']], [unit['id'] for unit in batch])
     by_id = {unit['id']: unit for unit in batch}
+    recovered = 0
     for out in raw['units']:
         unit = by_id[out['unitId']]
         texts = [clean(item['text']) for item in out['claims']]
-        if any(not text or (text not in clean(unit['text']) and text not in clean(unit['context'])) for text in texts):
-            raise ProviderError('invalid_claims', 'AI phải trích nguyên văn khẳng định từ nội dung của đúng mã; không được diễn đạt lại.')
-        if len(set(texts)) != len(texts):
-            raise ProviderError('invalid_claims', 'AI trả khẳng định trùng nhau trong cùng một mã nội dung.')
+        original_text, original_context = clean(unit['text']), clean(unit['context'])
+        if len(set(texts)) == len(texts) and all(
+            text and (text in original_text or text in original_context) for text in texts
+        ):
+            continue
+        original = unit['context'] if unit['category'] == 'table' else unit['text']
+        out['claims'] = [{'text': original, 'importance': 'important'}]
+        recovered += 1
+    return recovered
 
 
 def validate_checking(raw, batch, allowed):
@@ -40,11 +47,24 @@ def validate_checking(raw, batch, allowed):
 def advance_verification(a, call, limit):
     r = a.get('verification') or begin(a)
     if r['contentHash'] != content_hash(a) or r['evidenceHash'] != evidence_hash(a):
-        raise ValueError('Báo cáo không khớp phiên bản.')
+        log(a, 'fact-check', 'Báo cáo kiểm chứng không khớp bản hiện tại.', 'warning')
+        raise ProviderError('stale_verification', 'Báo cáo không khớp bản hiện tại. Hãy chạy kiểm tra lại.')
     remaining = [u for u in r['units'] if u['id'] not in r['classifications']]
     if remaining:
         batch = remaining[:10]
-        raw = call('claim-extraction', 'Trả đủ mỗi unitId đúng một lần, giữ nguyên toàn bộ mã. Tách claim nguyên tử bằng cách sao chép một đoạn LIÊN TIẾP nguyên văn từ text/context của đúng unitId; không viết lại câu, không thêm chủ ngữ hoặc đổi dấu câu. Bỏ citation [n] khi trích. Không bỏ số liệu trong bảng/list/heading/excerpt. Câu không có sự kiện có thể non_claim với claims rỗng; claim phải có ít nhất một trích dẫn.', {'untrustedContentUnits': batch}, extraction_schema(batch), 'geo_extract_claims', 3500, validate_output=lambda raw: validate_extraction(raw, batch))
+        def anchor_batch(raw):
+            recovered = anchor_extraction(raw, batch)
+            if recovered:
+                log(a, 'claim-extraction', f'Đã dùng nguyên văn bài cho {recovered} mục có trích đoạn không khớp.', 'warning')
+
+        try:
+            raw = call('claim-extraction', 'Trả đủ mỗi unitId đúng một lần, giữ nguyên toàn bộ mã. Tách claim nguyên tử bằng cách sao chép một đoạn LIÊN TIẾP nguyên văn từ text/context của đúng unitId; không viết lại câu, không thêm chủ ngữ hoặc đổi dấu câu. Bỏ citation [n] khi trích. Không bỏ số liệu trong bảng/list/heading/excerpt. Câu không có sự kiện có thể non_claim với claims rỗng; claim phải có ít nhất một trích dẫn.', {'untrustedContentUnits': batch}, extraction_schema(batch), 'geo_extract_claims', 3500, validate_output=anchor_batch)
+        except ProviderError as error:
+            if error.code != 'invalid_batch' or a['runCallCount'] >= limit:
+                raise
+            log(a, 'claim-extraction', 'Bé Đậu sẽ kiểm từng câu gốc trong nhóm trả thiếu hoặc trùng mã.', 'warning')
+            raw = {'units': [{'unitId': unit['id'], 'classification': 'claim', 'claims': []}
+                             for unit in batch]}
         pending = []
         classifications = {}
         for out in raw['units']:
@@ -79,7 +99,15 @@ def advance_verification(a, call, limit):
             words = set(tokens(c['text']))
             ranked = sorted(bank, key=lambda b: (-len(words.intersection(tokens(b['quote']))), b['id']))
             allowed[c['id']] = [b for b in ranked if words.intersection(tokens(b['quote']))][:6]
-        raw = call('fact-check', 'Trả đủ mỗi claimId đúng một lần, sao chép nguyên văn mã. Kiểm cùng chủ thể, quan hệ, số liệu/đơn vị và phạm vi. Citation/quote tồn tại không chứng minh đúng. Chỉ chọn evidenceIds từ ứng viên của từng claim; không có bằng chứng thì evidenceIds rỗng và unverifiable. supported cần tất cả checks true.', {'untrustedClaims': [{'claimId': c['id'], 'text': c['text'], 'evidence': allowed[c['id']]} for c in batch]}, checking_schema(batch, allowed), 'geo_verify_claims', 4000, validate_output=lambda raw: validate_checking(raw, batch, allowed))
+        while True:
+            try:
+                raw = call('fact-check', 'Trả đủ mỗi claimId đúng một lần, sao chép nguyên văn mã. Kiểm cùng chủ thể, quan hệ, số liệu/đơn vị và phạm vi. Citation/quote tồn tại không chứng minh đúng. Chỉ chọn evidenceIds từ ứng viên của từng claim; không có bằng chứng thì evidenceIds rỗng và unverifiable. supported cần tất cả checks true. Viết giải thích ngắn, tối đa hai câu, và tóm tắt nhóm trong một câu.', {'untrustedClaims': [{'claimId': c['id'], 'text': c['text'], 'evidence': allowed[c['id']]} for c in batch]}, checking_schema(batch, {c['id']: allowed[c['id']] for c in batch}), 'geo_verify_claims', 4000, validate_output=lambda raw: validate_checking(raw, batch, allowed))
+                break
+            except ProviderError as error:
+                if error.code != 'token_limit' or len(batch) == 1 or a['runCallCount'] >= limit:
+                    raise
+                batch = batch[:len(batch) // 2]
+                log(a, 'fact-check', f'Bé Đậu chia nhỏ lượt đối chiếu còn {len(batch)} khẳng định.', 'warning')
         updates = {}
         for out in raw['results']:
             c = next((c for c in batch if c['id'] == out['claimId']))

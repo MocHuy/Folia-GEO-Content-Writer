@@ -37,7 +37,7 @@ select:focus {
   border-color: var(--cobalt-dark);
 }
 .button-secondary {
-  border-color: #ded7e6;
+  border-color: var(--line);
 }
 
 .public-site {
@@ -83,7 +83,6 @@ select:focus {
   color: var(--cobalt);
 }
 .home-hero,
-.home-workflow,
 .home-faq,
 .home-start,
 .sample-page {
@@ -192,7 +191,7 @@ select:focus {
   display: flex;
   gap: 12px;
   padding: 15px;
-  background: #faf8fc;
+  background: var(--surface);
   color: var(--cobalt);
 }
 .preview-evidence strong {
@@ -211,10 +210,6 @@ select:focus {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
-.home-workflow {
-  padding: 74px 0 76px;
-  border-top: 1px solid var(--line);
-}
 .home-section-title > span {
   color: var(--cobalt);
   font-size: 10px;
@@ -227,34 +222,6 @@ select:focus {
   letter-spacing: -0.7px;
   line-height: 1.4;
   font-weight: 600;
-}
-.home-workflow ol {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 34px;
-  margin: 36px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.home-workflow li {
-  padding-top: 17px;
-  border-top: 1px solid var(--line);
-}
-.home-workflow li > span {
-  color: var(--cobalt);
-  font-size: 11px;
-  font-weight: 600;
-}
-.home-workflow h3 {
-  margin-top: 14px;
-  font-size: 15px;
-  font-weight: 600;
-}
-.home-workflow li p {
-  margin-top: 9px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.8;
 }
 .home-faq {
   display: grid;
@@ -382,7 +349,7 @@ select:focus {
 .sample-reading blockquote {
   margin: 10px 0 0;
   padding-left: 12px;
-  border-left: 2px solid #d7c6e9;
+  border-left: 2px solid var(--accent-border);
   color: var(--muted);
   font-size: 11px;
   line-height: 1.7;
@@ -449,7 +416,7 @@ select:focus {
   min-height: 42px;
   margin-top: 7px;
   padding: 9px 11px;
-  border: 1px solid #ded7e6;
+  border: 1px solid var(--line);
   border-radius: 4px;
   background: #fff;
   color: var(--ink);
@@ -486,8 +453,8 @@ select:focus {
   cursor: pointer;
 }
 .creation-modes label.selected {
-  border-color: #bca5d9;
-  background: #fbf9fd;
+  border-color: var(--control-line);
+  background: var(--surface);
 }
 .creation-modes input {
   width: 16px;
@@ -628,7 +595,7 @@ select:focus {
   gap: 10px;
   margin: 15px 0;
   padding: 12px;
-  background: #f7f4fb;
+  background: var(--surface-cool);
   color: var(--muted);
   font-size: 11px;
   line-height: 1.7;
@@ -681,7 +648,7 @@ select:focus {
   width: 100%;
   margin-top: 7px;
   padding: 10px 11px;
-  border: 1px solid #ded7e6;
+  border: 1px solid var(--line);
   border-radius: 4px;
   resize: vertical;
   background: #fff;
@@ -692,7 +659,7 @@ select:focus {
 .editable-section {
   margin: 24px 0;
   padding: 15px 18px;
-  border-left: 2px solid #e6daf3;
+  border-left: 2px solid var(--accent-pale);
   background: #fafbfc;
 }
 .editable-section > label small {
@@ -817,7 +784,7 @@ select:focus {
   max-width: 190px;
   min-height: 34px;
   padding: 5px 25px 5px 8px;
-  border: 1px solid #ded7e6;
+  border: 1px solid var(--line);
   border-radius: 4px;
   background-color: #fff;
   color: var(--ink);
@@ -833,7 +800,6 @@ select:focus {
     padding-left: 22px;
   }
   .home-hero,
-  .home-workflow,
   .home-faq,
   .home-start,
   .sample-page {
@@ -892,7 +858,6 @@ select:focus {
     padding: 7px 10px;
   }
   .home-hero,
-  .home-workflow,
   .home-faq,
   .home-start,
   .sample-page {
@@ -922,31 +887,6 @@ select:focus {
   }
   .home-preview {
     padding: 18px;
-  }
-  .home-workflow {
-    padding: 46px 0;
-  }
-  .home-workflow ol {
-    grid-template-columns: 1fr;
-    gap: 19px;
-    margin-top: 24px;
-  }
-  .home-workflow li {
-    display: grid;
-    grid-template-columns: 35px 1fr;
-    column-gap: 10px;
-    padding-top: 13px;
-  }
-  .home-workflow li > span {
-    grid-row: span 2;
-    padding-top: 2px;
-  }
-  .home-workflow h3 {
-    margin-top: 0;
-  }
-  .home-workflow li p {
-    grid-column: 2;
-    margin-top: 5px;
   }
   .home-section-title h2 {
     font-size: 24px;
@@ -1092,7 +1032,6 @@ select:focus {
     font-size: 11px;
   }
   .home-hero,
-  .home-workflow,
   .home-faq,
   .home-start,
   .sample-page {
@@ -1160,7 +1099,7 @@ select:focus {
 .create-layout label select,
 .create-layout label textarea {
   min-height: 42px;
-  border-color: #d1c7dc;
+  border-color: var(--control-line);
   border-radius: 6px;
   color: var(--ink);
   font-size: 14px;
@@ -1179,7 +1118,7 @@ select:focus {
   background: #fff;
 }
 .creation-modes label.selected {
-  border-color: #b9a1d3;
+  border-color: var(--accent-border);
   background: #f5f0fb;
 }
 .creation-modes strong {
@@ -1211,7 +1150,7 @@ select:focus {
   padding: 17px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #f7f4fa;
+  background: var(--surface-cool);
 }
 .create-summary-label {
   color: var(--cobalt-dark);
@@ -1293,9 +1232,9 @@ select:focus {
 .editor-location-note {
   margin: 11px 0;
   padding: 11px 12px;
-  border: 1px solid #e7deef;
+  border: 1px solid var(--accent-pale);
   border-radius: 5px;
-  background: #f6f1fa;
+  background: var(--surface-cool);
   color: #435064;
   font-size: 13px;
   line-height: 1.6;
@@ -1334,7 +1273,7 @@ select:focus {
 .editor-fields textarea {
   min-height: 42px;
   padding: 10px 11px;
-  border-color: #d1c7dc;
+  border-color: var(--control-line);
   border-radius: 6px;
   color: var(--ink);
   font-size: 14px;
@@ -1344,9 +1283,9 @@ select:focus {
   margin: 18px 0;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-left: 3px solid #ddcfec;
+  border-left: 3px solid var(--accent-border);
   border-radius: 0 6px 6px 0;
-  background: #faf8fc;
+  background: var(--surface);
 }
 .editable-section > label small {
   color: var(--muted);
@@ -1386,7 +1325,7 @@ select:focus {
   margin: 0 0 14px;
   padding: 12px 14px;
   border-radius: 6px;
-  background: #f7f3fa;
+  background: var(--surface-cool);
   font-size: 13px;
 }
 .workflow-hint > span:nth-child(even) {
@@ -1400,7 +1339,7 @@ select:focus {
 }
 .list-advanced-filters select {
   min-height: 38px;
-  border-color: #d1c7dc;
+  border-color: var(--control-line);
   border-radius: 5px;
   font-size: 12px;
 }

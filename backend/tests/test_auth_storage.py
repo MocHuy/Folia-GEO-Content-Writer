@@ -61,12 +61,12 @@ def test_sqlite_import_preserves_json_and_survives_restart(tmp_path):
     assert (tmp_path / "workspace.sqlite3").read_bytes().startswith(b"SQLite format 3")
     with sqlite3.connect(tmp_path / "workspace.sqlite3") as db:
         assert db.execute("SELECT count(*) FROM articles").fetchone()[0] == len(source["articles"])
-        assert db.execute("SELECT count(*) FROM users").fetchone()[0] == 4
+        assert db.execute("SELECT count(*) FROM users").fetchone()[0] == 3
     restarted = create_app(tmp_path / "workspace.sqlite3")
     assert restarted.state.store.state["articles"][0]["title"] == "Bài viết hiện có"
 
 
-@pytest.mark.parametrize("username,role", [("writer", "writer"), ("reviewer", "reviewer"), ("admin", "admin")])
+@pytest.mark.parametrize("username,role", [("user", "writer"), ("user2", "reviewer"), ("admin", "admin")])
 def test_role_accounts_and_server_permissions(tmp_path, username, role):
     app = create_app(tmp_path / "roles.sqlite3")
     client = TestClient(app, base_url="http://localhost")
@@ -84,8 +84,8 @@ def test_role_accounts_and_server_permissions(tmp_path, username, role):
     else:
         created = client.post("/api/articles", json={"title": "Bản nháp của writer", "run": False, "author": "admin"})
         assert created.status_code == 201
-        assert created.json()["author"] == "writer"
-        assert created.json()["createdBy"] == "writer"
+        assert created.json()["author"] == "user"
+        assert created.json()["createdBy"] == "user"
     if role != "reviewer":
         for action in ("approve", "reject"):
             assert client.post("/api/articles/a1/" + action, json={"reason": "Không được duyệt"}).status_code == 403
@@ -101,13 +101,13 @@ def test_admin_user_list_is_redacted_and_seeding_preserves_accounts(tmp_path):
     client = TestClient(app, base_url="http://localhost")
     client.post("/api/auth/login", json={"username": "admin", "password": "123"})
     users = client.get("/api/admin/users").json()
-    assert {u["username"] for u in users} == {"user", "writer", "reviewer", "admin"}
+    assert {u["username"] for u in users} == {"user", "user2", "admin"}
     assert all(set(u) == {"username", "role"} for u in users)
     with app.state.store.connect() as db:
         # A restart must not reset an existing credential or role.
-        db.execute("UPDATE users SET password_hash=?, role=? WHERE username='writer'", (b"changed", "reviewer"))
+        db.execute("UPDATE users SET password_hash=?, role=? WHERE username='user'", (b"changed", "reviewer"))
     restarted = TestClient(create_app(path), base_url="http://localhost")
-    assert restarted.post("/api/auth/login", json={"username": "writer", "password": "123"}).status_code == 401
+    assert restarted.post("/api/auth/login", json={"username": "user", "password": "123"}).status_code == 401
     with app.state.store.connect() as db:
         db.execute("UPDATE users SET role='writer' WHERE username='admin'")
     assert client.get("/api/admin/users").status_code == 403
@@ -116,8 +116,32 @@ def test_admin_user_list_is_redacted_and_seeding_preserves_accounts(tmp_path):
 def test_reviewer_identity_is_recorded_and_quality_gate_stays_active(tmp_path):
     app = create_app(tmp_path / "roles.sqlite3")
     client = TestClient(app, base_url="http://localhost")
-    client.post("/api/auth/login", json={"username": "reviewer", "password": "123"})
+    client.post("/api/auth/login", json={"username": "user2", "password": "123"})
     assert client.post("/api/articles/a2/approve").status_code == 409
     approved = client.post("/api/articles/a1/approve")
     assert approved.status_code == 200
-    assert approved.json()["approval"]["actor"] == "reviewer"
+    assert approved.json()["approval"]["actor"] == "user2"
+
+
+
+def test_retiring_default_writer_keeps_newsroom_and_existing_article_access(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    app = create_app(path)
+    auth = app.state.auth
+    salt = b"old-writer-salt"
+    with app.state.store.connect() as db:
+        db.execute("INSERT INTO users VALUES (?, ?, ?, ?)", ("writer", salt, auth._hash("123", salt), "writer"))
+    token, _ = auth.login("writer", "123")
+    room = app.state.newsrooms.create("writer", "Tòa soạn cũ", {
+        "name": "Hiên Trà", "description": "Thương hiệu trà thảo mộc",
+        "audience": "Người thích pha trà", "voice": "Gần gũi",
+    })
+    app.state.newsrooms.add_member("writer", room["id"], "user")
+    restarted = create_app(path)
+    client = TestClient(restarted, base_url="http://localhost")
+    assert restarted.state.auth.user(token) is None
+    assert client.post("/api/auth/login", json={"username": "writer", "password": "123"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "user", "password": "123"}).status_code == 200
+    assert client.get("/api/newsrooms").json() == [{**room, "owner": "user"}]
+    assert client.get(f"/api/newsrooms/{room['id']}/overview").json()["description"] == "Thương hiệu trà thảo mộc"
+    assert restarted.state.auth.request_user({"username": "user", "role": "writer"})["previousUsername"] == "writer"

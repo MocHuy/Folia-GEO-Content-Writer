@@ -1,125 +1,84 @@
-import { useState } from "react";
-import {
-  ArrowDownToLine,
-  ArrowUpRight,
-  CircleCheck,
-  Filter,
-} from "lucide-react";
-import type { Article } from "../types";
-import { PageHeading, dateLabel, timeLabel } from "../components";
+import { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { api } from "../api";
+import { dateLabel, timeLabel } from "../components";
+
+interface RecentActivity {
+  newsroomId: string;
+  newsroomName: string;
+  articleId: string;
+  title: string;
+  at: string;
+  message: string;
+  sample: boolean;
+}
 
 export default function Activity({
-  articles,
-  openArticle,
+  navigate,
 }: {
-  articles: Article[];
-  openArticle: (id: string) => void;
+  navigate: (hash: string) => void;
 }) {
-  const [filter, setFilter] = useState("all");
-  const events = articles
-    .flatMap((article) => article.trace.map((event) => ({ ...event, article })))
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .filter((event) => filter === "all" || event.kind === filter);
-  const groups = [...new Set(events.map((event) => event.article.id))].map(
-    (id) => ({
-      article: articles.find((article) => article.id === id)!,
-      events: events.filter((event) => event.article.id === id),
-    }),
-  );
-  function download() {
-    const blob = new Blob(
-      [
-        events
-          .map(({ article, ...event }) =>
-            JSON.stringify({
-              ...event,
-              articleId: article.id,
-              title: article.title,
-            }),
-          )
-          .join("\n"),
-      ],
-      { type: "application/x-ndjson" },
-    );
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "folio-trace.jsonl";
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
+  const [events, setEvents] = useState<RecentActivity[] | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    api<RecentActivity[]>("/newsrooms/activity", { signal: controller.signal })
+      .then((items) => {
+        if (!controller.signal.aborted) setEvents(items);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
   return (
-    <>
-      <PageHeading title="Nhật ký hoạt động" />
-      <div className="activity-summary">
-        <span className="live-dot" />
-        <span>{events.length} sự kiện đã lưu</span>
-        <label>
-          <Filter size={14} />
-          <select
-            aria-label="Lọc loại sự kiện"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+    <section className="home-activity" aria-labelledby="home-activity-title">
+      <h2 id="home-activity-title">Hoạt động gần đây</h2>
+      {error ? (
+        <div className="home-activity-empty">
+          <p>Chưa tải được hoạt động gần đây.</p>
+          <button
+            className="text-link"
+            onClick={() => {
+              setError(false);
+              setAttempt(attempt + 1);
+            }}
           >
-            <option value="all">Tất cả hoạt động</option>
-            <option value="approval">Quyết định duyệt</option>
-            <option value="warning">Yêu cầu chỉnh sửa</option>
-            <option value="info">Các bước workflow</option>
-          </select>
-        </label>
-        <button className="button button-secondary" onClick={download}>
-          <ArrowDownToLine size={15} />
-          Xuất JSONL
-        </button>
-      </div>
-      <section className="activity-feed">
-        {groups.map((group, index) => (
-          <details
-            className="activity-group"
-            key={group.article.id}
-            open={index === 0 || filter !== "all"}
-          >
-            <summary>
-              <span>
-                <strong>{group.article.title}</strong>
-                <small>
-                  {group.events.length} sự kiện · Cập nhật{" "}
-                  {dateLabel(group.events[0].at)} lúc{" "}
-                  {timeLabel(group.events[0].at)}
-                </small>
-              </span>
-              <span className="activity-expand">+</span>
-            </summary>
-            {group.events.map((event) => (
-              <div key={event.id} className="activity-item">
-                <div className="activity-time">
-                  <span>{dateLabel(event.at)}</span>
-                  <strong>{timeLabel(event.at)}</strong>
-                </div>
-                <div className={`activity-icon activity-${event.kind}`}>
-                  <CircleCheck size={17} strokeWidth={1.4} />
-                </div>
-                <div className="activity-content">
-                  <div>
-                    <span className="event-node">{event.node}</span>
-                    <button onClick={() => openArticle(event.article.id)}>
-                      {event.article.title}
-                      <ArrowUpRight size={13} />
-                    </button>
-                  </div>
-                  <p>{event.message}</p>
-                  <span className="trace-id">
-                    MÃ BÀI / {event.article.id.slice(0, 8)} · SỰ KIỆN /{" "}
-                    {event.id.slice(0, 8)}
+            Thử lại
+          </button>
+        </div>
+      ) : !events?.length ? (
+        <div className="home-activity-empty">
+          <p>{events ? "Chưa có hoạt động." : "Đang tải hoạt động…"}</p>
+        </div>
+      ) : (
+        <ul>
+          {events.map((item) => (
+            <li key={`${item.newsroomId}/${item.articleId}`}>
+              <button
+                onClick={() =>
+                  navigate(
+                    `newsrooms/${item.newsroomId}/articles/${item.articleId}`,
+                  )
+                }
+              >
+                <span className="home-activity-copy">
+                  <strong>{item.title}</strong>
+                  <span>
+                    {item.newsroomName} · {item.sample ? "Dữ liệu mẫu" : item.message}
                   </span>
-                </div>
-              </div>
-            ))}
-          </details>
-        ))}
-        {!events.length && (
-          <p className="empty">Chưa có sự kiện phù hợp với bộ lọc.</p>
-        )}
-      </section>
-    </>
+                </span>
+                <time dateTime={item.at}>
+                  {dateLabel(item.at)} · {timeLabel(item.at)}
+                </time>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

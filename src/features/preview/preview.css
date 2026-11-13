@@ -13,7 +13,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 14px 18px;
-  background: #fbf9fd;
+  background: var(--surface);
   border: 1px solid var(--accent-border);
   border-radius: 6px;
 }
@@ -133,7 +133,7 @@
 
 .uc-card:hover {
   border-color: var(--accent);
-  background: #fdfcff;
+  background: var(--surface);
 }
 
 .uc-header {
@@ -197,7 +197,7 @@
   gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
-  background: #faf8fc;
+  background: var(--surface);
 }
 
 .writer-filter-tabs button {
@@ -226,7 +226,7 @@
 
 .preview-table th {
   padding: 10px 14px;
-  background: #faf8fc;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   font-weight: 600;
@@ -247,7 +247,7 @@
 .version-pill {
   display: inline-block;
   padding: 2px 7px;
-  background: #f1edf6;
+  background: var(--surface-cool);
   color: var(--accent-ink);
   font-size: 11px;
   font-weight: 600;
@@ -358,7 +358,7 @@
 .readonly-draft-paper {
   padding: 24px 28px;
   background: #fdfdfd;
-  border: 1px solid #eeeaf2;
+  border: 1px solid var(--surface-cool);
   border-radius: 4px;
   max-width: 800px;
   line-height: 1.75;
@@ -369,7 +369,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  background: #f1edf6;
+  background: var(--surface-cool);
   color: var(--muted);
   font-size: 11px;
   font-weight: 500;
@@ -393,12 +393,12 @@
 .mini-table th,
 .mini-table td {
   padding: 8px 10px;
-  border: 1px solid #e4deec;
+  border: 1px solid var(--line);
   text-align: left;
 }
 
 .mini-table th {
-  background: #fbf9fd;
+  background: var(--surface);
 }
 
 .reviewer-sidebar {
@@ -509,7 +509,7 @@
   font-size: 12px;
   padding: 8px 12px;
   border-radius: 4px;
-  background: #fbf9fd;
+  background: var(--surface);
 }
 
 .text-warning {
@@ -533,8 +533,8 @@
 }
 
 .role-writer {
-  background: #f0e9f7;
-  color: #60427d;
+  background: var(--accent-pale);
+  color: var(--accent-ink);
 }
 
 .role-reviewer {
@@ -561,8 +561,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px;
-  background: #fbf9fd;
-  border: 1px solid #eeeaf2;
+  background: var(--surface);
+  border: 1px solid var(--surface-cool);
   border-radius: 4px;
 }
 
@@ -662,8 +662,8 @@
 
 .prompt-item-card {
   padding: 10px 12px;
-  background: #fbf9fd;
-  border: 1px solid #eeeaf2;
+  background: var(--surface);
+  border: 1px solid var(--surface-cool);
   border-radius: 4px;
 }
 
@@ -697,8 +697,8 @@
 }
 
 .intent-navigational {
-  background: #f0e9f7;
-  color: #60427d;
+  background: var(--accent-pale);
+  color: var(--accent-ink);
 }
 
 .topic-badge {
@@ -788,7 +788,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #faf8fc;
+  background: var(--surface);
 }
 
 .rule-card.pass {
@@ -845,8 +845,8 @@
 
 .code-block {
   padding: 12px;
-  background: #252130;
-  color: #f6f4f8;
+  background: var(--ink);
+  color: var(--paper);
   border-radius: 4px;
   font-size: 11px;
   overflow-x: auto;
@@ -870,7 +870,7 @@
 
 .progress-bar-track {
   height: 8px;
-  background: #f1edf6;
+  background: var(--surface-cool);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -890,7 +890,7 @@
 }
 
 .metric-pill.before {
-  background: #f1edf6;
+  background: var(--surface-cool);
   color: var(--muted);
 }
 
@@ -923,8 +923,8 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  background: #fbf9fd;
-  border: 1px solid #eeeaf2;
+  background: var(--surface);
+  border: 1px solid var(--surface-cool);
   border-radius: 4px;
   font-size: 12px;
 }
@@ -936,7 +936,7 @@
 .revision-scenario-box {
   padding: 14px;
   background: #fdfdfd;
-  border: 1px solid #eeeaf2;
+  border: 1px solid var(--surface-cool);
   border-radius: 4px;
   font-size: 12px;
   line-height: 1.7;
@@ -992,8 +992,8 @@
 
 .member-endpoints {
   padding: 8px 10px;
-  background: #faf8fc;
-  border: 1px solid #eeeaf2;
+  background: var(--surface);
+  border: 1px solid var(--surface-cool);
   border-radius: 4px;
   font-size: 11px;
 }

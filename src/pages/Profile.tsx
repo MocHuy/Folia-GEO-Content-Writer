@@ -1,10 +1,8 @@
 import {
   LogOut,
   HelpCircle,
-  Sparkles,
   ShieldCheck,
   Building2,
-  ExternalLink,
   Keyboard,
 } from "lucide-react";
 import type { Brand as BrandType } from "../types";
@@ -13,10 +11,9 @@ import { PageHeading } from "../components";
 
 export interface ProfileProps {
   user: User;
-  brand: BrandType;
+  brand?: BrandType;
   onLogout: () => void;
   onOpenHelp: () => void;
-  onNavigate: (page: string) => void;
 }
 
 export default function Profile({
@@ -24,15 +21,15 @@ export default function Profile({
   brand,
   onLogout,
   onOpenHelp,
-  onNavigate,
 }: ProfileProps) {
   const displayName = user.username.charAt(0).toUpperCase() + user.username.slice(1);
-  const roleDescription =
-    user.role === "reviewer"
-      ? "Người duyệt bài: đọc và đối chiếu bằng chứng, duyệt hoặc trả sửa bài viết lên trang thử nghiệm local."
-      : user.role === "writer"
-        ? "Biên tập viên: soạn thảo bài viết mới, gắn thẻ dữ liệu mẫu/AI và gửi yêu cầu kiểm tra nội dung."
-        : "Quản trị viên: quản trị danh sách tài khoản, điều chỉnh hồ sơ thương hiệu và kiểm soát tích hợp.";
+  const roleDescription = {
+    member: "Bạn có thể tạo tòa soạn hoặc tham gia tòa soạn bằng tên tài khoản này.",
+    owner: "Bạn quản lý thành viên, hồ sơ và quy trình duyệt của tòa soạn.",
+    reviewer: "Bạn đọc, đối chiếu bằng chứng và quyết định duyệt hoặc yêu cầu sửa bài.",
+    writer: "Bạn soạn bản thảo, xem kết quả kiểm tra và gửi bài để duyệt.",
+    admin: "Bạn quản lý các tài khoản trong không gian làm việc.",
+  }[user.role];
 
   return (
     <div className="profile-page-container">
@@ -77,7 +74,7 @@ export default function Profile({
         </div>
 
         {/* Workspace Card */}
-        <div className="profile-card profile-workspace-card">
+        {brand && <div className="profile-card profile-workspace-card">
           <div className="profile-card-header">
             <div className="profile-card-icon" aria-hidden="true">
               <Building2 size={18} />
@@ -91,7 +88,7 @@ export default function Profile({
           <div className="profile-workspace-details">
             <div className="workspace-stat-item">
               <span className="workspace-stat-label">Tên thương hiệu</span>
-              <strong className="workspace-stat-value">{brand.name || "Hiên Trà"}</strong>
+              <strong className="workspace-stat-value">{brand.name}</strong>
             </div>
             {brand.tagline && (
               <div className="workspace-stat-item">
@@ -105,27 +102,12 @@ export default function Profile({
                 <span className="workspace-stat-value">{brand.voice}</span>
               </div>
             )}
-            <div className="workspace-stat-item">
-              <span className="workspace-stat-label">Trạng thái lưu trữ</span>
-              <span className="workspace-stat-value">Cơ sở dữ liệu máy cục bộ (SQLite)</span>
-            </div>
           </div>
 
-          <div className="profile-card-footer">
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => onNavigate("brand")}
-            >
-              <Sparkles size={14} />
-              <span>Cấu hình thương hiệu</span>
-              <ExternalLink size={13} />
-            </button>
-          </div>
-        </div>
+        </div>}
 
         {/* Keyboard shortcuts & navigation reference */}
-        <div className="profile-card profile-shortcuts-card">
+        {user.role !== "member" && <div className="profile-card profile-shortcuts-card">
           <div className="profile-card-header">
             <div className="profile-card-icon" aria-hidden="true">
               <Keyboard size={18} />
@@ -141,32 +123,18 @@ export default function Profile({
               <span>Tìm bài viết trong workspace</span>
               <kbd>Ctrl K</kbd>
             </li>
-            {user.role === "writer" && (
+            {(user.role === "writer" || user.role === "owner") && brand && (
               <li>
                 <span>Tạo bài viết mới</span>
                 <kbd>N</kbd>
               </li>
             )}
             <li>
-              <span>Chuyển đổi giữa các tab điều hướng</span>
-              <div className="shortcut-keys">
-                <kbd>←</kbd>
-                <kbd>→</kbd>
-              </div>
-            </li>
-            <li>
-              <span>Về tab đầu tiên / tab cuối cùng</span>
-              <div className="shortcut-keys">
-                <kbd>Home</kbd>
-                <kbd>End</kbd>
-              </div>
-            </li>
-            <li>
               <span>Đóng hộp thoại trợ giúp / popup</span>
               <kbd>Esc</kbd>
             </li>
           </ul>
-        </div>
+        </div>}
       </div>
     </div>
   );

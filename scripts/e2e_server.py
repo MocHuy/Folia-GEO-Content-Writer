@@ -3,10 +3,12 @@ import sys
 import copy
 import tempfile
 from pathlib import Path
+from http.cookies import SimpleCookie
+from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
-from backend.tests.test_n5_publication import prepare
+from backend.tests.test_n5_publication import FakeWordPress, prepare
 from backend.tests.test_editor_v2 import report_for
 from backend.n5_contracts import attach_editor_review
 from backend.agent.content import content_hash
@@ -35,6 +37,33 @@ if __name__ == '__main__':
     async def test_origin(scope, receive, send):
         if scope.get('type') == 'http' and scope.get('path') == '/__qa/calls':
             return await JSONResponse({'writes':remote.writes,'reads':remote.reads,'realNetworkCalls':0})(scope,receive,send)
+        if scope.get('type') == 'http' and scope.get('path') == '/api/__qa/newsroom-fixture' and scope.get('method') == 'POST':
+            headers = dict(scope.get('headers', []))
+            cookies = SimpleCookie()
+            cookies.load(headers.get(b'cookie', b'').decode())
+            user = app.state.auth.user(cookies['folio_session'].value if 'folio_session' in cookies else None)
+            newsroom_id = parse_qs(scope.get('query_string', b'').decode()).get('newsroom', [''])[0]
+            if not user:
+                return await JSONResponse({'error': 'login required'}, status_code=401)(scope, receive, send)
+            membership = app.state.newsrooms.membership(user['username'], newsroom_id)
+            if membership['role'] != 'owner':
+                return await JSONResponse({'error': 'owner required'}, status_code=403)(scope, receive, send)
+            tenant = app.state.newsroom_services.get(newsroom_id, membership['name'])
+            fixture = copy.deepcopy(store.state['articles'][0])
+            fixture['createdBy'] = user['username']
+            fixture.pop('schemaResult', None)
+            tenant.store.state.update(
+                brand=copy.deepcopy(store.state['brand']),
+                sources=copy.deepcopy(store.state['sources']),
+                articles=[fixture],
+            )
+            tenant.store.save()
+            attach_editor_review(tenant.store, fixture['id'], report_for(tenant.store, fixture=True))
+            tenant.wordpress._token = 'n5-stub-token'
+            tenant.wordpress._site = {'id': '77', 'url': 'https://n5-example.wordpress.com', 'name': 'Offline N5 site'}
+            import httpx
+            tenant.wordpress.transport = httpx.MockTransport(FakeWordPress())
+            return await JSONResponse({'articleId': fixture['id']})(scope, receive, send)
         # Dedicated Vite port avoids touching an already-running user's app.
         # Translate only this test origin into the backend's allowed local origin.
         scope['headers'] = [

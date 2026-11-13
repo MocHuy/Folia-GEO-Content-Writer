@@ -241,19 +241,18 @@ Dự án hỗ trợ 2 hình thức khởi chạy: **Chạy tự động bằng D
 - Đã cài đặt **Docker Desktop** (trên Windows/macOS) hoặc **Docker Engine & Docker Compose** (trên Linux).
 
 #### 2. Khởi chạy
-Mở terminal tại thư mục gốc và chạy:
+Mở terminal tại thư mục gốc. Tạo `.env` từ `.env.example` nếu chưa có. Điền `POSTGRES_PASSWORD` bằng mật khẩu đang dùng nếu volume PostgreSQL đã tồn tại.
 
 ```bash
-docker compose up --build
+docker compose config --quiet
+docker compose up -d --build
 ```
-
-*(Nếu muốn chạy ngầm để tiếp tục dùng terminal, thêm cờ `-d`: `docker compose up -d`)*
 
 - Truy cập giao diện ứng dụng: **[http://localhost:5173](http://localhost:5173)**
 - Kiểm tra API: **[http://localhost:3001/api/health](http://localhost:3001/api/health)**
-- Kết nối trực tiếp cơ sở dữ liệu: `localhost:5432` (User: `folio`, Password: `folio_password`, Database: `folio_db`)
+- Kết nối trực tiếp cơ sở dữ liệu: `127.0.0.1:5432`, user `folio`, database `folio_db`. Dùng mật khẩu trong `.env`.
 
-Vite tự cập nhật khi sửa mã nguồn frontend. Sau khi sửa mã Python, chạy `docker compose restart backend`.
+Vite tự cập nhật khi sửa mã nguồn frontend. Sau khi sửa mã Python, chạy `docker compose restart backend`. Sau khi sửa biến trong `.env`, chạy `docker compose up -d backend` để nạp cấu hình mới. Xem [kết nối WordPress.com và giao diện Hiên Trà](docs/wordpress-hien-tra.md).
 
 Lần khởi động đầu tiên trên database trống sẽ tạo dữ liệu demo. Nếu cần chuyển dữ liệu từ `.local/workspace.sqlite3`, chạy các lệnh sau trước khi khởi động backend lần đầu trên volume mới:
 
@@ -270,7 +269,7 @@ File SQL chứa dữ liệu workspace và thông tin xác thực đã băm. Gi�
 Khi không sử dụng nữa:
 
 ```bash
-docker compose down
+docker compose stop
 ```
 
 ---
@@ -333,24 +332,26 @@ Nếu bạn muốn chạy database PostgreSQL bằng Docker nhưng muốn chạy
 docker compose up -d postgres
 
 # 2. Khởi chạy ứng dụng ngoài máy thật
-DATABASE_URL=postgresql://folio:folio_password@127.0.0.1:5432/folio_db npm run dev
+# Đặt DATABASE_URL và PGPASSWORD cục bộ theo .env.example.
+docker compose stop frontend backend
+npm run dev
 ```
 
 ---
 
-## Tài Khoản Thử Nghiệm (Demo Accounts)
+## Tài khoản mặc định
 
 Hệ thống được cấu hình sẵn 3 tài khoản mặc định phục vụ kiểm thử cục bộ:
 
 | Tài khoản | Mật khẩu | Vai trò và phạm vi nghiệp vụ |
 | :--- | :--- | :--- |
 | **`admin`** | `123` | Quản trị viên hệ thống: Quản lý toàn bộ tài khoản Reviewer/Writer, can thiệp xử lý sự cố kỹ thuật (kẹt job xuất bản, chẩn đoán AI), cấu hình nhận diện thương hiệu và kết nối an toàn WordPress |
-| **`writer`** | `123` | Cộng tác viên biên tập: Khởi tạo bài viết, sửa bản thảo, chạy trợ lý AI sinh nội dung, nộp bài sang hàng chờ duyệt |
-| **`reviewer`** | `123` | Người kiểm duyệt / Chủ biên: Thẩm định hàng chờ, đối chiếu bằng chứng chỉ đọc, trả bài kèm lý do hoặc duyệt xuất bản WordPress |
+| **`user`** | `123` | Cộng tác viên biên tập: Khởi tạo bài viết, sửa bản thảo, chạy trợ lý AI sinh nội dung, nộp bài sang hàng chờ duyệt |
+| **`user2`** | `123` | Người kiểm duyệt / Chủ biên: Thẩm định hàng chờ, đối chiếu bằng chứng chỉ đọc, trả bài kèm lý do hoặc duyệt xuất bản WordPress |
 
 *(Lưu ý về trải nghiệm 2 chế độ:*
 - *Trong **Chế độ Cá nhân (Solo Mode)**: Người dùng có thể sử dụng một tài khoản duy nhất để vừa tạo bài, vừa tự đối chiếu và bấm duyệt xuất bản mà không bị cản trở bởi quy trình phân quyền.*
-- *Trong **Chế độ Đội ngũ (Strict Team Mode)**: Đăng nhập tài khoản `writer` để nộp bản thảo, sau đó mở tab khác đăng nhập `reviewer` để trải nghiệm quy trình thẩm định hai lớp độc lập).*
+- *Trong **Chế độ Đội ngũ (Strict Team Mode)**: Đăng nhập tài khoản `user` để nộp bản thảo, sau đó mở phiên riêng đăng nhập `user2` để trải nghiệm quy trình thẩm định hai lớp độc lập).*
 
 ---
 

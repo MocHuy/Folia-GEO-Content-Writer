@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
-  CircleAlert,
   Loader2,
   RotateCcw,
   Save,
@@ -18,6 +17,7 @@ export default function ArticleEditor({
   onSaved,
   onDirtyChange,
   selectedText,
+  selectedLocation,
   connected,
 }: {
   article: Article;
@@ -26,6 +26,7 @@ export default function ArticleEditor({
   onSaved: () => Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
   selectedText?: string;
+  selectedLocation?: { value: string };
   connected: boolean;
 }) {
   const [content, setContent] = useState<Section[]>([]);
@@ -41,7 +42,7 @@ export default function ArticleEditor({
   const [locateMessage, setLocateMessage] = useState("");
   const initial = useRef("");
   const baseVersion = useRef(article.contentVersion);
-  const paragraphRefs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const fieldsRef = useRef<HTMLFieldSetElement>(null);
   useEffect(() => {
     if (!open) return;
     const snapshot = {
@@ -83,27 +84,27 @@ export default function ArticleEditor({
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
   useEffect(() => {
-    if (!open || !selectedText || !content.length) return;
+    if (!open || (!selectedText && !selectedLocation) || !content.length) return;
     const frame = requestAnimationFrame(() => {
-      const index = content.findIndex((section) =>
-        section.paragraphs.join("\n\n").includes(selectedText),
-      );
-      const target = index >= 0 ? paragraphRefs.current[index] : null;
-      if (target) {
-        const start = target.value.indexOf(selectedText);
-        target.focus();
-        target.setSelectionRange(start, start + selectedText.length);
-        target.scrollIntoView({ block: "center" });
-        setLocateMessage("");
-      } else
-        setLocateMessage(
-          "Không tìm thấy nguyên văn câu trong các đoạn có thể sửa. Hãy đối chiếu phần mở bài, tiêu đề, danh sách hoặc bảng tương ứng.",
-        );
+      const fields = Array.from(fieldsRef.current?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-edit-location]") || []);
+      const location = selectedLocation?.value.replace(/^(content\.\d+\.(?:paragraphs|list))\.\d+$/, "$1");
+      const target = selectedText
+        ? fields.find((field) => field.value.includes(selectedText))
+        : fields.find((field) => field.dataset.editLocation === location);
+      if (!target) {
+        setLocateMessage("Không tìm thấy vị trí trong nội dung đang sửa.");
+        return;
+      }
+      const details = target.closest("details");
+      if (details) details.open = true;
+      target.focus({ preventScroll: true });
+      const start = selectedText ? target.value.indexOf(selectedText) : 0;
+      target.setSelectionRange(start, selectedText ? start + selectedText.length : target.value.length);
+      target.scrollIntoView({ block: "center" });
+      setLocateMessage("");
     });
     return () => cancelAnimationFrame(frame);
-    // Resolve once per selection; typing must not pull the cursor away.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, selectedText, content.length]);
+  }, [open, selectedText, selectedLocation, content.length]);
   function close() {
     if (
       !busy &&
@@ -263,15 +264,8 @@ export default function ArticleEditor({
           disabled={busy}
         >
           <ArrowLeft size={15} />
-          Về bản thảo
+          Thoát chỉnh sửa
         </button>
-      </div>
-      <div className="editor-notice">
-        <CircleAlert size={17} />
-        <p>
-          Lưu tạo phiên bản mới và kiểm tra lại. Báo cáo và duyệt cũ sẽ mất hiệu
-          lực. Giữ dấu [n] cạnh thông tin có nguồn.
-        </p>
       </div>
       {locateMessage && (
         <p className="editor-location-note" role="status">
@@ -335,10 +329,12 @@ export default function ArticleEditor({
           void save();
         }}
       >
-        <fieldset disabled={busy} className="editor-fields">
+        <fieldset ref={fieldsRef} disabled={busy} className="editor-fields">
           <label>
             Tiêu đề bài
             <input
+              className="draft-heading"
+              data-edit-location="title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               minLength={8}
@@ -346,11 +342,26 @@ export default function ArticleEditor({
               required
             />
           </label>
+          <label>
+            Mở bài
+            <textarea
+              className="draft-body"
+              data-edit-location="excerpt"
+              value={excerpt}
+              onChange={(e) => setExcerpt(e.target.value)}
+              minLength={1}
+              maxLength={1200}
+              rows={4}
+              required
+            />
+          </label>
           {article.outline && (
-            <>
+            <details className="editor-section-settings">
+              <summary>Mô tả bài và từ khóa</summary>
               <label>
                 Meta description
                 <textarea
+                  data-edit-location="metaDescription"
                   value={metaDescription}
                   maxLength={500}
                   rows={3}
@@ -370,24 +381,16 @@ export default function ArticleEditor({
                   }
                 />
               </label>
-            </>
+            </details>
           )}
-          <label>
-            Mở bài
-            <textarea
-              value={excerpt}
-              onChange={(e) => setExcerpt(e.target.value)}
-              minLength={1}
-              maxLength={1200}
-              rows={4}
-              required
-            />
-          </label>
           {content.map((section, index) => (
-            <section className="editable-section" key={index}>
+            <section className="editable-section" key={index}
+              id={section.id ? `draft-section-${section.id}` : undefined}>
               <label>
                 Tiêu đề mục {index + 1}
                 <input
+                  className="draft-heading"
+                  data-edit-location={`content.${index}.heading`}
                   value={section.heading}
                   onChange={(e) => change(index, "heading", e.target.value)}
                   maxLength={180}
@@ -395,7 +398,9 @@ export default function ArticleEditor({
                 />
               </label>
               {section.id && (
-                <div className="writer-review-toolbar">
+                <details className="editor-section-settings">
+                  <summary>Cấu trúc mục</summary>
+                  <div className="writer-review-toolbar">
                   <label>
                     Cấp heading{" "}
                     <select
@@ -443,14 +448,14 @@ export default function ArticleEditor({
                       ))}
                     </select>
                   </label>
-                </div>
+                  </div>
+                </details>
               )}
               <label>
                 Nội dung mục {index + 1}
                 <textarea
-                  ref={(element) => {
-                    paragraphRefs.current[index] = element;
-                  }}
+                  className="draft-body"
+                  data-edit-location={`content.${index}.paragraphs`}
                   value={section.paragraphs.join("\n\n")}
                   onChange={(e) => change(index, "paragraphs", e.target.value)}
                   rows={Math.min(
@@ -467,6 +472,8 @@ export default function ArticleEditor({
                 <label>
                   Danh sách mục {index + 1}
                   <textarea
+                    className="draft-body"
+                    data-edit-location={`content.${index}.list`}
                     value={section.list.join("\n")}
                     onChange={(e) => change(index, "list", e.target.value)}
                     rows={4}
@@ -485,6 +492,7 @@ export default function ArticleEditor({
                             Hàng {rowIndex + 1}, cột {cellIndex + 1}
                           </span>
                           <textarea
+                            data-edit-location={`content.${index}.table.${rowIndex}.${cellIndex}`}
                             value={cell}
                             rows={2}
                             onChange={(e) =>

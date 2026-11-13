@@ -178,7 +178,7 @@
 .form-stack select {
   min-height: 42px;
   padding: 9px 11px;
-  border: 1px solid #d1c7dc;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   color: var(--ink);
   font-size: 14px;
@@ -430,7 +430,7 @@
 }
 .list-search {
   min-height: 38px;
-  border: 1px solid #d1c7dc;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   background: #fff;
 }
@@ -582,7 +582,7 @@
 .activity-summary select {
   min-height: 38px;
   padding: 6px 30px 6px 10px;
-  border: 1px solid #d1c7dc;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   background: #fff;
   color: var(--ink);
@@ -726,7 +726,7 @@
 }
 .measurement-selector select {
   min-height: 38px;
-  border: 1px solid #d1c7dc;
+  border: 1px solid var(--control-line);
   border-radius: 6px;
   background: #fff;
   color: var(--ink);

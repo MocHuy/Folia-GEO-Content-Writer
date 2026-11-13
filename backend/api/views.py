@@ -13,11 +13,18 @@ def revoke_stale_approval(article):
     return True
 
 
-def article_view(article):
+def article_view(article, live_activity=None):
     revoke_stale_approval(article)
     current = approval_current(article)
     return {
-        **article,
+        **{key: value for key, value in article.items()
+           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest'}},
+        **({'editorialRequest': {'kind': article['editorialRequest']['kind']}}
+           if article.get('editorialRequest') else {}),
+        **({'pendingOutline': article['editorialRequest']['outline']}
+           if article['status'] == 'writing' and (article.get('editorialRequest') or {}).get('kind') == 'outline'
+           else {}),
+        "activeActivity": live_activity,
         "approvalCurrent": current,
         "approvalReasons": []
         if article["status"] == "published" and current

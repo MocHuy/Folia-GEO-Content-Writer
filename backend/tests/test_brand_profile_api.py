@@ -37,7 +37,7 @@ def complete_profile(version=1):
 
 
 def login(client, role='admin'):
-    assert client.post('/api/auth/login', json={'username': role, 'password': '123'}).status_code == 200
+    assert client.post('/api/auth/login', json={'username': {'writer': 'user', 'reviewer': 'user2'}.get(role, role), 'password': '123'}).status_code == 200
 
 
 def make_client(tmp_path, brief_client=None):

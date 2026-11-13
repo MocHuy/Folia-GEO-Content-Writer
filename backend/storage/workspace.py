@@ -18,11 +18,12 @@ from ..api.errors import ApiError
 class Store:
     managed_schema = False
 
-    def __init__(self, path):
+    def __init__(self, path, initial_state=None):
         requested = Path(path)
         self.path = requested if requested.suffix in (".db", ".sqlite", ".sqlite3") else requested.with_suffix(".sqlite3")
         self.legacy_path = requested if requested.suffix == ".json" else self.path.with_suffix(".json")
         self.lock = threading.RLock()
+        self.live_activity = {}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.executescript("""
@@ -33,9 +34,9 @@ class Store:
                 CREATE TABLE IF NOT EXISTS sessions (token_hash BLOB PRIMARY KEY, username TEXT NOT NULL REFERENCES users(username), expires_at INTEGER NOT NULL);
                 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
             """)
-        self._initialize(self.legacy_path)
+        self._initialize(self.legacy_path, initial_state)
 
-    def _initialize(self, legacy_path=None):
+    def _initialize(self, legacy_path=None, initial_state=None):
         with self.connect() as db:
             present = db.execute("SELECT 1 FROM workspace_meta WHERE key='schemaVersion'").fetchone()
         self.n5 = N5Repository(self)
@@ -52,7 +53,7 @@ class Store:
                     self.source_repo.backfill_source(db, source)
         else:
             existing = legacy_path is not None and legacy_path.exists()
-            state = json.loads(legacy_path.read_text(encoding="utf-8-sig")) if existing else copy.deepcopy(TEMPLATE)
+            state = json.loads(legacy_path.read_text(encoding="utf-8-sig")) if existing else copy.deepcopy(initial_state if initial_state is not None else TEMPLATE)
             if state.get("schemaVersion") not in (1, 2, 3):
                 raise ValueError("Workspace không hợp lệ; giữ file để kiểm tra.")
             if existing and state["schemaVersion"] != 3:

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { Workspace } from "../types";
 
-export function useWorkspace(enabled: boolean, identity?: string) {
+export function useWorkspace(enabled: boolean, username?: string, newsroomId?: string) {
+  const identity = enabled ? `${username}:${newsroomId || "legacy"}` : "";
+  const [loadedIdentity, setLoadedIdentity] = useState("");
   const [data, setData] = useState<Workspace | null>(null);
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
@@ -10,13 +12,16 @@ export function useWorkspace(enabled: boolean, identity?: string) {
   const generation = useRef(0);
   const refresh = useCallback(async () => {
     const started = generation.current;
-    const workspace = await api<Workspace>("/workspace");
+    const workspace = await api<Workspace>("/workspace", {
+      headers: { "X-Folio-Newsroom": newsroomId || "" },
+    });
     if (started !== generation.current) return;
     setData(workspace);
+    setLoadedIdentity(identity);
     setError("");
     setConnected(true);
     setUpdatedAt(new Date().toISOString());
-  }, []);
+  }, [identity, newsroomId]);
   useEffect(() => {
     if (!enabled) {
       setData(null);
@@ -25,6 +30,10 @@ export function useWorkspace(enabled: boolean, identity?: string) {
       return;
     }
     let active = true;
+    setLoadedIdentity(identity);
+    setData(null);
+    setConnected(false);
+    setError("");
     const load = () =>
       refresh().catch((err: Error) => {
         if (active) {
@@ -45,5 +54,12 @@ export function useWorkspace(enabled: boolean, identity?: string) {
       window.removeEventListener("focus", onFocus);
     };
   }, [enabled, identity, refresh]);
-  return { data, error, connected, updatedAt, refresh };
+  const matches = enabled && loadedIdentity === identity;
+  return {
+    data: matches ? data : null,
+    error: matches ? error : "",
+    connected: matches && connected,
+    updatedAt: matches ? updatedAt : "",
+    refresh,
+  };
 }

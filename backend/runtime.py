@@ -13,6 +13,9 @@ ACTIVE = {"researching", "writing", "checking"}
 def tick(store, ai_client):
     state = store.state
     with store.lock:
+        if not hasattr(store, 'live_activity'):
+            store.live_activity = {}
+        activities = store.live_activity
         article_ids = [
             article["id"]
             for article in state["articles"]
@@ -23,6 +26,8 @@ def tick(store, ai_client):
             original = next(a for a in state["articles"] if a["id"] == article_id)
             if original["status"] not in ACTIVE:
                 continue
+            if article_id in activities:
+                continue
             if original.get("engine") == "ai" and not ai_client:
                 continue
             candidate = copy.deepcopy(original)
@@ -31,26 +36,44 @@ def tick(store, ai_client):
                            "articles": [{key: copy.deepcopy(a[key]) for key in ('id', 'title', 'excerpt', 'content')}
                                         for a in state['articles'] if a['id'] != article_id]}
             trace_start = len(candidate.get('trace', []))
+            activities[article_id] = None
+
+        def observe(event):
+            with store.lock:
+                previous = activities.get(article_id) or {}
+                preview = {'preview': previous['preview']} if 'preview' in previous else {}
+                activities[article_id] = {**preview, **event}
         try:
             if candidate.get("engine") == "ai":
-                advance(candidate, input_state, ai_client, getattr(store, 'research_client', None))
+                advance(candidate, input_state, ai_client, getattr(store, 'research_client', None), observe=observe)
             else:
                 demo_step(candidate, input_state)
         except Exception as error:
             stage = next(
                 (event['node'] for event in reversed(candidate.get('trace', [])[trace_start:])
-                 if event['node'] in {'outline', 'writer', 'editor', 'claim-extraction', 'fact-check', 'kb-search', 'web-search', 'research-query'}),
+                 if event['node'] in {'outline', 'writer', 'editor', 'claim-extraction', 'fact-check', 'kb-search', 'web-search', 'research-query', 'research'}),
                 'workflow',
             )
             stage_label = {
                 'outline': 'Lập dàn ý', 'writer': 'Viết bài',
                 'claim-extraction': 'Tách khẳng định', 'fact-check': 'Đối chiếu bằng chứng',
                 'kb-search': 'Tìm nguồn', 'workflow': 'Xử lý bài',
-                'web-search': 'Tìm nguồn web',
+                'web-search': 'Tìm nguồn web', 'research': 'Nghiên cứu nguồn',
                 'research-query': 'Mở rộng từ khóa nghiên cứu',
                 'editor': 'Biên tập toàn bài',
             }[stage]
-            detail = str(error) if isinstance(error, ProviderError) else 'Có lỗi xử lý nội bộ; hãy thử lại hoặc kiểm tra nhật ký.'
+            detail = "Có lỗi xử lý nội bộ; hãy thử lại."
+            if isinstance(error, ProviderError):
+                if error.code.startswith("search_"):
+                    detail = "Tìm kiếm web chưa hoàn tất. Hãy thử lại hoặc chọn kho nguồn đã lưu."
+                elif error.code.startswith("timeout") or error.code == "connection":
+                    detail = "Dịch vụ AI phản hồi chậm hoặc chưa kết nối được. Hãy thử lại."
+                elif error.code == "provider_http":
+                    detail = "Dịch vụ AI tạm thời không xử lý được yêu cầu."
+                elif error.code == "invalid_response":
+                    detail = "Dịch vụ AI trả kết quả sai định dạng."
+                else:
+                    detail = str(error)
             candidate.update(
                 status="failed",
                 lastError=f'{stage_label}: {detail}',
@@ -62,6 +85,7 @@ def tick(store, ai_client):
             )
             log(candidate, "error", candidate["lastError"], "warning")
         with store.lock:
+            activities.pop(article_id, None)
             ingested = candidate.pop('_ingestedSources', [])
             current = next(a for a in state["articles"] if a["id"] == article_id)
             if current != before:

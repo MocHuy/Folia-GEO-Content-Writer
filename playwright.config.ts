@@ -24,7 +24,7 @@ export default defineConfig({
     {
       command: "npm run dev:fe -- --port 5174",
       url: "http://127.0.0.1:5174",
-      env: { PORT: "3101" },
+      env: { PORT: "3101", FOLIO_OFFLINE_TEST: "1" },
       reuseExistingServer: false,
     },
   ],

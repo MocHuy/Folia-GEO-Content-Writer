@@ -76,6 +76,23 @@ def test_writer_response_cannot_fill_or_drop_sections(case):
         expand_draft(response, data['outline'], data['sources'])
 
 
+@pytest.mark.parametrize('count', [2, 4])
+def test_writer_rejects_repeated_or_excess_citations(count):
+    data = sample()
+    source = data['sources'][0]
+    chunk_id = source['chunks'][0]['id']
+    refs = [{'sourceId': source['id'], 'chunkId': chunk_id}] * count
+    if count == 4:
+        source['chunks'] = [{**source['chunks'][0], 'id': f'{chunk_id}-{i}'} for i in range(count)]
+        refs = [{'sourceId': source['id'], 'chunkId': chunk['id']} for chunk in source['chunks']]
+    response = draft_output(data['draft'])
+    response['excerpt']['citations'] = refs
+    with pytest.raises(ProviderError) as error:
+        expand_draft(response, data['outline'], data['sources'])
+    assert any(item['rule'] == ('uniqueItems' if count == 2 else 'maxItems')
+               for item in error.value.details)
+
+
 def test_editor_response_binds_rule_ids_and_locations_without_changing_verdicts():
     article = run_demo()
     schema = judge_schema(article)
@@ -201,13 +218,17 @@ def test_numeric_guard_ignores_link_urls_and_does_not_replace_fact_checking():
     assert 'geo-number-citation' in {i['rule_id'] for i in validate_article(article)['issues']}
 
 
-def test_answer_first_word_limit_is_enforced_before_materialization():
+def test_long_answer_first_becomes_an_editorial_finding():
+    from backend.agent.validators import validate_article
+
     data = sample()
     raw = draft_output(data['draft'])
-    raw['sections']['prepare']['answer_first']['text'] = 'trà ' * 61
-    with pytest.raises(ProviderError) as error:
-        expand_draft(raw, data['outline'], data['sources'])
-    assert error.value.details[0]['rule'] == 'word_count'
+    answer = ('trà ' * 61).strip()
+    raw['sections']['prepare']['answer_first']['text'] = answer
+    expanded = expand_draft(raw, data['outline'], data['sources'])
+    assert expanded['sections'][0]['paragraphs'][0]['text'] == answer
+    article = {**run_demo(), **materialize_draft(expanded, data['sources'])}
+    assert any(i['rule_id'] == 'geo-answer-first' for i in validate_article(article)['issues'])
 
 
 def test_numeric_guard_does_not_trust_quarantined_chunks():
@@ -397,11 +418,11 @@ def test_writer_api_validation_is_offline_and_editor_keeps_fact_check(tmp_path):
     store.state['articles'].append(article)
     store.save()
     client = TestClient(app, base_url='http://localhost')
-    client.post('/api/auth/login', json={'username': 'writer', 'password': '123'})
+    client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
     assert client.post('/api/articles/n4-api/validate').status_code == 200
     assert client.post('/api/articles/n4-api/editor').status_code == 200
     assert article['verification'] == retained and article['stageIndex'] == 2
-    client.post('/api/auth/login', json={'username': 'reviewer', 'password': '123'})
+    client.post('/api/auth/login', json={'username': 'user2', 'password': '123'})
     assert client.post('/api/articles/n4-api/editor').status_code == 403
 
 
@@ -440,6 +461,66 @@ def test_editor_writer_loop_stops_after_two_revisions():
     assert article['editorRevisionCount'] == 2 and article['status'] == 'review'
 
 
+def test_current_feedback_is_queued_together_for_writer(tmp_path):
+    from backend.agent.content import begin
+
+    app = create_app(tmp_path / 'feedback.sqlite3', FixtureClient(), tick_seconds=100)
+    article = run_demo()
+    article.update(id='feedback', engine='ai', status='review', verification=None)
+    article['evidenceSources'][0].update(origin='web', originalUrl='https://example.org/tea')
+    report = begin(article)
+    report.update(complete=True, phase='complete')
+    article['claims'] = [{'id': 'needs-source', 'checked': True, 'verdict': 'unverifiable'}]
+    store = app.state.store
+    store.state['articles'].append(article)
+    store.save()
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    payload = {'kind': 'feedback', 'contentVersion': article['contentVersion'], 'contentHash': article['contentHash']}
+    path = '/api/articles/feedback/revise'
+    assert client.post(path, json={**payload, 'contentHash': 'stale'}).status_code == 409
+    result = client.post(path, json=payload)
+    assert result.status_code == 200
+    resumed = result.json()
+    assert resumed['status'] == 'writing' and resumed['contentHash'] == payload['contentHash']
+    assert resumed['claims'][0]['id'] == 'needs-source'
+    assert resumed['trace'][-1]['node'] == 'writer-revision'
+    assert client.post(path, json=payload).status_code == 409
+
+
+@pytest.mark.parametrize('recipient,node', [('research', 'research'), ('outline', 'outline'),
+                                            ('check', 'fact-check'), ('editor', 'editor')])
+def test_editorial_chat_routes_to_requested_agent_without_changing_draft(tmp_path, recipient, node):
+    class ChatClient(FixtureClient):
+        def for_model(self, model):
+            return self
+
+        def json(self, **request):
+            assert request['name'] == 'geo_editorial_chat'
+            assert json.loads(request['user'])['question'] == 'Có thể giải thích thêm không?'
+            return {'data': {'reply': 'Mình đã xem lại thông tin trong bản hiện tại.'},
+                    'model': self.model, 'usage': {}}
+
+    app = create_app(tmp_path / 'agent-chat.sqlite3', ChatClient(), tick_seconds=100)
+    article = run_demo()
+    article.update(id='agent-chat', engine='ai', status='review')
+    article['evidenceSources'][0].update(origin='web', originalUrl='https://example.org/tea')
+    store = app.state.store
+    store.state['articles'].append(article)
+    store.save()
+    original = copy.deepcopy(article['content'])
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    payload = {'kind': 'chat', 'note': 'Có thể giải thích thêm không?', 'recipient': recipient,
+               'contentVersion': article['contentVersion'], 'contentHash': article['contentHash']}
+    assert client.post('/api/articles/agent-chat/revise', json=payload).status_code == 200
+    app.state.tick()
+    assert article['status'] == 'review', article.get('lastError')
+    assert article['content'] == original
+    assert next(event for event in article['trace'] if event['node'] == 'editorial-chat')['recipient'] == recipient
+    assert article['trace'][-1]['node'] == node and article['trace'][-1]['kind'] == 'chat-reply'
+
+
 @pytest.mark.parametrize('section_count', [1, 20])
 def test_edit_checks_version_and_updates_metadata_and_faq(tmp_path, section_count):
     app = create_app(tmp_path / 'edit.sqlite3', FixtureClient(), tick_seconds=100)
@@ -453,7 +534,7 @@ def test_edit_checks_version_and_updates_metadata_and_faq(tmp_path, section_coun
     app.state.store.state['articles'].append(article)
     app.state.store.save()
     client = TestClient(app, base_url='http://localhost')
-    client.post('/api/auth/login', json={'username': 'writer', 'password': '123'})
+    client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
     payload = {'content': copy.deepcopy(article['content']), 'contentVersion': article['contentVersion'] - 1}
     url = '/api/articles/' + article['id'] + '/edit'
     assert client.post(url, json=payload).status_code == 409
@@ -559,7 +640,8 @@ def test_context_compaction_keeps_evidence_constraints_and_open_work():
 
 
 
-def test_writer_truncated_output_raises_token_limit_and_rejects_partial_json():
+@pytest.mark.parametrize(('budget', 'attempts'), [(1, 1), (5, 3)])
+def test_writer_truncated_output_raises_token_limit_and_rejects_partial_json(budget, attempts):
     import httpx
     from backend.agent.workflow import advance
     from backend.llm.client import Client
@@ -572,7 +654,7 @@ def test_writer_truncated_output_raises_token_limit_and_rejects_partial_json():
         'intent': 'informational', 'excerpt': '', 'content': [], 'contentVersion': 0,
         'targetPrompts': data['outline']['target_prompts'], 'brandSnapshot': data['brand'],
         'evidenceSources': data['sources'], 'sourceIds': [s['id'] for s in data['sources']],
-        'status': 'writing', 'stageIndex': 0, 'runCallCount': 0, 'maxRunCalls': 5,
+        'status': 'writing', 'stageIndex': 0, 'runCallCount': 0, 'maxRunCalls': budget,
         'outline': data['outline'], 'claims': [], 'writerTrace': [],
     }
 
@@ -596,15 +678,15 @@ def test_writer_truncated_output_raises_token_limit_and_rejects_partial_json():
     assert 'hết giới hạn token' in str(exc_info.value)
     assert article['content'] == []
     assert article['excerpt'] == ''
-    assert len(article['writerTrace']) == 1
-    assert article['writerTrace'][0]['error'] == 'token_limit'
-    assert article['writerTrace'][0]['output'] is None
+    assert article['runCallCount'] == len(article['writerTrace']) == attempts
+    assert all(entry['error'] == 'token_limit' and entry['output'] is None
+               for entry in article['writerTrace'])
 
 
-def test_writer_multi_batch_completion_with_mock_transport():
+@pytest.mark.parametrize('long_title', [False, True])
+def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title):
     import httpx
     from backend.agent.validators import validate_article
-    from backend.agent.writer import write_article
     from backend.agent.writer_contracts import draft_output
     from backend.llm.client import Client
     from backend.n4_demo import sample
@@ -617,6 +699,9 @@ def test_writer_multi_batch_completion_with_mock_transport():
     outline['sections'].append(sec2)
 
     full_draft = draft_output(data['draft'])
+    if long_title:
+        full_draft['title'] += ' — hướng dẫn chọn nguyên liệu và thực hiện từng bước tại nhà'
+        assert 70 < len(full_draft['title']) <= 180
     ref = {'sourceId': data['sources'][0]['id'], 'chunkId': data['sources'][0]['chunks'][0]['id']}
     full_draft['sections']['prepare']['answer_first']['citations'] = [ref]
     sec2_body = copy.deepcopy(full_draft['sections']['prepare'])
@@ -633,7 +718,7 @@ def test_writer_multi_batch_completion_with_mock_transport():
         'targetPrompts': outline['target_prompts'], 'brandSnapshot': data['brand'],
         'evidenceSources': data['sources'], 'sourceIds': [s['id'] for s in data['sources']],
         'status': 'writing', 'stageIndex': 0, 'runCallCount': 0, 'maxRunCalls': 10,
-        'outline': outline, 'claims': [], 'writerTrace': [],
+        'outline': outline, 'claims': [], 'writerTrace': [], 'writerBatchSize': 1,
     }
     calls_received = []
 
@@ -659,6 +744,16 @@ def test_writer_multi_batch_completion_with_mock_transport():
                 'usage': {'prompt_tokens': 200, 'completion_tokens': 400, 'total_tokens': 600},
             })
         elif schema_name == 'geo_draft_batch_2':
+            payload = json.loads(body['messages'][-1]['content'])
+            if calls_received.count(schema_name) == 1:
+                assert payload['section_word_targets'] == {'second': 500}
+                return httpx.Response(200, json={
+                    'model': 'solar-mini4',
+                    'choices': [{'message': {'content': '{"sections":'}, 'finish_reason': 'length'}],
+                })
+            assert payload['section_word_targets'] == {'second': 450}
+            assert payload['batch']['section_ids'] == ['second']
+            assert 'Phản hồi trước bị cắt' in body['messages'][0]['content']
             batch_2_data = {
                 'sections': {s['id']: full_draft['sections'][s['id']] for s in outline['sections'][1:]},
                 'faq_intro': full_draft['faq_intro'],
@@ -677,28 +772,34 @@ def test_writer_multi_batch_completion_with_mock_transport():
 
     client = Client('fake-key', 'solar-mini4', 'https://api.upstage.ai/v1', httpx.MockTransport(handler))
 
-    def call_wrapper(node, system, payload, schema, name, max_tokens, validate_output=None):
-        article['runCallCount'] += 1
-        res = client.json(system, json.dumps(payload), schema, name, maxTokens=max_tokens)
-        validated = validate(schema, res['data'])
-        if validate_output:
-            validate_output(validated)
-        return validated
+    observed = []
+    def observe(event):
+        if 'preview' in event:
+            assert article['content'] == []
+        observed.append(event)
 
-    write_article(article, call_wrapper, batch_size=1)
+    advance(article, {'sources': article['evidenceSources']}, client, observe=observe)
+    preview = next(event['preview'] for event in observed if 'preview' in event)
+    assert [section['id'] for section in preview['sections']] == [outline['sections'][0]['id']]
+    assert preview['sections'][0]['paragraphs']
+    assert any(event.get('sectionIds') == ['second'] for event in observed)
 
-    assert calls_received == ['geo_draft_batch_1', 'geo_draft_batch_2']
-    assert article['runCallCount'] == 2
+    assert calls_received == ['geo_draft_batch_1', 'geo_draft_batch_2', 'geo_draft_batch_2']
+    assert article['runCallCount'] == 3 and article['stageIndex'] == 1
+    assert article['writerTrace'][1]['error'] == 'token_limit'
     section_ids = [s['id'] for s in article['content'] if not s['id'].startswith('faq')]
     assert section_ids == [s['id'] for s in outline['sections']]
     assert len(article['faq']) == len(outline['faq'])
-    assert article['title'] == outline['title']
+    assert article['title'] == full_draft['title']
     assert article['metaDescription'] == full_draft['meta_description']
     assert len(article['citations']) > 0
 
     validation = validate_article(article)
     critical_errors = [i for i in validation['issues'] if i['severity'] == 'error']
-    assert len(critical_errors) == 0
+    if long_title:
+        assert any(issue['rule_id'] == 'seo-title' for issue in critical_errors)
+    else:
+        assert not critical_errors
 
 
 def test_upstage_model_output_limits_registry():
@@ -723,3 +824,91 @@ def test_upstage_model_output_limits_registry():
                               'MODEL': 'solar-mini4', 'MODELS': 'solar-pro4'})
     assert cfg['specs']['solar-mini4'].max_tokens == 131072
     assert cfg['specs']['solar-pro4'].max_tokens == 131072
+
+
+@pytest.mark.parametrize("kind", ["outline", "comment", "check-passage", "chat"])
+def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path, kind):
+    from backend.agent.article_text import blocks
+
+    class EditorialClient(FixtureClient):
+        model = "offline-editorial"
+
+        def for_model(self, model):
+            return self
+
+        def json(self, **request):
+            payload = json.loads(request["user"])
+            if request["name"] == "geo_passage_review":
+                assert kind == "check-passage" and payload["selection"] == "chuẩn bị"
+                return {"data": {"reply": "Dùng từ pha cho gọn."}, "model": self.model, "usage": {}}
+            if request["name"] == "geo_editorial_passage":
+                expected = "Dùng cách nói ngắn hơn."
+                if kind == "check-passage":
+                    expected += "\nGóp ý kiểm chứng của Bé Đậu: Dùng từ pha cho gọn."
+                assert payload["editorial_note"] == expected
+                assert payload["selection"] == "chuẩn bị"
+                return {"data": {"replacement": "pha"}, "model": self.model, "usage": {}}
+            if kind == "chat":
+                assert payload["feedback"]["editorial_note"] == "Rút gọn tiêu đề bài."
+                assert payload["current_draft"]
+                result = super().json(**request)
+                result["data"]["title"] = "Pha trà theo khẩu vị"
+                return result
+            assert payload["outline"]["title"] == "Dàn ý đã được biên tập viên chỉnh"
+            return super().json(**request)
+
+    app = create_app(tmp_path / "editorial.sqlite3", EditorialClient(), tick_seconds=100)
+    article = run_demo()
+    article.update(id="editorial", engine="ai", model=EditorialClient.model,
+                   status="review", trace=[{"node": "start", "message": "Lần trước"}])
+    article["evidenceSources"][0].update(origin="web", originalUrl="https://example.org/tea")
+    touch(article)
+    store = app.state.store
+    store.state["articles"].append(article)
+    store.save()
+    content = dict(blocks(article))
+    version = article["contentVersion"]
+
+    payload = {"kind": "comment" if kind == "check-passage" else kind,
+               "contentVersion": version, "contentHash": article["contentHash"]}
+    if kind == "outline":
+        outline = copy.deepcopy(article["outline"])
+        outline["title"] = "Dàn ý đã được biên tập viên chỉnh"
+        outline["sections"][0]["heading"] = "Chuẩn bị dụng cụ pha trà"
+        payload["outline"] = outline
+    elif kind in ("comment", "check-passage"):
+        payload.update(location="excerpt", offset=content["excerpt"].index("chuẩn bị"),
+                       selection="chuẩn bị", note="Dùng cách nói ngắn hơn.")
+        if kind == "check-passage":
+            payload["recipient"] = "check"
+    else:
+        payload["note"] = "Rút gọn tiêu đề bài."
+
+    client = TestClient(app, base_url="http://localhost")
+    path = "/api/articles/editorial/revise"
+    client.post("/api/auth/login", json={"username": "user2", "password": "123"})
+    assert client.post(path, json=payload).status_code == 403
+    client.post("/api/auth/login", json={"username": "user", "password": "123"})
+    assert client.post(path, json={**payload, "contentVersion": version - 1}).status_code == 409
+    assert client.post(path, json=payload).status_code == 200
+    assert client.post(path, json=payload).status_code == 409
+    assert dict(blocks(article)) == content
+    app.state.tick()
+    assert article["status"] == "checking", article.get("lastError")
+    assert article["contentVersion"] > version and not article.get("approval")
+    if kind == "outline":
+        assert article["title"] == outline["title"]
+        assert article["content"][0]["heading"] == outline["sections"][0]["heading"]
+    elif kind in ("comment", "check-passage"):
+        assert dict(blocks(article)) == {**content, "excerpt": content["excerpt"].replace("chuẩn bị", "pha", 1)}
+        if kind == "check-passage":
+            assert any(event["node"] == "fact-check" and event.get("recipient") == "writer" for event in article["trace"])
+    else:
+        assert article["title"] == "Pha trà theo khẩu vị"
+    restarted = create_app(tmp_path / "editorial.sqlite3", EditorialClient(), tick_seconds=100)
+    saved = next(item for item in restarted.state.store.state["articles"] if item["id"] == "editorial")
+    assert saved["trace"][0]["message"] == "Lần trước"
+    if kind == "chat":
+        message = next(event for event in saved["trace"] if event["node"] == "editorial-chat")
+        assert (message["actor"], message["recipient"], message["message"]) == ("user", "writer", payload["note"])
+    assert any(event.get("model") == EditorialClient.model and event["kind"] == "completed" for event in saved["trace"])

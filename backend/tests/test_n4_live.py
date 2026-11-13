@@ -102,13 +102,52 @@ def test_app_uses_the_configured_model_without_allowing_browser_overrides(tmp_pa
     provider = configured_client({'API_KEY': 'stub', 'MODEL': 'test-model', 'BASE_URL': 'https://model.example.test/v1'})
     app = create_app(tmp_path / 'model.sqlite3', provider, tick_seconds=100)
     client = TestClient(app, base_url='http://localhost')
-    client.post('/api/auth/login', json={'username': 'writer', 'password': '123'})
+    client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
     assert client.get('/api/health').json()['ai']['models'] == ['test-model']
     payload = {'title': 'Configured model article', 'engine': 'ai', 'run': False}
     response = client.post('/api/articles', json=payload)
     assert response.status_code == 201 and response.json()['model'] == 'test-model'
     assert client.post('/api/articles', json={**payload, 'model': 'browser-model'}).status_code == 400
     assert configured_client({}) is None
+
+
+def test_retry_failed_writer_keeps_outline_and_web_sources(tmp_path):
+    app = create_app(tmp_path / 'retry.sqlite3', FixtureClient(), tick_seconds=100)
+    article = run_demo()
+    article.update(id='failed-writer', engine='ai', status='failed', stageIndex=0, researchMode='web',
+                   content=[], runCallCount=3, lastFailure={'stage': 'writer', 'code': 'invalid_output'})
+    app.state.store.state['articles'].append(article)
+    app.state.store.save()
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    path = '/api/articles/failed-writer/run'
+    saved = client.get('/api/articles/failed-writer').json()
+    response = client.post(path, json={'resumeWriting': True})
+    assert response.status_code == 200
+    resumed = response.json()
+    assert resumed['status'] == 'writing' and resumed['stageIndex'] == 0
+    assert resumed['runCallCount'] == 0 and resumed['lastFailure'] is None
+    assert resumed['outline'] == saved['outline'] and resumed['evidenceSources'] == saved['evidenceSources']
+    assert client.post(path, json={'resumeWriting': True}).status_code == 409
+
+
+def test_recheck_failed_verification_keeps_checkpoint(tmp_path):
+    from backend.agent.content import begin
+
+    app = create_app(tmp_path / 'recheck.sqlite3', FixtureClient(), tick_seconds=100)
+    article = run_demo()
+    article.update(id='failed-check', engine='ai', status='failed', stageIndex=1, verification=None,
+                   lastFailure={'stage': 'claim-extraction', 'code': 'invalid_claims'})
+    report = begin(article)
+    app.state.store.state['articles'].append(article)
+    app.state.store.save()
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    response = client.post('/api/articles/failed-check/recheck')
+    assert response.status_code == 200
+    resumed = response.json()
+    assert resumed['status'] == 'checking' and resumed['stageIndex'] == 1
+    assert resumed['verification']['id'] == report['id'] and resumed['lastFailure'] is None
 
 
 def test_app_resumes_after_the_writer_checkpoint_without_rewriting(tmp_path):

@@ -15,8 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Sao chép toàn bộ mã nguồn
-COPY . .
+# Sao chép mã và dữ liệu cần cho runtime
+COPY backend ./backend
+COPY data ./data
+COPY contracts ./contracts
+COPY skills ./skills
 
 # Mở cổng Backend
 EXPOSE 3001

@@ -125,7 +125,7 @@ export function Modal({
             <div>
               <Dialog.Title>{title}</Dialog.Title>
               <Dialog.Description>
-                {description || "Thông tin trong workspace demo của bạn."}
+                {description || "Thông tin trong không gian làm việc của bạn."}
               </Dialog.Description>
             </div>
             <Dialog.Close className="icon-button" aria-label="Đóng">

@@ -211,10 +211,14 @@ class PostgresConnection:
 class PostgresWorkspaceAdapter(Store):
     managed_schema = True
 
-    def __init__(self, dsn: str):
+    def __init__(self, dsn: str, initial_state=None):
         self.dsn = dsn
         self.lock = threading.RLock()
-        self._bootstrap()
+        self.live_activity = {}
+        if initial_state is None:
+            self._bootstrap()
+        else:
+            self._bootstrap(initial_state)
 
     @contextmanager
     def _connection(self):
@@ -226,7 +230,7 @@ class PostgresWorkspaceAdapter(Store):
             set_json_loads(lambda value: value.decode("utf-8"), context=connection)
             yield connection
 
-    def _bootstrap(self):
+    def _bootstrap(self, initial_state=None):
         with self._connection() as connection:
             # Serialize schema upgrades and fixture seeding across app starts.
             connection.execute("SELECT pg_advisory_lock(181823, 2)")
@@ -239,7 +243,7 @@ class PostgresWorkspaceAdapter(Store):
             connection.execute(POSTGRES_TRIGGERS_SQL)
             connection.execute("INSERT INTO n5_meta VALUES ('generation', 0) ON CONFLICT DO NOTHING")
             connection.commit()
-            self._initialize()
+            self._initialize(initial_state=initial_state)
 
     @contextmanager
     def connect(self):

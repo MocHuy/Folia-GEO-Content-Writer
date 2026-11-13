@@ -6,6 +6,7 @@ from .agent.retrieval import retrieve
 from .agent.content import invalidate, touch, stamp_demo, now
 from .agent.workflow import log, word_count
 from .agent.writer import begin_run
+from .agent.events import begin_activity
 TEMPLATE = json.loads((ROOT / 'data/runtime/demo-workspace.json').read_text(encoding='utf-8-sig'))
 
 def ground_demo(a):
@@ -27,10 +28,11 @@ def start(a, brand):
         a.pop(key, None)
     a.update(status='researching', progress=2, stageIndex=-1, score=None, claims=[], validationIssues=[], review=None, llmCalls=[], runCallCount=0, revisionCount=0, lastError=None, lastFailure=None, evidenceSources=[], researchResult=None, brandSnapshot=copy.deepcopy(brand), updatedAt=now())
     invalidate(a)
+    a.pop('editorialRequest', None)
     a.pop('webResearch', None)
     a.pop('researchQueries', None)
     touch(a)
-    log(a, 'start', 'Bắt đầu workflow AI.' if a.get('engine') == 'ai' else 'Workflow dữ liệu mẫu, không gọi provider.')
+    begin_activity(a, 'Bắt đầu tạo bài.' if a.get('engine') == 'ai' else 'Bắt đầu quy trình dữ liệu mẫu.')
 
 def demo_step(a, state):
     stage = a.get('stageIndex', -1) + 1
