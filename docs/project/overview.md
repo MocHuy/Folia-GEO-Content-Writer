@@ -22,17 +22,17 @@ Toàn bộ 11 Use Case dưới đây được ánh xạ chuẩn từ hồ sơ m�
 
 | Mã UC | Tên Use Case | Phân hệ Nghiệp vụ (Domain) | Thành viên Phụ trách Chính | Mảng K Phủ |
 |---|---|---|---|---|
-| **UC-01** | Phân tích thương hiệu và sinh tập prompt | Brand & Visibility | Nguyễn Hữu Nghĩa (`huunghiac`) | K1 (Model & Agent Loop) |
+| **UC-01** | Phân tích thương hiệu và sinh tập prompt | Brand & Visibility | Đặng Bá Đông (`donguit2006`) | K1 (Model & Agent Loop) |
 | **UC-02** | Nghiên cứu nguồn và kho tri thức | Knowledge & Verification | Trần Ánh Dương (`elaine-tran-24`) | K2 (Tool use), K3 (RAG), K8 (Security) |
 | **UC-03** | Dàn ý và viết bài GEO | Authoring & Refresh | Võ Thị Xuân Quỳnh (`wuindapoet`) | K1 (Model & Output), K2 (Skills) |
 | **UC-04** | Fact-checker (Kiểm chứng sự thật) | Knowledge & Verification | Trần Ánh Dương (`elaine-tran-24`) | K3 (RAG), K6 (Multi-agent), K7 (Verification) |
-| **UC-05** | Editor SEO-GEO độc lập | Editorial & Lifecycle | Đặng Bá Đông (`donguit2006`) | K6 (Multi-agent), K7 (Evaluation) |
-| **UC-06** | Schema markup JSON-LD | Publishing & Governance | Lai Mộc Huy (`MocHuy`) | K1 (Structured output), K7 (Verification) |
-| **UC-07** | Đo AI Visibility | Brand & Visibility | Nguyễn Hữu Nghĩa (`huunghiac`) | K2 (Tool use), K4 (Memory), K7 (Verification) |
+| **UC-05** | Editor SEO-GEO độc lập | Editorial & Lifecycle | Lai Mộc Huy (`MocHuy`) | K6 (Multi-agent), K7 (Evaluation) |
+| **UC-06** | Schema markup JSON-LD | Publishing & Governance | Nguyễn Hữu Nghĩa (`huunghiac`) | K1 (Structured output), K7 (Verification) |
+| **UC-07** | Đo AI Visibility | Brand & Visibility | Đặng Bá Đông (`donguit2006`) | K2 (Tool use), K4 (Memory), K7 (Verification) |
 | **UC-08** | Làm mới bài cũ (Refresh) | Authoring & Refresh | Võ Thị Xuân Quỳnh (`wuindapoet`) | K3 (RAG), K5 (Human-in-the-loop) |
-| **UC-09** | Lịch nội dung và bộ nhớ dài hạn | Editorial & Lifecycle | Đặng Bá Đông (`donguit2006`) | K4 (State & Memory), K5 (Workflow) |
-| **UC-10** | Duyệt và xuất bản WordPress | Publishing & Governance | Lai Mộc Huy (`MocHuy`) | K5 (Human-in-the-loop), K8 (Security) |
-| **UC-11** | Model Context Protocol (MCP) | Publishing & Governance | Lai Mộc Huy (`MocHuy`) | K6 (Interoperability), K8 (Observability) |
+| **UC-09** | Lịch nội dung và bộ nhớ dài hạn | Editorial & Lifecycle | Lai Mộc Huy (`MocHuy`) | K4 (State & Memory), K5 (Workflow) |
+| **UC-10** | Duyệt và xuất bản WordPress | Publishing & Governance | Nguyễn Hữu Nghĩa (`huunghiac`) | K5 (Human-in-the-loop), K8 (Security) |
+| **UC-11** | Model Context Protocol (MCP) | Publishing & Governance | Nguyễn Hữu Nghĩa (`huunghiac`) | K6 (Interoperability), K8 (Observability) |
 
 ---
 
@@ -52,9 +52,9 @@ Hệ thống được thiết kế theo 5 Domain nghiệp vụ và 1 Platform Fo
 
 | Thành viên | GitHub Username | Domain Phụ trách Chính | Use Cases Chính |
 |---|---|---|---|
-| **Lai Mộc Huy** | `MocHuy` | Publishing & Governance & Arch Lead | UC-06, UC-10, UC-11 |
-| **Nguyễn Hữu Nghĩa** | `huunghiac` | Brand & Visibility | UC-01, UC-07 |
+| **Lai Mộc Huy** | `MocHuy` | Editorial & Lifecycle, điều phối kỹ thuật | UC-05, UC-09 |
+| **Nguyễn Hữu Nghĩa** | `huunghiac` | Publishing & Governance | UC-06, UC-10, UC-11 |
 | **Trần Ánh Dương** | `elaine-tran-24` | Knowledge & Verification | UC-02, UC-04 |
 | **Võ Thị Xuân Quỳnh** | `wuindapoet` | Authoring & Refresh | UC-03, UC-08 |
-| **Đặng Bá Đông** | `donguit2006` | Editorial & Lifecycle | UC-05, UC-09 |
+| **Đặng Bá Đông** | `donguit2006` | Brand & Visibility | UC-01, UC-07 |
 

@@ -1,11 +1,19 @@
 # Domain 4: Chất lượng Biên tập & Vòng đời Bài viết (Editorial & Lifecycle)
 
-**Thành viên Phụ trách Chính:** Đặng Bá Đông (`donguit2006`)  
+**Thành viên Phụ trách Chính:** Lai Mộc Huy (`MocHuy`)
+
 **Các Use Case Quản lý:**
 - **UC-05:** Editor SEO-GEO độc lập
 - **UC-09:** Lịch nội dung và bộ nhớ dài hạn (Lifecycle & Queue Management)
 
 ---
+
+**Bàn giao N6** [N6.4 · Biên tập và vòng đời bài viết](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/MocHuy/README.md)
+
+Khi bàn giao UC-05 và UC-09, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
+
+| File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
+| --- | --- | --- | --- | --- |
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
@@ -39,7 +47,7 @@ Domain này đóng vai trò là "Ban biên tập kiểm duyệt chất lượng"
 
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
-| **Frontend** | `src/pages/Articles.tsx`<br>`src/pages/ArticleDetail.tsx` (Editor Tab)<br>`src/NotchedBottomBar.tsx` | Màn hình danh sách bài viết, bộ lọc theo trạng thái, panel checklist 15 tiêu chí và điểm số |
+| **Frontend** | `src/pages/Articles.tsx`<br>`src/pages/ArticleDetail.tsx`<br>`src/features/articles/EditorPanel.tsx` | Danh sách bài, bộ lọc theo trạng thái và báo cáo Editor |
 | **API Endpoints** | `backend/api/articles.py`<br>`backend/api/workspace.py` | `POST /api/articles/{id}/editor`<br>`GET /api/workspace` (`queueTotals`) |
 | **Core Logic** | `backend/agent/editor.py`<br>`backend/agent/validators.py`<br>`backend/agent/content.py` | Bộ quy tắc chấm điểm (rule engine), validator kiểm tra cú pháp và độ lặp từ, quản lý trạng thái bài |
 | **Kiểm thử** | `backend/tests/test_editor_v2.py`<br>`backend/tests/test_n4_validation.py`<br>`backend/tests/test_backend.py` | Kiểm thử tính điểm độc lập, ngưỡng 80 điểm, phát hiện lỗi lặp 8-gram và chuyển đổi trạng thái bài |

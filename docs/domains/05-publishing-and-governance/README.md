@@ -1,12 +1,20 @@
 # Domain 5: Xuất bản, Quản trị & Mở rộng (Publishing & Governance)
 
-**Thành viên Phụ trách Chính:** Lai Mộc Huy (`MocHuy`)  
+**Thành viên Phụ trách Chính:** Nguyễn Hữu Nghĩa (`huunghiac`)
+
 **Các Use Case Quản lý:**
 - **UC-06:** Schema markup JSON-LD (Rich Results Engine)
 - **UC-10:** Duyệt bài và xuất bản WordPress (Server Gate & CMS Publisher)
-- **UC-11:** Model Context Protocol (MCP Server Interface - Mở rộng)
+- **UC-11:** Model Context Protocol (MCP)
 
 ---
+
+**Bàn giao N6** [N6.5 · JSON-LD, xuất bản và MCP](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/huunghiac/README.md)
+
+Khi bàn giao UC-06, UC-10 và UC-11, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
+
+| File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
+| --- | --- | --- | --- | --- |
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
@@ -19,7 +27,7 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
      - `HowTo`: Danh sách các bước thực hiện tuần tự kèm công cụ cần thiết.
    - Cơ chế kiểm định cú pháp tự động và vòng lặp tự sửa lỗi (Self-Repair Loop) nếu JSON-LD bị thiếu trường bắt buộc.
 2. **Server Approval Gate & Xuất bản WordPress (UC-10):**
-   - **Thực thi Chốt chặn Server Gate:** Kiểm tra nghiêm ngặt Fact-check không có lỗi sai, Editor $\ge 80$ điểm và JSON-LD hợp lệ mới cho phép Reviewer bấm duyệt.
+   - **Kiểm tra phía máy chủ:** Kiểm Fact-check, Editor và phiên bản khi duyệt nội dung. Dùng bản đã duyệt để sinh JSON-LD, rồi kiểm markup và xác nhận job trước khi gửi xuất bản.
    - **Tích hợp WordPress REST API:** Kết nối với WordPress thông qua tài khoản ủy quyền, hỗ trợ xuất bản ở các chế độ: `draft` (bản nháp trên CMS), `publish` (công khai).
    - **Bảo đảm Tính Bất biến & Chống trùng (Idempotency CMS):**
      - Quản lý phiên làm việc thông qua `requestId` và cơ chế lease lock.

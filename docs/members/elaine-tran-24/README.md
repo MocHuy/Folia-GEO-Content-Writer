@@ -10,6 +10,17 @@
 
 ---
 
+## Bàn giao N6.2
+
+Phạm vi UC-02 và UC-04. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/02-knowledge-and-verification/README.md).
+
+Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối với luồng đang làm dở.
+
+| Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
+| --- | --- | --- | --- |
+| UC-02 | | | |
+| UC-04 | | | |
+
 ## 1. Bản đồ Mã nguồn Phụ trách
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |

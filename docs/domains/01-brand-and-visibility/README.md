@@ -1,11 +1,19 @@
 # Domain 1: Chiến lược Thương hiệu & Đo lường Hiển thị (Brand & Visibility)
 
-**Thành viên Phụ trách Chính:** Nguyễn Hữu Nghĩa (`huunghiac`)  
+**Thành viên Phụ trách Chính:** Đặng Bá Đông (`donguit2006`)
+
 **Các Use Case Quản lý:**
 - **UC-01:** Phân tích thương hiệu và sinh tập prompt
 - **UC-07:** Đo lường khả năng hiển thị AI (AI Visibility)
 
 ---
+
+**Bàn giao N6** [N6.1 · Thương hiệu và AI Visibility](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/donguit2006/README.md)
+
+Khi bàn giao UC-01 và UC-07, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
+
+| File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
+| --- | --- | --- | --- | --- |
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
@@ -26,9 +34,9 @@ Domain này chịu trách nhiệm cho giai đoạn đầu và giai đoạn đán
 
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
-| **Frontend** | `src/pages/PromptDedup.tsx`<br>`src/pages/Brand.tsx`<br>`src/pages/Visibility.tsx` | Màn hình nhập hồ sơ thương hiệu, danh sách prompt theo 4 intent, bảng kết quả đo lường visibility |
-| **API Endpoints** | `backend/brand_profiles.py`<br>`backend/app.py` | `POST /api/brand-profiles/analyze`<br>`POST /api/b04/prompts/generate`<br>`POST /api/b04/prompts/dedup`<br>`POST /api/visibility` |
-| **Core Logic** | `backend/brand_brief.py`<br>`backend/prompt_generation.py`<br>`backend/semantic_dedup.py`<br>`backend/api/measurements.py` | Phân tích thực thể qua LLM, thuật toán sinh prompt phân loại intent, tính cosine similarity qua vector embedding |
+| **Frontend** | `src/pages/PromptDedup.tsx`<br>`src/pages/Brand.tsx` | Hồ sơ thương hiệu và danh sách prompt. Phần đo UC-07 hiện có điểm vào API. |
+| **API Endpoints** | `backend/api/routers/brand.py`<br>`backend/api/routers/prompts.py`<br>`backend/api/routers/visibility.py` | `POST /api/brand-profiles/analyze`, `POST /api/b04/runs`, `POST /api/visibility` |
+| **Core Logic** | `backend/brand_brief.py`<br>`backend/prompt_generation.py`<br>`backend/semantic_dedup.py`<br>`backend/api/measurements.py` | Phân tích hồ sơ, sinh và lọc trùng prompt. Phần Visibility hiện đếm trùng từ khóa trên bài đã đăng. |
 | **Kiểm thử** | `backend/tests/test_brand_brief.py`<br>`backend/tests/test_prompt_generation.py`<br>`backend/tests/test_semantic_dedup.py`<br>`backend/tests/test_brand_visibility_contract.py` | Kiểm thử định dạng structured schema, ngưỡng intent tối thiểu, thuật toán dedup và hợp đồng đo lường |
 
 ---

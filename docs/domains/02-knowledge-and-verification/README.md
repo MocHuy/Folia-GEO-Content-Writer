@@ -7,6 +7,13 @@
 
 ---
 
+**Bàn giao N6** [N6.2 · Kho tri thức và kiểm chứng](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/elaine-tran-24/README.md)
+
+Khi bàn giao UC-02 và UC-04, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
+
+| File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
+| --- | --- | --- | --- | --- |
+
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
 Domain này đóng vai trò là "bộ não tri thức" và "lá chắn sự thật" của toàn bộ hệ thống:

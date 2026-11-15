@@ -7,6 +7,13 @@
 
 ---
 
+**Bàn giao N6** [N6.3 · Soạn thảo và làm mới bài viết](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/wuindapoet/README.md)
+
+Khi bàn giao UC-03 và UC-08, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
+
+| File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
+| --- | --- | --- | --- | --- |
+
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
 Domain này là "công xưởng sáng tạo nội dung", chịu trách nhiệm biến các chỉ dẫn thương hiệu và tài liệu nghiên cứu thành các bài viết hoàn chỉnh:

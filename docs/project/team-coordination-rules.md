@@ -9,13 +9,13 @@ Tài liệu này xác định các nguyên tắc làm việc chung của 5 thàn
 Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu trách nhiệm từ API, logic tác tử, unit test cho tới dataset đánh giá của domain đó:
 
 1. **Lai Mộc Huy (`MocHuy`):**
-   - **Domain 05:** Publishing & Governance (UC-06, UC-10, UC-11).
+   - **Domain 04:** Editorial & Lifecycle (UC-05, UC-09).
    - **Vai trò:** Technical Lead, Backend Architect & Frontend Orchestrator.
-   - **Modules làm chủ:** `backend/domains/publishing/`, `backend/storage/`, `src/App.tsx`, `src/pages/Articles.tsx`.
+   - **Modules làm chủ:** `backend/domains/editorial/`, `backend/storage/`, `src/App.tsx`, `src/pages/Articles.tsx`.
 2. **Nguyễn Hữu Nghĩa (`huunghiac`):**
-   - **Domain 01:** Brand & Visibility (UC-01, UC-07).
-   - **Vai trò:** LLM Gateway Owner & Brand Strategist.
-   - **Modules làm chủ:** `backend/domains/brand/`, `backend/llm/`, `src/pages/Brand.tsx`, `src/pages/PromptDedup.tsx`, `src/pages/Visibility.tsx`.
+   - **Domain 05:** Publishing & Governance (UC-06, UC-10, UC-11).
+   - **Vai trò:** Phụ trách LLM Gateway và Publishing.
+   - **Modules làm chủ:** `backend/domains/publishing/`, `backend/llm/`, `src/features/articles/PublicationPanel.tsx`.
 3. **Trần Ánh Dương (`elaine-tran-24`):**
    - **Domain 02:** Knowledge & Verification (UC-02, UC-04).
    - **Vai trò:** Hybrid Retrieval & Fact-Checker Owner.
@@ -25,9 +25,9 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
    - **Vai trò:** Content Writer Agent Owner.
    - **Modules làm chủ:** `backend/domains/writing/`, `backend/agent/workflow.py`, `src/features/articles/`.
 5. **Đặng Bá Đông (`donguit2006`):**
-   - **Domain 04:** Editorial & Lifecycle (UC-05, UC-09).
-   - **Vai trò:** Senior Editor Agent & UI Visual QA Coordinator.
-   - **Modules làm chủ:** `backend/domains/editorial/`, `backend/agent/editor.py`, `src/styles-*.css`, `src/NotchedBottomBar.tsx`.
+   - **Domain 01:** Brand & Visibility (UC-01, UC-07).
+   - **Vai trò:** Phụ trách Brand & Visibility và phối hợp QA giao diện.
+   - **Modules làm chủ:** `backend/domains/brand/`, `src/pages/Brand.tsx`, `src/pages/PromptDedup.tsx`, `src/styles-*.css`.
 
 ---
 

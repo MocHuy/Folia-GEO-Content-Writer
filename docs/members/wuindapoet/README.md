@@ -10,6 +10,17 @@
 
 ---
 
+## Bàn giao N6.3
+
+Phạm vi UC-03 và UC-08. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/03-authoring-and-refresh/README.md).
+
+Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối với luồng đang làm dở.
+
+| Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
+| --- | --- | --- | --- |
+| UC-03 | | | |
+| UC-08 | | | |
+
 ## 1. Bản đồ Mã nguồn Phụ trách
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |

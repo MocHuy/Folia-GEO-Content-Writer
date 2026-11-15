@@ -1,30 +1,45 @@
 # Không gian Làm việc: Nguyễn Hữu Nghĩa
 
 - **GitHub Username:** `huunghiac`
-- **Domain Nghiệp vụ Chính:** **1. Brand & Visibility**
+- **Domain Nghiệp vụ Chính:** **5. Publishing & Governance**
 - **Use Cases Phụ trách Chính:**
-  - **UC-01:** Phân tích thương hiệu và sinh tập prompt
-  - **UC-07:** Đo lường khả năng hiển thị AI (AI Visibility)
+  - **UC-06:** Schema markup JSON-LD (Rich Results Engine)
+  - **UC-10:** Duyệt bài và xuất bản WordPress (Server Gate & CMS Publisher)
+  - **UC-11:** Model Context Protocol (MCP).
 - **Hạ tầng Chung Quản lý (Platform Ownership):**
-  - **LLM Gateway & Client:** [`backend/llm/client.py`](../../backend/llm/client.py), [`backend/llm/config.py`](../../backend/llm/config.py), [`backend/provider.py`](../../backend/provider.py)
+  - **LLM Gateway & Client:** [`backend/llm/client.py`](../../../backend/llm/client.py), [`backend/llm/config.py`](../../../backend/llm/config.py), [`backend/provider.py`](../../../backend/provider.py)
 
 ---
+
+## Bàn giao N6.5
+
+Phạm vi UC-06, UC-10 và UC-11. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/05-publishing-and-governance/README.md).
+
+Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối với luồng đang làm dở.
+
+| Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
+| --- | --- | --- | --- |
+| UC-06 | | | |
+| UC-10 | | | |
+| UC-11 | | | |
 
 ## 1. Bản đồ Mã nguồn Phụ trách
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
 |---|---|---|
-| **Brand Brief Analysis** | [`backend/brand_brief.py`](../../backend/brand_brief.py) | Trích xuất hồ sơ thương hiệu (BrandProfile) từ tài liệu giới thiệu thô. |
-| **Prompt Generation** | [`backend/prompt_generation.py`](../../backend/prompt_generation.py) | Tự động sinh tối thiểu 30 prompt phân bổ đủ 4 ý định tìm kiếm (Informational, Commercial, Transactional, Navigational). |
-| **Semantic Deduplication** | [`backend/semantic_dedup.py`](../../backend/semantic_dedup.py) | Thuật toán vector embedding và Cosine Similarity loại bỏ prompt trùng lặp ($\ge 0.85$). |
-| **Visibility Measurement** | [`backend/api/measurements.py`](../../backend/api/measurements.py) | Đo lường tỷ lệ xuất hiện của thương hiệu khi Answer Engine trả lời các câu hỏi. |
-| **Frontend Brand & Prompts** | [`src/pages/PromptDedup.tsx`](../../src/pages/PromptDedup.tsx), [`src/pages/Brand.tsx`](../../src/pages/Brand.tsx) | Màn hình phân tích brand, giao diện sinh và lọc trùng prompt. |
+| **JSON-LD Schema Engine** | [`backend/n5_schema.py`](../../../backend/n5_schema.py) | Tự động sinh JSON-LD Article, FAQPage, HowTo có vòng lặp tự sửa lỗi. |
+| **WordPress Integration** | [`backend/n5_wordpress.py`](../../../backend/n5_wordpress.py) | Kết nối WordPress REST API, quản lý lease token, chống trùng idempotency. |
+| **Server Approval Gate** | [`backend/agent/content.py`](../../../backend/agent/content.py) | Logic `can_approve()`, kiểm soát 3 chìa khóa vàng: Fact-check 0 lỗi, Editor $\ge 80$, JSON-LD valid. |
+| **Audit Repository** | [`backend/n5_repository.py`](../../../backend/n5_repository.py) | Quản lý bảng `n5_audits`, `n5_records`, `n5_revisions`, ghi vết toàn bộ hành vi xuất bản. |
+| **API Dispatcher** | [`backend/n5_api.py`](../../../backend/n5_api.py) | Xử lý các request liên quan đến submit, review, decide, schema, publication. |
+| **MCP (UC-11)** | `backend/agent/retrieval.py` | Công cụ truy hồi hiện có để đối chiếu phạm vi MCP. Server/client MCP còn thiếu. |
+| **Frontend Publishing** | [`src/pages/ArticleDetail.tsx`](../../../src/pages/ArticleDetail.tsx) | Điều phối giao diện gửi duyệt, màn hình phê duyệt của Reviewer, nút xuất bản CMS. |
 
 ---
 
 ## 2. Kế hoạch Học tập & Ôn tập Bảo vệ
 
-1. **Hiểu sâu thuật toán Semantic Deduplication:** Giải thích cách thức chuyển hóa văn bản thành vector embedding và công thức Cosine Similarity để lọc các câu hỏi có ý nghĩa tương đương.
-2. **Hiểu quy tắc phân bổ 4 search intents:** Giải thích tại sao một chiến lược nội dung GEO cần đủ 4 intent và tại sao thương hiệu chỉ nên xuất hiện trực tiếp ở nhóm Navigational ($\le 10\%$).
-3. **Hiểu cơ chế LLM Gateway:** Giải thích cách thức Gateway chuyển mạch giữa UIT LLM Provider (Gemma/Qwen) và các offline mock stubs.
+1. **Nắm vững cơ chế Server Gate:** Giải thích cặn kẽ tại sao không thể gian lận duyệt bài ở client (`reasons()` và `can_approve()`).
+2. **Nắm vững cơ chế Idempotency CMS:** Giải thích cách thức sử dụng `requestId` và lease lock để ngăn chặn tạo duplicate post khi mạng chập chờn.
+3. **Nắm vững cơ chế kiểm soát phiên bản (Optimistic Locking):** Giải thích cách dùng `revisionId` để phát hiện và ngăn chặn xung đột ghi đè giữa tác giả và biên tập viên.
 

@@ -1,92 +1,50 @@
-# Tài liệu Dự án Folio GEO Content Studio (SE373)
+# Tài liệu dự án Folio GEO Content Studio (SE373)
 
-Cập nhật N5: [luồng duyệt nội dung → JSON-LD → WordPress và kiểm thử trình duyệt](domains/05-publishing-and-governance/publication-v3.md).
+Tài liệu kỹ thuật và bàn giao của nhóm 19 cho đề tài **GEO Content Writer Agent**. Xem [README gốc](../README.md) để cài đặt và chạy ứng dụng.
 
-Chào mừng bạn đến với kho tài liệu chính quy của dự án **Folio GEO Content Writer Agent** — Đề tài 04 môn **Kỹ nghệ Tác tử (SE373)**.
-
-Hệ thống tài liệu được thiết kế lại toàn diện theo **5 Domain nghiệp vụ**, phân công trách nhiệm rõ ràng cho **5 thành viên**, phân lập **3 tuyến công việc độc lập (Tracks A, B, C)**, bảo đảm tính truy vết 1-1 với mã nguồn thực tế và chuẩn bị đầy đủ cho buổi nghiệm thu, bảo vệ trước hội đồng giảng viên.
-
----
-
-## 1. Bản đồ Điều hướng Tài liệu Nhanh
+## Cấu trúc tài liệu
 
 ```text
 docs/
-├── architecture/                 # Kiến trúc Kỹ thuật & Lộ trình Tái cấu trúc
-│   ├── refactoring-roadmap.md    # Lộ trình tái cấu trúc 6 đợt & Chuyển đổi PostgreSQL
-│   ├── overview.md               # Tổng quan kiến trúc hệ thống 4 tầng & 3 Tracks
-│   ├── dependencies.md           # Mạng lưới phụ thuộc, coupling hotspots & ranh giới import
-│   ├── module-responsibilities.md# Phân định trách nhiệm module, ownership 5 thành viên & debug
-│   ├── use-case-map.md           # Bản đồ ánh xạ 11 Use Case -> Mã nguồn -> DB
-│   └── llm-providers.md          # Hướng dẫn cấu hình Gateway UIT LLM (Gemma/Qwen) & Solar
-│
-├── project/                      # Tổng quan đề tài SE373, mục tiêu, ma trận 11 UC, phủ K1-K8
-│   ├── overview.md               # Giới thiệu đề tài, bối cảnh GEO và mục tiêu
-│   ├── use-case-matrix.md        # Ma trận 11 Use Case -> Mã nguồn -> Test suite
-│   ├── knowledge-coverage-k1-k8.md # Minh chứng phủ trọn vẹn 8 mảng kiến thức K1-K8
-│   └── team-coordination-rules.md # Quy tắc phân quyền 5 thành viên, Git workflow và hợp đồng
-│
-├── platform/                     # Hạ tầng Kỹ thuật Dùng chung (Platform Foundation)
-│   ├── llm-gateway.md            # Thiết kế Gateway, UIT Provider (Gemma/Qwen), Token budget
-│   ├── storage-engine.md         # Báo cáo kiểm toán SQLite (17 bảng, 12 triggers) & Kế hoạch PostgreSQL
-│   ├── server-approval-gate.md   # Thiết kế chốt chặn an toàn `can_approve()` và binding băm
-│   └── contract-specifications.md# Quy chuẩn hợp đồng TypeScript và Pydantic schemas
-│
-├── domains/                      # 5 Phân hệ Nghiệp vụ Chuyên biệt (Domain-Driven)
-│   ├── 01-brand-and-visibility/  # [Nghĩa] UC-01 (Brand & Prompts) và UC-07 (AI Visibility)
-│   ├── 02-knowledge-and-verification/ # [Dương] UC-02 (RAG Nguồn) và UC-04 (Fact-Checker)
-│   ├── 03-authoring-and-refresh/ # [Quỳnh] UC-03 (Dàn ý & Viết bài) và UC-08 (Làm mới bài)
-│   ├── 04-editorial-and-lifecycle/ # [Đông] UC-05 (Editor 15 tiêu chí) và UC-09 (Hàng đợi bài)
-│   └── 05-publishing-and-governance/ # [Huy] UC-06 (JSON-LD), UC-10 (WordPress) và UC-11 (MCP)
-│
-├── phases/                       # Quản lý Tiến độ 3 Giai đoạn Nghiệm thu
-│   ├── phase-1-foundation.md     # Nghiệm thu Phase 1: Nền tảng hạ tầng kỹ thuật (Đạt 100%)
-│   ├── phase-2-core-capabilities.md # Nghiệm thu Phase 2: Năng lực lõi Agent (Đã có code & test)
-│   └── phase-3-defense-ready.md  # Kế hoạch Phase 3: Hoàn thiện dữ liệu đánh giá & Bảo vệ
-│
-├── members/                      # Không gian Làm việc & Chuẩn bị Bảo vệ Cá nhân (5 Thành viên)
-│   ├── MocHuy/                   # Lai Mộc Huy (Domain 5, Platform Gate/Storage, Frontend Lead)
-│   ├── huunghiac/                # Nguyễn Hữu Nghĩa (Domain 1, Platform LLM Gateway)
-│   ├── elaine-tran-24/           # Trần Ánh Dương (Domain 2, Platform Hybrid Retrieval)
-│   ├── wuindapoet/               # Võ Thị Xuân Quỳnh (Domain 3, Platform Agent Workflow)
-│   └── donguit2006/              # Đặng Bá Đông (Domain 4, Frontend UI Layout & Styling)
-│
-├── templates/                    # Biểu mẫu Chuẩn hóa Dùng chung cho Thành viên
-│   ├── member-readme-template.md
-│   ├── member-progress-template.md
-│   ├── member-technical-notes-template.md
-│   └── member-demo-script-template.md
-│
-├── archive/                      # Lưu trữ lịch sử (Ghi chép sprint cũ N2-N5, legacy specs)
-└── TongQuanDoAn/                 # Hồ sơ gốc của môn học (Đề bài PDF, Rubric, đề cương và KiemTraDeTai)
+├── architecture/                       # Kiến trúc, phụ thuộc và điểm vào của các UC
+│   ├── overview.md
+│   ├── dependencies.md
+│   ├── use-case-map.md
+│   └── llm-providers.md
+├── project/                            # Tổng quan, ma trận UC và quy tắc phối hợp
+│   ├── overview.md
+│   ├── use-case-matrix.md
+│   └── team-coordination-rules.md
+├── platform/                           # Hạ tầng dùng chung
+│   ├── llm-gateway.md
+│   ├── storage-engine.md
+│   ├── server-approval-gate.md
+│   └── contract-specifications.md
+├── domains/                            # Luồng nghiệp vụ và bản đồ mã nguồn của 5 domain
+├── members/                            # Báo cáo cá nhân và kết quả kiểm thử
+├── phases/                             # Tiêu chí nghiệm thu và kế hoạch theo giai đoạn
+├── archive/                            # Ghi chép sprint, đặc tả cũ và ảnh giao diện
+├── TongQuanDoAn/                       # Đề bài, rubric và đặc tả từng UC
+└── bao-cao-toa-soan-va-giao-dien.md     # Luồng tòa soạn và giao diện
 ```
 
----
+- Đọc [tổng quan dự án](project/overview.md) để nắm phạm vi. Dùng [ma trận 11 UC](project/use-case-matrix.md) và [bản đồ use case](architecture/use-case-map.md) để tìm mã nguồn và bài kiểm thử.
+- Xem [tổng quan kiến trúc](architecture/overview.md), [cấu hình LLM](architecture/llm-providers.md) và [quy tắc phối hợp](project/team-coordination-rules.md) khi sửa phần dùng chung.
+- Xem [báo cáo tòa soạn và giao diện](bao-cao-toa-soan-va-giao-dien.md) khi cần lần theo thao tác của người dùng.
+- Đối chiếu [đề bài](TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf), [rubric](TongQuanDoAn/2026-10-06_rubric_danh_gia_do_an_cuoi_ky.md.pdf) và tiêu chí [Phase 1](phases/phase-1-foundation.md), [Phase 2](phases/phase-2-core-capabilities.md), [Phase 3](phases/phase-3-defense-ready.md) khi chuẩn bị nghiệm thu. Xem [mục lục tài liệu lưu trữ](archive/README.md) để tra các đợt trước.
 
-## 2. Bảng Phân công & Sở hữu Nghiệp vụ Chính thức
+## Phân công N6
 
-| Thành viên | GitHub | Domain Chịu trách nhiệm | Use Cases Chính | Hạ tầng Chung Quản lý |
-|---|---|---|---|---|
-| **Lai Mộc Huy** | `MocHuy` | **5. Publishing & Governance** | **UC-06, UC-10, UC-11** | Storage Engine, Server Approval Gate, Frontend Integration Lead |
-| **Nguyễn Hữu Nghĩa** | `huunghiac` | **1. Brand & Visibility** | **UC-01, UC-07** | LLM Gateway & Provider Client |
-| **Trần Ánh Dương** | `elaine-tran-24` | **2. Knowledge & Verification** | **UC-02, UC-04** | Hybrid Retrieval Engine (BM25 + Dense Vector + RRF) |
-| **Võ Thị Xuân Quỳnh** | `wuindapoet` | **3. Authoring & Refresh** | **UC-03, UC-08** | Agent Workflow Orchestrator Pipeline |
-| **Đặng Bá Đông** | `donguit2006` | **4. Editorial & Lifecycle** | **UC-05, UC-09** | Frontend Common UI Layout & Styling System |
+| Issue | Thành viên | Use case | Tài liệu domain | Hạ tầng dùng chung |
+| --- | --- | --- | --- | --- |
+| N6.1 | [Đặng Bá Đông (`donguit2006`)](members/donguit2006/README.md) | UC-01, UC-07 | [Thương hiệu và AI Visibility](domains/01-brand-and-visibility/README.md) | Giao diện và CSS dùng chung |
+| N6.2 | [Trần Ánh Dương (`elaine-tran-24`)](members/elaine-tran-24/README.md) | UC-02, UC-04 | [Kho tri thức và kiểm chứng](domains/02-knowledge-and-verification/README.md) | Hybrid Retrieval |
+| N6.3 | [Võ Thị Xuân Quỳnh (`wuindapoet`)](members/wuindapoet/README.md) | UC-03, UC-08 | [Soạn thảo và làm mới bài viết](domains/03-authoring-and-refresh/README.md) | Workflow tác tử |
+| N6.4 | [Lai Mộc Huy (`MocHuy`)](members/MocHuy/README.md) | UC-05, UC-09 | [Biên tập và vòng đời bài viết](domains/04-editorial-and-lifecycle/README.md) | Lưu trữ, kiểm tra điều kiện duyệt và tích hợp giao diện |
+| N6.5 | [Nguyễn Hữu Nghĩa (`huunghiac`)](members/huunghiac/README.md) | UC-06, UC-10, UC-11 | [JSON-LD, xuất bản và MCP](domains/05-publishing-and-governance/README.md) | LLM Gateway và provider client |
 
----
+### Bàn giao
 
-## 3. Ba Tuyến Công Việc Độc Lập (3 Independent Tracks)
+Mỗi thành viên tự rà soát và kiểm thử các UC được giao. Ghi phần đã sửa, cách chạy lại, kết quả và PR trong báo cáo cá nhân. Trong README của domain, ghi nghiệp vụ đã thay thế, file cũ, file mới, nơi gọi hiện tại và đề xuất giữ hoặc bỏ.
 
-1. **Track A — Repository Architecture Refactoring (6 Đợt Kỹ thuật):**
-   - Đợt 1 (Đã xong): Dọn dẹp tài liệu & tập trung hồ sơ đề tài.
-   - Đợt 2: Tách module nền tảng, dọn dẹp scripts thử nghiệm & cô lập contracts LLM.
-   - Đợt 3: Phân chia FastAPI Domain Routers, loại bỏ catch-all monolithic dispatcher.
-   - Đợt 4: Gom cụm 5 Domain packages trong `backend/domains/` với Facade Shims.
-   - Đợt 5: Trừu tượng hóa DAL, xây dựng adapter PostgreSQL + Alembic + pgvector cho Production.
-   - Đợt 6: Phân chia `src/features/` trên Frontend (chỉ thực hiện sau khi Track B hoàn tất luồng chính).
-2. **Track B — Core Use Case Development (Nghiệp vụ Cốt lõi):**
-   - Hoàn thiện và ghép nối 8 Use Case chính (01, 02, 03, 04, 05, 06, 07, 10).
-   - Tech Lead trực tiếp điều phối `App.tsx`, routing và state management trên Frontend.
-3. **Track C — Evaluation & Defense (Thực nghiệm & Bảo vệ):**
-   - Xây dựng 4 bộ dataset đánh giá định lượng (40 Prompts, 40 Claims, 20 RAG, 10 Editor).
-   - Đo lường AI Visibility, soạn kịch bản demo cho 5 thành viên và chuẩn bị slide bảo vệ.
+Sau khi ghép N6.1–N6.5, Huy phụ trách **N6.6**. Đối chiếu báo cáo của các domain với mã nguồn, xác nhận phần nào của file cũ còn được gọi và tổng hợp kết quả kiểm tra.
