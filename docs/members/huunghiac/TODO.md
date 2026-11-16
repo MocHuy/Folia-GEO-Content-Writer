@@ -29,21 +29,25 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 
 ### Đợt B — Rà LLM Gateway do Nghĩa quản lý
 
-- [ ] B01. Rà `backend/llm/config.py`, `client.py`, `cleaner.py`, `backend/provider.py` và các caller hiện tại; xác nhận bộ chat `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL` dùng nhất quán.
-- [ ] B02. Kiểm tra tách key chat/embedding, placeholder/URL/model sai, model ngoài registry và đổi model/endpoint. Rà riêng CLI trial N2 vì có thể vẫn đọc biến Upstage riêng.
-- [ ] B03. Kiểm tra JSON/schema sai, response_format không hỗ trợ, timeout/429/5xx, reasoning output, token/call budget và log không lộ key. Chỉ sửa khi tái hiện lỗi; giữ hợp đồng Client.json của các caller.
-- [ ] B04. Sửa tài liệu platform đang mô tả tự fallback sang stub: tests/demo phải inject stub rõ ràng; provider thật lỗi không được âm thầm biến thành fixture thành công.
+- [x] B01. Rà `backend/llm/config.py`, `client.py`, `cleaner.py`, `backend/provider.py` và các caller hiện tại; xác nhận bộ chat `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL` dùng nhất quán.
+- [x] B02. Kiểm tra tách key chat/embedding, placeholder/URL/model sai, model ngoài registry và đổi model/endpoint. Rà riêng CLI trial N2 vì có thể vẫn đọc biến Upstage riêng.
+- [x] B03. Kiểm tra JSON/schema sai, response_format không hỗ trợ, timeout/429/5xx, reasoning output, token/call budget và log không lộ key. Chỉ sửa khi tái hiện lỗi; giữ hợp đồng Client.json của các caller.
+- [x] B04. Sửa tài liệu platform đang mô tả tự fallback sang stub: tests/demo phải inject stub rõ ràng; provider thật lỗi không được âm thầm biến thành fixture thành công.
+
+**Kết quả:** [Rà soát Gateway đợt B](B-gateway.md); 236 test offline đạt, chưa nghiệm thu provider thật.
 
 **Đầu ra:** cấu hình mẫu ngắn, ma trận lỗi và kết quả test gateway. **Qua đợt khi:** cấu hình thiếu/sai và lỗi model trả trạng thái rõ; các caller N2/N3/N4/N5 còn tương thích.
 
 ### Đợt C — Hoàn thiện nghiệm thu UC-06
 
 - [ ] C01. Rà `backend/n5_schema.py`, N5API và PublicationPanel: chỉ sinh theo nội dung đã duyệt, đúng revision/brand; thay bài/brand thì report/approval cũ mất hiệu lực.
-- [ ] C02. Kiểm bốn loại trong tập con đã chọn: Article, Organization, FAQPage có FAQ thật, HowTo có steps thật. Chỉ bổ sung BlogPosting/tools nếu xác định là yêu cầu cần hỗ trợ, không mở rộng chỉ vì tên được liệt kê trong README.
+- [x] C02. Kiểm bốn loại trong tập con đã chọn: Article, Organization, FAQPage có FAQ thật, HowTo có steps thật. Chỉ bổ sung BlogPosting/tools nếu xác định là yêu cầu cần hỗ trợ, không mở rộng chỉ vì tên được liệt kê trong README.
 - [ ] C03. Với Quỳnh, chốt annotation FAQ/steps từ Writer và sau sửa bài; kiểm hỏi/đáp nguyên văn, thứ tự bước, ký tự đặc biệt, author/publisher từ brand kit và dateModified theo lần sửa thật.
 - [ ] C04. Chạy ít nhất năm scenario: có FAQ; hướng dẫn nhiều bước; không FAQ; ký tự đặc biệt; yêu cầu rating/review không có dữ liệu. Thêm thiếu metadata, output sai sau hai lần sửa, stale result, sửa bài và đổi tòa soạn.
-- [ ] C05. Tạo runner/report eval riêng hoặc tích hợp runner chung: xuất kết quả từng case, tỷ lệ markup hợp lệ, số lần sửa và số trường bịa; tách output xác định/stub với output model thật.
+- [x] C05. Tạo runner/report eval riêng hoặc tích hợp runner chung: xuất kết quả từng case, tỷ lệ markup hợp lệ, số lần sửa và số trường bịa; tách output xác định/stub với output model thật.
 - [ ] C06. Thu bằng chứng Google Rich Results Test khi phù hợp theo README. Ghi rõ kết quả và phạm vi; validator JSON Schema/nội dung của nhóm vẫn là kiểm tra chính theo đề.
+
+**Kết quả đang thực hiện:** [Rà soát và eval UC-06 đợt C](C-uc06.md). C01/C04 còn phần cô lập tòa soạn cần kiểm chứng; C03 chờ phối hợp N4; C06 là bằng chứng phụ tùy chọn.
 
 **Đầu ra:** JSON-LD + validation/repair reports + bảng eval tái lập được. **Qua đợt khi:** đủ năm scenario, không có trường bịa trên tập đánh giá, sửa tối đa hai lần và không dùng kết quả sai để xuất bản.
 
