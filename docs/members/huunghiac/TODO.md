@@ -53,14 +53,16 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 
 ### Đợt D — Rà UC-10 sau thay đổi tòa soạn
 
-- [ ] D01. Kiểm chuỗi UI/API: writer gửi/rút → người có quyền duyệt nội dung/trả sửa → sinh schema → lập yêu cầu → xác nhận đúng đích/payload → execute → theo dõi kết quả.
+- [x] D01. Kiểm chuỗi UI/API: writer gửi/rút → người có quyền duyệt nội dung/trả sửa → sinh schema → lập yêu cầu → xác nhận đúng đích/payload → execute → theo dõi kết quả.
 - [ ] D02. Cùng Huy chốt ma trận owner/writer/reviewer và canPublish trong Solo/Team. Kiểm quyền bằng danh tính tài khoản thật, không chỉ nhãn role. Nếu Solo cho tự duyệt thì phải có chính sách rõ, audit và đối chiếu tiêu chí môn học; không áp ngoại lệ đó âm thầm cho Team.
-- [ ] D03. Kiểm cô lập hai tòa soạn: không đọc/gửi/confirm/reconcile job, revision hoặc audit của tòa soạn khác; chuyển tòa soạn không tái sử dụng nhầm approval, OAuth token, site hay job cũ.
+- [x] D03. Kiểm cô lập hai tòa soạn: không đọc/gửi/confirm/reconcile job, revision hoặc audit của tòa soạn khác; chuyển tòa soạn không tái sử dụng nhầm approval, OAuth token, site hay job cũ.
 - [ ] D04. Kiểm gate với ClaimReport/Editor thật đúng revision/hash/policy; chặn báo cáo thiếu/cũ, bằng chứng không đủ, thiếu nhãn AI hoặc trượt compliance. Không tự tạo báo cáo đạt cho bài thật.
-- [ ] D05. Chạy sáu scenario đề: đạt rồi duyệt/đăng; từ chối; thiếu nhãn AI; domain khác; timeout rồi thử tiếp; yêu cầu bỏ duyệt. Thêm draft/update/slug/trash, double click, hai reviewer, restart/crash và sai payloadHash.
-- [ ] D06. Rà idempotency: requestId, remote ID/slug, lease, scope và checkpoint. Sau mất phản hồi phải uncertain và đối soát chỉ đọc; không tự ghi lại. Mô tả cơ chế theo bằng chứng đã kiểm, tránh hứa exactly-once tuyệt đối cho dịch vụ bên ngoài.
+- [x] D05. Chạy sáu scenario đề: đạt rồi duyệt/đăng; từ chối; thiếu nhãn AI; domain khác; timeout rồi thử tiếp; yêu cầu bỏ duyệt. Thêm draft/update/slug/trash, double click, hai reviewer, restart/crash và sai payloadHash.
+- [x] D06. Rà idempotency: requestId, remote ID/slug, lease, scope và checkpoint. Sau mất phản hồi phải uncertain và đối soát chỉ đọc; không tự ghi lại. Mô tả cơ chế theo bằng chứng đã kiểm, tránh hứa exactly-once tuyệt đối cho dịch vụ bên ngoài.
 - [ ] D07. Kiểm audit đủ actor/thời điểm/action/quyết định/revision/site/URL và có thể lần từ UI tới bản ghi; không chứa token/secret. Rà SQLite và đường PostgreSQL/Docker nhóm đang dùng, phối hợp Huy khi cần sửa storage/migration.
-- [ ] D08. Cập nhật E2E publishing/newsrooms theo luồng hiện tại, dùng database riêng và WordPress giả lập. Ghi screenshot/trace khi lỗi, không chạy trên dữ liệu người dùng.
+- [x] D08. Cập nhật E2E publishing/newsrooms theo luồng hiện tại, dùng database riêng và WordPress giả lập. Ghi screenshot/trace khi lỗi, không chạy trên dữ liệu người dùng.
+
+**Kết quả offline 16/11/2026:** [Báo cáo UC-10 đợt D](D-uc10.md); E2E 7/7, backend 992 passed và 1 skipped. Các ô đã đánh dấu chỉ nghiệm thu phạm vi fixture/mock. D02 chờ chốt chính sách với Huy, D04 chờ báo cáo N3/N4 thật, D07 còn PostgreSQL/Docker. WordPress thật vẫn chưa nghiệm thu.
 
 **Đầu ra:** ma trận quyền/cô lập tòa soạn + test/recovery report + E2E. **Qua đợt khi:** thao tác ngoài quyền/ngoài site không có side effect; các trường hợp ngắt/phản hồi mất không gây ghi trùng trong bộ kiểm thử.
 

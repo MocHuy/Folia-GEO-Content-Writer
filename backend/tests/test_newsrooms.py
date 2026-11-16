@@ -231,6 +231,24 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
     assert result.json()["state"] == "succeeded"
     assert remote.writes == 1
 
+    # The same account may own two newsrooms; possession of room A identifiers
+    # must not expose its revision, audit, job, approval or connection in room B.
+    second = client.post("/api/newsrooms", json=room_payload("Other room")).json()
+    other_headers = {"X-Folio-Newsroom": second["id"]}
+    for suffix in ("revisions", "audit", "schema", "submission", "publication"):
+        response = client.get(f"/api/articles/{article['id']}/{suffix}", headers=other_headers)
+        assert response.status_code == 404, response.text
+    assert client.get(f"/api/publication-jobs/{job['id']}", headers=other_headers).status_code == 404
+    for action in ("confirm", "execute", "reconcile", "cancel"):
+        response = client.post(f"/api/publication-jobs/{job['id']}/{action}", headers=other_headers,
+                               json={"payloadHash": job["payloadHash"], "reason": "Wrong room"})
+        assert response.status_code == 404, response.text
+    assert client.post(f"/api/articles/{article['id']}/submit", headers=other_headers,
+                       json={"revisionId": revision}).status_code == 404
+    assert not client.get("/api/wordpress/publication-config", headers=other_headers).json()["ready"]
+    assert remote.writes == 1
+    assert client.get(f"/api/publication-jobs/{job['id']}", headers=headers).json()["state"] == "succeeded"
+
     writer = TestClient(app, base_url="http://localhost")
     assert writer.post("/api/auth/register", json={"username": "team_writer", "password": "password123"}).status_code == 201
     assert writer.post("/api/auth/login", json={"username": "team_writer", "password": "password123"}).status_code == 200

@@ -67,7 +67,7 @@ if __name__ == '__main__':
         # Dedicated Vite port avoids touching an already-running user's app.
         # Translate only this test origin into the backend's allowed local origin.
         scope['headers'] = [
-            (key, b'http://127.0.0.1:3101' if key == b'origin' and value == b'http://127.0.0.1:5174' else value)
+            (key, b'http://127.0.0.1:3001' if key == b'origin' and value == b'http://127.0.0.1:5174' else value)
             for key, value in scope.get('headers', [])]
         return await app(scope, receive, send)
 
