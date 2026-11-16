@@ -32,7 +32,7 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 | **Server Approval Gate** | [`backend/agent/content.py`](../../../backend/agent/content.py) | Facade gate editorial: Fact-check, Editor và phiên bản được kiểm khi duyệt nội dung; JSON-LD kiểm sau duyệt và trước xác nhận publication. |
 | **Audit Repository** | [`backend/n5_repository.py`](../../../backend/n5_repository.py) | Quản lý bảng `n5_audit`, `n5_records`, `n5_revisions`, ghi vết toàn bộ hành vi xuất bản. |
 | **API Dispatcher** | [`backend/n5_api.py`](../../../backend/n5_api.py) | Xử lý các request liên quan đến submit, review, decide, schema, publication. |
-| **MCP (UC-11)** | `backend/agent/retrieval.py` | Công cụ truy hồi hiện có để đối chiếu phạm vi MCP. Server/client MCP còn thiếu. |
+| **MCP (UC-11)** | `backend/mcp_gateway/`, `contracts/mcp-v1/` | Server/client stdio, năm tools và ba resources; đã có Inspector CLI; còn ghép workflow và quay video. Xem [đợt E](E-mcp.md). |
 | **Frontend Publishing** | [`src/pages/ArticleDetail.tsx`](../../../src/pages/ArticleDetail.tsx) | Điều phối giao diện gửi duyệt, màn hình phê duyệt của Reviewer, nút xuất bản CMS. |
 
 ---

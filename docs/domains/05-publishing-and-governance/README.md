@@ -65,3 +65,7 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
 ## Đợt A
 
 Xem [baseline, đường gọi theo tòa soạn và contract chờ xác nhận](../../members/huunghiac/A-baseline.md). Bản đồ trên ghi hiện trạng code; chưa di chuyển hay xóa module trong đợt A.
+
+## Nền tảng MCP đợt E
+
+`backend/mcp_gateway/` bọc retrieval, research, similarity, JSON-LD validator và N5API bằng SDK MCP qua stdio; contracts ở `contracts/mcp-v1/`. Các service hiện có tiếp tục được dùng; chưa chuyển workflow agent sang MCP. Xem [hướng dẫn và phần cần phối hợp](../../members/huunghiac/E-mcp.md).

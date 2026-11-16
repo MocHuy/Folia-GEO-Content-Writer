@@ -1,0 +1,466 @@
+{
+  "kb_search": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                },
+                "method": {
+                  "const": "keyword-bm25"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "chunks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "totalCandidates": {
+                  "type": "integer"
+                },
+                "excludedChunks": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "query",
+                "method",
+                "sources",
+                "chunks",
+                "totalCandidates",
+                "excludedChunks"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "requestId",
+        "data",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "fetch_url": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "object"
+                },
+                "cached": {
+                  "type": "boolean"
+                },
+                "untrusted": {
+                  "const": true
+                }
+              },
+              "required": [
+                "source",
+                "cached",
+                "untrusted"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "requestId",
+        "data",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "check_similarity": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "articleId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "const": "8-gram-occurrences"
+                },
+                "threshold": {
+                  "type": "number"
+                },
+                "ratio": {
+                  "type": "number"
+                },
+                "passed": {
+                  "type": "boolean"
+                },
+                "complete": {
+                  "type": "boolean"
+                },
+                "comparisons": {
+                  "type": "array"
+                },
+                "matches": {
+                  "type": "array"
+                }
+              },
+              "required": [
+                "method",
+                "threshold",
+                "ratio",
+                "passed",
+                "complete",
+                "comparisons",
+                "matches"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "requestId",
+        "data",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "validate_schema": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "revisionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "document": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "articleId",
+        "revisionId",
+        "document"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "valid": {
+                  "type": "boolean"
+                },
+                "errorCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "revisionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "valid",
+                "errorCount",
+                "revisionId"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "requestId",
+        "data",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "wp_create_draft": {
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "articleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "revisionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "articleId",
+        "revisionId",
+        "requestId"
+      ],
+      "additionalProperties": false
+    },
+    "outputSchema": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "requestId": {
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "state": {
+                  "type": "string"
+                },
+                "result": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "state",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ok",
+        "requestId",
+        "data",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
