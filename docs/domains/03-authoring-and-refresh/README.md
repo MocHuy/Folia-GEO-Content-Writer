@@ -45,3 +45,10 @@ Domain này là "công xưởng sáng tạo nội dung", chịu trách nhiệm b
 
 - Chuẩn bị ít nhất **5 kịch bản sinh bài hoàn chỉnh** từ các tập prompt khác nhau để đo lường độ phủ của prompt (Prompt Coverage) và tính tự nhiên của bài viết.
 
+## UC-08 implementation note
+
+The refresh pipeline now lives in `backend/domains/authoring/refresh_service.py`. `POST /api/articles/{id}/refresh` analyses a published article against stored sources and returns a `keep`, `patch`, or `rewrite` proposal with findings, block diffs, reasons, evidence, and a base content version/hash. It does not mutate the article.
+
+`refresh-approve` applies only a current proposal, stores the previous snapshot, invalidates old verification/approval, and returns the article to `review`; `refresh-reject` leaves the published article unchanged. A `rewrite` proposal requires writer-supplied content. `refresh-restore` creates a new reviewable version from an immutable N5 revision. Link checks are offline and use stored fetch metadata; the refresh pipeline does not make network calls.
+
+Test: `.venv\\Scripts\\python.exe -m pytest backend/tests/test_authoring_refresh.py -q`.

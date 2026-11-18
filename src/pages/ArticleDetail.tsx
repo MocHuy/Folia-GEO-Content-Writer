@@ -34,7 +34,7 @@ import {
   dateLabel,
   isRunning,
 } from "../components";
-import type { Article, OutlinePlan, Source } from "../types";
+import type { Article, OutlinePlan, RefreshProposal, Source } from "../types";
 import type { Role } from "../auth";
 import { post } from "../api";
 
@@ -46,6 +46,59 @@ const publicationTab = {
   name: "WordPress",
   icon: Globe2,
 };
+
+function RefreshProposalPanel({
+  proposal,
+  canApprove,
+  pending,
+  onApprove,
+  onReject,
+}: {
+  proposal: RefreshProposal;
+  canApprove: boolean;
+  pending: string;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  return (
+    <section className="article-refresh-panel" aria-label="Đề xuất làm mới bài cũ">
+      <div className="article-refresh-heading">
+        <strong>UC-08 · {proposal.decision === "keep" ? "Giữ nguyên" : proposal.decision === "patch" ? "Patch có kiểm soát" : "Cần rewrite"}</strong>
+        <span>{proposal.findings.length} phát hiện · {proposal.changes.length} thay đổi</span>
+      </div>
+      <ul>
+        {proposal.findings.slice(0, 5).map((finding) => (
+          <li key={finding.id}>{finding.reason}</li>
+        ))}
+      </ul>
+      {proposal.changes.slice(0, 3).map((change) => (
+        <details key={change.id}>
+          <summary>{change.location} · {change.reason}</summary>
+          <div className="article-refresh-diff">
+            <del>{change.before}</del>
+            <ins>{change.after}</ins>
+          </div>
+        </details>
+      ))}
+      {proposal.requiresWriter && (
+        <p className="source-security-note">Rewrite cần người viết gửi nội dung mới qua trình soạn thảo/API; hệ thống không tự bịa dữ liệu.</p>
+      )}
+      {canApprove && (
+        <div className="article-toolbar-actions">
+          {!proposal.requiresWriter && (
+            <button className="button button-primary" disabled={!!pending} onClick={onApprove}>
+              Duyệt áp dụng
+            </button>
+          )}
+          <button className="button button-secondary" disabled={!!pending} onClick={onReject}>
+            Từ chối
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function ArticleDetail({
   article,
   sources,
@@ -210,6 +263,11 @@ export default function ArticleDetail({
         !source.duplicateOf &&
         source.chunks?.some((chunk) => !chunk.security?.suspicious),
     );
+  const canRefresh = connected && !busy &&
+    (role === "writer" || role === "owner") && article.status === "published";
+  const canApproveRefresh = connected && !busy &&
+    (role === "reviewer" || role === "owner") &&
+    article.refreshProposal?.status === "pending";
   const canSavePassage = connected && !!newsroomId && !busy &&
     (role === "owner" || role === "writer" || role === "reviewer");
   const canResumeWriting =
@@ -389,7 +447,7 @@ export default function ArticleDetail({
       } else notify("Vị trí đã thay đổi. Hãy chạy kiểm tra lại bản hiện tại.");
     });
   }
-  async function action(name: string, resumeWriting = false) {
+  async function action(name: string, resumeWriting = false, payload: Record<string, unknown> = {}) {
     if (!connected || pending) return;
     if (editorDirty.current) {
       notify("Hãy lưu thay đổi trước khi kiểm tra bản hiện tại.");
@@ -399,8 +457,21 @@ export default function ArticleDetail({
     setError("");
     try {
       const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode };
-      await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : {});
+      const refreshOptions = name.startsWith("refresh")
+        ? {
+            proposalId: article.refreshProposal?.id,
+            ...(name === "refresh" ? {
+              contentVersion: article.contentVersion,
+              contentHash: article.contentHash,
+            } : {}),
+            ...payload,
+          }
+        : {};
+      await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : refreshOptions);
       if (name === "recheck") notify("Đang kiểm tra bản hiện tại.");
+      if (name === "refresh") notify("Đã tạo đề xuất làm mới; chờ biên tập viên duyệt.");
+      if (name === "refresh-approve") notify("Đã áp dụng đề xuất; bài đang chờ kiểm tra và duyệt lại.");
+      if (name === "refresh-reject") notify("Đã từ chối đề xuất làm mới.");
       if (name === "editor" || name === "recheck") {
         setEditorOpen(false);
         setEvidenceOpen(false);
@@ -547,8 +618,26 @@ export default function ArticleDetail({
                     </button>
                   </>
                 )}
+              {activeTab === "document" && canRefresh && (
+                <button
+                  className="button button-secondary"
+                  disabled={!!pending || editorOpen}
+                  onClick={() => void action("refresh")}
+                >
+                  <ShieldCheck size={15} /> Phân tích làm mới
+                </button>
+              )}
             </div>
           </div>
+          {activeTab === "document" && article.refreshProposal?.status === "pending" && (
+            <RefreshProposalPanel
+              proposal={article.refreshProposal}
+              canApprove={canApproveRefresh}
+              pending={pending}
+              onApprove={() => void action("refresh-approve")}
+              onReject={() => void action("refresh-reject", false, { reason: "Đề xuất chưa đủ căn cứ để áp dụng." })}
+            />
+          )}
       </div>
       <div ref={deskRef} className={`article-desk-grid${showWorkflow ? "" : " article-desk-no-rail"}`}>
         {showWorkflow && (
@@ -832,6 +921,11 @@ export default function ArticleDetail({
                     <ArticleActivity
                       article={article}
                       onLocate={locateIssue}
+                      canRestore={connected && !busy && (role === "writer" || role === "owner")}
+                      onRestored={async () => {
+                        notify("Đã khôi phục phiên bản; bài đang chờ kiểm tra và duyệt lại.");
+                        await refresh();
+                      }}
                       onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
                       onSend={live && !!visibleOutline && !!article.content.length && article.status !== "published" &&
                         (role === "owner" || role === "writer")

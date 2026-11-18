@@ -40,3 +40,11 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 2. **Hiểu cấu trúc Answer-First cho GEO:** Giải thích tại sao đoạn mở đầu của mỗi mục H2/H3 phải trả lời trực diện câu hỏi của người dùng và cách đưa định dạng danh sách/bảng biểu vào bài.
 3. **Hiểu cơ chế trích dẫn tự động (Citations):** Giải thích cách Writer Agent ràng buộc nội dung viết ra với danh sách `retrievableSources` để không bịa nguồn.
 
+## UC-08 implementation report
+
+- Added `backend/domains/authoring/refresh_service.py` for stale claims, broken-link metadata, prompt gaps, brand-voice drift, `keep/patch/rewrite`, evidence-backed diffs, approval, rejection, and revision restore.
+- Added API actions `refresh`, `refresh-approve`, `refresh-reject`, and `refresh-restore`; approval remains server-owned and applying a refresh stores the old snapshot and returns the article to `review`.
+- Added the Article Detail refresh panel and a restore action in the revision history. Existing Writer/Workflow files remain the UC-03 pipeline; `backend/api/articles.py` is the adapter/dispatcher.
+- UC-08 rewrite intentionally stops for human content input; it does not invent replacement facts or auto-publish.
+
+Checks: `.venv\\Scripts\\python.exe -m pytest backend/tests/test_authoring_refresh.py -q`, `npm run build`.

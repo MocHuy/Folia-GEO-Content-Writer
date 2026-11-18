@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../../api";
+import { api, post } from "../../api";
 import type { Article } from "../../types";
 import ArticleDocument from "./ArticleDocument";
 
@@ -12,11 +12,16 @@ type RevisionList = { currentRevisionId: string; items: Revision[] };
 
 const revisionDate = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
-export default function ArticleRevisions({ articleId }: { articleId: string }) {
+export default function ArticleRevisions({ articleId, canRestore, onRestored }: {
+  articleId: string;
+  canRestore?: boolean;
+  onRestored?: () => Promise<void>;
+}) {
   const [result, setResult] = useState<RevisionList | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState("");
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,6 +71,21 @@ export default function ArticleRevisions({ articleId }: { articleId: string }) {
               saved
             />
           ) : <p>Bản này chưa có nội dung.</p>}
+          {canRestore && selected.revisionId !== result?.currentRevisionId && (
+            <button
+              className="button button-secondary"
+              disabled={restoring}
+              onClick={() => {
+                setRestoring(true);
+                void post(`/articles/${encodeURIComponent(articleId)}/refresh-restore`, { revisionId: selected.revisionId })
+                  .then(() => onRestored?.())
+                  .catch((cause: Error) => setError(cause.message))
+                  .finally(() => setRestoring(false));
+              }}
+            >
+              {restoring ? "Đang khôi phục…" : "Khôi phục bản này"}
+            </button>
+          )}
         </div>
       )}
     </section>

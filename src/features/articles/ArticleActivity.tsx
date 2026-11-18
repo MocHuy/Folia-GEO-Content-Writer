@@ -87,6 +87,8 @@ export default function ArticleActivity({
   onRevise,
   onOutline,
   onSend,
+  canRestore,
+  onRestored,
   mode = "chat",
 }: {
   article: Article;
@@ -94,6 +96,8 @@ export default function ArticleActivity({
   onRevise?: () => void;
   onOutline?: () => void;
   onSend?: (note: string, recipient: ArticleAgent) => Promise<void>;
+  canRestore?: boolean;
+  onRestored?: () => Promise<void>;
   mode?: "chat" | "notes";
 }) {
   const [historyView, setHistoryView] = useState<"chat" | "versions">("chat");
@@ -243,7 +247,7 @@ export default function ArticleActivity({
             <button type="button" aria-pressed={historyView === "chat"} onClick={() => setHistoryView("chat")}>Trao đổi</button>
             <button type="button" aria-pressed={historyView === "versions"} onClick={() => setHistoryView("versions")}>Phiên bản</button>
           </div>
-          {historyView === "versions" ? <ArticleRevisions articleId={article.id} /> : (
+          {historyView === "versions" ? <ArticleRevisions articleId={article.id} canRestore={canRestore} onRestored={onRestored} /> : (
         <nav className="activity-history" aria-label="Lịch sử trao đổi">
           {[...firstMessages].reverse().map(([run, event]) => (
             <button key={run} type="button" onClick={() => {

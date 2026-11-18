@@ -622,3 +622,20 @@
 .follow-agent { padding: 4px 7px; border: 1px solid var(--line); border-radius: 4px; }
 .agent-workflow .follow-agent { margin-top: 8px; font-size: 11px; }
 .follow-agent[aria-pressed="true"] { background: var(--accent-pale); }
+.article-refresh-panel {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  font: 400 12px/1.45 "Be Vietnam Pro", sans-serif;
+}
+.article-refresh-heading { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.article-refresh-panel ul { margin: 0; padding-left: 18px; }
+.article-refresh-panel details { border-top: 1px solid var(--line); padding-top: 6px; }
+.article-refresh-diff { display: grid; gap: 4px; margin-top: 6px; }
+.article-refresh-diff del, .article-refresh-diff ins { display: block; padding: 5px 7px; text-decoration-thickness: 1px; }
+.article-refresh-diff del { background: #f7e4de; }
+.article-refresh-diff ins { background: #f8efdf; text-decoration: none; }

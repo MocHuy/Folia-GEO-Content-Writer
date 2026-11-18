@@ -245,6 +245,40 @@ export interface ArticleAssignment {
   reviewer: string | null;
 }
 
+export interface RefreshFinding {
+  id: string;
+  category: string;
+  location: string;
+  before: string;
+  reason: string;
+  prompt?: string;
+  evidence?: { sourceId: string; chunkId?: string; quote?: string; title?: string; url?: string }[];
+}
+
+export interface RefreshChange {
+  id: string;
+  location: string;
+  before: string;
+  after: string;
+  reason: string;
+  categories: string[];
+  evidence?: { sourceId: string; chunkId?: string; quote?: string; title?: string; url?: string }[];
+}
+
+export interface RefreshProposal {
+  id: string;
+  status: "pending" | "approved" | "rejected";
+  decision: "keep" | "patch" | "rewrite";
+  createdAt: string;
+  baseContentVersion?: number;
+  baseContentHash?: string;
+  changedBlockRatio: number;
+  requiresWriter: boolean;
+  findings: RefreshFinding[];
+  changes: RefreshChange[];
+  rejectionReason?: string;
+}
+
 export interface Article {
   id: string;
   title: string;
@@ -328,6 +362,8 @@ export interface Article {
   activeActivity?: ActiveArticleActivity | null;
   activityId?: string;
   editorialRequest?: { kind: "outline" | "comment" | "chat" };
+  refreshState?: string;
+  refreshProposal?: RefreshProposal;
   webResearch?: { skipped?: { url: string }[]; fetchedAt?: string };
 }
 

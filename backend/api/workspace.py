@@ -109,7 +109,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|passage-note|recheck|editor|validate|approve|reject|export))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-approve|refresh-reject|refresh-restore|passage-note|recheck))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
             if path.startswith('sources/') and method == 'GET':

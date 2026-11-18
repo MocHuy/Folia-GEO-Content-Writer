@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse, Response
 from .errors import ApiError, text
 from .views import article_view, revoke_stale_approval
 from ..auth import account_matches
-from ..agent.content import approve, approval_current, can_approve, evidence_hash, invalidate, touch, now
+from ..agent.content import approve, approval_current, can_approve, content_hash, evidence_hash, invalidate, touch, now
 from ..agent.retrieval import retrieve
 from ..agent.workflow import log, word_count, SCHEMAS
 from ..provider import validate
@@ -23,6 +23,13 @@ from ..agent.schemas import STR, STRINGS, obj
 from ..agent.writer_contracts import REF, validate_outline
 from ..agent.writer import article_steps
 from ..agent.events import begin_activity
+from ..domains.authoring import (
+    RefreshDomainError,
+    apply_refresh_proposal,
+    build_refresh_proposal,
+    reject_refresh_proposal,
+    restore_revision,
+)
 
 
 def passage_note(article, body):
@@ -40,6 +47,94 @@ class ArticleAPI:
     def __init__(self, store, ai_client):
         self.store = store
         self.ai_client = ai_client
+
+    def refresh(self, article, body, user=None):
+        if article.get('status') != 'published':
+            raise ApiError(409, 'Chỉ có thể làm mới bài đã xuất bản.')
+        if body.get('contentVersion') is not None and body.get('contentVersion') != article.get('contentVersion'):
+            raise ApiError(409, 'Phiên bản bài đã thay đổi; hãy tải lại trước khi phân tích.')
+        if body.get('contentHash') is not None and body.get('contentHash') != (article.get('contentHash') or content_hash(article)):
+            raise ApiError(409, 'Nội dung bài đã thay đổi; hãy tải lại trước khi phân tích.')
+        max_age = body.get('maxAgeMonths', 12)
+        if type(max_age) is not int or not 1 <= max_age <= 120:
+            raise ApiError(400, 'maxAgeMonths phải là số nguyên từ 1 đến 120.')
+        state = self.store.state
+        library = real_sources(state.get('sources', []))
+        query = f"{article.get('title', '')} {article.get('keyword', '')}".strip()
+        research = retrieve(library, query, brand=state.get('brand'), top_k=16)
+        source_map = {}
+        for source in article.get('evidenceSources', []) + (research.get('sources') or []):
+            if source.get('id'):
+                source_map[source['id']] = source
+        sources = list(source_map.values())
+        try:
+            proposal = build_refresh_proposal(
+                article,
+                sources,
+                state.get('brand', {}),
+                requested_prompts=body.get('targetPrompts', article.get('targetPrompts', [])),
+                max_age_months=max_age,
+            )
+        except RefreshDomainError as error:
+            raise ApiError(409, error.message) from None
+        proposal['requestedBy'] = user['username'] if user else 'local-editor'
+        article['refreshProposal'] = proposal
+        article['refreshState'] = 'proposal_pending'
+        begin_activity(article, 'Đã phân tích độ cũ, liên kết và độ lệch thương hiệu cho UC-08.')
+        log(article, 'refresh-analysis', f"Đề xuất làm mới {proposal['decision']} đã sẵn sàng để duyệt.")
+        self.store.save()
+        return article_view(article, self.store.live_activity.get(article['id']))
+
+    def refresh_decide(self, article, action, body, user=None):
+        proposal = article.get('refreshProposal')
+        if not proposal:
+            raise ApiError(409, 'Bài chưa có đề xuất làm mới để xử lý.')
+        if body.get('proposalId') and body['proposalId'] != proposal.get('id'):
+            raise ApiError(409, 'Đề xuất làm mới đã thay đổi; hãy tải lại bài.')
+        actor = user['username'] if user else 'local-editor'
+        try:
+            if action == 'refresh-reject':
+                reason = text(body.get('reason'), 'Lý do', 3, 1000)
+                reject_refresh_proposal(proposal, actor=actor, reason=reason)
+                article['refreshState'] = 'proposal_rejected'
+                log(article, 'refresh-rejected', reason, 'warning', actor=actor)
+            else:
+                apply_refresh_proposal(article, proposal, content=body.get('content'), actor=actor)
+                if proposal.get('decision') != 'keep':
+                    invalidate(article)
+                    article['refreshState'] = 'applied_pending_review'
+                    article['wordCount'] = word_count(article.get('content', []))
+                    article['validationIssues'] = []
+                    article['claims'] = []
+                    article['score'] = None
+                    begin_activity(article, 'Đã áp dụng đề xuất làm mới; bài đang chờ kiểm tra và duyệt lại.')
+                    log(article, 'refresh-applied', 'Đã lưu phiên bản cũ và đưa bản làm mới về vòng kiểm duyệt.', 'warning', actor=actor)
+                else:
+                    article['refreshState'] = 'kept'
+                    log(article, 'refresh-kept', 'Đã xác nhận bài hiện tại vẫn còn phù hợp.', 'info', actor=actor)
+        except RefreshDomainError as error:
+            raise ApiError(409, error.message) from None
+        self.store.save()
+        return article_view(article, self.store.live_activity.get(article['id']))
+
+    def refresh_restore(self, article, body, user=None):
+        if article.get('status') in ACTIVE:
+            raise ApiError(409, 'Bài đang được xử lý; chưa thể khôi phục phiên bản.')
+        revision_id = body.get('revisionId')
+        if not isinstance(revision_id, str) or not revision_id:
+            raise ApiError(400, 'Cần revisionId của phiên bản muốn khôi phục.')
+        revision = self.store.n5.revision(revision_id)
+        actor = user['username'] if user else 'local-editor'
+        try:
+            restore_revision(article, revision, actor=actor)
+            invalidate(article)
+        except RefreshDomainError as error:
+            raise ApiError(409, error.message) from None
+        article['refreshProposal'] = None
+        begin_activity(article, 'Đã khôi phục phiên bản cũ; bài đang chờ kiểm tra và duyệt lại.')
+        log(article, 'refresh-restored', f'Khôi phục {revision_id} và lưu lại bản hiện tại.', 'warning', actor=actor)
+        self.store.save()
+        return article_view(article, self.store.live_activity.get(article['id']))
 
     def create(self, b, ai, user=None):
         store = self.store
@@ -204,9 +299,15 @@ class ArticleAPI:
             return Response(markdown(a), media_type='text/markdown', headers={'Content-Disposition': f"attachment; filename=\"folio-{a['id']}.md\""})
         if method != 'POST':
             raise ApiError(405, 'Phương thức không hỗ trợ.')
-        if (action in ('approve', 'reject') and user and user.get('newsroomId')
+        if (action in ('approve', 'reject', 'refresh-approve', 'refresh-reject') and user and user.get('newsroomId')
                 and user.get('role') != 'owner' and account_matches(user, a.get('createdBy'))):
             raise ApiError(403, 'Không tự duyệt bài của chính mình.')
+        if action == 'refresh':
+            return self.refresh(a, b, user)
+        if action == 'refresh-restore':
+            return self.refresh_restore(a, b, user)
+        if action in ('refresh-approve', 'refresh-reject'):
+            return self.refresh_decide(a, action, b, user)
         if action == 'approve':
             if a['status'] == 'published' and approval_current(a):
                 return view(a)
