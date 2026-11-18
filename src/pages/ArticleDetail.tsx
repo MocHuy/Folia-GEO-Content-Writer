@@ -49,17 +49,34 @@ const publicationTab = {
 
 function RefreshProposalPanel({
   proposal,
+  article,
+  onSubmitRewrite,
   canApprove,
   pending,
   onApprove,
   onReject,
 }: {
   proposal: RefreshProposal;
+  article: Article;
+  onSubmitRewrite?: (edits: Record<string, string>, reason: string) => void;
   canApprove: boolean;
   pending: string;
   onApprove: () => void;
   onReject: () => void;
 }) {
+  const [edits, setEdits] = useState<Record<string, string>>(() =>
+    Object.fromEntries(proposal.changes.map(change => [change.location, change.after])),
+  );
+  const [reason, setReason] = useState("");
+  const fields: Record<string, string> = { title: article.title, excerpt: article.excerpt };
+  article.content.forEach((section, i) => {
+    const prefix = `content.${i}`;
+    fields[`${prefix}.heading`] = section.heading;
+    for (const kind of ["paragraphs", "list"] as const) {
+      section[kind]?.forEach((value, j) => { fields[`${prefix}.${kind}.${j}`] = value; });
+    }
+    section.table?.forEach((row, j) => row.forEach((value, k) => { fields[`${prefix}.table.${j}.${k}`] = value; }));
+  });
   return (
     <section className="article-refresh-panel" aria-label="Đề xuất làm mới bài cũ">
       <div className="article-refresh-heading">
@@ -67,21 +84,36 @@ function RefreshProposalPanel({
         <span>{proposal.findings.length} phát hiện · {proposal.changes.length} thay đổi</span>
       </div>
       <ul>
-        {proposal.findings.slice(0, 5).map((finding) => (
+        {proposal.findings.map((finding) => (
           <li key={finding.id}>{finding.reason}</li>
         ))}
       </ul>
-      {proposal.changes.slice(0, 3).map((change) => (
+      {proposal.changes.map((change) => (
         <details key={change.id}>
           <summary>{change.location} · {change.reason}</summary>
           <div className="article-refresh-diff">
             <del>{change.before}</del>
             <ins>{change.after}</ins>
+            {change.evidence?.map((item, index) => <small key={index}>{item.title || item.sourceId} · {item.quote}</small>)}
           </div>
         </details>
       ))}
       {proposal.requiresWriter && (
-        <p className="source-security-note">Rewrite cần người viết gửi nội dung mới qua trình soạn thảo/API; hệ thống không tự bịa dữ liệu.</p>
+        <p>Đang chờ người viết gửi bản sửa để duyệt.</p>
+      )}
+      {proposal.decision === "rewrite" && onSubmitRewrite && (
+        <details>
+          <summary>Soạn bản viết lại</summary>
+          <form className="form-stack" onSubmit={event => { event.preventDefault(); onSubmitRewrite(edits, reason); }}>
+            {Object.entries(fields).map(([path, value]) => (
+              <label key={path}>{path}
+                <textarea value={edits[path] ?? value} onChange={e => setEdits({ ...edits, [path]: e.target.value })} />
+              </label>
+            ))}
+            <label>Lý do sửa<textarea required minLength={3} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
+            <button className="button button-secondary" disabled={!!pending || !Object.entries(edits).some(([p, v]) => v !== fields[p])}>Gửi bản sửa để duyệt</button>
+          </form>
+        </details>
       )}
       {canApprove && (
         <div className="article-toolbar-actions">
@@ -470,7 +502,8 @@ export default function ArticleDetail({
       await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : refreshOptions);
       if (name === "recheck") notify("Đang kiểm tra bản hiện tại.");
       if (name === "refresh") notify("Đã tạo đề xuất làm mới; chờ biên tập viên duyệt.");
-      if (name === "refresh-approve") notify("Đã áp dụng đề xuất; bài đang chờ kiểm tra và duyệt lại.");
+      if (name === "refresh-approve") notify(article.refreshProposal?.decision === "keep"
+        ? "Đã duyệt giữ nguyên bài." : "Đã áp dụng đề xuất; bài đang chờ kiểm tra và duyệt lại.");
       if (name === "refresh-reject") notify("Đã từ chối đề xuất làm mới.");
       if (name === "editor" || name === "recheck") {
         setEditorOpen(false);
@@ -631,6 +664,9 @@ export default function ArticleDetail({
           </div>
           {activeTab === "document" && article.refreshProposal?.status === "pending" && (
             <RefreshProposalPanel
+              key={article.refreshProposal.id}
+              article={article}
+              onSubmitRewrite={canRefresh ? (edits, reason) => void action("refresh", false, { edits, reason }) : undefined}
               proposal={article.refreshProposal}
               canApprove={canApproveRefresh}
               pending={pending}

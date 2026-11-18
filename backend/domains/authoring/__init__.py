@@ -6,6 +6,7 @@ from .refresh_service import (
     RefreshDomainError,
     apply_refresh_proposal,
     build_refresh_proposal,
+    prepare_rewrite,
     reject_refresh_proposal,
     restore_revision,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "RefreshDomainError",
     "apply_refresh_proposal",
     "build_refresh_proposal",
+    "prepare_rewrite",
     "reject_refresh_proposal",
     "restore_revision",
 ]

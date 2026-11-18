@@ -179,7 +179,7 @@ def build_refresh_proposal(article, sources, brand, *, requested_prompts=None,
         source_ids = _location_source_ids(article, location)
         related = [source_by_id[source_id] for source_id in source_ids if source_id in source_by_id]
         stale_sources = [source for source in related if (date := _source_date(source)) and date < cutoff]
-        if _NUMBER_RE.search(value) and stale_sources:
+        if _NUMBER_RE.search(clean(value)) and stale_sources:
             findings.append(_finding(
                 "stale_claim", location, value,
                 f"Số liệu trong đoạn đã cũ hơn {max_age_months} tháng; không tự bịa số mới.",
@@ -235,8 +235,9 @@ def build_refresh_proposal(article, sources, brand, *, requested_prompts=None,
             })
 
     locations_changed = _changed_blocks(changes)
-    ratio = len(locations_changed) / max(len(article_blocks), 1)
-    has_unpatchable = any(item["location"] == "article" or item["category"] == "prompt_gap" for item in findings)
+    paragraphs = {path for path in article_blocks if ".paragraphs." in path}
+    ratio = len(paragraphs & locations_changed) / max(len(paragraphs), 1)
+    has_unpatchable = any(item["location"] not in locations_changed for item in findings)
     if not findings:
         decision = "keep"
     elif not has_unpatchable and ratio <= 0.30 and changes:
@@ -246,12 +247,13 @@ def build_refresh_proposal(article, sources, brand, *, requested_prompts=None,
 
     proposal = {
         "id": f"refresh-{uuid4().hex}",
+        "policyVersion": 2,
         "status": "pending",
         "decision": decision,
         "createdAt": now(),
         "maxAgeMonths": max_age_months,
         "baseContentVersion": article.get("contentVersion"),
-        "baseContentHash": article.get("contentHash") or content_hash(article),
+        "baseContentHash": content_hash(article),
         "baseRevisionId": article.get("id"),
         "findings": findings,
         "changes": changes,
@@ -264,6 +266,9 @@ def build_refresh_proposal(article, sources, brand, *, requested_prompts=None,
 
 
 def _set_location(article, location, value):
+    if location in {"title", "excerpt"}:
+        article[location] = value
+        return
     parts = location.split(".")
     if len(parts) >= 3 and parts[0] == "content":
         section = article["content"][int(parts[1])]
@@ -290,32 +295,56 @@ def _snapshot(article):
     }
 
 
-def apply_refresh_proposal(article, proposal, *, content=None, actor="local-editor"):
-    """Apply an approved proposal and return the previous immutable snapshot."""
+def _check_current(article, proposal):
     if proposal.get("status") != "pending":
         raise RefreshDomainError("Đề xuất làm mới không còn ở trạng thái chờ duyệt.", "proposal_closed")
     if article.get("status") != "published":
         raise RefreshDomainError("Bài đã thay đổi trạng thái; không thể áp dụng đề xuất.", "not_published")
     if proposal.get("baseContentVersion") != article.get("contentVersion"):
         raise RefreshDomainError("Phiên bản bài đã thay đổi; hãy phân tích lại.", "stale_proposal")
-    if proposal.get("baseContentHash") != (article.get("contentHash") or content_hash(article)):
+    if proposal.get("policyVersion") != 2 or proposal.get("baseContentHash") != content_hash(article):
         raise RefreshDomainError("Nội dung bài đã thay đổi; hãy phân tích lại.", "stale_proposal")
+
+
+def prepare_rewrite(article, proposal, edits, reason):
+    """Stage writer edits against named blocks; a new ID binds the review to these edits."""
+    _check_current(article, proposal)
+    if proposal["decision"] != "rewrite":
+        raise RefreshDomainError("Chỉ gửi bản viết lại cho đề xuất rewrite.")
+    original = dict(blocks(article))
+    if not isinstance(edits, dict) or not edits or any(
+        path not in original or not isinstance(value, str) or not value.strip()
+        for path, value in edits.items()
+    ):
+        raise RefreshDomainError("Cần nội dung mới tại vị trí hợp lệ.")
+    findings = proposal["findings"]
+    changes = []
+    for path, value in edits.items():
+        if original[path] == value:
+            continue
+        related = [f for f in findings if f["location"] in (path, "article")]
+        changes.append(dict(id=uuid4().hex, location=path, before=original[path], after=value,
+                            reason=reason, categories=[f["category"] for f in related],
+                            evidence=[e for f in related for e in f["evidence"]]))
+    if not changes:
+        raise RefreshDomainError("Bản viết lại chưa có thay đổi.")
+    proposal.update(id=f"refresh-{uuid4().hex}", changes=changes, requiresWriter=False)
+
+
+def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
+    """Only apply the server-stored diff the reviewer identified."""
+    _check_current(article, proposal)
     if proposal.get("decision") == "keep":
         proposal["status"] = "approved"
         proposal["approvedAt"] = now()
         proposal["approvedBy"] = actor
         return None
-    if proposal.get("decision") == "rewrite" and not isinstance(content, list):
+    if proposal.get("requiresWriter"):
         raise RefreshDomainError("Đề xuất rewrite cần gửi bản nội dung đã được biên tập.", "rewrite_required")
 
     previous = _snapshot(article)
-    if isinstance(content, list):
-        if not content:
-            raise RefreshDomainError("Bản rewrite không có nội dung.", "invalid_content")
-        article["content"] = copy.deepcopy(content)
-    else:
-        for change in proposal.get("changes", []):
-            _set_location(article, change["location"], change["after"])
+    for change in proposal["changes"]:
+        _set_location(article, change["location"], change["after"])
 
     invalidated_locations = {
         change["location"] for change in proposal.get("changes", [])
@@ -362,11 +391,13 @@ def restore_revision(article, revision, *, actor="local-editor"):
         raise RefreshDomainError("Phiên bản cũ không có nội dung để khôi phục.", "invalid_revision")
     previous = _snapshot(article)
     for key in (
-        "title", "excerpt", "keyword", "intent", "content", "faq", "steps", "metaDescription",
+        "title", "excerpt", "keyword", "intent", "content", "aiDisclosure", "faq", "steps", "metaDescription",
         "secondaryKeywords", "targetPrompts", "citations", "outline", "writerMissingInfo",
     ):
         if key in revision:
             article[key] = copy.deepcopy(revision[key])
+        elif key in ("faq", "steps", "metaDescription", "secondaryKeywords", "targetPrompts", "citations", "outline", "writerMissingInfo"):
+            article.pop(key, None)
     article.setdefault("versions", []).append(previous)
     article["contentVersion"] = int(article.get("contentVersion", 0)) + 1
     article["contentHash"] = content_hash(article)

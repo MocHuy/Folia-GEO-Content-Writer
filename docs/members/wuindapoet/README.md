@@ -18,18 +18,18 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 
 | Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
 | --- | --- | --- | --- |
-| UC-03 | | | |
-| UC-08 | | | |
+| UC-03 | Tạo bài → workflow → outline → Writer. Giữ `n4_live.py` để chạy thử model và lưu trace. | `test_n4_writer.py` kiểm tra sinh bản thảo, retry batch bị cắt và dừng khi hết lượt. | — |
+| UC-08 | Phân tích bài published → xem toàn bộ diff → duyệt đúng đề xuất → review. Có thể khôi phục revision đã chọn. | `python -m pytest backend/tests/test_authoring_refresh.py -q` kiểm tra ngưỡng 30%, tiêu đề/mở bài, duyệt, từ chối và khôi phục đúng hash. | — |
 
 ## 1. Bản đồ Mã nguồn Phụ trách
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
 |---|---|---|
 | **Writer Agent Core** | [`backend/agent/writer.py`](../../backend/agent/writer.py) | Điều phối sinh dàn ý (OutlinePlan) và sinh nội dung hoàn chỉnh. |
-| **Section Batching Pipeline** | [`backend/agent/writer.py`](../../backend/agent/writer.py), [`backend/n4_live.py`](../../backend/n4_live.py) | Cơ chế chia nhỏ bài viết thành từng batch 2 sections/lần gọi LLM để kiểm soát token limit. |
+| **Section Batching Pipeline** | [writer.py](../../../backend/agent/writer.py), [n4_live.py](../../../backend/n4_live.py) | Writer chia batch. Runner gọi lại Writer để kiểm tra tích hợp và lưu kết quả. |
 | **Writing Contracts** | [`backend/agent/writer_contracts.py`](../../backend/agent/writer_contracts.py) | Định nghĩa schema cho dàn ý, trích dẫn citation và section blocks. |
 | **Workflow State Machine** | [`backend/agent/workflow.py`](../../backend/agent/workflow.py) | Chuyển đổi trạng thái bài viết từ bản nháp qua các bước sinh nội dung và sửa đổi. |
-| **Content Refresh** | [`backend/agent/workflow.py`](../../backend/agent/workflow.py) | Tiếp nhận phản hồi kiểm duyệt để kích hoạt vòng sửa bài có định hướng. |
+| **Content Refresh** | [refresh_service.py](../../../backend/domains/authoring/refresh_service.py) | Phân tích, chuẩn bị diff, áp dụng đề xuất đã duyệt và khôi phục revision. |
 | **Frontend Editor & Outline** | [`src/ArticleEditor.tsx`](../../src/ArticleEditor.tsx), [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx) | Màn hình soạn thảo trực quan, hiển thị tiến trình sinh bài và cấu trúc dàn ý. |
 
 ---
@@ -47,4 +47,4 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 - Added the Article Detail refresh panel and a restore action in the revision history. Existing Writer/Workflow files remain the UC-03 pipeline; `backend/api/articles.py` is the adapter/dispatcher.
 - UC-08 rewrite intentionally stops for human content input; it does not invent replacement facts or auto-publish.
 
-Checks: `.venv\\Scripts\\python.exe -m pytest backend/tests/test_authoring_refresh.py -q`, `npm run build`.
+Kiểm tra UC-08 bằng `python -m pytest backend/tests/test_authoring_refresh.py -q` trong venv (8 ca). Ca trình duyệt `tests/e2e/authoring-refresh.spec.ts` dùng hai tài khoản: writer gửi bốn thay đổi, reviewer mở thay đổi thứ tư và duyệt, sau đó test đối chiếu nội dung được lưu.

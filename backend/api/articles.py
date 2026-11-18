@@ -27,6 +27,7 @@ from ..domains.authoring import (
     RefreshDomainError,
     apply_refresh_proposal,
     build_refresh_proposal,
+    prepare_rewrite,
     reject_refresh_proposal,
     restore_revision,
 )
@@ -51,6 +52,18 @@ class ArticleAPI:
     def refresh(self, article, body, user=None):
         if article.get('status') != 'published':
             raise ApiError(409, 'Chỉ có thể làm mới bài đã xuất bản.')
+        if 'edits' in body:
+            proposal = article.get('refreshProposal')
+            if not proposal or body.get('proposalId') != proposal['id']:
+                raise ApiError(409, 'Hãy tải lại đề xuất trước khi gửi bản viết lại.')
+            reason = text(body.get('reason'), 'Lý do sửa', 3, 1000)
+            try:
+                prepare_rewrite(article, proposal, body['edits'], reason)
+            except RefreshDomainError as error:
+                raise ApiError(409, error.message) from None
+            log(article, 'refresh-rewrite', reason, actor=user['username'] if user else 'local-editor')
+            self.store.save()
+            return article_view(article)
         if body.get('contentVersion') is not None and body.get('contentVersion') != article.get('contentVersion'):
             raise ApiError(409, 'Phiên bản bài đã thay đổi; hãy tải lại trước khi phân tích.')
         if body.get('contentHash') is not None and body.get('contentHash') != (article.get('contentHash') or content_hash(article)):
@@ -89,7 +102,7 @@ class ArticleAPI:
         proposal = article.get('refreshProposal')
         if not proposal:
             raise ApiError(409, 'Bài chưa có đề xuất làm mới để xử lý.')
-        if body.get('proposalId') and body['proposalId'] != proposal.get('id'):
+        if body.get('proposalId') != proposal.get('id'):
             raise ApiError(409, 'Đề xuất làm mới đã thay đổi; hãy tải lại bài.')
         actor = user['username'] if user else 'local-editor'
         try:
@@ -99,7 +112,9 @@ class ArticleAPI:
                 article['refreshState'] = 'proposal_rejected'
                 log(article, 'refresh-rejected', reason, 'warning', actor=actor)
             else:
-                apply_refresh_proposal(article, proposal, content=body.get('content'), actor=actor)
+                if set(body) != {'proposalId'}:
+                    raise ApiError(400, 'Khi duyệt chỉ gửi mã đề xuất đã xem.')
+                apply_refresh_proposal(article, proposal, actor=actor)
                 if proposal.get('decision') != 'keep':
                     invalidate(article)
                     article['refreshState'] = 'applied_pending_review'
@@ -128,6 +143,7 @@ class ArticleAPI:
         try:
             restore_revision(article, revision, actor=actor)
             invalidate(article)
+            article.update(wordCount=word_count(article['content']), claims=[], review=None, score=None, validationIssues=[])
         except RefreshDomainError as error:
             raise ApiError(409, error.message) from None
         article['refreshProposal'] = None

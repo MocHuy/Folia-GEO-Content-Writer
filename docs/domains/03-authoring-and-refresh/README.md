@@ -13,6 +13,8 @@ Khi bàn giao UC-03 và UC-08, cập nhật bản đồ mã nguồn bên dưới
 
 | File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
 | --- | --- | --- | --- | --- |
+| `backend/n4_live.py` | Chạy thử model trên dữ liệu mẫu | `backend/agent/writer.py` và `workflow.py` thực hiện luồng viết trong ứng dụng | API tạo bài và runtime | Giữ runner để lưu trace khi chạy thử. |
+| `backend/api/articles.py` | Sửa và kiểm lại bản thảo | `backend/domains/authoring/refresh_service.py` xử lý đề xuất cho bài published | Các action `refresh*` trên Article Detail | Giữ edit/recheck cho bản thảo và giữ API adapter cho bài published. |
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
@@ -49,6 +51,6 @@ Domain này là "công xưởng sáng tạo nội dung", chịu trách nhiệm b
 
 The refresh pipeline now lives in `backend/domains/authoring/refresh_service.py`. `POST /api/articles/{id}/refresh` analyses a published article against stored sources and returns a `keep`, `patch`, or `rewrite` proposal with findings, block diffs, reasons, evidence, and a base content version/hash. It does not mutate the article.
 
-`refresh-approve` applies only a current proposal, stores the previous snapshot, invalidates old verification/approval, and returns the article to `review`; `refresh-reject` leaves the published article unchanged. A `rewrite` proposal requires writer-supplied content. `refresh-restore` creates a new reviewable version from an immutable N5 revision. Link checks are offline and use stored fetch metadata; the refresh pipeline does not make network calls.
+Writer gửi bản viết lại qua `refresh` với `proposalId`, `edits` (vị trí → nội dung mới) và `reason`. Server lưu diff và cấp mã đề xuất mới. Reviewer xem hết các thay đổi rồi gửi duy nhất `proposalId` tới `refresh-approve`. Với patch/rewrite, server lưu snapshot cũ và chuyển bài về `review`. `refresh-restore` tạo phiên bản mới từ revision N5 đã chọn. Ngưỡng patch dùng số đoạn thân bài thay đổi chia tổng số đoạn thân bài. Kiểm tra link dựa vào metadata đã lưu.
 
 Test: `.venv\\Scripts\\python.exe -m pytest backend/tests/test_authoring_refresh.py -q`.
