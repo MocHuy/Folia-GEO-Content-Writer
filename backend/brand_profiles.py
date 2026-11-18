@@ -11,11 +11,14 @@ from fastapi.responses import JSONResponse
 from .agent.content import invalidate
 from .agent.retrieval import digest
 from .api.errors import ApiError
-from .brand_brief import BriefAnalysisError, analyze_brief, validate_brief
-from .contracts.brand_visibility import ContractError, validate_contract
+from .domains.brand.brand_brief import BriefAnalysisError, analyze_brief, validate_brief
+from .domains.brand import (
+    BrandDomainError, REQUIRED_BRAND_FIELDS, sanitize_incoming_profile,
+    evaluate_brand_projection,
+)
 
 ID = r'[A-Za-z0-9][A-Za-z0-9._:-]{0,127}'
-REQUIRED = {'name': (2, 80), 'description': (10, 2000), 'audience': (5, 1000), 'voice': (5, 1000)}
+REQUIRED = REQUIRED_BRAND_FIELDS  # Compatibility export; domain owns the rules.
 
 
 def version_number(value, allow_zero=False):
@@ -25,41 +28,16 @@ def version_number(value, allow_zero=False):
 
 
 def checked_profile(value):
-    """An HTTP import cannot promote a user's claims into verified claims."""
+    """Compatibility HTTP boundary: map domain validation to the existing 400."""
     try:
-        validate_contract('BrandProfile', value)
-        result = copy.deepcopy(value)
-        for claim in result['attributes']['claims']:
-            claim.update(status='unverified', evidence_refs=[])
-        validate_contract('BrandProfile', result)
-        return result
-    except (ContractError, TypeError, KeyError, ValueError):
-        raise ApiError(400, 'BrandProfile không đúng B01 hoặc provenance/quote/offset không hợp lệ.') from None
+        return sanitize_incoming_profile(value)
+    except BrandDomainError as error:
+        raise ApiError(400, error.message) from None
 
 
 def projection(record):
-    """A compatibility view, not a replacement for the immutable source document."""
-    document = record['profile']
-    attrs = document['attributes']
-    blockers = []
-    for key, (lo, hi) in REQUIRED.items():
-        value = attrs[key]
-        if not isinstance(value, str) or not lo <= len(value.strip()) <= hi or key in document['missing_info']:
-            blockers.append(f'Thiếu/chưa đủ {key} cho Writer ({lo}–{hi} ký tự).')
-    if document['errors']:
-        blockers.append('BrandProfile còn lỗi chưa xử lý.')
-    brand = {key: attrs[key] or '' for key in ('name', 'tagline', 'description', 'audience', 'voice')}
-    brand.update(
-        forbidden=', '.join(attrs['forbidden']), forbiddenTerms=copy.deepcopy(attrs['forbidden']),
-        products=[{'name': label, 'detail': label, 'price': ''} for label in attrs['products']],
-        personas=copy.deepcopy(attrs['personas']), competitors=copy.deepcopy(attrs['competitors']),
-        aliases=copy.deepcopy(attrs['aliases']), websiteDomains=copy.deepcopy(attrs['website_domains']),
-        approvedClaims=[], unverifiedClaims=copy.deepcopy(attrs['claims']),
-        profileRef={'id': document['id'], 'version': document['version']},
-        profileMissingInfo=copy.deepcopy(document['missing_info']),
-        profileConfirmedAbsent=copy.deepcopy(document['confirmed_absent']), profileOrigin=record['origin'])
-    # No old product, author, publisher, price or approved claim is inherited.
-    return brand, blockers
+    """Compatibility entry point for the domain's lossless workspace view."""
+    return evaluate_brand_projection(record)
 
 
 class BrandProfilesAPI:
