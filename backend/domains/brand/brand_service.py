@@ -1,7 +1,6 @@
+"""Brand profile rules; HTTP, persistence and activation stay in adapters."""
 import copy
-from ...shared.crypto_utils import digest
 from ...contracts.brand_visibility import validate_contract, ContractError
-from ...brand_brief import validate_brief, analyze_brief, BriefAnalysisError
 
 REQUIRED_BRAND_FIELDS = {
     "name": (2, 80),
@@ -34,27 +33,25 @@ def sanitize_incoming_profile(value: dict) -> dict:
 
 
 def evaluate_brand_projection(record: dict) -> tuple[dict, list[str]]:
-    document = record["profile"]
-    attrs = document["attributes"]
+    """A compatibility view, not a replacement for the immutable source document."""
+    document = record['profile']
+    attrs = document['attributes']
     blockers = []
     for key, (lo, hi) in REQUIRED_BRAND_FIELDS.items():
         value = attrs[key]
-        if not isinstance(value, str) or not lo <= len(value.strip()) <= hi or key in document["missing_info"]:
-            blockers.append(f"Thiếu/chưa đủ {key} cho Writer ({lo}–{hi} ký tự).")
-    if document["errors"]:
-        blockers.append("BrandProfile còn lỗi chưa xử lý.")
-    brand = {
-        "name": attrs["name"],
-        "tagline": attrs.get("tagline") or "",
-        "description": attrs["description"],
-        "audience": attrs["audience"],
-        "voice": attrs["voice"],
-        "forbidden": ", ".join(attrs.get("forbidden_terms", [])),
-        "claimSummary": attrs.get("claims", []),
-        "profileRef": {"id": document["id"], "version": document["version"]},
-        "profileHash": record["profileHash"],
-        "profileMissingInfo": list(document["missing_info"]),
-        "profileConfirmedAbsent": copy.deepcopy(document["confirmed_absent"]),
-        "profileOrigin": record["origin"],
-    }
+        if not isinstance(value, str) or not lo <= len(value.strip()) <= hi or key in document['missing_info']:
+            blockers.append(f'Thiếu/chưa đủ {key} cho Writer ({lo}–{hi} ký tự).')
+    if document['errors']:
+        blockers.append('BrandProfile còn lỗi chưa xử lý.')
+    brand = {key: attrs[key] or '' for key in ('name', 'tagline', 'description', 'audience', 'voice')}
+    brand.update(
+        forbidden=', '.join(attrs['forbidden']), forbiddenTerms=copy.deepcopy(attrs['forbidden']),
+        products=[{'name': label, 'detail': label, 'price': ''} for label in attrs['products']],
+        personas=copy.deepcopy(attrs['personas']), competitors=copy.deepcopy(attrs['competitors']),
+        aliases=copy.deepcopy(attrs['aliases']), websiteDomains=copy.deepcopy(attrs['website_domains']),
+        approvedClaims=[], unverifiedClaims=copy.deepcopy(attrs['claims']),
+        profileRef={'id': document['id'], 'version': document['version']},
+        profileMissingInfo=copy.deepcopy(document['missing_info']),
+        profileConfirmedAbsent=copy.deepcopy(document['confirmed_absent']), profileOrigin=record['origin'])
+    # No old product, author, publisher, price or approved claim is inherited.
     return brand, blockers

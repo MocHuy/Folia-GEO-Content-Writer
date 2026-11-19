@@ -6,8 +6,8 @@ import re
 from uuid import uuid4
 from .errors import ApiError
 from ..contracts.brand_visibility import validate_contract
-from ..prompt_generation import prepare_inputs, check_prompt_set
-from ..semantic_dedup import deduplicate_prompt_set
+from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set
+from ..domains.brand.semantic_dedup import deduplicate_prompt_set
 from ..embedding_provider import MODEL
 
 
