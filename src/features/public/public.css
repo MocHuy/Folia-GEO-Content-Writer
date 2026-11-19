@@ -307,60 +307,10 @@
   color: var(--muted);
   border-color: var(--line);
 }
-.home-activity,
 .home-faq,
 .home-start {
   width: min(1160px, calc(100% - 64px));
 }
-.home-activity {
-  margin: 0 auto;
-  padding-top: 18px;
-}
-.home-activity h2 {
-  margin: 0 0 12px;
-  font-size: 19px;
-}
-.home-activity ul,
-.home-activity-empty {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  list-style: none;
-}
-.home-activity-empty {
-  padding: 12px 16px;
-  color: var(--muted);
-}
-.home-activity-empty p { margin: 0 0 6px; }
-.home-activity li + li { border-top: 1px solid var(--line); }
-.home-activity li button {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.home-activity li button:hover { background: var(--accent-pale); }
-.home-activity-copy { display: grid; gap: 3px; }
-.home-activity-copy > span {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.home-activity time { color: var(--muted); font-size: 11px; }
-.home-activity li svg { color: var(--accent); }
 .home-section-title h2 {
   margin-top: 0;
   font-size: 29px;
@@ -507,7 +457,6 @@
     padding: 9px 12px;
   }
   .home-hero,
-  .home-activity,
   .home-faq,
   .home-start,
   .sample-page {

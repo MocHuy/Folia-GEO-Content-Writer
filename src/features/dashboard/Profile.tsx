@@ -5,12 +5,14 @@ import {
   Building2,
   Keyboard,
 } from "lucide-react";
-import type { Brand as BrandType } from "../types";
-import { roleLabels, type User } from "../auth";
-import { PageHeading } from "../components";
+import type { Brand as BrandType } from "../../types";
+import { roleLabels, type User } from "../../auth";
+import { PageHeading } from "../../components";
+import type { NewsroomRole } from "../newsrooms/types";
 
 export interface ProfileProps {
   user: User;
+  newsroomRole?: NewsroomRole;
   brand?: BrandType;
   onLogout: () => void;
   onOpenHelp: () => void;
@@ -18,18 +20,21 @@ export interface ProfileProps {
 
 export default function Profile({
   user,
+  newsroomRole,
   brand,
   onLogout,
   onOpenHelp,
 }: ProfileProps) {
   const displayName = user.username.charAt(0).toUpperCase() + user.username.slice(1);
+  const role = newsroomRole ?? user.role;
   const roleDescription = {
-    member: "Bạn có thể tạo tòa soạn hoặc tham gia tòa soạn bằng tên tài khoản này.",
+    member: "Bạn có thể tạo tòa soạn hoặc chia sẻ tên tài khoản để nhận lời mời.",
     owner: "Bạn quản lý thành viên, hồ sơ và quy trình duyệt của tòa soạn.",
+    editor_in_chief: "Bạn có thể viết, duyệt và đăng bài trong tòa soạn.",
     reviewer: "Bạn đọc, đối chiếu bằng chứng và quyết định duyệt hoặc yêu cầu sửa bài.",
     writer: "Bạn soạn bản thảo, xem kết quả kiểm tra và gửi bài để duyệt.",
     admin: "Bạn quản lý các tài khoản trong không gian làm việc.",
-  }[user.role];
+  }[role];
 
   return (
     <div className="profile-page-container">
@@ -45,9 +50,9 @@ export default function Profile({
             <div className="profile-user-titles">
               <h2>{displayName}</h2>
               <span className="profile-username">@{user.username}</span>
-              <span className={`profile-role-badge role-${user.role}`}>
+              <span className={`profile-role-badge role-${role}`}>
                 <ShieldCheck size={14} />
-                {roleLabels[user.role] || user.role}
+                {roleLabels[role]}
               </span>
             </div>
           </div>

@@ -6,9 +6,9 @@ import {
   Save,
   Scissors,
 } from "lucide-react";
-import type { Article, Citation, Section } from "./types";
-import CitationFields from "./features/articles/CitationFields";
-import { post } from "./api";
+import type { Article, Citation, Section } from "../../types";
+import CitationFields from "./CitationFields";
+import { post } from "../../api";
 
 export default function ArticleEditor({
   article,

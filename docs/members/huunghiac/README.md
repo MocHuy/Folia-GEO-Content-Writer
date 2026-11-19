@@ -11,6 +11,10 @@
 
 ---
 
+## Giao diện phụ trách
+
+Khu quản trị gồm quản lý người dùng, quản lý agent, nhật ký lỗi và đánh giá UC. [Khu quản trị](../../../src/features/admin/)
+
 ## Bàn giao N6.5
 
 Phạm vi UC-06, UC-10 và UC-11. Xem [công việc và cách kiểm thử N6](../../README.md#phân-công-n6) và cập nhật [bản đồ mã nguồn của domain](../../domains/05-publishing-and-governance/README.md).
@@ -33,7 +37,7 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 | **Audit Repository** | [`backend/n5_repository.py`](../../../backend/n5_repository.py) | Quản lý bảng `n5_audit`, `n5_records`, `n5_revisions`, ghi vết toàn bộ hành vi xuất bản. |
 | **API Dispatcher** | [`backend/n5_api.py`](../../../backend/n5_api.py) | Xử lý các request liên quan đến submit, review, decide, schema, publication. |
 | **MCP (UC-11)** | `backend/mcp_gateway/`, `contracts/mcp-v1/` | Server/client stdio, năm tools và ba resources; đã có Inspector CLI; còn ghép workflow và quay video. Xem [đợt E](E-mcp.md). |
-| **Frontend Publishing** | [`src/pages/ArticleDetail.tsx`](../../../src/pages/ArticleDetail.tsx) | Điều phối giao diện gửi duyệt, màn hình phê duyệt của Reviewer, nút xuất bản CMS. |
+| **Frontend Publishing** | [`src/features/articles/ArticleDetail.tsx`](../../../src/features/articles/ArticleDetail.tsx) | Điều phối giao diện gửi duyệt, màn hình phê duyệt của Reviewer, nút xuất bản CMS. |
 
 ---
 

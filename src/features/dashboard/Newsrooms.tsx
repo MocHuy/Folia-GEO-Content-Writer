@@ -1,20 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Sparkles } from "lucide-react";
-import { api, post } from "../api";
-
-export interface Newsroom {
-  id: string;
-  name: string;
-  owner: string;
-  role: "owner" | "writer" | "reviewer";
-  canPublish: boolean;
-}
-
-interface Member {
-  username: string;
-  role: "owner" | "writer" | "reviewer";
-  canPublish: boolean;
-}
+import { post } from "../../api";
+import { roleLabels } from "../../auth";
+import { ManageNewsroomMembers } from "../newsrooms/members/NewsroomMembers";
+import type { Newsroom } from "../newsrooms/types";
 
 interface NewsroomSuggestion {
   name: string;
@@ -37,9 +26,6 @@ export default function Newsrooms({ rooms, listError, creating, onCreatingChange
   const [editingProfile, setEditingProfile] = useState(false);
   const [suggestion, setSuggestion] = useState<NewsroomSuggestion>();
   const [suggesting, setSuggesting] = useState(false);
-  const [username, setUsername] = useState("");
-  const [selected, setSelected] = useState<Newsroom | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -77,55 +63,12 @@ export default function Newsrooms({ rooms, listError, creating, onCreatingChange
     }
   }
 
-  async function showMembers(room: Newsroom) {
-    setError("");
-    try {
-      setMembers(await api<Member[]>(`/newsrooms/${room.id}/members`));
-      setSelected(room);
-    } catch (cause) {
-      setError((cause as Error).message);
-    }
-  }
-
-  async function addMember(event: FormEvent) {
-    event.preventDefault();
-    if (!selected) return;
-    setError("");
-    setBusy(true);
-    try {
-      await post(`/newsrooms/${selected.id}/members`, { username });
-      setUsername("");
-      await showMembers(selected);
-    } catch (cause) {
-      setError((cause as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateMember(member: Member, change: Partial<Member>) {
-    if (!selected) return;
-    setError("");
-    setBusy(true);
-    try {
-      await api(`/newsrooms/${selected.id}/members/${encodeURIComponent(member.username)}`, {
-        method: "PUT",
-        body: JSON.stringify({ role: change.role ?? member.role, canPublish: change.canPublish ?? member.canPublish }),
-      });
-      await showMembers(selected);
-    } catch (cause) {
-      setError((cause as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <section className="newsrooms-panel">
         <div className="newsrooms-heading">
           <h1 className="sr-only">Tòa soạn của tôi</h1>
           {!creating && rooms && !listError && (
-            <button className="button button-primary" onClick={() => { onCreatingChange(true); setSelected(null); setError(""); }}>
+            <button className="button button-primary" onClick={() => { onCreatingChange(true); setError(""); }}>
               <Plus size={16} /> Tạo tòa soạn
             </button>
           )}
@@ -198,37 +141,14 @@ export default function Newsrooms({ rooms, listError, creating, onCreatingChange
           )}
           {rooms?.map((room) => (
             <div className="newsrooms-row" key={room.id}>
-              <div><strong>{room.name}</strong><small>{room.role === "owner" ? "Chủ tòa soạn" : room.role === "reviewer" ? "Người duyệt" : "Người viết"}</small></div>
+              <div><strong>{room.name}</strong><small>{room.role === "writer" ? "Cộng tác viên" : roleLabels[room.role]}</small></div>
               <div>
-                {room.role === "owner" && <button className="button button-secondary" onClick={() => void showMembers(room)}>Thành viên</button>}
+                {room.role === "owner" && <ManageNewsroomMembers newsroom={room} />}
                 <button className="button button-primary" onClick={() => onChoose(room)}>Mở</button>
               </div>
             </div>
           ))}
         </section>}
-        {selected && (
-          <section className="newsrooms-members" aria-label={`Thành viên ${selected.name}`}>
-            <div className="newsrooms-heading"><h2>Thành viên · {selected.name}</h2><button className="text-link" onClick={() => setSelected(null)}>Đóng</button></div>
-            <form onSubmit={addMember}>
-              <label htmlFor="member-username">Thêm bằng tên tài khoản</label>
-              <div className="newsrooms-member-form">
-                <input id="member-username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Tên tài khoản" required />
-                <button className="button button-primary" disabled={busy}>Thêm người viết</button>
-              </div>
-            </form>
-            {members.map((member) => (
-              <div className="newsrooms-row" key={member.username}>
-                <strong>{member.username}</strong>
-                {member.role === "owner" ? <span>Chủ tòa soạn</span> : (
-                  <div>
-                    <label>Vai trò <select value={member.role} disabled={busy} onChange={(event) => void updateMember(member, { role: event.target.value as Member["role"] })}><option value="writer">Người viết</option><option value="reviewer">Người duyệt</option></select></label>
-                    <label><input type="checkbox" checked={member.canPublish} disabled={busy} onChange={(event) => void updateMember(member, { canPublish: event.target.checked })} /> Được đăng WordPress</label>
-                  </div>
-                )}
-              </div>
-            ))}
-          </section>
-        )}
     </section>
   );
 }

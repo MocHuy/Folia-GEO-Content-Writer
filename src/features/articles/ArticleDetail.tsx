@@ -12,31 +12,31 @@ import {
 } from "lucide-react";
 import ArticleWorkflow, {
   ArticleDraftPlaceholder,
-} from "../features/articles/ArticleWorkflow";
-import ArticleEditor from "../ArticleEditor";
-import ArticleDocument from "../features/articles/ArticleDocument";
-import OutlineEditor from "../features/articles/OutlineEditor";
+} from "./ArticleWorkflow";
+import ArticleEditor from "./ArticleEditor";
+import ArticleDocument from "./ArticleDocument";
+import OutlineEditor from "./OutlineEditor";
 import PassageComment, {
   type Passage,
-} from "../features/articles/PassageComment";
-import { AgentDocumentMark } from "../features/articles/AgentDocumentMark";
-import { agentByNode, type ArticleAgent } from "../features/articles/articleAgents";
-import ArticleActivity from "../features/articles/ArticleActivity";
-import "../features/articles/editorial-desk.css";
-import PublicationPanel from "../features/articles/PublicationPanel";
-import "../features/articles/writer.css";
-import EvidenceInspector from "../EvidenceInspector";
-import SourceDetails from "../SourceDetails";
+} from "./PassageComment";
+import { AgentDocumentMark } from "./AgentDocumentMark";
+import { agentByNode, type ArticleAgent } from "./articleAgents";
+import ArticleActivity from "./ArticleActivity";
+import "./editorial-desk.css";
+import PublicationPanel from "./PublicationPanel";
+import "./writer.css";
+import EvidenceInspector from "../../EvidenceInspector";
+import SourceDetails from "../../SourceDetails";
 import {
   Empty,
   Modal,
   StatusTag,
   dateLabel,
   isRunning,
-} from "../components";
-import type { Article, OutlinePlan, RefreshProposal, Source } from "../types";
-import type { Role } from "../auth";
-import { post } from "../api";
+} from "../../components";
+import type { Article, OutlinePlan, RefreshProposal, Source } from "../../types";
+import type { Role } from "../../auth";
+import { post } from "../../api";
 
 const readingTabs = [
   { id: "document", name: "Nội dung", icon: FileText },

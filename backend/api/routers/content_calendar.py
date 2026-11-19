@@ -1,0 +1,96 @@
+"""Room-scoped endpoints for UC-09."""
+
+import asyncio
+import copy
+
+from fastapi import APIRouter, Request, Response
+
+from ...agent.content import approval_current
+from ...domains.editorial.brand_memory import active_notes, update_note
+from ...domains.editorial.content_calendar import find_calendar, save_calendar, start_calendar
+from ..errors import ApiError
+from .dependencies import parse_body
+
+router = APIRouter(prefix='/api', tags=['content-calendar'])
+
+
+def services(request):
+    tenant = getattr(request.state, 'services', None)
+    if tenant is None:
+        raise ApiError(400, 'Chọn tòa soạn trước khi dùng lịch nội dung.')
+    return tenant
+
+
+def calendar_view(tenant, plan):
+    result = copy.deepcopy(plan)
+    state = tenant.store.state
+    articles = {article['id']: article for article in state['articles']}
+    for item in result['items']:
+        article = articles.get(item['articleId'])
+        if article is None:
+            continue
+        if approval_current(article):
+            item['status'] = 'approved'
+        elif article.get('n5ApprovalId'):
+            try:
+                tenant.n5.approved(article, state['brand'])
+            except ApiError as error:
+                if error.status != 409:
+                    raise
+            else:
+                item['status'] = 'approved'
+    return result
+
+
+@router.get('/content-calendars')
+def list_calendars(request: Request):
+    tenant = services(request)
+    with tenant.store.lock:
+        return [calendar_view(tenant, plan) for plan in tenant.store.state.get('contentCalendars', [])]
+
+
+@router.post('/content-calendars', status_code=201)
+async def create_calendar(request: Request):
+    store = services(request).store
+    body = await parse_body(request)
+    return await asyncio.to_thread(save_calendar, store, body, request.state.user['username'])
+
+
+@router.get('/content-calendars/{calendar_id}')
+def calendar_detail(calendar_id: str, request: Request):
+    tenant = services(request)
+    with tenant.store.lock:
+        return calendar_view(tenant, find_calendar(tenant.store.state, calendar_id))
+
+
+@router.post('/content-calendars/{calendar_id}/start', status_code=202)
+def run_calendar(calendar_id: str, request: Request):
+    tenant = services(request)
+    return start_calendar(tenant.store, calendar_id, request.state.user['username'], tenant.ai_client)
+
+
+@router.get('/brand-memory')
+def list_memory(request: Request):
+    store = services(request).store
+    with store.lock:
+        return copy.deepcopy(active_notes(store.state))
+
+
+@router.post('/brand-memory', status_code=201)
+async def create_memory(request: Request):
+    store = services(request).store
+    body = await parse_body(request)
+    return await asyncio.to_thread(update_note, store, None, body.get('text'))
+
+
+@router.put('/brand-memory/{note_id}')
+async def edit_memory(note_id: str, request: Request):
+    store = services(request).store
+    body = await parse_body(request)
+    return await asyncio.to_thread(update_note, store, note_id, body.get('text'))
+
+
+@router.delete('/brand-memory/{note_id}', status_code=204)
+def delete_memory(note_id: str, request: Request):
+    update_note(services(request).store, note_id, delete=True)
+    return Response(status_code=204)

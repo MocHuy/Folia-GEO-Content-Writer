@@ -3,7 +3,7 @@ import { ArrowUpRight, FileText } from "lucide-react";
 import { api } from "../api";
 import { dateLabel, isRunning, PageHeading, StatusTag } from "../components";
 import type { Article } from "../types";
-import type { Newsroom } from "./Newsrooms";
+import { articleRole, type Newsroom } from "../features/newsrooms/types";
 
 type SharedArticle = Pick<
   Article,
@@ -19,7 +19,9 @@ type SharedArticle = Pick<
 >;
 type SharedRoom = Newsroom & { articles: SharedArticle[] };
 
-function nextTask(article: SharedArticle, { role, canPublish }: Newsroom, username: string) {
+function nextTask(article: SharedArticle, room: Newsroom, username: string) {
+  const role = articleRole(room.role);
+  const { canPublish } = room;
   const canWrite = role === "writer" || role === "owner";
   const canReview = role === "owner" || (role === "reviewer" && article.createdBy !== username);
   if (isRunning(article.status)) return { label: "Đang xử lý", available: false };

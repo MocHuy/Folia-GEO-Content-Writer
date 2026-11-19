@@ -10,6 +10,10 @@
 
 ---
 
+## Giao diện phụ trách
+
+Trang giới thiệu và màn hình đăng nhập. [Trang giới thiệu](../../../src/features/public/Home.tsx) · [Đăng nhập](../../../src/features/public/Login.tsx)
+
 ## Bàn giao N6.2
 
 Phạm vi UC-02 và UC-04. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/02-knowledge-and-verification/README.md).

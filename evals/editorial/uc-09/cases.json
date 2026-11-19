@@ -1,0 +1,13 @@
+{
+  "startDate": "2026-11-23",
+  "memoryNote": "Gọi độc giả là bạn và dùng giọng văn trung tính.",
+  "keepMemoryNote": "Dùng ví dụ ngắn khi giải thích thao tác.",
+  "cases": [
+    {"id": "calendar-completes", "title": "Hoàn tất lịch 4 tuần với 8 bài", "scenario": "Chạy lịch từ bộ prompt mẫu UC-01 đến khi các bài vào chờ duyệt. Kiểm các đích liên kết được lưu trong lịch."},
+    {"id": "calendar-restarts", "title": "Tiếp tục từ checkpoint khi mở lại giữa bài 3", "scenario": "Chạy xong hai bài đầu, dừng khi bài thứ ba đang viết. Mở lại tệp SQLite đã lưu rồi cho worker tiếp tục."},
+    {"id": "calendar-restarts-twice", "title": "Mở lại hai lần và kiểm bước bị lặp", "scenario": "Mở lại cùng tệp SQLite hai lần khi bài thứ ba đang xử lý. Sau mỗi lần mở lại, chạy đúng một bước rồi kiểm checkpoint."},
+    {"id": "calendar-compacts", "title": "Rút gọn tiến độ thành 5 mục và giữ ràng buộc", "scenario": "Lưu một ghi nhớ, chạy lịch đến khi nhật ký vượt ngưỡng và thử thêm hai đầu vào đúng ngưỡng và vượt ngưỡng một ký tự."},
+    {"id": "calendar-remembers", "title": "Phiên mới nhận lại quy tắc biên tập đã lưu", "scenario": "Lưu một quy tắc rồi mở lại SQLite. Lấy phần ngữ cảnh biên tập của bài đầu tiên được worker tạo."},
+    {"id": "calendar-forgets", "title": "Phiên tiếp theo bỏ qua quy tắc đã xóa", "scenario": "Lưu ghi nhớ A và B. Kiểm cả hai có ở bài đầu, xóa A, mở lại SQLite rồi kiểm ngữ cảnh của bài kế tiếp."}
+  ]
+}

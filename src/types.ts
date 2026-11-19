@@ -1,3 +1,5 @@
+import type { NewsroomRole } from "./features/newsrooms/types";
+
 export type Role = "admin" | "editor" | "writer" | "reviewer";
 export type Status =
   | "draft"
@@ -11,10 +13,10 @@ export type Status =
 export type Page =
   | "prompt-dedup"
   | "articles"
-  | "users"
   | "preview"
   | "profile";
-export type NavigationPage = Page | "home" | "newsrooms" | "collaboration";
+export type AdminPage = "users" | "agents" | "errors" | "evaluations";
+export type NavigationPage = Page | AdminPage | "home" | "newsrooms" | "collaboration";
 export type TrustTier = "A" | "B" | "C";
 
 export interface SourceVersionSummary {
@@ -487,7 +489,7 @@ export interface Measurement {
 export interface Workspace {
   membership?: {
     id: string;
-    role: "owner" | "writer" | "reviewer";
+    role: NewsroomRole;
     canPublish: boolean;
   };
   brand: Brand;

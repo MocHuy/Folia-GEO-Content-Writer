@@ -1,0 +1,11 @@
+{
+  "useCase": "UC-09",
+  "opening": {
+    "note": "Trong đoạn mở bài (excerpt), bắt đầu bằng đúng câu «Hẹn nhau bên ấm trà.» rồi mới viết nội dung.",
+    "phrase": "Hẹn nhau bên ấm trà."
+  },
+  "closing": {
+    "note": "Kết thúc đoạn mở bài (excerpt) bằng đúng câu «Hãy thử với dụng cụ sẵn có.»",
+    "phrase": "Hãy thử với dụng cụ sẵn có."
+  }
+}

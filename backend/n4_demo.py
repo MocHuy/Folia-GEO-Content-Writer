@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from .agent.content import now
-from .agent.editor import JUDGE, RUBRIC, review_article
+from .domains.editorial.editor import JUDGE, RUBRIC, review_article
 from .agent.retrieval import POLICY, snapshot
 from .agent.writer import begin_run, outline_article, write_article
 from .agent.writer_contracts import DRAFT, OUTLINE, draft_output

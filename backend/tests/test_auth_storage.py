@@ -2,13 +2,16 @@
 
 import json
 import sqlite3
+from types import SimpleNamespace
 import pytest
 
 from fastapi.testclient import TestClient
 
+from backend.api.routers import admin as admin_routes
 from backend.app import create_app
 from backend.auth import COOKIE
 from backend.demo import TEMPLATE
+from backend.eval import evaluate_editorial
 
 
 def test_workspace_requires_login_and_logout_revokes_session(tmp_path):
@@ -113,6 +116,72 @@ def test_admin_user_list_is_redacted_and_seeding_preserves_accounts(tmp_path):
     assert client.get("/api/admin/users").status_code == 403
 
 
+def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path, monkeypatch):
+    report = tmp_path / "eval-report.json"
+    monkeypatch.setattr(admin_routes, "EVAL_REPORT", report)
+    app = create_app(tmp_path / "admin.sqlite3")
+    with TestClient(app, base_url="http://localhost") as admin, TestClient(app, base_url="http://localhost") as writer:
+        assert admin.get("/api/admin/evaluations").status_code == 401
+        assert admin.get("/api/admin/agents").status_code == 401
+        assert admin.post("/api/auth/login", json={"username": "admin", "password": "123"}).status_code == 200
+        assert writer.post("/api/auth/login", json={"username": "user", "password": "123"}).status_code == 200
+        for endpoint in ("users", "agents", "errors", "evaluations"):
+            assert writer.get(f"/api/admin/{endpoint}").status_code == 403
+        assert writer.post("/api/admin/users/admin/revoke-sessions").status_code == 403
+        assert admin.get("/api/admin/evaluations").json() == {"report": None}
+
+        assert admin.get("/api/admin/agents").json()["defaultModel"] is None
+        app.state.ai_client = SimpleNamespace(model="model-fixture", provider="Provider giả lập", key="private")
+        with app.state.store.lock:
+            app.state.store.live_activity["internal-article"] = {"node": "editor", "subject": "private article"}
+        app.state.error_log.appendleft({"kind": "workflow", "stage": "fact-check", "code": "timeout"})
+        assert admin.get("/api/admin/agents").json() == {
+            "defaultModel": "model-fixture", "models": ["model-fixture"], "provider": "Provider giả lập",
+            "webSearchConfigured": False, "runningByNode": {"editor": 1}, "failuresByNode": {"fact-check": 1},
+        }
+
+        payload = {
+            "providerCalls": 0, "retrieval": {"cases": [{"id": "r1", "hit": True, "private": "ignored"}]},
+            "claims": {"cases": []}, "writer": {"cases": []}, "injection": {"cases": [], "publishToolDenied": True},
+        }
+        report.write_text(json.dumps(payload), encoding="utf-8")
+        result = admin.get("/api/admin/evaluations").json()["report"]
+        assert result["retrieval"]["cases"] == [{"id": "r1", "hit": True}]
+        assert "editorial" not in result
+
+        suite = evaluate_editorial()
+        assert suite["passed"] == suite["total"] == 10
+        suite["cases"][1]["seededFindings"][0]["private"] = "ignored"
+        legacy_case = {"id": "old", "title": "Lần trước", "passed": True}
+        check = {"label": "Checkpoint", "expected": "2", "actual": "1", "passed": False}
+        calendar_case = {"id": "resume", "title": "Tiếp tục lịch", "passed": False, "scenario": "Mở lại SQLite"}
+        calendar = {"cases": [legacy_case, {**calendar_case,
+                    "private": "ignored", "checks": [{**check, "private": "ignored"}]}]}
+        report.write_text(json.dumps({**payload, "editorial": suite, "calendar": calendar}), encoding="utf-8")
+        assert writer.get("/api/admin/evaluations").status_code == 403
+        result = admin.get("/api/admin/evaluations").json()["report"]
+        assert result["calendar"]["cases"] == [legacy_case, {**calendar_case, "checks": [check]}]
+        returned = result["editorial"]["cases"]
+        assert len(returned) == 10
+        assert returned[0]["foundRules"] == []
+        finding = returned[1]["seededFindings"][0]
+        assert (finding["rule_id"], finding["location"], finding["method"]) == ("geo-direct-answer", "content.0.paragraphs.0", "llm")
+        assert "private" not in finding
+
+        report.write_text("not JSON", encoding="utf-8")
+        assert admin.get("/api/admin/evaluations").status_code == 503
+        entry = admin.get("/api/admin/errors").json()[0]
+        assert entry.pop("at")
+        assert entry == {
+            "kind": "api", "stage": "GET /api/admin/evaluations", "code": "http_503", "httpStatus": 503,
+        }
+
+        assert admin.post("/api/admin/users/admin/revoke-sessions").status_code == 403
+        assert admin.post("/api/admin/users/user/revoke-sessions").json() == {"revoked": 1}
+        assert writer.get("/api/auth/me").status_code == 401
+        assert admin.get("/api/auth/me").status_code == 200
+
+
 def test_reviewer_identity_is_recorded_and_quality_gate_stays_active(tmp_path):
     app = create_app(tmp_path / "roles.sqlite3")
     client = TestClient(app, base_url="http://localhost")
@@ -136,7 +205,9 @@ def test_retiring_default_writer_keeps_newsroom_and_existing_article_access(tmp_
         "name": "Hiên Trà", "description": "Thương hiệu trà thảo mộc",
         "audience": "Người thích pha trà", "voice": "Gần gũi",
     })
-    app.state.newsrooms.add_member("writer", room["id"], "user")
+    with app.state.store.connect() as db:
+        db.execute("INSERT INTO newsroom_members (newsroom_id, username, role) VALUES (?, 'user', 'writer')",
+                   (room["id"],))
     restarted = create_app(path)
     client = TestClient(restarted, base_url="http://localhost")
     assert restarted.state.auth.user(token) is None

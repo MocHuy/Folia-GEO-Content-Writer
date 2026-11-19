@@ -25,18 +25,25 @@ def account_matches(user, username):
 def authorize(user, path, method):
     """Deny ungranted mutations even when called outside the frontend."""
     role = user["role"]
+    if path.startswith("admin/"):
+        if role != "admin":
+            raise ApiError(403, "Chỉ quản trị viên được truy cập khu quản trị.")
+        return
     if path == "newsrooms" or path.startswith("newsrooms/"):
         return
     if path == "auth/logout":
         return
+    if path.split('/', 1)[0] in {'content-calendars', 'brand-memory'}:
+        if not user.get('newsroomId'):
+            raise ApiError(400, 'Chọn tòa soạn trước khi dùng lịch nội dung.')
+        allowed_roles = {'owner', 'writer'} if path.startswith('content-calendars') else {'owner', 'reviewer'}
+        if method != 'GET' and role not in allowed_roles:
+            raise ApiError(403, 'Tài khoản không có quyền thực hiện thao tác này.')
+        return
     if role == "owner":
-        if path == "admin/users":
-            raise ApiError(403, "Hãy quản lý thành viên trong tòa soạn.")
         return
     if role not in {"writer", "reviewer", "admin"}:
         raise ApiError(403, "Vai trò không được hỗ trợ.")
-    if path == "admin/users" and role != "admin":
-        raise ApiError(403, "Chỉ quản trị viên được xem tài khoản.")
     if path == "wordpress/callback" and role != "admin":
         raise ApiError(403, "Chỉ quản trị viên được kết nối WordPress.")
     if method == "GET" or path == "auth/logout":
@@ -119,6 +126,15 @@ class Auth:
         with self.store.connect() as db:
             rows = db.execute("SELECT username, role FROM users WHERE role!='retired' ORDER BY username").fetchall()
         return [{"username": row[0], "role": row[1]} for row in rows]
+
+    def revoke_user_sessions(self, username):
+        with self.store.connect() as db:
+            account = db.execute("SELECT role FROM users WHERE username=? AND role!='retired'", (username,)).fetchone()
+            if not account:
+                raise ApiError(404, "Không tìm thấy tài khoản.")
+            if account[0] == "admin":
+                raise ApiError(403, "Phiên quản trị viên chỉ được kết thúc bằng thao tác đăng xuất.")
+            return db.execute("DELETE FROM sessions WHERE username=?", (username,)).rowcount
 
     @staticmethod
     def _hash(password, salt):

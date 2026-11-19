@@ -11,7 +11,7 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
 1. **Lai Mộc Huy (`MocHuy`):**
    - **Domain 04:** Editorial & Lifecycle (UC-05, UC-09).
    - **Vai trò:** Technical Lead, Backend Architect & Frontend Orchestrator.
-   - **Modules làm chủ:** `backend/domains/editorial/`, `backend/storage/`, `src/App.tsx`, `src/pages/Articles.tsx`.
+   - **Modules làm chủ:** `backend/domains/editorial/`, `backend/storage/`, `src/App.tsx`, `src/features/newsrooms/members/`.
 2. **Nguyễn Hữu Nghĩa (`huunghiac`):**
    - **Domain 05:** Publishing & Governance (UC-06, UC-10, UC-11).
    - **Vai trò:** Phụ trách LLM Gateway và Publishing.
@@ -27,7 +27,7 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
 5. **Đặng Bá Đông (`donguit2006`):**
    - **Domain 01:** Brand & Visibility (UC-01, UC-07).
    - **Vai trò:** Phụ trách Brand & Visibility và phối hợp QA giao diện.
-   - **Modules làm chủ:** `backend/domains/brand/`, `src/pages/Brand.tsx`, `src/pages/PromptDedup.tsx`, `src/styles-*.css`.
+   - **Modules làm chủ:** `backend/domains/brand/`, `src/pages/Brand.tsx`, `src/pages/PromptDedup.tsx`, `src/features/dashboard/`.
 
 ---
 
@@ -46,7 +46,15 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
 > **Nguyên tắc Điều phối Frontend Tập trung:**
 > 1. **Tech Lead làm chủ Shell & Routing**: File [`src/App.tsx`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/src/App.tsx), cơ chế định tuyến hash, state quản lý bài viết và gác cổng duyệt bài do Tech Lead (`MocHuy`) trực tiếp điều phối.
 > 2. **Thành viên phát triển Component độc lập**: Khi cần làm giao diện cho Use Case của mình, thành viên tạo component mẫu trong thư mục feature domain (ví dụ `src/features/brand-brief/demo.tsx`, `src/features/research/ResearchPanel.tsx`). Sau khi component hoàn thiện và đúng contract, Tech Lead sẽ ghép vào `App.tsx`.
-> 3. **Bảo tồn visual utility**: Giữ nguyên nền xám nhạt, viền tím nhạt, font Be Vietnam Pro; không tự ý thêm animation, đổi màu neon hay viết lại CSS toàn cục.
+> 3. **CSS theo màn hình**: Đặt CSS riêng trong thư mục feature và giới hạn selector theo màn hình phụ trách. Huy tích hợp các thay đổi ở `App.tsx`, thanh điều hướng và CSS dùng chung.
+
+| Phạm vi giao diện | Phụ trách | Thư mục |
+| --- | --- | --- |
+| Giới thiệu, bài minh họa và đăng nhập | Dương | [public](../../src/features/public) |
+| Trang chủ sau đăng nhập, hồ sơ và danh sách tòa soạn | Đông | [dashboard](../../src/features/dashboard) |
+| Bên trong tòa soạn và chi tiết bài viết | Quỳnh | [articles](../../src/features/articles) |
+| Người dùng, agent, nhật ký lỗi và đánh giá UC | Nghĩa | [admin](../../src/features/admin) |
+| Mời và quản lý thành viên tòa soạn | Mộc Huy | [newsrooms/members](../../src/features/newsrooms/members) |
 
 ---
 

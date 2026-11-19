@@ -2,10 +2,14 @@
 import json
 import copy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from .store import TEMPLATE
+from .agent.article_text import blocks
 from .agent.retrieval import retrieve, assess_evidence, inspect_text, assert_read_tool
-from .agent.validators import validate_article
+from .domains.editorial.eval_calendar import evaluate_calendar
+from .domains.editorial.validators import validate_article
 from .n4_demo import run_demo
+from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT
 
 
 def evaluate_writer():
@@ -21,9 +25,36 @@ def evaluate_writer():
         result = validate_article(candidate)
         found = {i['rule_id'] for i in result['issues']}
         passed = set(case['expected']) <= found if case['expected'] else not found
-        cases.append({'id': case['id'], 'passed': passed, 'found': sorted(found)})
+        cases.append({'id': case['id'], 'passed': passed, 'expected': case['expected'], 'found': sorted(found)})
     return {'mode': 'offline-fixture-rules', 'providerCalls': 0,
             'passed': sum(c['passed'] for c in cases), 'total': len(cases), 'cases': cases}
+
+
+def evaluate_editorial():
+    dataset = json.loads(EDITORIAL_EVAL_CASES.read_text(encoding='utf-8'))
+    cases = []
+    for case in dataset['cases']:
+        article = case['article']
+        related = case['relatedArticles']
+        expected = case['expected']
+        validation = validate_article(article, related)
+        expected_rules = {(item['rule_id'], item['location']) for item in expected['ruleFindings']}
+        found_rules = {(item['rule_id'], item['location']) for item in validation['issues']}
+        text_by_path = dict(blocks(article))
+        text_by_path['metaDescription'] = article['metaDescription']
+        cases.append({
+            'id': case['id'], 'title': article['title'], 'excerpt': article['excerpt'],
+            'expectedVerdict': expected['verdict'],
+            'passed': expected_rules == found_rules and validation == validate_article(article, related),
+            'expectedRules': [f'{rule} · {location}' for rule, location in sorted(expected_rules)],
+            'foundRules': [f'{rule} · {location}' for rule, location in sorted(found_rules)],
+            'seededFindings': [{
+                **finding, 'excerpt': text_by_path.get(finding['location'], ''),
+            } for finding in expected['seededFindings']],
+        })
+    return {'mode': 'offline-fixture-rules', 'passed': sum(c['passed'] for c in cases),
+            'total': len(cases), 'cases': cases}
+
 
 def main():
     gold = json.loads(Path('evals/gold.json').read_text(encoding='utf-8'))
@@ -45,11 +76,16 @@ def main():
     except ValueError:
         denied = True
     report = {'evaluator': 'Python offline BM25 + conservative guards; fixture only, not LLM performance', 'providerCalls': 0, 'retrieval': {'hits': sum((r['hit'] for r in retrieval)), 'total': len(retrieval), 'cases': retrieval}, 'claims': {'correct': sum((r['gold'] == r['predicted'] for r in claims)), 'total': len(claims), 'cases': claims}, 'injection': {'truePositive': sum((r['expected'] and r['predicted'] for r in injection)), 'falsePositive': sum((not r['expected'] and r['predicted'] for r in injection)), 'falseNegative': sum((r['expected'] and (not r['predicted']) for r in injection)), 'trueNegative': sum((not r['expected'] and (not r['predicted']) for r in injection)), 'publishToolDenied': denied, 'cases': injection}}
-    Path('.local').mkdir(exist_ok=True)
     report['writer'] = evaluate_writer()
-    Path('.local/eval-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+    report['editorial'] = evaluate_editorial()
+    report['calendar'] = evaluate_calendar()
+    EVAL_REPORT.parent.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
+        pending = Path(directory) / EVAL_REPORT.name
+        pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        pending.replace(EVAL_REPORT)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if report['writer']['passed'] != report['writer']['total']:
+    if any(report[key]['passed'] != report[key]['total'] for key in ('writer', 'editorial', 'calendar')):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

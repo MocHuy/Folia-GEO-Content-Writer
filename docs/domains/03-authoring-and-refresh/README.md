@@ -34,7 +34,7 @@ Domain này là "công xưởng sáng tạo nội dung", chịu trách nhiệm b
 
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
-| **Frontend** | `src/ArticleEditor.tsx`<br>`src/pages/ArticleDetail.tsx` (Draft view) | Trình soạn thảo văn bản, giao diện xem dàn ý, thanh tiến độ sinh bài theo từng batch |
+| **Frontend** | `src/features/articles/ArticleEditor.tsx`<br>`src/features/articles/ArticleDetail.tsx` (Draft view) | Trình soạn thảo văn bản, giao diện xem dàn ý, thanh tiến độ sinh bài theo từng batch |
 | **API Endpoints** | `backend/api/articles.py` | `POST /api/articles/{id}/run`<br>`POST /api/articles/{id}/edit`<br>`POST /api/articles/{id}/recheck` |
 | **Core Logic** | `backend/agent/writer.py`<br>`backend/agent/workflow.py`<br>`backend/agent/writer_contracts.py`<br>`backend/n4_live.py` | Pipeline sinh dàn ý, bộ nạp skill GEO, cơ chế section batching, thuật toán kiểm tra lặp từ |
 | **Kiểm thử** | `backend/tests/test_n4_writer.py`<br>`backend/tests/test_writer_contract.py`<br>`backend/tests/test_n4_live.py` | Kiểm thử sinh dàn ý hợp lệ, batching hoàn chỉnh, bắt lỗi token limit và trích dẫn chuẩn |

@@ -413,14 +413,9 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
           />
         </div>
       ) : (
-        <Empty
-          title="Chưa chọn tập prompt"
-          children={
-            <p>
-              Hãy chọn một tập prompt đã lưu từ danh sách phía trên hoặc nạp dữ liệu mẫu B01/B03 để hiển thị danh sách câu hỏi và trạng thái lọc trùng.
-            </p>
-          }
-        />
+        <Empty title="Chưa chọn tập prompt">
+          Hãy chọn một tập prompt đã lưu từ danh sách phía trên hoặc nạp dữ liệu mẫu B01/B03 để hiển thị danh sách câu hỏi và trạng thái lọc trùng.
+        </Empty>
       )}
 
       {/* Immutable Execution History */}

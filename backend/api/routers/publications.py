@@ -6,12 +6,6 @@ from .dependencies import parse_body
 router = APIRouter(prefix="/api", tags=["publications"])
 
 
-@router.get("/admin/users")
-async def users(request: Request):
-    auth = request.app.state.auth
-    return auth.users()
-
-
 @router.get("/wordpress/publication-config")
 async def publication_config(request: Request):
     n5 = getattr(request.state, "services", request.app.state).n5

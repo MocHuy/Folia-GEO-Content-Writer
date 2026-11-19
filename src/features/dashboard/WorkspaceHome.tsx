@@ -4,36 +4,29 @@ import {
   ArrowUpRight,
   BookOpen,
   Building2,
-  Check,
-  Copy,
   Globe2,
 } from "lucide-react";
 import Activity from "./Activity";
-import type { Newsroom } from "./Newsrooms";
-import type { Brand } from "../types";
-import { api } from "../api";
-import { newsroomDisplayName, newsroomWebsite } from "../app/newsroomIdentity";
+import type { Newsroom } from "../newsrooms/types";
+import type { Brand } from "../../types";
+import { api } from "../../api";
+import { newsroomDisplayName, newsroomWebsite } from "../../app/newsroomIdentity";
 
 type Overview = Pick<Brand, "name" | "description" | "tagline" | "products"> & { website?: string };
 
 export default function WorkspaceHome({
-  username,
   rooms,
   activeRoomId,
   loadError,
   onRetry,
   navigate,
 }: {
-  username: string;
   rooms?: Newsroom[];
   activeRoomId?: string | null;
   loadError?: string;
   onRetry: () => void;
   navigate: (hash: string) => void;
 }) {
-  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
-    "idle",
-  );
   const [selectedId, setSelectedId] = useState("");
   const room =
     rooms?.find((item) => item.id === selectedId) ??
@@ -57,15 +50,6 @@ export default function WorkspaceHome({
       });
     return () => controller.abort();
   }, [room?.id]);
-
-  async function copyUsername() {
-    try {
-      await navigator.clipboard.writeText(username);
-      setCopyState("copied");
-    } catch {
-      setCopyState("failed");
-    }
-  }
 
   return (
     <div className="workspace-home">
@@ -175,37 +159,9 @@ export default function WorkspaceHome({
           >
             <div>
               <h2 id="workspace-invitation-title">Được mời vào tòa soạn?</h2>
-              <p>Gửi tên tài khoản cho chủ tòa soạn để họ thêm bạn.</p>
+              <p>Chia sẻ tên tài khoản trong Hồ sơ để chủ tòa soạn gửi lời mời.</p>
             </div>
-            <div className="workspace-invitation-account">
-              <code aria-label="Tên tài khoản">{username}</code>
-              <button
-                className="button button-secondary"
-                onClick={() => void copyUsername()}
-                aria-label="Sao chép tên tài khoản"
-              >
-                {copyState === "copied" ? (
-                  <Check size={15} />
-                ) : (
-                  <Copy size={15} />
-                )}
-                {copyState === "copied" ? "Đã sao chép" : "Sao chép"}
-              </button>
-            </div>
-            {copyState !== "idle" && (
-              <p
-                className={
-                  copyState === "copied"
-                    ? "sr-only"
-                    : "workspace-invitation-status"
-                }
-                role="status"
-              >
-                {copyState === "copied"
-                  ? "Đã sao chép tên tài khoản."
-                  : "Bạn có thể bôi đen tên tài khoản để sao chép."}
-              </p>
-            )}
+            <button className="button button-secondary" onClick={() => navigate("profile")}>Xem tên tài khoản</button>
           </section>
         </>
       )}

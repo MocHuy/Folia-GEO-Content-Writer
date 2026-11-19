@@ -2,6 +2,8 @@
 
 Tài liệu trong thư mục này là các tài liệu lưu trữ ở các giai đoạn trước (sprints cũ, tài liệu phân tích ban đầu, ghi chép thử nghiệm).
 
+Báo cáo N2 ghi lại các đường dẫn demo cũ `/brief-analysis.html` và `/prompt-generation.html`. Hai trang demo độc lập đã được bỏ khỏi thư mục gốc.
+
 ---
 
 ## 1. Mục lục tài liệu lưu trữ

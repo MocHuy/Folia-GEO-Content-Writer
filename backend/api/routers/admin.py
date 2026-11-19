@@ -1,0 +1,152 @@
+"""Global administration endpoints, gated by the application middleware."""
+import json
+import os
+from collections import Counter
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, BackgroundTasks, Request
+
+from ..errors import ApiError
+from ...paths import EVAL_REPORT
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+CASE_FIELDS = {
+    "retrieval": {"id": str, "hit": bool},
+    "claims": {"id": str, "gold": str, "predicted": str},
+    "injection": {"id": str, "expected": bool, "predicted": bool},
+    "writer": {"id": str, "passed": bool, "found": list},
+}
+EDITORIAL_CASE_FIELDS = {"id": str, "title": str, "excerpt": str, "expectedVerdict": str,
+                         "passed": bool, "expectedRules": list, "foundRules": list, "seededFindings": list}
+CALENDAR_CASE_FIELDS = {"id": str, "title": str, "passed": bool}
+CALENDAR_CHECK_FIELDS = {"label": str, "expected": str, "actual": str, "passed": bool}
+EDITORIAL_FINDING_FIELDS = ("rule_id", "method", "location", "reason", "excerpt")
+
+
+@router.get("/users")
+def users(request: Request):
+    return request.app.state.auth.users()
+
+
+@router.post("/users/{username}/revoke-sessions")
+def revoke_sessions(username: str, request: Request):
+    return {"revoked": request.app.state.auth.revoke_user_sessions(username)}
+
+
+@router.get("/errors")
+def errors(request: Request):
+    return list(request.app.state.error_log.copy())
+
+
+@router.get("/agents")
+def agents(request: Request):
+    state = request.app.state
+    client = state.ai_client
+    running = Counter()
+    for services in [state, *state.newsroom_services.active()]:
+        store = services.store
+        with store.lock:
+            running.update(event['node'] for event in getattr(store, 'live_activity', {}).values() if event and 'node' in event)
+    return {
+        'defaultModel': client.model if client else None,
+        'models': list(getattr(client, 'models', [client.model])) if client else [],
+        'provider': getattr(client, 'provider', None) if client else None,
+        'webSearchConfigured': bool(getattr(state.store.research_client, 'key', '')),
+        'runningByNode': running,
+        'failuresByNode': Counter(item['stage'] for item in state.error_log.copy() if item['kind'] == 'workflow'),
+    }
+
+
+@router.get("/evaluations/editorial-model")
+def editorial_status(request: Request):
+    return request.app.state.editorial_evaluation.status()
+
+
+@router.post("/evaluations/editorial-model", status_code=202)
+def start_editorial_evaluation(request: Request, background_tasks: BackgroundTasks):
+    job = request.app.state.editorial_evaluation
+    dataset = job.reserve()
+    background_tasks.add_task(job.run, dataset)
+    return {"started": True}
+
+
+@router.get("/evaluations/calendar-model")
+def calendar_model_status(request: Request):
+    return request.app.state.calendar_model_evaluation.status()
+
+
+@router.post("/evaluations/calendar-model", status_code=202)
+def start_calendar_model_evaluation(request: Request, background_tasks: BackgroundTasks):
+    job = request.app.state.calendar_model_evaluation
+    dataset = job.reserve()
+    background_tasks.add_task(job.run, dataset)
+    return {"started": True}
+
+
+@router.get("/evaluations")
+def evaluations():
+    try:
+        with EVAL_REPORT.open(encoding="utf-8") as report_file:
+            report = json.load(report_file)
+            modified = os.fstat(report_file.fileno()).st_mtime
+    except FileNotFoundError:
+        return {"report": None}
+    except (OSError, ValueError):
+        raise ApiError(503, "Chưa đọc được báo cáo eval offline.") from None
+    if not isinstance(report, dict) or report.get("providerCalls") != 0 or not all(
+        isinstance(report.get(suite), dict) and isinstance(report[suite].get("cases"), list)
+        for suite in CASE_FIELDS
+    ):
+        raise ApiError(503, "Báo cáo eval offline sai định dạng.")
+    suites = dict(CASE_FIELDS)
+    for suite, fields in {"editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS}.items():
+        if suite not in report:
+            continue
+        if not isinstance(report[suite], dict) or not isinstance(report[suite].get("cases"), list):
+            raise ApiError(503, "Báo cáo eval offline sai định dạng.")
+        suites[suite] = fields
+    result = {}
+    for suite, fields in suites.items():
+        cases = []
+        for row in report[suite]["cases"]:
+            if not isinstance(row, dict) or any(not isinstance(row.get(key), kind) for key, kind in fields.items()):
+                raise ApiError(503, "Báo cáo eval offline sai định dạng ca kiểm tra.")
+            item = {key: row[key] for key in fields}
+            if suite == "writer":
+                expected = row.get("expected")
+                if not all(isinstance(rule, str) for rule in row["found"]):
+                    raise ApiError(503, "Báo cáo eval offline sai định dạng quy tắc.")
+                if isinstance(expected, list) and all(isinstance(rule, str) for rule in expected):
+                    item["expected"] = expected
+            if suite == "editorial":
+                if row["expectedVerdict"] not in {"pass", "revise"} or not all(
+                    isinstance(rule, str) for rule in row["expectedRules"] + row["foundRules"]
+                ) or not all(
+                    isinstance(finding, dict)
+                    and all(isinstance(finding.get(key), str) for key in EDITORIAL_FINDING_FIELDS)
+                    and finding["method"] in {"rule", "llm"}
+                    for finding in row["seededFindings"]
+                ):
+                    raise ApiError(503, "Báo cáo eval offline sai định dạng ca biên tập.")
+                item["seededFindings"] = [
+                    {key: finding[key] for key in EDITORIAL_FINDING_FIELDS} for finding in row["seededFindings"]
+                ]
+            if suite == "calendar" and ("checks" in row or "scenario" in row):
+                checks = row.get("checks")
+                if (not isinstance(row.get("scenario"), str) or not isinstance(checks, list) or not checks
+                        or any(not isinstance(check, dict) or any(
+                            not isinstance(check.get(key), kind) for key, kind in CALENDAR_CHECK_FIELDS.items()
+                        ) for check in checks) or row["passed"] != all(check["passed"] for check in checks)):
+                    raise ApiError(503, "Báo cáo eval offline sai định dạng ca kiểm lịch nội dung.")
+                item["scenario"] = row["scenario"]
+                item["checks"] = [{key: check[key] for key in CALENDAR_CHECK_FIELDS} for check in checks]
+            cases.append(item)
+        result[suite] = {"cases": cases}
+    denied = report["injection"].get("publishToolDenied")
+    if not isinstance(denied, bool):
+        raise ApiError(503, "Báo cáo eval offline thiếu kết quả kiểm quyền công cụ.")
+    result["injection"]["publishToolDenied"] = denied
+    return {
+        "updatedAt": datetime.fromtimestamp(modified, timezone.utc).isoformat(),
+        "report": result,
+    }

@@ -21,6 +21,13 @@ def room_payload(name):
     }}
 
 
+def invite_collaborator(owner, recipient, newsroom_id, username):
+    response = owner.post(f"/api/newsrooms/{newsroom_id}/invitations", json={"username": username})
+    assert response.status_code == 201, response.text
+    acceptance = recipient.post(f"/api/newsrooms/invitations/{response.json()['id']}/respond", json={"decision": "accept"})
+    assert acceptance.status_code == 200, acceptance.text
+
+
 def test_newsroom_suggestion_uses_website_and_leaves_creation_to_user(tmp_path, monkeypatch):
     import json
     import socket
@@ -104,13 +111,43 @@ def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     assert created.json()["role"] == "owner"
     assert owner.get("/api/newsrooms/collaboration").json() == []
     assert outsider.get(f"/api/newsrooms/{newsroom_id}/members").status_code == 404
-    assert owner.post(f"/api/newsrooms/{newsroom_id}/members", json={"username": "writer1"}).json() == {
-        "username": "writer1", "role": "writer", "canPublish": False
-    }
-    assert writer.get("/api/newsrooms").json()[0]["id"] == newsroom_id
-    assert writer.post(f"/api/newsrooms/{newsroom_id}/members", json={"username": "outsider1"}).status_code == 403
-    assert owner.post(f"/api/newsrooms/{newsroom_id}/members", json={"username": "writer1"}).status_code == 409
+    inbox = "/api/newsrooms/invitations"
+    invite_path = f"/api/newsrooms/{newsroom_id}/invitations"
     headers = {"X-Folio-Newsroom": newsroom_id}
+    assert owner.post(invite_path, json={"username": "@@writer1"}).status_code == 400
+    assert owner.post(invite_path, json={"username": "writer1", "role": "owner"}).status_code == 400
+    assert owner.post(invite_path, json={"username": "@missing_user"}).status_code == 404
+    assert owner.post(invite_path, json={"username": "@admin"}).status_code == 404
+    assert owner.post(f"/api/newsrooms/{newsroom_id}/members", json={"username": "writer1"}).status_code in {404, 405}
+    invitation = owner.post(invite_path, json={"username": " @writer1 ", "canPublish": True})
+    assert invitation.status_code == 201
+    invitation_id = invitation.json()["id"]
+    assert invitation.json()["username"] == "writer1"
+    assert owner.post(invite_path, json={"username": "writer1"}).status_code == 409
+    assert writer.get(inbox).json() == [{"id": invitation_id, "newsroomName": "Tòa soạn A", "invitedBy": "owner1",
+                                        "role": "writer", "canPublish": False}]
+    assert outsider.get(inbox).json() == owner.get(inbox).json() == []
+    assert TestClient(app).get(inbox).status_code == 401
+    assert writer.get("/api/newsrooms").json() == []
+    assert writer.get("/api/workspace", headers=headers).status_code == 404
+    response_path = f"{inbox}/{invitation_id}/respond"
+    assert outsider.post(response_path, json={"decision": "accept"}).status_code == 404
+    assert owner.post(response_path, json={"decision": "accept"}).status_code == 404
+    expected_room = {**created.json(), "role": "writer", "canPublish": False}
+    for _ in range(2):
+        assert writer.post(response_path, json={"decision": "accept"}).json() == {"newsroom": expected_room}
+    assert writer.get(inbox).json() == []
+    assert writer.get("/api/newsrooms").json() == [expected_room]
+    assert writer.post(invite_path, json={"username": "outsider1"}).status_code == 403
+    assert owner.post(invite_path, json={"username": "writer1"}).status_code == 409
+    declined_id = owner.post(invite_path, json={"username": "outsider1"}).json()["id"]
+    declined_path = f"{inbox}/{declined_id}/respond"
+    assert outsider.post(declined_path, json={"decision": "decline"}).json() == {"newsroom": None}
+    assert outsider.get(inbox).json() == []
+    assert outsider.get("/api/newsrooms").json() == []
+    assert outsider.post(declined_path, json={"decision": "accept"}).status_code == 409
+    resent = owner.post(invite_path, json={"username": "outsider1", "role": "reviewer"})
+    assert resent.status_code == 201 and resent.json()["id"] != declined_id
     assert owner.get("/api/workspace", headers=headers).json()["articles"] == []
     assert writer.get("/api/workspace", headers=headers).json()["brand"]["name"] == "Tòa soạn A"
     assert outsider.get("/api/workspace", headers=headers).status_code == 404
@@ -177,6 +214,55 @@ def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     }).status_code == 404
     second_id = outsider.post("/api/newsrooms", json=room_payload("Tòa soạn B")).json()["id"]
     assert owner.get("/api/workspace", headers={"X-Folio-Newsroom": second_id}).status_code == 404
+
+    reviewer_room = outsider.post(f"{inbox}/{resent.json()['id']}/respond", json={"decision": "accept"}).json()["newsroom"]
+    assert reviewer_room == {**expected_room, "role": "reviewer", "canPublish": True}
+    assert outsider.post("/api/articles", json={}, headers=headers).status_code == 403
+    assert outsider.post(f"/api/articles/{article.json()['id']}/edit", json={}, headers=headers).status_code == 403
+    assert outsider.post(note_path, json=note, headers=headers).status_code == 200
+    assert outsider.post("/api/publication-jobs/anything/execute", headers=headers).status_code == 404
+
+    second_invites = f"/api/newsrooms/{second_id}/invitations"
+    joint_role = outsider.post(second_invites, json={
+        "username": "writer1", "role": "editor_in_chief",
+    })
+    assert joint_role.status_code == 201
+    writing_room = writer.post(f"{inbox}/{joint_role.json()['id']}/respond", json={"decision": "accept"}).json()["newsroom"]
+    assert writing_room["role"] == "editor_in_chief" and writing_room["canPublish"] is True
+    second_headers = {"X-Folio-Newsroom": second_id}
+    assert writer.get("/api/workspace", headers=second_headers).json()["membership"]["role"] == "editor_in_chief"
+    draft = writer.post("/api/articles", headers=second_headers, json={
+        "title": "Bài viết trong tòa soạn B", "keyword": "thử nghiệm", "engine": "demo", "run": False,
+    })
+    assert draft.status_code == 201
+    assignment = {"writer": "writer1", "reviewer": "outsider1"}
+    assert writer.put(f"/api/newsrooms/{second_id}/articles/{draft.json()['id']}/assignment", json=assignment).json() == assignment
+    assert writer.post("/api/publication-jobs/anything/execute", headers=second_headers).status_code == 404
+    assert writer.post(second_invites, json={"username": "owner1"}).status_code == 403
+    assert writer.put(f"/api/newsrooms/{second_id}/members/outsider1", json={"role": "writer"}).status_code == 403
+    assert writer.put("/api/brand", headers=second_headers, json={}).status_code == 403
+    assert writer.get("/api/admin/users").status_code == 403
+
+
+@pytest.mark.parametrize("has_permissions", [False, True])
+def test_existing_pending_invitation_keeps_writer_permissions(tmp_path, has_permissions):
+    path = tmp_path / "old-invitation.sqlite3"
+    app = create_app(path)
+    room = app.state.newsrooms.create("user", **room_payload("Tòa soạn cũ"))
+    invitation_id = uuid4().hex
+    with app.state.store.connect() as db:
+        db.execute("ALTER TABLE newsroom_invitations DROP COLUMN role")
+        db.execute("ALTER TABLE newsroom_invitations DROP COLUMN can_publish")
+        if has_permissions:
+            db.execute("ALTER TABLE newsroom_invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'writer' CHECK (role IN ('writer', 'reviewer'))")
+            db.execute("ALTER TABLE newsroom_invitations ADD COLUMN can_publish INTEGER NOT NULL DEFAULT 0")
+        db.execute(
+            "INSERT INTO newsroom_invitations (id, newsroom_id, invitee, status) VALUES (?, ?, 'user2', 'pending')",
+            (invitation_id, room["id"]),
+        )
+    newsrooms = create_app(path).state.newsrooms
+    acceptance = newsrooms.respond_to_invitation("user2", invitation_id, "accept")["newsroom"]
+    assert acceptance == {**room, "role": "writer", "canPublish": False}
 
 
 def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
@@ -252,7 +338,17 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
     writer = TestClient(app, base_url="http://localhost")
     assert writer.post("/api/auth/register", json={"username": "team_writer", "password": "password123"}).status_code == 201
     assert writer.post("/api/auth/login", json={"username": "team_writer", "password": "password123"}).status_code == 200
-    assert client.post(f"/api/newsrooms/{room['id']}/members", json={"username": "team_writer"}).status_code == 201
+    invite_collaborator(client, writer, room["id"], "team_writer")
+    editor = TestClient(app, base_url="http://localhost")
+    credentials = {"username": "team_editor", "password": "password123"}
+    assert editor.post("/api/auth/register", json=credentials).status_code == 201
+    assert editor.post("/api/auth/login", json=credentials).status_code == 200
+    invite = client.post(f"/api/newsrooms/{room['id']}/invitations", json={
+        "username": credentials["username"], "role": "editor_in_chief",
+    })
+    assert invite.status_code == 201
+    acceptance = editor.post(f"/api/newsrooms/invitations/{invite.json()['id']}/respond", json={"decision": "accept"})
+    assert acceptance.json()["newsroom"]["canPublish"] is True
     team_article = copy.deepcopy(source_app.state.store.state["articles"][0])
     team_article.update(id="team-article", createdBy="team_writer")
     team_article.pop("schemaResult", None)
@@ -267,19 +363,19 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
         "decision": "approve", "reason": "Đã xem báo cáo mẫu",
     }
     assert writer.post(f"/api/articles/{team_article['id']}/decide", headers=headers, json=decision_body).status_code == 403
-    decision = client.post(f"/api/articles/{team_article['id']}/decide", headers=headers, json=decision_body)
+    decision = editor.post(f"/api/articles/{team_article['id']}/decide", headers=headers, json=decision_body)
     assert decision.status_code == 200, decision.text
-    schema = client.post(f"/api/articles/{team_article['id']}/schema", headers=headers, json={"revisionId": team_revision})
+    schema = editor.post(f"/api/articles/{team_article['id']}/schema", headers=headers, json={"revisionId": team_revision})
     assert schema.status_code == 200 and schema.json()["valid"], schema.text
-    job = client.post(f"/api/articles/{team_article['id']}/publication", headers=headers, json={
+    job = editor.post(f"/api/articles/{team_article['id']}/publication", headers=headers, json={
         "revisionId": team_revision, "action": "publish", "site": SITE, "requestId": "team-request-1",
     })
     assert job.status_code == 200, job.text
     job = job.json()
     confirmation = {"payloadHash": job["payloadHash"], "reason": "Đã xem đích đăng"}
     assert writer.post(f"/api/publication-jobs/{job['id']}/confirm", headers=headers, json=confirmation).status_code == 403
-    assert client.post(f"/api/publication-jobs/{job['id']}/confirm", headers=headers, json=confirmation).status_code == 200
-    result = client.post(f"/api/publication-jobs/{job['id']}/execute", headers=headers, json={})
+    assert editor.post(f"/api/publication-jobs/{job['id']}/confirm", headers=headers, json=confirmation).status_code == 200
+    result = editor.post(f"/api/publication-jobs/{job['id']}/execute", headers=headers, json={})
     assert result.status_code == 200 and result.json()["state"] == "succeeded", result.text
     assert remote.writes == 2
 
@@ -301,7 +397,7 @@ def test_writer_can_edit_after_owner_requests_changes(tmp_path):
         assert client.post("/api/auth/register", json={"username": username, "password": "password123"}).status_code == 201
         assert client.post("/api/auth/login", json={"username": username, "password": "password123"}).status_code == 200
     room = owner.post("/api/newsrooms", json=room_payload("Nhóm biên tập")).json()
-    assert owner.post(f"/api/newsrooms/{room['id']}/members", json={"username": "author_writer"}).status_code == 201
+    invite_collaborator(owner, writer, room["id"], "author_writer")
     headers = {"X-Folio-Newsroom": room["id"]}
     assert writer.get("/api/workspace", headers=headers).status_code == 200
     tenant = app.state.newsroom_services.get(room["id"], room["name"])
@@ -357,9 +453,33 @@ def test_postgres_newsroom_persists_after_restart():
         other_id = owner.post("/api/newsrooms", json=room_payload("Tòa soạn khác")).json()["id"]
         newsroom_ids.append(other_id)
         assert owner.get("/api/workspace", headers={"X-Folio-Newsroom": other_id}).json()["articles"] == []
-        restarted = TestClient(create_app(isolated_dsn), base_url="http://localhost")
+        writer = TestClient(owner.app, base_url="http://localhost")
+        credentials = {"username": "postgres_writer", "password": "password123"}
+        assert writer.post("/api/auth/register", json=credentials).status_code == 201
+        assert writer.post("/api/auth/login", json=credentials).status_code == 200
+        invite = owner.post(f"/api/newsrooms/{newsroom_id}/invitations", json={
+            "username": credentials["username"], "role": "reviewer",
+        })
+        assert invite.status_code == 201, invite.text
+        with owner.app.state.store.connect() as db:
+            db.execute("ALTER TABLE newsroom_invitations DROP CONSTRAINT newsroom_invitations_role_check")
+            db.execute("ALTER TABLE newsroom_invitations ADD CONSTRAINT newsroom_invitations_role_check CHECK (role IN ('writer', 'reviewer'))")
+
+        restarted_app = create_app(isolated_dsn)
+        restarted = TestClient(restarted_app, base_url="http://localhost")
         assert restarted.post("/api/auth/login", json={"username": "owner_test", "password": "password123"}).status_code == 200
         assert restarted.get("/api/workspace", headers=headers).json()["articles"][0]["id"] == created.json()["id"]
+        writer = TestClient(restarted_app, base_url="http://localhost")
+        assert writer.post("/api/auth/login", json=credentials).status_code == 200
+        assert writer.get("/api/workspace", headers=headers).status_code == 404
+        pending = writer.get("/api/newsrooms/invitations").json()
+        assert [item["id"] for item in pending] == [invite.json()["id"]]
+        assert writer.post(f"/api/newsrooms/invitations/{pending[0]['id']}/respond", json={"decision": "accept"}).status_code == 200
+        membership = writer.get("/api/workspace", headers=headers).json()["membership"]
+        assert membership["role"] == "reviewer" and membership["canPublish"] is True
+        assert restarted.post(f"/api/newsrooms/{other_id}/invitations", json={
+            "username": credentials["username"], "role": "editor_in_chief",
+        }).status_code == 201
         with psycopg.connect(dsn) as db:
             assert db.execute(
                 "SELECT 1 FROM information_schema.schemata WHERE schema_name=%s",

@@ -5,7 +5,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import BrandMark, { BrandName } from "../BrandMark";
+import BrandMark, { BrandName } from "../../BrandMark";
 import HomeWorkflow from "./HomeWorkflow";
 import SampleArticle from "./SampleArticle";
 

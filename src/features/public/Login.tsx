@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Check, Eye, EyeOff, Loader2, LockKeyhole, WifiOff } from "lucide-react";
-import BrandMark, { BrandName } from "./BrandMark";
-import { post } from "./api";
+import BrandMark, { BrandName } from "../../BrandMark";
+import { post } from "../../api";
 
-import type { User } from "./auth";
-export type { User } from "./auth";
+import type { User } from "../../auth";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/;
 

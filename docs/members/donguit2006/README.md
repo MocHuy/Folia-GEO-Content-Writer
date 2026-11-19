@@ -6,9 +6,13 @@
   - **UC-01:** Phân tích thương hiệu và sinh tập prompt
   - **UC-07:** Đo lường khả năng hiển thị AI (AI Visibility)
 - **Hạ tầng Chung Quản lý (Platform Ownership):**
-  - **Frontend UI Shell & Styling Layout:** [`src/styles.css`](../../../src/styles.css), [`src/WorkspaceNavigation.tsx`](../../../src/WorkspaceNavigation.tsx), [`src/pages/Articles.tsx`](../../../src/pages/Articles.tsx)
+  - **Frontend UI Shell & Styling Layout:** [`src/styles.css`](../../../src/styles.css), [`src/WorkspaceNavigation.tsx`](../../../src/WorkspaceNavigation.tsx), [`src/features/dashboard/`](../../../src/features/dashboard/)
 
 ---
+
+## Giao diện phụ trách
+
+Trang chủ sau đăng nhập và hồ sơ người dùng. [Trang chủ](../../../src/features/dashboard/WorkspaceHome.tsx) · [Hồ sơ](../../../src/features/dashboard/Profile.tsx)
 
 ## Bàn giao N6.1
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { api } from "../api";
-import { dateLabel, timeLabel } from "../components";
+import { api } from "../../api";
+import { dateLabel, timeLabel } from "../../components";
 
 interface RecentActivity {
   newsroomId: string;

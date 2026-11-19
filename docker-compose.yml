@@ -42,6 +42,8 @@ services:
       retries: 5
     volumes:
       - ./backend:/app/backend:z
+      - ./evals/editorial/uc-05:/app/evals/editorial/uc-05:ro,z
+      - ./evals/editorial/uc-09:/app/evals/editorial/uc-09:ro,z
       - folio_runtime:/app/.local
 
   frontend:

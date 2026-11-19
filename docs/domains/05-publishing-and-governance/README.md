@@ -49,7 +49,7 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
 
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
-| **Frontend** | `src/features/articles/PublicationPanel.tsx`<br>`src/pages/ArticleDetail.tsx`<br>`src/App.tsx` | Màn hình xem trước JSON-LD, nút gửi duyệt, nút phê duyệt của Reviewer, trạng thái kết nối WordPress |
+| **Frontend** | `src/features/articles/PublicationPanel.tsx`<br>`src/features/articles/ArticleDetail.tsx`<br>`src/App.tsx` | Màn hình xem trước JSON-LD, nút gửi duyệt, nút phê duyệt của Reviewer, trạng thái kết nối WordPress |
 | **API Endpoints** | `backend/n5_api.py` | `POST /api/articles/{id}/schema`<br>`GET /api/articles/{id}/schema`<br>`POST /api/articles/{id}/submit`<br>`POST /api/articles/{id}/decide`<br>`POST /api/articles/{id}/publication`<br>`POST /api/publication-jobs/{id}/confirm` |
 | **Core Logic** | `backend/n5_schema.py`<br>`backend/n5_wordpress.py`<br>`backend/n5_repository.py`<br>`backend/n5_contracts.py` | Engine sinh JSON-LD, client gọi WordPress API, quản lý trạng thái job xuất bản, lưu trữ audit log |
 | **Kiểm thử** | `backend/tests/test_n5_schema.py`<br>`backend/tests/test_n5_publication.py`<br>`backend/tests/test_n5_repository.py`<br>`backend/tests/test_wordpress.py` | Kiểm thử validator JSON-LD, quy trình gửi duyệt, khóa chống trùng xuất bản, từ chối tự duyệt bài |
