@@ -1,0 +1,72 @@
+{
+  "brand": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "audience": {
+        "type": "string"
+      },
+      "website": {
+        "type": "string"
+      }
+    }
+  },
+  "style-guide": {
+    "type": "object",
+    "properties": {
+      "voice": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tone": {
+                "type": "string"
+              },
+              "pronouns": {
+                "type": "string"
+              },
+              "sentenceLength": {
+                "type": "string"
+              },
+              "forbidden": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "required": [
+      "voice"
+    ],
+    "additionalProperties": false
+  },
+  "allowlist": {
+    "type": "object",
+    "properties": {
+      "domains": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "domains"
+    ],
+    "additionalProperties": false
+  }
+}

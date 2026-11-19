@@ -16,25 +16,15 @@ async function fillBrand(page: Page, name: string) {
 test("navigation keeps the main tools and the account shortcut", async ({ page }) => {
   await page.goto("/#articles");
   await page.getByLabel("Tài khoản", { exact: true }).fill("user");
-  await page.getByLabel("Mật khẩu").fill("123");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Điều hướng chính" });
   const articles = navigation.getByRole("button", { name: "Bài viết", exact: true });
   await expect(page.getByRole("banner").getByRole("navigation", { name: "Điều hướng chính" })).toBeVisible();
   await expect(articles).toHaveAttribute("aria-current", "page");
-  await navigation.getByText("Thêm", { exact: true }).click();
-  const promptDedup = navigation.getByRole("button", { name: "Lọc trùng prompt" });
-  await expect(promptDedup).toBeVisible();
-  await expect(navigation.getByRole("button", { name: "Thử nghiệm từ khóa" })).toHaveCount(0);
-  await expect(navigation.getByRole("button", { name: "Nhật ký hoạt động" })).toHaveCount(0);
-  await expect(navigation.getByRole("button", { name: "Tài liệu", exact: true })).toHaveCount(0);
-  await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveCount(0);
+  await expect(navigation.getByRole("button", { name: "Tòa soạn", exact: true })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Hồ sơ", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("button", { name: "Xem trước giao diện" })).toHaveCount(0);
-  await promptDedup.click();
-  await expect(page).toHaveURL(/#prompt-dedup$/);
-  const more = navigation.locator("summary");
-  await expect(more).toHaveAttribute("data-active", "true");
+  await expect(navigation.getByRole("button", { name: "Lọc trùng prompt" })).toHaveCount(0);
   await page.getByRole("button", { name: "Xem hồ sơ cá nhân" }).click();
   await expect(page).toHaveURL(/#profile$/);
   let requests = 0;
@@ -59,7 +49,7 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
   await page.goto("/#newsrooms/new");
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(username);
-  await page.getByLabel("Mật khẩu").fill("password123");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
   const website = "https://tea.example/about";
   await page.route("**/api/newsrooms/suggest", async (route) => {
@@ -99,11 +89,10 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   const navigation = page.getByRole("navigation", { name: "Điều hướng chính" });
   await expect(navigation).toHaveCount(0);
   const homeActions = page.locator(".home-actions");
-  await expect(homeActions.getByRole("button", { name: "Cộng tác" })).toBeVisible();
   await homeActions.getByRole("button", { name: "Mở tòa soạn" }).click();
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
-  await page.getByLabel("Mật khẩu").fill("password123");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bắt đầu với tòa soạn" })).toBeVisible();
   await page.goto("/");
@@ -115,7 +104,7 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await expect(navigation).toBeVisible();
   await page.getByRole("button", { name: "← Trang chủ" }).click();
   await expect(homeActions).toHaveCount(0);
-  await navigation.getByRole("button", { name: "Cộng tác", exact: true }).click();
+  await page.goto("/#collaboration");
   await expect(page.getByRole("heading", { name: "Cộng tác" })).toBeVisible();
   await navigation.getByRole("button", { name: "Tòa soạn", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Tòa soạn của tôi" })).toBeAttached();
@@ -128,7 +117,7 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await homeActions.getByRole("button", { name: "Mở tòa soạn" }).click();
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(owner);
-  await page.getByLabel("Mật khẩu").fill("password123");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
   await page.getByRole("button", { name: "Tạo tòa soạn đầu tiên", exact: true }).click();
   await expect(page).toHaveURL(/#newsrooms\/new$/);
@@ -204,19 +193,21 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await navigation.getByRole("button", { name: "Hồ sơ", exact: true }).click();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
 
-  await homeActions.getByRole("button", { name: "Cộng tác" }).click();
+  await homeActions.getByRole("button", { name: "Mở tòa soạn" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
-  await page.getByLabel("Mật khẩu").fill("password123");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Trang chủ", exact: true })).toBeAttached();
+  await page.goto("/#collaboration");
   await page.getByRole("button", { name: /Việc của tôi\s*1/ }).click();
   const shared = page.getByRole("region", { name: "Tòa soạn thử nghiệm" });
   await expect(shared.getByText(`Tạo bởi ${owner}`, { exact: false })).toBeVisible();
   await shared.getByRole("button", { name: /Bài cùng phát triển/ }).click();
   await expect(page).toHaveURL(new RegExp(`${articleHash}$`));
-  await expect(page.getByRole("button", { name: "Tòa soạn thử nghiệm" })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Tòa soạn", exact: true })).toHaveAttribute("aria-current", "page");
   await page.evaluate((name) => sessionStorage.removeItem(`folio.newsroom.${name}`), writer);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Tòa soạn thử nghiệm" })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Tòa soạn", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Bài cùng phát triển", exact: true })).toBeAttached();
   await page.getByRole("button", { name: "Folia — về trang chủ" }).click();
   await expect(page.getByRole("region", { name: "Tòa soạn thử nghiệm" })).toContainText(brandDetails.description);
@@ -233,7 +224,7 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await page.goto("/#newsrooms");
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(username);
-  await page.getByLabel("Mật khẩu").fill("password123");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
   await page.getByRole("button", { name: "Tạo tòa soạn", exact: true }).click();
   await page.getByRole("button", { name: "Tự điền hồ sơ" }).click();
@@ -247,9 +238,9 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   expect(fixture.ok()).toBeTruthy();
   const { articleId } = await fixture.json();
   await page.goto(`/#newsrooms/${newsroomId}/articles/${articleId}`);
+  await expect(page.getByText("Dữ liệu mẫu", { exact: false }).first()).toBeVisible();
   await page.getByRole("tab", { name: "WordPress", exact: true }).click();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
-  await expect(page.getByText("Dữ liệu mẫu", { exact: false }).first()).toBeVisible();
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await panel.getByLabel("Nhận xét quyết định").fill("Đã kiểm tra báo cáo mẫu");
   await panel.getByRole("button", { name: "Duyệt nội dung", exact: true }).click();

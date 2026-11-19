@@ -1,0 +1,24 @@
+"""A separate SDK client process exercising the offline stdio server."""
+import asyncio
+import json
+import sys
+
+from .client import connect
+
+
+async def run():
+    async with connect(sys.executable, ["-m", "backend.mcp_gateway", "--demo", "--scope", "read"]) as client:
+        tools = await client.session.list_tools()
+        resources = await client.session.list_resources()
+        brand = await client.read(str(resources.resources[0].uri))
+        search = await client.call("kb_search", query="trà")
+        blocked = await client.call("wp_create_draft", articleId="a1", revisionId="old", requestId="demo-denied")
+        assert search["ok"] and not blocked["ok"]
+        report = {"label": "Offline fixtures over actual MCP stdio; not model/CMS acceptance",
+                  "tools": [t.name for t in tools.tools], "resources": [str(r.uri) for r in resources.resources],
+                  "brand": brand, "readScopeDraftBlocked": not blocked["ok"], "searchSucceeded": search["ok"]}
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    asyncio.run(run())

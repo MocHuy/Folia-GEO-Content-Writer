@@ -22,7 +22,7 @@ test("login, search, unsaved form, keyboard, permissions and mobile", async ({
   await page.locator("#login-username").fill("user");
   await page.locator("#login-password").fill("incorrect");
   await page.locator("form button[type=submit]").click();
-  await expect(page.getByRole("alert")).toContainText("Sai tên");
+  await expect(page.getByRole("alert")).toContainText(/Sai.*tài khoản.*mật khẩu/);
   await login(page, "user");
   await page
     .getByRole("textbox", { name: "Tìm bài viết", exact: true })
