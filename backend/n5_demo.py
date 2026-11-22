@@ -47,7 +47,7 @@ def main():
         'author': {'@type': 'Person', 'name': 'Tác giả fixture offline'},
         'publisher': {'@type': 'Organization', 'name': store.state['brand']['name']}}
     article = store.state['articles'][0]
-    article['createdBy'] = 'writer'
+    article['createdBy'] = 'user'
     store.save()
     revision = app.state.n5.current(article)
     attach_editor_review(store, 'a1', {
@@ -69,20 +69,20 @@ def main():
     def login(role):
         call('POST', 'auth/login', {'username': role, 'password': '123'})
 
-    login('writer')
+    login('user')
     submission = call('POST', 'articles/a1/submit', {'revisionId': revision})
-    login('reviewer')
+    login('user2')
     decision = call('POST', 'articles/a1/decide', {
         'revisionId': revision, 'submissionId': submission['submissionId'],
         'decision': 'approve', 'reason': 'Kiểm tra hợp đồng fixture offline'})
-    login('writer')
+    login('user')
     schema = call('POST', 'articles/a1/schema', {'revisionId': revision})
     assert schema['valid']
     job = call('POST', 'articles/a1/publication', {
         'revisionId': revision, 'site': site, 'requestId': 'offline-demo-request', 'action': 'publish'})
     blocked = client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code
     assert blocked == 409
-    login('reviewer')
+    login('user2')
     call('POST', 'publication-jobs/' + job['id'] + '/confirm', {
         'payloadHash': job['payloadHash'], 'reason': 'Xác nhận đích và payload mô phỏng'})
     uncertain = call('POST', 'publication-jobs/' + job['id'] + '/execute')

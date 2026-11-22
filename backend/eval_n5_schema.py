@@ -94,8 +94,20 @@ def run():
 
 
 def main():
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--html", type=Path, help="Write a standalone HTML report")
+    args = parser.parse_args()
     report = run()
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.html:
+        from .eval_n5_schema_html import render
+        args.html.parent.mkdir(parents=True, exist_ok=True)
+        args.html.write_text(render(report), encoding="utf-8")
+        print(args.html.resolve())
+    else:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["passed"] == report["total"] and report["unsupportedFieldsInAcceptedOutputs"] == 0 else 1
 
 
