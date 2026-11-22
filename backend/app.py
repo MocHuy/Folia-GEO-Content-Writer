@@ -83,8 +83,9 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
             while True:
                 await asyncio.sleep(tick_seconds)
                 await asyncio.to_thread(app.state.tick)
-                for tenant in newsroom_services.active():
-                    await asyncio.to_thread(tenant.tick, on_failure=record_workflow_error)
+                for newsroom_id, tenant in newsroom_services.active():
+                    await asyncio.to_thread(tenant.tick, on_failure=record_workflow_error, newsroom_id=newsroom_id,
+                                            membership=newsrooms.membership)
 
         task = asyncio.create_task(worker())
         try:
@@ -100,10 +101,10 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.store = store
     app.state.auth = auth
 
-    def workspace_tick(*, on_failure=record_workflow_error):
+    def workspace_tick(*, on_failure=record_workflow_error, newsroom_id=None, membership=None):
         purge_expired_notes(store)
         queue_next(store, api_handlers.articles, ai_client, ACTIVE)
-        tick(store, ai_client, on_failure=on_failure)
+        tick(store, ai_client, on_failure=on_failure, newsroom_id=newsroom_id, membership=membership)
 
     app.state.tick = workspace_tick
     app.state.error_log = error_log

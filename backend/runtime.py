@@ -12,7 +12,7 @@ from .domains.editorial.content_calendar import checkpoint, model_constraints
 ACTIVE = {"researching", "writing", "checking"}
 
 
-def tick(store, ai_client, *, on_failure=None):
+def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None):
     state = store.state
     with store.lock:
         if not hasattr(store, 'live_activity'):
@@ -48,8 +48,12 @@ def tick(store, ai_client, *, on_failure=None):
                 activities[article_id] = {**preview, **event}
         try:
             if candidate.get("engine") == "ai":
+                search = None
+                if newsroom_id is not None:
+                    from .mcp_gateway.workflow import newsroom_search
+                    search = newsroom_search(store, newsroom_id, candidate.get('createdBy'), membership)
                 advance(candidate, input_state, ai_client, getattr(store, 'research_client', None),
-                        observe=observe, editorial_context=context)
+                        observe=observe, editorial_context=context, library_search=search)
             else:
                 demo_step(candidate, input_state)
         except Exception as error:

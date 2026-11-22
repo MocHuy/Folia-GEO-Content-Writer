@@ -19,6 +19,42 @@ from backend.mcp_gateway.server import build_server
 from backend.n5_schema import build
 
 
+def test_newsroom_worker_searches_through_mcp_and_correlates_audit(tmp_path):
+    from backend.app import create_app
+    from backend.runtime import tick
+    from backend.store import TEMPLATE
+    import copy
+
+    class NoCalls:
+        model = "offline"
+
+        def for_model(self, model):
+            return self
+
+        def json(self, **request):
+            pytest.fail("Fixture sources must not enter the AI context")
+
+    app = create_app(tmp_path / "room.sqlite3")
+    store = app.state.store
+    article = copy.deepcopy(TEMPLATE["articles"][0])
+    article.update(engine="ai", status="researching", stageIndex=-1, runCallCount=0,
+                   createdBy="researcher", researchMode="library", brandSnapshot=TEMPLATE["brand"])
+    store.state["articles"] = [article]
+    store.state["sources"] = copy.deepcopy(TEMPLATE["sources"])
+
+    def membership(actor, room):
+        assert (actor, room) == ("researcher", "room-a")
+        return {"role": "writer", "canPublish": False}
+
+    tick(store, NoCalls(), newsroom_id="room-a", membership=membership)
+
+    assert article["status"] == "review" and not article["sourceIds"]
+    trace = next(event for event in article["trace"] if event.get("tool") == "kb_search")
+    assert any(row["requestId"] == trace["mcpRequestId"] and row["runId"] == trace["mcpRunId"]
+               and row["method"] == "tools/call" and row["target"] == "kb_search" and row["scopes"] == ["read"]
+               for row in store.n5.audits())
+
+
 def test_five_tools_protocol_draft_only_and_idempotency(tmp_path):
     boundary = demo_boundary(tmp_path, frozenset({"read", "research", "cms_draft"}))
 

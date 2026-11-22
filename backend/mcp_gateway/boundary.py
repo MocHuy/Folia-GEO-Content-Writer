@@ -86,13 +86,15 @@ class Boundary:
     Tool arguments can never select another principal, tenant, site or action.
     Local stdio trusts the OS user/host, not a remote OAuth bearer token.
     """
-    def __init__(self, services, principal, resolve_user):
+    def __init__(self, services, principal, resolve_user, *, knowledge_search=None):
         self.services, self.principal, self.resolve_user = services, principal, resolve_user
+        self.knowledge_search = knowledge_search
         self.run_id = uuid4().hex
 
     def clean(self, value):
-        secrets = [getattr(self.services.wordpress, "_token", None),
-                   getattr(self.services.wordpress.config, "client_secret", None),
+        wordpress = getattr(self.services, "wordpress", None)
+        secrets = [getattr(wordpress, "_token", None),
+                   getattr(getattr(wordpress, "config", None), "client_secret", None),
                    getattr(self.services.store.research_client, "key", None)]
         hidden = {"apikey", "key", "token", "accesstoken", "password", "secret", "clientsecret",
                   "authorization", "flagged", "kind", "gold", "goldverdict"}
@@ -191,6 +193,8 @@ class Boundary:
                      "action": "draft", "site": n5.posts.target()}, user)
                 result = n5.dispatch(f"publication-jobs/{job['id']}/execute", "POST", {}, user)
                 data = {key: result.get(key) for key in ("id", "state", "result")}
+            elif name == "kb_search" and self.knowledge_search is not None:
+                data = self.knowledge_search(arguments["query"])
             else:
                 with store.lock:
                     state = copy.deepcopy(store.state)

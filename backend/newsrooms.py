@@ -458,7 +458,7 @@ class NewsroomServices:
 
     def active(self):
         with self.lock:
-            return list(self.services.values())
+            return list(self.services.items())
 
     def restore_running_calendars(self):
         store = self.global_store

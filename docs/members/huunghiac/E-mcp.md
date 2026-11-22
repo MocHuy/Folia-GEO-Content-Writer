@@ -1,6 +1,8 @@
 # Đợt E — Nền tảng MCP UC-11
 
-Ngày: 16/11/2026. Đã có server/client MCP chạy được, nhưng **UC-11 chưa hoàn tất**: agent N3/N4 vẫn dùng đường gọi hiện tại, chưa ghép MCP vào workflow, chưa quay video demo và chưa nghiệm thu CMS/model thật. MCP Inspector CLI bên ngoài đã kết nối thành công.
+Ngày: 16/11/2026. Đã có server/client MCP chạy được và MCP Inspector CLI bên ngoài đã kết nối thành công.
+
+**Cập nhật tích hợp:** Worker tòa soạn gọi `kb_search` qua `GeoToolsClient` ở chế độ tra kho nguồn. Phiên MCP nội bộ dùng transport trong tiến trình, scope `read` và kiểm membership trước khi đọc. Server dùng store của tòa soạn mà backend đã mở, còn trace của bài lưu ID để đối chiếu với audit MCP. Kiểm thử tích hợp dùng SQLite và fixture. Còn cần kiểm PostgreSQL, ghép các điểm gọi tool khác, quay video và nghiệm thu CMS/model thật.
 
 ## Quyết định và nguồn yêu cầu
 

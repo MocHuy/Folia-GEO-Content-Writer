@@ -72,12 +72,12 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 - [x] E02. Chốt input/output schema, lỗi và side effect của năm tools: `kb_search`, `fetch_url`, `check_similarity`, `validate_schema`, `wp_create_draft`. Bọc service đang có, không viết lại thuật toán truy hồi/WordPress.
 - [x] E03. Công bố resources brand profile, brand voice/style guide và allowlist theo đúng tòa soạn; không trả .env, key, token hoặc cấu hình bí mật.
 - [x] E04. Thực thi scope `read`, `research`, `cms_draft` ở server trước side effect. Principal, scope và newsroom context do server xác thực/cấp; không lấy quyền từ tham số client tự khai. Fact-checker/Editor không nhận quyền CMS; tool draft không được nâng status thành publish.
-- [ ] E05. Cùng Dương/Quỳnh/Huy ghép MCP client nội bộ vào các đường gọi agent liên quan; giữ service Python làm nghiệp vụ bên dưới. Chỉ đăng ký tool mà agent vẫn gọi trực tiếp chưa đủ phần tích hợp UC-11.
+- [ ] E05. Worker tòa soạn đã tra kho nguồn qua `kb_search` với scope `read`. Kiểm thử SQLite đã đối chiếu trace của bài với audit MCP. Còn kiểm PostgreSQL và phối hợp Dương/Quỳnh/Huy để ghép các điểm gọi tool khác.
 - [x] E06. Mỗi request có request/run ID, client/actor, tòa soạn, scope, tool/resource, thời gian, kết quả/lỗi và audit cho thao tác ghi; redact secret trước khi lưu hoặc trả về.
 - [x] E07. Chạy ít nhất năm nhóm case qua protocol/client thật: gọi hợp lệ năm tools; read gọi draft bị chặn; fetch URL ngoài allowlist/redirect bị chặn; tham số sai schema; client bên ngoài kết nối và dùng được. Thêm request chéo tòa soạn và kiểm không trả secret.
 - [ ] E08. Chuẩn bị hướng dẫn khởi động server, cấu hình client, schema/catalog, trace và video demo client ngoài. Tests tự động dùng nguồn/CMS giả lập, không nạp .env hoặc gọi dịch vụ thật.
 
-**Tiến độ 16/11/2026:** [Nền tảng MCP đợt E](E-mcp.md). E01–E04 xong trong phạm vi stdio/SQLite/offline. E05 chưa ghép workflow; E06 có audit/trace nghiệp vụ và metadata protocol; E07 đã kiểm SDK/client process riêng và Inspector CLI bên ngoài; E08 có hướng dẫn, còn video. UC-11 chưa nghiệm thu hoàn tất.
+**Tiến độ:** [Nền tảng MCP đợt E](E-mcp.md). E01–E04 xong trong phạm vi stdio/SQLite/offline. E05 đã ghép tra kho nguồn, còn các điểm gọi khác; E06 có audit/trace nghiệp vụ và metadata protocol; E07 đã kiểm SDK/client process riêng và Inspector CLI bên ngoài; E08 có hướng dẫn, còn video. UC-11 chưa nghiệm thu hoàn tất.
 
 **Đầu ra dự kiến:** MCP entry point/server adapter + client adapter + contract tools/resources + tests + demo ngoài. Đường dẫn package/file mới chốt sau E01, không coi một HTTP route tự viết là MCP.
 
