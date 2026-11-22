@@ -83,7 +83,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
             while True:
                 await asyncio.sleep(tick_seconds)
                 await asyncio.to_thread(app.state.tick)
-                for newsroom_id, tenant in newsroom_services.active():
+                for newsroom_id, tenant in newsroom_services.active_items():
                     await asyncio.to_thread(tenant.tick, on_failure=record_workflow_error, newsroom_id=newsroom_id,
                                             membership=newsrooms.membership)
 
