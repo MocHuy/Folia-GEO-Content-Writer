@@ -1,9 +1,32 @@
 import copy
+import pytest
 
 from fastapi.testclient import TestClient
 
 from backend.agent.content import approve, stamp_demo, touch
 from backend.app import create_app
+from backend.domains.authoring import build_refresh_proposal, apply_refresh_proposal
+
+
+@pytest.mark.parametrize("changed,total,decision", [(2, 5, "rewrite"), (3, 10, "patch"), (0, 5, "keep")])
+def test_patch_threshold_counts_body_paragraphs(changed, total, decision):
+    article = dict(status="published", id="test", contentVersion=1, content=[
+        dict(heading="Tea", paragraphs=["BAN tea"] * changed + ["tea"] * (total - changed),
+             table=[["cell"] * 10])])
+    proposal = build_refresh_proposal(article, [{"id": "source"}], {"forbidden": "BAN"})
+    assert proposal["changedBlockRatio"] == changed / total
+    assert proposal["decision"] == decision
+
+
+@pytest.mark.parametrize("field", ["title", "excerpt"])
+def test_metadata_patch_applies_exact_reviewed_value(field):
+    article = dict(status="published", id="test", contentVersion=1,
+                   title="Tea", excerpt="Fresh tea", content=[dict(heading="Tea", paragraphs=["Fresh tea"])])
+    article[field] = "BAN tea"
+    proposal = build_refresh_proposal(article, [{"id": "source"}], {"forbidden": "BAN"})
+    assert proposal["decision"] == "patch"
+    apply_refresh_proposal(article, proposal)
+    assert article[field] == proposal["changes"][0]["after"] == "tea"
 
 
 def _published_fixture(tmp_path):
@@ -46,6 +69,9 @@ def test_refresh_creates_patch_and_requires_explicit_approval(tmp_path):
         assert client.get("/api/articles/a3").json()["status"] == "published"
 
         _login(client, "user2")
+        for body, status in [({}, 409), ({"proposalId": proposal["id"], "content": []}, 400)]:
+            assert client.post("/api/articles/a3/refresh-approve", json=body).status_code == status
+        assert client.get("/api/articles/a3").json()["content"] == before["content"]
         approved = client.post("/api/articles/a3/refresh-approve", json={"proposalId": proposal["id"]})
         assert approved.status_code == 200
         result = approved.json()
@@ -56,11 +82,15 @@ def test_refresh_creates_patch_and_requires_explicit_approval(tmp_path):
 
         _login(client)
         revisions = client.get("/api/articles/a3/revisions").json()
-        old = next(item for item in revisions["items"] if item["revisionId"] != revisions["currentRevisionId"])
+        old = next(item for item in revisions["items"] if item["contentVersion"] == before["contentVersion"]
+                   and item["contentHash"] == before["contentHash"])
         restored = client.post("/api/articles/a3/refresh-restore", json={"revisionId": old["revisionId"]})
         assert restored.status_code == 200
         assert restored.json()["refreshState"] == "restored_pending_review"
         assert restored.json()["status"] == "review"
+        assert restored.json()["content"] == before["content"]
+        assert restored.json()["contentHash"] == old["contentHash"]
+        assert restored.json()["contentVersion"] > result["contentVersion"]
 
 
 def test_refresh_rewrite_stops_until_writer_supplies_content(tmp_path):
@@ -83,14 +113,24 @@ def test_refresh_rewrite_stops_until_writer_supplies_content(tmp_path):
         assert blocked.status_code == 409
         assert client.get("/api/articles/a3").json()["status"] == "published"
 
-        rewritten = copy.deepcopy(before["content"])
-        rewritten[0]["paragraphs"].append("Cách bảo quản trà lạnh cần được kiểm tra theo nguồn mới.")
+        _login(client)
+        replacement = "Cách bảo quản trà lạnh cần được kiểm tra theo nguồn mới."
+        staged = client.post("/api/articles/a3/refresh", json={
+            "proposalId": proposal["id"], "edits": {"content.0.paragraphs.0": replacement},
+            "reason": "Bổ sung câu trả lời cho prompt mới.",
+        }).json()
+        assert staged["content"] == before["content"]
+        candidate = staged["refreshProposal"]
+        assert candidate["id"] != proposal["id"]
+        assert candidate["changes"][0]["after"] == replacement
+        _login(client, "user2")
+        assert client.post("/api/articles/a3/refresh-approve", json={"proposalId": proposal["id"]}).status_code == 409
         applied = client.post("/api/articles/a3/refresh-approve", json={
-            "proposalId": proposal["id"],
-            "content": rewritten,
+            "proposalId": candidate["id"],
         })
         assert applied.status_code == 200
         assert applied.json()["status"] == "review"
+        assert applied.json()["content"][0]["paragraphs"][0] == replacement
 
 
 def test_refresh_reject_keeps_published_article(tmp_path):

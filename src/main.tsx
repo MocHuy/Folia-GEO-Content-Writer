@@ -26,6 +26,7 @@ import "./styles-roles.css";
 import "./styles-editorial.css";
 import "./features/dashboard/dashboard.css";
 import "./features/newsrooms/members/newsroom-members.css";
+import './styles-controls.css';
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

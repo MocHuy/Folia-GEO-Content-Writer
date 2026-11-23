@@ -2,6 +2,7 @@
 import sys
 import copy
 import tempfile
+import os
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs
@@ -18,6 +19,12 @@ if __name__ == '__main__':
     root = Path('.local/e2e')
     root.mkdir(parents=True, exist_ok=True)
     app, client, remote, revision = prepare(Path(tempfile.mkdtemp(dir=root)))
+    if os.environ.get('E2E_REFRESH_AI') == '1':
+        from backend.tests.test_ai_refresh import RefreshStub
+        refresh_stub = RefreshStub()
+        app.state.api_handlers.ai_client = refresh_stub
+        app.state.api_handlers.articles.ai_client = refresh_stub
+        app.state.newsroom_services.ai_client = refresh_stub
     store = app.state.store
     article = store.state['articles'][0]
     article.pop('schemaResult', None)
@@ -64,11 +71,7 @@ if __name__ == '__main__':
             import httpx
             tenant.wordpress.transport = httpx.MockTransport(FakeWordPress())
             return await JSONResponse({'articleId': fixture['id']})(scope, receive, send)
-        # Dedicated Vite port avoids touching an already-running user's app.
-        # Translate only this test origin into the backend's allowed local origin.
-        scope['headers'] = [
-            (key, b'http://127.0.0.1:3001' if key == b'origin' and value == b'http://127.0.0.1:5174' else value)
-            for key, value in scope.get('headers', [])]
+        # The Vite proxy preserves Host; let the app check the matching browser origin.
         return await app(scope, receive, send)
 
     # Used only by Playwright webServer; the app has no real network clients.

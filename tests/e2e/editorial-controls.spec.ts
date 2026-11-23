@@ -1,0 +1,66 @@
+import { test, expect } from '@playwright/test';
+
+test('date range, time dropdown and sort filter actual articles and close predictably', async ({ page }, testInfo) => {
+  await page.request.post('/api/auth/login', { data: { username: 'user', password: '123' } });
+  const state = await (await page.request.get('/api/workspace')).json();
+  const latest = state.articles.reduce((date: Date, item: { updatedAt: string }) =>
+    new Date(item.updatedAt) > date ? new Date(item.updatedAt) : date, new Date(0));
+  await page.clock.setFixedTime(new Date(latest.getFullYear(), latest.getMonth(), 10, 12));
+  await page.goto('/#articles');
+  await page.getByLabel('Sắp xếp bài viết', { exact: true }).selectOption('oldest');
+  await page.getByLabel('Sắp xếp bài viết', { exact: true }).click();
+  await page.screenshot({ path: testInfo.outputPath('sort-dropdown.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  const after = page.getByLabel('Từ thời điểm cập nhật', { exact: true }).first();
+  await after.click();
+  const calendar = page.getByRole('group', { name: 'Từ thời điểm cập nhật' });
+  await calendar.getByRole('button', { name: 'Tháng sau', exact: true }).click();
+  await calendar.getByRole('button', { name: /^\d{4}-\d{2}-01$/ }).click();
+  await calendar.getByLabel('Từ giờ', { exact: true }).selectOption('10');
+  await calendar.getByLabel('Từ phút', { exact: true }).selectOption('30');
+  await page.screenshot({ path: testInfo.outputPath('calendar-desktop.png'), animations: 'disabled' });
+  expect(await calendar.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+  await calendar.getByRole('button', { name: 'Áp dụng' }).click();
+  await expect(calendar).not.toBeVisible();
+  await expect(page.getByText('Không tìm thấy bài phù hợp', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Xóa khoảng thời gian' }).click();
+  await expect(page.getByText('Không tìm thấy bài phù hợp', { exact: true })).toHaveCount(0);
+  await after.click();
+  await page.keyboard.press('Escape');
+  await expect(calendar).not.toBeVisible();
+  await expect(after).toBeFocused();
+  await after.click();
+  await page.getByRole('banner').click({ position: { x: 250, y: 20 } });
+  await expect(calendar).not.toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await after.click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('calendar-mobile.png'), animations: 'disabled' });
+  expect(await calendar.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+});
+
+test('newsroom profile groups identity and fields, article keeps tools separate from the draft', async ({ page }, testInfo) => {
+  const username = `ux_owner_${Date.now().toString(36)}`;
+  await page.request.post('/api/auth/register', { data: { username, password: 'password123' } });
+  await page.request.post('/api/auth/login', { data: { username, password: 'password123' } });
+  const room = await (await page.request.post('/api/newsrooms', { data: { name: 'Bàn biên tập Hiên Trà', brand: {
+    name: 'Hiên Trà', description: 'Chia sẻ cách pha trà tại nhà từ tài liệu đã lưu.', audience: 'Người thích pha trà tại nhà',
+    voice: 'Gần gũi, xưng mình và bạn.', tagline: 'Một tách trà, một khoảng nghỉ', forbidden: 'chữa bệnh',
+  } } })).json();
+  await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${room.id}`);
+  await page.goto(`/#newsrooms/${room.id}`);
+  await page.getByRole('button', { name: 'Cài đặt tòa soạn', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Cài đặt tòa soạn' });
+  await expect(modal.getByRole('complementary', { name: 'Thông tin tòa soạn' })).toContainText('@' + username);
+  await expect(modal.getByLabel(/Giới thiệu thương hiệu/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('newsroom-profile.png'), animations: 'disabled' });
+  await modal.getByRole('tab', { name: 'Hồ sơ tòa soạn' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(modal.getByRole('tab', { name: 'Kết nối WordPress' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(modal.getByRole('tab', { name: 'Hồ sơ tòa soạn' })).toHaveAttribute('aria-selected', 'true');
+  await modal.getByRole('button', { name: 'Đóng', exact: true }).click();
+  await page.goto(`/#newsrooms/${room.id}/articles/a1`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('article-desktop.png'), animations: 'disabled' });
+});

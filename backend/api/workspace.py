@@ -45,6 +45,8 @@ class WorkspaceAPI:
         ai_client = self.ai_client
         view = article_view
         # Network requests must not hold the workspace lock or block polling.
+        if method == 'POST' and re.fullmatch(r'articles/[^/]+/refresh', path) and b.get('mode') == 'ai':
+            return self.articles.refresh_ai(path.split('/')[1], b, user)
         if method == 'POST' and path in {'research/search', 'research/fetch'}:
             if not self.research_client:
                 raise ApiError(503, 'Chưa cấu hình công cụ nghiên cứu web.')
