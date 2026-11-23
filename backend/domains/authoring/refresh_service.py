@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 from ...agent.article_text import blocks
-from ...shared.crypto_utils import clean, content_hash, now
+from ...shared.crypto_utils import clean, content_hash, evidence_hash, now
 
 
 class RefreshDomainError(Exception):
@@ -304,6 +304,8 @@ def _check_current(article, proposal):
         raise RefreshDomainError("Phiên bản bài đã thay đổi; hãy phân tích lại.", "stale_proposal")
     if proposal.get("policyVersion") != 2 or proposal.get("baseContentHash") != content_hash(article):
         raise RefreshDomainError("Nội dung bài đã thay đổi; hãy phân tích lại.", "stale_proposal")
+    if proposal.get('baseEvidenceHash') and proposal['baseEvidenceHash'] != evidence_hash(article):
+        raise RefreshDomainError('Nguồn của bài đã thay đổi; hãy tạo lại đề xuất.', 'stale_proposal')
 
 
 def prepare_rewrite(article, proposal, edits, reason):
@@ -343,12 +345,15 @@ def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
         raise RefreshDomainError("Đề xuất rewrite cần gửi bản nội dung đã được biên tập.", "rewrite_required")
 
     previous = _snapshot(article)
+    # Build on a copy so a failed location update cannot leave a partially edited article.
+    candidate = copy.deepcopy(article)
     for change in proposal["changes"]:
-        _set_location(article, change["location"], change["after"])
+        _set_location(candidate, change["location"], change["after"])
+    article.update(title=candidate.get('title'), excerpt=candidate.get('excerpt'), content=candidate['content'])
 
     invalidated_locations = {
         change["location"] for change in proposal.get("changes", [])
-        if set(change.get("categories", [])) & {"stale_claim", "broken_link"}
+        if set(change.get("categories", [])) & {"stale_claim", "broken_link", "ai_refresh"}
     }
     if invalidated_locations:
         article["citations"] = [
@@ -358,7 +363,19 @@ def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
 
     if proposal.get("retrievedSources"):
         article["evidenceSources"] = copy.deepcopy(proposal["retrievedSources"])
-        article["sourceIds"] = [source.get("id") for source in proposal["retrievedSources"] if source.get("id")]
+        article["sourceIds"] = proposal.get('sourceIds', [source.get("id") for source in proposal["retrievedSources"] if source.get("id")])
+    for change in proposal['changes']:
+        for ref in change.get('citations', []):
+            article.setdefault('citations', []).append({**ref, 'location': change['location']})
+    if proposal.get('brandSnapshot'):
+        article['brandSnapshot'] = copy.deepcopy(proposal['brandSnapshot'])
+    faq = {item['question']: item for item in article.get('faq', [])}
+    for old, updated in zip(previous['content'], article['content']):
+        if old['heading'] in faq and updated.get('paragraphs'):
+            faq[old['heading']].update(question=updated['heading'], answer=updated['paragraphs'][0])
+    if 'steps' in article:
+        from ...agent.writer import article_steps
+        article['steps'] = article_steps(article['content'])
 
     article.setdefault("versions", []).append(previous)
     article["contentVersion"] = int(article.get("contentVersion", 0)) + 1

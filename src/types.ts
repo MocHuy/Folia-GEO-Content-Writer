@@ -268,6 +268,9 @@ export interface RefreshChange {
 }
 
 export interface RefreshProposal {
+  origin?: 'ai';
+  model?: string;
+  scope?: 'all' | 'selected';
   id: string;
   status: "pending" | "approved" | "rejected";
   decision: "keep" | "patch" | "rewrite";

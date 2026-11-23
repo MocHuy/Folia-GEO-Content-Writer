@@ -22,6 +22,7 @@ import PassageComment, {
 import { AgentDocumentMark } from "./AgentDocumentMark";
 import { agentByNode, type ArticleAgent } from "./articleAgents";
 import ArticleActivity from "./ArticleActivity";
+import AIRefreshForm from "./AIRefreshForm";
 import "./editorial-desk.css";
 import PublicationPanel from "./PublicationPanel";
 import "./writer.css";
@@ -46,6 +47,17 @@ const publicationTab = {
   name: "WordPress",
   icon: Globe2,
 };
+
+function refreshLocationLabel(path: string, article: Article) {
+  if (path === 'title') return 'Tiêu đề';
+  if (path === 'excerpt') return 'Mở bài';
+  const [, sectionIndex, field, index, column] = path.split('.');
+  const heading = article.content[Number(sectionIndex)]?.heading || 'Nội dung';
+  if (field === 'heading') return `Đề mục ${Number(sectionIndex) + 1}`;
+  const item = field === 'table' ? `Ô bảng ${Number(index) + 1}, ${Number(column) + 1}`
+    : `${field === 'list' ? 'Ý' : 'Đoạn'} ${Number(index) + 1}`;
+  return `${item} · ${heading}`;
+}
 
 function RefreshProposalPanel({
   proposal,
@@ -80,9 +92,11 @@ function RefreshProposalPanel({
   return (
     <section className="article-refresh-panel" aria-label="Đề xuất làm mới bài cũ">
       <div className="article-refresh-heading">
-        <strong>UC-08 · {proposal.decision === "keep" ? "Giữ nguyên" : proposal.decision === "patch" ? "Patch có kiểm soát" : "Cần rewrite"}</strong>
+        <strong>{proposal.decision === "keep" ? "Giữ nguyên bài" : proposal.decision === "patch" ? "Đề xuất sửa một phần" : "Đề xuất viết lại bài"}</strong>
         <span>{proposal.findings.length} phát hiện · {proposal.changes.length} thay đổi</span>
       </div>
+      {proposal.origin === 'ai' && <p>Bản sửa do AI tạo · {proposal.model} · {proposal.scope === 'all' ? 'Toàn bài' : 'Phần được chọn'}</p>}
+      <p role="status">Đề xuất đang chờ duyệt. Nội dung bài hiện tại được giữ đến khi đề xuất được chấp nhận.</p>
       <ul>
         {proposal.findings.map((finding) => (
           <li key={finding.id}>{finding.reason}</li>
@@ -90,12 +104,15 @@ function RefreshProposalPanel({
       </ul>
       {proposal.changes.map((change) => (
         <details key={change.id}>
-          <summary>{change.location} · {change.reason}</summary>
+          <summary>{refreshLocationLabel(change.location, article)}</summary>
+          <p className="refresh-change-reason">{change.reason}</p>
           <div className="article-refresh-diff">
-            <del>{change.before}</del>
-            <ins>{change.after}</ins>
-            {change.evidence?.map((item, index) => <small key={index}>{item.title || item.sourceId} · {item.quote}</small>)}
+            <div><span>Hiện tại</span><del>{change.before}</del></div>
+            <div><span>Đề xuất</span><ins>{change.after}</ins></div>
           </div>
+          {!!change.evidence?.length && <details className="refresh-evidence"><summary>Nguồn đối chiếu ({change.evidence.length})</summary>
+            {change.evidence.map((item, index) => <blockquote key={index}><strong>{item.title || 'Nguồn tham khảo'}</strong><p>{item.quote}</p></blockquote>)}
+          </details>}
         </details>
       ))}
       {proposal.requiresWriter && (
@@ -106,7 +123,7 @@ function RefreshProposalPanel({
           <summary>Soạn bản viết lại</summary>
           <form className="form-stack" onSubmit={event => { event.preventDefault(); onSubmitRewrite(edits, reason); }}>
             {Object.entries(fields).map(([path, value]) => (
-              <label key={path}>{path}
+              <label key={path}>{refreshLocationLabel(path, article)}
                 <textarea value={edits[path] ?? value} onChange={e => setEdits({ ...edits, [path]: e.target.value })} />
               </label>
             ))}
@@ -164,6 +181,7 @@ export default function ArticleDetail({
 }) {
   const [tab, setTab] = useState("document");
   const [pending, setPending] = useState("");
+  const [refreshOpen, setRefreshOpen] = useState(false);
   const [requestQueued, setRequestQueued] = useState(false);
   const [followAgent, setFollowAgent] = useState(false);
   const [sourceOpen, setSourceOpen] = useState<Source | null>(null);
@@ -501,7 +519,8 @@ export default function ArticleDetail({
         : {};
       await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : refreshOptions);
       if (name === "recheck") notify("Đang kiểm tra bản hiện tại.");
-      if (name === "refresh") notify("Đã tạo đề xuất làm mới; chờ biên tập viên duyệt.");
+      if (name === "refresh") notify("Đã gửi đề xuất làm mới để duyệt. Nội dung bài hiện tại được giữ nguyên.");
+      if (name === 'refresh') setRefreshOpen(false);
       if (name === "refresh-approve") notify(article.refreshProposal?.decision === "keep"
         ? "Đã duyệt giữ nguyên bài." : "Đã áp dụng đề xuất; bài đang chờ kiểm tra và duyệt lại.");
       if (name === "refresh-reject") notify("Đã từ chối đề xuất làm mới.");
@@ -548,6 +567,16 @@ export default function ArticleDetail({
           {article.lastEditedBy ? `Chỉnh sửa bởi ${article.lastEditedBy}` : `Tạo bởi ${article.createdBy}`}
         </p>
       )}
+      <details className="article-context-details">
+        <summary>Thông tin bài viết</summary>
+        <dl>
+          <div><dt>Từ khóa chính</dt><dd>{article.keyword || 'Chưa có'}</dd></div>
+          <div><dt>Mục đích</dt><dd>{{ informational: 'Chia sẻ kiến thức', navigational: 'Hướng dẫn tìm thông tin', commercial: 'So sánh và lựa chọn', transactional: 'Hỗ trợ quyết định' }[article.intent] || article.intent}</dd></div>
+          <div><dt>Nguồn tham khảo</dt><dd>{article.sourceIds.length} nguồn</dd></div>
+          {live && article.model && <div><dt>Model</dt><dd>{article.model}</dd></div>}
+        </dl>
+        {!!article.targetPrompts?.length && <div className="article-context-prompts"><strong>Câu hỏi mục tiêu</strong><ul>{article.targetPrompts.map(prompt => <li key={prompt.id}>{prompt.text}</li>)}</ul></div>}
+      </details>
     </header>
     {(requestQueued || article.editorialRequest) && activeTab === "document" && (
       <div className="article-editorial-status" role="status">
@@ -569,6 +598,16 @@ export default function ArticleDetail({
   );
   return (
     <>
+      <Modal open={refreshOpen} onOpenChange={setRefreshOpen} title="Làm mới bài viết" description={article.title}>
+        <AIRefreshForm article={article} configured={aiConfigured} pending={!!pending}
+          onGenerate={options => void action('refresh', false, options)} />
+        <details className="refresh-analysis-disclosure">
+          <summary>Kiểm tra nội dung hiện tại</summary>
+          <p>Đối chiếu độ cũ của nguồn, liên kết và hồ sơ thương hiệu trước khi yêu cầu viết lại.</p>
+          <button className="button button-secondary" disabled={!!pending} onClick={() => void action('refresh')}>Phân tích làm mới</button>
+        </details>
+        {error && <p role="alert" className="error-inline">{error}</p>}
+      </Modal>
       <div className="article-topbar">
         <div
           className="article-section-nav"
@@ -655,25 +694,13 @@ export default function ArticleDetail({
                 <button
                   className="button button-secondary"
                   disabled={!!pending || editorOpen}
-                  onClick={() => void action("refresh")}
+                  onClick={() => { setError(''); setRefreshOpen(true); }}
                 >
-                  <ShieldCheck size={15} /> Phân tích làm mới
+                  <PencilLine size={15} /> Làm mới bài
                 </button>
               )}
             </div>
           </div>
-          {activeTab === "document" && article.refreshProposal?.status === "pending" && (
-            <RefreshProposalPanel
-              key={article.refreshProposal.id}
-              article={article}
-              onSubmitRewrite={canRefresh ? (edits, reason) => void action("refresh", false, { edits, reason }) : undefined}
-              proposal={article.refreshProposal}
-              canApprove={canApproveRefresh}
-              pending={pending}
-              onApprove={() => void action("refresh-approve")}
-              onReject={() => void action("refresh-reject", false, { reason: "Đề xuất chưa đủ căn cứ để áp dụng." })}
-            />
-          )}
       </div>
       <div ref={deskRef} className={`article-desk-grid${showWorkflow ? "" : " article-desk-no-rail"}`}>
         {showWorkflow && (
@@ -837,6 +864,13 @@ export default function ArticleDetail({
                 className={`document-panel ${tab !== "document" && !editing ? "panel-non-document" : ""}`}
               >
                 {articleHeading}
+                {activeTab === 'document' && article.refreshProposal?.status === 'pending' && (
+                  <RefreshProposalPanel key={article.refreshProposal.id} article={article}
+                    onSubmitRewrite={canRefresh ? (edits, reason) => void action('refresh', false, { edits, reason }) : undefined}
+                    proposal={article.refreshProposal} canApprove={canApproveRefresh} pending={pending}
+                    onApprove={() => void action('refresh-approve')}
+                    onReject={() => void action('refresh-reject', false, { reason: 'Đề xuất chưa đủ căn cứ để áp dụng.' })} />
+                )}
                 {editing ? (
                   <ArticleEditor
                     article={article}

@@ -54,3 +54,11 @@ The refresh pipeline now lives in `backend/domains/authoring/refresh_service.py`
 Writer gửi bản viết lại qua `refresh` với `proposalId`, `edits` (vị trí → nội dung mới) và `reason`. Server lưu diff và cấp mã đề xuất mới. Reviewer xem hết các thay đổi rồi gửi duy nhất `proposalId` tới `refresh-approve`. Với patch/rewrite, server lưu snapshot cũ và chuyển bài về `review`. `refresh-restore` tạo phiên bản mới từ revision N5 đã chọn. Ngưỡng patch dùng số đoạn thân bài thay đổi chia tổng số đoạn thân bài. Kiểm tra link dựa vào metadata đã lưu.
 
 Test: `.venv\\Scripts\\python.exe -m pytest backend/tests/test_authoring_refresh.py -q`.
+
+### AI làm mới toàn bài hoặc một phần
+
+- `backend/domains/authoring/ai_refresh.py` dùng model đã cấu hình, hai skill Writer và nguồn an toàn để sinh bản sửa cho các block của bài đã đăng. Cấu trúc section của bài được giữ để đối chiếu từng vị trí.
+- `POST /api/articles/{id}/refresh` với `mode=ai`, `scope=all|selected`, `locations`, `instruction`, `contentVersion`, `contentHash` tạo proposal. Model chạy ngoài lock; server kiểm phiên bản, nguồn, brand và proposal trước khi lưu.
+- `AIRefreshForm.tsx` cho chọn phạm vi và yêu cầu. Người dùng xem diff rồi chấp nhận/từ chối; owner có thể làm cả hai bằng một tài khoản. Apply tạo version mới ở `review` cho bước kiểm chứng tiếp theo.
+- Nguồn cập nhật được truy hồi từ kho đã lưu. Cần bổ sung nguồn mới vào kho khi muốn cập nhật dữ kiện. Các bài kiểm thử dùng model stub và giữ eval answer keys ngoài ngữ cảnh model.
+- Kiểm thử bổ sung ở `backend/tests/test_ai_refresh.py` và ca AI trong `tests/e2e/authoring-refresh.spec.ts` (bật `E2E_REFRESH_AI=1` để dùng stub offline).

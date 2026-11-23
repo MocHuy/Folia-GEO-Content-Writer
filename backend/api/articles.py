@@ -23,6 +23,7 @@ from ..agent.schemas import STR, STRINGS, obj
 from ..agent.writer_contracts import REF, validate_outline
 from ..agent.writer import article_steps
 from ..agent.events import begin_activity
+from ..domains.authoring.ai_refresh import generate_refresh
 from ..domains.authoring import (
     RefreshDomainError,
     apply_refresh_proposal,
@@ -48,6 +49,52 @@ class ArticleAPI:
     def __init__(self, store, ai_client):
         self.store = store
         self.ai_client = ai_client
+
+    def refresh_ai(self, article_id, body, user):
+        if not self.ai_client:
+            raise ApiError(503, 'Cần cấu hình AI để tạo bản làm mới.')
+        instruction = text(body.get('instruction'), 'Yêu cầu làm mới', 3, 2000)
+        with self.store.lock:
+            article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+            if not article:
+                raise ApiError(404, 'Không tìm thấy bài viết.')
+            if article['status'] != 'published':
+                raise ApiError(409, 'Chọn bài đã xuất bản để làm mới.')
+            if body.get('contentVersion') != article.get('contentVersion') or body.get('contentHash') != content_hash(article):
+                raise ApiError(409, 'Bài đã thay đổi, hãy tải lại trước khi làm mới.')
+            snapshot = copy.deepcopy(article)
+            brand = copy.deepcopy(self.store.state['brand'])
+            research = retrieve(real_sources(self.store.state['sources']),
+                                article['title'] + ' ' + instruction, brand=brand, top_k=16)
+            sources = {s['id']: copy.deepcopy(s) for s in article.get('evidenceSources', [])}
+            for source in research['sources']:
+                previous_chunks = sources.get(source['id'], {}).get('chunks', [])
+                chunks = {c['id']: c for c in previous_chunks}
+                chunks.update({c['id']: copy.deepcopy(c) for c in source.get('chunks', [])})
+                sources[source['id']] = {**copy.deepcopy(source), 'chunks': list(chunks.values())}
+            # Include source/evidence and prior proposal in the optimistic concurrency check.
+            binding = copy.deepcopy(article.get('refreshProposal'))
+        try:
+            proposal = generate_refresh(snapshot, list(sources.values()), brand, self.ai_client,
+                                        scope=body.get('scope'), selected=body.get('locations'), instruction=instruction)
+        except RefreshDomainError as error:
+            raise ApiError(400, error.message) from None
+        except ProviderError:
+            raise ApiError(502, 'AI chưa tạo được đề xuất hợp lệ. Bài hiện tại được giữ lại để thử lại.') from None
+        with self.store.lock:
+            article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+            if (not article or article['status'] != 'published'
+                    or content_hash(article) != content_hash(snapshot)
+                    or article.get('contentVersion') != snapshot.get('contentVersion')
+                    or evidence_hash(article) != evidence_hash(snapshot)
+                    or self.store.state['brand'] != brand or article.get('refreshProposal') != binding):
+                raise ApiError(409, 'Bài hoặc đề xuất đã thay đổi khi AI xử lý. Hãy tải lại và thử lại.')
+            proposal['requestedBy'] = user['username'] if user else 'local-editor'
+            proposal['brandSnapshot'] = brand
+            article.update(refreshProposal=proposal, refreshState='proposal_pending')
+            log(article, 'refresh-ai', 'AI đã tạo đề xuất làm mới để người dùng xem diff và xác nhận.')
+            self.store.save()
+            return article_view(article)
 
     def refresh(self, article, body, user=None):
         if article.get('status') != 'published':
@@ -114,6 +161,8 @@ class ArticleAPI:
             else:
                 if set(body) != {'proposalId'}:
                     raise ApiError(400, 'Khi duyệt chỉ gửi mã đề xuất đã xem.')
+                if proposal.get('brandSnapshot', self.store.state['brand']) != self.store.state['brand']:
+                    raise ApiError(409, 'Hồ sơ thương hiệu đã đổi. Hãy tạo lại đề xuất.')
                 apply_refresh_proposal(article, proposal, actor=actor)
                 if proposal.get('decision') != 'keep':
                     invalidate(article)

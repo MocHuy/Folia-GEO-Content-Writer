@@ -2,6 +2,7 @@
 import sys
 import copy
 import tempfile
+import os
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs
@@ -18,6 +19,12 @@ if __name__ == '__main__':
     root = Path('.local/e2e')
     root.mkdir(parents=True, exist_ok=True)
     app, client, remote, revision = prepare(Path(tempfile.mkdtemp(dir=root)))
+    if os.environ.get('E2E_REFRESH_AI') == '1':
+        from backend.tests.test_ai_refresh import RefreshStub
+        refresh_stub = RefreshStub()
+        app.state.api_handlers.ai_client = refresh_stub
+        app.state.api_handlers.articles.ai_client = refresh_stub
+        app.state.newsroom_services.ai_client = refresh_stub
     store = app.state.store
     article = store.state['articles'][0]
     article.pop('schemaResult', None)

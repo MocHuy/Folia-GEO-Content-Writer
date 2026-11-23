@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Globe, Loader2, Save, Sparkles } from "lucide-react";
 import type { Brand as BrandType } from "../types";
@@ -12,6 +12,7 @@ export default function Brand({
   onDirtyChange,
   readOnly = false,
   showConnection = false,
+  newsroom,
 }: {
   brand: BrandType;
   refresh: () => Promise<void>;
@@ -19,11 +20,13 @@ export default function Brand({
   onDirtyChange: (dirty: boolean) => void;
   readOnly?: boolean;
   showConnection?: boolean;
+  newsroom?: { name: string; owner: string; role: string; articleCount: number; sourceCount: number };
 }) {
   const [activeTab, setActiveTab] = useState<"profile" | "integrations">(
     showConnection ? "integrations" : "profile",
   );
   const [form, setForm] = useState(brand);
+  const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const savedSnapshot = useRef(JSON.stringify(brand));
@@ -71,17 +74,27 @@ export default function Brand({
   return (
     <>
       {/* Top Tab Switcher separating Brand Profile from Technical Integrations */}
-      <div className="brand-tabs-toolbar" role="tablist" aria-label="Phân mục thương hiệu và kết nối">
+      <div className="brand-tabs-toolbar" role="tablist" aria-label="Phân mục thương hiệu và kết nối"
+        onKeyDown={event => {
+          if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+            event.preventDefault();
+            const next = event.key === 'Home' ? 'profile' : event.key === 'End' ? 'integrations' : activeTab === 'profile' ? 'integrations' : 'profile';
+            setActiveTab(next);
+            document.getElementById(`${id}-${next}`)?.focus();
+          }
+        }}>
         <button
+          id={`${id}-profile`} aria-controls={`${id}-profile-panel`} tabIndex={activeTab === 'profile' ? 0 : -1}
           role="tab"
           aria-selected={activeTab === "profile"}
           className={`brand-tab-btn ${activeTab === "profile" ? "active" : ""}`}
           onClick={() => setActiveTab("profile")}
         >
           <Sparkles size={15} />
-          Thương hiệu
+          Hồ sơ tòa soạn
         </button>
         <button
+          id={`${id}-integrations`} aria-controls={`${id}-integrations-panel`} tabIndex={activeTab === 'integrations' ? 0 : -1}
           role="tab"
           aria-selected={activeTab === "integrations"}
           className={`brand-tab-btn ${activeTab === "integrations" ? "active" : ""}`}
@@ -94,20 +107,36 @@ export default function Brand({
 
       {activeTab === "profile" && (
         <>
-          <div>
+          <div className="brand-profile-layout" role="tabpanel" id={`${id}-profile-panel`} aria-labelledby={`${id}-profile`}>
+            <aside className="brand-profile-overview" aria-label="Thông tin tòa soạn">
+              <div className="brand-profile-monogram" aria-hidden="true">{form.name.slice(0, 1).toLocaleUpperCase('vi-VN')}</div>
+              <strong>{newsroom?.name || brand.name}</strong>
+              {newsroom?.name !== brand.name && <span>{brand.name}</span>}
+              <dl>
+                {newsroom && <><div><dt>Chủ tòa soạn</dt><dd>@{newsroom.owner}</dd></div>
+                  <div><dt>Quyền của bạn</dt><dd>{newsroom.role === 'owner' ? 'Chủ tòa soạn' : newsroom.role === 'editor_in_chief' ? 'Viết và duyệt bài' : newsroom.role === 'reviewer' ? 'Duyệt bài' : 'Viết bài'}</dd></div>
+                  <div><dt>Bài viết</dt><dd>{newsroom.articleCount}</dd></div>
+                  <div><dt>Nguồn tài liệu</dt><dd>{newsroom.sourceCount}</dd></div></>}
+              </dl>
+              <nav aria-label="Mục hồ sơ tòa soạn">
+                <a href={`#${id}-identity`} onClick={event => { event.preventDefault(); document.getElementById(`${id}-identity`)?.scrollIntoView({ block: 'start' }); }}>Nhận diện thương hiệu</a>
+                <a href={`#${id}-audience`} onClick={event => { event.preventDefault(); document.getElementById(`${id}-audience`)?.scrollIntoView({ block: 'start' }); }}>Độc giả và giọng văn</a>
+                <a href={`#${id}-rules`} onClick={event => { event.preventDefault(); document.getElementById(`${id}-rules`)?.scrollIntoView({ block: 'start' }); }}>Ràng buộc nội dung</a>
+              </nav>
+            </aside>
             <form className="brand-form" onSubmit={save}>
               {/* Group 1: Thương hiệu & Thông điệp */}
-              <div className="form-section-heading">
+              <div className="form-section-heading" id={`${id}-identity`}>
                 <div>
                   <h2>Thông tin thương hiệu</h2>
                   <p>
-                    Thông tin nhận diện cơ bản. Khi thay đổi, báo cáo và duyệt cũ sẽ cần được cập nhật.
+                    {readOnly ? 'Bạn có quyền xem thông tin trong hồ sơ này.' : 'Thay đổi hồ sơ sẽ yêu cầu kiểm tra lại các bài liên quan.'}
                   </p>
                 </div>
               </div>
               <div className="form-two-columns">
                 <label>
-                  Tên thương hiệu <span className="required">*</span>
+                  <span>Tên thương hiệu <span className="required">*</span></span>
                   <input readOnly={readOnly}
                     value={form.name}
                     onChange={(e) => field("name", e.target.value)}
@@ -126,7 +155,7 @@ export default function Brand({
                 </label>
               </div>
               <label>
-                Giới thiệu thương hiệu <span className="required">*</span>
+                <span>Giới thiệu thương hiệu <span className="required">*</span></span>
                 <textarea readOnly={readOnly}
                   rows={3}
                   value={form.description}
@@ -138,14 +167,14 @@ export default function Brand({
               </label>
 
               {/* Group 2: Đối tượng độc giả */}
-              <div className="form-section-heading">
+              <div className="form-section-heading" id={`${id}-audience`}>
                 <div>
                   <h2>Đối tượng độc giả</h2>
                   <p>Giúp Writer định hình góc nhìn và mức độ chuyên sâu của bài viết.</p>
                 </div>
               </div>
               <label>
-                Khách hàng mục tiêu <span className="required">*</span>
+                <span>Khách hàng mục tiêu <span className="required">*</span></span>
                 <textarea readOnly={readOnly}
                   rows={2}
                   value={form.audience}
@@ -157,14 +186,14 @@ export default function Brand({
               </label>
 
               {/* Group 3: Giọng văn thương hiệu */}
-              <div className="form-section-heading">
+              <div className="form-section-heading" id={`${id}-voice`}>
                 <div>
                   <h2>Giọng văn thương hiệu</h2>
                   <p>Hướng dẫn phong cách diễn đạt cho Writer agent.</p>
                 </div>
               </div>
               <label>
-                Giọng thương hiệu <span className="required">*</span>
+                <span>Giọng thương hiệu <span className="required">*</span></span>
                 <textarea readOnly={readOnly}
                   rows={3}
                   value={form.voice}
@@ -176,7 +205,7 @@ export default function Brand({
               </label>
 
               {/* Group 4: Ràng buộc & Điều cấm */}
-              <div className="form-section-heading">
+              <div className="form-section-heading" id={`${id}-rules`}>
                 <div>
                   <h2>Ràng buộc nội dung</h2>
                   <p>Ràng buộc dùng khi viết và kiểm tra nội dung.</p>
@@ -222,7 +251,7 @@ export default function Brand({
       )}
 
       {activeTab === "integrations" && (
-        <div className="brand-integrations-tab">
+        <div className="brand-integrations-tab" role="tabpanel" id={`${id}-integrations-panel`} aria-labelledby={`${id}-integrations`}>
           <div className="integrations-container">
             <WordPressConnection readOnly={readOnly} />
           </div>

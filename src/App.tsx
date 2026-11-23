@@ -756,6 +756,7 @@ export default function App() {
             <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
           ) : (
             <Brand
+              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sources.length } : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}
               showConnection={openTool === "wordpress" || route.panel === "brand"}

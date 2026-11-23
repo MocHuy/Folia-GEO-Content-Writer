@@ -18,12 +18,15 @@ import { ContentCalendar } from "./ContentCalendar";
 import type { Article, Brand } from "../../types";
 import type { Role } from "../../auth";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import DateTimeFilter from './DateTimeFilter';
 
 export interface ArticleListState {
   query: string;
   filter: string;
   sort: string;
   mode: string;
+  updatedAfter?: string;
+  updatedBefore?: string;
 }
 
 function BrandOverview({ brand }: { brand: Brand }) {
@@ -78,7 +81,7 @@ export default function Articles({
   aiConfigured: boolean;
   openPrompts: () => void;
 }) {
-  const { query, filter, sort, mode } = state;
+  const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
   const scheduleTrigger = useRef<HTMLButtonElement>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -154,14 +157,16 @@ export default function Articles({
                 : a.status === filter)) &&
         (mode === "all" ||
           (mode === "ai" ? a.engine === "ai" : a.engine !== "ai")) &&
-        normalize(`${a.title} ${a.keyword}`).includes(normalize(query)),
+        normalize(`${a.title} ${a.keyword}`).includes(normalize(query)) &&
+        (!updatedAfter || new Date(a.updatedAt).getTime() >= new Date(updatedAfter).getTime()) &&
+        (!updatedBefore || new Date(a.updatedAt).getTime() <= new Date(updatedBefore).getTime()),
     )
     .sort((a, b) =>
       sort === "oldest"
         ? a.updatedAt.localeCompare(b.updatedAt)
         : b.updatedAt.localeCompare(a.updatedAt),
     );
-  const reset = () => onStateChange({ query: "", filter: "all", mode: "all" });
+  const reset = () => onStateChange({ query: "", filter: "all", mode: "all", updatedAfter: '', updatedBefore: '' });
   const nextArticle =
     role === "reviewer" ? articles.find((a) => a.status === "review") :
     articles.find(needsAttention) || articles.find(readyToReview);
@@ -290,24 +295,24 @@ export default function Articles({
                     <option value="ai">Nội dung AI</option>
                   </select>
                 </label>
-                <label>
-                  <ArrowDownWideNarrow size={14} />
-                  <select
-                    aria-label="Sắp xếp bài viết"
-                    value={sort}
-                    onChange={(e) => changeFilter({ sort: e.target.value })}
-                  >
-                    <option value="newest">Cập nhật gần nhất</option>
-                    <option value="oldest">Lâu chưa cập nhật</option>
-                  </select>
-                </label>
               </div>
             </details>
           </div>
 
+          <label className="article-sort"><ArrowDownWideNarrow size={14} /><span className="sr-only">Sắp xếp bài viết</span>
+            <select aria-label="Sắp xếp bài viết" value={sort} onChange={e => onStateChange({ sort: e.target.value })}>
+              <option value="newest">Cập nhật gần nhất</option><option value="oldest">Lâu chưa cập nhật</option>
+            </select>
+          </label>
           <span className="article-result-count">
             Hiển thị <strong>{filtered.length}</strong> bài viết
           </span>
+        </div>
+        <div className="article-date-filters" aria-label="Lọc theo thời điểm cập nhật">
+          <DateTimeFilter label="Từ" value={updatedAfter} onChange={value => onStateChange({ updatedAfter: value })} />
+          <DateTimeFilter label="Đến" value={updatedBefore} onChange={value => onStateChange({ updatedBefore: value })} />
+          {(updatedAfter || updatedBefore) && <button className="text-link" onClick={() => onStateChange({ updatedAfter: '', updatedBefore: '' })}>Xóa khoảng thời gian</button>}
+          {updatedAfter && updatedBefore && updatedAfter > updatedBefore && <span role="alert">Thời điểm kết thúc cần sau thời điểm bắt đầu.</span>}
         </div>
         <section className="table-panel article-list-panel">
           {filtered.length ? (
