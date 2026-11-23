@@ -16,7 +16,7 @@ from ..web import markdown
 from ..research import real_sources
 from ..agent.writer_contracts import prompt_set
 from ..provider import ProviderError
-from ..agent.validators import validate_article
+from ..domains.editorial.validators import validate_article
 from ..agent.workflow import comparison_sources
 from ..agent.article_text import blocks, locations
 from ..agent.schemas import STR, STRINGS, obj
@@ -153,11 +153,15 @@ class ArticleAPI:
         return article_view(article, self.store.live_activity.get(article['id']))
 
     def create(self, b, ai, user=None):
+        article = self.prepare(b, ai, user)
+        self.store.state['articles'].insert(0, article)
+        self.store.save()
+        return JSONResponse(article, status_code=201)
+
+    def prepare(self, b, ai, user=None, *, article_id=None):
         store = self.store
         state = store.state
         ai_client = self.ai_client
-        view = article_view
-        stale = revoke_stale_approval
         title = text(b.get('title'), 'Chủ đề', 8, 180)
         keyword = text(b.get('keyword') or title[:120], 'Từ khóa', 2, 120)
         engine = b.get('engine', 'ai')
@@ -177,7 +181,7 @@ class ArticleAPI:
             raise ApiError(503, 'Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu.')
         if sum((a['status'] in ACTIVE for a in state['articles'])) >= 5:
             raise ApiError(409, 'Đã có 5 bài đang xử lý.')
-        a = {'id': str(uuid4()), 'title': title, 'requestedTopic': title, 'keyword': keyword, 'intent': intent, 'engine': engine, 'model': model, 'status': 'draft', 'score': None, 'content': [], 'excerpt': '', 'wordCount': 0, 'createdAt': now(), 'updatedAt': now(), 'author': 'Bạn', 'aiDisclosure': True, 'progress': 0, 'sourceIds': [], 'claims': [], 'trace': [], 'contentVersion': 0}
+        a = {'id': article_id or str(uuid4()), 'title': title, 'requestedTopic': title, 'keyword': keyword, 'intent': intent, 'engine': engine, 'model': model, 'status': 'draft', 'score': None, 'content': [], 'excerpt': '', 'wordCount': 0, 'createdAt': now(), 'updatedAt': now(), 'author': 'Bạn', 'aiDisclosure': True, 'progress': 0, 'sourceIds': [], 'claims': [], 'trace': [], 'contentVersion': 0}
         try:
             a['targetPrompts'] = prompt_set(b.get('targetPrompts', [{'id': 'topic', 'text': title}]))
         except ProviderError as error:
@@ -188,13 +192,11 @@ class ArticleAPI:
             a['createdBy'] = user['username']
             a['author'] = user['username']
         a['researchMode'] = research_mode
-        state['articles'].insert(0, a)
         if b.get('run') is not False:
             start(a, state['brand'])
         else:
             log(a, 'draft', 'Lưu bản nháp.')
-        store.save()
-        return JSONResponse(a, status_code=201)
+        return a
 
     def queue_revision(self, article, body, user):
         if not self.ai_client or article.get('engine') != 'ai':

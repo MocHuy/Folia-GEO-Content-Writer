@@ -4,8 +4,8 @@ import unicodedata
 import pytest
 
 from backend.agent.article_text import body_words, words
-from backend.agent.similarity import compare_similarity
-from backend.agent.validators import validate_article
+from backend.domains.editorial.similarity import compare_similarity
+from backend.domains.editorial.validators import validate_article
 from backend.n4_demo import run_demo
 
 

@@ -1,8 +1,10 @@
 <div align="center">
 
-# Folio — AI-Powered GEO Editorial Desk & Content Studio
+# Đề tài 04 — GEO Content Writer Agent
 
-**Nền tảng Tối ưu hóa Tìm kiếm Tạo sinh (Generative Engine Optimization - GEO) và Tòa soạn Biên tập Nội dung Tích hợp Trợ lý AI Đa Tác tử (Multi-Agent System).**
+**Folia · Tòa soạn nội dung GEO của Nhóm 19**
+
+[Đề bài SE373](docs/TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf) · [Rubric đánh giá đồ án cuối kỳ v3](docs/TongQuanDoAn/2026-10-06_rubric_danh_gia_do_an_cuoi_ky.md.pdf)
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB.svg?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
@@ -22,9 +24,9 @@
 
 ## Giới Thiệu (Overview)
 
-**Folio** là nền tảng tòa soạn biên tập thông minh hỗ trợ doanh nghiệp và nhà sáng tạo nội dung tối ưu hóa khả năng hiện diện trên các công cụ tìm kiếm trí tuệ nhân tạo thế hệ mới (Generative Engine Optimization - GEO) như **Google AI Overviews**, **ChatGPT Search**, và **Perplexity AI**.
+Người dùng ngày càng tìm câu trả lời trên ChatGPT, Gemini, Perplexity hoặc Google AI Overviews. GEO (Generative Engine Optimization) hướng đến việc thương hiệu được AI nhắc đến (*mention*) và website được AI trích dẫn (*citation*). SEO vẫn là nền để hệ thống truy xuất web tìm thấy nội dung.
 
-Khi hành vi tìm kiếm của người dùng dịch chuyển từ việc bấm vào danh sách liên kết truyền thống sang nhận câu trả lời tổng hợp trực tiếp từ mô hình ngôn ngữ lớn (LLM), các phương pháp SEO truyền thống dần bộc lộ hạn chế. Folio giải quyết bài toán này thông qua hệ thống Multi-Agent cộng tác kết hợp mô hình Tòa soạn linh hoạt:
+Folia hỗ trợ nghiên cứu nguồn, viết và kiểm chứng bài tiếng Việt theo thương hiệu, rồi đưa bản thảo vào luồng duyệt và xuất bản.
 
 - **Nghiên cứu tài liệu đa nguồn (Hybrid RAG):** Kết hợp tìm kiếm từ khóa BM25 tiếng Việt và tìm kiếm ngữ nghĩa Dense Vector, tự động phân hạng nguồn tin cậy (Trust Tiers A/B/C) và chống trùng lặp dữ liệu.
 - **Tạo nội dung chuẩn cấu trúc GEO:** Tự động tạo dàn ý và bản thảo với cấu trúc trực diện (Answer-First), danh mục câu hỏi thường gặp (FAQ), bảng dữ liệu so sánh và thẻ dữ liệu cấu trúc JSON-LD (Schema.org).
@@ -36,7 +38,7 @@ Khi hành vi tìm kiếm của người dùng dịch chuyển từ việc bấm 
 
 ## Mô Hình Vận Hành & Cộng Tác (How It Works)
 
-Folio được thiết kế theo hướng tinh gọn và thân thiện, giúp bạn bắt đầu viết bài nhanh chóng khi làm việc một mình, và dễ dàng mở rộng khi có thêm đồng đội:
+Folia hỗ trợ làm việc cá nhân và cộng tác trong cùng một tòa soạn.
 
 ### 1. Không Gian Tòa Soạn Của Bạn
 - **Khởi tạo dễ dàng:** Sau khi đăng ký, bạn có thể tạo một Tòa soạn mới cho dự án hoặc thương hiệu của mình.
@@ -119,107 +121,51 @@ Folio được thiết kế theo hướng tinh gọn và thân thiện, giúp b�
 
 ## Kiến Trúc Hệ Thống (System Architecture)
 
-Hệ thống được xây dựng theo kiến trúc phân tầng (Layered Clean Architecture) kết hợp mô hình Hướng miền nghiệp vụ (Domain-Driven Design), phân tách thành 5 Domain độc lập:
+Frontend React, TypeScript và Vite gọi API FastAPI qua phiên đăng nhập. Backend chạy workflow tác tử để nghiên cứu, viết và kiểm tra bài. Quy trình xuất bản WordPress kiểm tra điều kiện duyệt phía máy chủ. Docker Compose dùng PostgreSQL 16 cho dữ liệu ứng dụng. SQLite phục vụ nhiều kiểm thử và eval offline.
 
-```
-[ FRONTEND CLIENT ]
-(React 18 + TypeScript + Vite)
-         │
-         │ RESTful API / Session Cookies
-         ▼
-[ FASTAPI COMPOSITION ROOT ] (backend/app.py)
-         │
-         ├── routers/system.py              ──> Domain 1: System Admin & Access Control (UC-09)
-         ├── routers/article_production.py  ──> Domain 2: Article Production & State Machine (UC-03, UC-05, UC-06)
-         ├── routers/fact_checking.py       ──> Domain 3: Claim Verification & Evidence Checking (UC-04)
-         ├── routers/research_rag.py        ──> Domain 4: Research RAG & Knowledge Base (UC-01, UC-02, UC-07)
-         └── routers/wordpress_publishing.py──> Domain 5: WordPress Integration & Publishing (UC-10)
-         │
-         ▼
-[ AGENTIC CORE & RAG PIPELINE ]
-(UIT LLM Gateway: Gemma 2 / Qwen 2.5 • Hybrid Retrieval: BM25 + Vector RRF)
-         │
-         ▼
-[ DATA ACCESS LAYER / STORAGE ABSTRACTION ]
-(WorkspaceStoreProtocol / Storage Factory)
-         │
-         └── Database: PostgreSQL 16 (17 Tables, 12 PL/pgSQL Triggers, Concurrency Control)
-         │
-         ▼
-[ EXTERNAL SERVICES ]
-(WordPress REST API • Web Knowledge Fetcher • UIT LLM Service)
-```
-
-### Bảng Công Nghệ Sử Dụng (Tech Stack)
-
-| Thành phần | Công nghệ / Thư viện | Vai trò |
-| :--- | :--- | :--- |
-| **Frontend** | React 18, TypeScript 5, Vite 6, Lucide Icons | Giao diện quản trị tòa soạn, bảng kiểm chứng và tương tác bản thảo |
-| **Backend Framework**| Python 3.11+, FastAPI 0.115+, Uvicorn | API Gateway, Dependency Injection, định tuyến Domain Routers |
-| **AI / LLM** | UIT LLM Gateway (Gemma 2, Qwen 2.5), httpx | Sinh dàn ý, biên soạn bài viết, phân tích khẳng định, chấm điểm biên tập |
-| **RAG & Search** | BM25, Dense Vector Embeddings, RRF | Thuật toán truy xuất lai ghép tài liệu tiếng Việt |
-| **Cơ sở dữ liệu** | PostgreSQL 16 | Lưu trữ workspace, bảng nháp, snapshot bằng chứng, phiên bản bài viết |
-| **Bảo mật & Phân quyền**| PBKDF2-HMAC-SHA256, Session Cookies, RBAC | Xác thực người dùng, bảo vệ máy chủ, ngăn chặn truy cập trái phép |
-| **Tích hợp CMS** | WordPress REST API Client | Xuất bản bài viết tự động theo luồng công việc đã duyệt |
+Xem [tài liệu kỹ thuật](docs/README.md) để tra bản đồ use case, điểm vào API và báo cáo bàn giao.
 
 ---
 
 ## Cấu Trúc Dự Án (Project Structure)
 
-```
+```text
 nhom-19/
-├── backend/                             # Mã nguồn Backend (Python/FastAPI)
-│   ├── api/                             # Tầng giao tiếp API & Routing
-│   │   ├── routers/                     # Domain Routers (FastAPI APIRouter)
-│   │   │   ├── system.py                # Router Quản trị & Xác thực
-│   │   │   ├── article_production.py    # Router Soạn thảo & Bản thảo
-│   │   │   ├── fact_checking.py         # Router Kiểm chứng & Bằng chứng
-│   │   │   ├── research_rag.py          # Router Nghiên cứu & Tài liệu
-│   │   │   └── wordpress_publishing.py  # Router Xuất bản WordPress
-│   │   └── errors.py                    # Xử lý ngoại lệ chuẩn hóa
-│   ├── domains/                         # 5 Gói Domain nghiệp vụ (DDD)
-│   │   ├── system_admin/                # Quản trị hệ thống, RBAC & Approval Gate
-│   │   ├── article_production/          # Máy trạng thái bài viết & Editor Critique
-│   │   ├── fact_checking/               # Phân tích khẳng định & Đối chiếu nguồn
-│   │   ├── research_rag/                # Tìm kiếm lai ghép BM25 + Vector
-│   │   └── wordpress_publishing/        # Quản lý tác vụ xuất bản WordPress
-│   ├── storage/                         # Data Access Layer & Database Adapters
-│   │   ├── interfaces/                  # Storage Protocols (WorkspaceStoreProtocol)
-│   │   ├── workspace.py                 # Workspace Data Store triển khai chính
-│   │   ├── postgres_schema.py           # PostgreSQL DDL Schema (17 bảng & triggers)
-│   │   ├── export_to_postgres.py        # Công cụ kết xuất và khởi tạo dữ liệu PostgreSQL
-│   │   └── factory.py                   # Storage Factory khởi tạo bộ lưu trữ
-│   ├── llm/                             # Tích hợp UIT LLM Gateway & Hợp đồng AI
-│   ├── tests/                           # Bộ kiểm thử Unit Test & Integration Test Backend
-│   ├── app.py                           # Application Composition Root
-│   └── __main__.py                      # Điểm khởi chạy Backend server
-├── src/                                 # Mã nguồn Frontend (React + TypeScript)
-│   ├── components/                      # Các thành phần giao diện tái sử dụng
-│   ├── features/                        # Các tính năng giao diện chuyên sâu
-│   │   └── preview/                     # Mẫu tương tác thẩm định & Xem trước
-│   ├── pages/                           # Các trang chức năng chính
-│   │   ├── Articles.tsx                 # Quản lý danh sách & Hàng chờ duyệt
-│   │   ├── ArticleDetail.tsx            # Chi tiết bài viết & Đối chiếu kiểm chứng
-│   │   ├── Knowledge.tsx                # Quản lý kho nguồn tài liệu
-│   │   ├── Brand.tsx                    # Hồ sơ thương hiệu & Cài đặt
-│   │   ├── Users.tsx                    # Danh sách người dùng
-│   │   └── Login.tsx                    # Đăng nhập hệ thống
-│   ├── api.ts                           # API Client kết nối Backend
-│   ├── auth.ts                          # Phân quyền & Định nghĩa vai trò
-│   └── App.tsx                          # Điều phối Routing & Trạng thái ứng dụng
-├── docs/                                # Tài liệu thiết kế & Báo cáo kỹ thuật
-│   ├── architecture/                    # Thiết kế kiến trúc phân tầng & lộ trình refactor
-│   └── TongQuanDoAn/                    # Yêu cầu đề tài, diễn giải 11 Use Case & Tiêu chí
-├── evals/                               # Bộ dữ liệu đánh giá Offline Eval
-├── scripts/                             # Scripts tiện ích & init database
-│   └── init_postgres.sql                # DDL tham khảo từ cấu hình Docker cũ
-├── Dockerfile                           # Đóng gói Backend container
-├── Dockerfile.frontend                  # Đóng gói Frontend container
-├── docker-compose.yml                   # Điều phối toàn bộ dịch vụ (DB + BE + FE)
-├── requirements.txt                     # Danh sách thư viện Python
-├── package.json                         # Cấu hình dự án Node.js / Frontend
-└── README.md                            # Tài liệu hướng dẫn sử dụng
+├── backend/                    # API, workflow tác tử và lưu trữ
+│   ├── api/routers/            # Các nhóm API FastAPI
+│   ├── agent/                  # Workflow và công cụ của tác tử
+│   ├── domains/
+│   │   ├── brand/              # Thương hiệu và AI Visibility
+│   │   ├── knowledge/          # Kho tri thức và kiểm chứng
+│   │   ├── authoring/          # Soạn thảo và làm mới bài
+│   │   ├── editorial/          # Biên tập, lịch nội dung và bộ nhớ
+│   │   └── publishing/         # JSON-LD và xuất bản
+│   ├── mcp_gateway/            # Server và client MCP qua stdio
+│   ├── storage/                # Adapter PostgreSQL và SQLite
+│   └── tests/                  # Kiểm thử backend
+├── src/                        # Frontend React và TypeScript
+│   ├── App.tsx                 # Điều hướng và trạng thái chung
+│   ├── features/               # Giao diện theo tính năng
+│   │   ├── public/              # Giới thiệu và đăng nhập
+│   │   ├── dashboard/          # Trang chủ, hồ sơ và danh sách tòa soạn
+│   │   ├── articles/           # Danh sách và chi tiết bài viết
+│   │   ├── newsrooms/members/  # Lời mời và quản lý thành viên
+│   │   └── admin/              # Các màn hình quản trị
+│   └── pages/                  # Các trang bổ trợ như kho nguồn và thương hiệu
+├── docs/                       # Đề bài, kiến trúc và báo cáo bàn giao
+├── evals/                      # Dữ liệu và ca đánh giá
+├── tests/e2e/                  # Kiểm thử trình duyệt
+├── data/                       # Dữ liệu mẫu và tài nguyên cho ứng dụng
+├── contracts/                  # Hợp đồng dữ liệu
+├── skills/                     # Hướng dẫn dùng trong workflow tác tử
+├── public/                     # Tài nguyên tĩnh của frontend
+├── scripts/                    # Lệnh phát triển và công cụ kiểm thử
+├── .github/workflows/          # Kiểm thử tự động trên GitHub
+├── docker-compose.yml          # Khởi chạy frontend, backend và PostgreSQL
+└── README.md
 ```
+
+Cấu hình ở thư mục gốc gồm `Dockerfile`, `Dockerfile.frontend`, `.env.example` và `requirements.txt` cho môi trường chạy. `index.html` là trang HTML đầu vào của Vite, nạp `src/main.tsx` để chạy giao diện React. Các file `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json` và `playwright.config.ts` phục vụ frontend và kiểm thử trình duyệt.
 
 ---
 

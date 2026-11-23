@@ -93,7 +93,7 @@ flowchart TD
     subgraph Domain_Core["Domain Logic Layer"]
         RetrievalService["backend/retrieval/service.py"]
         FactChecker["backend/agent/fact_checker.py"]
-        Editor["backend/agent/editor.py"]
+        Editor["backend/domains/editorial/editor.py"]
         N5Schema["backend/n5_schema.py"]
         N5WP["backend/n5_wordpress.py"]
         BrandLogic["backend/brand_brief.py & prompt_*.py"]

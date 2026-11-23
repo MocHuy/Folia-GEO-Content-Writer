@@ -1,16 +1,18 @@
 """One-process workflow ticking with an optimistic stale-result check."""
 
 import copy
+from contextlib import nullcontext
 
 from .agent.content import invalidate
 from .agent.workflow import advance, log
 from .store import demo_step
 from .provider import ProviderError
+from .domains.editorial.content_calendar import checkpoint, model_constraints
 
 ACTIVE = {"researching", "writing", "checking"}
 
 
-def tick(store, ai_client):
+def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None):
     state = store.state
     with store.lock:
         if not hasattr(store, 'live_activity'):
@@ -32,6 +34,7 @@ def tick(store, ai_client):
                 continue
             candidate = copy.deepcopy(original)
             before = copy.deepcopy(original)
+            context, compaction = model_constraints(state, original)
             input_state = {"sources": copy.deepcopy(state["sources"]),
                            "articles": [{key: copy.deepcopy(a[key]) for key in ('id', 'title', 'excerpt', 'content')}
                                         for a in state['articles'] if a['id'] != article_id]}
@@ -45,7 +48,12 @@ def tick(store, ai_client):
                 activities[article_id] = {**preview, **event}
         try:
             if candidate.get("engine") == "ai":
-                advance(candidate, input_state, ai_client, getattr(store, 'research_client', None), observe=observe)
+                search = None
+                if newsroom_id is not None:
+                    from .mcp_gateway.workflow import newsroom_search
+                    search = newsroom_search(store, newsroom_id, candidate.get('createdBy'), membership)
+                advance(candidate, input_state, ai_client, getattr(store, 'research_client', None),
+                        observe=observe, editorial_context=context, library_search=search)
             else:
                 demo_step(candidate, input_state)
         except Exception as error:
@@ -83,27 +91,35 @@ def tick(store, ai_client):
                     'httpStatus': error.http_status if isinstance(error, ProviderError) else None,
                 },
             )
+            if on_failure:
+                on_failure(candidate['lastFailure'])
             log(candidate, "error", candidate["lastError"], "warning")
         with store.lock:
             activities.pop(article_id, None)
-            ingested = candidate.pop('_ingestedSources', [])
-            current = next(a for a in state["articles"] if a["id"] == article_id)
-            if current != before:
-                log(
-                    current,
-                    "stale-result",
-                    "Bỏ kết quả vì dữ liệu đã đổi trong khi xử lý.",
-                    "warning",
-                )
-                current.update(
-                    status="review",
-                    lastError="Dữ liệu thay đổi trong lúc chạy. Hãy kiểm tra và chạy lại.",
-                )
-                invalidate(current)
-            else:
-                if ingested:
-                    from .research import upsert_sources
-                    upsert_sources(state, ingested)
-                current.clear()
-                current.update(candidate)
-            store.save()
+            scheduled = bool(before.get('calendarId'))
+            with store.atomic_change() if scheduled else nullcontext():
+                ingested = candidate.pop('_ingestedSources', [])
+                current = next(a for a in state["articles"] if a["id"] == article_id)
+                if current != before:
+                    log(
+                        current,
+                        "stale-result",
+                        "Bỏ kết quả vì dữ liệu đã đổi trong khi xử lý.",
+                        "warning",
+                    )
+                    current.update(
+                        status="review",
+                        lastError="Dữ liệu thay đổi trong lúc chạy. Hãy kiểm tra và chạy lại.",
+                    )
+                    invalidate(current)
+                else:
+                    if ingested:
+                        from .research import upsert_sources
+                        upsert_sources(state, ingested)
+                    current.clear()
+                    current.update(candidate)
+                if scheduled:
+                    # shortcut: checkpoint per step, upgrade if the provider supports idempotent requests.
+                    checkpoint(state, current, ACTIVE, compaction)
+                else:
+                    store.save()

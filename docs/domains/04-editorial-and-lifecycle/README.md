@@ -14,6 +14,9 @@ Khi bàn giao UC-05 và UC-09, cập nhật bản đồ mã nguồn bên dưới
 
 | File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
 | --- | --- | --- | --- | --- |
+| `backend/agent/editor.py` | `review_article`, rubric và schema nhận xét | [editor.py](../../../backend/domains/editorial/editor.py) xác định vị trí từ mã đoạn hoặc trích dẫn nguyên văn có đúng một chỗ khớp | Workflow, đánh giá model, demo và kiểm thử | Giữ bản cũ để đối chiếu. N6.6 rà sau khi ghép rồi có thể bỏ. |
+| `backend/agent/validators.py` | `validate_article`, các luật kiểm bản thảo | [validators.py](../../../backend/domains/editorial/validators.py) tiếp quản bộ luật hiện tại | Workflow, API bài, bộ chạy offline, demo và kiểm thử | N6.6 rà sau khi ghép rồi có thể bỏ. |
+| `backend/agent/similarity.py` | `compare_similarity`, phép so 8-gram | [similarity.py](../../../backend/domains/editorial/similarity.py) tiếp quản phép so trùng | Bộ luật domain và kiểm thử | N6.6 rà sau khi ghép rồi có thể bỏ. |
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
@@ -37,9 +40,7 @@ Domain này đóng vai trò là "Ban biên tập kiểm duyệt chất lượng"
      14. Meta description gợi mở, chuẩn độ dài.
      15. Phân bổ các liên kết nội bộ/ngoài hợp lý.
    - Chấm điểm bài viết trên thang điểm 100. Đạt tối thiểu **80/100** mới đủ điều kiện gửi duyệt.
-2. **Quản lý Vòng đời & Hàng đợi Bài viết (UC-09):**
-   - Theo dõi trạng thái tiến trình của toàn bộ bài viết trong workspace: `draft` $\rightarrow$ `writing` $\rightarrow$ `checking` $\rightarrow$ `review` $\rightarrow$ `published` / `rejected`.
-   - Tính toán các chỉ số thống kê hàng đợi (`queueTotals`) hiển thị trực quan cho người dùng.
+2. **Lịch nội dung và bộ nhớ thương hiệu (UC-09)** lập lịch 4 tuần từ bộ prompt UC-01, theo dõi checkpoint mỗi bài và dùng lại ghi nhớ biên tập. Xem [báo cáo UC-09](bao-cao-uc-09.md) để tra file, endpoint và bộ eval.
 
 ---
 
@@ -47,14 +48,14 @@ Domain này đóng vai trò là "Ban biên tập kiểm duyệt chất lượng"
 
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
-| **Frontend** | `src/pages/Articles.tsx`<br>`src/pages/ArticleDetail.tsx`<br>`src/features/articles/EditorPanel.tsx` | Danh sách bài, bộ lọc theo trạng thái và báo cáo Editor |
+| **Frontend** | `src/features/articles/Articles.tsx`<br>`src/features/articles/ArticleDetail.tsx`<br>`src/features/articles/EditorPanel.tsx` | Danh sách bài, bộ lọc theo trạng thái và báo cáo Editor |
 | **API Endpoints** | `backend/api/articles.py`<br>`backend/api/workspace.py` | `POST /api/articles/{id}/editor`<br>`GET /api/workspace` (`queueTotals`) |
-| **Core Logic** | `backend/agent/editor.py`<br>`backend/agent/validators.py`<br>`backend/agent/content.py` | Bộ quy tắc chấm điểm (rule engine), validator kiểm tra cú pháp và độ lặp từ, quản lý trạng thái bài |
+| **Core Logic** | `backend/domains/editorial/editor.py`<br>`backend/domains/editorial/validators.py`<br>`backend/domains/editorial/similarity.py`<br>`backend/agent/content.py` | Rubric của Bé Cám, kiểm luật, so trùng lặp và quản lý trạng thái bài |
 | **Kiểm thử** | `backend/tests/test_editor_v2.py`<br>`backend/tests/test_n4_validation.py`<br>`backend/tests/test_backend.py` | Kiểm thử tính điểm độc lập, ngưỡng 80 điểm, phát hiện lỗi lặp 8-gram và chuyển đổi trạng thái bài |
 
 ---
 
-## 3. Dữ liệu Đánh giá Cần Hoàn thiện (Evaluation Dataset)
+## 3. Đánh giá UC-05
 
-- **Bảng chấm điểm thực nghiệm đối chiếu trên 10 bài viết mẫu:** So sánh điểm số tự động của Editor Agent với kết quả đánh giá thủ công của con người để chứng minh tính khách quan và tin cậy của thuật toán chấm điểm.
+[Báo cáo bộ 10 bài mẫu, kiểm luật offline và cách chạy đánh giá với Bé Cám](bao-cao-uc-05.md). Bộ mẫu có nhãn dự kiến để nhóm rà lại trước vòng đối chiếu với Editor.
 

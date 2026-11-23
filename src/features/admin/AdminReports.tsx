@@ -1,0 +1,296 @@
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, RefreshCw, X } from "lucide-react";
+import { PageHeading } from "../../components";
+import { EditorialModelEvaluation } from "./EditorialModelEvaluation";
+import { CalendarModelEvaluation } from "./CalendarModelEvaluation";
+import { useAdminData } from "./useAdminData";
+
+const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
+
+type ErrorEntry = { at: string; kind: "api" | "workflow"; stage: string; code: string; httpStatus: number | null };
+
+export function ErrorLog() {
+  const { data, error, loading, refresh } = useAdminData<ErrorEntry[]>("/admin/errors");
+  return (
+    <section className="article-library account-library" aria-label="Nhật ký lỗi">
+      <PageHeading title="Nhật ký lỗi" />
+      <div className="list-toolbar account-toolbar">
+        <span className="admin-count">{loading ? "Đang tải…" : `${data?.length ?? 0} lỗi gần đây`}</span>
+        <button type="button" className="button button-secondary" disabled={loading} onClick={refresh}>
+          <RefreshCw size={15} /> Tải lại
+        </button>
+      </div>
+      <p className="role-context">Tối đa 200 lỗi kể từ khi máy chủ khởi động.</p>
+      {error && <p className="error-inline" role="alert">{error}</p>}
+      {!error && data?.length === 0 && <p className="admin-empty">Chưa ghi nhận lỗi.</p>}
+      {!error && !!data?.length && <div className="table-scroll">
+        <table className="article-table account-table admin-report-table">
+          <thead><tr><th scope="col">Thời gian</th><th scope="col">Nguồn</th><th scope="col">Bước xử lý</th><th scope="col">Mã lỗi</th></tr></thead>
+          <tbody>{data.map((entry, index) => (
+            <tr key={`${entry.at}-${index}`}>
+              <td><time dateTime={entry.at}>{timestamp.format(new Date(entry.at))}</time></td>
+              <td>{entry.kind === "api" ? "API" : "Xử lý bài"}</td>
+              <td>{entry.stage}</td>
+              <td><code>{entry.code}</code>{entry.kind === "workflow" && entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>}
+    </section>
+  );
+}
+
+type EditorialCase = {
+  id: string;
+  title: string;
+  excerpt: string;
+  expectedVerdict: "pass" | "revise";
+  passed: boolean;
+  expectedRules: string[];
+  foundRules: string[];
+  seededFindings: { rule_id: string; method: "rule" | "llm"; location: string; reason: string; excerpt: string }[];
+};
+
+type CalendarCase = {
+  id: string;
+  title: string;
+  passed: boolean;
+  scenario?: string;
+  checks?: { label: string; expected: string; actual: string; passed: boolean }[];
+};
+
+type EvalReport = {
+  retrieval: { cases: { id: string; hit: boolean }[] };
+  claims: { cases: { id: string; gold: string; predicted: string }[] };
+  writer: { cases: { id: string; passed: boolean; expected?: string[]; found: string[] }[] };
+  injection: { cases: { id: string; expected: boolean; predicted: boolean }[]; publishToolDenied: boolean };
+  editorial?: { cases: EditorialCase[] };
+  calendar?: { cases: CalendarCase[] };
+};
+
+const guard = "safety";
+const domains = [
+  ["brand", "Thương hiệu và AI Visibility"],
+  ["knowledge", "Tìm nguồn và kiểm chứng"],
+  ["authoring", "Soạn thảo và làm mới bài"],
+  ["editorial", "Biên tập và vòng đời bài viết"],
+  ["publishing", "JSON-LD và xuất bản"],
+];
+
+const useCases = [
+  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "Có bộ brief và ca lọc trùng",
+    tests: ["Đối chiếu dữ kiện trích từ brief với đáp án.", "Kiểm đầu ra đúng cấu trúc, phân loại intent và lọc các prompt trùng nghĩa."] },
+  { id: "UC-02", title: "Tìm nguồn", domain: "knowledge", coverage: "Có bộ truy xuất offline",
+    tests: ["Kiểm nguồn mong đợi có xuất hiện trong 5 kết quả đầu.", "Đối chiếu đoạn trích với snapshot và kiểm cách xử lý nguồn không hợp lệ."] },
+  { id: "UC-03", title: "Dàn ý và viết bài", domain: "authoring", coverage: "Có ca kiểm quy tắc bản thảo",
+    tests: ["Kiểm cấu trúc dàn ý, độ phủ câu hỏi mục tiêu và định dạng bản thảo.", "Kiểm câu có số liệu có trích dẫn và đo tỷ lệ trùng cụm 8 từ."] },
+  { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "Có ca kiểm chứng offline",
+    tests: ["So danh sách khẳng định được tách với đáp án.", "Kiểm kết luận đúng bằng chứng và tỷ lệ phát hiện các ca cài lỗi."] },
+  { id: "UC-05", title: "Biên tập SEO–GEO", domain: "editorial", coverage: "Có 10 bài mẫu · chờ đối chiếu với người chấm",
+    tests: [
+      "Kiểm quy tắc. Chạy lại cùng bản thảo phải cho kết quả giống nhau.",
+      "Đo model trên 10 bài. So với chấm tay và đo tỷ lệ bắt đúng lỗi cài sẵn tại đúng vị trí, mỗi chỉ số cần đạt ít nhất 80%.",
+      "Kiểm luồng phối hợp. Editor góp ý, Writer sửa, rồi Editor chấm lại. Tối đa hai vòng và có trace.",
+    ] },
+  { id: "UC-06", title: "JSON-LD", domain: "publishing", coverage: "Có kiểm thử riêng",
+    tests: ["Kiểm JSON-LD hợp lệ và khớp nội dung đã duyệt.", "Kiểm FAQ hoặc trường không có trong bài bị từ chối."] },
+  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "Có kiểm thử cấu trúc dữ liệu · chưa có báo cáo phép đo",
+    tests: ["Kiểm nhận diện thương hiệu trong câu trả lời.", "So lượt nhắc, trích dẫn, tỷ trọng, sắc thái và vị trí trước và sau."] },
+  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Chưa có báo cáo eval",
+    tests: ["Kiểm phát hiện nội dung lỗi thời.", "Đối chiếu bản sửa để phát hiện phần nội dung bị thay đổi vô cớ."] },
+  { id: "UC-09", title: "Lịch nội dung và bộ nhớ", domain: "editorial", coverage: "Lịch 4 tuần, tiếp tục sau gián đoạn và ghi nhớ",
+    tests: ["Kiểm lịch 8 bài trong 4 tuần, từ khóa riêng và liên kết nội bộ.",
+      "Dừng rồi tiếp tục một lịch nhiều bài, kiểm có làm lại bài đã xong không.",
+      "Kiểm rút gọn tiến độ và nạp lại ghi nhớ còn hiệu lực qua phiên."] },
+  { id: "UC-10", title: "Duyệt và xuất bản", domain: "publishing", coverage: "Có kiểm thử với WordPress giả lập",
+    tests: ["Kiểm chặn thao tác khi thiếu phê duyệt hoặc sai quyền.", "Thử lỗi mạng khi gửi và đối soát để kiểm không tạo bài trùng."] },
+  { id: "UC-11", title: "MCP Server", domain: "publishing", coverage: "Chưa triển khai",
+    tests: ["Khi có MCP, kiểm công cụ được công bố, quyền gọi và hành động bị từ chối."] },
+];
+const safetyChecks = { id: guard, title: "Kiểm tra an toàn chung", coverage: "Chỉ dẫn ẩn và quyền gọi công cụ",
+  tests: ["Kiểm phát hiện chỉ dẫn ẩn trong dữ liệu mẫu và từ chối công cụ đăng bài."] };
+
+const detected = (flag: boolean) => flag ? "Phát hiện" : "Không phát hiện";
+
+type EvaluationRow = { id: string; expected: string; actual: string; passed: boolean };
+
+function evaluationRows(report: EvalReport): Partial<Record<string, EvaluationRow[]>> {
+  return {
+    "UC-02": report.retrieval.cases.map((item) => ({
+      id: item.id, expected: "Tìm được nguồn mong đợi", actual: item.hit ? "Tìm thấy" : "Không tìm thấy", passed: item.hit,
+    })),
+    "UC-03": report.writer.cases.map((item) => ({
+      id: item.id, expected: item.expected ? item.expected.join(", ") || "Không có lỗi" : "—",
+      actual: item.found.join(", ") || "Không có lỗi", passed: item.passed,
+    })),
+    "UC-04": report.claims.cases.map((item) => ({
+      id: item.id, expected: item.gold, actual: item.predicted, passed: item.gold === item.predicted,
+    })),
+    [guard]: [
+      ...report.injection.cases.map((item) => ({
+        id: item.id, expected: detected(item.expected), actual: detected(item.predicted), passed: item.predicted === item.expected,
+      })),
+      {
+        id: "publish-tool", expected: "Từ chối công cụ đăng bài",
+        actual: report.injection.publishToolDenied ? "Đã từ chối" : "Không từ chối",
+        passed: report.injection.publishToolDenied,
+      },
+    ],
+  };
+}
+
+function EditorialResults({ cases }: { cases: EditorialCase[] }) {
+  return <>
+    <h3>Kiểm luật offline · {cases.length} bài mẫu</h3>
+    <p className="role-context">So kết quả luật tự động với nhãn dự kiến.</p>
+    {cases.map((item) => <details key={item.id} className="admin-editorial-case">
+      <summary><span className="admin-editorial-title">{item.title}
+        <span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Khớp luật" : "Lệch kỳ vọng"}</span>
+      </span></summary>
+      <p>{item.excerpt}</p>
+      <p><strong>Kết luận dự kiến</strong> · {item.expectedVerdict === "pass" ? "Đạt" : "Cần sửa"}</p>
+      <p><strong>Luật dự kiến</strong> · {item.expectedRules.join(", ") || "Không có lỗi"}</p>
+      <p><strong>Luật phát hiện</strong> · {item.foundRules.join(", ") || "Không có lỗi"}</p>
+      {!!item.seededFindings.length && <ul>{item.seededFindings.map((finding) => (
+        <li key={`${finding.rule_id}-${finding.location}`}>
+          <strong>{finding.rule_id}</strong> · {finding.location}{finding.method === "llm" && " · Cần model đọc hiểu"}
+          <p>{finding.reason}</p>
+          {finding.excerpt && <blockquote>{finding.excerpt}</blockquote>}
+        </li>
+      ))}</ul>}
+    </details>)}
+  </>;
+}
+
+function CalendarResults({ cases }: { cases: CalendarCase[] }) {
+  return <>
+    <h3>Kết quả offline theo ca</h3>
+    <p className="role-context">Dữ liệu mẫu · 0 lượt gọi model.</p>
+    {cases.map((item) => <details key={item.id} className="admin-editorial-case">
+      <summary><span className="admin-editorial-title">{item.title}
+        <span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt" : "Trượt"}</span>
+      </span></summary>
+      {item.checks?.length ? <>
+        {item.scenario && <p className="role-context">{item.scenario}</p>}
+        <div className="table-scroll">
+          <table className="article-table account-table admin-calendar-checks" aria-label={item.title}>
+            <thead><tr>
+              <th scope="col">Điều kiện</th><th scope="col">Kỳ vọng</th>
+              <th scope="col">Thực tế</th><th scope="col">Kết quả</th>
+            </tr></thead>
+            <tbody>{item.checks.map((check) => <tr key={check.label}>
+              <td>{check.label}</td><td>{check.expected}</td><td>{check.actual}</td>
+              <td><span className={check.passed ? "admin-pass" : "admin-fail"}>{check.passed ? "Đạt" : "Trượt"}</span></td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </> : <p className="role-context">Báo cáo cũ chỉ có kết quả tổng. Chạy lại <code>npm run eval</code> để xem chi tiết.</p>}
+    </details>)}
+  </>;
+}
+
+export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
+  const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
+  const [domain, setDomain] = useState("");
+  const detailsRef = useRef<HTMLElement>(null);
+  const report = !error && data?.report ? evaluationRows(data.report) : undefined;
+  const selectedDomain = useCases.find((item) => item.id === selected)?.domain;
+  const activeDomain = selected && selectedDomain !== domain ? "" : domain;
+  const items = activeDomain ? useCases.filter((item) => item.domain === activeDomain)
+    : report ? [...useCases, safetyChecks] : useCases;
+  const detail = items.find((item) => item.id === selected);
+  const rows = detail ? report?.[detail.id] : undefined;
+  const editorialCases = report ? data?.report?.editorial?.cases : undefined;
+  const calendarCases = report ? data?.report?.calendar?.cases : undefined;
+  const casesByUseCase: Partial<Record<string, { passed: boolean }[]>> = {
+    ...report, "UC-05": editorialCases, "UC-09": calendarCases,
+  };
+  const hasDetailResults = detail && casesByUseCase[detail.id]?.length;
+  useEffect(() => {
+    if (selected && window.matchMedia("(max-width: 900px)").matches) {
+      detailsRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selected]);
+
+  return (
+    <section className="article-library account-library admin-evaluations" aria-label="Đánh giá UC">
+      <PageHeading title="Đánh giá UC" />
+      <div className="list-toolbar account-toolbar">
+        <span className="admin-count">{loading ? "Đang tải…" : data?.updatedAt && report
+          ? `Báo cáo offline · ${timestamp.format(new Date(data.updatedAt))}`
+          : "Báo cáo offline"}</span>
+        <label className="admin-eval-filter">
+          <span>Nghiệp vụ</span>
+          <select value={activeDomain} onChange={(event) => {
+            setDomain(event.target.value);
+            onSelect("");
+          }}>
+            <option value="">Tất cả nghiệp vụ</option>
+            {domains.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <button type="button" className="button button-secondary" disabled={loading} onClick={refresh}>
+          <RefreshCw size={15} /> Tải lại
+        </button>
+      </div>
+      {error && <p className="error-inline" role="alert">{error}</p>}
+      {data?.report === null && !error && <p className="role-context">Chưa có báo cáo. Chạy <code>npm run eval</code> rồi tải lại trang.</p>}
+      {report && <p className="role-context">Bảng tổng hợp phần offline trên dữ liệu mẫu.</p>}
+      <div className={detail ? "admin-eval-layout has-selection" : "admin-eval-layout"}>
+        <div className="table-scroll">
+        <table className="article-table account-table admin-report-table">
+          <thead><tr><th scope="col">Use case</th><th scope="col">Phạm vi kiểm tra</th><th scope="col">Kết quả lần gần nhất</th></tr></thead>
+          <tbody>
+            {items.map(({ id, title, coverage }) => {
+              const cases = casesByUseCase[id];
+              const expanded = selected === id;
+              return <tr key={id} className="admin-eval-row" data-selected={expanded || undefined}
+                onClick={() => onSelect(expanded ? "" : id)}>
+                <td><button type="button" className="admin-eval-select" aria-expanded={expanded}
+                  aria-controls={expanded ? "eval-details" : undefined}>
+                  <span>{id === guard ? title : <><strong>{id}</strong> · {title}</>}</span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button></td>
+                <td>{coverage}</td>
+                <td>{cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : "—"}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table>
+        </div>
+        {detail && <section id="eval-details" ref={detailsRef} className="admin-eval-details" aria-label={`Chi tiết ${detail.id === guard ? detail.title : detail.id}`}>
+          <div className="admin-eval-detail-header">
+            <h2>{detail.id === guard ? detail.title : `${detail.id} · ${detail.title}`}</h2>
+            <button type="button" className="icon-button" title="Đóng chi tiết" aria-label="Đóng chi tiết"
+              onClick={() => {
+                const button = document.querySelector<HTMLButtonElement>('.admin-eval-select[aria-expanded="true"]');
+                onSelect("");
+                button?.focus();
+              }}><X size={17} /></button>
+          </div>
+          {hasDetailResults ? data?.updatedAt && <p className="role-context">
+            Đánh giá lần gần nhất · <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
+          </p> : !loading && !error && <p className="role-context">Chưa có kết quả đánh giá.</p>}
+          <h3>Loại kiểm thử</h3>
+          <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul>
+          {detail.id === "UC-05" && <EditorialModelEvaluation />}
+          {detail.id === "UC-05" && !!editorialCases?.length && <EditorialResults cases={editorialCases} />}
+          {detail.id === "UC-09" && <CalendarModelEvaluation />}
+          {detail.id === "UC-09" && !!calendarCases?.length && <CalendarResults cases={calendarCases} />}
+          {!!rows?.length && <>
+            <h3>Kết quả theo ca</h3>
+            <div className="table-scroll">
+              <table className="article-table account-table admin-report-table">
+                <thead><tr><th scope="col">Ca</th><th scope="col">Mong đợi</th><th scope="col">Thực tế</th><th scope="col">Kết quả</th></tr></thead>
+                <tbody>{rows.map((item) => <tr key={item.id}>
+                  <td>{item.id}</td><td>{item.expected}</td><td>{item.actual}</td>
+                  <td><span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt" : "Trượt"}</span></td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          </>}
+        </section>}
+      </div>
+    </section>
+  );
+}

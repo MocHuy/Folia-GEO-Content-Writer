@@ -1,0 +1,213 @@
+"""B04: stable embedding/cosine filtering with bounded candidate replenishment.
+
+No SDK, provider construction, secrets, storage or fixture fallback. The caller
+injects an authorized embedding client and (only if needed) a B03 JSON client.
+"""
+import copy
+import math
+from typing import Protocol
+
+from ...contracts.brand_visibility import ContractError, validate_contract
+from .prompt_generation import (MAX_PROMPTS, PromptGenerationError, check_prompt_set,
+                                prepare_inputs)
+from .prompt_refill import plan_refill, generate_refill_candidates
+from .prompt_review import review_candidates
+
+THRESHOLD = 0.9  # UC-01: every retained pair must be strictly below this value.
+MAX_REFILLS = 2
+REPAIRABLE_RULES = {'too_few_prompts', 'intent_below_minimum', 'brand_ratio_exceeded', 'duplicate_text'}
+
+
+class EmbeddingClient(Protocol):
+    def embed(self, texts: list[str]) -> dict:
+        """Return {vectors: ordered list[list[number]], model: {provider,name,revision}, usage?: dict}."""
+
+
+class DedupError(ValueError):
+    def __init__(self, code, path='/embedding'):
+        self.issue = dict(code=code, path=path)
+        super().__init__('Không hoàn tất B04; xem code/path an toàn trong báo cáo.')
+
+
+def unit_vectors(vectors, count, dimension=None):
+    """Reject invalid vectors; scale before norm to avoid overflow/underflow."""
+    if not isinstance(vectors, list) or len(vectors) != count:
+        raise DedupError('embedding_count_mismatch')
+    result = []
+    for index, vector in enumerate(vectors):
+        path = f'/embedding/vectors/{index}'
+        if not isinstance(vector, list) or not vector:
+            raise DedupError('invalid_embedding_vector', path)
+        if dimension is None:
+            dimension = len(vector)
+        if len(vector) != dimension:
+            raise DedupError('embedding_dimension_mismatch', path)
+        try:
+            valid = all(type(x) in (int, float) and math.isfinite(x) for x in vector)
+        except (OverflowError, ValueError):
+            valid = False
+        if not valid:
+            raise DedupError('non_finite_or_non_numeric_embedding', path)
+        scale = max(abs(x) for x in vector)
+        if scale == 0:
+            raise DedupError('zero_embedding_vector', path)
+        scaled = [x / scale for x in vector]
+        norm = math.sqrt(math.fsum(x * x for x in scaled))
+        result.append([x / norm for x in scaled])
+    return result, dimension
+
+
+def cosine(a, b):
+    # Normalization has FP residuals; use the full cosine quotient, no epsilon.
+    norm_a = math.sqrt(math.fsum(x * x for x in a))
+    norm_b = math.sqrt(math.fsum(x * x for x in b))
+    return min(1.0, max(-1.0, math.fsum(x * y for x, y in zip(a, b)) / (norm_a * norm_b)))
+
+
+def filter_vectors(rows, vectors):
+    """Greedy in immutable input order; first retained conflicting row wins.
+
+    This is deliberately not transitive clustering: A~B and B~C do not imply A~C.
+    No rounding or epsilon is applied to the >=0.9 removal decision.
+    """
+    kept, kept_vectors, removed = [], [], []
+    for row, vector in zip(rows, vectors):
+        conflicts = [(old, cosine(old_vector, vector)) for old, old_vector in zip(kept, kept_vectors)]
+        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD), None)
+        if conflict is not None:
+            old, score = conflict
+            removed.append(dict(kept_id=old['id'], dropped_id=row['id'], similarity=score))
+        else:
+            kept.append(row)
+            kept_vectors.append(vector)
+    # Independently scan ALL retained pairs, rather than infer success from removals.
+    scores = [cosine(kept_vectors[i], kept_vectors[j])
+              for i in range(len(kept)) for j in range(i + 1, len(kept))]
+    if any(score >= THRESHOLD for score in scores):
+        raise DedupError('retained_pair_above_threshold', '/prompts')
+    return kept, removed, dict(checked_pairs=len(scores), max_similarity=max(scores) if scores else None,
+                               all_pairs_below_threshold=True)
+
+
+def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
+                           generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None):
+    """Return passed + a new immutable version, or failed/not_passed + no PromptSet.
+
+    Each refill has a separate candidate schema and one JSON call. At most 2 calls, not
+    2*(1+2). The caller must account for earlier B02/B03 work in the UC budget.
+    """
+    report = dict(threshold=THRESHOLD, comparison='similarity >= threshold => drop',
+                  retention='input order, first retained conflict wins', embedding_model=None,
+                  embedding_origin='fixture' if getattr(embedding_client, 'origin', None) == 'fixture' else 'client',
+                  rounds=[], generation=[], reviews=[], review_calls=0, embedding_calls=0, generator_calls=0,
+                  limits=dict(max_refills=max_refills, max_generator_repairs_per_refill=0),
+                  kept_ids=[], issues=[], rules=None, final_pairs=None,
+                  compared_count=0,
+                  semantic_quality='not_evaluated', semantic_dedup='not_run')
+    result = dict(status='failed', prompt_set=None, input_ref=None, proposed_ref=None,
+                  candidate_prompts=[], comparison_prompts=[], report=report)
+    try:
+        if type(max_refills) is not int or not 0 <= max_refills <= MAX_REFILLS:
+            raise DedupError('invalid_refill_limit', '/max_refills')
+        if (not isinstance(embedding_model, dict) or set(embedding_model) != {'provider', 'name', 'revision'}
+                or any(not isinstance(embedding_model[k], str) or not embedding_model[k].strip() or len(embedding_model[k]) > 200 for k in ('provider', 'name'))
+                or (embedding_model['revision'] is not None and (not isinstance(embedding_model['revision'], str) or not embedding_model['revision'].strip() or len(embedding_model['revision']) > 200))):
+            raise DedupError('invalid_embedding_model', '/embedding_model')
+        model = copy.deepcopy(embedding_model)
+        report['embedding_model'] = model
+        prompt_set, brand = copy.deepcopy(prompt_set), copy.deepcopy(brand)
+        validate_contract('PromptSet', prompt_set, brand=brand)
+        prepare_inputs(brand, prompt_set['topics'])
+        initial = check_prompt_set(prompt_set, brand, prompt_set['topics'])
+        report['rules'] = initial
+        if any(i['code'] not in REPAIRABLE_RULES for i in initial['issues']):
+            report['issues'] = initial['issues']
+            return result
+        if embedding_client is None:
+            raise DedupError('embedding_client_unavailable')
+        result['input_ref'] = dict(id=prompt_set['id'], version=prompt_set['version'])
+        result['proposed_ref'] = dict(id=prompt_set['id'], version=prompt_set['version'] + 1)
+        working = copy.deepcopy(prompt_set)
+        working['version'] += 1
+        rows, dimension = working['prompts'], None
+        compared = {}
+        reserved_ids = {row['id'] for row in rows}
+        for round_index in range(max_refills + 1):
+            if round_index:
+                if generation_client is None:
+                    report['issues'].append(dict(code='generator_unavailable', path='/generation'))
+                    break
+                plan = plan_refill(rows, report['rules'])
+                if plan is None:
+                    report['issues'].append(dict(code='refill_plan_infeasible', path='/generation'))
+                    break
+                report['generator_calls'] += 1
+                try:
+                    generated = generate_refill_candidates(brand, working['topics'], rows, generation_client,
+                        count=plan['count'], deficits=plan, reserved_ids=reserved_ids)
+                except PromptGenerationError as error:
+                    report['generation'].append(dict(round=round_index, status='failed', code=error.code,
+                        issues=[dict(code=i['code'], path=i['path']) for i in error.issues], usage=error.usage, plan=plan))
+                    report['issues'].extend(error.issues)
+                    report['issues'].append(dict(code='refill_generation_failed', path='/generation'))
+                    continue
+                batch = generated['prompts']
+                collision = any(row['id'] in reserved_ids for row in batch)
+                reserved_ids.update(row['id'] for row in batch)
+                report['generation'].append(dict(round=round_index, status='rejected' if collision else 'generated',
+                                                  attempts=generated['attempts'], usage=generated['usage'], origin=generated['origin'], plan=plan))
+                if collision:
+                    report['issues'].append(dict(code='refill_id_collision', path='/generation/prompts'))
+                    continue
+                review = review_candidates(brand, rows, batch, review_client)
+                report['reviews'].append(dict(round=round_index, candidates=copy.deepcopy(batch), **review))
+                report['review_calls'] += review['calls']
+                if review['status'] != 'accepted':
+                    report['issues'].append(dict(code='candidate_' + review['status'], path='/generation'))
+                    continue
+                if len(rows) + len(batch) > MAX_PROMPTS:
+                    report['issues'].append(dict(code='candidate_limit_exceeded', path='/generation/prompts'))
+                    continue
+                rows = rows + copy.deepcopy(batch)
+            report['embedding_calls'] += 1
+            try:
+                response = embedding_client.embed([row['text'] for row in rows])
+            except Exception:
+                raise DedupError('embedding_failed') from None
+            if not isinstance(response, dict) or 'vectors' not in response or 'model' not in response:
+                raise DedupError('invalid_embedding_response')
+            if response['model'] != model:
+                raise DedupError('embedding_model_mismatch', '/embedding/model')
+            vectors, dimension = unit_vectors(response['vectors'], len(rows), dimension)
+            if pair_observer is not None:
+                pair_observer(round_index, copy.deepcopy(rows), copy.deepcopy(vectors))
+            # Distinct IDs actually embedded successfully; do not count re-embedding
+            # retained rows twice or label an unembedded batch as filtered.
+            for row in rows:
+                compared.setdefault(row['id'], copy.deepcopy(row))
+            result['comparison_prompts'] = list(compared.values())
+            report['compared_count'] = len(compared)
+            before = len(rows)
+            rows, removed, pairs = filter_vectors(rows, vectors)
+            working['prompts'] = copy.deepcopy(rows)
+            rules = check_prompt_set(working, brand, working['topics'])
+            report['rounds'].append(dict(round=round_index, input_count=before, kept_ids=[r['id'] for r in rows],
+                                          removed=removed, pairs=pairs, usage=copy.deepcopy(response.get('usage')),
+                                          rule_issues=copy.deepcopy(rules['issues'])))
+            report.update(kept_ids=[r['id'] for r in rows], rules=rules, final_pairs=pairs,
+                          issues=copy.deepcopy(rules['issues']), semantic_dedup='computed_from_injected_embeddings')
+            result['candidate_prompts'] = copy.deepcopy(rows)
+            if rules['passed']:
+                validate_contract('PromptSet', working, brand=brand)
+                result.update(status='passed', prompt_set=copy.deepcopy(working))
+                return result
+        result['status'] = ('needs_review' if report['reviews'] and
+                            report['reviews'][-1]['status']=='needs_review' else 'not_passed')
+        report['issues'].append(dict(code='refill_limit_exhausted', path='/generation'))
+    except DedupError as error:
+        report['issues'].append(error.issue)
+    except ContractError as error:
+        report['issues'].extend(error.issues)
+    except PromptGenerationError as error:
+        report['issues'].extend(error.issues or [dict(code=error.code, path='/input')])
+    return result

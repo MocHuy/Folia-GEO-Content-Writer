@@ -9,12 +9,19 @@
 
 ---
 
-**Bàn giao N6** [N6.5 · JSON-LD, xuất bản và MCP](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/huunghiac/README.md)
+**Bàn giao N6** [N6.5 · JSON-LD, xuất bản và MCP](../../README.md#phân-công-n6) · [Báo cáo cá nhân](../../members/huunghiac/README.md)
 
 Khi bàn giao UC-06, UC-10 và UC-11, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
 
 | File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
 | --- | --- | --- | --- | --- |
+| backend/agent/content.py | Facade reasons/can_approve, invalidate/touch | domains/editorial/approval_gate.py, units.py và shared/crypto_utils.py | N5API, workflow/verification và caller cũ | Giữ facade còn được gọi |
+| backend/n5_api.py | Dispatch và điều phối duyệt/schema/job | domains/publishing/publishing_service.py tách binding/gate | api/routers/publications.py chọn request.state.services.n5 | Giữ; chưa thay thế toàn bộ file |
+| backend/n5_repository.py | capture/record/audit/enqueue/claim/finish/recover | Chưa có repo thay thế toàn bộ | Store và N5API theo tòa soạn | Giữ; bảng audit là n5_audit |
+| backend/n5_wordpress.py | target/render/read/write/result | Chưa có adapter thay thế | N5API.posts; wordpress.py quản lý OAuth | Giữ; lease thuộc repository |
+| src/pages/ArticleDetail.tsx | Ghép giao diện báo cáo/xuất bản | src/features/articles/PublicationPanel.tsx | ArticleDetail render PublicationPanel | Giữ shell và component |
+| backend/provider.py | configured_client và facade tương thích | backend/llm/config.py, client.py, cleaner.py và contracts/llm_contracts.py | __main__, workflow/service/trial | Giữ facade; rà caller trước khi bỏ |
+
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
 
@@ -31,8 +38,8 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
    - **Tích hợp WordPress REST API:** Kết nối với WordPress thông qua tài khoản ủy quyền, hỗ trợ xuất bản ở các chế độ: `draft` (bản nháp trên CMS), `publish` (công khai).
    - **Bảo đảm Tính Bất biến & Chống trùng (Idempotency CMS):**
      - Quản lý phiên làm việc thông qua `requestId` và cơ chế lease lock.
-     - Khi mạng bị chập chờn hoặc người dùng bấm nút nhiều lần, hệ thống bảo đảm chỉ tạo duy nhất 1 bài viết trên WordPress, không bao giờ sinh ra bài viết nhân bản (Duplicate Post).
-   - **Nhật ký Kiểm toán Toàn diện (Audit Trail):** Toàn bộ hành vi (tạo bài, gửi duyệt, rút bài, duyệt, từ chối, xuất bản) đều được ghi nhận vào bảng `n5_audits` với danh tính người thực hiện, thời gian và lý do chi tiết.
+     - Khi mạng bị chập chờn hoặc người dùng bấm nút nhiều lần, hệ thống dùng job/lease và ID/slug để chống trùng; mất phản hồi chuyển `uncertain`, chỉ đối soát bằng đọc trước khi xử lý tiếp. Kiểm chứng theo bộ ca lỗi, không cam kết exactly-once tuyệt đối trên dịch vụ ngoài.
+   - **Nhật ký Kiểm toán Toàn diện (Audit Trail):** Toàn bộ hành vi (tạo bài, gửi duyệt, rút bài, duyệt, từ chối, xuất bản) đều được ghi nhận vào bảng `n5_audit` với danh tính người thực hiện, thời gian và lý do chi tiết.
 3. **Model Context Protocol (UC-11 - Extension):**
    - Thiết kế kiến trúc cho phép các tác tử AI bên ngoài kết nối và sử dụng các công cụ của Folio (truy hồi kho tri thức, kiểm tra sự thật) thông qua giao thức chuẩn MCP của Anthropic.
 
@@ -42,7 +49,7 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
 
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
-| **Frontend** | `src/pages/ArticleDetail.tsx` (Schema Tab & Publish flow)<br>`src/App.tsx` | Màn hình xem trước JSON-LD, nút gửi duyệt, nút phê duyệt của Reviewer, trạng thái kết nối WordPress |
+| **Frontend** | `src/features/articles/PublicationPanel.tsx`<br>`src/features/articles/ArticleDetail.tsx`<br>`src/App.tsx` | Màn hình xem trước JSON-LD, nút gửi duyệt, nút phê duyệt của Reviewer, trạng thái kết nối WordPress |
 | **API Endpoints** | `backend/n5_api.py` | `POST /api/articles/{id}/schema`<br>`GET /api/articles/{id}/schema`<br>`POST /api/articles/{id}/submit`<br>`POST /api/articles/{id}/decide`<br>`POST /api/articles/{id}/publication`<br>`POST /api/publication-jobs/{id}/confirm` |
 | **Core Logic** | `backend/n5_schema.py`<br>`backend/n5_wordpress.py`<br>`backend/n5_repository.py`<br>`backend/n5_contracts.py` | Engine sinh JSON-LD, client gọi WordPress API, quản lý trạng thái job xuất bản, lưu trữ audit log |
 | **Kiểm thử** | `backend/tests/test_n5_schema.py`<br>`backend/tests/test_n5_publication.py`<br>`backend/tests/test_n5_repository.py`<br>`backend/tests/test_wordpress.py` | Kiểm thử validator JSON-LD, quy trình gửi duyệt, khóa chống trùng xuất bản, từ chối tự duyệt bài |
@@ -54,3 +61,11 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
 - Bằng chứng kiểm thử tính hợp lệ của mã JSON-LD sinh ra trên công cụ **Google Rich Results Test**.
 - Kịch bản mô phỏng lỗi mạng khi xuất bản sang WordPress để chứng minh tính Idempotency và khả năng tự phục hồi trạng thái (Reconciliation).
 
+
+## Đợt A
+
+Xem [baseline, đường gọi theo tòa soạn và contract chờ xác nhận](../../members/huunghiac/A-baseline.md). Bản đồ trên ghi hiện trạng code; chưa di chuyển hay xóa module trong đợt A.
+
+## Nền tảng MCP đợt E
+
+`backend/mcp_gateway/` bọc retrieval, research, similarity, JSON-LD validator và N5API bằng SDK MCP qua stdio; contracts ở `contracts/mcp-v1/`. Các service hiện có tiếp tục được dùng; chưa chuyển workflow agent sang MCP. Xem [hướng dẫn và phần cần phối hợp](../../members/huunghiac/E-mcp.md).

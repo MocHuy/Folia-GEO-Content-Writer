@@ -3,6 +3,7 @@
 import asyncio
 import json
 import re
+from collections import deque
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -21,6 +22,9 @@ from .research import ResearchService
 from .n5_api import N5API
 from .brand_profiles import BrandProfilesAPI
 from .api.routers import register_domain_routers
+from .domains.editorial.brand_memory import purge_expired_notes
+from .domains.editorial.content_calendar import queue_next
+from .shared.crypto_utils import now
 
 
 def _seed_b04_trial_if_empty(b04):
@@ -58,14 +62,30 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     if initial_state is None and (store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3')):
         _seed_b04_trial_if_empty(b04)
 
+    error_log = deque(maxlen=200)
+
+    def record_workflow_error(failure):
+        error_log.appendleft({"at": now(), "kind": "workflow", **failure})
+
+    def record_api_error(request, status):
+        if request.url.path.startswith("/api/"):
+            route = getattr(request.scope.get("route"), "path", "/api")
+            error_log.appendleft({
+                "at": now(), "kind": "api", "stage": f"{request.method} {route}",
+                "code": f"http_{status}", "httpStatus": status,
+            })
+
     @asynccontextmanager
     async def lifespan(app):
+        await asyncio.to_thread(newsroom_services.restore_running_calendars)
+
         async def worker():
             while True:
                 await asyncio.sleep(tick_seconds)
-                await asyncio.to_thread(tick, store, ai_client)
-                for tenant in newsroom_services.active():
-                    await asyncio.to_thread(tick, tenant.store, ai_client)
+                await asyncio.to_thread(app.state.tick)
+                for newsroom_id, tenant in newsroom_services.active_items():
+                    await asyncio.to_thread(tenant.tick, on_failure=record_workflow_error, newsroom_id=newsroom_id,
+                                            membership=newsrooms.membership)
 
         task = asyncio.create_task(worker())
         try:
@@ -80,13 +100,24 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.store = store
     app.state.auth = auth
-    app.state.tick = lambda: tick(store, ai_client)
+
+    def workspace_tick(*, on_failure=record_workflow_error, newsroom_id=None, membership=None):
+        purge_expired_notes(store)
+        queue_next(store, api_handlers.articles, ai_client, ACTIVE)
+        tick(store, ai_client, on_failure=on_failure, newsroom_id=newsroom_id, membership=membership)
+
+    app.state.tick = workspace_tick
+    app.state.error_log = error_log
     app.state.wordpress = wordpress
     app.state.n5 = n5
     app.state.brand_profiles = brand_profiles
     app.state.api_handlers = api_handlers
     app.state.b04 = b04
     app.state.ai_client = ai_client
+    from .domains.editorial.calendar_model_eval import CalendarModelEvaluation
+    from .domains.editorial.evaluation import EditorialEvaluation
+    app.state.editorial_evaluation = EditorialEvaluation(ai_client)
+    app.state.calendar_model_evaluation = CalendarModelEvaluation(ai_client)
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):
@@ -94,6 +125,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     @app.exception_handler(Exception)
     async def unexpected(request, error):
+        record_api_error(request, 500)
         return JSONResponse(
             {"error": "Có lỗi xử lý; không trả nội dung nội bộ."}, status_code=500
         )
@@ -133,16 +165,24 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     newsroom_id = request.query_params.get("newsroom")
                 if request.url.path == "/api/wordpress/callback" and not newsroom_id:
                     newsroom_id = request.cookies.get("folio_oauth_newsroom")
-                if newsroom_id and not request.url.path.startswith("/api/newsrooms"):
+                if newsroom_id and not request.url.path.startswith(("/api/newsrooms", "/api/admin/")):
                     membership = newsrooms.membership(user["username"], newsroom_id)
                     tenant = await asyncio.to_thread(newsroom_services.get, newsroom_id, membership["name"])
                     request.state.services = tenant
-                    user = {**user, "role": membership["role"], "canPublish": membership["canPublish"], "newsroomId": newsroom_id}
+                    newsroom_role = membership["role"]
+                    role = newsroom_role
+                    if newsroom_role == "editor_in_chief":
+                        path = request.url.path[5:]
+                        role = "owner" if path == "articles" or path.startswith(("articles/", "publication-jobs/")) else "writer"
+                    user = {**user, "role": role, "newsroomRole": newsroom_role,
+                            "canPublish": membership["canPublish"], "newsroomId": newsroom_id}
                 authorize(user, request.url.path[5:], request.method)
             except ApiError as error:
                 return JSONResponse({"error": error.message}, status_code=error.status)
             request.state.user = user
         response = await call_next(request)
+        if response.status_code >= 500:
+            record_api_error(request, response.status_code)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers["Cache-Control"] = "no-store"

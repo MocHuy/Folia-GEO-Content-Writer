@@ -3,8 +3,9 @@ import { Users } from "lucide-react";
 import { api } from "../../api";
 import { isRunning, Modal } from "../../components";
 import type { Article, ArticleAssignment as Assignment } from "../../types";
+import { articleRole, type NewsroomRole } from "../newsrooms/types";
 
-type Member = { username: string; role: "writer" | "reviewer" | "owner" };
+type Member = { username: string; role: NewsroomRole };
 const fields = [
   { key: "writer", label: "Người viết" },
   { key: "reviewer", label: "Người duyệt" },
@@ -104,7 +105,7 @@ export default function ArticleAssignment({
             {members &&
               fields.map(({ key, label }) => {
                 const choices = members.filter(
-                  (member) => member.role === key || member.role === "owner",
+                  (member) => member.role === key || articleRole(member.role) === "owner",
                 );
                 const previous = draft[key];
                 return (

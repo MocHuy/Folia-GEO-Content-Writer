@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
 from backend.agent.content import begin, content_hash, touch
-from backend.agent.editor import JUDGE, RUBRIC, judge_schema, judgment_items, review_article, validate_judgment
+from backend.domains.editorial.editor import JUDGE, RUBRIC, judge_schema, judgment_items, review_article, validate_judgment
 from backend.agent.retrieval import POLICY
 from backend.agent.workflow import advance
 from backend.agent.writer import draft_snapshot, materialize_draft, model_context, outline_article, write_article
@@ -214,12 +214,12 @@ def test_numeric_guard_ignores_link_urls_and_does_not_replace_fact_checking():
     data['sources'][0]['chunks'][0]['quote'] += ' Mẫu hướng dẫn dùng 250 ml nước.'
     expanded = expand_draft(raw, data['outline'], data['sources'])
     article = {**run_demo(), **materialize_draft(expanded, data['sources'])}
-    from backend.agent.validators import validate_article
+    from backend.domains.editorial.validators import validate_article
     assert 'geo-number-citation' in {i['rule_id'] for i in validate_article(article)['issues']}
 
 
 def test_long_answer_first_becomes_an_editorial_finding():
-    from backend.agent.validators import validate_article
+    from backend.domains.editorial.validators import validate_article
 
     data = sample()
     raw = draft_output(data['draft'])
@@ -272,7 +272,7 @@ def test_writer_uses_the_supplied_brand_without_waiting_for_n2(brand):
         return raw
 
     write_article(article, call)
-    from backend.agent.validators import validate_article
+    from backend.domains.editorial.validators import validate_article
     assert 'brand-pronouns' not in {i['rule_id'] for i in validate_article(article)['issues']}
 
 
@@ -686,7 +686,7 @@ def test_writer_truncated_output_raises_token_limit_and_rejects_partial_json(bud
 @pytest.mark.parametrize('long_title', [False, True])
 def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title):
     import httpx
-    from backend.agent.validators import validate_article
+    from backend.domains.editorial.validators import validate_article
     from backend.agent.writer_contracts import draft_output
     from backend.llm.client import Client
     from backend.n4_demo import sample

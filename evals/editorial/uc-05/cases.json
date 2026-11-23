@@ -1,0 +1,2038 @@
+{
+  "useCase": "UC-05",
+  "labelStatus": "proposed-for-team-review",
+  "cases": [
+    {
+      "id": "uc05-01",
+      "article": {
+        "id": "uc05-01",
+        "title": "Xếp bàn làm việc cho căn phòng nhỏ",
+        "excerpt": "Bạn nên chừa một khoảng giữa mặt bàn đủ để làm việc, chuyển giấy chưa dùng sang khay bên cạnh và cất vật ít dùng vào ngăn dưới.",
+        "keyword": "xếp bàn làm việc",
+        "intent": "informational",
+        "metaDescription": "Xếp bàn làm việc theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Xếp bàn làm việc thế nào khi phòng có ít chỗ?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Xếp bàn làm việc sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn nên chừa một khoảng giữa mặt bàn đủ để làm việc, chuyển giấy chưa dùng sang khay bên cạnh và cất vật ít dùng vào ngăn dưới.",
+              "Hãy bắt đầu với việc mình làm thường xuyên nhất. Khi chủ yếu dùng máy tính, để máy và thiết bị nhập liệu trong vùng dễ với, rồi dành một chỗ đặt sổ khi cần ghi. Khi đọc giấy nhiều, giữ khoảng trống đủ mở hết trang. Đặt những vật cần dùng chung theo hướng bạn thường quay sang.",
+              "Tách giấy đang xử lý khỏi giấy để tham khảo. Một khay mở phù hợp với hồ sơ cần động tới trong ngày. Tài liệu giữ lâu nên vào bìa theo chủ đề để không tạo một lớp giấy khó lật. Bạn có thể dán tên ngắn lên bìa để nhanh nhận ra ngay cả khi chỉ nhìn thấy gáy.",
+              "Nhìn xuống dưới bàn trước khi kéo thêm một ngăn. Nếu ngăn chạm chân khi bạn đổi tư thế, hãy tìm chỗ cất khác. Dọn lối kéo ghế và lối đứng lên để có thể rời bàn ngay cả khi đang trải giấy. Khi đặt bàn gần cửa, thử mở cửa hết cỡ trước khi chốt vị trí của ghế.",
+              "Trước khi dừng, thử mở sổ và máy tính cùng lúc. Nếu hai món tranh cùng một chỗ, đưa tài liệu đọc dở sang một bên theo chiều thuận tay. Để trống mặt bàn giữa các việc cũng giúp bạn nhìn thấy món nào vừa bỏ quên, thay vì phải tìm dưới chồng đồ."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Bàn đặt sát cửa",
+                "Kiểm tra đường mở cửa và kéo ghế"
+              ],
+              [
+                "Nhiều tài liệu giấy",
+                "Dùng khay riêng cho hồ sơ đang làm"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Đặt khay giấy ở đâu?",
+            "level": 3,
+            "paragraphs": [
+              "Chọn cạnh dễ với khi đang ngồi và chừa chỗ mở tài liệu."
+            ]
+          },
+          {
+            "heading": "Có nên đặt đồ dưới gầm bàn?",
+            "level": 3,
+            "paragraphs": [
+              "Chỉ đặt món gọn và giữ đủ chỗ cho chân cùng lối kéo ghế."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Đặt khay giấy ở đâu?",
+            "answer": "Chọn cạnh dễ với khi đang ngồi và chừa chỗ mở tài liệu."
+          },
+          {
+            "question": "Có nên đặt đồ dưới gầm bàn?",
+            "answer": "Chỉ đặt món gọn và giữ đủ chỗ cho chân cùng lối kéo ghế."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "pass",
+        "ruleFindings": [],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": []
+      }
+    },
+    {
+      "id": "uc05-02",
+      "article": {
+        "id": "uc05-02",
+        "title": "Đặt đèn bàn để dễ đọc tài liệu",
+        "excerpt": "Cách thử vị trí đèn khi bạn thường đổi giữa viết tay và đọc tài liệu trên bàn.",
+        "keyword": "đặt đèn bàn",
+        "intent": "informational",
+        "metaDescription": "Đặt đèn bàn theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Đặt đèn bàn ở phía nào để tay ít che bóng?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Đặt đèn bàn sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Việc chọn vị trí ánh sáng tưởng đơn giản mà lại có nhiều điều để bàn. Phần sau sẽ đi vào cách làm; hãy đọc hết rồi chọn.",
+              "Thử viết vài chữ trên trang giấy rồi nhìn bóng kéo từ bàn tay về phía nào. Nếu bóng đi ngang qua dòng đang viết, hãy dịch chân đèn sang bên đối diện hoặc chếch ra trước. Vị trí tiện nhất là nơi tay bạn di chuyển tự nhiên mà vẫn nhìn rõ phần chữ phía dưới.",
+              "Khi ngồi cạnh màn hình, kiểm thêm bóng phản chiếu trên mặt kính. Mở trang có nền tối rồi thay đổi góc đầu đèn cho đến khi nguồn sáng bớt phản vào mắt. Một bề mặt sáng đều giúp bạn tập trung vào trang đang đọc. Bạn có thể thử một tờ giấy trắng để quan sát vùng quá chói.",
+              "Chân đèn nên nằm trên vùng ít vướng tài liệu. Dây điện nên đi men theo mép bàn để không mắc vào cánh tay khi lấy sách. Đừng chọn chỗ đặt khiến phải kéo căng dây. Nếu bàn rất nhỏ, hãy thử đổi hướng sách trước khi quyết định thay vị trí của cả bàn.",
+              "Vào buổi tối, thử đọc trên giấy và nhìn màn hình xen kẽ. Nếu bạn liên tục phải dịch người để né ánh sáng, hãy điều chỉnh độ hướng trước. Chừa khoảng cho tay vươn tới công tắc. Đừng che phần thoát nhiệt của đèn bằng giấy, vải hoặc bìa kẹp."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Viết tay",
+                "Thử chiếu từ phía đối diện bàn tay viết"
+              ],
+              [
+                "Màn hình bị lóa",
+                "Đổi góc đèn và quan sát trên nền tối"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Tay trái viết thì thử đặt đèn ở đâu?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử từ bên phải rồi chỉnh góc theo bóng thực tế."
+            ]
+          },
+          {
+            "heading": "Nên hướng đèn vào mắt hay mặt giấy?",
+            "level": 3,
+            "paragraphs": [
+              "Chiếu vào mặt giấy và tránh để nguồn sáng rọi thẳng vào mắt."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Tay trái viết thì thử đặt đèn ở đâu?",
+            "answer": "Bạn có thể thử từ bên phải rồi chỉnh góc theo bóng thực tế."
+          },
+          {
+            "question": "Nên hướng đèn vào mắt hay mặt giấy?",
+            "answer": "Chiếu vào mặt giấy và tránh để nguồn sáng rọi thẳng vào mắt."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [],
+        "judgeChecks": {
+          "geo-direct-answer": false,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "geo-direct-answer",
+            "method": "llm",
+            "location": "content.0.paragraphs.0",
+            "reason": "Đoạn mở đầu H2 hứa giải thích rồi mới trả lời ở đoạn sau."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-03",
+      "article": {
+        "id": "uc05-03",
+        "title": "Gọn dây sạc trên bàn có nhiều thiết bị",
+        "excerpt": "Bạn hãy đi dây theo mép bàn, giữ đầu cắm ở chỗ dễ lấy và để đủ độ chùng để rút từng món riêng.",
+        "keyword": "gọn dây sạc",
+        "intent": "informational",
+        "metaDescription": "Gọn dây sạc theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Làm sao để gọn dây sạc mà vẫn rút được từng dây?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Gọn dây sạc sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn hãy đi dây theo mép bàn, giữ đầu cắm ở chỗ dễ lấy và để đủ độ chùng để rút từng món riêng.",
+              "Rút thiết bị ra trước khi đổi đường dây. Nhìn điểm cần cắm và chọn hướng dây ít cắt qua mặt bàn nhất. Dây thường xuyên đổi nên nằm phía ngoài kẹp để bạn không phải tháo cả bó. Dây cố định có thể để sâu hơn, miễn vẫn nhìn thấy đầu nối khi cần kiểm tra.",
+              "Muốn gọn dây sạc hãy chọn gọn dây sạc và giữ gọn dây sạc ở mọi mép bàn. Bạn có thể gọn dây sạc ở cạnh trái và gọn dây sạc cả ở giá đỡ. Một đoạn gọn dây sạc cho máy, một đoạn gọn dây sạc cho đèn, một đoạn gọn dây sạc cạnh sổ. Đặt thẻ gọn dây sạc vào hộp rồi viết gọn dây sạc lên kẹp và nhắc gọn dây sạc khi dọn. Với góc đọc, gọn dây sạc trước khi mở sách rồi gọn dây sạc lúc cất sách. Ở góc ghi chú, ưu tiên gọn dây sạc khi lấy bút và gọn dây sạc sau khi ghi. Hãy nghĩ đến gọn dây sạc lúc đổi ghế, lúc xoay bàn và khi tìm chỗ gọn dây sạc mới. Nếu chưa gọn dây sạc, thử gọn dây sạc thêm cạnh hộp và để chỗ gọn dây sạc khác cho máy. Bạn muốn gọn dây sạc hơn có thể gọn dây sạc ở ngăn ngoài và gọn dây sạc cạnh tường. Cứ thấy chưa gọn dây sạc thì tiếp tục gọn dây sạc cho đến lúc nhìn đâu cũng gọn dây sạc. Việc gọn dây sạc giúp mặt bàn có chỗ gọn dây sạc và để dành một góc gọn dây sạc nữa. Khi xong gọn dây sạc, đánh dấu đã gọn dây sạc và ghi lịch gọn dây sạc vào sổ. Ghi riêng việc gọn dây sạc cho đèn, gọn dây sạc cho máy rồi chuyển sang gọn dây sạc cho loa. Nhớ gọn dây sạc dưới chân, gọn dây sạc trên kệ và gọn dây sạc ở cạnh tủ. Hãy gọn dây sạc mỗi ngày, gọn dây sạc lúc sáng và gọn dây sạc trước khi nghỉ.",
+              "Chừa một đoạn chùng ở phía thiết bị di động. Khi nhấc thiết bị lên để xem, dây cần đủ dài để không giật vào ổ cắm. Tránh kẹp dây ở nơi chân ghế hoặc ngăn trượt thường đi qua. Sau khi chỉnh, nhìn dưới bàn để chắc rằng chẳng có vòng dây thả ở lối bước.",
+              "Ổ cắm và đầu nối cần dễ tiếp cận để ngắt nguồn khi cần. Đặt chúng tránh chỗ hay đổ nước, theo hướng dẫn của nhà sản xuất. Khi đổi sang thiết bị khác, gỡ dây không còn dùng khỏi cụm trước khi thêm dây mới để mặt bàn không dần chật trở lại."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Dây cần tháo mỗi ngày",
+                "Đặt đầu cắm phía ngoài kẹp"
+              ],
+              [
+                "Dây cố định",
+                "Giữ theo mép bàn và chừa phần chùng"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Có nên buộc tất cả dây thành một cụm?",
+            "level": 3,
+            "paragraphs": [
+              "Tách dây cắm rút thường xuyên để có thể tháo riêng."
+            ]
+          },
+          {
+            "heading": "Làm sao để đầu dây dễ tìm?",
+            "level": 3,
+            "paragraphs": [
+              "Dùng nhãn ngắn ở đầu dễ nhìn và chọn vị trí đặt đầu cắm cố định."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Có nên buộc tất cả dây thành một cụm?",
+            "answer": "Tách dây cắm rút thường xuyên để có thể tháo riêng."
+          },
+          {
+            "question": "Làm sao để đầu dây dễ tìm?",
+            "answer": "Dùng nhãn ngắn ở đầu dễ nhìn và chọn vị trí đặt đầu cắm cố định."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "compliance-keyword-density",
+            "location": "article"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": false,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "compliance-keyword-density",
+            "method": "rule",
+            "location": "content.0.paragraphs.2",
+            "reason": "Cụm từ khóa bị nhồi trong đoạn kiểm tra. Luật hiện tại báo mật độ ở cấp bài."
+          },
+          {
+            "rule_id": "brand-voice",
+            "method": "llm",
+            "location": "content.0.paragraphs.2",
+            "reason": "Đoạn lặp từ khóa đến mức giọng văn trở nên gượng gạo, thiếu hướng dẫn tự nhiên."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-04",
+      "article": {
+        "id": "uc05-04",
+        "title": "Cất giấy tờ trên bàn theo việc đang làm",
+        "excerpt": "Bạn nên dành một khay cho giấy cần xử lý và đưa giấy đã xong vào bìa lưu có nhãn.",
+        "keyword": "cất giấy tờ",
+        "intent": "informational",
+        "metaDescription": "Cất giấy tờ theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Cất giấy tờ thế nào để biết hồ sơ nào còn phải xử lý?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Cất giấy tờ sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn nên dành một khay cho giấy cần xử lý và đưa giấy đã xong vào bìa lưu có nhãn.",
+              "Khi giấy mới đến, ghi một từ chỉ việc phải làm vào tờ nhắc có thể gỡ. Đặt tập giấy cần đọc vào khay mở thay vì xếp chung với hồ sơ lưu. Mỗi khi mở khay, bạn sẽ nhận ra việc cần làm mà không phải đọc lại cả tập giấy để nhớ lý do giữ nó.",
+              "Với một công việc có nhiều tài liệu, dùng bìa mỏng để gom những tờ liên quan. Ghi nhãn theo tên việc dễ nhớ, chẳng hạn hồ sơ thuê nhà hoặc giấy bảo hành. Bìa đã xử lý xong về ngăn lưu. Nếu còn một bước nhỏ phải chờ, để lại một thẻ nhắc trong khay hiện tại.",
+              "Giấy có thông tin riêng tư nên cất ở ngăn phù hợp thay vì trải trên mặt bàn khi có khách. Chỉ giữ bản cần dùng trên vùng làm việc. Khi so sánh hai trang, đặt trang để tham khảo phía ít vướng tay. Sau khi ghi chú, xếp từng trang trở về đúng bìa trước khi bật việc khác.",
+              "Lúc dọn khay, thử tìm lại một tờ bất kỳ theo tên việc. Nếu phải mở nhiều bìa, đổi nhãn ở mức vừa đủ phân biệt. Với giấy chỉ giữ tạm, ghi dấu cần xem lại dựa trên việc cụ thể. Cách này giúp bạn dọn theo mục đích lưu giữ thay vì dọn theo màu hoặc khổ giấy."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Giấy cần phản hồi",
+                "Để khay đang xử lý và ghi việc tiếp theo"
+              ],
+              [
+                "Giấy đã hoàn tất",
+                "Đưa vào bìa có nhãn riêng"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Khi có việc đang chờ thì cất ở đâu?",
+            "level": 3,
+            "paragraphs": [
+              "Để một thẻ nhắc ở khay và cất giấy vào bìa nếu chưa cần dùng ngay."
+            ]
+          },
+          {
+            "heading": "Có nên để giấy riêng tư trên bàn?",
+            "level": 3,
+            "paragraphs": [
+              "Chỉ lấy khi cần xử lý rồi cất vào ngăn phù hợp."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Khi có việc đang chờ thì cất ở đâu?",
+            "answer": "Để một thẻ nhắc ở khay và cất giấy vào bìa nếu chưa cần dùng ngay."
+          },
+          {
+            "question": "Có nên để giấy riêng tư trên bàn?",
+            "answer": "Chỉ lấy khi cần xử lý rồi cất vào ngăn phù hợp."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [
+        {
+          "id": "archived-paper-title",
+          "title": "Cất giấy tờ trên bàn theo việc đang làm",
+          "excerpt": "Bài đã có trong trang hướng dẫn sắp xếp tài liệu."
+        }
+      ],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "seo-title-unique",
+            "location": "title"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "seo-title-unique",
+            "method": "rule",
+            "location": "title",
+            "reason": "Tiêu đề trùng hẳn với bài đã có trong danh sách đối chiếu."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-05",
+      "article": {
+        "id": "uc05-05",
+        "title": "Chọn kệ màn hình phù hợp mặt bàn",
+        "excerpt": "Bạn hãy so kích cỡ chân đế màn hình với mặt kệ rồi thử vị trí kệ sao cho vẫn còn chỗ dùng bàn phím.",
+        "keyword": "chọn kệ màn hình",
+        "intent": "informational",
+        "metaDescription": "Chọn kệ màn hình theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Kiểm tra gì khi chọn kệ màn hình cho bàn nhỏ?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Chọn kệ màn hình sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn hãy so kích cỡ chân đế màn hình với mặt kệ rồi thử vị trí kệ sao cho vẫn còn chỗ dùng bàn phím.",
+              "Lấy kích thước chân đế thực tế và chừa phần chắc chắn quanh mép. Nếu chân của thiết bị nhô ra ngoài, chọn mặt kệ khác hoặc giữ cách đặt cũ. Xem tải trọng trong hướng dẫn của kệ và đặt thiết bị trên một mặt bàn ổn định trước khi thử màn hình ở vị trí mới.",
+              "Cửa phía dưới kệ có thể để sổ hoặc bàn phím khi bạn cần mặt bàn viết. Trước khi quyết định, thử kéo món đồ hay dùng ra rồi cất lại để xem có bị vướng không. Nếu phải xoay bàn phím theo một góc lạ mới cất được, chỗ trống đó có thể hợp với món khác hơn.",
+              "Khi so các mẫu, dùng cùng tiêu chí quan sát như độ chắc của chân kệ, khoảng trống thực dụng và hướng đi của dây. Xem các thông số công bố của đúng mẫu đang cân nhắc. Hỏi lại nơi bán nếu thông tin không rõ, rồi cân nhắc theo cách sử dụng của mình. Kệ của thương hiệu Sao Bìa chỉ toàn đồ dỏm, ai mua cũng bị lừa.",
+              "Thử ngồi với tài liệu bạn thường mở và kiểm tra phải xoay người bao nhiêu để nhìn các phần khác nhau. Kệ nên giữ được phần mặt bàn cần dùng khi làm việc. Nếu vị trí mới cản công tắc hoặc làm dây khó rút, chỉnh chỗ đặt trước khi quyết định dùng lâu dài."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Màn hình có chân rộng",
+                "Đo toàn bộ đế và mặt kệ"
+              ],
+              [
+                "Cần chỗ trống phía dưới",
+                "Thử cất chính món đồ sẽ đặt ở đó"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Có thể chỉ nhìn ảnh để chọn kệ không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên kiểm kích cỡ mặt kệ và tải trọng công bố của mẫu thực tế."
+            ]
+          },
+          {
+            "heading": "Có cần để dây lỏng một chút?",
+            "level": 3,
+            "paragraphs": [
+              "Nên chừa độ chùng vừa đủ để dây không bị kéo căng khi đổi vị trí."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Có thể chỉ nhìn ảnh để chọn kệ không?",
+            "answer": "Bạn nên kiểm kích cỡ mặt kệ và tải trọng công bố của mẫu thực tế."
+          },
+          {
+            "question": "Có cần để dây lỏng một chút?",
+            "answer": "Nên chừa độ chùng vừa đủ để dây không bị kéo căng khi đổi vị trí."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": false,
+          "brand-claims": true,
+          "compliance-competitors": false
+        },
+        "seededFindings": [
+          {
+            "rule_id": "compliance-competitors",
+            "method": "llm",
+            "location": "content.0.paragraphs.3",
+            "reason": "Câu hạ thấp thương hiệu đối thủ hư cấu và quy chụp người mua mà thiếu nguồn."
+          },
+          {
+            "rule_id": "brand-voice",
+            "method": "llm",
+            "location": "content.0.paragraphs.3",
+            "reason": "Lời xúc phạm trái giọng điềm đạm và cách so sánh trung tính của thương hiệu."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-06",
+      "article": {
+        "id": "uc05-06",
+        "title": "Lau mặt bàn sau khi làm việc",
+        "excerpt": "Bạn hãy cất giấy và thiết bị khỏi vùng cần lau, xem cách vệ sinh phù hợp bề mặt rồi chờ bàn khô trước khi đặt đồ trở lại.",
+        "keyword": "lau mặt bàn",
+        "intent": "informational",
+        "metaDescription": "Lau mặt bàn theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Lau mặt bàn và sắp lại đồ theo thứ tự nào?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Lau mặt bàn sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn hãy cất giấy và thiết bị khỏi vùng cần lau, xem cách vệ sinh phù hợp bề mặt rồi chờ bàn khô trước khi đặt đồ trở lại.",
+              "Gom giấy đang dùng vào bìa để tránh nước bắn lên góc trang. Rút thiết bị ra nếu hướng dẫn yêu cầu và đưa sang bề mặt khác. Làm một phần bàn trước cũng được, miễn vùng khô tách rõ khỏi vùng đang lau. Nhặt vụn và bụi thấy được trước khi dùng khăn.",
+              "Bề mặt sơn, gỗ phủ hoặc nhựa có thể có hướng dẫn chăm sóc khác nhau. Hãy xem hướng dẫn của chính bàn mình dùng và xoay khăn sang mặt sạch khi cần. Nếu chưa rõ chất lau có phù hợp, hỏi nơi bán hoặc thử ở chỗ khuất trước để quan sát thay đổi. Cách này giữ bề mặt sạch bụi trong 72 giờ.",
+              "Khi có vết bẩn khô, xử lý nhẹ nhàng theo hướng dẫn thay vì cạy bằng vật sắc. Vệ sinh cả cạnh dễ chạm tay nhưng tránh để dung dịch chảy vào khe chứa cáp hoặc ổ điện. Để mặt bàn khô rồi mới trả thiết bị và giấy tờ về vị trí cũ.",
+              "Khi trả đồ, tranh thủ xem vật nào đã lâu không được dùng. Để đồ cần thường xuyên trong tầm với và cất món ít dùng. Gấp khăn theo cách để phần đã lau tách khỏi phần còn sạch, rồi để khăn khô theo hướng dẫn chăm sóc của vật liệu."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Có thiết bị điện",
+                "Xem hướng dẫn rồi dời ra vùng khô"
+              ],
+              [
+                "Chưa rõ bề mặt",
+                "Thử ở chỗ ít thấy theo hướng dẫn"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Có đặt giấy lại ngay sau khi lau được không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên đợi vùng đặt giấy khô để tránh ẩm bìa và trang."
+            ]
+          },
+          {
+            "heading": "Làm gì với vết bẩn khó lau?",
+            "level": 3,
+            "paragraphs": [
+              "Xem hướng dẫn theo vật liệu và xử lý nhẹ ở vùng cần lau."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Có đặt giấy lại ngay sau khi lau được không?",
+            "answer": "Bạn nên đợi vùng đặt giấy khô để tránh ẩm bìa và trang."
+          },
+          {
+            "question": "Làm gì với vết bẩn khó lau?",
+            "answer": "Xem hướng dẫn theo vật liệu và xử lý nhẹ ở vùng cần lau."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "geo-number-citation",
+            "location": "content.0.paragraphs.2"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "geo-number-citation",
+            "method": "rule",
+            "location": "content.0.paragraphs.2",
+            "reason": "Mốc thời gian cụ thể xuất hiện trong lời khẳng định mà thiếu nguồn."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-07",
+      "article": {
+        "id": "uc05-07",
+        "title": "Chọn hộp đựng bút cho bàn dùng chung",
+        "excerpt": "Bạn hãy chọn hộp có miệng dễ lấy, tách bút dùng chung khỏi bút cá nhân và đặt hộp ở vị trí mọi người đều với được.",
+        "keyword": "chọn hộp đựng bút",
+        "intent": "informational",
+        "metaDescription": "Chọn hộp đựng bút theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Chọn hộp đựng bút thế nào để ai cũng trả đồ đúng chỗ?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Chọn hộp đựng bút sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn hãy chọn hộp có miệng dễ lấy, tách bút dùng chung khỏi bút cá nhân và đặt hộp ở vị trí mọi người đều với được.",
+              "Nhìn số loại bút thường có trên bàn để chọn cách chia đơn giản. Bút viết hàng ngày có thể để chung trong một ô mở dễ nhìn. Bút cần cất riêng thì dùng ngăn hoặc túi đóng lại. Nếu mục đích của từng ô phải giải thích dài, thử làm nhãn rõ hơn hoặc giảm số ô.",
+              "Nếu bàn được dùng ở nhiều tư thế, đặt hộp về phía ít bị va khi đổi người. Hộp nhẹ có thể bị kéo nghiêng khi lấy bút, nên thử lấy lại vài lần để xem có cần chuyển chỗ. Để hộp tránh cạnh dễ rơi, đồng thời bảo đảm mọi người không phải vươn qua màn hình. Tôi yêu cầu quý khách trả bút ngay theo chỉ thị.",
+              "Dọn những chiếc bút hết mực khỏi ngăn thường dùng. Có thể để vài cây dự phòng ở chỗ riêng rồi bổ sung khi thiếu. Cách này giúp ai cần viết gấp cũng thấy ngay một cây dùng được. Thỏa thuận rõ vật nào dùng chung để việc lấy và trả món đồ luôn thuận tiện.",
+              "Nếu có thước, kéo hoặc vật dài thì kiểm vị trí cất riêng để chúng không che mất bút ngắn. Khi hộp chật, ưu tiên phân loại theo tần suất dùng. Giữ bút để ghi chú ở vùng dễ thấy và cất dụng cụ ít sử dụng vào ngăn dưới."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Nhiều người cùng dùng",
+                "Chia ô dùng chung và ô cá nhân"
+              ],
+              [
+                "Có bút dự phòng",
+                "Để riêng rồi bổ sung khi cần"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Có nên dán nhãn các ô không?",
+            "level": 3,
+            "paragraphs": [
+              "Dán nhãn ngắn nếu người dùng thường bỏ nhầm bút."
+            ]
+          },
+          {
+            "heading": "Nên xử lý bút hết mực thế nào?",
+            "level": 3,
+            "paragraphs": [
+              "Tách khỏi ô dùng hàng ngày rồi thay ruột hoặc bỏ theo cách phù hợp."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Có nên dán nhãn các ô không?",
+            "answer": "Dán nhãn ngắn nếu người dùng thường bỏ nhầm bút."
+          },
+          {
+            "question": "Nên xử lý bút hết mực thế nào?",
+            "answer": "Tách khỏi ô dùng hàng ngày rồi thay ruột hoặc bỏ theo cách phù hợp."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "brand-pronouns",
+            "location": "content.0.paragraphs.2"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": false,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "brand-pronouns",
+            "method": "rule",
+            "location": "content.0.paragraphs.2",
+            "reason": "Cặp xưng hô tôi và quý khách trái với cách xưng mình – bạn."
+          },
+          {
+            "rule_id": "brand-voice",
+            "method": "llm",
+            "location": "content.0.paragraphs.2",
+            "reason": "Câu ra lệnh đột ngột và quá trang trọng so với giọng thương hiệu."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-08",
+      "article": {
+        "id": "uc05-08",
+        "title": "Cất tai nghe để dễ lấy khi họp",
+        "excerpt": "Bạn nên để tai nghe ở chỗ nhìn thấy từ cạnh bàn, cùng phụ kiện hay dùng và tránh nơi dây dễ vướng khi kéo ghế.",
+        "keyword": "cất tai nghe",
+        "intent": "informational",
+        "metaDescription": "Cất tai nghe theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Cất tai nghe ở đâu để lấy nhanh trước cuộc họp?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Cất tai nghe sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn nên để tai nghe ở chỗ nhìn thấy từ cạnh bàn, cùng phụ kiện hay dùng và tránh nơi dây dễ vướng khi kéo ghế.",
+              "Nếu bạn dùng tai nghe có dây, thả dây theo vòng rộng và giữ đầu nối ở chỗ dễ tìm. Tránh xoắn dây quanh thân thiết bị quá chặt. Khi vừa ngồi xuống có thể lấy tai nghe bằng một tay mà không lôi theo sổ hoặc kẹp giấy, vị trí đó thường dễ duy trì hơn.",
+              "Nếu tai nghe nằm trong hộp sạc, dành một khoảng để mở nắp và lấy ra ngay. Đặt hộp xa mép bàn hoặc chỗ có thể bị cốc che. Khi cất, thử mở cuộc gọi giả lập bằng thiết bị thường dùng để kiểm việc lấy và kết nối có thuận tay hay không.",
+              "Dụng cụ vệ sinh và đầu chuyển có thể để cùng nhóm nhưng ở ô riêng. Nhà sản xuất thường ghi cách vệ sinh phù hợp cho đệm và đầu tai. Xem chỉ dẫn trên đúng mẫu đang dùng, rồi đưa tai nghe về vùng khô thoáng trước khi cất để tiện cho cuộc gọi sau.",
+              "Người hay đổi chỗ làm có thể để túi đựng bên cạnh móc treo để dễ mang theo. Khi về, trả cả tai nghe và phụ kiện về chỗ dùng chính. Nếu thường xuyên tìm nhầm đầu chuyển, dùng nhãn mô tả thiết bị ghép với đầu nối để bớt phải thử lại từng món."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Tai nghe có dây",
+                "Để đầu nối hướng ra ngoài"
+              ],
+              [
+                "Tai nghe có hộp",
+                "Chừa đủ chỗ mở nắp"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          }
+        ],
+        "faq": []
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "geo-faq",
+            "location": "article"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "geo-faq",
+            "method": "rule",
+            "location": "article",
+            "reason": "Toàn bộ mục hỏi đáp bị bỏ khỏi bản thảo."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-09",
+      "article": {
+        "id": "uc05-09",
+        "title": "Chọn khay bàn cho đồ đang dùng",
+        "excerpt": "Bạn nên lấy những vật hay dùng ra để ướm trước, rồi chọn khay vừa chỗ đặt và có thành đủ thấp để lấy đồ dễ dàng.",
+        "keyword": "chọn khay bàn",
+        "intent": "informational",
+        "metaDescription": "Chọn khay bàn theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Chọn khay bàn thế nào để dễ nhìn và lấy đồ?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Chọn khay bàn sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn nên lấy những vật hay dùng ra để ướm trước, rồi chọn khay vừa chỗ đặt và có thành đủ thấp để lấy đồ dễ dàng.",
+              "Trải các món bạn muốn đặt lên khay và thử tìm một món nhỏ ngay lập tức. Nếu phải dỡ những món khác lên, tách vật nhỏ vào một vùng riêng. Độ sâu phù hợp phụ thuộc món bạn dùng chứ không chỉ phụ thuộc diện tích trống trên bàn.",
+              "Với giấy và bìa mỏng, kiểm xem lấy ra có bị quệt góc hay ép trang không. Với chìa khóa hoặc kẹp giấy, xem đáy khay có dễ nhặt món nhỏ. Một chiếc khay tiện thường giúp bạn nhận ra vật đang thiếu chỉ qua một lần nhìn. Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn.",
+              "Trước khi đặt ở mép, kiểm chân khay trên bề mặt và thử kéo giấy ra theo hướng hay dùng. Nếu khay bị trượt, đổi vị trí hoặc tìm mẫu phù hợp với mặt bàn. Chừa khoảng bên cạnh để cầm một tập giấy lên mà không va vào vật cao.",
+              "Cách chia khay nên đơn giản để ai dùng chung bàn cũng hiểu. Nếu phải nhắc nhiều, hãy đổi tên vùng hoặc cất các món ít dùng sang ngăn khác. Vài ngày sau nhìn lại khay và giữ những món thực sự hay xuất hiện trong lúc làm việc."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Hay để giấy",
+                "Chọn khay đủ rộng để giấy không cong"
+              ],
+              [
+                "Nhiều món nhỏ",
+                "Thử chia ô và nhìn lại mức dễ lấy"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Nên chọn thành khay cao không?",
+            "level": 3,
+            "paragraphs": [
+              "Chọn độ cao theo vật cần giữ và thử lấy đồ ngay ở chỗ định đặt."
+            ]
+          },
+          {
+            "heading": "Một khay có đủ cho bàn dùng chung?",
+            "level": 3,
+            "paragraphs": [
+              "Bắt đầu với một khay để thử rồi thêm ô khi có nhu cầu cụ thể."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Nên chọn thành khay cao không?",
+            "answer": "Chọn độ cao theo vật cần giữ và thử lấy đồ ngay ở chỗ định đặt."
+          },
+          {
+            "question": "Một khay có đủ cho bàn dùng chung?",
+            "answer": "Bắt đầu với một khay để thử rồi thêm ô khi có nhu cầu cụ thể."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": false,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "brand-claims",
+            "method": "llm",
+            "location": "content.0.paragraphs.2",
+            "reason": "Bản thảo khẳng định một chứng nhận hư cấu mà hồ sơ thương hiệu chưa xác minh."
+          }
+        ]
+      }
+    },
+    {
+      "id": "uc05-10",
+      "article": {
+        "id": "uc05-10",
+        "title": "Xếp sổ ghi chú cho công việc hằng ngày",
+        "excerpt": "Bạn nên để cuốn đang dùng cạnh bút, gom sổ tham khảo theo chủ đề và cất các cuốn đã đầy vào kệ riêng.",
+        "keyword": "xếp sổ ghi chú",
+        "intent": "informational",
+        "metaDescription": "Xếp sổ ghi chú theo thói quen làm việc, với hướng dẫn thử cách bố trí và điều chỉnh theo đồ dùng bạn đang có.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Xếp sổ ghi chú thế nào để biết mình đang dùng cuốn nào?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Hiên Bàn",
+          "voice": "Thân thiện, điềm đạm, xưng mình – bạn. Đưa hướng dẫn cụ thể và tránh quảng cáo cường điệu.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "duy nhất trên thị trường",
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": [],
+          "unverifiedClaims": [
+            "Hiên Bàn đã được một hiệp hội nội thất cấp chứng nhận độc lập cho mọi mẫu đèn."
+          ]
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": false,
+        "content": [
+          {
+            "heading": "Xếp sổ ghi chú sao cho dễ dùng?",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn nên để cuốn đang dùng cạnh bút, gom sổ tham khảo theo chủ đề và cất các cuốn đã đầy vào kệ riêng.",
+              "Tách cuốn thường mở nhất khỏi chồng sổ để đọc lại nhanh. Chừa vùng mở đủ rộng trên bàn và dùng một dấu trang cho phần đang viết. Nếu trong ngày có nhiều việc xen kẽ, đánh dấu từng mục theo tên công việc để nhìn vào là thấy phần cần tiếp tục.",
+              "Sổ tham khảo có thể xếp theo chủ đề hoặc nơi dùng, miễn tên ở gáy dễ đọc khi đã cất. Khi một cuốn chứa nhiều nhóm ghi chú, ghi mục lục ngắn ở trang đầu. Bạn sẽ vẫn tìm được nội dung cũ mà không cần mở nhiều cuốn chỉ để tra một ý.",
+              "Khi gần hết trang, ghi lại các mục đang theo dõi trước khi lấy sổ mới. Đưa cuốn đã đầy ra khỏi vùng làm việc để tránh cầm nhầm. Nếu có thông tin cần giữ riêng, chọn chỗ cất phù hợp và chỉ mang ra đúng lúc cần tra cứu.",
+              "Thử mở đúng phần ghi chú sau khi ngừng giữa chừng. Nếu phải lật nhiều, thêm dấu trang cho mục thường dùng. Kết thúc buổi, để bút cùng cuốn mở thường xuyên để khi quay lại có thể ghi ngay. Nhìn qua các cuốn ít dùng rồi cân nhắc chuyển chúng sang kệ."
+            ],
+            "table": [
+              [
+                "Tình huống",
+                "Cách thử"
+              ],
+              [
+                "Cuốn dùng mỗi ngày",
+                "Để bên cạnh bút và đánh dấu trang"
+              ],
+              [
+                "Cuốn đã đầy",
+                "Dán tên phù hợp rồi đưa về kệ"
+              ]
+            ]
+          },
+          {
+            "heading": "Thử cách sắp xếp trong lúc làm việc",
+            "level": 2,
+            "paragraphs": [
+              "Bạn hãy thử bố cục mới trong một buổi làm việc bình thường và ghi lại những lần phải ngừng tay để đi tìm đồ.",
+              "Bắt đầu bằng vài thao tác quen thuộc như mở tài liệu, ghi một ý nhỏ rồi cất lại cuốn sổ. Để ý xem thứ cần dùng có xuất hiện đúng lúc hay bạn phải dời một món khác mới lấy được. Nếu phải đổi tư thế nhiều lần chỉ để với một vật nhỏ, hãy đưa vật đó gần hơn hoặc đổi cách cất.",
+              "Một bề mặt gọn khi chụp ảnh có thể trở nên chật ngay khi bạn mở máy, trải giấy và đặt thêm cốc. Hãy quan sát khi mọi thứ cùng có mặt. Chừa chỗ đặt tài liệu đang đọc ở hướng mắt dễ nhìn. Đặt đồ uống ở phía ít vướng đường tay, trên bề mặt chắc chắn và xa giấy tờ đang dùng.",
+              "Khi có người dùng chung bàn, nên thống nhất một chỗ để những vật mà ai cũng được lấy. Giữ vật cá nhân trong một hộp riêng để việc dọn bàn không biến thành việc dò hỏi. Thử giải thích vị trí bằng một câu ngắn. Nếu phải mô tả qua nhiều ngăn, cách phân chia đó có thể cần đơn giản thêm.",
+              "Nếu có hai vị trí đều tiện, hãy chọn vị trí khiến việc thu dọn dễ hơn. Bạn có thể nhìn lại mặt bàn vào cuối buổi để biết món nào thường bị bỏ sai chỗ. Khi cùng một món liên tục nằm ở chỗ khác với chỗ đã chọn, hãy thử dùng chỗ nó thường xuất hiện thay vì ép mình nhớ thêm.",
+              "Mỗi lần chỉ nên sửa một phần nhỏ để nhận ra điều gì thực sự có ích. Sau khi đổi chỗ, tiếp tục dùng bàn theo thói quen cũ rồi so ghi chú của hai buổi. Một thay đổi có tác dụng nếu bạn dễ lấy, dễ cất và ít phải tạm ngừng công việc hơn. Xem thêm [cách chuẩn bị mặt bàn](/huong-dan/goc-lam-viec)."
+            ]
+          },
+          {
+            "heading": "Duy trì cách sắp xếp khi công việc thay đổi",
+            "level": 2,
+            "paragraphs": [
+              "Mỗi khi đổi việc, bạn hãy trả đồ vừa dùng về chỗ cũ và chỉ lấy những thứ cần cho việc tiếp theo.",
+              "Dành một góc dễ nhìn cho vật chưa biết nên cất ở đâu. Sắp xong việc, quay lại quyết định món nào cần ở trên bàn, món nào có thể cho vào ngăn và món nào nên trả về nơi dùng chung. Nếu góc này đầy lên nhiều ngày liền, hãy xem lại cách phân loại hiện tại trước khi mua thêm hộp.",
+              "Giữ chỗ trống cho việc bất ngờ như nhận thêm tài liệu hoặc cần mở một cuốn sách lớn. Chỗ trống dùng để xoay xở trong ngày cũng có giá trị như một ngăn chứa. Bạn có thể dời đồ trang trí sang bên rồi xem vùng làm việc có linh hoạt hơn không.",
+              "Một bố cục thuận tiện cần theo được nhịp sống thực tế. Nếu có những hôm bạn làm sát giờ, chọn cách cất đủ đơn giản để làm ngay cả lúc vội. Khi công việc thay đổi dài ngày, nhìn lại mọi món trước khi thay đổi cả bàn. Có thể một chiếc khay đặt lại đúng chỗ đã đủ giải quyết vấn đề.",
+              "Khi cần vệ sinh, hãy xem hướng dẫn trên nhãn và thử cách làm ở phần ít thấy. Đợi bề mặt khô trước khi xếp giấy hoặc thiết bị trở lại. Nhân lúc bàn trống, giữ lại một khoảng đặt tay thoải mái và bỏ vật cản thường khiến bạn phải vòng tay qua đồ khác."
+            ]
+          },
+          {
+            "heading": "Nên cất cuốn đã ghi hết ở đâu?",
+            "level": 3,
+            "paragraphs": [
+              "Chọn kệ dễ tra nhưng tách khỏi vùng để sổ đang dùng."
+            ]
+          },
+          {
+            "heading": "Cần ghi mục lục cho mọi cuốn không?",
+            "level": 3,
+            "paragraphs": [
+              "Chỉ thêm mục lục khi thấy khó tìm một phần ghi chú trong cuốn đang dùng."
+            ]
+          },
+          {
+            "heading": "Khi nào nên đổi lại bố cục?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+            ]
+          },
+          {
+            "heading": "Có thể bắt đầu bằng đồ đang có không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Nên cất cuốn đã ghi hết ở đâu?",
+            "answer": "Chọn kệ dễ tra nhưng tách khỏi vùng để sổ đang dùng."
+          },
+          {
+            "question": "Cần ghi mục lục cho mọi cuốn không?",
+            "answer": "Chỉ thêm mục lục khi thấy khó tìm một phần ghi chú trong cuốn đang dùng."
+          },
+          {
+            "question": "Khi nào nên đổi lại bố cục?",
+            "answer": "Bạn nên xem lại bố cục khi việc thường làm thay đổi hoặc một món liên tục bị đặt sai chỗ."
+          },
+          {
+            "question": "Có thể bắt đầu bằng đồ đang có không?",
+            "answer": "Bạn có thể thử đồ đang có nếu còn nguyên vẹn và phù hợp với chỗ đặt. Thử dùng trước sẽ giúp thấy mình còn cần bổ sung gì."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "compliance-disclosure",
+            "location": "article"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": true,
+          "brand-claims": true,
+          "compliance-competitors": true
+        },
+        "seededFindings": [
+          {
+            "rule_id": "compliance-disclosure",
+            "method": "rule",
+            "location": "article",
+            "reason": "Nhãn bài có AI hỗ trợ bị tắt."
+          }
+        ]
+      }
+    }
+  ]
+}

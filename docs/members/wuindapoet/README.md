@@ -10,6 +10,10 @@
 
 ---
 
+## Giao diện phụ trách
+
+Màn hình bên trong tòa soạn và màn hình chi tiết từng bài viết. [Chi tiết tòa soạn](../../../src/features/articles/Articles.tsx) · [Chi tiết bài viết](../../../src/features/articles/ArticleDetail.tsx)
+
 ## Bàn giao N6.3
 
 Phạm vi UC-03 và UC-08. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/03-authoring-and-refresh/README.md).
@@ -30,7 +34,7 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 | **Writing Contracts** | [`backend/agent/writer_contracts.py`](../../backend/agent/writer_contracts.py) | Định nghĩa schema cho dàn ý, trích dẫn citation và section blocks. |
 | **Workflow State Machine** | [`backend/agent/workflow.py`](../../backend/agent/workflow.py) | Chuyển đổi trạng thái bài viết từ bản nháp qua các bước sinh nội dung và sửa đổi. |
 | **Content Refresh** | [refresh_service.py](../../../backend/domains/authoring/refresh_service.py) | Phân tích, chuẩn bị diff, áp dụng đề xuất đã duyệt và khôi phục revision. |
-| **Frontend Editor & Outline** | [`src/ArticleEditor.tsx`](../../src/ArticleEditor.tsx), [`src/pages/ArticleDetail.tsx`](../../src/pages/ArticleDetail.tsx) | Màn hình soạn thảo trực quan, hiển thị tiến trình sinh bài và cấu trúc dàn ý. |
+| **Frontend Editor & Outline** | [`src/features/articles/ArticleEditor.tsx`](../../../src/features/articles/ArticleEditor.tsx), [`src/features/articles/ArticleDetail.tsx`](../../../src/features/articles/ArticleDetail.tsx) | Màn hình soạn thảo trực quan, hiển thị tiến trình sinh bài và cấu trúc dàn ý. |
 
 ---
 

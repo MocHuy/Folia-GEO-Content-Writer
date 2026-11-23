@@ -10,8 +10,8 @@
 
 LLM Gateway đóng vai trò là tầng trừu tượng hóa duy nhất chịu trách nhiệm kết nối toàn bộ hệ thống Agent với các nhà cung cấp mô hình ngôn ngữ lớn bên ngoài. Gateway đảm bảo:
 1. **Kết nối Nhà cung cấp Chính thức (UIT LLM Provider):** Hỗ trợ mô hình Gemma và Qwen thông qua giao thức chuẩn tương thích OpenAI (`/chat/completions`).
-2. **Cơ chế Dự phòng (Offline Fallback & Stubs):** Khi chạy môi trường kiểm thử tự động hoặc demo không có mạng, Gateway tự động chuyển mạch sang các Stub Providers để thực thi các hợp đồng dữ liệu chuẩn mà không gây lỗi ứng dụng.
-3. **Structured Output Enforcement:** Ép buộc định dạng phản hồi từ LLM tuân thủ nghiêm ngặt theo JSON Schema đã đăng ký, loại bỏ các hiện tượng sinh văn bản tự do ngoài quy cách.
+2. **Kiểm thử offline:** Tests/demo chủ động inject stub hoặc `MockTransport`. Cấu hình thiếu và lỗi provider được báo rõ, không tự chuyển thành kết quả fixture thành công.
+3. **Structured output:** Yêu cầu JSON theo cấu hình provider và kiểm tra đầu ra bằng JSON Schema. Đầu ra sai bị báo lỗi; một số workflow có bước sửa lại trong giới hạn.
 4. **Quản trị Ngân sách & Giới hạn Token (Token Budget & Safety):**
    - Thiết lập `max_tokens` theo từng tác vụ.
    - Cơ chế Retry có số lần tối đa kèm xử lý lỗi an toàn (Safe Error Masking), không làm lộ API keys hoặc thông tin nội bộ hệ thống.
@@ -31,9 +31,13 @@ Toàn bộ các Domain nghiệp vụ đều gọi LLM thông qua Gateway này:
 
 ## 3. Quy tắc Khi Sửa đổi hoặc Nâng cấp
 
-- **Bất biến chữ ký gọi hàm:** Hàm `ai_client.generate(prompt, schema=...)` là interface chuẩn. Cấm thay đổi kiểu trả về nếu không có sự đồng thuận từ các Domain Owners.
+- **Hợp đồng gọi hàm:** `Client.json(system, user, schema, name, maxTokens=...)` là interface hiện tại. Giữ tương thích chữ ký và dữ liệu trả về khi thay đổi; phối hợp với Domain Owners nếu cần thay đổi contract.
 - **Kiểm thử hợp đồng bắt buộc:** Sau khi cập nhật, phải chạy bộ kiểm thử:
   ```bash
   PYTHONPATH=. .venv/bin/pytest backend/tests/test_uit_llm_provider.py backend/tests/test_provider_*.py
   ```
 
+
+## 4. Cấu hình và kết quả rà soát
+
+Cấu hình chat dùng `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL`; embedding Upstage dùng `UPSTAGE_API_KEY` riêng. Các CLI trial N2 vẫn sử dụng cấu hình Upstage riêng. Xem [cấu hình chi tiết](../architecture/llm-providers.md) và [kết quả rà soát offline đợt B](../members/huunghiac/B-gateway.md). Không đưa khóa thật vào tài liệu hoặc Git.

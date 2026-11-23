@@ -106,11 +106,13 @@ def test_runtime_records_stage_and_only_safe_error_messages(known):
             if known:
                 raise ProviderError('unknown_sources', 'AI gắn mã nguồn không nằm trong tài liệu được cung cấp.')
             raise ValueError('secret upstream content')
-    tick(store, FailingClient())
+    failures = []
+    tick(store, FailingClient(), on_failure=failures.append)
     assert article['status'] == 'failed'
     assert article['lastError'].startswith('Viết bài:')
     assert article['lastFailure']['stage'] == 'writer'
     assert article['lastFailure']['code'] == ('unknown_sources' if known else 'internal_error')
+    assert failures == [article['lastFailure']]
     assert 'secret' not in json.dumps(article['trace'][-1])
     assert 'secret' not in article['lastError']
     start(article, TEMPLATE['brand'])

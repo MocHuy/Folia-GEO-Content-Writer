@@ -4,7 +4,9 @@ import asyncio
 import copy
 import json
 import re
+import sqlite3
 import threading
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
@@ -18,6 +20,20 @@ from .brand_brief import quarantine
 from .demo import TEMPLATE
 from .provider import ProviderError
 from .research_fetch import PageFetcher, domain_list, permitted_url
+
+
+INVITED_ROLES = ("writer", "reviewer", "editor_in_chief")
+EDITORIAL_LEADS = ("owner", "editor_in_chief")
+INVITATION_ROLE_CHECK = "CHECK (role IN ('writer', 'reviewer', 'editor_in_chief'))"
+INVITATIONS_TABLE = f"""CREATE TABLE IF NOT EXISTS newsroom_invitations (
+    id TEXT PRIMARY KEY,
+    newsroom_id TEXT NOT NULL REFERENCES newsrooms(id),
+    invitee TEXT NOT NULL REFERENCES users(username),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined')),
+    role TEXT NOT NULL DEFAULT 'writer' {INVITATION_ROLE_CHECK},
+    can_publish INTEGER NOT NULL DEFAULT 0 CHECK (can_publish IN (0, 1)),
+    UNIQUE (newsroom_id, invitee)
+)"""
 
 
 def newsroom_website(value):
@@ -102,6 +118,7 @@ class Newsrooms:
     def __init__(self, store):
         self.store = store
         with store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """CREATE TABLE IF NOT EXISTS newsrooms (
                     id TEXT PRIMARY KEY,
@@ -124,6 +141,35 @@ class Newsrooms:
                     data TEXT NOT NULL
                 )"""
             )
+            db.execute(INVITATIONS_TABLE)
+            columns = {column[0] for column in db.execute("SELECT * FROM newsroom_invitations LIMIT 0").description}
+            if "role" not in columns:
+                db.execute(f"ALTER TABLE newsroom_invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'writer' {INVITATION_ROLE_CHECK}")
+            if "can_publish" not in columns:
+                db.execute("ALTER TABLE newsroom_invitations ADD COLUMN can_publish INTEGER NOT NULL DEFAULT 0 CHECK (can_publish IN (0, 1))")
+            self._allow_editor_in_chief(db)
+            db.execute("CREATE INDEX IF NOT EXISTS newsroom_invitations_inbox ON newsroom_invitations (invitee, status)")
+
+    def _allow_editor_in_chief(self, db):
+        # The previous role constraint would reject new invitations on existing databases.
+        if self.store.managed_schema:
+            constraint = db.execute(
+                """SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                   WHERE conrelid='newsroom_invitations'::regclass AND conname='newsroom_invitations_role_check'"""
+            ).fetchone()
+            if constraint and "editor_in_chief" not in constraint[0]:
+                db.execute("ALTER TABLE newsroom_invitations DROP CONSTRAINT newsroom_invitations_role_check")
+                db.execute(f"ALTER TABLE newsroom_invitations ADD CONSTRAINT newsroom_invitations_role_check {INVITATION_ROLE_CHECK}")
+        else:
+            definition = db.execute("SELECT sql FROM sqlite_master WHERE name='newsroom_invitations'").fetchone()[0]
+            if "CHECK (role IN ('writer', 'reviewer'))" in definition:
+                db.execute("ALTER TABLE newsroom_invitations RENAME TO newsroom_invitations_old")
+                db.execute(INVITATIONS_TABLE)
+                db.execute(
+                    """INSERT INTO newsroom_invitations (id, newsroom_id, invitee, status, role, can_publish)
+                       SELECT id, newsroom_id, invitee, status, role, can_publish FROM newsroom_invitations_old"""
+                )
+                db.execute("DROP TABLE newsroom_invitations_old")
 
     def list_for(self, username, *, shared=False):
         shared_only = (
@@ -185,9 +231,15 @@ class Newsrooms:
             ).fetchall()
         return [{"username": row[0], "role": row[1], "canPublish": bool(row[2])} for row in rows]
 
-    def add_member(self, username, newsroom_id, new_username):
-        new_username = text(new_username, "Tên tài khoản", 3, 32)
+    def invite_member(self, username, newsroom_id, invitee, role):
+        invitee = text(invitee, "Tên tài khoản", 3, 33).removeprefix("@")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}", invitee):
+            raise ApiError(400, "Tên tài khoản không hợp lệ.")
+        if role not in INVITED_ROLES:
+            raise ApiError(400, "Chọn Người viết, Người duyệt hoặc Biên tập trưởng.")
+        can_publish = role != "writer"
         with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             member = db.execute(
                 "SELECT role FROM newsroom_members WHERE newsroom_id=? AND username=?",
                 (newsroom_id, username),
@@ -195,21 +247,73 @@ class Newsrooms:
             if not member:
                 raise ApiError(404, "Không tìm thấy tòa soạn.")
             if member[0] != "owner":
-                raise ApiError(403, "Chỉ chủ tòa soạn được thêm thành viên.")
-            if not db.execute("SELECT 1 FROM users WHERE username=? AND role!='retired'", (new_username,)).fetchone():
-                raise ApiError(404, "Không tìm thấy tài khoản.")
-            inserted = db.execute(
-                """INSERT INTO newsroom_members (newsroom_id, username, role, can_publish)
-                   VALUES (?, ?, ?, ?) ON CONFLICT (newsroom_id, username) DO NOTHING RETURNING username""",
-                (newsroom_id, new_username, "writer", 0),
+                raise ApiError(403, "Chỉ chủ tòa soạn được gửi lời mời.")
+            target = db.execute(
+                "SELECT 1 FROM users WHERE username=? AND role NOT IN ('admin', 'retired')", (invitee,),
             ).fetchone()
-            if not inserted:
+            if not target:
+                raise ApiError(404, "Không tìm thấy tài khoản để mời.")
+            if db.execute("SELECT 1 FROM newsroom_members WHERE newsroom_id=? AND username=?",
+                          (newsroom_id, invitee)).fetchone():
                 raise ApiError(409, "Tài khoản đã là thành viên.")
-        return {"username": new_username, "role": "writer", "canPublish": False}
+            invitation = db.execute(
+                """INSERT INTO newsroom_invitations (id, newsroom_id, invitee, status, role, can_publish)
+                   VALUES (?, ?, ?, 'pending', ?, ?) ON CONFLICT (newsroom_id, invitee) DO UPDATE SET
+                       id=excluded.id, status='pending', role=excluded.role, can_publish=excluded.can_publish
+                   WHERE newsroom_invitations.status='declined' RETURNING id""",
+                (uuid4().hex, newsroom_id, invitee, role, int(can_publish)),
+            ).fetchone()
+            if not invitation:
+                raise ApiError(409, "Tài khoản này đã có lời mời đang chờ xác nhận.")
+        return {"id": invitation[0], "username": invitee}
+
+    def pending_invitations(self, username):
+        with self.store.connect() as db:
+            rows = db.execute(
+                """SELECT i.id, n.name, n.owner, i.role, i.can_publish FROM newsroom_invitations i
+                   JOIN newsrooms n ON n.id=i.newsroom_id
+                   WHERE i.invitee=? AND i.status='pending' ORDER BY n.name, i.id""", (username,),
+            ).fetchall()
+        return [{"id": row[0], "newsroomName": row[1], "invitedBy": row[2],
+                 "role": row[3], "canPublish": bool(row[4])} for row in rows]
+
+    def respond_to_invitation(self, username, invitation_id, decision):
+        if decision not in ("accept", "decline"):
+            raise ApiError(400, "Hãy chọn chấp nhận hoặc từ chối lời mời.")
+        status = "accepted" if decision == "accept" else "declined"
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            invitation = db.execute(
+                """SELECT n.id, n.name, n.owner, i.status, i.role, i.can_publish FROM newsroom_invitations i
+                   JOIN newsrooms n ON n.id=i.newsroom_id WHERE i.id=? AND i.invitee=?""",
+                (invitation_id, username),
+            ).fetchone()
+            if not invitation:
+                raise ApiError(404, "Không tìm thấy lời mời.")
+            newsroom_id, name, owner, previous, invited_role, invited_can_publish = invitation
+            if previous not in ("pending", status):
+                raise ApiError(409, "Lời mời này đã được xử lý.")
+            if previous == "pending":
+                if status == "accepted":
+                    db.execute(
+                        """INSERT INTO newsroom_members (newsroom_id, username, role, can_publish)
+                           VALUES (?, ?, ?, ?) ON CONFLICT (newsroom_id, username) DO NOTHING""",
+                        (newsroom_id, username, invited_role, invited_can_publish),
+                    )
+                db.execute("UPDATE newsroom_invitations SET status=? WHERE id=?", (status, invitation_id))
+            if status == "declined":
+                return {"newsroom": None}
+            role, can_publish = db.execute(
+                "SELECT role, can_publish FROM newsroom_members WHERE newsroom_id=? AND username=?",
+                (newsroom_id, username),
+            ).fetchone()
+        return {"newsroom": {"id": newsroom_id, "name": name, "owner": owner, "role": role,
+                             "canPublish": bool(can_publish)}}
 
     def update_member(self, username, newsroom_id, target, role, can_publish):
-        if role not in ("writer", "reviewer") or type(can_publish) is not bool:
-            raise ApiError(400, "Cần chọn vai trò writer hoặc reviewer và quyền đăng hợp lệ.")
+        if role not in INVITED_ROLES or type(can_publish) is not bool:
+            raise ApiError(400, "Cần chọn vai trò và quyền đăng hợp lệ.")
+        can_publish = role == "editor_in_chief" or can_publish
         with self.store.connect() as db:
             actor = db.execute(
                 "SELECT role FROM newsroom_members WHERE newsroom_id=? AND username=?",
@@ -306,15 +410,15 @@ class NewsroomServices:
 
     def assign_article(self, username, newsroom_id, article_id, body):
         membership = self.newsrooms.membership(username, newsroom_id)
-        if membership["role"] != "owner":
-            raise ApiError(403, "Chỉ chủ tòa soạn được giao bài.")
+        if membership["role"] not in EDITORIAL_LEADS:
+            raise ApiError(403, "Chỉ chủ tòa soạn và biên tập trưởng được giao bài.")
         members = {member["username"]: member["role"] for member in self.newsrooms.members(username, newsroom_id)}
         if set(body) != {"writer", "reviewer"}:
             raise ApiError(400, "Cần gửi đủ hai vị trí phân công.")
         assignment = {}
         for role in ("writer", "reviewer"):
             account = body.get(role)
-            if account is not None and (not isinstance(account, str) or members.get(account) not in (role, "owner")):
+            if account is not None and (not isinstance(account, str) or members.get(account) not in (role, *EDITORIAL_LEADS)):
                 raise ApiError(400, "Hãy chọn thành viên có vai trò phù hợp trong tòa soạn.")
             assignment[role] = account
         if assignment["writer"] and assignment["writer"] == assignment["reviewer"]:
@@ -341,7 +445,7 @@ class NewsroomServices:
                         **{key: article.get(key, "") for key in ("id", "title", "status", "updatedAt", "author")},
                         **{key: article[key] for key in ("createdBy", "lastEditedBy") if article.get(key)},
                         **({"assignment": {
-                            role: account if members.get(account) in (role, "owner") else None
+                            role: account if members.get(account) in (role, *EDITORIAL_LEADS) else None
                             for role, account in article["assignment"].items()
                         }} if "assignment" in article else {}),
                         **({"n5SubmissionId": article["n5SubmissionId"]} if article.get("n5SubmissionId") else {}),
@@ -355,6 +459,41 @@ class NewsroomServices:
     def active(self):
         with self.lock:
             return list(self.services.values())
+
+    def active_items(self):
+        with self.lock:
+            return list(self.services.items())
+
+    def restore_running_calendars(self):
+        store = self.global_store
+        pending = []
+        with store.connect() as db:
+            rooms = db.execute('SELECT id, name FROM newsrooms').fetchall()
+            if store.managed_schema:
+                schemas = {row[0] for row in db.execute(
+                    "SELECT table_schema FROM information_schema.tables WHERE table_name='workspace_meta'"
+                )}
+            for room_id, name in rooms:
+                if not re.fullmatch(r'[0-9a-f]{32}', room_id):
+                    continue
+                query = "SELECT value FROM workspace_meta WHERE key='contentCalendars'"
+                if store.managed_schema:
+                    schema = 'folio_newsroom_' + room_id
+                    if schema not in schemas:
+                        continue
+                    query = query.replace('FROM workspace_meta', f'FROM "{schema}".workspace_meta')
+                    row = db.execute(query).fetchone()
+                else:
+                    path = Path(store.path).parent / 'newsrooms' / f'{room_id}.sqlite3'
+                    if not path.is_file():
+                        continue
+                    with closing(sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro', uri=True)) as room_db:
+                        exists = room_db.execute("SELECT 1 FROM sqlite_master WHERE name='workspace_meta'").fetchone()
+                        row = room_db.execute(query).fetchone() if exists else None
+                if row and any(plan['status'] == 'running' for plan in json.loads(row[0])):
+                    pending.append((room_id, name))
+        for room_id, name in pending:
+            self.get(room_id, name)
 
     def recent_activity(self, username):
         events = []
@@ -425,17 +564,31 @@ def register_newsroom_routes(app, store):
     async def list_members(newsroom_id: str, request: Request):
         return newsrooms.members(request.state.user["username"], newsroom_id)
 
-    @app.post("/api/newsrooms/{newsroom_id}/members", status_code=201)
-    async def add_member(newsroom_id: str, request: Request):
-        body = await parse_body(request)
-        return newsrooms.add_member(request.state.user["username"], newsroom_id, body.get("username"))
+    @app.get("/api/newsrooms/invitations")
+    def list_invitations(request: Request):
+        return newsrooms.pending_invitations(request.state.user["username"])
+
+    @app.post("/api/newsrooms/{newsroom_id}/invitations", status_code=201)
+    async def invite_member(newsroom_id: str, request: Request):
+        body = await parse_body(request, max_size=4096)
+        return await asyncio.to_thread(
+            newsrooms.invite_member, request.state.user["username"], newsroom_id,
+            body.get("username"), body.get("role", "writer"),
+        )
+
+    @app.post("/api/newsrooms/invitations/{invitation_id}/respond")
+    async def respond_to_invitation(invitation_id: str, request: Request):
+        body = await parse_body(request, max_size=4096)
+        return await asyncio.to_thread(newsrooms.respond_to_invitation, request.state.user["username"], invitation_id,
+                                       body.get("decision"))
 
     @app.put("/api/newsrooms/{newsroom_id}/members/{username}")
     async def update_member(newsroom_id: str, username: str, request: Request):
         body = await parse_body(request)
+        role = body.get("role")
         return newsrooms.update_member(
             request.state.user["username"], newsroom_id, username,
-            body.get("role"), body.get("canPublish"),
+            role, body.get("canPublish", role != "writer"),
         )
 
     return newsrooms

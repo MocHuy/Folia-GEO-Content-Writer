@@ -13,6 +13,10 @@
 
 ---
 
+## Giao diện phụ trách
+
+Luồng mời người dùng vào cùng tòa soạn, từ gửi lời mời và chọn vai trò đến nhận thông báo và chấp nhận tham gia. [Mời thành viên](../../../src/features/newsrooms/members/NewsroomMembers.tsx) · [Thông báo lời mời](../../../src/features/newsrooms/members/InvitationNotifications.tsx)
+
 ## Bàn giao N6.4
 
 Phạm vi UC-05 và UC-09. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/04-editorial-and-lifecycle/README.md).
@@ -21,18 +25,19 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 
 | Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
 | --- | --- | --- | --- |
-| UC-05 | | | |
+| UC-05 | Tách bộ chấm vào `backend/domains/editorial/` và lấy mã vị trí từ nhận xét khi có căn cứ rõ. Xem [báo cáo chuyển nghiệp vụ](../../domains/04-editorial-and-lifecycle/bao-cao-uc-05.md#bàn-giao). | `npm test`, `npm run build`, `npm run eval`. | |
+| UC-09 | Làm backend lịch 4 tuần, lưu checkpoint mỗi bài và thêm bộ nhớ biên tập theo tòa soạn. Xem [báo cáo UC-09](../../domains/04-editorial-and-lifecycle/bao-cao-uc-09.md). | 6 ca offline, gồm khởi động lại giữa bài thứ ba. | Cần nối giao diện lịch và kiểm chứng ghi nhớ với model thật. |
 | UC-09 | | | |
 
 ## 1. Bản đồ Mã nguồn Phụ trách
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
 |---|---|---|
-| **Editor Agent Core** | [`backend/agent/editor.py`](../../../backend/agent/editor.py) | Tác tử biên tập độc lập thực thi chấm điểm bản thảo theo checklist 15 tiêu chuẩn. |
-| **Linting Validators** | [`backend/agent/validators.py`](../../../backend/agent/validators.py) | Thuật toán kiểm tra trùng lặp cụm 8 từ liên tiếp (8-gram), cấu trúc Answer-First, FAQ, How-To. |
+| **Editor Agent Core** | [`backend/domains/editorial/editor.py`](../../../backend/domains/editorial/editor.py) | Bé Cám chấm toàn bài theo rubric và chỉ vị trí cần sửa. |
+| **Linting Validators** | [`backend/domains/editorial/validators.py`](../../../backend/domains/editorial/validators.py) | Kiểm luật bản thảo, gồm trùng lặp 8-gram, cấu trúc Answer-First và FAQ. |
 | **Lifecycle & Queue State** | [`backend/agent/content.py`](../../../backend/agent/content.py), [`backend/storage/workspace.py`](../../../backend/storage/workspace.py) | Quản lý chuyển đổi trạng thái bài viết (`draft`, `writing`, `review`, `published`) và tính toán `queueTotals`. |
-| **Frontend Articles & Queue** | [`src/pages/Articles.tsx`](../../../src/pages/Articles.tsx), [`src/pages/Home.tsx`](../../../src/pages/Home.tsx) | Danh sách bài viết theo hàng đợi trạng thái, bộ lọc tìm kiếm và tổng quan workspace. |
-| **Editor Inspector UI** | [`src/pages/ArticleDetail.tsx`](../../../src/pages/ArticleDetail.tsx) (Editor Tab) | Panel hiển thị chi tiết 15 tiêu chí kiểm định, thanh điểm số tổng thể và cảnh báo vi phạm. |
+| **Frontend Articles & Queue** | [`src/features/articles/Articles.tsx`](../../../src/features/articles/Articles.tsx), [`src/features/dashboard/WorkspaceHome.tsx`](../../../src/features/dashboard/WorkspaceHome.tsx) | Danh sách bài viết theo hàng đợi trạng thái, bộ lọc tìm kiếm và tổng quan workspace. |
+| **Editor Inspector UI** | [`src/features/articles/ArticleDetail.tsx`](../../../src/features/articles/ArticleDetail.tsx) (Editor Tab) | Panel hiển thị chi tiết 15 tiêu chí kiểm định, thanh điểm số tổng thể và cảnh báo vi phạm. |
 
 ---
 
@@ -46,3 +51,9 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 ## Tổng hợp N6.6
 
 Đọc năm báo cáo domain sau khi ghép. Đối chiếu nơi gọi các file cũ, ghi quyết định giữ hoặc bỏ và tổng hợp kết quả kiểm thử. Xem [phân công N6](../../project/n6-ban-giao-nghiep-vu.md).
+
+## Báo cáo
+
+- [Khu quản trị Folia](bao-cao-khu-quan-tri.md)
+- [Tổ chức thư mục evals](bao-cao-to-chuc-evals.md)
+- [Luồng mời cộng tác viên tòa soạn](bao-cao-loi-moi-toa-soan.md)

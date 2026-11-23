@@ -15,29 +15,29 @@ import {
   Settings2,
   Sparkles,
   UserRound,
-  Users as UsersIcon,
   X,
 } from "lucide-react";
-import type { Article, NavigationPage, Page } from "./types";
+import type { AdminPage, Article, NavigationPage, Page } from "./types";
 import { Modal, timeLabel } from "./components";
 import { useWorkspace } from "./app/useWorkspace";
-import Home from "./pages/Home";
-import SampleArticle from "./pages/SampleArticle";
-import WorkspaceHome from "./pages/WorkspaceHome";
+import Home from "./features/public/Home";
+import SampleArticle from "./features/public/SampleArticle";
+import WorkspaceHome from "./features/dashboard/WorkspaceHome";
 import BrandMark, { BrandName } from "./BrandMark";
-import Articles from "./pages/Articles";
-import type { ArticleListState } from "./pages/Articles";
-import ArticleDetail from "./pages/ArticleDetail";
+import Articles, { type ArticleListState } from "./features/articles/Articles";
+import ArticleDetail from "./features/articles/ArticleDetail";
 import CreateArticlePage from "./features/articles/CreateArticlePage";
 import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
 import PromptDedup from "./pages/PromptDedup";
-import Users from "./pages/Users";
-import Profile from "./pages/Profile";
-import Newsrooms, { type Newsroom } from "./pages/Newsrooms";
+import Profile from "./features/dashboard/Profile";
+import Newsrooms from "./features/dashboard/Newsrooms";
+import { InvitationNotifications } from "./features/newsrooms/members/InvitationNotifications";
+import { ManageNewsroomMembers } from "./features/newsrooms/members/NewsroomMembers";
+import { articleRole, type Newsroom } from "./features/newsrooms/types";
 import Collaboration from "./pages/Collaboration";
-import { roleLabels } from "./auth";
-import Login, { type User } from "./Login";
+import { roleLabels, type User } from "./auth";
+import Login from "./features/public/Login";
 import { api, ApiError, post, setActiveNewsroom } from "./api";
 import { newsroomDisplayName } from "./app/newsroomIdentity";
 import WorkspaceNavigation, { type WorkspaceNavItem } from "./WorkspaceNavigation";
@@ -45,6 +45,7 @@ import WorkspaceNavigation, { type WorkspaceNavItem } from "./WorkspaceNavigatio
 const PreviewPage = import.meta.env.DEV
   ? lazy(() => import("./features/preview/PreviewPage"))
   : null;
+const AdminWorkspace = lazy(() => import("./features/admin/AdminWorkspace"));
 
 const pages: {
   id: Page;
@@ -55,12 +56,6 @@ const pages: {
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
   { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
-  {
-    id: "users",
-    name: "Người dùng",
-    icon: UsersIcon,
-    group: "Quản trị",
-  },
   {
     id: "preview",
     name: "Xem trước giao diện",
@@ -79,12 +74,21 @@ const pages: {
 type DeskTool = "brand" | "knowledge" | "wordpress";
 type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean };
 
+function isAdminPage(page: string): page is AdminPage {
+  return page === "users" || page === "agents" || page === "errors" || page === "evaluations";
+}
+
 function routeFromHash(): Route {
   const segments = window.location.hash
     .slice(1)
     .replace(/^\/+/, "")
     .split("/");
-  const [requested, second] = segments;
+  const [requested, second, third] = segments;
+  if (requested === "admin") return {
+    page: isAdminPage(second) ? second : "users",
+    id: second === "evaluations" && (/^UC-(0[1-9]|1[01])$/.test(third) || third === "safety") ? third : undefined,
+  };
+  if (requested === "users") return { page: "users" };
   if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
   const newsroomId = requested === "newsrooms" ? second : undefined;
   if (!requested) return { page: "home" };
@@ -130,9 +134,10 @@ function savedList(key: string, role?: User["role"]) {
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
   const deskPage = route.page === "articles" || route.page === "prompt-dedup" ||
-    route.page === "preview" || route.page === "users" || (route.page === "profile" && !!route.newsroomId);
+    route.page === "preview" || (route.page === "profile" && !!route.newsroomId);
   const viewingNewsrooms = route.page === "newsrooms";
   const [account, setUser] = useState<User | null>(null);
+  const isAdmin = account?.role === "admin";
   const [newsrooms, setNewsrooms] = useState<{
     username: string;
     rooms: Newsroom[];
@@ -142,17 +147,17 @@ export default function App() {
   const [newsroomAttempt, setNewsroomAttempt] = useState(0);
   const memberships = newsrooms?.username === account?.username ? newsrooms : null;
   const selectionKey = `folio.newsroom.${account?.username}`;
-  const requestedRoomId = route.newsroomId ?? (deskPage && account ? readSession(selectionKey) : null);
+  const requestedRoomId = isAdmin ? null : route.newsroomId ?? (deskPage && account ? readSession(selectionKey) : null);
   const selectedRoom = memberships?.rooms.find((item) => item.id === requestedRoomId);
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const workspaceEnabled = deskPage && !!account && !!memberships &&
+  const workspaceEnabled = !isAdmin && deskPage && !!account && !!memberships &&
     (!!selectedRoom || (!route.newsroomId && account.role !== "member"));
   const { data, error, connected, updatedAt, refresh } =
     useWorkspace(workspaceEnabled, account?.username, selectedRoom?.id);
   const room = selectedRoom && data?.membership?.id === selectedRoom.id
     ? { ...selectedRoom, ...data.membership }
     : selectedRoom;
-  const user = account && room ? { ...account, role: room.role, canPublish: room.canPublish } : account;
+  const user = account && room ? { ...account, role: articleRole(room.role), canPublish: room.canPublish } : account;
   useLayoutEffect(() => {
     setActiveNewsroom(selectedRoom?.id || "");
   }, [selectedRoom?.id]);
@@ -176,7 +181,7 @@ export default function App() {
     return () => { active = false; window.removeEventListener("folio:session-expired", expired); };
   }, []);
   useEffect(() => {
-    if (!account) return;
+    if (!account || isAdmin) return;
     let active = true;
     api<Newsroom[]>("/newsrooms")
       .then((rooms) => {
@@ -193,7 +198,7 @@ export default function App() {
         }));
       });
     return () => { active = false; };
-  }, [account?.username, route.newsroomId, viewingNewsrooms, newsroomAttempt]);
+  }, [account?.username, isAdmin, route.newsroomId, viewingNewsrooms, newsroomAttempt]);
   const logout = async () => {
     if (dirtyRef.current && !window.confirm("Bạn có thay đổi chưa lưu. Bỏ thay đổi và đăng xuất?")) return;
     try {
@@ -251,6 +256,12 @@ export default function App() {
   const navigateDesk = useCallback((page: string) => {
     return navigate(room ? newsroomHash(room.id, page) : page);
   }, [room?.id, navigate]);
+  const adminPage = isAdminPage(route.page) ? route.page : "users";
+  const evaluationId = adminPage === "evaluations" ? route.id : undefined;
+  const adminHash = `admin/${adminPage}${evaluationId ? `/${evaluationId}` : ""}`;
+  useEffect(() => {
+    if (isAdmin) navigate(adminHash);
+  }, [isAdmin, route, adminHash, navigate]);
   const openArticleSearch = useCallback(() => {
     if ((route.page === "articles" && !route.id) || navigateDesk("articles")) {
       setFocusSearch(true);
@@ -308,7 +319,7 @@ export default function App() {
       const editing = (event.target as HTMLElement).closest(
         "input, textarea, select, [contenteditable]",
       );
-      if ((workspaceEnabled || (route.page === "profile" && user?.role !== "member" && !!user)) &&
+      if (!isAdmin && (workspaceEnabled || (route.page === "profile" && user?.role !== "member" && !!user)) &&
           (event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
         openArticleSearch();
@@ -329,7 +340,7 @@ export default function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [workspaceEnabled, helpOpen, navigateDesk, openArticleSearch, route.page, user]);
+  }, [workspaceEnabled, isAdmin, helpOpen, navigateDesk, openArticleSearch, route.page, user]);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 5000);
@@ -353,8 +364,15 @@ export default function App() {
       setActiveNewsroom("");
       setNewsrooms(null);
       setUser(value);
-      if (route.page === "login" || route.page === "register") navigate("home");
+      if (value.role === "admin") navigate(adminHash);
+      else if (route.page === "login" || route.page === "register") navigate("home");
     }} />;
+  }
+  if (isAdmin) {
+    return <Suspense fallback={<main className="app-loading" role="status">Đang tải khu quản trị…</main>}>
+      <AdminWorkspace page={adminPage} evaluationId={evaluationId} username={user.username}
+        navigate={navigate} onLogout={() => void logout()} toast={toast} />
+    </Suspense>;
   }
   const page = route.page === "login" || route.page === "register" ? "home" : route.page;
   const retryNewsrooms = () => setNewsroomAttempt((attempt) => attempt + 1);
@@ -368,9 +386,7 @@ export default function App() {
     });
   };
   const article = data?.articles.find((item) => item.id === route.id);
-  const availablePages = pages.filter((page) =>
-    (page.id !== "users" || user.role === "admin") &&
-    (page.id !== "preview" || import.meta.env.DEV));
+  const availablePages = pages.filter((page) => page.id !== "preview" || import.meta.env.DEV);
   const current = availablePages.find((item) => item.id === route.page) || pages[0];
   const allowedPage = availablePages.some((page) => page.id === route.page) &&
     !(route.page === "articles" && route.id === "new" && (user.role !== "writer" && user.role !== "owner"));
@@ -464,10 +480,15 @@ export default function App() {
               <CircleHelp size={17} />
             </button>}
 
+            <InvitationNotifications key={user.username} onAccept={(accepted) => {
+              openNewsroom(accepted);
+              retryNewsrooms();
+            }} />
+
             <button
               className="topbar-user-pill"
               onClick={() => navigateDesk("profile")}
-              title={`Hồ sơ: ${user.username} (${roleLabels[user.role]})`}
+              title={`Hồ sơ: ${user.username} (${roleLabels[room?.role ?? user.role]})`}
               aria-label="Xem hồ sơ cá nhân"
             >
               <span className="topbar-user-avatar" aria-hidden="true">
@@ -537,9 +558,14 @@ export default function App() {
           tabIndex={-1}
           className={`main-content page-${page} ${route.id && route.id !== "new" ? "page-detail" : ""}`}
         >
-          {page === "home" ? (
+          {isAdminPage(page) ? (
+            <section className="newsrooms-panel" role="alert">
+              <h1>Trang dành cho quản trị viên</h1>
+              <button className="button button-secondary" onClick={() => navigate("home")}>Về trang chủ</button>
+            </section>
+          ) : page === "home" ? (
             <WorkspaceHome
-              key={user.username} username={user.username} rooms={memberships?.rooms}
+              key={user.username} rooms={memberships?.rooms}
               activeRoomId={readSession(selectionKey)} loadError={memberships?.error}
               onRetry={retryNewsrooms} navigate={navigate}
             />
@@ -565,7 +591,8 @@ export default function App() {
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
             </section>
           ) : page === "profile" ? (
-            <Profile user={user} brand={data?.brand} onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
+            <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
+              onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
           ) : !workspaceEnabled ? (
             <section className="newsrooms-panel">
               <h1>Mở một tòa soạn để xem bài viết</h1>
@@ -671,6 +698,9 @@ export default function App() {
                   <Articles
                     key={listKey}
                     newsroomName={room ? workspaceName : undefined}
+                    brand={room ? data.brand : undefined}
+                    aiConfigured={data.mode === "ai-enabled"}
+                    openPrompts={() => navigateDesk("prompt-dedup")}
                     role={user.role}
                     articles={data.articles}
                     onCreate={() => navigateDesk("articles/new")}
@@ -684,6 +714,7 @@ export default function App() {
                     }}
                     onSample={() => navigate("sample")}
                     tools={<>
+                      {room?.role === "owner" && <ManageNewsroomMembers newsroom={room} />}
                       <button className="button button-secondary" onClick={() => setDeskTool("knowledge")}>
                         <BookOpen size={15} /> Nguồn tài liệu <small>{data.sources.length}</small>
                       </button>
@@ -694,7 +725,6 @@ export default function App() {
                   />
                 ))}
               {route.page === "prompt-dedup" && <PromptDedup readOnly={user.role === 'reviewer'} />}
-              {route.page === "users" && <Users username={user.username} />}
               {route.page === "preview" && PreviewPage && user.role !== "member" && (
                 <Suspense fallback={<p role="status">Đang tải giao diện xem trước…</p>}>
                   <PreviewPage key={user.role} initialRole={user.role === "owner" ? "writer" : user.role} navigate={navigateDesk} />
@@ -727,7 +757,7 @@ export default function App() {
           ) : (
             <Brand
               brand={data.brand}
-              readOnly={user.role !== "admin" && user.role !== "owner"}
+              readOnly={user.role !== "admin" && room?.role !== "owner"}
               showConnection={openTool === "wordpress" || route.panel === "brand"}
               refresh={refresh}
               notify={setToast}

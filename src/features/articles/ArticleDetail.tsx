@@ -1,0 +1,1062 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  CircleAlert,
+  ExternalLink,
+  FileText,
+  Globe2,
+  Loader2,
+  PencilLine,
+  Play,
+  ShieldCheck,
+} from "lucide-react";
+import ArticleWorkflow, {
+  ArticleDraftPlaceholder,
+} from "./ArticleWorkflow";
+import ArticleEditor from "./ArticleEditor";
+import ArticleDocument from "./ArticleDocument";
+import OutlineEditor from "./OutlineEditor";
+import PassageComment, {
+  type Passage,
+} from "./PassageComment";
+import { AgentDocumentMark } from "./AgentDocumentMark";
+import { agentByNode, type ArticleAgent } from "./articleAgents";
+import ArticleActivity from "./ArticleActivity";
+import "./editorial-desk.css";
+import PublicationPanel from "./PublicationPanel";
+import "./writer.css";
+import EvidenceInspector from "../../EvidenceInspector";
+import SourceDetails from "../../SourceDetails";
+import {
+  Empty,
+  Modal,
+  StatusTag,
+  dateLabel,
+  isRunning,
+} from "../../components";
+import type { Article, OutlinePlan, RefreshProposal, Source } from "../../types";
+import type { Role } from "../../auth";
+import { post } from "../../api";
+
+const readingTabs = [
+  { id: "document", name: "Nội dung", icon: FileText },
+];
+const publicationTab = {
+  id: "publication",
+  name: "WordPress",
+  icon: Globe2,
+};
+
+function RefreshProposalPanel({
+  proposal,
+  article,
+  onSubmitRewrite,
+  canApprove,
+  pending,
+  onApprove,
+  onReject,
+}: {
+  proposal: RefreshProposal;
+  article: Article;
+  onSubmitRewrite?: (edits: Record<string, string>, reason: string) => void;
+  canApprove: boolean;
+  pending: string;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  const [edits, setEdits] = useState<Record<string, string>>(() =>
+    Object.fromEntries(proposal.changes.map(change => [change.location, change.after])),
+  );
+  const [reason, setReason] = useState("");
+  const fields: Record<string, string> = { title: article.title, excerpt: article.excerpt };
+  article.content.forEach((section, i) => {
+    const prefix = `content.${i}`;
+    fields[`${prefix}.heading`] = section.heading;
+    for (const kind of ["paragraphs", "list"] as const) {
+      section[kind]?.forEach((value, j) => { fields[`${prefix}.${kind}.${j}`] = value; });
+    }
+    section.table?.forEach((row, j) => row.forEach((value, k) => { fields[`${prefix}.table.${j}.${k}`] = value; }));
+  });
+  return (
+    <section className="article-refresh-panel" aria-label="Đề xuất làm mới bài cũ">
+      <div className="article-refresh-heading">
+        <strong>UC-08 · {proposal.decision === "keep" ? "Giữ nguyên" : proposal.decision === "patch" ? "Patch có kiểm soát" : "Cần rewrite"}</strong>
+        <span>{proposal.findings.length} phát hiện · {proposal.changes.length} thay đổi</span>
+      </div>
+      <ul>
+        {proposal.findings.map((finding) => (
+          <li key={finding.id}>{finding.reason}</li>
+        ))}
+      </ul>
+      {proposal.changes.map((change) => (
+        <details key={change.id}>
+          <summary>{change.location} · {change.reason}</summary>
+          <div className="article-refresh-diff">
+            <del>{change.before}</del>
+            <ins>{change.after}</ins>
+            {change.evidence?.map((item, index) => <small key={index}>{item.title || item.sourceId} · {item.quote}</small>)}
+          </div>
+        </details>
+      ))}
+      {proposal.requiresWriter && (
+        <p>Đang chờ người viết gửi bản sửa để duyệt.</p>
+      )}
+      {proposal.decision === "rewrite" && onSubmitRewrite && (
+        <details>
+          <summary>Soạn bản viết lại</summary>
+          <form className="form-stack" onSubmit={event => { event.preventDefault(); onSubmitRewrite(edits, reason); }}>
+            {Object.entries(fields).map(([path, value]) => (
+              <label key={path}>{path}
+                <textarea value={edits[path] ?? value} onChange={e => setEdits({ ...edits, [path]: e.target.value })} />
+              </label>
+            ))}
+            <label>Lý do sửa<textarea required minLength={3} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></label>
+            <button className="button button-secondary" disabled={!!pending || !Object.entries(edits).some(([p, v]) => v !== fields[p])}>Gửi bản sửa để duyệt</button>
+          </form>
+        </details>
+      )}
+      {canApprove && (
+        <div className="article-toolbar-actions">
+          {!proposal.requiresWriter && (
+            <button className="button button-primary" disabled={!!pending} onClick={onApprove}>
+              Duyệt áp dụng
+            </button>
+          )}
+          <button className="button button-secondary" disabled={!!pending} onClick={onReject}>
+            Từ chối
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function ArticleDetail({
+  article,
+  sources,
+  refresh,
+  notify,
+  connected,
+  aiConfigured,
+  researchConfigured,
+  librarySourceCount,
+  onOpenSources,
+  onOpenSettings,
+  onDirtyChange,
+  role,
+  canPublish,
+  newsroomId,
+}: {
+  article: Article;
+  sources: Source[];
+  refresh: () => Promise<void>;
+  notify: (message: string) => void;
+  connected: boolean;
+  aiConfigured: boolean;
+  researchConfigured: boolean;
+  librarySourceCount: number;
+  onOpenSources: () => void;
+  onOpenSettings: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+  role: Role;
+  canPublish?: boolean;
+  newsroomId?: string;
+}) {
+  const [tab, setTab] = useState("document");
+  const [pending, setPending] = useState("");
+  const [requestQueued, setRequestQueued] = useState(false);
+  const [followAgent, setFollowAgent] = useState(false);
+  const [sourceOpen, setSourceOpen] = useState<Source | null>(null);
+  const [error, setError] = useState("");
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [editLocation, setEditLocation] = useState<{ value: string }>();
+  const [editClaimId, setEditClaimId] = useState<string>();
+  const editorDirty = useRef(false);
+  const outlineDirty = useRef(false);
+  const documentRef = useRef<HTMLDivElement>(null);
+  const [researchMode, setResearchMode] = useState(
+    article.researchMode ?? (researchConfigured ? "web" : "library"),
+  );
+  const [evidenceSource, setEvidenceSource] = useState<Source | null>(null);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
+  const [locationMessage, setLocationMessage] = useState("");
+  const live = article.engine === "ai";
+  const running = isRunning(article.status);
+  const busy = running || requestQueued;
+  const activity = running && live ? article.activeActivity : null;
+  const visibleOutline = article.pendingOutline ?? article.outline;
+  const showDraftPreview =
+    running &&
+    live &&
+    !!visibleOutline &&
+    article.status === "writing" &&
+    article.editorialRequest?.kind !== "comment";
+  const pendingSections = new Set<string>();
+  const partial = activity?.preview;
+  const draft =
+    showDraftPreview && visibleOutline
+      ? {
+          ...article,
+          excerpt: partial?.excerpt ?? article.excerpt,
+          sourceIds: partial?.sourceIds ?? article.sourceIds,
+          content: [
+            ...visibleOutline.sections.map((plan) => {
+              const written =
+                partial?.sections.find((section) => section.id === plan.id) ??
+                article.content.find((section) => section.id === plan.id);
+              if (written) return written;
+              pendingSections.add(plan.id);
+              return {
+                id: plan.id,
+                heading: plan.heading,
+                level: plan.level === 3 ? (3 as const) : (2 as const),
+                paragraphs: [],
+              };
+            }),
+            ...article.content.filter((section) =>
+              section.id?.startsWith("faq-"),
+            ),
+          ],
+        }
+      : article;
+  const reviewItems =
+    live &&
+    article.editorReview?.method !== "fixture" &&
+    article.editorReview?.contentHash === article.contentHash
+      ? (article.editorReview?.items ?? []).filter((item) => !item.passed)
+      : [];
+  const activeTitleAgent =
+    activity?.location === "title" ? agentByNode[activity.node] : undefined;
+  const editing = editorOpen;
+  const showRunSettings =
+    !running && (!article.content.length || article.status === "failed");
+  const showWorkflow = tab === "document" && (running || showRunSettings ||
+    (live && !!visibleOutline));
+  const showPublication = !running && article.content.length > 0;
+  const tabs = showPublication ? [...readingTabs, publicationTab] : readingTabs;
+  const activeTab =
+    tab === "publication" && !showPublication ? "document" : tab;
+  const showActivity =
+    activeTab === "document";
+  const deskRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const desk = deskRef.current;
+    if (!showActivity || !desk) return;
+    let frame = 0;
+    function measure() {
+      if (!desk) return;
+      const stickyTop = Math.ceil(document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 60) + 12;
+      desk.style.setProperty("--desk-panel-top", `${stickyTop}px`);
+      const offset = Math.max(stickyTop, Math.ceil(desk.getBoundingClientRect().top));
+      desk.style.setProperty("--desk-panel-offset", `${offset}px`);
+    }
+    function schedule() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    }
+    measure();
+    const observer = new ResizeObserver(schedule);
+    if (desk.previousElementSibling) observer.observe(desk.previousElementSibling);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
+    };
+  }, [showActivity, showWorkflow]);
+  const sourceReady =
+    !live ||
+    (researchMode === "web" ? researchConfigured : librarySourceCount > 0);
+  const canEdit =
+    (role === "writer" || role === "owner") &&
+    live &&
+    aiConfigured &&
+    !busy &&
+    article.status !== "published" &&
+    !!article.content.length &&
+    connected;
+  const canRevise =
+    (role === "writer" || role === "owner") &&
+    live &&
+    aiConfigured &&
+    !busy &&
+    connected &&
+    article.status !== "published" &&
+    !!article.evidenceSources?.some(
+      (source) =>
+        source.origin === "web" &&
+        !!source.originalUrl &&
+        !source.duplicateOf &&
+        source.chunks?.some((chunk) => !chunk.security?.suspicious),
+    );
+  const canRefresh = connected && !busy &&
+    (role === "writer" || role === "owner") && article.status === "published";
+  const canApproveRefresh = connected && !busy &&
+    (role === "reviewer" || role === "owner") &&
+    article.refreshProposal?.status === "pending";
+  const canSavePassage = connected && !!newsroomId && !busy &&
+    (role === "owner" || role === "writer" || role === "reviewer");
+  const canResumeWriting =
+    live &&
+    article.status === "failed" &&
+    article.stageIndex === 0 &&
+    article.lastFailure?.stage === "writer" &&
+    !!article.outline &&
+    !!article.evidenceSources?.length &&
+    !article.editorialRequest;
+  const canRun =
+    (role === "writer" || role === "owner") &&
+    !busy &&
+    article.status !== "published" &&
+    (!live || aiConfigured) &&
+    connected;
+  const unresolved = article.claims.filter(
+    (claim) => !claim.checked || claim.verdict !== "supported",
+  );
+  const activeClaim =
+    article.claims.find((claim) => claim.id === selectedClaimId) ||
+    unresolved[0] ||
+    article.claims[0];
+  useEffect(() => {
+    if (!followAgent || !activity || activeTab !== "document") return;
+    const frame = requestAnimationFrame(() => {
+      const target = documentRef.current?.querySelector(".agent-selection");
+      target?.scrollIntoView({
+        block: "center",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    activeTab,
+    activity?.location,
+    activity?.node,
+    activity?.sectionIds?.[0],
+    followAgent,
+  ]);
+
+  const markEditorDirty = useCallback(
+    (dirty: boolean) => {
+      editorDirty.current = dirty;
+      onDirtyChange(dirty);
+    },
+    [onDirtyChange],
+  );
+  function switchTab(next: string) {
+    if (next === tab) return true;
+    if (
+      editorDirty.current &&
+      !window.confirm("Bỏ những thay đổi chưa lưu?")
+    )
+      return false;
+    markEditorDirty(false);
+    setTab(next);
+    setEditLocation(undefined);
+    setEditClaimId(undefined);
+    setEditorOpen(false);
+    setEvidenceOpen(false);
+    return true;
+  }
+
+  async function requestRevision(
+    body:
+      | { kind: "outline"; outline: OutlinePlan }
+      | ({ kind: "comment"; note: string; recipient: "writer" | "check" } & Passage)
+      | { kind: "chat"; note: string; recipient: ArticleAgent }
+      | { kind: "retry" | "feedback" },
+  ) {
+    if (editorDirty.current) {
+      throw new Error(
+        "Hãy lưu hoặc hủy phần đang sửa trước khi gửi yêu cầu mới.",
+      );
+    }
+    setError("");
+    try {
+      await post(`/articles/${article.id}/revise`, {
+        ...body,
+        contentVersion: article.contentVersion,
+        contentHash: article.contentHash,
+      });
+    } catch (cause) {
+      if (body.kind !== "comment") setError((cause as Error).message);
+      throw cause;
+    }
+    setEvidenceOpen(false);
+    setRequestQueued(true);
+    notify("Đã gửi yêu cầu chỉnh bài. Theo dõi trong Quá trình làm bài.");
+    void refresh()
+      .catch(() => {})
+      .finally(() => setRequestQueued(false));
+  }
+  function showSource(source: Source | null) {
+    setEvidenceSource(source);
+    if (source) {
+      setEvidenceOpen(true);
+      setReviewOpen(true);
+      requestAnimationFrame(() =>
+        document
+          .getElementById("article-evidence-panel")
+          ?.scrollIntoView({ block: "start" }),
+      );
+    }
+  }
+  function selectClaim(id: string) {
+    setSelectedClaimId(id);
+    setEvidenceSource(null);
+    setEvidenceOpen(true);
+    setReviewOpen(true);
+  }
+  function locateClaim(id = activeClaim?.id) {
+    if (!id) return;
+    selectClaim(id);
+    if (!editorOpen) setTab("document");
+    requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>("[data-active-claim]");
+      setLocationMessage(
+        target
+          ? ""
+          : "Không tìm thấy nguyên văn câu trong bản thảo hiện tại. Hãy đối chiếu nội dung câu và nguồn; vị trí có thể đã thay đổi.",
+      );
+      if (window.innerWidth > 1180) {
+        target?.scrollIntoView({ block: "center" });
+        target?.focus({ preventScroll: true });
+      } else
+        document
+          .getElementById("article-evidence-panel")
+          ?.scrollIntoView({ block: "start" });
+    });
+  }
+  function editClaim(id = activeClaim?.id) {
+    if (canEdit) {
+      if (id) setSelectedClaimId(id);
+      setEditClaimId(id);
+      setEditLocation(undefined);
+      setTab("document");
+      setEditorOpen(true);
+      setEvidenceOpen(true);
+    }
+  }
+  function closeEditor() {
+    if (editorDirty.current && !window.confirm("Bỏ những thay đổi chưa lưu?")) return;
+    markEditorDirty(false);
+    setEditorOpen(false);
+    setEvidenceOpen(false);
+    setTab("document");
+  }
+  function locateIssue(location: string) {
+    if (editorOpen && location !== "article") {
+      setEditClaimId(undefined);
+      setEditLocation({ value: location });
+      return;
+    }
+    if (editorOpen) {
+      notify("Nhận xét này áp dụng cho toàn bài.");
+      return;
+    }
+    setTab("document");
+    setEvidenceOpen(false);
+    requestAnimationFrame(() => {
+      const target =
+        location === "article" || location === "title"
+          ? document.querySelector<HTMLElement>(".article-heading h1")
+          : Array.from(
+              document.querySelectorAll<HTMLElement>("[data-location]"),
+            ).find((element) => element.dataset.location === location);
+      if (target) {
+        const details = target.closest("details");
+        if (details) details.open = true;
+        target.tabIndex = -1;
+        target.scrollIntoView({ block: "center" });
+        target.focus({ preventScroll: true });
+      } else notify("Vị trí đã thay đổi. Hãy chạy kiểm tra lại bản hiện tại.");
+    });
+  }
+  async function action(name: string, resumeWriting = false, payload: Record<string, unknown> = {}) {
+    if (!connected || pending) return;
+    if (editorDirty.current) {
+      notify("Hãy lưu thay đổi trước khi kiểm tra bản hiện tại.");
+      return;
+    }
+    setPending(name);
+    setError("");
+    try {
+      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode };
+      const refreshOptions = name.startsWith("refresh")
+        ? {
+            proposalId: article.refreshProposal?.id,
+            ...(name === "refresh" ? {
+              contentVersion: article.contentVersion,
+              contentHash: article.contentHash,
+            } : {}),
+            ...payload,
+          }
+        : {};
+      await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : refreshOptions);
+      if (name === "recheck") notify("Đang kiểm tra bản hiện tại.");
+      if (name === "refresh") notify("Đã tạo đề xuất làm mới; chờ biên tập viên duyệt.");
+      if (name === "refresh-approve") notify(article.refreshProposal?.decision === "keep"
+        ? "Đã duyệt giữ nguyên bài." : "Đã áp dụng đề xuất; bài đang chờ kiểm tra và duyệt lại.");
+      if (name === "refresh-reject") notify("Đã từ chối đề xuất làm mới.");
+      if (name === "editor" || name === "recheck") {
+        setEditorOpen(false);
+        setEvidenceOpen(false);
+        setTab("document");
+      }
+      await refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending("");
+    }
+  }
+  const articleHeading = (
+    <>
+    <header className="article-heading article-desk-heading">
+      <h1>
+        <AgentDocumentMark
+          text={
+            draft === article
+              ? article.title
+              : (partial?.title ?? article.title)
+          }
+          agent={activeTitleAgent}
+          track={running && live}
+          revising={activity?.revising}
+        >
+          {draft === article
+            ? article.title
+            : (partial?.title ?? article.title)}
+        </AgentDocumentMark>
+      </h1>
+      <div className="article-meta">
+        <StatusTag status={article.status} article={article} />
+        <span>Bản {article.contentVersion ?? 0}</span>
+        <span>{dateLabel(article.updatedAt)}</span>
+        {article.wordCount > 0 && <span>{article.wordCount} từ</span>}
+        {!live && <span className="engine-label">Dữ liệu mẫu</span>}
+      </div>
+      {(article.lastEditedBy || article.createdBy) && (
+        <p className="article-attribution">
+          {article.lastEditedBy ? `Chỉnh sửa bởi ${article.lastEditedBy}` : `Tạo bởi ${article.createdBy}`}
+        </p>
+      )}
+    </header>
+    {(requestQueued || article.editorialRequest) && activeTab === "document" && (
+      <div className="article-editorial-status" role="status">
+        <Loader2 size={15} className="spin" />
+        {article.editorialRequest?.kind === "outline" &&
+          "Đang viết theo dàn ý đã chỉnh"}
+        {article.editorialRequest?.kind === "comment" &&
+          "Đang xử lý nhận xét"}
+        {requestQueued && !running && "Đã đưa yêu cầu vào hàng chờ"}
+        {article.editorialRequest?.kind === "chat" && "Đang xử lý tin nhắn"}
+      </div>
+    )}
+    {article.lastError && !showWorkflow && (
+      <div className="warning-banner" role="alert">
+        <CircleAlert size={17} /> {article.lastError}
+      </div>
+    )}
+    </>
+  );
+  return (
+    <>
+      <div className="article-topbar">
+        <div
+          className="article-section-nav"
+          role="tablist"
+          aria-orientation="horizontal"
+          aria-label="Nội dung bài viết"
+        >
+          {tabs.map((item, index) => (
+            <button
+              key={item.id}
+              id={`tab-${item.id}`}
+              role="tab"
+              aria-selected={activeTab === item.id}
+              aria-controls="article-tab-panel"
+              tabIndex={activeTab === item.id ? 0 : -1}
+              onClick={() => switchTab(item.id)}
+              onKeyDown={(event) => {
+                const target =
+                  event.key === "ArrowRight"
+                    ? tabs[(index + 1) % tabs.length]
+                    : event.key === "ArrowLeft"
+                      ? tabs[(index + tabs.length - 1) % tabs.length]
+                      : event.key === "Home"
+                        ? tabs[0]
+                        : event.key === "End"
+                          ? tabs[tabs.length - 1]
+                          : null;
+                if (target) {
+                  event.preventDefault();
+                  if (!switchTab(target.id)) return;
+                  document.getElementById(`tab-${target.id}`)?.focus();
+                }
+              }}
+            >
+              <item.icon size={15} />
+              <span>{item.name}</span>
+            </button>
+          ))}
+        </div>
+        <div className="article-top-actions">
+            <div className="article-toolbar-actions">
+              {editing && (
+                <button type="button" className="button button-secondary" onClick={closeEditor}>
+                  Thoát chỉnh sửa
+                </button>
+              )}
+              {activeTab === "document" && canEdit && !editing && (
+                <button
+                  className="button button-secondary"
+                  onClick={() => {
+                    setEditClaimId(undefined);
+                    const at = Math.max(110, window.innerHeight * .26);
+                    const block = Array.from(documentRef.current?.querySelectorAll<HTMLElement>("[data-location]") ?? [])
+                      .find((element) => element.getBoundingClientRect().bottom > at);
+                    const location = block?.dataset.location;
+                    setEditLocation(location ? { value: location } : undefined);
+                    setEditorOpen(true);
+                  }}
+                >
+                  <PencilLine size={15} /> Sửa nội dung
+                </button>
+              )}
+              {activeTab === "document" &&
+                !!article.content.length &&
+                (role === "writer" || role === "owner") &&
+                live &&
+                article.status !== "published" && (
+                  <>
+                    <button
+                      className="button button-secondary"
+                      disabled={!canEdit || !!pending || editorOpen}
+                      onClick={() => void action("recheck")}
+                    >
+                      <ShieldCheck size={15} />
+                      {article.status === "failed" && article.stageIndex === 1 &&
+                      article.lastFailure?.code !== "stale_verification" &&
+                      (article.lastFailure?.stage === "claim-extraction" || article.lastFailure?.stage === "fact-check")
+                        ? "Tiếp tục kiểm chứng"
+                        : "Kiểm tra lại"}
+                    </button>
+                  </>
+                )}
+              {activeTab === "document" && canRefresh && (
+                <button
+                  className="button button-secondary"
+                  disabled={!!pending || editorOpen}
+                  onClick={() => void action("refresh")}
+                >
+                  <ShieldCheck size={15} /> Phân tích làm mới
+                </button>
+              )}
+            </div>
+          </div>
+          {activeTab === "document" && article.refreshProposal?.status === "pending" && (
+            <RefreshProposalPanel
+              key={article.refreshProposal.id}
+              article={article}
+              onSubmitRewrite={canRefresh ? (edits, reason) => void action("refresh", false, { edits, reason }) : undefined}
+              proposal={article.refreshProposal}
+              canApprove={canApproveRefresh}
+              pending={pending}
+              onApprove={() => void action("refresh-approve")}
+              onReject={() => void action("refresh-reject", false, { reason: "Đề xuất chưa đủ căn cứ để áp dụng." })}
+            />
+          )}
+      </div>
+      <div ref={deskRef} className={`article-desk-grid${showWorkflow ? "" : " article-desk-no-rail"}`}>
+        {showWorkflow && (
+          <div className="article-desk-rail">
+            <aside className="article-workbench-rail" aria-label="Tạo bản thảo">
+              {showRunSettings && (
+                <section className="workflow-card form-stack">
+                  <h2>Thông tin bài viết</h2>
+                  {live && (role === "writer" || role === "owner") ? (
+                    <label>
+                      {canResumeWriting ? "Nguồn khi chạy lại từ đầu" : "Nguồn nghiên cứu"}
+                      <select
+                        value={researchMode}
+                        onChange={(event) =>
+                          setResearchMode(
+                            event.target.value === "web" ? "web" : "library",
+                          )
+                        }
+                      >
+                        <option value="web" disabled={!researchConfigured}>
+                          Tìm nguồn mới trên web
+                        </option>
+                        <option value="library">
+                          Kho nguồn đã lưu ({librarySourceCount})
+                        </option>
+                      </select>
+                    </label>
+                  ) : (
+                    !live && (
+                      <p className="workflow-note">Bài dùng dữ liệu mẫu.</p>
+                    )
+                  )}
+                  {(role === "writer" || role === "owner") && (
+                    <>
+                      {live && !aiConfigured && (
+                        <p className="workflow-note">
+                          Tạo bài bằng AI đang không khả dụng.
+                        </p>
+                      )}
+                      {!sourceReady && (
+                        <div className="workflow-note">
+                          <p>
+                            {researchMode === "web"
+                              ? "Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu."
+                              : "Thêm nguồn web để tạo bản thảo."}
+                          </p>
+                          <button className="text-link" onClick={onOpenSources}>
+                            Mở nguồn tài liệu <ArrowRight size={14} />
+                          </button>
+                        </div>
+                      )}
+                      <button
+                        className="button button-primary"
+                        disabled={
+                          !canRun || (!canResumeWriting && !sourceReady) || !!pending
+                        }
+                        onClick={() => {
+                          if (switchTab("document"))
+                            void action("run", canResumeWriting);
+                        }}
+                      >
+                        {pending === "run" ? (
+                          <Loader2 size={15} className="spin" />
+                        ) : (
+                          <Play size={15} />
+                        )}
+                        {canResumeWriting
+                          ? "Tiếp tục viết"
+                          : article.status === "draft"
+                            ? "Bắt đầu tạo bài"
+                            : live
+                              ? "Chạy lại"
+                              : "Chạy lại dữ liệu mẫu"}
+                      </button>
+                      {canResumeWriting && (
+                        <button
+                          className="button button-secondary"
+                          disabled={!canRun || !sourceReady || !!pending}
+                          onClick={() => void action("run")}
+                        >
+                          Chạy lại từ đầu
+                        </button>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+              <ArticleWorkflow article={article} onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
+                followControl={running && live && (
+                  <button type="button" className="text-link follow-agent" aria-pressed={followAgent}
+                    onClick={() => setFollowAgent(!followAgent)}>
+                    Theo dõi con trỏ
+                  </button>
+                )}>
+                {article.lastError && (
+                  <p className="workflow-error" role="alert">
+                    <CircleAlert size={15} />
+                    {article.lastError}
+                  </p>
+                )}
+                {error && (
+                  <p className="error-inline" role="alert">
+                    {error}
+                  </p>
+                )}
+              </ArticleWorkflow>
+            </aside>
+          </div>
+        )}
+        <div className="article-desk-main">
+          {error && !showWorkflow && (
+            <p className="error-inline" role="alert">
+              {error}
+            </p>
+          )}
+          {activeTab === "publication" ? (
+            <div
+              id="article-tab-panel"
+              role="tabpanel"
+              aria-labelledby="tab-publication"
+              className="article-publication-view"
+            >
+              <header className="publication-article-header">
+                <h1>{article.title}</h1>
+                <div className="article-meta">
+                  <StatusTag status={article.status} article={article} />
+                  <span>Bản {article.contentVersion ?? 0}</span>
+                </div>
+              </header>
+              {article.status === "published" && article.approvalCurrent && (
+                <a
+                  className="button button-secondary"
+                  href={
+                    newsroomId
+                      ? `/api/articles/${article.id}/preview?newsroom=${encodeURIComponent(newsroomId)}`
+                      : `/preview/${article.id}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Xem bản duyệt local <ExternalLink size={15} />
+                </a>
+              )}
+              <PublicationPanel
+                article={article}
+                role={role}
+                canPublish={canPublish}
+                connected={connected}
+                refresh={refresh}
+                onOpenSettings={onOpenSettings}
+              />
+            </div>
+          ) : (
+            <div
+              className={`article-layout ${showActivity ? "article-with-sidebar" : ""}`}
+            >
+              <section
+                id="article-tab-panel"
+                role="tabpanel"
+                aria-labelledby={`tab-${activeTab}`}
+                className={`document-panel ${tab !== "document" && !editing ? "panel-non-document" : ""}`}
+              >
+                {articleHeading}
+                {editing ? (
+                  <ArticleEditor
+                    article={article}
+                    open
+                    onClose={() => {
+                      markEditorDirty(false);
+                      setEditorOpen(false);
+                      setEvidenceOpen(false);
+                      setTab("document");
+                    }}
+                    onSaved={refresh}
+                    onDirtyChange={markEditorDirty}
+                    selectedText={
+                      article.claims.find((claim) => claim.id === editClaimId)
+                        ?.text
+                    }
+                    selectedLocation={editLocation}
+                    connected={connected}
+                  />
+                ) : (
+                  <>
+                    {activeTab === "document" &&
+                      (draft.content.length ? (
+                        <div ref={documentRef}>
+                          <ArticleDocument
+                            article={draft}
+                            running={running && live}
+                            activity={activity}
+                            preview={showDraftPreview}
+                            pendingSections={pendingSections}
+                            reviewItems={
+                              showDraftPreview && partial ? [] : reviewItems
+                            }
+                            sources={sources}
+                            activeClaim={activeClaim}
+                            highlight={evidenceOpen}
+                            onSource={showSource}
+                          />
+                          {(canRevise || canSavePassage) && !evidenceOpen && (
+                            <PassageComment
+                              root={documentRef}
+                              key={article.contentVersion}
+                              canRevise={canRevise}
+                              canSave={canSavePassage}
+                              onSubmit={async (passage, note, recipient) => {
+                                if (recipient === "save") {
+                                  await post(`/articles/${article.id}/passage-note`, {
+                                    ...passage, note, contentHash: article.contentHash,
+                                  });
+                                  notify("Đã lưu ghi chú trong Quá trình làm bài.");
+                                  void refresh().catch(() => {});
+                                } else {
+                                  await requestRevision({ kind: "comment", ...passage, note, recipient });
+                                }
+                              }}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <ArticleDraftPlaceholder
+                          running={running}
+                          activity={activity}
+                          canRun={role === "writer" || role === "owner"}
+                          savedOutline={canResumeWriting}
+                        />
+                      ))}
+                    {activeTab === "document" &&
+                      article.editorialRequest &&
+                      !running &&
+                      canRevise && (
+                        <button
+                          className="button button-secondary"
+                          onClick={() =>
+                            void requestRevision({ kind: "retry" }).catch(
+                              () => {},
+                            )
+                          }
+                        >
+                          Thử lại yêu cầu chỉnh bài
+                        </button>
+                      )}
+                  </>
+                )}
+              </section>
+              {showActivity && (
+                <div className="article-side-panel">
+                  <div className="article-side-tabs" role="tablist" aria-label="Công cụ bản thảo"
+                    onKeyDown={(event) => {
+                      if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+                      const available = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+                      const index = available.findIndex((button) => button === event.target);
+                      const next = event.key === "Home" ? available[0] :
+                        event.key === "End" ? available.at(-1) :
+                        available[(index + (event.key === "ArrowRight" ? 1 : available.length - 1)) % available.length];
+                      event.preventDefault();
+                      next?.click();
+                      next?.focus();
+                    }}>
+                    <button type="button" id="article-activity-tab" role="tab" aria-selected={!reviewOpen && !sourcesOpen}
+                      aria-controls="article-activity-panel" tabIndex={reviewOpen || sourcesOpen ? -1 : 0}
+                      onClick={() => { setEvidenceOpen(false); setReviewOpen(false); setSourcesOpen(false); setLocationMessage(""); }}>
+                      Quá trình
+                    </button>
+                    <button type="button" id="article-review-tab" role="tab" aria-selected={reviewOpen}
+                      aria-controls="article-review-panel" tabIndex={reviewOpen ? 0 : -1}
+                      aria-label="Đối chiếu và nhận xét"
+                      disabled={!article.content.length} onClick={() => { setSourcesOpen(false); setReviewOpen(true); }}>
+                      Kiểm tra
+                    </button>
+                    <button type="button" id="article-sources-tab" role="tab" aria-selected={sourcesOpen}
+                      aria-controls="article-sources-panel" tabIndex={sourcesOpen ? 0 : -1}
+                      aria-label="Nguồn đã dùng"
+                      onClick={() => { setEvidenceOpen(false); setReviewOpen(false); setSourcesOpen(true); }}>
+                      Nguồn
+                    </button>
+                  </div>
+                  <div id="article-activity-panel" role="tabpanel" aria-labelledby="article-activity-tab" hidden={reviewOpen || sourcesOpen}>
+                    <ArticleActivity
+                      article={article}
+                      onLocate={locateIssue}
+                      canRestore={connected && !busy && (role === "writer" || role === "owner")}
+                      onRestored={async () => {
+                        notify("Đã khôi phục phiên bản; bài đang chờ kiểm tra và duyệt lại.");
+                        await refresh();
+                      }}
+                      onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
+                      onSend={live && !!visibleOutline && !!article.content.length && article.status !== "published" &&
+                        (role === "owner" || role === "writer")
+                        ? (note, recipient) => requestRevision({ kind: "chat", note, recipient })
+                        : undefined}
+                    />
+                  </div>
+                  <div id="article-review-panel" role="tabpanel" aria-labelledby="article-review-tab" hidden={!reviewOpen}>
+                    <ArticleActivity article={article} mode="notes" onLocate={locateIssue}
+                      onRevise={canRevise && article.outline && article.verification?.complete
+                        ? () => void requestRevision({ kind: "feedback" }).then(() => setReviewOpen(false)).catch(() => {})
+                        : undefined}
+                    />
+                    {locationMessage && <p className="source-security-note">{locationMessage}</p>}
+                    <div id="article-evidence-panel">
+                      <EvidenceInspector
+                        article={article}
+                        sources={sources}
+                        source={evidenceSource}
+                        onSource={showSource}
+                        selectedId={selectedClaimId}
+                        onSelect={selectClaim}
+                        onLocate={(id) => locateClaim(id)}
+                        onEdit={canEdit ? editClaim : undefined}
+                      />
+                    </div>
+                  </div>
+                  <div id="article-sources-panel" role="tabpanel" aria-labelledby="article-sources-tab" hidden={!sourcesOpen}>
+                    <div className="panel-section-heading">
+                      <h2>Nguồn đã dùng</h2>
+                      <p>Bé Tiêu đã tìm được {article.sourceIds.length} nguồn làm căn cứ cho bài viết.</p>
+                    </div>
+                    {article.sourceIds.map((id, index) => {
+                      const source = sources.find((item) => item.id === id);
+                      return source ? (
+                        <button key={id} className="article-source-row" onClick={() => setSourceOpen(source)}>
+                          <span className="source-index">[{index + 1}]</span>
+                          <span>
+                            <strong>{source.title}</strong>
+                            <small>{source.origin === "self-authored-fixture" ? "Nguồn mẫu tự biên soạn" : source.domain} · {source.collection}</small>
+                          </span>
+                          <ArrowRight size={16} />
+                        </button>
+                      ) : (
+                        <p key={id} className="source-security-note">Không tải được nguồn [{index + 1}]. Không coi citation này là đã xác minh.</p>
+                      );
+                    })}
+                    {!article.sourceIds.length && <Empty title="Chưa có nguồn">Nguồn xuất hiện sau bước nghiên cứu.</Empty>}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+      {visibleOutline && outlineOpen && (
+        <Modal
+          open
+          onOpenChange={(open) => {
+            if (!open && (!outlineDirty.current || window.confirm("Bỏ thay đổi dàn ý chưa lưu?"))) {
+              outlineDirty.current = false;
+              onDirtyChange(editorDirty.current);
+              setOutlineOpen(false);
+            }
+          }}
+          title="Dàn ý của Bé Mè"
+          description="Các đề mục và câu hỏi dùng để viết bản thảo."
+        >
+          <OutlineEditor
+            outline={visibleOutline}
+            activeSection={activity?.sectionIds?.[0]}
+            canEdit={canRevise && !editing}
+            onDirty={(dirty) => {
+              outlineDirty.current = dirty;
+              onDirtyChange(dirty || editorDirty.current);
+            }}
+            onRun={async (outline) => {
+              await requestRevision({ kind: "outline", outline });
+              setOutlineOpen(false);
+            }}
+          />
+        </Modal>
+      )}
+      <Modal
+        open={!!sourceOpen}
+        onOpenChange={(open) => {
+          if (!open) setSourceOpen(null);
+        }}
+        title={sourceOpen?.title || "Nguồn tài liệu"}
+        description={
+          sourceOpen?.originalUrl || "Nguồn mẫu tự biên soạn, chưa có URL gốc."
+        }
+      >
+        {sourceOpen && <SourceDetails source={sourceOpen} />}
+      </Modal>
+    </>
+  );
+}

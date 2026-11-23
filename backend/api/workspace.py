@@ -67,9 +67,13 @@ class WorkspaceAPI:
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
-                result = {**state, 'articles': [view(a, store.live_activity.get(a['id'])) for a in state['articles']], 'mode': 'ai-enabled' if ai_client else 'demo', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
+                result = {key: value for key, value in state.items() if key not in {'contentCalendars', 'brandMemory'}}
+                result.update(articles=[view(a, store.live_activity.get(a['id'])) for a in state['articles']],
+                              mode='ai-enabled' if ai_client else 'demo', ai=ai,
+                              research=self.research_client.status() if self.research_client else None)
                 if user and user.get('newsroomId'):
-                    result['membership'] = {'id': user['newsroomId'], 'role': user['role'], 'canPublish': user.get('canPublish', False)}
+                    result['membership'] = {'id': user['newsroomId'], 'role': user.get('newsroomRole', user['role']),
+                                            'canPublish': user.get('canPublish', False)}
                 store.save()
                 return result
             if path == 'ai/test' and method == 'POST':

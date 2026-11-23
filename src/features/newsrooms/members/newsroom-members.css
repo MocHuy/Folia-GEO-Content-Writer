@@ -1,0 +1,98 @@
+.newsroom-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.newsroom-members form {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.newsroom-members label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.newsroom-member-handle {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.newsroom-member-handle span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.newsroom-member-handle input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  font: inherit;
+  font-weight: 400;
+}
+
+.newsroom-send-invitation {
+  justify-self: end;
+}
+
+.newsroom-member-row {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.newsroom-member-row > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.newsroom-notification {
+  position: relative;
+}
+
+.newsroom-notification span {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  padding: 1px 4px;
+  border-radius: 10px;
+  background: var(--accent-ink);
+  color: white;
+  font-size: 10px;
+}
+
+.newsroom-invite-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.newsroom-invitations {
+  padding: 0;
+  list-style: none;
+}
+
+.newsroom-invitations li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 600px) {
+  .newsroom-member-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
