@@ -10,6 +10,9 @@ from backend.app import create_app
 from backend.wordpress import COOKIE, WordPressConfig
 
 
+STUB_TOKEN = "stub-token$opaque"
+
+
 def client_for(tmp_path, handler=None, configured=True, **target):
     config = WordPressConfig("123", "test-secret", "http://localhost/api/wordpress/callback", **target) if configured else None
     app = create_app(tmp_path / "workspace.json", wordpress_config=config,
@@ -22,9 +25,9 @@ def client_for(tmp_path, handler=None, configured=True, **target):
 def successful(request):
     if request.url.path == "/oauth2/token":
         assert parse_qs(request.content.decode())["grant_type"] == ["authorization_code"]
-        return httpx.Response(200, json={"access_token": "stub-token", "blog_id": 77})
+        return httpx.Response(200, json={"access_token": STUB_TOKEN, "blog_id": 77})
     assert request.url.path == "/rest/v1.1/sites/77"
-    assert request.headers["authorization"] == "Bearer stub-token"
+    assert request.headers["authorization"] == f"Bearer {STUB_TOKEN}"
     return httpx.Response(200, json={"ID": 77, "name": "Hiên &amp; Trà", "URL": "https://example.wordpress.com", "capabilities": {"edit_posts": True}})
 
 

@@ -136,8 +136,14 @@ class WordPressConnection:
                 token_data = response.json()
                 token = token_data.get("access_token", "")
                 site_id = str(token_data.get("blog_id", ""))
-                if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/-]+={0,2}", token) or len(token) > 4096 or not site_id.isdecimal() or int(site_id) <= 0:
-                    raise ApiError(502, "Chưa nhận được quyền cho một website cụ thể. Hãy chọn website khi cấp quyền.")
+                if not site_id.isdecimal() or int(site_id) <= 0:
+                    raise ApiError(502, "WordPress không trả Site ID (blog_id) hợp lệ cho website đã cấp quyền.")
+                if not isinstance(token, str) or not token:
+                    raise ApiError(502, "WordPress không trả access token.")
+                # Treat the provider token as opaque, but reject whitespace and
+                # control characters before placing it in the HTTP header.
+                if not re.fullmatch(r"[!-~]{1,4096}", token):
+                    raise ApiError(502, "Access token WordPress chứa ký tự không dùng được trong HTTP header hoặc quá dài.")
                 response = client.get(API + f"/rest/v1.1/sites/{site_id}", headers={"Authorization": "Bearer " + token})
                 if response.status_code != 200:
                     raise ApiError(502, "Đã cấp quyền nhưng chưa đọc được website. Hãy kết nối lại.")

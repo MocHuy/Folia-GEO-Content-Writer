@@ -199,6 +199,7 @@ class Client:
             "messages": messages,
             "temperature": 0.3,
             "max_tokens": effective_max_tokens,
+            "stream": False,
         }
 
         if self.provider == "Upstage":

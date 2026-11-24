@@ -40,7 +40,9 @@ def test_real_workflow_wire_copy_and_original_validation(workflow, duplicate):
     calls = []
 
     def handler(request):
-        wire = json.loads(request.content)['response_format']['json_schema']['schema']
+        payload = json.loads(request.content)
+        assert payload['stream'] is False
+        wire = payload['response_format']['json_schema']['schema']
         calls.append(wire)
         assert_no_unique_items(wire)
         # Every other constraint (including dynamic consts) survives unchanged.
