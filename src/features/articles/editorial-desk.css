@@ -147,6 +147,13 @@
 .activity-chat-byline :is(time, span) { color: var(--muted); font-size: 10px; }
 .activity-chat-body { padding: 6px 8px; background: var(--paper-warm); border-radius: 2px 8px 8px; font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .activity-chat-body p { margin: 0; }
+.activity-chat-message[data-recovery] .activity-role-icon {
+  color: var(--accent-ink);
+  background: var(--accent-pale);
+}
+.activity-chat-message[data-recovery] .activity-chat-body {
+  border-inline-start: 2px solid var(--accent-ink);
+}
 .activity-chat-selection { display: block; margin: 3px 0 5px; padding-left: 7px; border-left: 2px solid var(--line); color: var(--muted); }
 .activity-chat-points { padding-left: 16px; margin: 5px 0 0; }
 .activity-chat-points li + li { margin-top: 3px; }

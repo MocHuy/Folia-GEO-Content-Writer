@@ -236,6 +236,10 @@
   font-weight: 400;
 }
 
+.admin-memory-check-value {
+  white-space: pre-line;
+}
+
 .admin-editorial-case blockquote {
   margin: 6px 0;
   padding-left: 10px;
@@ -257,7 +261,7 @@
   width: 31%;
 }
 
-.admin-content .admin-calendar-checks th:last-child {
+.admin-content .admin-calendar-checks:not(.admin-calendar-comparison) th:last-child {
   width: 55px;
 }
 
@@ -295,4 +299,320 @@
   .admin-username {
     display: none;
   }
+}
+
+.admin-content.admin-editorial-reader {
+  max-width: 1370px;
+}
+
+.editorial-reader-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.editorial-reader-stepper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.editorial-reader-choice {
+  min-width: 0;
+  font-size: 13px;
+}
+
+.editorial-reader-choice select {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+
+.editorial-reader-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.editorial-reader-status p {
+  margin: 10px 0 0;
+}
+
+.editorial-reader-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(310px, 390px);
+  gap: 22px;
+  align-items: start;
+}
+
+.editorial-manuscript,
+.editorial-review-notes {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.editorial-manuscript {
+  padding: clamp(18px, 4vw, 55px);
+  font: 400 20px/1.62 var(--serif);
+}
+
+.editorial-manuscript h1,
+.editorial-manuscript h2,
+.editorial-manuscript h3 {
+  font-family: var(--serif);
+  line-height: 1.16;
+}
+
+.editorial-manuscript h1 {
+  margin: 0 0 16px;
+  font-size: clamp(29px, 4vw, 47px);
+  letter-spacing: -0.02em;
+}
+
+.editorial-manuscript h2 { margin-top: 32px; }
+.editorial-manuscript p { margin: 0 0 16px; }
+.editorial-manuscript .editorial-lead { font-size: 1.15em; }
+
+.editorial-metadata {
+  margin: 24px 0 14px;
+  padding: 13px 0;
+  border-block: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+  font: 400 13px/1.55 "Be Vietnam Pro", sans-serif;
+}
+
+.editorial-metadata dt,
+.editorial-reader-prompts summary {
+  font-weight: 600;
+}
+
+.editorial-metadata dd {
+  margin: 2px 0 0;
+}
+
+.editorial-reader-prompts {
+  font: 400 13px/1.55 "Be Vietnam Pro", sans-serif;
+  color: var(--muted);
+}
+
+.editorial-draft-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-block: 10px 18px;
+  font-size: 0.9em;
+}
+
+.editorial-draft-table :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: start;
+}
+
+.editorial-mark {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.editorial-mark mark {
+  color: inherit;
+  background: var(--accent-pale);
+  border-bottom: 2px solid var(--accent-ink);
+  box-decoration-break: clone;
+  padding-inline: 2px;
+}
+
+.editorial-mark[data-source="expected"] mark {
+  background: #f6ebcb;
+  border-bottom: 2px dashed #90631d;
+}
+
+.editorial-mark[data-source="passed"] mark {
+  background: #e5efe4;
+  border-bottom: 2px solid var(--green);
+}
+
+.editorial-mark[aria-pressed="true"] mark {
+  box-shadow: 0 0 0 1px currentColor;
+}
+
+.editorial-review-notes {
+  position: sticky;
+  top: 80px;
+  max-height: calc(100vh - 96px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.editorial-review-controls {
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.editorial-review-controls .button {
+  width: 100%;
+  justify-content: center;
+}
+
+.editorial-review-results {
+  min-height: 0;
+  padding: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.editorial-review-notes h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.editorial-reader-score {
+  margin-block: 8px;
+}
+
+.editorial-reader-meta,
+.editorial-reader-legend,
+.editorial-note-location {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.editorial-reader-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.editorial-reader-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.editorial-reader-legend i {
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--accent-ink);
+  background: var(--accent-pale);
+}
+
+.editorial-reader-legend i[data-source="expected"] {
+  border: 1px dashed #90631d;
+  background: #f6ebcb;
+}
+
+.editorial-reader-legend i[data-source="passed"] {
+  border-color: var(--green);
+  background: #e5efe4;
+}
+
+.editorial-note-detail {
+  padding: 13px;
+  border: 1px solid var(--line);
+  background: var(--paper-warm);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.editorial-note-detail h3 { margin: 5px 0 2px; font-size: 15px; }
+.editorial-note-tag { color: var(--accent-ink); font-weight: 600; font-size: 12px; }
+.editorial-note-detail p { margin: 7px 0 0; }
+.editorial-note-detail .text-link { margin-top: 8px; }
+
+.editorial-note-list {
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+}
+
+.editorial-note-list > li {
+  border-bottom: 1px solid var(--line);
+  scroll-margin-block: 4px;
+}
+
+.editorial-note-list .editorial-note-toggle {
+  display: block;
+  width: 100%;
+  padding: 9px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.editorial-note-toggle > span {
+  display: grid;
+  gap: 3px;
+}
+
+.editorial-note-toggle[aria-pressed="true"] {
+  background: var(--accent-pale);
+}
+
+.editorial-note-list li[data-source="passed"] .editorial-note-toggle[aria-pressed="true"] { background: #e5efe4; }
+
+.editorial-note-list small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.editorial-related-checks {
+  margin-top: 10px;
+  display: grid;
+  justify-items: start;
+}
+
+.editorial-reader-checks,
+.editorial-suite-summary {
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.editorial-reader-checks summary,
+.editorial-suite-summary summary { cursor: pointer; }
+.editorial-suite-content { margin-top: 10px; }
+.editorial-suite-content p { margin: 6px 0; }
+.editorial-suite-content dl > div { display: flex; justify-content: space-between; gap: 8px; }
+.editorial-suite-content dd { margin: 0; font-weight: 600; }
+
+.editorial-reader-prompts summary { cursor: pointer; }
+
+.calendar-eval-manuscript .calendar-eval-phase {
+  font: 400 13px/1.55 "Be Vietnam Pro", sans-serif;
+  color: var(--muted);
+}
+
+.calendar-eval-results .editorial-reader-checks ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.calendar-eval-results .editorial-note-list .calendar-check-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.calendar-check-toggle small { flex-shrink: 0; }
+
+@media (max-width: 800px) {
+  .editorial-reader-layout { grid-template-columns: minmax(0, 1fr); }
+  .editorial-review-notes { position: static; grid-row: 1; max-height: clamp(280px, 58vh, 490px); }
 }

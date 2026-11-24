@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 from backend.app import create_app
 from backend.domains.editorial import eval_calendar
 from backend.domains.editorial.brand_memory import update_note
+from backend.domains.editorial.calendar_model_eval import FIXTURE, draft_checks
 from backend.n4_demo import FixtureClient, run_demo
+from backend.provider import ProviderError
 from backend.runtime import tick
 from backend.storage.workspace import Store
 
@@ -20,8 +22,13 @@ def test_offline_eval_reports_the_exact_failed_check(monkeypatch):
     monkeypatch.setattr(eval_calendar, 'update_note', ignore_delete)
     report = eval_calendar.evaluate_calendar()
 
-    assert report['passed'] == 5 and report['total'] == 6
+    assert report['passed'] == 7 and report['total'] == 8
     assert report['providerCalls'] == 0
+    process_case = next(case for case in report['cases'] if case['id'] == 'calendar-process-restart')
+    comparisons = {row['label']: row for row in process_case['comparison']}
+    assert comparisons['Tiến trình']['before'] != comparisons['Tiến trình']['after']
+    assert 'Máy chủ đã khởi động lại.' in comparisons['Lịch sử tại mốc ngắt và mở lại']['after']
+    assert 'Vừa mở lại · Chưa có' in comparisons['Đoạn mở']['after']
     failed_case, = [case for case in report['cases'] if not case['passed']]
     assert failed_case['id'] == 'calendar-forgets'
     passed_checks = [check for check in failed_case['checks'] if check['passed']]
@@ -71,6 +78,9 @@ def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path):
         tenant.tick()
     before = client.get(detail, headers=headers).json()
     assert before['items'][2]['checkpoint']['stageIndex'] == 1
+    article_path = f"/api/articles/{before['items'][2]['articleId']}"
+    before_trace = client.get(article_path, headers=headers).json()['trace']
+    assert not any(event['node'] == 'calendar-recovery' for event in before_trace)
 
     restarted = create_app(path, tick_seconds=600)
     with TestClient(restarted, base_url='http://localhost') as fresh:
@@ -79,6 +89,10 @@ def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path):
         assert len(restored[0].store.state['articles']) == 3
         restored[0].tick()
         assert fresh.post('/api/auth/login', json=credentials).status_code == 200
+        resumed_trace = fresh.get(article_path, headers=headers).json()['trace']
+        assert resumed_trace[:len(before_trace)] == before_trace
+        recovery, = [event for event in resumed_trace if event['node'] == 'calendar-recovery']
+        assert 'kiểm chứng bản thảo đã lưu cho bài 3/8' in recovery['message']
         after = fresh.get(detail, headers=headers).json()
         assert after['items'][:2] == before['items'][:2]
         assert after['items'][2]['articleId'] == before['items'][2]['articleId']
@@ -124,7 +138,23 @@ def test_writer_receives_current_memory_without_storing_it_in_input_trace(tmp_pa
     assert prepared['stageIndex'] == 1 and client.seen[-1] is None
 
 
-def test_admin_calendar_model_eval_writes_again_after_deleting_memory(tmp_path):
+def test_model_eval_checks_body_and_ignores_only_trailing_citations():
+    data = json.loads(FIXTURE.read_text(encoding='utf-8'))
+    article = {
+        'title': 'Pha trà tại nhà', 'metaDescription': 'Hướng dẫn pha trà.',
+        'excerpt': f'{data["opening"]["phrase"]} {data["closing"]["phrase"]} [1] [2]',
+        'content': [{'heading': 'Chuẩn bị', 'paragraphs': ['Pha trà cực kỳ dễ.']}],
+    }
+    opening, closing, body = draft_checks(article, data, 'retained')
+    assert opening['passed'] and closing['passed']
+    assert not body['passed'] and body['actual'] == 'content.0.paragraphs.0'
+    article['excerpt'] += ' Chọn cốc sạch.'
+    assert not draft_checks(article, data, 'retained')[1]['passed']
+
+
+def test_admin_calendar_model_eval_reopens_after_editing_and_deleting_memory(tmp_path):
+    fixture = json.loads(FIXTURE.read_text(encoding='utf-8'))
+
     class RecordingClient(FixtureClient):
         def __init__(self):
             super().__init__()
@@ -135,12 +165,15 @@ def test_admin_calendar_model_eval_writes_again_after_deleting_memory(tmp_path):
 
         def json(self, **request):
             self.requests.append((request['name'], json.loads(request['user'])))
+            request_number = len(self.requests)
+            if request_number in (3, 4):
+                raise ProviderError('invalid_output', 'AI trả kết quả không đúng cấu trúc JSON yêu cầu.')
             response = super().json(**request)
-            response['data']['excerpt']['text'] = (
-                'Hẹn nhau bên ấm trà. Vệ sinh bình trước khi pha. Hãy thử với dụng cụ sẵn có.'
-                if len(self.requests) == 1 else
-                'Vệ sinh bình trước khi pha. Hãy thử với dụng cụ sẵn có.'
-            )
+            starts = (fixture['opening']['phrase'], fixture['editedOpening']['phrase'], 'Vệ sinh bình trước khi pha.')
+            start = starts[min(request_number, 3) - 1]
+            response['data']['excerpt']['text'] = f'{start} {fixture["closing"]["phrase"]}'
+            source = self.data['sources'][0]
+            response['data']['excerpt']['citations'] = [{'sourceId': source['id'], 'chunkId': source['chunks'][0]['id']}]
             return response
 
     provider = RecordingClient()
@@ -164,12 +197,18 @@ def test_admin_calendar_model_eval_writes_again_after_deleting_memory(tmp_path):
     assert status['progress'] is None
     report = status['report']
     assert report['error'] is None
-    assert report['providerCalls'] == 2
-    assert [case['passed'] for case in report['cases']] == [True, True]
-    assert [name for name, _ in provider.requests] == ['geo_draft', 'geo_draft']
-    first, second = [payload for _, payload in provider.requests]
-    assert first['outline'] == second['outline']
-    assert first['current_draft'] is second['current_draft'] is None
-    assert second['newsroom_context']['editorialDecisions'] == first['newsroom_context']['editorialDecisions'][1:]
-    assert 'Hẹn nhau bên ấm trà.' not in json.dumps(second, ensure_ascii=False)
+    assert report['total'] == 3 and report['providerCalls'] == 5
+    assert [case['passed'] for case in report['cases']] == [True, True, True]
+    assert all(case['paragraph'].endswith(' [1]') for case in report['cases'])
+    assert [name for name, _ in provider.requests] == ['geo_draft'] * 5
+    first, second, *after_delete = [payload for _, payload in provider.requests]
+    assert all(payload['outline'] == first['outline'] and payload['current_draft'] is None
+               for _, payload in provider.requests)
+    assert first['newsroom_context']['editorialDecisions'] == [fixture['opening']['note'], fixture['closing']['note']]
+    assert second['newsroom_context']['editorialDecisions'] == [fixture['editedOpening']['note'], fixture['closing']['note']]
+    assert all(payload['newsroom_context']['editorialDecisions'] == [fixture['closing']['note']]
+               for payload in after_delete)
+    assert fixture['opening']['phrase'] not in json.dumps(second, ensure_ascii=False)
+    assert all(fixture['editedOpening']['phrase'] not in json.dumps(payload, ensure_ascii=False)
+               for payload in after_delete)
     assert app.state.store.state.get('brandMemory') is None

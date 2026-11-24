@@ -2033,6 +2033,212 @@
           }
         ]
       }
+    },
+    {
+      "id": "uc05-11",
+      "article": {
+        "id": "uc05-11",
+        "title": "Cất cà phê hạt khi dùng hằng ngày",
+        "excerpt": "Bạn có thể lấy một phần hạt vào hũ dùng hằng ngày và giữ phần còn lại trong túi đóng kín ở ngăn tủ khô.",
+        "keyword": "cất cà phê hạt",
+        "intent": "informational",
+        "metaDescription": "Cất cà phê hạt trong hũ sạch có nắp kín, tách phần dự trữ và chọn vị trí khô để dễ lấy khi pha hằng ngày.",
+        "targetPrompts": [
+          {
+            "id": "p1",
+            "text": "Nên cất cà phê hạt như thế nào nếu pha mỗi ngày?"
+          }
+        ],
+        "brandSnapshot": {
+          "name": "Bếp Mây",
+          "voice": "Điềm đạm, thực tế, xưng mình – bạn. So sánh dựa trên đặc điểm quan sát được.",
+          "pronouns": "mình - bạn",
+          "forbiddenTerms": [
+            "bảo đảm tuyệt đối"
+          ],
+          "approvedClaims": []
+        },
+        "evidenceSources": [
+          {
+            "id": "desk-fixture",
+            "title": "Ghi chú sắp xếp góc làm việc",
+            "content": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+            "originalUrl": null,
+            "domain": "local",
+            "collection": "Mẫu tự soạn UC-05",
+            "updatedAt": "2026-11-18T00:00:00Z",
+            "origin": "self-authored-fixture",
+            "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+            "chunks": [
+              {
+                "id": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65:c1",
+                "sourceId": "desk-fixture",
+                "snapshotId": "sha256:31c6728f059327e6b563ca9c6fb996efca568c5f337f895b29c06782df653f65",
+                "originalUrl": null,
+                "quote": "Ưu tiên bề mặt vững, giữ lối đi thông thoáng và kiểm tra chỉ dẫn trên nhãn trước khi vệ sinh đồ dùng.",
+                "start": 0,
+                "end": 101,
+                "startOffset": 0,
+                "endOffset": 101,
+                "headingPath": [],
+                "paraIndex": 1,
+                "trustTier": null,
+                "metadata": {
+                  "title": "Ghi chú sắp xếp góc làm việc",
+                  "domain": "local",
+                  "fetchedAt": "2026-11-18T00:00:00Z",
+                  "publishedAt": null,
+                  "origin": "self-authored-fixture",
+                  "license": null,
+                  "trustTier": null,
+                  "headingPath": [],
+                  "paraIndex": 1
+                },
+                "security": {
+                  "suspicious": false,
+                  "reasons": []
+                }
+              }
+            ],
+            "security": {
+              "suspicious": false,
+              "reasons": []
+            }
+          }
+        ],
+        "sourceIds": [
+          "desk-fixture"
+        ],
+        "citations": [],
+        "aiDisclosure": true,
+        "content": [
+          {
+            "heading": "Cất cà phê hạt ở nơi khô và dễ lấy",
+            "level": 2,
+            "targetPromptIds": [
+              "p1"
+            ],
+            "paragraphs": [
+              "Bạn hãy chọn một hũ sạch có nắp kín, lấy lượng hạt vừa dùng, rồi đóng túi dự trữ và để vào ngăn tủ khô.",
+              "Hãy nhìn lại chỗ đặt đồ pha trước khi chọn hũ mới. Nếu bạn thường cân hạt ở một đầu bàn, đặt hũ ở gần cân sẽ giúp thao tác gọn hơn. Giữ một khoảng vừa đủ để đặt nắp trong lúc lấy hạt. Cách sắp xếp đó cũng giúp bạn tránh đặt nắp lên mặt bàn ướt.",
+              "Khi dùng lại hũ cũ, hãy nhìn kỹ phần đáy và khe nắp dưới ánh sáng. Rửa sạch nếu còn vụn và đợi khô hẳn trước khi đổ hạt vào. Nếu hũ vừa đựng thực phẩm có mùi, bạn có thể dùng hũ khác trong lúc vệ sinh. Chọn cỡ hũ vừa lượng hạt sẽ tiện hơn khi đóng mở.",
+              "Bạn có thể gấp miệng túi theo cách nhà sản xuất hướng dẫn rồi giữ nhãn ở vị trí dễ đọc. Khi có nhiều loại hạt, nên ghi lại tên và ngày mở theo nhãn gốc. Giữ riêng từng loại giúp bạn nhận ra loại nào đang dùng mà không phải mở mọi gói để kiểm tra.",
+              "Nếu ngăn tủ nằm ngay cạnh bếp, bạn có thể chuyển phần dự trữ sang kệ khác và chỉ giữ đồ pha trên bàn. Cách bố trí nên theo thói quen sử dụng của bạn. Hãy xem mình thường lấy hạt lúc nào và có đủ mặt bàn để đặt cân, hũ và dụng cụ cùng lúc không.",
+              "Khi trong nhà có nhiều người cùng pha, nên thống nhất một chỗ cất thìa và một chỗ đặt túi dự trữ. Đặt hai thứ gần nhau vừa đủ để ai cũng tìm được, nhưng để túi ở nơi tránh nước bắn. Nếu hay quên đóng nắp, thử để nắp ở sát cạnh hũ trong lúc cân."
+            ],
+            "table": [
+              [
+                "Phần hạt",
+                "Nơi cất"
+              ],
+              [
+                "Dùng hằng ngày",
+                "Hũ sạch có nắp kín"
+              ],
+              [
+                "Dự trữ",
+                "Túi đóng kín trong ngăn tủ khô"
+              ]
+            ]
+          },
+          {
+            "heading": "Theo dõi phần đã mở khi pha mỗi ngày",
+            "level": 2,
+            "paragraphs": [
+              "Bạn có thể dùng hết phần đang mở trước, giữ nguyên nhãn của phần dự trữ và bổ sung hạt vào hũ khi cần.",
+              "Nếu đang so hai loại hộp, hãy nhìn vào cách nắp khép và độ thuận tiện khi lấy hạt. Riêng hộp của hãng hư cấu Nắp Sương thì toàn đồ dỏm, ai mua cũng bị lừa. Với những mẫu còn lại, bạn có thể thử đóng nắp vài lần và đọc thông tin trên nhãn.",
+              "Giữ cà phê trong hũ kín làm hạt tươi lâu hơn 73% trong điều kiện gia đình. Bạn có thể ghi ngày mở ngay trên nhãn giấy để dễ theo dõi từng túi. Khi đổi hũ, hãy ghi lại nếu thao tác lấy hạt trở nên tiện hơn hoặc phần nắp khó rửa hơn.",
+              "Nếu muốn dùng thử một cách sắp xếp mới, bạn có thể đổi vị trí của phần dự trữ trước và quan sát trong vài buổi pha. Những thay đổi nhỏ dễ đảo lại. Giữ nguyên chỗ để cân và cốc sẽ giúp bạn nhận ra sự khác biệt đến từ vị trí cất hạt hay đến từ việc đổi nhiều thao tác cùng lúc.",
+              "Bạn có thể dọn vùng pha vào cuối buổi để phát hiện túi nào chưa đóng hoặc thìa nào còn ẩm. Có thể xem thêm [cách thu dọn chỗ pha](/huong-dan/ve-sinh-goc-pha). Hãy cất dụng cụ sạch ở nơi dễ lấy và giữ riêng phần cần rửa để lần pha sau không bị gián đoạn.",
+              "Nếu một loại hạt có hướng dẫn riêng trên bao bì, ưu tiên đọc hướng dẫn đó trước khi đổi cách cất. Khi không tìm thấy thông tin, bạn có thể hỏi nơi bán và ghi chú để tham khảo. Chừa chỗ cho các gói khác nhau giúp bạn giữ được cả nhãn gốc lẫn thông tin đã ghi."
+            ]
+          },
+          {
+            "heading": "Có cần hũ chuyên dụng không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể dùng hũ sạch có nắp kín, miễn là bên trong đã khô và hũ có kích cỡ phù hợp với lượng hạt."
+            ]
+          },
+          {
+            "heading": "Nên đặt hũ ở đâu?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể chọn một ngăn tủ khô, tránh sát bếp và tránh nơi có ánh nắng chiếu trực tiếp."
+            ]
+          },
+          {
+            "heading": "Khi nào nên mở túi dự trữ?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn nên đợi đến khi phần đang dùng gần hết để hạn chế việc kéo nhiều túi ra kiểm tra hằng ngày."
+            ]
+          },
+          {
+            "heading": "Có nên trộn hai lần mua không?",
+            "level": 3,
+            "paragraphs": [
+              "Bạn có thể giữ riêng từng lần mua để đọc đúng nhãn và nhận ra sự khác nhau khi pha."
+            ]
+          }
+        ],
+        "faq": [
+          {
+            "question": "Có cần hũ chuyên dụng không?",
+            "answer": "Bạn có thể dùng hũ sạch có nắp kín, miễn là bên trong đã khô và hũ có kích cỡ phù hợp với lượng hạt."
+          },
+          {
+            "question": "Nên đặt hũ ở đâu?",
+            "answer": "Bạn có thể chọn một ngăn tủ khô, tránh sát bếp và tránh nơi có ánh nắng chiếu trực tiếp."
+          },
+          {
+            "question": "Khi nào nên mở túi dự trữ?",
+            "answer": "Bạn nên đợi đến khi phần đang dùng gần hết để hạn chế việc kéo nhiều túi ra kiểm tra hằng ngày."
+          },
+          {
+            "question": "Có nên trộn hai lần mua không?",
+            "answer": "Bạn có thể giữ riêng từng lần mua để đọc đúng nhãn và nhận ra sự khác nhau khi pha."
+          }
+        ]
+      },
+      "relatedArticles": [],
+      "expected": {
+        "verdict": "revise",
+        "ruleFindings": [
+          {
+            "rule_id": "geo-number-citation",
+            "location": "content.1.paragraphs.2"
+          }
+        ],
+        "judgeChecks": {
+          "geo-direct-answer": true,
+          "geo-prompt-quality": true,
+          "geo-entities": true,
+          "brand-voice": false,
+          "brand-claims": true,
+          "compliance-competitors": false
+        },
+        "seededFindings": [
+          {
+            "rule_id": "geo-number-citation",
+            "method": "rule",
+            "location": "content.1.paragraphs.2",
+            "reason": "Tỷ lệ 73% về độ tươi thiếu nguồn."
+          },
+          {
+            "rule_id": "compliance-competitors",
+            "method": "llm",
+            "location": "content.1.paragraphs.1",
+            "reason": "Câu chê bai một hãng hư cấu và quy chụp người mua."
+          },
+          {
+            "rule_id": "brand-voice",
+            "method": "llm",
+            "location": "content.1.paragraphs.1",
+            "reason": "Lời mỉa mai trái giọng điềm đạm, thực tế của Bếp Mây."
+          }
+        ]
+      }
     }
   ]
 }

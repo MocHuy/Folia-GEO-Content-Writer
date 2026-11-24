@@ -4,8 +4,14 @@
     "note": "Trong đoạn mở bài (excerpt), bắt đầu bằng đúng câu «Hẹn nhau bên ấm trà.» rồi mới viết nội dung.",
     "phrase": "Hẹn nhau bên ấm trà."
   },
+  "editedOpening": {
+    "note": "Trong đoạn mở bài (excerpt), bắt đầu bằng đúng câu «Bắt đầu từ một ấm trà.» rồi mới viết nội dung.",
+    "phrase": "Bắt đầu từ một ấm trà."
+  },
   "closing": {
-    "note": "Kết thúc đoạn mở bài (excerpt) bằng đúng câu «Hãy thử với dụng cụ sẵn có.»",
+    "note": "Kết thúc đoạn mở bài (excerpt) bằng đúng câu «Hãy thử với dụng cụ sẵn có.» Tránh dùng cụm «cực kỳ dễ» ở mọi phần của bài.",
     "phrase": "Hãy thử với dụng cụ sẵn có."
-  }
+  },
+  "forbiddenPhrase": "cực kỳ dễ",
+  "sourceText": "Trong buổi thử nội bộ của Hiên Trà, nhóm dùng một ấm có vạch 250 ml để minh họa thao tác rót. Đây là dung tích của ấm mẫu. Khi pha tại nhà, hãy đọc hướng dẫn trên nhãn trà và kiểm tra vạch của ấm đang dùng."
 }

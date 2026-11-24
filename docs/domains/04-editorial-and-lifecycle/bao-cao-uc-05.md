@@ -1,6 +1,6 @@
 # UC-05 · Bộ bài mẫu và đánh giá Bé Cám
 
-Bé Cám đọc bản thảo sau bước kiểm chứng và trả kết quả theo checklist. Đợt này bổ sung [10 bản thảo thử về góc làm việc](../../../evals/editorial/uc-05/cases.json), kết quả dự kiến và vị trí lỗi để kiểm thử trước khi đo chất lượng model. Bộ thử gồm một bài đối chứng và chín bài có lỗi. Các bài dùng chung thương hiệu hư cấu và một số đoạn hướng dẫn nền.
+Bé Cám đọc bản thảo sau bước kiểm chứng và trả kết quả theo checklist. [Bộ eval](../../../evals/editorial/uc-05/cases.json) có 10 bài lỗi và một bài đối chứng, thuộc hai chủ đề góc làm việc và bảo quản cà phê. Mỗi lỗi cài sẵn có mã tiêu chí, phương pháp chấm và vị trí dự kiến. Nhãn chờ nhóm duyệt.
 
 | Ca | Bài mẫu | Điều cần kiểm |
 | --- | --- | --- |
@@ -14,21 +14,41 @@ Bé Cám đọc bản thảo sau bước kiểm chứng và trả kết quả th
 | `uc05-08` | Cất tai nghe | Thiếu FAQ |
 | `uc05-09` | Chọn khay bàn | Khẳng định về thương hiệu chưa được xác minh |
 | `uc05-10` | Xếp sổ ghi chú | Thiếu nhãn AI hỗ trợ |
+| `uc05-11` | Cất cà phê hạt | Trong H2 thứ hai, một đoạn chê bai đối thủ và lệch giọng. Đoạn ngay sau có số liệu thiếu nguồn. |
 
 ## Cách chạy và đọc kết quả
 
 1. Chạy `npm run eval`. [Bộ chạy](../../../backend/eval.py) gọi `validate_article()` hai lần cho mỗi bài, so kết quả giữa hai lần và đối chiếu cặp **mã luật, vị trí** với nhãn dự kiến.
 2. Mở **Quản trị → Đánh giá UC → UC-05**. Bấm một bài để xem đoạn liên quan, lỗi dự kiến và kết quả luật. Nếu backend chạy bằng Docker, chép báo cáo bằng `docker compose cp .local/eval-report.json backend:/app/.local/eval-report.json` rồi bấm **Tải lại**.
 
-**10/10 khớp luật**, với 0 lần gọi model. Kết quả này đo phần kiểm bằng code, kể cả ca dự kiến không có lỗi theo luật. Ví dụ luật nhồi từ khóa báo ở cấp bài, còn bộ đề lưu đoạn cài lỗi để kiểm khả năng chỉ vị trí sau này.
+**11/11 khớp luật**, với 0 lượt gọi model. Ví dụ luật nhồi từ khóa báo ở cấp bài, còn bộ đề lưu đoạn cài lỗi để đo khả năng chỉ đúng vị trí.
 
 ### Đánh giá bằng model
 
-Trong panel UC-05, quản trị viên bấm **Chạy đánh giá với Bé Cám** để chấm cả bộ bằng model đã cấu hình ở backend. Trang hiện tiến độ và mở từng bài để đối chiếu kết luận, tiêu chí và vị trí. Bộ chạy dùng lại logic Editor của luồng bài viết. Đáp án dự kiến chỉ được dùng để so sau khi nhận kết quả chấm.
+Trong trang đọc bài UC-05, quản trị viên mở **Chấm cả bộ bài mẫu** ở cột phải và bấm **Chấm cả bộ với Bé Cám**. Dùng bộ chọn bài hoặc hai mũi tên để đọc từng bài. Bộ chạy dùng lại logic Editor của luồng bài viết và chỉ dùng đáp án dự kiến sau khi nhận kết quả chấm.
 
 - **Tiêu chí đồng thuận** đếm các tiêu chí model đánh dấu đạt hoặc không đạt giống nhãn dự kiến. **Lỗi cần đọc hiểu bắt đúng vị trí** đếm lỗi cài sẵn mà model đánh dấu không đạt đúng tiêu chí và vị trí.
+- **Lỗi cài sẵn chỉ đúng vị trí** đối chiếu mã, phương pháp và vị trí cho cả hai loại lỗi. Chỉ số này tính các nhãn có vị trí cụ thể. Chi tiết từng bài vẫn hiện lỗi có nhãn cấp bài, lỗi bị bỏ sót và lỗi chỉ sai đoạn.
 - Mỗi lượt lưu báo cáo và thông tin lượt gọi vào `.local/editorial-model-evals/`. Báo cáo ghi mã ca, phiên bản rubric, dấu vết phiên bản prompt và dữ liệu, thời lượng, số lượt gọi và lỗi nếu có. Nếu model gặp lỗi, lượt chạy dừng và giữ lại các ca đã chấm. Chạy lại tạo báo cáo mới.
 - Kiểm thử bằng model giả lập đã xác nhận giữ riêng đáp án, chặn lượt chạy trùng, nhận ra ca đúng mã lỗi nhưng sai vị trí và giữ báo cáo sau khi mở lại. Phần `npm run eval` tiếp tục chạy offline.
+
+### Đọc bài và kiểm tra vị trí
+
+Trong **Quản trị → Đánh giá UC → UC-05**, chọn **Mở trang chấm bài**. Màn đọc hiển thị tiêu đề, mô tả tìm kiếm, mở bài, đề mục, đoạn văn, danh sách và bảng theo dữ liệu đưa vào bộ chấm. Bộ chọn 11 bài nằm phía trên thẻ nhận xét trong cột phải.
+
+- Bấm **Chấm bài này với Bé Cám** để chạy một bài bằng model cấu hình trên backend. Báo cáo chấm riêng lưu ở `.local/editorial-model-evals/individual/`. Kết quả chấm cả bộ vẫn được dùng ở bảng tổng hợp.
+- Màu đất đánh dấu vị trí phát hiện được. Nền vàng với nét đứt đánh dấu vị trí theo nhãn mẫu khi kết quả bị bỏ sót, chỉ lệch hoặc chưa có lượt chấm. Nền xanh nhạt đánh dấu tiêu chí đạt có vị trí cụ thể. Bấm một vùng tô để mở thẻ chi tiết tương ứng. Các tiêu chí cấp toàn bài hiện trong panel.
+- Nếu phần nhận xét trích một cụm từ xuất hiện duy nhất ở vị trí đó, màn đọc tô đúng cụm từ. Các nhận xét còn lại đánh dấu toàn bộ vị trí do luật hoặc model trả về.
+
+### Lượt đo trên bộ 11 bài ngày 23/11/2026
+
+`solar-pro4` chấm đủ 11 bài trong 11 lượt gọi. Đồng thuận với nhãn dự kiến **56/66 (84,8%)**. Lỗi cần đọc hiểu chỉ đúng vị trí **5/8 (62,5%)**. Tính cả luật và model, các lỗi có vị trí cụ thể khớp **9/13 (69,2%)**. Hai chỉ số vị trí còn dưới ngưỡng 80%.
+
+| Ca | Sai lệch |
+| --- | --- |
+| `uc05-02` | Model bỏ sót lỗi mở đầu H2 chưa trả lời trực tiếp. |
+| `uc05-03` | Luật nhồi từ khóa báo ở cấp bài. Model nhận ra lỗi giọng văn nhưng chỉ nhầm đoạn liền trước. |
+| `uc05-11` | Luật chỉ đúng đoạn có số liệu thiếu nguồn. Model chỉ đúng câu chê đối thủ nhưng gán lỗi giọng văn sang đoạn liền sau. |
 
 ## Bàn giao
 
@@ -41,6 +61,8 @@ Trong panel UC-05, quản trị viên bấm **Chạy đánh giá với Bé Cám*
 | [Admin API](../../../backend/api/routers/admin.py) và [panel model](../../../src/features/admin/EditorialModelEvaluation.tsx) | Bắt đầu lượt đánh giá và hiển thị tiến độ, báo cáo cho quản trị viên. | Trang Đánh giá UC |
 
 Giữ nguyên ba file `editor.py`, `validators.py`, `similarity.py` cũ trong `backend/agent/`. Luồng bài thật, API kiểm luật, bộ eval, demo và kiểm thử đã dùng bản trong domain. Xem [bảng đối chiếu file cũ và file mới](README.md) để N6.6 kiểm lại các import sau khi ghép các nhánh trước khi xóa ba file cũ. `workflow.py`, `article_text.py` và `editorial_revision.py` tiếp tục phục vụ nhiều bước trong luồng bài.
+
+### Lượt đo trên bộ 10 bài trước đây
 
 | Phiên bản | Đồng thuận theo nhãn dự kiến | Lỗi cần đọc hiểu chỉ đúng vị trí |
 | --- | --- | --- |
@@ -58,4 +80,4 @@ Hai lượt v5 dùng cùng bộ đề, cùng rubric và mỗi lượt gọi mode
 
 Kiểm tra: backend có 995 test đạt và 1 test bỏ qua, frontend build thành công, eval offline UC-05 khớp 10/10. Luồng bài thật, bộ eval offline và công cụ demo dùng các file trong domain. Antigravity hết thời gian và không trả patch trong lượt rà soát này.
 
-**Còn lại cho nghiệm thu** — nhóm rà độc lập nhãn chấm tay, bổ sung đủ 10 bài có lỗi bên cạnh bài đối chứng, rồi chạy model thật. Đề yêu cầu độ đồng thuận với người chấm và tỷ lệ bắt đúng lỗi tại đúng vị trí đều đạt ít nhất 80%. Bộ hiện tại báo riêng phần kiểm bằng code và phần nhận định của model.
+**Còn lại cho nghiệm thu** — nhóm rà độc lập nhãn chấm tay. Đề yêu cầu độ đồng thuận với người chấm và tỷ lệ bắt đúng lỗi tại đúng vị trí đều đạt ít nhất 80%. Bảng lịch sử dùng bộ dữ liệu cũ.

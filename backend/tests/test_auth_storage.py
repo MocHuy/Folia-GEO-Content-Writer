@@ -150,19 +150,22 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         assert "editorial" not in result
 
         suite = evaluate_editorial()
-        assert suite["passed"] == suite["total"] == 10
+        assert suite["passed"] == suite["total"] == 11
         suite["cases"][1]["seededFindings"][0]["private"] = "ignored"
         legacy_case = {"id": "old", "title": "Lần trước", "passed": True}
         check = {"label": "Checkpoint", "expected": "2", "actual": "1", "passed": False}
+        comparison = {"label": "Đoạn mở", "before": "Đoạn chưa lưu", "after": "Chưa có"}
         calendar_case = {"id": "resume", "title": "Tiếp tục lịch", "passed": False, "scenario": "Mở lại SQLite"}
         calendar = {"cases": [legacy_case, {**calendar_case,
-                    "private": "ignored", "checks": [{**check, "private": "ignored"}]}]}
+                    "private": "ignored", "checks": [{**check, "private": "ignored"}],
+                    "comparison": [{**comparison, "private": "ignored"}]}]}
         report.write_text(json.dumps({**payload, "editorial": suite, "calendar": calendar}), encoding="utf-8")
         assert writer.get("/api/admin/evaluations").status_code == 403
         result = admin.get("/api/admin/evaluations").json()["report"]
-        assert result["calendar"]["cases"] == [legacy_case, {**calendar_case, "checks": [check]}]
+        assert result["calendar"]["cases"] == [legacy_case, {
+            **calendar_case, "checks": [check], "comparison": [comparison]}]
         returned = result["editorial"]["cases"]
-        assert len(returned) == 10
+        assert len(returned) == 11
         assert returned[0]["foundRules"] == []
         finding = returned[1]["seededFindings"][0]
         assert (finding["rule_id"], finding["location"], finding["method"]) == ("geo-direct-answer", "content.0.paragraphs.0", "llm")

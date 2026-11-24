@@ -72,7 +72,7 @@ const pages: {
   },
 ];
 type DeskTool = "brand" | "knowledge" | "wordpress";
-type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean };
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean };
 
 function isAdminPage(page: string): page is AdminPage {
   return page === "users" || page === "agents" || page === "errors" || page === "evaluations";
@@ -83,10 +83,13 @@ function routeFromHash(): Route {
     .slice(1)
     .replace(/^\/+/, "")
     .split("/");
-  const [requested, second, third] = segments;
+  const [requested, second, third, fourth, fifth] = segments;
   if (requested === "admin") return {
     page: isAdminPage(second) ? second : "users",
     id: second === "evaluations" && (/^UC-(0[1-9]|1[01])$/.test(third) || third === "safety") ? third : undefined,
+    editorialCaseId: second === "evaluations" && third === "UC-05" && fourth === "bai" &&
+      /^uc05-\d+$/.test(fifth) ? fifth : undefined,
+    calendarMemory: second === "evaluations" && third === "UC-09" && fourth === "ghi-nho",
   };
   if (requested === "users") return { page: "users" };
   if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
@@ -258,7 +261,8 @@ export default function App() {
   }, [room?.id, navigate]);
   const adminPage = isAdminPage(route.page) ? route.page : "users";
   const evaluationId = adminPage === "evaluations" ? route.id : undefined;
-  const adminHash = `admin/${adminPage}${evaluationId ? `/${evaluationId}` : ""}`;
+  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : "";
+  const adminHash = `admin/${adminPage}${evaluationId ? `/${evaluationId}` : ""}${evaluationSuffix}`;
   useEffect(() => {
     if (isAdmin) navigate(adminHash);
   }, [isAdmin, route, adminHash, navigate]);
@@ -370,7 +374,8 @@ export default function App() {
   }
   if (isAdmin) {
     return <Suspense fallback={<main className="app-loading" role="status">Đang tải khu quản trị…</main>}>
-      <AdminWorkspace page={adminPage} evaluationId={evaluationId} username={user.username}
+      <AdminWorkspace page={adminPage} evaluationId={evaluationId} editorialCaseId={route.editorialCaseId}
+        calendarMemory={route.calendarMemory} username={user.username}
         navigate={navigate} onLogout={() => void logout()} toast={toast} />
     </Suspense>;
   }

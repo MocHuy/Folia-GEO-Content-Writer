@@ -25,9 +25,8 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 
 | Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
 | --- | --- | --- | --- |
-| UC-05 | Tách bộ chấm vào `backend/domains/editorial/` và lấy mã vị trí từ nhận xét khi có căn cứ rõ. Xem [báo cáo chuyển nghiệp vụ](../../domains/04-editorial-and-lifecycle/bao-cao-uc-05.md#bàn-giao). | `npm test`, `npm run build`, `npm run eval`. | |
-| UC-09 | Làm backend lịch 4 tuần, lưu checkpoint mỗi bài và thêm bộ nhớ biên tập theo tòa soạn. Xem [báo cáo UC-09](../../domains/04-editorial-and-lifecycle/bao-cao-uc-09.md). | 6 ca offline, gồm khởi động lại giữa bài thứ ba. | Cần nối giao diện lịch và kiểm chứng ghi nhớ với model thật. |
-| UC-09 | | | |
+| UC-05 | Tách bộ chấm vào domain editorial. Bổ sung bài cà phê và đối chiếu vị trí lỗi. [Báo cáo UC-05](../../domains/04-editorial-and-lifecycle/bao-cao-uc-05.md) | 11/11 bài khớp luật offline. | |
+| UC-09 | Lịch 4 tuần, checkpoint từng bài, dấu mốc khởi động lại và eval ghi nhớ qua các phiên lưu, sửa, xóa. [Báo cáo UC-09](../../domains/04-editorial-and-lifecycle/bao-cao-uc-09.md) | 8/8 ca offline, gồm tắt tiến trình thật giữa bài thứ ba. | |
 
 ## 1. Bản đồ Mã nguồn Phụ trách
 
@@ -57,3 +56,4 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 - [Khu quản trị Folia](bao-cao-khu-quan-tri.md)
 - [Tổ chức thư mục evals](bao-cao-to-chuc-evals.md)
 - [Luồng mời cộng tác viên tòa soạn](bao-cao-loi-moi-toa-soan.md)
+- [Cải thiện eval UC-05 và UC-09](bao-cao-cai-thien-eval-n6-4.md)

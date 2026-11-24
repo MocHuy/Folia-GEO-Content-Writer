@@ -20,6 +20,7 @@ EDITORIAL_CASE_FIELDS = {"id": str, "title": str, "excerpt": str, "expectedVerdi
                          "passed": bool, "expectedRules": list, "foundRules": list, "seededFindings": list}
 CALENDAR_CASE_FIELDS = {"id": str, "title": str, "passed": bool}
 CALENDAR_CHECK_FIELDS = {"label": str, "expected": str, "actual": str, "passed": bool}
+CALENDAR_COMPARISON_FIELDS = ("label", "before", "after")
 EDITORIAL_FINDING_FIELDS = ("rule_id", "method", "location", "reason", "excerpt")
 
 
@@ -67,6 +68,24 @@ def start_editorial_evaluation(request: Request, background_tasks: BackgroundTas
     job = request.app.state.editorial_evaluation
     dataset = job.reserve()
     background_tasks.add_task(job.run, dataset)
+    return {"started": True}
+
+
+@router.get("/evaluations/editorial-cases")
+def editorial_cases(request: Request):
+    return request.app.state.editorial_evaluation.case_list()
+
+
+@router.get("/evaluations/editorial-cases/{case_id}")
+def editorial_case(case_id: str, request: Request):
+    return request.app.state.editorial_evaluation.inspect_case(case_id)
+
+
+@router.post("/evaluations/editorial-cases/{case_id}", status_code=202)
+def start_editorial_case(case_id: str, request: Request, background_tasks: BackgroundTasks):
+    job = request.app.state.editorial_evaluation
+    dataset = job.reserve(case_id)
+    background_tasks.add_task(job.run, dataset, case_id)
     return {"started": True}
 
 
@@ -140,6 +159,16 @@ def evaluations():
                     raise ApiError(503, "Báo cáo eval offline sai định dạng ca kiểm lịch nội dung.")
                 item["scenario"] = row["scenario"]
                 item["checks"] = [{key: check[key] for key in CALENDAR_CHECK_FIELDS} for check in checks]
+            if suite == "calendar" and "comparison" in row:
+                comparison = row["comparison"]
+                if not isinstance(comparison, list) or any(
+                    not isinstance(entry, dict) or not all(isinstance(entry.get(key), str)
+                                                          for key in CALENDAR_COMPARISON_FIELDS)
+                    for entry in comparison
+                ):
+                    raise ApiError(503, "Báo cáo eval offline sai định dạng đối chiếu khi khởi động lại.")
+                item["comparison"] = [{key: entry[key] for key in CALENDAR_COMPARISON_FIELDS}
+                                      for entry in comparison]
             cases.append(item)
         result[suite] = {"cases": cases}
     denied = report["injection"].get("publishToolDenied")

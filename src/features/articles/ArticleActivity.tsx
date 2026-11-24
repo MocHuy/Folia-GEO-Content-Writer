@@ -6,6 +6,7 @@ import {
   Loader2,
   History,
   PenLine,
+  RotateCcw,
   Send,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -186,7 +187,7 @@ export default function ArticleActivity({
   }
   const messages = events.flatMap((event) => {
     const agent = agentByNode[event.node ?? ""];
-    if ((!agent && event.node !== "editorial-chat") || event.kind === "started" ||
+    if ((!agent && event.node !== "editorial-chat" && event.node !== "calendar-recovery") || event.kind === "started" ||
         (event.kind === "completed" && event.node !== "outline")) return [];
     const body = eventSummary(event);
     const sourceGroup = event.page ? pagesByRun.get(event.activityId ?? "") : undefined;
@@ -327,6 +328,7 @@ export default function ArticleActivity({
         <ol ref={chatList} className="activity-chat" aria-label="Trao đổi trong tòa soạn">
           {messages.map(({ event, agent, body, pages }) => {
             const speaker = agent ? articleAgents[agent] : undefined;
+            const recovery = event.node === "calendar-recovery";
             const run = event.activityId ?? "";
             const beginsRun = firstMessages.get(run) === event;
             const focusIndex = event.location?.match(/^content\.(\d+)\./)?.[1];
@@ -334,17 +336,17 @@ export default function ArticleActivity({
               ? event.location === "title" ? "Tiêu đề bài" : event.location === "excerpt" ? "Mở bài" : undefined
               : article.content[Number(focusIndex)]?.heading;
             return (
-              <li key={event.id} className="activity-chat-message" data-agent={agent}
+              <li key={event.id} className="activity-chat-message" data-agent={agent} data-recovery={recovery || undefined}
                 data-chat-run={beginsRun ? run : undefined}>
                 {beginsRun && <h3 className="activity-chat-run-title">{runTitle(run)}</h3>}
-                <span className="activity-role-icon">{speaker ? <speaker.icon size={15} /> : <PenLine size={15} />}</span>
+                <span className="activity-role-icon">{recovery ? <RotateCcw size={15} /> : speaker ? <speaker.icon size={15} /> : <PenLine size={15} />}</span>
                 <div>
                   <div className="activity-chat-byline">
                     {agent === "outline" && onOutline ? (
                       <button type="button" className="agent-outline-link" onClick={onOutline}>
                         {articleAgents.outline.name}
                       </button>
-                    ) : <strong>{speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
+                    ) : <strong>{recovery ? "Hệ thống" : speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
                     <time dateTime={event.at}>{timeLabel(event.at)}</time>
                     {event.kind === "passage-note" && <span>Ghi chú</span>}
                   </div>

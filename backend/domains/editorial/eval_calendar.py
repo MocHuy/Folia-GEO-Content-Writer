@@ -3,7 +3,9 @@
 import copy
 import json
 from pathlib import Path
+from subprocess import SubprocessError
 from tempfile import TemporaryDirectory
+from textwrap import shorten
 
 from ...api.articles import ArticleAPI
 from ...api.prompt_dedup import PromptDedupAPI
@@ -16,6 +18,7 @@ from .brand_memory import update_note
 from .content_calendar import (
     HISTORY_CHAR_LIMIT, SUMMARY_FIELDS, find_calendar, model_constraints, queue_next, save_calendar, start_calendar,
 )
+from .eval_calendar_restart import launch, prepare_restart_case
 
 FIXTURE_DIR = ROOT / 'evals' / 'editorial' / 'uc-09'
 
@@ -133,10 +136,10 @@ def compaction_results(store, calendar_id, note):
     return checks
 
 
-def memory_results(store, data, *, delete):
+def memory_results(store, data, *, change):
     note = update_note(store, None, data['memoryNote'])
     expected_notes = [note['text']]
-    if delete:
+    if change:
         extra = update_note(store, None, data['keepMemoryNote'])
         expected_notes.append(extra['text'])
     store = Store(store.path)
@@ -145,40 +148,107 @@ def memory_results(store, data, *, delete):
     context, _ = model_constraints(store.state, first)
     checks = [check('Ghi nhớ nhận được ở phiên mới', expected_notes,
                     context['constraints'].get('editorialDecisions'))]
-    if delete:
-        update_note(store, note['id'], delete=True)
+    if change:
+        if change == 'edit':
+            updated = update_note(store, note['id'], data['editedMemoryNote'])
+            checks.append(check('ID ghi nhớ sau khi sửa', note['id'], updated['id']))
+            expected_notes[0] = data['editedMemoryNote']
+            label = 'Ghi nhớ nhận được sau khi sửa A và mở lại'
+        else:
+            update_note(store, note['id'], delete=True)
+            expected_notes.pop(0)
+            label = 'Ghi nhớ nhận được sau khi xóa A và mở lại'
         store = Store(store.path)
         for _ in range(4):
             run_tick(store)
         second = store.state['articles'][0]
         context, _ = model_constraints(store.state, second)
         checks.extend([
-            check('Bài nhận ghi nhớ sau khi xóa', 'Bài kế tiếp',
+            check('Bài nhận ghi nhớ sau khi cập nhật', 'Bài kế tiếp',
                   'Bài kế tiếp' if first['id'] != second['id'] else 'Vẫn là bài ban đầu'),
-            check('Ghi nhớ nhận được sau khi xóa A và mở lại', [extra['text']],
-                  context['constraints'].get('editorialDecisions')),
+            check(label, expected_notes, context['constraints'].get('editorialDecisions')),
         ])
     return checks
+
+
+def process_restart_results(directory, data, prompt_input):
+    try:
+        prepare_restart_case(directory, data, prompt_input)
+        stopped = launch(directory, 'before')
+        continued = launch(directory, 'after')
+    except (OSError, RuntimeError, ValueError, SubprocessError) as error:
+        return [check('Thực thi ca tắt và mở lại backend', 'Hoàn tất', str(error))], []
+
+    before, reopened, final = stopped['snapshot'], continued['snapshot'], continued['final']
+    old_trace = before['trace']
+    recovery = reopened['trace'][len(old_trace):]
+    new_events = final['trace'][len(reopened['trace']):]
+    recovered = len(recovery) == 1 and recovery[0]['node'] == 'calendar-recovery'
+    preserved = reopened['trace'][:len(old_trace)] == old_trace and final['trace'][:len(reopened['trace'])] == reopened['trace']
+    checks = [
+        check('Dừng tiến trình cũ, dùng tiến trình mới', True,
+              stopped['exitCode'] != 0 and continued['exitCode'] == 0 and stopped['pid'] != continued['pid']),
+        check('Hai bài đã vào chờ duyệt khi tắt', 2, before['reviewCount']),
+        check('Đã có đoạn mở trong worker trước khi tắt', True, bool(stopped['pendingExcerpt'])),
+        check('Bài thứ ba giữ nguyên ID', before['articleId'], reopened['articleId']),
+        check('Checkpoint bài thứ ba được nạp lại', before['checkpoint'], reopened['checkpoint']),
+        check('Lịch sử cũ giữ nguyên sau khi chạy tiếp', True, preserved),
+        check('Lịch sử có mốc máy chủ khởi động lại', True, recovered),
+        check('Đoạn mở được lưu khi mở lại', 'Chưa có', reopened['excerpt'] or 'Chưa có',
+              passed=not reopened['excerpt']),
+        check('Chạy lại đúng bước viết, giữ bước tìm nguồn đã xong', ['writer', 'fact-check', 'approval'],
+              [event['node'] for event in new_events]),
+        check('Bản thảo cuối của bài thứ ba có đoạn mở', True, bool(final['excerpt'])),
+        check('Hai bài đầu giữ nguyên', True, before['firstTwo'] == final['firstTwo']),
+        check('Trạng thái lịch', 'completed', final['calendarStatus']),
+        check('Số bài chờ duyệt', 8, final['reviewCount']),
+        check('Tám bài giữ đúng ID của lịch, không trùng', True,
+              len(final['articleIds']) == 8 and set(final['articleIds']) == set(final['plannedIds'])),
+    ]
+    steps = {'start': 'Bắt đầu bài', 'research': 'Tìm nguồn', 'writer': 'Viết bản thảo',
+             'fact-check': 'Kiểm chứng', 'approval': 'Chờ duyệt'}
+    comparison = [
+        {'label': 'Tiến trình', 'before': str(stopped['pid']), 'after': str(continued['pid'])},
+        {'label': 'ID bài thứ ba', 'before': before['articleId'], 'after': reopened['articleId']},
+        {'label': 'Checkpoint khi nạp dữ liệu', 'before': str(before['checkpoint']), 'after': str(reopened['checkpoint'])},
+        {'label': 'Lịch sử tại mốc ngắt và mở lại',
+         'before': '\n'.join(steps.get(event['node'], event['message']) for event in old_trace),
+         'after': '\n'.join(steps.get(event['node'], event['message']) for event in reopened['trace'])},
+        {'label': 'Đoạn mở',
+         'before': f"Trong worker, chưa lưu · {shorten(stopped['pendingExcerpt'], 280, placeholder='…')}",
+         'after': '\n'.join(f"{label} · {shorten(excerpt, 280, placeholder='…') or 'Chưa có'}"
+                            for label, excerpt in [('Vừa mở lại', reopened['excerpt']),
+                                                   ('Bản thảo cuối', final['excerpt'])])},
+    ]
+    return checks, comparison
 
 
 def evaluate_calendar():
     data = json.loads((FIXTURE_DIR / 'cases.json').read_text(encoding='utf-8'))
     prompt_input = json.loads((FIXTURE_DIR / 'prompt-set.json').read_text(encoding='utf-8'))
     restart_counts = {'calendar-completes': 0, 'calendar-restarts': 1, 'calendar-restarts-twice': 2}
+    memory_changes = {'calendar-remembers': None, 'calendar-edits-memory': 'edit', 'calendar-forgets': 'delete'}
     cases = []
     for case in data['cases']:
         case_id = case['id']
+        evidence = []
         with TemporaryDirectory() as directory:
-            store, calendar_id = fixture_store(directory, data['startDate'], prompt_input)
-            if case_id in restart_counts:
-                checks = calendar_results(store, calendar_id, restart_counts[case_id])
-            elif case_id == 'calendar-compacts':
-                note = update_note(store, None, data['memoryNote'])
-                checks = compaction_results(store, calendar_id, note['text'])
-            elif case_id in {'calendar-remembers', 'calendar-forgets'}:
-                checks = memory_results(store, data, delete=case_id == 'calendar-forgets')
+            if case_id == 'calendar-process-restart':
+                checks, evidence = process_restart_results(Path(directory), data, prompt_input)
             else:
-                raise ValueError(f'Chưa có kiểm tra cho ca {case_id}.')
-        cases.append({**case, 'checks': checks, 'passed': all(item['passed'] for item in checks)})
+                store, calendar_id = fixture_store(directory, data['startDate'], prompt_input)
+                if case_id in restart_counts:
+                    checks = calendar_results(store, calendar_id, restart_counts[case_id])
+                elif case_id == 'calendar-compacts':
+                    note = update_note(store, None, data['memoryNote'])
+                    checks = compaction_results(store, calendar_id, note['text'])
+                elif case_id in memory_changes:
+                    checks = memory_results(store, data, change=memory_changes[case_id])
+                else:
+                    raise ValueError(f'Chưa có kiểm tra cho ca {case_id}.')
+        result = {**case, 'checks': checks, 'passed': all(item['passed'] for item in checks)}
+        if evidence:
+            result['comparison'] = evidence
+        cases.append(result)
     return {'mode': 'offline-workflow-fixture', 'providerCalls': 0, 'cases': cases,
             'passed': sum(case['passed'] for case in cases), 'total': len(cases)}

@@ -20,30 +20,18 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
     defaultModel: "model giả lập", models: ["model giả lập"], provider: null, webSearchConfigured: false,
     runningByNode: { editor: 2 }, failuresByNode: { "fact-check": 1 },
   } }));
-  let started = false;
-  let polls = 0;
+  let editorialLiveRequests = 0;
   await page.route("**/api/admin/evaluations/editorial-model", (route) => {
-    if (route.request().method() === "POST") {
-      started = true;
-      return route.fulfill({ status: 202, json: { started: true } });
-    }
-    if (!started) return route.fulfill({ json: { unavailable: null, progress: null, report: null } });
-    if (polls++ === 0) return route.fulfill({ json: { progress: { completed: 0, total: 10 }, report: null } });
-    return route.fulfill({ json: { progress: null, report: {
-      runId: "stub-run", finishedAt: "2026-11-18T10:00:00Z", model: "model giả lập", providerCalls: 1,
-      labelStatus: "proposed-for-team-review", error: null, total: 1, agreement: { matched: 1, total: 1 },
-      detected: { matched: 0, total: 1 }, cases: [{
-        id: "uc05-02", title: "Kết quả chấm đèn bàn", score: 75, verdict: "revise", expectedVerdict: "revise",
-        checks: [{ ruleId: "geo-direct-answer", passed: false, expectedPassed: false, location: "content.0.paragraphs.1",
-          expectedLocation: "content.0.paragraphs.0", message: "Chấm giả lập.", suggestion: "Trả lời ở đầu mục." }],
-      }],
-    } } });
+    editorialLiveRequests += 1;
+    return route.fulfill({ json: { unavailable: null, progress: null, report: null } });
   });
   let showCalendarReport = false;
   let calendarStarted = false;
   let calendarPolls = 0;
+  let calendarLiveRequests = 0;
   let calendarStatusAvailable = false;
   await page.route("**/api/admin/evaluations/calendar-model", (route) => {
+    calendarLiveRequests += 1;
     if (route.request().method() === "POST") {
       calendarStarted = true;
       return route.fulfill({ status: 202, json: { started: true } });
@@ -53,13 +41,21 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
         return route.fulfill({ status: 404, json: { error: "Không tìm thấy đường dẫn." } });
       return route.fulfill({ json: { unavailable: null, progress: null, report: null } });
     }
-    if (calendarPolls++ === 0) return route.fulfill({ json: { progress: { completed: 1, total: 2 }, report: null } });
+    if (calendarPolls++ === 0) return route.fulfill({ json: { progress: { completed: 1, total: 3 }, report: null } });
     return route.fulfill({ json: { progress: null, report: {
-      finishedAt: "2026-11-18T10:00:00Z", model: "model giả lập", providerCalls: 2, error: null,
-      cases: [{ id: "deleted", title: "Phiên sau khi xóa ghi nhớ A", notes: ["Giữ câu kết."],
-        paragraph: "Rửa dụng cụ trước khi pha.", passed: false,
-        checks: [{ label: "Kết đoạn theo ghi nhớ B", expected: "Kết thúc bằng · Hãy thử với dụng cụ sẵn có.", passed: false }],
-      }],
+      finishedAt: "2026-11-18T10:00:00Z", model: "model giả lập", total: 3, providerCalls: 3, error: null,
+      cases: [
+        { id: "retained", title: "Phiên sau khi lưu ghi nhớ", notes: ["Giữ câu mở và câu kết."],
+          paragraph: "Hẹn nhau bên ấm trà. Dùng nước sạch. Hãy thử với dụng cụ sẵn có. [2]", passed: true,
+          checks: [
+            { label: "Đoạn mở bắt đầu theo ghi nhớ A", expected: "Hẹn nhau bên ấm trà.", actual: "Hẹn nhau bên ấm trà.", passed: true },
+            { label: "Đoạn mở kết thúc theo ghi nhớ B", expected: "Hãy thử với dụng cụ sẵn có.", actual: "Hãy thử với dụng cụ sẵn có.", passed: true },
+          ] },
+        { id: "deleted", title: "Phiên sau khi xóa ghi nhớ A", notes: ["Giữ câu kết."],
+          paragraph: "Rửa dụng cụ trước khi pha.", passed: false,
+          checks: [{ label: "Kết đoạn theo ghi nhớ B", expected: "Hãy thử với dụng cụ sẵn có.",
+            actual: "Chọn cốc sạch.", passed: false }] },
+      ],
     } } });
   });
   await page.route("**/api/admin/evaluations", (route) => route.fulfill({ json: {
@@ -71,6 +67,10 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
       injection: { cases: [], publishToolDenied: true },
       ...(showCalendarReport && { calendar: { cases: [
         { id: "calendar-restarts", title: "Tiếp tục từ checkpoint khi mở lại giữa bài 3", passed: true },
+        { id: "calendar-process-restart", title: "Tắt tiến trình khi đang viết bài 3/8", passed: true,
+          scenario: "Tắt backend mẫu giữa bước viết.",
+          checks: [{ label: "ID không đổi", expected: "Bài 3", actual: "Bài 3", passed: true }],
+          comparison: [{ label: "Đoạn mở", before: "Trong worker", after: "Bản thảo cuối" }] },
         { id: "calendar-forgets", title: "Phiên tiếp theo bỏ qua quy tắc đã xóa", passed: false,
           scenario: "Lưu A và B rồi xóa A.",
           checks: [{ label: "Ghi nhớ nhận được", expected: "B", actual: "A và B", passed: false }],
@@ -132,26 +132,26 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(page.getByRole("button", { name: /^UC-/ })).toHaveCount(2);
   await page.getByRole("button", { name: /^UC-05/ }).click();
   const editorial = page.getByRole("region", { name: "Chi tiết UC-05" });
-  await expect(editorial).toContainText("Đo model trên 10 bài");
+  await expect(editorial).toContainText("So model với nhãn chấm tay");
   await expect(editorial).not.toContainText("N6.4");
   await editorial.getByText("Đặt đèn bàn để dễ đọc tài liệu", { exact: false }).click();
   await expect(editorial.getByText("Phần sau sẽ đi vào cách làm.", { exact: true })).toBeVisible();
   await expect(editorial.getByText(/content\.0\.paragraphs\.0 · Cần model đọc hiểu/)).toBeVisible();
-  const runModel = editorial.getByRole("button", { name: "Chạy đánh giá với Bé Cám" });
-  await expect(editorial.getByText("Chưa có lượt đánh giá bằng model.")).toBeVisible();
-  expect(started).toBe(false);
-  await runModel.click();
-  await expect(editorial.getByText("Bé Cám đã chấm 0/10 bài…")).toBeVisible();
-  await expect(runModel).toBeDisabled();
-  await editorial.getByText(/Kết quả chấm đèn bàn/).click();
-  await expect(editorial.getByText(/geo-direct-answer.*Lệch kỳ vọng/)).toBeVisible();
+  await expect(editorial.getByRole("link", { name: "Mở trang chấm bài" })).toHaveAttribute("href", "#admin/evaluations/UC-05/bai/uc05-05");
+  await expect(editorial.getByRole("button", { name: /chấm.*Bé Cám/i })).toHaveCount(0);
+  expect(editorialLiveRequests).toBe(0);
   await page.getByRole("button", { name: /^UC-09/ }).click();
   const calendar = page.getByRole("region", { name: "Chi tiết UC-09" });
   await expect(calendar).toContainText("Dừng rồi tiếp tục một lịch nhiều bài");
   await expect(calendar).toContainText("Chưa có kết quả đánh giá.");
   showCalendarReport = true;
   await page.getByRole("button", { name: "Tải lại", exact: true }).click();
-  await expect(page.getByRole("row", { name: /UC-09/ })).toContainText("1/2 đạt");
+  await expect(page.getByRole("row", { name: /UC-09/ })).toContainText("2/3 đạt");
+  await calendar.getByText("Tắt tiến trình khi đang viết bài 3/8").click();
+  const comparison = calendar.getByRole("table", { name: "Đối chiếu khi khởi động lại" });
+  await expect(comparison.getByRole("columnheader")).toHaveText(["Nội dung", "Trước khi tắt", "Sau khi mở lại"]);
+  await expect(comparison.getByRole("row", { name: /Đoạn mở/ })).toHaveText(/Trong worker.*Bản thảo cuối/);
+  await calendar.getByText("Tắt tiến trình khi đang viết bài 3/8").click();
   await calendar.getByText(/Tiếp tục từ checkpoint/).click();
   await expect(calendar.getByText(/Báo cáo cũ chỉ có kết quả tổng/)).toBeVisible();
   await expect(calendar.getByText("Lưu A và B rồi xóa A.")).toBeHidden();
@@ -161,20 +161,35 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
     "Ghi nhớ nhận được", "B", "A và B", "Trượt",
   ]);
   await expect(calendar).toContainText("0 lượt gọi model");
-  const runCalendarModel = calendar.getByRole("button", { name: "Chạy đánh giá với model" });
-  await expect(calendar.getByRole("alert")).toHaveText("Không tìm thấy đường dẫn.");
+  expect(calendarLiveRequests).toBe(0);
+  await expect(calendar.getByRole("button", { name: "Chạy đánh giá với model" })).toHaveCount(0);
+  await calendar.getByRole("link", { name: "Mở trang đối chiếu ghi nhớ" }).click();
+  await expect(page).toHaveURL(/#admin\/evaluations\/UC-09\/ghi-nho$/);
+  const memory = page.getByRole("region", { name: "Đối chiếu ghi nhớ UC-09" });
+  const sidebar = memory.getByRole("complementary", { name: "Kết quả kiểm ghi nhớ" });
+  const runCalendarModel = sidebar.getByRole("button", { name: "Chạy đánh giá với model" });
+  await expect(sidebar.getByRole("alert")).toHaveText("Không tìm thấy đường dẫn.");
   await expect(runCalendarModel).toBeDisabled();
   calendarStatusAvailable = true;
-  await calendar.getByRole("button", { name: "Tải lại trạng thái" }).click();
-  await expect(calendar.getByRole("alert")).toHaveCount(0);
+  await sidebar.getByRole("button", { name: "Tải lại trạng thái" }).click();
+  await expect(sidebar.getByRole("alert")).toHaveCount(0);
   await expect(runCalendarModel).toBeEnabled();
   expect(calendarStarted).toBe(false);
   await runCalendarModel.click();
-  await expect(calendar.getByText("Đã kiểm 1/2 bản thảo…")).toBeVisible();
+  await expect(sidebar.getByText("Đã kiểm 1/3 bản thảo…")).toBeVisible();
   await expect(runCalendarModel).toBeDisabled();
-  await calendar.getByText("Phiên sau khi xóa ghi nhớ A").click();
-  await expect(calendar.getByText("Rửa dụng cụ trước khi pha.")).toBeVisible();
-  await expect(calendar.getByText(/Kết đoạn theo ghi nhớ B.*Trượt/)).toBeVisible();
+  const excerpt = memory.getByRole("article");
+  await expect(sidebar.getByRole("combobox", { name: "Phiên kiểm tra" })).toHaveValue("retained");
+  const ending = excerpt.getByRole("button", { name: "Hãy thử với dụng cụ sẵn có." });
+  await expect(ending).toHaveAttribute("data-source", "passed");
+  await ending.click();
+  await expect(sidebar.locator("#uc09-memory-check")).toContainText("Đoạn mở kết thúc theo ghi nhớ B");
+  await expect(excerpt).toContainText("[2]");
+  expect((await sidebar.boundingBox())!.x).toBeGreaterThan((await excerpt.boundingBox())!.x);
+  await sidebar.getByRole("button", { name: "Phiên tiếp theo" }).click();
+  await expect(excerpt).toContainText("Rửa dụng cụ trước khi pha.");
+  await sidebar.getByRole("button", { name: /Kết đoạn theo ghi nhớ B.*Trượt/ }).click();
+  await expect(sidebar.locator("#uc09-memory-check")).toContainText("Chọn cốc sạch.");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
@@ -184,6 +199,27 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(page.getByRole("alert")).toContainText("Trang dành cho quản trị viên");
   expect((await page.request.get("/api/admin/evaluations")).status()).toBe(403);
   expect((await page.request.get("/api/admin/agents")).status()).toBe(403);
+});
+
+test("article activity shows the saved calendar recovery event", async ({ page }) => {
+  const message = "Máy chủ đã khởi động lại. Tiếp tục viết bản thảo cho bài 3/8 từ mốc đã lưu.";
+  await page.route("**/api/workspace", async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const workspace = await response.json();
+    const article = workspace.articles?.find((item: { id: string }) => item.id === "a1");
+    if (article) article.trace.push({
+      id: "calendar-recovery-test", node: "calendar-recovery", kind: "recovery",
+      at: "2026-11-23T05:00:00Z", activityId: article.activityId, message,
+    });
+    await route.fulfill({ response, json: workspace });
+  });
+  await login(page, "user");
+  await page.goto("/#articles/a1");
+  await page.getByRole("tab", { name: "Quá trình" }).click();
+  const event = page.getByRole("list", { name: "Trao đổi trong tòa soạn" }).getByRole("listitem")
+    .filter({ hasText: message });
+  await expect(event.getByText("Hệ thống", { exact: true })).toBeVisible();
 });
 
 test("login, search, unsaved form, keyboard, permissions and mobile", async ({

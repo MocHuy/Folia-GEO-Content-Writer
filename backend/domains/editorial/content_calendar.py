@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from itertools import zip_longest
 from uuid import uuid4
 
+from ...agent.events import log
 from ...api.errors import ApiError, text
 from ...prompt_generation import normalized
 from ...shared.crypto_utils import now
@@ -163,6 +164,38 @@ def checkpoint(state, article, active_statuses, compaction=None):
     if plan['status'] == 'running' and all(i['status'] in FINISHED for i in plan['items']):
         plan['status'] = 'completed_with_errors' if any(i['status'] == 'failed' for i in plan['items']) else 'completed'
         record(plan, plan['status'])
+
+
+def record_calendar_recovery(store, active_statuses):
+    with store.lock:
+        articles = {article['id']: article for article in store.state['articles']
+                    if article['status'] in active_statuses}
+        restored = []
+        for plan in store.state.get('contentCalendars', []):
+            if plan['status'] != 'running':
+                continue
+            for number, item in enumerate(plan['items'], 1):
+                article = articles.get(item['articleId'])
+                if article and article.get('calendarId') == plan['id'] and item['checkpoint']:
+                    restored.append((article, number, len(plan['items'])))
+        if not restored:
+            return
+        with store.atomic_change():
+            for article, number, total in restored:
+                stage = article.get('stageIndex', -1)
+                if article.get('engine') == 'demo':
+                    step = {-1: 'tìm nguồn', 0: 'viết bản thảo', 1: 'kiểm chứng bản thảo đã lưu',
+                            2: 'hoàn tất kiểm tra'}.get(stage, 'xử lý bài')
+                else:
+                    step = {
+                        -1: 'tìm nguồn và lập dàn ý',
+                        0: 'viết từ dàn ý đã lưu' if article.get('outline') else 'viết bản thảo',
+                        1: 'kiểm chứng bản thảo đã lưu',
+                        2: 'rà soát bản thảo đã lưu',
+                    }.get(stage, 'xử lý bài')
+                log(article, 'calendar-recovery',
+                    f'Máy chủ đã khởi động lại. Tiếp tục {step} cho bài {number}/{total} từ mốc đã lưu.',
+                    'recovery')
 
 
 def model_constraints(state, article, *, history_limit=HISTORY_CHAR_LIMIT):

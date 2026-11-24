@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronRight, RefreshCw, X } from "lucide-react";
 import { PageHeading } from "../../components";
-import { EditorialModelEvaluation } from "./EditorialModelEvaluation";
-import { CalendarModelEvaluation } from "./CalendarModelEvaluation";
+import { editorialCaseHash } from "./EditorialCaseReview";
+import { calendarMemoryHash } from "./CalendarModelEvaluation";
 import { useAdminData } from "./useAdminData";
 
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
@@ -57,6 +57,7 @@ type CalendarCase = {
   passed: boolean;
   scenario?: string;
   checks?: { label: string; expected: string; actual: string; passed: boolean }[];
+  comparison?: { label: string; before: string; after: string }[];
 };
 
 type EvalReport = {
@@ -86,10 +87,10 @@ const useCases = [
     tests: ["Kiểm cấu trúc dàn ý, độ phủ câu hỏi mục tiêu và định dạng bản thảo.", "Kiểm câu có số liệu có trích dẫn và đo tỷ lệ trùng cụm 8 từ."] },
   { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "Có ca kiểm chứng offline",
     tests: ["So danh sách khẳng định được tách với đáp án.", "Kiểm kết luận đúng bằng chứng và tỷ lệ phát hiện các ca cài lỗi."] },
-  { id: "UC-05", title: "Biên tập SEO–GEO", domain: "editorial", coverage: "Có 10 bài mẫu · chờ đối chiếu với người chấm",
+  { id: "UC-05", title: "Biên tập SEO–GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng · chờ nhóm duyệt nhãn",
     tests: [
       "Kiểm quy tắc. Chạy lại cùng bản thảo phải cho kết quả giống nhau.",
-      "Đo model trên 10 bài. So với chấm tay và đo tỷ lệ bắt đúng lỗi cài sẵn tại đúng vị trí, mỗi chỉ số cần đạt ít nhất 80%.",
+      "So model với nhãn chấm tay và kiểm lỗi cài sẵn tại đúng vị trí. Đề yêu cầu mỗi chỉ số đạt ít nhất 80%.",
       "Kiểm luồng phối hợp. Editor góp ý, Writer sửa, rồi Editor chấm lại. Tối đa hai vòng và có trace.",
     ] },
   { id: "UC-06", title: "JSON-LD", domain: "publishing", coverage: "Có kiểm thử riêng",
@@ -99,9 +100,9 @@ const useCases = [
   { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Chưa có báo cáo eval",
     tests: ["Kiểm phát hiện nội dung lỗi thời.", "Đối chiếu bản sửa để phát hiện phần nội dung bị thay đổi vô cớ."] },
   { id: "UC-09", title: "Lịch nội dung và bộ nhớ", domain: "editorial", coverage: "Lịch 4 tuần, tiếp tục sau gián đoạn và ghi nhớ",
-    tests: ["Kiểm lịch 8 bài trong 4 tuần, từ khóa riêng và liên kết nội bộ.",
+    tests: ["Kiểm lịch 8 bài trong 4 tuần, từ khóa riêng và đích liên kết trong kế hoạch.",
       "Dừng rồi tiếp tục một lịch nhiều bài, kiểm có làm lại bài đã xong không.",
-      "Kiểm rút gọn tiến độ và nạp lại ghi nhớ còn hiệu lực qua phiên."] },
+      "Kiểm rút gọn tiến độ và cách ghi nhớ được áp dụng sau khi lưu, sửa hoặc xóa."] },
   { id: "UC-10", title: "Duyệt và xuất bản", domain: "publishing", coverage: "Có kiểm thử với WordPress giả lập",
     tests: ["Kiểm chặn thao tác khi thiếu phê duyệt hoặc sai quyền.", "Thử lỗi mạng khi gửi và đối soát để kiểm không tạo bài trùng."] },
   { id: "UC-11", title: "MCP Server", domain: "publishing", coverage: "Chưa triển khai",
@@ -172,6 +173,16 @@ function CalendarResults({ cases }: { cases: CalendarCase[] }) {
       </span></summary>
       {item.checks?.length ? <>
         {item.scenario && <p className="role-context">{item.scenario}</p>}
+        {!!item.comparison?.length && <div className="table-scroll">
+          <table className="article-table account-table admin-calendar-checks admin-calendar-comparison" aria-label="Đối chiếu khi khởi động lại">
+            <thead><tr>
+              <th scope="col">Nội dung</th><th scope="col">Trước khi tắt</th><th scope="col">Sau khi mở lại</th>
+            </tr></thead>
+            <tbody>{item.comparison.map((row) => <tr key={row.label}>
+              <th scope="row">{row.label}</th><td>{row.before}</td><td>{row.after}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
         <div className="table-scroll">
           <table className="article-table account-table admin-calendar-checks" aria-label={item.title}>
             <thead><tr>
@@ -273,9 +284,13 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           </p> : !loading && !error && <p className="role-context">Chưa có kết quả đánh giá.</p>}
           <h3>Loại kiểm thử</h3>
           <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul>
-          {detail.id === "UC-05" && <EditorialModelEvaluation />}
+          {detail.id === "UC-05" && <p>
+            <a className="button button-secondary" href={"#" + editorialCaseHash("uc05-05")}>Mở trang chấm bài</a>
+          </p>}
           {detail.id === "UC-05" && !!editorialCases?.length && <EditorialResults cases={editorialCases} />}
-          {detail.id === "UC-09" && <CalendarModelEvaluation />}
+          {detail.id === "UC-09" && <p>
+            <a className="button button-secondary" href={"#" + calendarMemoryHash}>Mở trang đối chiếu ghi nhớ</a>
+          </p>}
           {detail.id === "UC-09" && !!calendarCases?.length && <CalendarResults cases={calendarCases} />}
           {!!rows?.length && <>
             <h3>Kết quả theo ca</h3>

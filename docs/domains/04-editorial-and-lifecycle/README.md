@@ -55,7 +55,7 @@ Domain này đóng vai trò là "Ban biên tập kiểm duyệt chất lượng"
 
 ---
 
-## 3. Đánh giá UC-05
+## 3. Đánh giá UC-05 và UC-09
 
-[Báo cáo bộ 10 bài mẫu, kiểm luật offline và cách chạy đánh giá với Bé Cám](bao-cao-uc-05.md). Bộ mẫu có nhãn dự kiến để nhóm rà lại trước vòng đối chiếu với Editor.
+[Báo cáo UC-05](bao-cao-uc-05.md) ghi bộ 10 bài lỗi và một bài đối chứng, cách đo phát hiện đúng vị trí và trạng thái nhãn chấm tay. [Báo cáo UC-09](bao-cao-uc-09.md#kiểm-chứng) ghi 8 ca offline, gồm tắt tiến trình giữa bài 3/8, và kịch bản ghi nhớ qua ba phiên với Bé Gạo.
 

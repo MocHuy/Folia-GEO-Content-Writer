@@ -465,6 +465,9 @@ class NewsroomServices:
             return list(self.services.items())
 
     def restore_running_calendars(self):
+        from .domains.editorial.content_calendar import record_calendar_recovery
+        from .runtime import ACTIVE
+
         store = self.global_store
         pending = []
         with store.connect() as db:
@@ -493,7 +496,7 @@ class NewsroomServices:
                 if row and any(plan['status'] == 'running' for plan in json.loads(row[0])):
                     pending.append((room_id, name))
         for room_id, name in pending:
-            self.get(room_id, name)
+            record_calendar_recovery(self.get(room_id, name).store, ACTIVE)
 
     def recent_activity(self, username):
         events = []
