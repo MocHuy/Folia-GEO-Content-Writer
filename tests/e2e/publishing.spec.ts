@@ -272,6 +272,45 @@ test("login, search, unsaved form, keyboard, permissions and mobile", async ({
   ).toBe(true);
 });
 
+test("WordPress shows the next step for a blocked article on desktop and mobile", async ({ page }) => {
+  const destinationUrl = `https://example.wordpress.com/${"long-destination-".repeat(12)}`;
+  await page.route("**/api/wordpress", (route) => route.fulfill({ json: {
+    configured: true, connected: false, publishSiteUrl: destinationUrl,
+  } }));
+  await page.route("**/api/wordpress/publication-config", (route) => route.fulfill({ json: {
+    ready: false, site: null,
+  } }));
+  await login(page, "user");
+  await page.goto("/#articles/e2e-blocked");
+  const wordpressTab = page.getByRole("tab", { name: "WordPress", exact: true });
+  await wordpressTab.click();
+  const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
+  const destination = panel.getByRole("region", { name: "Website đích" });
+  const conditions = panel.getByRole("region", { name: "Điều kiện xuất bản" });
+  const request = panel.getByRole("region", { name: "Yêu cầu WordPress" });
+  await expect(destination.getByText("Chưa cấp quyền", { exact: true })).toBeVisible();
+  await expect(destination.getByRole("link", { name: destinationUrl })).toHaveAttribute("href", destinationUrl);
+  await expect(conditions.getByText("Cần xử lý", { exact: true })).toBeVisible();
+  await expect(request.getByRole("button", { name: "Lập yêu cầu WordPress" })).toBeDisabled();
+  await expect(request.getByText("Thiết lập website đích trước khi lập yêu cầu.")).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Lịch sử yêu cầu" })).toContainText("Chưa có yêu cầu WordPress cho bài này.");
+  await expect(conditions.getByText("Thiếu nhãn AI.", { exact: true })).toBeHidden();
+  await conditions.getByText(/mục cần xử lý trước khi duyệt/, { exact: true }).click();
+  await expect(conditions.getByText("Thiếu nhãn AI.", { exact: true })).toBeVisible();
+  const left = (await conditions.boundingBox())!;
+  expect((await request.boundingBox())!.x).toBeGreaterThan(left.x + left.width);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const top = (await conditions.boundingBox())!;
+  expect((await request.boundingBox())!.y).toBeGreaterThan(top.y + top.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await conditions.getByRole("button", { name: "Mở kiểm tra bài" }).click();
+  await expect(page.getByRole("tab", { name: "Nội dung", exact: true })).toHaveAttribute("aria-selected", "true");
+  const review = page.getByRole("tab", { name: "Đối chiếu và nhận xét" });
+  await expect(review).toHaveAttribute("aria-selected", "true");
+  await expect(review).toBeFocused();
+});
+
 test("content approval -> markup -> target confirmation -> uncertain -> reconciliation", async ({
   page,
   browser,
@@ -316,7 +355,9 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
   ).toBeVisible();
   await panel.getByLabel("Thao tác", { exact: true }).selectOption("publish");
   await panel.getByRole("button", { name: "Lập yêu cầu WordPress" }).click();
-  await expect(panel.getByText("publish · Chờ xác nhận đích")).toBeVisible();
+  const history = panel.getByRole("region", { name: "Lịch sử yêu cầu" });
+  await expect(history.getByRole("heading", { name: "Xuất bản", exact: true })).toBeVisible();
+  await expect(history.getByText("Chờ xác nhận đích", { exact: true })).toBeVisible();
   expect(
     (await (await page.request.get("http://127.0.0.1:3101/__qa/calls")).json())
       .writes,
@@ -343,16 +384,15 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
     .getByRole("dialog")
     .getByRole("button", { name: "Xác nhận gửi" })
     .click();
-  await expect(
-    review.getByText("publish · Chưa rõ kết quả — cần đối soát"),
-  ).toBeVisible();
+  const reviewerHistory = review.getByRole("region", { name: "Lịch sử yêu cầu" });
+  await expect(reviewerHistory.getByText("Chưa rõ kết quả — cần đối soát", { exact: true })).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Gửi thao tác đã xác nhận" }),
   ).toHaveCount(0);
   await review
     .getByRole("button", { name: "Đối soát kết quả (chỉ đọc)" })
     .click();
-  await expect(review.getByText("publish · Hoàn tất")).toBeVisible();
+  await expect(reviewerHistory.getByText("Hoàn tất", { exact: true })).toBeVisible();
   const calls = await (
     await rp.request.get("http://127.0.0.1:3101/__qa/calls")
   ).json();

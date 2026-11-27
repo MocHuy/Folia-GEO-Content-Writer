@@ -1144,9 +1144,6 @@ kbd {
 }
 .draft-placeholder h2 { color: var(--ink); margin: 12px 0 4px; font-size: 20px; }
 .draft-placeholder p { margin: 0; }
-.article-publication-view { width: min(100%, 1040px); margin: 16px auto 0; }
-.article-publication-view .publication-panel { margin-top: 0; }
-.article-publication-view > a { margin-bottom: 10px; }
 .article-findings { min-width: 0; }
 .article-findings .writer-panel { margin-top: 12px; }
 .article-findings .writer-review-toolbar { align-items: flex-start; }

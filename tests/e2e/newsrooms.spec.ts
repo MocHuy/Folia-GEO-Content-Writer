@@ -369,5 +369,7 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await modal.getByRole("button", { name: "Xác nhận đích và nội dung" }).click();
   await panel.getByRole("button", { name: "Gửi thao tác đã xác nhận" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận gửi" }).click();
-  await expect(panel.getByText("publish · Hoàn tất")).toBeVisible();
+  const history = panel.getByRole("region", { name: "Lịch sử yêu cầu" });
+  await expect(history.getByRole("heading", { name: "Xuất bản", exact: true })).toBeVisible();
+  await expect(history.getByText("Hoàn tất", { exact: true })).toBeVisible();
 });

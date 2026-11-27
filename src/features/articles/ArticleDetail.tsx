@@ -384,6 +384,18 @@ export default function ArticleDetail({
     return true;
   }
 
+  function openPublicationReview() {
+    if (!switchTab("document")) return;
+    setSourcesOpen(false);
+    setReviewOpen(true);
+    setLocationMessage("");
+    requestAnimationFrame(() => {
+      const reviewTab = document.getElementById("article-review-tab");
+      reviewTab?.scrollIntoView({ block: "nearest" });
+      reviewTab?.focus({ preventScroll: true });
+    });
+  }
+
   async function requestRevision(
     body:
       | { kind: "outline"; outline: OutlinePlan }
@@ -795,12 +807,6 @@ export default function ArticleDetail({
                     Theo dõi con trỏ
                   </button>
                 )}>
-                {article.lastError && (
-                  <p className="workflow-error" role="alert">
-                    <CircleAlert size={15} />
-                    {article.lastError}
-                  </p>
-                )}
                 {error && (
                   <p className="error-inline" role="alert">
                     {error}
@@ -828,22 +834,23 @@ export default function ArticleDetail({
                 <div className="article-meta">
                   <StatusTag status={article.status} article={article} />
                   <span>Bản {article.contentVersion ?? 0}</span>
+                  {!live && <span className="engine-label">Dữ liệu mẫu</span>}
+                  {article.status === "published" && article.approvalCurrent && (
+                    <a
+                      className="text-link"
+                      href={
+                        newsroomId
+                          ? `/api/articles/${article.id}/preview?newsroom=${encodeURIComponent(newsroomId)}`
+                          : `/preview/${article.id}`
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Xem bản duyệt local <ExternalLink size={14} aria-hidden="true" />
+                    </a>
+                  )}
                 </div>
               </header>
-              {article.status === "published" && article.approvalCurrent && (
-                <a
-                  className="button button-secondary"
-                  href={
-                    newsroomId
-                      ? `/api/articles/${article.id}/preview?newsroom=${encodeURIComponent(newsroomId)}`
-                      : `/preview/${article.id}`
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Xem bản duyệt local <ExternalLink size={15} />
-                </a>
-              )}
               <PublicationPanel
                 article={article}
                 role={role}
@@ -851,6 +858,7 @@ export default function ArticleDetail({
                 connected={connected}
                 refresh={refresh}
                 onOpenSettings={onOpenSettings}
+                onOpenReview={openPublicationReview}
               />
             </div>
           ) : (

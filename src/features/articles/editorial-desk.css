@@ -490,14 +490,6 @@
 }
 .agent-workflow-now p { margin: 3px 0; line-height: 1.45; }
 .agent-workflow-now small { display: block; font-size: 10px; }
-.agent-workflow-now q {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  margin-top: 3px;
-  color: var(--ink);
-}
 .article-desk-grid .compact-draft-placeholder { min-height: 200px; padding: 24px 10px; }
 .compact-draft-placeholder { min-height: 210px; }
 .draft-placeholder-icon { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: var(--agent-tint, var(--paper-warm)); color: var(--agent-ink, var(--accent-ink)); }

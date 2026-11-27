@@ -9,6 +9,7 @@ import pytest
 
 from backend.agent.schemas import SCHEMAS
 from backend.agent.writing import materialize, writer_schema
+from backend.api.views import article_view
 from backend.provider import Client, ProviderError, validate
 from backend.runtime import tick
 from backend.store import TEMPLATE, start
@@ -117,3 +118,46 @@ def test_runtime_records_stage_and_only_safe_error_messages(known):
     assert 'secret' not in article['lastError']
     start(article, TEMPLATE['brand'])
     assert article['lastFailure'] is None and article['lastError'] is None
+
+
+@pytest.mark.parametrize('exception,code,detail', [
+    (httpx.ReadTimeout, 'timeout_read', 'Hết thời gian chờ phản hồi từ dịch vụ AI.'),
+    (httpx.ConnectTimeout, 'timeout_connect', 'Hết thời gian chờ thiết lập kết nối tới dịch vụ AI.'),
+    (httpx.WriteTimeout, 'timeout_write', 'Hết thời gian gửi yêu cầu tới dịch vụ AI.'),
+    (httpx.PoolTimeout, 'timeout_pool', 'Hết thời gian chờ kết nối khả dụng để gửi yêu cầu tới dịch vụ AI.'),
+    (httpx.TimeoutException, 'timeout', 'Yêu cầu tới dịch vụ AI hết thời gian chờ, chưa rõ ở khâu nào.'),
+    (httpx.ConnectError, 'connection', 'Kết nối tới dịch vụ AI bị lỗi. Kiểm tra mạng và địa chỉ dịch vụ.'),
+])
+def test_writer_transport_failures_show_distinct_messages(exception, code, detail):
+    from backend.n4_demo import sample
+
+    data = sample()
+    article = copy.deepcopy(TEMPLATE['articles'][0])
+    article.update(engine='ai', status='writing', stageIndex=0, model='solar-mini4',
+                   runCallCount=0, outline=data['outline'], brandSnapshot=copy.deepcopy(TEMPLATE['brand']),
+                   targetPrompts=data['outline']['target_prompts'], evidenceSources=data['sources'])
+    store = SimpleNamespace(state={'articles': [article], 'sources': []}, lock=threading.RLock(), save=lambda: None)
+
+    def fail(request):
+        raise exception('secret transport content', request=request)
+
+    tick(store, Client('stub-key', transport=httpx.MockTransport(fail)))
+    expected = f'Viết bài: {detail}'
+    assert article['status'] == 'failed'
+    assert article['lastFailure'] == {'stage': 'writer', 'code': code, 'httpStatus': None}
+    assert article['lastError'] == expected
+    assert article['trace'][-1]['message'] == expected
+
+    # Previously stored messages get the same diagnostic without changing history.
+    old_message = 'Viết bài: Dịch vụ AI phản hồi chậm hoặc chưa kết nối được. Hãy thử lại.'
+    article['lastError'] = old_message
+    assert article_view(article)['lastError'] == expected
+    assert article['lastError'] == old_message
+
+
+def test_article_view_preserves_failure_message_without_transport_code():
+    article = copy.deepcopy(TEMPLATE['articles'][0])
+    article.update(status='failed', lastError='Viết bài: Bản thảo thiếu nguồn.')
+    assert article_view(article)['lastError'] == article['lastError']
+    article['lastFailure'] = {'stage': 'writer', 'code': 'missing_sources'}
+    assert article_view(article)['lastError'] == article['lastError']

@@ -111,16 +111,24 @@ export default function ArticleWorkflow({
                   <p>{activity.message}</p>
                   {page && <small>{page.title || page.url}</small>}
                   {activeHeading && <small>{activeHeading}</small>}
-                  {activity.subject && <q>{activity.subject}</q>}
                 </div>
               )}
             </li>
           );
         }))}
       </ol>
-      {failed && !children && (
-        <p className="workflow-error">
-          <CircleAlert size={15} /> {article?.lastError}
+      {article?.lastError && (
+        <p className="workflow-error" role="alert">
+          <CircleAlert size={15} aria-hidden="true" />
+          <span>
+            {article.lastError}
+            {article.lastFailure?.code && (
+              <>
+                <br />
+                <small className="muted">Mã lỗi: <code>{article.lastFailure.code}</code></small>
+              </>
+            )}
+          </span>
         </p>
       )}
       {children}

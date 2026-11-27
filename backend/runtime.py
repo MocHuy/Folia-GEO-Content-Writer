@@ -8,6 +8,7 @@ from .agent.workflow import advance, log
 from .store import demo_step
 from .provider import ProviderError
 from .domains.editorial.content_calendar import checkpoint, model_constraints
+from .workflow_failures import STAGE_LABELS, workflow_failure_message
 
 ACTIVE = {"researching", "writing", "checking"}
 
@@ -59,38 +60,26 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
         except Exception as error:
             stage = next(
                 (event['node'] for event in reversed(candidate.get('trace', [])[trace_start:])
-                 if event['node'] in {'outline', 'writer', 'editor', 'claim-extraction', 'fact-check', 'kb-search', 'web-search', 'research-query', 'research'}),
+                 if event['node'] in STAGE_LABELS and event['node'] != 'workflow'),
                 'workflow',
             )
-            stage_label = {
-                'outline': 'Lập dàn ý', 'writer': 'Viết bài',
-                'claim-extraction': 'Tách khẳng định', 'fact-check': 'Đối chiếu bằng chứng',
-                'kb-search': 'Tìm nguồn', 'workflow': 'Xử lý bài',
-                'web-search': 'Tìm nguồn web', 'research': 'Nghiên cứu nguồn',
-                'research-query': 'Mở rộng từ khóa nghiên cứu',
-                'editor': 'Biên tập toàn bài',
-            }[stage]
             detail = "Có lỗi xử lý nội bộ; hãy thử lại."
             if isinstance(error, ProviderError):
                 if error.code.startswith("search_"):
                     detail = "Tìm kiếm web chưa hoàn tất. Hãy thử lại hoặc chọn kho nguồn đã lưu."
-                elif error.code.startswith("timeout") or error.code == "connection":
-                    detail = "Dịch vụ AI phản hồi chậm hoặc chưa kết nối được. Hãy thử lại."
                 elif error.code == "provider_http":
                     detail = "Dịch vụ AI tạm thời không xử lý được yêu cầu."
                 elif error.code == "invalid_response":
                     detail = "Dịch vụ AI trả kết quả sai định dạng."
                 else:
                     detail = str(error)
-            candidate.update(
-                status="failed",
-                lastError=f'{stage_label}: {detail}',
-                lastFailure={
-                    'stage': stage,
-                    'code': error.code if isinstance(error, ProviderError) else 'internal_error',
-                    'httpStatus': error.http_status if isinstance(error, ProviderError) else None,
-                },
-            )
+            failure = {
+                'stage': stage,
+                'code': error.code if isinstance(error, ProviderError) else 'internal_error',
+                'httpStatus': error.http_status if isinstance(error, ProviderError) else None,
+            }
+            candidate.update(status="failed", lastError=workflow_failure_message(failure, detail),
+                             lastFailure=failure)
             if on_failure:
                 on_failure(candidate['lastFailure'])
             log(candidate, "error", candidate["lastError"], "warning")
