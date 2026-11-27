@@ -90,6 +90,12 @@ xung đột và hỏi lại; không tự chọn một phía. Không lặp record
 confirmed_absent cần trích TOÀN BỘ câu xác nhận, không cắt một mệnh đề khỏi câu.
 Phần repair có code/path, expected_type khi có và explanation cố định từ hệ thống;
 trích xuất lại từ brief, sửa mọi lỗi đã báo, không chỉ lỗi đầu tiên.
+Binding trong lỗi chỉ chứa field/state/segment_id của bản ghi trước, không phải
+dữ kiện mới. Đọc lại dòng nguồn; không lấy giá trị từ dòng khác để điền vào quote.
+Chưa xác định/chưa chốt là missing, không phải absent hay present rỗng. Hạn chế
+một loại claim (ví dụ công dụng) không xác nhận vắng mặt mọi claims; giữ đúng
+nội dung cấm trong forbidden khi nguồn nêu rõ. Nguồn có nhãn rõ ràng chỉ chứng
+minh trường tương ứng; không dùng câu giới thiệu có nhãn làm nguồn products.
 '''
 
 
@@ -150,18 +156,59 @@ def fact_leaves(node, path='/attributes'):
         yield path, node
 
 
+UNKNOWN_INFORMATION = r'\b(?:chua biet|chua ro|chua xac dinh|chua chot|chua xac nhan|chua cung cap|khong biet|khong ro)\b'
+
+
+def refers_to_field(field, text):
+    words = set(re.findall(r'\w+', text))
+    target = set(re.findall(r'\w+', normalize(LABELS[field])))
+    return target <= words or field in words
+
+
+def unknown_information(field, quote):
+    text = normalize(quote)
+    return refers_to_field(field, text) and bool(re.search(UNKNOWN_INFORMATION, text))
+
+
 def explicit_absence(field, quote):
     # General polarity/uncertainty screen, NOT a semantic absence classifier.
     # No mandatory field label or sentence template. Full context is checked below.
     text = normalize(quote)
-    if re.search(r'\b(?:chua biet|chua ro|chua xac nhan|chua cung cap|chua the|khong biet|khong ro|khong chac|khong dung|co the|neu)\b', text):
+    if re.search(UNKNOWN_INFORMATION, text) or re.search(r'\b(?:chua the|khong chac|khong dung|co the|neu)\b', text):
         return False
-    words = set(re.findall(r'\w+', text))
-    # Require a reference to the target concept, not just any negative sentence.
-    # Words may be separated by prose; no mandatory label, colon or template.
-    target = set(re.findall(r'\w+', normalize(LABELS[field])))
-    refers_to_field = target <= words or field in words
-    return refers_to_field and bool(re.search(r'\b(?:khong|chua tung)\b', text))
+    # A restriction on a category of claims cannot establish whole-field absence.
+    # Conservative scope screen shared by routing and final source validation.
+    if field == 'claims' and re.search(r'\b(?:ve|lien quan|chua benh|dieu tri|y te|suc khoe|cong dung)\b', text):
+        return False
+    # Bind the negative predicate to the target field. A negative verb
+    # elsewhere in the quote says nothing about the field's availability.
+    target = rf"(?:{re.escape(normalize(LABELS[field]))}|{re.escape(field)})"
+    # A qualifier after the field can narrow the denial to a subset.
+    # Only allow endings that still describe the entire field.
+    ending = r'(?:\s+nao)?\s*[.!?]?\s*\Z'
+    qualifier = r'(?:\s+chinh thuc)?' if field == 'website_domains' else ''
+    if re.search(rf'\b(?:khong co|chua tung co)(?:\s+bat ky)?\s+{target}{qualifier}{ending}', text):
+        return True
+    if re.search(rf'\b{target}(?:\s+cua (?:chung toi|thuong hieu))?\s+khong ton tai{ending}', text):
+        return True
+    return field == 'aliases' and bool(re.search(
+        rf'\b(?:khong|chua tung) su dung ten goi (?:nao )?khac{ending}', text))
+
+
+def source_label(sentence):
+    # A leading text BOM is a boundary marker, not part of a source label.
+    # Only compare a view; preserve the original sentence and all source offsets.
+    return normalize(sentence.split(':', 1)[0]).strip().lstrip('\ufeff').strip() if ':' in sentence else None
+
+
+def labelled_source_field(sentence):
+    """Resolve an explicit field label; shared by routing and final grounding."""
+    label = source_label(sentence)
+    if label == 'dich vu':
+        return 'products'
+    if label in tuple(map(normalize, CLAIM_LABELS)):
+        return 'claims'
+    return next((k for k in FIELDS if label in (normalize(LABELS[k]), normalize(k))), None)
 
 
 def source_segments(brief):
@@ -316,6 +363,9 @@ def resolve_evidence(candidate, brief, blocked):
             leaf_start, leaf_end = start, end
         elif path in facts:
             value = facts[path]
+            if unknown_information(path.split('/')[2], quote):
+                issues.append(dict(code='source_information_missing', path=path))
+                continue
             if not path.startswith('/attributes/claims/') and any(explicit_absence(k, quote) for k in FIELDS):
                 issues.append(dict(code='source_state_mismatch', path=path))
                 continue
@@ -323,6 +373,14 @@ def resolve_evidence(candidate, brief, blocked):
             matches = [(a, b) for a, b in occurrences(quote, value)
                        if not (word_character(value[0]) and start + a > 0 and word_character(brief[start+a-1]))
                        and not (word_character(value[-1]) and start + b < len(brief) and word_character(brief[start+b]))]
+            if len(matches) > 1 and re.fullmatch(r'/attributes/personas/\d+/name', path):
+                # In an explicitly labelled persona line, the name at the start
+                # introduces the persona. Later repetitions are references to it.
+                segment = segments.get(segment_id)
+                if segment and labelled_source_field(segment['text']) == 'personas':
+                    _, _, body = segment['text'].partition(':')
+                    name_start = segment['end'] - len(body.lstrip())
+                    matches = [(a, b) for a, b in matches if start + a == name_start] or matches
             if len(matches) != 1:
                 issues.append(dict(code='ambiguous_fact_value' if matches else 'unsupported_value', path=path))
                 continue
@@ -330,7 +388,7 @@ def resolve_evidence(candidate, brief, blocked):
             # Do not use a labelled field as evidence for a different field.
             sentence = next((m.group() for m in sentence_spans(brief)
                              if m.start() <= leaf_start < leaf_end <= m.end()), quote)
-            label = normalize(sentence.split(':', 1)[0]).strip() if ':' in sentence else None
+            label = source_label(sentence)
             if path.startswith('/attributes/claims/'):
                 inner_label = normalize(value.split(':', 1)[0]).strip() if ':' in value else None
                 if any(explicit_absence(k, value) and normalize(LABELS[k]) in normalize(value) for k in FIELDS) or any(
@@ -341,9 +399,7 @@ def resolve_evidence(candidate, brief, blocked):
                 if value.strip().rstrip('.!?').strip() != assertion:
                     issues.append(dict(code='incomplete_claim', path=path))
                     continue
-            labelled = next((k for k in FIELDS if label in (normalize(LABELS[k]), normalize(k))), None)
-            if label in tuple(map(normalize, CLAIM_LABELS)):
-                labelled = 'claims'
+            labelled = labelled_source_field(sentence)
             if labelled is not None and labelled != path.split('/')[2]:
                 issues.append(dict(code='source_field_mismatch', path=path))
                 continue
@@ -505,9 +561,11 @@ def extraction_issues(issues, schema=EXTRACTION_SCHEMA):
             'unassigned_record': 'Chỉ trích bản ghi khớp field/state/segment_id đã được phân loại.',
             'missing_assignment': 'Chưa trích được dữ kiện cho assignment này; kiểm lại nguồn, không bịa giá trị nếu phân loại chưa rõ.',
             'schema_type': 'Trả đúng kiểu của nhóm bản ghi và expected_type; không ép kiểu dữ kiện.',
+            'schema_minItems': 'Mảng value của record present phải có dữ kiện nguyên văn; nếu không có, không tạo record rỗng. Mảng nhóm records có thể rỗng.',
             'schema_pattern': 'Giá trị phải đúng định dạng của trường trong schema.',
             'source_field_mismatch': 'Nguồn đang mô tả trường khác; chọn đúng trường hoặc giữ thiếu nếu chưa rõ.',
             'source_state_mismatch': 'Nguồn xác nhận vắng mặt nhưng record khai dữ kiện present; trích lại đúng trạng thái, không tự điền giá trị.',
+            'source_information_missing': 'Nguồn nói chưa biết/chưa xác định trường này. Không tạo present hoặc confirmed_absent; bỏ assignment ở routing hoặc record ở luồng một bước, giữ missing_info.',
             'invalid_claim_kind': 'Không biến tên gọi, giọng điệu hoặc xác nhận không có thành claim.',
             'incomplete_claim': 'Giữ đầy đủ khẳng định cùng điều kiện và phủ định trong câu nguồn.',
             'conflicting_record_state': 'Có cả present và absent cho cùng trường; không tự chọn một phía.',
@@ -536,6 +594,41 @@ def extraction_issues(issues, schema=EXTRACTION_SCHEMA):
     return result
 
 
+def bind_repair_issues(issues, candidate, segments):
+    """Attach only allowlisted identifiers, never replay model value/quote/instructions.
+
+    Paths refer to the previous response. Give them a stable field/source binding
+    while keeping the existing policy against replaying arbitrary model content.
+    """
+    result = copy.deepcopy(issues)
+    segment_ids = {s['id'] for s in segments}
+    if not isinstance(candidate, dict):
+        return result
+    for issue in result:
+        parts = issue['path'].strip('/').split('/')
+        if len(parts) < 2 or not parts[1].isascii() or not parts[1].isdigit():
+            continue
+        group, index = parts[0], int(parts[1])
+        if group not in (*EXTRACTION_SCHEMA['properties'], 'assignments'):
+            continue
+        rows = candidate.get(group)
+        if not isinstance(rows, list) or index >= len(rows) or not isinstance(rows[index], dict):
+            continue
+        row = rows[index]
+        field = 'personas' if group == 'persona_records' else 'competitors' if group == 'competitor_records' else row.get('field')
+        state = row.get('state') if group == 'assignments' else 'confirmed_absent' if group == 'absent_records' else 'present'
+        binding = {}
+        if field in FIELDS:
+            binding['field'] = field
+        if state in ('present', 'confirmed_absent'):
+            binding['state'] = state
+        if isinstance(row.get('segment_id'), str) and row['segment_id'] in segment_ids:
+            binding['segment_id'] = row['segment_id']
+        if binding:
+            issue['binding'] = binding
+    return result
+
+
 def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_observer=None):
     """Pure service; caller injects an authorized client. Does not persist anything.
 
@@ -558,6 +651,7 @@ def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_o
     usage = []
     for attempt in range(1, max_repairs + 2):
         response = None
+        failed_candidate = None
         trace.append(dict(event='generate' if attempt == 1 else 'repair', attempt=attempt))
         # Do not replay invalid model content (may contain injected instructions/secrets).
         user = json.dumps(dict(source_id=SOURCE_ID, brief=safe,
@@ -583,6 +677,7 @@ def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_o
                 raise BriefAnalysisError('provider_failed', 'Client phân tích thất bại; không tạo hồ sơ.',
                                          attempts=attempt, trace=trace) from None
             issues = extraction_issues(safe_schema_issues(error.schema_issues, EXTRACTION_SCHEMA) or [dict(code=error.code, path='/')])
+            failed_candidate = error.output if isinstance(error.output, dict) else None
             if invalid_candidate_observer is not None and isinstance(response, dict) and 'data' in response:
                 try:
                     invalid_candidate_observer(response['data'], attempt=attempt, issues=copy.deepcopy(issues))
@@ -597,6 +692,8 @@ def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_o
                         suggestions=[dict(**s, confirmed=False) for s in suggestions],
                         origin='fixture' if getattr(client, 'origin', None) == 'fixture' else 'provider',
                         attempts=attempt, repairs=attempt - 1, usage=usage, trace=trace)
+        issues = bind_repair_issues(issues, response.get('data') if isinstance(response, dict) else failed_candidate,
+                                   source_segments(brief))
         trace.append(dict(event='validation_failed', attempt=attempt, issues=issues))
     raise BriefAnalysisError('invalid_output', f'Đầu ra vẫn không hợp lệ sau {max_repairs} lần sửa; không tạo hồ sơ.',
                              attempts=max_repairs + 1, issues=issues, trace=trace)

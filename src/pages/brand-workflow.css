@@ -1,0 +1,118 @@
+.brand-workflow {
+  max-width: 1280px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.brand-workflow-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+.brand-workflow-nav :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .85rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  text-decoration: none;
+}
+.brand-workflow-nav button { cursor: pointer; }
+.brand-workflow-nav [aria-current], .brand-workflow-nav [aria-pressed="true"] {
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.brand-workflow > .brand-workflow-nav {
+  border-bottom: 1px solid var(--line);
+  gap: 1.2rem;
+  margin-block: 0 1.15rem;
+}
+.brand-workflow > .brand-workflow-nav button {
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: .65rem .2rem;
+}
+.brand-workflow > .brand-workflow-nav [aria-pressed="true"] { border-color: var(--accent); }
+
+.brand-workflow-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .45rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: .4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  scroll-margin-top: 7rem;
+}
+.brand-workflow-steps button {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  min-height: 52px;
+  padding: .55rem .72rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.brand-workflow-steps button:hover:not(:disabled, [aria-current]) { background: var(--paper); }
+.brand-workflow-steps button[aria-current="step"] { background: var(--accent-pale); color: var(--accent-ink); }
+.brand-workflow-steps button:disabled { opacity: .65; cursor: default; }
+.brand-step-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.brand-workflow-steps [aria-current="step"] .brand-step-icon {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.brand-step-arrow { margin-left: auto; color: var(--muted); flex-shrink: 0; }
+.brand-workflow-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: clamp(.9rem, 3vw, 1.75rem);
+}
+.brand-saved-profile {
+  display: inline-block;
+  margin: 0 0 1rem;
+  padding: .45rem .7rem;
+  border-radius: var(--radius-sm);
+  background: var(--paper-warm);
+  color: var(--muted);
+  font-size: .82rem;
+}
+@media (max-width: 600px) {
+  .brand-workflow-steps button {
+    flex-direction: column;
+    justify-content: flex-start;
+    height: 100%;
+    gap: .4rem;
+    padding: .45rem .25rem;
+    text-align: center;
+    font-size: .75rem;
+  }
+  .brand-step-arrow { display: none; }
+  .brand-workflow > .brand-workflow-nav { gap: .7rem 1rem; }
+}

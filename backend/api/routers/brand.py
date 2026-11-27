@@ -1,5 +1,9 @@
 import asyncio
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from ..errors import ApiError
+from ...domains.brand.prompt_generation import PromptGenerationError, generate_prompts
 from .dependencies import parse_body
 
 router = APIRouter(prefix="/api", tags=["brand"])
@@ -70,6 +74,31 @@ async def preview_brand_profile_version(profile_id: str, version: int, request: 
     brand_profiles = getattr(request.state, "services", request.app.state).brand_profiles
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(brand_profiles.dispatch, f"brand-profiles/{profile_id}/versions/{version}/preview", "GET", {}, user)
+
+
+@router.post("/brand-profiles/{profile_id}/versions/{version}/prompts")
+async def generate_brand_prompts(profile_id: str, version: int, request: Request):
+    services = getattr(request.state, "services", request.app.state)
+    user = getattr(request.state, "user", None)
+    services.brand_profiles.admin(user)
+    body = await parse_body(request)
+    if set(body) != {"topics"}:
+        raise ApiError(400, "Chỉ nhận danh sách chủ đề cho phiên bản hồ sơ đã lưu.")
+    record = await asyncio.to_thread(services.brand_profiles.dispatch,
+                                     f"brand-profiles/{profile_id}/versions/{version}", "GET", {}, user)
+    try:
+        return await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client)
+    except PromptGenerationError as error:
+        status = 503 if error.code == "client_unavailable" else 502 if error.attempts else 400
+        return JSONResponse(error.as_dict(), status_code=status)
+
+
+@router.post("/brand-profiles/{profile_id}/versions/{version}/website")
+async def enrich_brand_from_website(profile_id: str, version: int, request: Request):
+    services = getattr(request.state, "services", request.app.state)
+    user = getattr(request.state, "user", None)
+    return await asyncio.to_thread(services.brand_profiles.website, profile_id, version,
+                                   await parse_body(request), user)
 
 
 @router.post("/brand-profiles/{profile_id}/versions/{version}/activate")

@@ -17,8 +17,10 @@ import type { BrandProfile } from "../features/brand-brief/types";
 import type {
   PromptResult,
   PromptSet,
+  RuleIssue,
   SemanticDedupResult,
 } from "../features/prompt-generation/types";
+import PromptDedupReview from "../features/prompt-generation/PromptDedupReview";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
 import trialBrand from "../../data/runtime/b04-trial-brand.json";
 import trialPrompts from "../../data/runtime/b04-trial-prompts.json";
@@ -28,6 +30,8 @@ type Input = {
   brand: BrandProfile;
   prompt_set: PromptSet;
   origin: string;
+  review_of?: string;
+  review_issues?: RuleIssue[];
 };
 type Run = {
   id: string;
@@ -36,11 +40,12 @@ type Run = {
   status: string;
   origin: string;
   result: SemanticDedupResult | null;
+  embedding_requests?: { request: number; error: string | null; http_status: number | null }[];
 };
 type Config = {
   configured: boolean;
   chat_configured: boolean;
-  embedding_model: string;
+  embedding_model: { name: string } | string;
   chat_model: string | null;
 };
 
@@ -56,11 +61,12 @@ const states: Record<string, { label: string; class: string }> = {
   failed: { label: "Lỗi xử lý", class: "status-failed" },
 };
 
-export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
+export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean; inputKey?: string }) {
   const [inputs, setInputs] = useState<Input[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
-  const [selected, setSelected] = useState("");
+  const [reviewedKey, setReviewedKey] = useState("");
+  const [selected, setSelected] = useState(inputKey ?? "");
   const [brand, setBrand] = useState("");
   const [prompts, setPrompts] = useState("");
   const [origin, setOrigin] = useState("authored_fixture");
@@ -80,17 +86,18 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
     setRuns(r);
     setConfig(c);
     setSelected((current) =>
-      current && i.some((item) => item.key === current)
+      inputKey ?? (current && i.some((item) => item.key === current)
         ? current
-        : (i[0]?.key ?? ""),
+        : (i[0]?.key ?? "")),
     );
   }
 
   useEffect(() => {
+    setReviewedKey("");
     void refresh().catch((e) =>
       setError(e instanceof Error ? e.message : "Lỗi tải dữ liệu"),
     );
-  }, []);
+  }, [inputKey]);
 
   useEffect(() => {
     if (!runs.some((r) => r.status === "pending")) return;
@@ -102,8 +109,9 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
     return () => clearInterval(timer);
   }, [runs]);
 
-  const input = inputs.find((i) => i.key === selected);
-  const run = runs.find((r) => r.input_key === selected);
+  const currentKey = reviewedKey || selected;
+  const input = inputs.find((i) => i.key === currentKey);
+  const run = runs.find((r) => r.input_key === currentKey);
 
   const display = useMemo<PromptResult | undefined>(
     () =>
@@ -117,8 +125,8 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
             attempts: 0,
             repairs: 0,
             report: {
-              passed: true,
-              issues: [],
+              passed: !input.review_issues?.length,
+              issues: input.review_issues ?? [],
               semantic_quality: "not_evaluated",
               semantic_dedup: "not_run",
             },
@@ -155,42 +163,12 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
     <div className="prompt-dedup-page" aria-busy={busy}>
       <PageHeading title="Lọc trùng prompt B04" />
 
-      {/* Top Banner Notice */}
-      <section className="prompt-dedup-banner" aria-label="Thông tin công cụ B04">
-        <div className="prompt-dedup-banner-header">
-          <h2>
-            <Layers size={18} />
-            Lọc trùng ngữ nghĩa & Khử lặp tập prompt (B04)
-          </h2>
-          <div className="prompt-dedup-chips">
-            <span className="prompt-dedup-chip" title="Mô hình vector hóa ngữ nghĩa">
-              <Cpu size={13} />
-              Embedding: {config?.embedding_model ?? "solar-embedding-2-query"}
-            </span>
-            <span className="prompt-dedup-chip" title="Mô hình kiểm duyệt và sinh bổ sung">
-              <Sparkles size={13} />
-              Chat / Review: {config?.chat_model ?? (config?.chat_configured ? "UIT LLM" : "Chưa cấu hình")}
-            </span>
-            <span className="prompt-dedup-chip" title="Ngưỡng phát hiện trùng ngữ nghĩa">
-              <ShieldCheck size={13} />
-              Cosine loại: ≥ 0.9
-            </span>
-          </div>
-        </div>
-        <p>
-          Nhập BrandProfile và PromptSet B01 để đối chiếu trùng lặp ngữ nghĩa theo tiêu chí B04. Không tự ý chuyển hồ sơ thương hiệu demo thành dữ liệu B01.
-        </p>
-      </section>
-
-      {/* Execution Controls Card */}
       <section className="prompt-dedup-card" aria-label="Cấu hình phiên bản và thực thi">
         <div className="prompt-dedup-card-title">
-          <span>Phiên bản & Tham số đối chiếu</span>
-          {input && (
-            <span className="prompt-mode">
-              Nguồn: {input.origin === "authored_fixture" ? "Fixture viết sẵn" : "Người dùng cung cấp"} · v{input.prompt_set.version}
-            </span>
-          )}
+          <h2><Layers size={20} aria-hidden="true" />Lọc trùng câu hỏi</h2>
+          {input && <span className="prompt-mode">
+            {input.origin === "authored_fixture" || input.origin === "fixture" ? "Tập mẫu" : "Tập đã lưu"} · v{input.prompt_set.version}
+          </span>}
         </div>
 
         <div className="prompt-dedup-controls-grid">
@@ -198,9 +176,10 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
             <label htmlFor="b04-set-select">Tập prompt / Phiên bản đã lưu</label>
             <select
               id="b04-set-select"
-              disabled={busy}
-              value={selected}
+              disabled={busy || !!inputKey}
+              value={currentKey}
               onChange={(e) => {
+                setReviewedKey("");
                 setSelected(e.target.value);
                 setConfirmed(false);
               }}
@@ -208,7 +187,7 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
               <option value="">-- Chọn tập prompt đã lưu --</option>
               {inputs.map((i) => (
                 <option key={i.key} value={i.key}>
-                  {i.prompt_set.id} · v{i.prompt_set.version} · {i.origin === "authored_fixture" ? "Fixture" : "User"} ({i.prompt_set.prompts.length} câu)
+                  {i.brand.attributes.name || "Hồ sơ chưa đặt tên"} · v{i.prompt_set.version} · {i.prompt_set.prompts.length} câu · {i.prompt_set.topics[0]}
                 </option>
               ))}
             </select>
@@ -234,21 +213,29 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
           </div>
         </div>
 
-        <div className="prompt-dedup-disclaimer">
-          Tối đa {budget} lượt sinh + {budget} lượt review, mỗi call chat tối đa 3 HTTP attempts; tối đa {2 * (budget + 1)} POST embedding, không retry. Review ≤4.000 token/call; sinh ≤12.000 token/call. Timeout embedding 60s/pha, chat 120s/pha. Review tự động không chứng nhận chất lượng; tập đầu vào chưa được review toàn diện.
-        </div>
+        <details className="prompt-dedup-disclaimer">
+          <summary>Thông số kiểm tra</summary>
+          <div className="prompt-dedup-chips">
+            <span className="prompt-dedup-chip"><Cpu size={13} /> {typeof config?.embedding_model === "string"
+              ? config.embedding_model : config?.embedding_model?.name ?? "Chưa có cấu hình embedding"}</span>
+            <span className="prompt-dedup-chip"><Sparkles size={13} /> {config?.chat_model ?? (config?.chat_configured ? "UIT LLM" : "Chưa cấu hình chat")}</span>
+            <span className="prompt-dedup-chip"><ShieldCheck size={13} /> Ngưỡng cosine 0,90</span>
+          </div>
+          <p>Tối đa {budget} lượt sinh và {budget} lượt rà câu bổ sung. Tối đa {2 * (budget + 1)} yêu cầu embedding.</p>
+          <p>Mỗi lượt chat có tối đa 3 lần gửi HTTP. Giới hạn mỗi lượt là 4.000 token khi rà và 12.000 token khi sinh. Embedding có thời gian chờ 60 giây, chat 120 giây mỗi pha.</p>
+        </details>
 
         <div className="prompt-dedup-action-bar">
           <div className="prompt-dedup-action-left">
             {!readOnly && (
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+              <label className="prompt-dedup-consent">
                 <input
                   type="checkbox"
                   checked={confirmed}
                   disabled={busy}
                   onChange={(e) => setConfirmed(e.target.checked)}
                 />
-                <span>Tôi đồng ý gửi câu hỏi/thuộc tính cần thiết tới model để chạy lọc trùng thật.</span>
+                <span>Tôi đồng ý gửi câu hỏi và thông tin cần thiết tới model để lọc trùng.</span>
               </label>
             )}
           </div>
@@ -288,7 +275,7 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
                 onClick={() =>
                   void perform(async () => {
                     await post("/b04/runs", {
-                      input_key: selected,
+                      input_key: currentKey,
                       request_id: crypto.randomUUID(),
                       max_refills: budget,
                       confirm_provider: true,
@@ -318,7 +305,7 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
       </section>
 
       {/* JSON Import Section for Writer / Admin */}
-      {!readOnly && (
+      {!readOnly && !inputKey && (
         <details className="prompt-dedup-import">
           <summary>
             <Upload size={16} />
@@ -400,6 +387,8 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
         </details>
       )}
 
+      {input?.review_of && <p>Tập câu hỏi đã chỉnh từ một lượt B04 trước đó.</p>}
+
       {/* Main Results Panel */}
       {input && display ? (
         <div className="prompt-dedup-panel-card">
@@ -410,7 +399,29 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
             mode={display.origin}
             suppliedResult={display}
             suppliedDedup={run?.result}
+            pairReview={!readOnly && run?.result && (
+              <PromptDedupReview key={run.id} result={run.result} consent={confirmed} busy={busy}
+                onCheck={choices => void perform(async () => {
+                  const saved = await post<Input>("/b04/inputs", { review_of: run.id, choices });
+                  const checked = await post<Run>("/b04/runs", {
+                    input_key: saved.key, request_id: crypto.randomUUID(),
+                    max_refills: saved.review_issues?.length ? 2 : 0, confirm_provider: true,
+                  });
+                  if (checked.status !== "passed") {
+                    const codes = checked.result?.report.issues.map(issue => issue.code).join(", ");
+                    throw new Error(codes ? `Tập sau rà soát chưa đạt: ${codes}.` : "Chưa kiểm tra xong tập sau rà soát.");
+                  }
+                  setReviewedKey(saved.key);
+                })} />
+            )}
           />
+          {run?.embedding_requests?.some(request => request.error) && <details open>
+            <summary>Chẩn đoán embedding</summary>
+            <ul>{run.embedding_requests.filter(request => request.error).map(request => <li key={request.request}>
+              {request.http_status !== null && `HTTP ${request.http_status} · `}
+              <code>{request.error}</code>
+            </li>)}</ul>
+          </details>}
         </div>
       ) : (
         <Empty title="Chưa chọn tập prompt">
@@ -419,7 +430,7 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
       )}
 
       {/* Immutable Execution History */}
-      <details className="prompt-dedup-history">
+      {!inputKey && <details className="prompt-dedup-history">
         <summary>
           <History size={16} />
           <span>Lịch sử bất biến ({runs.length} lượt chạy)</span>
@@ -448,7 +459,7 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
                     <button
                       type="button"
                       className="button"
-                      onClick={() => setSelected(r.input_key)}
+                      onClick={() => { setReviewedKey(""); setSelected(r.input_key); }}
                     >
                       Xem phiên bản này
                     </button>
@@ -467,7 +478,7 @@ export default function PromptDedup({ readOnly }: { readOnly: boolean }) {
             })
           )}
         </div>
-      </details>
+      </details>}
     </div>
   );
 }

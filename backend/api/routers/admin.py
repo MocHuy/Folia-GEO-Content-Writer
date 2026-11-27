@@ -21,6 +21,14 @@ EDITORIAL_CASE_FIELDS = {"id": str, "title": str, "excerpt": str, "expectedVerdi
 CALENDAR_CASE_FIELDS = {"id": str, "title": str, "passed": bool}
 CALENDAR_CHECK_FIELDS = {"label": str, "expected": str, "actual": str, "passed": bool}
 CALENDAR_COMPARISON_FIELDS = ("label", "before", "after")
+PROMPT_CASE_FIELDS = {"id": str, "title": str, "passed": bool, "input": dict, "sample": dict,
+                      "total": int, "intentCounts": dict, "brandMentions": int, "issues": list,
+                      "expected": dict, "rubric": list}
+RECORDED_PROMPT_FIELDS = {
+    "id": str, "title": str, "source": str, "topic": str, "persona": str,
+    "attempts": int, "repairs": int, "automaticPassed": bool, "total": int,
+    "intentCounts": dict, "brandMentions": int, "questions": list, "manualReview": dict,
+}
 EDITORIAL_FINDING_FIELDS = ("rule_id", "method", "location", "reason", "excerpt")
 
 
@@ -118,7 +126,9 @@ def evaluations():
     ):
         raise ApiError(503, "Báo cáo eval offline sai định dạng.")
     suites = dict(CASE_FIELDS)
-    for suite, fields in {"editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS}.items():
+    for suite, fields in {"editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS,
+                          "promptGeneration": PROMPT_CASE_FIELDS,
+                          "promptGenerationRecorded": RECORDED_PROMPT_FIELDS}.items():
         if suite not in report:
             continue
         if not isinstance(report[suite], dict) or not isinstance(report[suite].get("cases"), list):

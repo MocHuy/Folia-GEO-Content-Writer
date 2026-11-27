@@ -1,0 +1,228 @@
+{
+  "1": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "description",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "audience",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-5"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-6"
+      },
+      {
+        "field": "competitors",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "tagline",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "website_domains",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "claims",
+        "state": "confirmed_absent",
+        "segment_id": "line-8"
+      }
+    ]
+  },
+  "2": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "description",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "audience",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-5"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-6"
+      }
+    ]
+  },
+  "3": {
+    "scalar_records": [
+      {
+        "field": "name",
+        "value": "Mộc Trà Test N61",
+        "source_id": "brief-1",
+        "segment_id": "line-1",
+        "quote": "Tên thương hiệu: Mộc Trà Test N61."
+      },
+      {
+        "field": "description",
+        "value": "Thương hiệu cung cấp trà hoa cúc và hướng dẫn pha trà tại nhà.",
+        "source_id": "brief-1",
+        "segment_id": "line-2",
+        "quote": "Giới thiệu: Thương hiệu cung cấp trà hoa cúc và hướng dẫn pha trà tại nhà."
+      },
+      {
+        "field": "audience",
+        "value": "Người trưởng thành mới bắt đầu pha trà tại nhà.",
+        "source_id": "brief-1",
+        "segment_id": "line-4",
+        "quote": "Khách hàng mục tiêu: Người trưởng thành mới bắt đầu pha trà tại nhà."
+      },
+      {
+        "field": "voice",
+        "value": "Gần gũi, rõ ràng, dễ hiểu.",
+        "source_id": "brief-1",
+        "segment_id": "line-5",
+        "quote": "Giọng thương hiệu: Gần gũi, rõ ràng, dễ hiểu."
+      }
+    ],
+    "string_list_records": [
+      {
+        "field": "products",
+        "value": [
+          "trà hoa cúc",
+          "Trà hoa cúc đóng gói 50 g"
+        ],
+        "source_id": "brief-1",
+        "segment_id": "line-2",
+        "quote": "Giới thiệu: Thương hiệu cung cấp trà hoa cúc và hướng dẫn pha trà tại nhà."
+      },
+      {
+        "field": "products",
+        "value": [
+          "Trà hoa cúc đóng gói 50 g"
+        ],
+        "source_id": "brief-1",
+        "segment_id": "line-3",
+        "quote": "Sản phẩm: Trà hoa cúc đóng gói 50 g."
+      }
+    ],
+    "persona_records": [],
+    "competitor_records": [],
+    "absent_records": [
+      {
+        "field": "aliases",
+        "source_id": "brief-1",
+        "segment_id": "line-6",
+        "quote": "Không có tên gọi khác."
+      }
+    ],
+    "suggestions": []
+  },
+  "4": {
+    "scalar_records": [
+      {
+        "field": "name",
+        "value": "Mộc Trà Test N61",
+        "source_id": "brief-1",
+        "segment_id": "line-1",
+        "quote": "Tên thương hiệu: Mộc Trà Test N61."
+      },
+      {
+        "field": "description",
+        "value": "Thương hiệu cung cấp trà hoa cúc và hướng dẫn pha trà tại nhà.",
+        "source_id": "brief-1",
+        "segment_id": "line-2",
+        "quote": "Giới thiệu: Thương hiệu cung cấp trà hoa cúc và hướng dẫn pha trà tại nhà."
+      },
+      {
+        "field": "audience",
+        "value": "Người trưởng thành mới bắt đầu pha trà tại nhà.",
+        "source_id": "brief-1",
+        "segment_id": "line-4",
+        "quote": "Khách hàng mục tiêu: Người trưởng thành mới bắt đầu pha trà tại nhà."
+      },
+      {
+        "field": "voice",
+        "value": "Gần gũi, rõ ràng, dễ hiểu.",
+        "source_id": "brief-1",
+        "segment_id": "line-5",
+        "quote": "Giọng thương hiệu: Gần gũi, rõ ràng, dễ hiểu."
+      }
+    ],
+    "string_list_records": [
+      {
+        "field": "products",
+        "value": [
+          "trà hoa cúc",
+          "Trà hoa cúc đóng gói 50 g"
+        ],
+        "source_id": "brief-1",
+        "segment_id": "line-2",
+        "quote": "Giới thiệu: Thương hiệu cung cấp trà hoa cúc và hướng dẫn pha trà tại nhà."
+      },
+      {
+        "field": "products",
+        "value": [
+          "Trà hoa cúc đóng gói 50 g"
+        ],
+        "source_id": "brief-1",
+        "segment_id": "line-3",
+        "quote": "Sản phẩm: Trà hoa cúc đóng gói 50 g."
+      }
+    ],
+    "persona_records": [],
+    "competitor_records": [],
+    "absent_records": [
+      {
+        "field": "aliases",
+        "source_id": "brief-1",
+        "segment_id": "line-6",
+        "quote": "Không có tên gọi khác."
+      }
+    ],
+    "suggestions": []
+  }
+}

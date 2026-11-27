@@ -55,9 +55,18 @@ def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, 
             raise ProviderError('invalid_response','Client trả envelope không hợp lệ.')
         validate(schema,response['data'])
         batch = copy.deepcopy(response['data']['prompts'])
-        if any(p['id'] in reserved_ids for p in batch):
-            raise PromptGenerationError('refill_id_collision','Ứng viên tái sử dụng ID.',
-                issues=[dict(code='refill_id_collision',path='/prompts')],attempts=1)
+        used_ids = set(reserved_ids)
+        unavailable_ids = used_ids | {row['id'] for row in batch}
+        next_index = len(reserved_ids) + 1
+        reassigned_ids = []
+        for row in batch:
+            if row['id'] in used_ids:
+                while f'p{next_index}' in unavailable_ids:
+                    next_index += 1
+                row['id'] = f'p{next_index}'
+                unavailable_ids.add(row['id'])
+                reassigned_ids.append(row['id'])
+            used_ids.add(row['id'])
         combined = dict(schema_version='1.0.0',id='refill-check',version=1,errors=[],
                         brand_profile=dict(id=brand['id'],version=brand['version']),topics=topics,
                         prompts=copy.deepcopy(kept)+batch)
@@ -67,6 +76,7 @@ def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, 
             raise PromptGenerationError('invalid_output','Ứng viên còn vi phạm tập gộp.',
                 issues=[dict(code=i['code'],path=i['path']) for i in issues],attempts=1)
         return dict(prompts=batch,attempts=1,usage=[copy.deepcopy(response.get('usage'))],
+                    reassigned_ids=reassigned_ids,
                     origin='fixture' if getattr(client,'origin',None)=='fixture' else 'provider')
     except ProviderError as error:
         raise PromptGenerationError('invalid_output' if error.code in ('invalid_output','invalid_json','invalid_response','token_limit') else 'refill_provider_failed',

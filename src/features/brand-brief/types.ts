@@ -26,6 +26,7 @@ export interface BrandProfile {
 }
 
 export interface BriefAnalysisResult {
+  saved?: { id: string; version: number; profileHash: string };
   profile: BrandProfile;
   suggestions: { field: string; text: string; confirmed: boolean }[];
   origin: "fixture" | "provider";
@@ -33,7 +34,7 @@ export interface BriefAnalysisResult {
   repairs: number;
 }
 
-export type BriefAnalyzer = (brief: string) => Promise<BriefAnalysisResult>;
+export type BriefAnalyzer = (brief: string, previous?: { id: string; version: number }) => Promise<BriefAnalysisResult>;
 
 export const fieldLabels: Record<string, string> = {
   name: "Tên thương hiệu", tagline: "Khẩu hiệu", description: "Giới thiệu",

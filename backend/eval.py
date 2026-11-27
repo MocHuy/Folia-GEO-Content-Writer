@@ -6,10 +6,11 @@ from tempfile import TemporaryDirectory
 from .store import TEMPLATE
 from .agent.article_text import blocks
 from .agent.retrieval import retrieve, assess_evidence, inspect_text, assert_read_tool
+from .domains.brand.eval_prompt_generation import evaluate_prompt_generation
 from .domains.editorial.eval_calendar import evaluate_calendar
 from .domains.editorial.validators import validate_article
 from .n4_demo import run_demo
-from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT
+from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT, ROOT
 
 
 def evaluate_writer():
@@ -79,13 +80,16 @@ def main():
     report['writer'] = evaluate_writer()
     report['editorial'] = evaluate_editorial()
     report['calendar'] = evaluate_calendar()
+    report['promptGeneration'] = evaluate_prompt_generation()
+    recorded = ROOT / 'evals/brand/uc-01-b03-ben-gom-uit.json'
+    report['promptGenerationRecorded'] = {'cases': [json.loads(recorded.read_text(encoding='utf-8'))]}
     EVAL_REPORT.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
         pending = Path(directory) / EVAL_REPORT.name
         pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         pending.replace(EVAL_REPORT)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if any(report[key]['passed'] != report[key]['total'] for key in ('writer', 'editorial', 'calendar')):
+    if any(report[key]['passed'] != report[key]['total'] for key in ('writer', 'editorial', 'calendar', 'promptGeneration')):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

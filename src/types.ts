@@ -11,6 +11,7 @@ export type Status =
   | "rejected"
   | "failed";
 export type Page =
+  | "brand-workflow"
   | "prompt-dedup"
   | "articles"
   | "preview"

@@ -55,7 +55,8 @@ def test_schema_and_wire_reject_observed_audience_array_before_assembly(monkeypa
     monkeypatch.setattr(brand_brief,'assemble_records',forbidden)
     with pytest.raises(BriefAnalysisError) as error:
         analyze_brief(BRIEF,Stub(bad),max_repairs=0)
-    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in error.value.issues] == [dict(code='schema_type',path='/scalar_records/0/value',keyword='type',expected_type='string')]
+    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in error.value.issues] == [dict(code='schema_type',path='/scalar_records/0/value',keyword='type',expected_type='string',
+        binding=dict(field='audience', state='present', segment_id='line-1'))]
     assert not called and bad == before and EXTRACTION_SCHEMA == original_schema
 
 
@@ -96,7 +97,8 @@ def test_repair_gets_schema_owned_expected_type_not_private_array():
         return reply(bad if len(calls)==1 else audience('Người mới pha trà tại nhà'))
     result = analyze_brief(BRIEF,Client('private-key',transport=httpx.MockTransport(handler)),max_repairs=1)
     repair = json.loads(calls[1]['messages'][1]['content'])['repair_issues']
-    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in repair] == [dict(code='schema_type',path='/scalar_records/0/value',keyword='type',expected_type='string')]
+    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in repair] == [dict(code='schema_type',path='/scalar_records/0/value',keyword='type',expected_type='string',
+        binding=dict(field='audience', state='present', segment_id='line-1'))]
     assert repair[0]['explanation']
     assert 'private-' not in json.dumps(repair)
     assert bad['scalar_records'][0]['value'] == ['private-invalid-value']

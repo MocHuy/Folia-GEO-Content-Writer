@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
-from backend.brand_brief_demo import DEMO_BRIEF, DemoBriefClient, demo_candidate
+from backend.brand_brief_demo import DEMO_BRIEF, DemoBriefClient
 from backend.contracts.brand_visibility import validate_contract
 from backend.n5_repository import encode
 
@@ -182,12 +182,12 @@ def test_activation_rollback_restores_workspace_and_audit(tmp_path, monkeypatch)
 
 def test_analysis_does_not_hold_workspace_lock_or_overwrite_newer_profile(tmp_path):
     started, released = threading.Event(), threading.Event()
-    class Slow:
+    class Slow(DemoBriefClient):
         origin = 'fixture'
         def json(self, **kwargs):
             started.set()
             assert released.wait(10)
-            return {'data': demo_candidate(), 'usage': {}}
+            return super().json(**kwargs)
     app, client = make_client(tmp_path, Slow())
     first = complete_profile()
     save(client, first)
@@ -216,3 +216,161 @@ def test_api_errors_safely_preserve_limits_and_b02_failures(tmp_path):
     assert client.post('/api/brand-profiles/analyze', json={'brief': DEMO_BRIEF, 'activate': True}).status_code == 400
     assert client.post('/api/brand-profiles/analyze', content='x' * 65537).status_code == 413
     assert client.get('/api/brand-profiles').json()['items'] == []
+
+
+def test_website_suggest_then_save_selected_excerpts(tmp_path, monkeypatch):
+    from backend.domains.brand import website_enrichment
+
+    url = 'https://example.org/san-pham'
+    excerpt = 'Kệ nâng màn hình làm từ gỗ cao su.'
+    slogan = 'Thêm chỗ trên bàn làm việc.'
+
+    class Fetcher:
+        def __init__(self, domains):
+            assert domains == ['example.org', 'www.example.org']
+
+        def fetch(self, requested):
+            assert requested == url
+            return {'finalUrl': url, 'content': f'{slogan}\n{excerpt}'}
+
+    class Suggestions:
+        calls = 0
+
+        def json(self, **request):
+            self.calls += 1
+            payload = json.loads(request['user'])
+            assert payload['website_excerpts'] == {'1': slogan, '2': excerpt}
+            if self.calls == 1:
+                return {'data': {'result': []}}
+            assert payload['repair_issues']
+            return {'data': {'description': 0, 'tagline': 1, 'products': [2]}}
+
+    monkeypatch.setattr(website_enrichment, 'PageFetcher', Fetcher)
+    ai = Suggestions()
+    _, client = make_client(tmp_path, ai)
+    profile = complete_profile()
+    source = {'id': 'domain-proof', 'kind': 'clarification', 'reference': 'fixture:domain', 'text': 'example.org'}
+    profile['sources'].append(source)
+    profile['attributes']['website_domains'] = ['example.org']
+    profile['provenance'].append(dict(path='/attributes/website_domains/0', source_id=source['id'],
+                                      quote=source['text'], start=0, end=len(source['text'])))
+    profile['missing_info'] = [field for field in profile['missing_info'] if field != 'website_domains']
+    profile['clarification_questions'] = [item for item in profile['clarification_questions']
+                                          if item['field'] != 'website_domains']
+    save(client, profile)
+    endpoint = path(profile) + '/website'
+
+    assert client.post(endpoint, json={'url': 'https://other.example.org/'}).status_code == 400
+    assert ai.calls == 0
+    preview = client.post(endpoint, json={'url': url})
+    assert preview.status_code == 200, preview.text
+    assert [item['text'] for item in preview.json()['suggestions']] == [slogan, excerpt]
+    assert len(client.get('/api/brand-profiles').json()['items']) == 1
+    assert client.post(endpoint, json={'url': url, 'selected': [
+        {'field': 'products', 'text': 'Tuyên bố do model tự thêm.'},
+    ]}).status_code == 409
+
+    saved = client.post(endpoint, json={'url': url, 'selected': [{'field': 'products', 'text': excerpt}]})
+    assert saved.status_code == 200, saved.text
+    updated = saved.json()['profile']
+    validate_contract('BrandProfile', updated)
+    assert updated['attributes']['products'] == [excerpt]
+    assert updated['attributes']['tagline'] == profile['attributes']['tagline']
+    assert updated['version'] == 2 and updated['sources'][-1]['reference'] == url
+    assert client.get(path(profile)).json()['profile'] == profile
+    assert client.post(endpoint, json={'url': url}).status_code == 409
+    assert ai.calls == 2
+    carried = website_enrichment.carry_website_sources(copy.deepcopy(profile), updated)
+    validate_contract('BrandProfile', carried)
+    assert carried['attributes']['products'] == [excerpt]
+
+
+@pytest.mark.parametrize('answer_page,expected_count', [(2, 2), (8, 5)])
+def test_website_discovery_follows_only_relevant_internal_links_with_a_five_page_cap(monkeypatch, answer_page, expected_count):
+    from backend.domains.brand import website_enrichment as website
+
+    root = 'https://example.org/'
+    seen = []
+    profile = {'attributes': {'website_domains': ['example.org']}, 'missing_info': ['products']}
+
+    def read(profile, url, *, include_links):
+        assert include_links
+        seen.append(url)
+        return {'url': url, 'links': [
+            ('https://elsewhere.org/products', 'Sản phẩm'),
+            ('/ve-chung-toi', 'Về chúng tôi'),
+            (f'/san-pham/{len(seen)}#category', 'Sản phẩm'),
+        ]}
+
+    def suggest(profile, page, client):
+        return [{'field': 'products', 'text': 'Bộ sản phẩm mẫu', 'current': []}] if len(seen) == answer_page else []
+
+    monkeypatch.setattr(website, 'read_website', read)
+    monkeypatch.setattr(website, 'suggest_website', suggest)
+    preview = website.discover_website(profile, root, object())
+    assert len(seen) == expected_count and preview['sources'] == seen
+    assert seen[0] == root and seen[1] == root + 'san-pham/1'
+    assert all(url.startswith(root) and '#' not in url for url in seen)
+    if answer_page == 2:
+        assert preview['suggestions'][0]['url'] == seen[-1]
+    else:
+        assert preview['suggestions'] == []
+
+
+def test_website_discovery_uses_sitemap_when_homepage_has_no_links(monkeypatch):
+    from backend.domains.brand import website_enrichment as website
+
+    root = 'https://example.org/'
+    products = root + 'san-pham/cafe'
+    seen = []
+    metadata = []
+
+    def read(profile, url, *, include_links):
+        seen.append(url)
+        return {'url': url, 'links': []}
+
+    def get(fetcher, url, deadline):
+        metadata.append(url)
+        if url.endswith('/robots.txt'):
+            return 200, {}, b'Sitemap: https://outside.example.org/sitemap.xml'
+        return 200, {}, b'<urlset><url><loc>https://example.org/san-pham/cafe</loc></url></urlset>'
+
+    def suggest(profile, page, client):
+        return [{'field': 'products', 'text': 'Cà phê mẫu', 'current': []}] if page['url'] == products else []
+
+    monkeypatch.setattr(website, 'read_website', read)
+    monkeypatch.setattr(website.PageFetcher, '_get', get)
+    monkeypatch.setattr(website, 'suggest_website', suggest)
+    profile = {'attributes': {'website_domains': ['example.org']}, 'missing_info': ['products']}
+    preview = website.discover_website(profile, root, object())
+    assert metadata == [root + 'robots.txt', root + 'sitemap.xml']
+    assert seen == [root, products]
+    assert preview['suggestions'][0]['url'] == products
+
+
+def test_website_discovery_uses_domain_search_when_local_links_are_unavailable(monkeypatch):
+    from backend.domains.brand import website_enrichment as website
+
+    root = 'https://example.org/'
+    product = root + 'san-pham/cafe'
+    seen = []
+
+    def read(profile, url, *, include_links):
+        seen.append(url)
+        return {'url': url, 'links': []}
+
+    def lookup(query, *, domains):
+        assert query == 'site:example.org danh mục sản phẩm'
+        assert domains == ['example.org', 'www.example.org']
+        return ['https://other.example.org/products', product], False
+
+    def suggest(profile, page, client):
+        return [{'field': 'products', 'text': 'Cà phê mẫu', 'current': []}] if page['url'] == product else []
+
+    monkeypatch.setattr(website, 'read_website', read)
+    monkeypatch.setattr(website.PageFetcher, 'sitemap_pages', lambda self, url: [])
+    monkeypatch.setattr(website, 'suggest_website', suggest)
+    profile = {'attributes': {'website_domains': ['example.org']}, 'missing_info': ['products']}
+    preview = website.discover_website(profile, root, object(), lookup=lookup)
+    assert seen == [root, product]
+    assert preview['suggestions'][0]['url'] == product

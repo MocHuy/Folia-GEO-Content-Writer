@@ -29,6 +29,7 @@ import ArticleDetail from "./features/articles/ArticleDetail";
 import CreateArticlePage from "./features/articles/CreateArticlePage";
 import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
+import BrandWorkflow from "./pages/BrandWorkflow";
 import PromptDedup from "./pages/PromptDedup";
 import Profile from "./features/dashboard/Profile";
 import Newsrooms from "./features/dashboard/Newsrooms";
@@ -55,6 +56,7 @@ const pages: {
   description?: string;
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
+  { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
   { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
   {
     id: "preview",
@@ -136,7 +138,7 @@ function savedList(key: string, role?: User["role"]) {
 
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
-  const deskPage = route.page === "articles" || route.page === "prompt-dedup" ||
+  const deskPage = route.page === "articles" || route.page === "brand-workflow" || route.page === "prompt-dedup" ||
     route.page === "preview" || (route.page === "profile" && !!route.newsroomId);
   const viewingNewsrooms = route.page === "newsrooms";
   const [account, setUser] = useState<User | null>(null);
@@ -403,7 +405,7 @@ export default function App() {
     { id: "profile", name: "Hồ sơ", icon: UserRound },
   ];
   if (workspaceEnabled) for (const p of availablePages) {
-    if (p.id === "profile" || p.id === "preview" || p.id === "prompt-dedup" || (route.newsroomId && p.id === "articles")) continue;
+    if (p.id === "brand-workflow" || p.id === "profile" || p.id === "preview" || p.id === "prompt-dedup" || (route.newsroomId && p.id === "articles")) continue;
     let badge: number | undefined;
     let badgeLabel: string | undefined;
     if (p.id === "articles" && user.role === "reviewer" && data?.articles) {
@@ -656,6 +658,15 @@ export default function App() {
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
+              {room && (user.role === "admin" || room.role === "owner") &&
+                (route.page === "brand-workflow" || (route.page === "articles" && !route.id)) &&
+                <nav className="brand-workflow-nav" aria-label="Công việc tòa soạn">
+                  <a href={`#${newsroomHash(room.id)}`} aria-current={route.page === "articles" ? "page" : undefined}>Bài viết</a>
+                  <a href={`#${newsroomHash(room.id, "brand-workflow")}`} aria-current={route.page === "brand-workflow" ? "page" : undefined}>Thương hiệu</a>
+                </nav>}
+              {route.page === "brand-workflow" && (room && (user.role === "admin" || room.role === "owner")
+                ? <BrandWorkflow key={room.id} />
+                : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
               {route.page === "articles" &&
                 (route.id === "new" ? (
                   <CreateArticlePage

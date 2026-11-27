@@ -110,7 +110,10 @@ def test_extraction_does_not_trust_or_escape_routing(kind):
     client = TwoStepStub([route],[extraction])
     with pytest.raises(BriefAnalysisError) as error:
         analyze_brief_two_step(DEMO_BRIEF,client,max_repairs=0)
-    assert error.value.attempts == 2 and error.value.issues
+    assert error.value.attempts == (1 if kind == 'semantic' else 2) and error.value.issues
+    if kind == 'semantic':
+        assert client.counts['brand_brief_extraction'] == 0
+        assert any(i['code'] == 'source_field_mismatch' for i in error.value.issues)
     assert 'profile' not in error.value.as_dict()
 
 

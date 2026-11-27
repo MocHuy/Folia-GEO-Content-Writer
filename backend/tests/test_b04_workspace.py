@@ -69,13 +69,22 @@ def test_permissions_immutable_versions_and_idempotency(tmp_path,role,allowed):
 
 
 def test_provider_failure_saved_but_not_as_valid_set(tmp_path):
-    app=create_app(tmp_path/'w.sqlite3',embedding_factory=lambda:Vectors(fail=True))
-    client=TestClient(app,base_url='http://localhost');login(client)
-    key=client.post('/api/b04/inputs',json=data()).json()['key']
-    r=client.post('/api/b04/runs',json=dict(input_key=key,request_id='failure-0001',confirm_provider=True)).json()
-    assert r['status']=='failed' and r['result']['prompt_set'] is None
-    assert len(client.get('/api/b04/inputs').json())==1
-    assert 'secret' not in json.dumps(r)
+    vectors = Vectors(fail=True)
+    app = create_app(tmp_path/'w.sqlite3', embedding_factory=lambda: vectors)
+    client = TestClient(app, base_url='http://localhost')
+    login(client)
+    key = client.post('/api/b04/inputs', json=data()).json()['key']
+    body = dict(input_key=key, request_id='failure-0001', confirm_provider=True)
+    failed = client.post('/api/b04/runs', json=body).json()
+    assert failed['status'] == 'failed' and failed['result']['prompt_set'] is None
+    assert len(client.get('/api/b04/inputs').json()) == 1
+    assert 'secret' not in json.dumps(failed)
+    vectors.fail = False
+    assert client.post('/api/b04/runs', json=body).json() == failed
+    retry = client.post('/api/b04/runs', json={**body, 'request_id': 'retry-00001'}).json()
+    assert retry['status'] == 'passed' and retry['id'] != failed['id']
+    assert client.post('/api/b04/runs', json={**body, 'request_id': 'retry-00002'}).json() == retry
+    assert vectors.calls == 2
 
 
 class Review:
@@ -183,3 +192,40 @@ def test_api_review_result_persisted_and_not_published(tmp_path,review_state,exp
     assert client.get('/api/b04/runs').json()==[result]
     assert client.post('/api/b04/runs',json={**request,'max_refills':1}).status_code==409
     if review_state!='pass':assert result['result']['prompt_set'] is None
+
+
+def test_reviewed_input_preserves_original_and_rechecks_replacement(tmp_path):
+    b04 = create_app(tmp_path/'review.sqlite3', embedding_factory=Vectors).state.b04
+    user = {'username': 'user', 'role': 'writer'}
+    source = b04.dispatch('b04/inputs', 'POST', data(), user)
+    request = dict(input_key=source['key'], request_id='original-0001', confirm_provider=True)
+    original = b04.dispatch('b04/runs', 'POST', request, user)
+    first = original['result']['candidate_prompts'][0]
+    removed = b04.dispatch('b04/inputs', 'POST',
+                           {'review_of': original['id'], 'choices': {first['id']: None}}, user)
+    assert len(removed['prompt_set']['prompts']) == 29
+
+    class Refill(FixtureReview):
+        def json(self, **kwargs):
+            if kwargs['name'] != 'brand_prompt_refill':
+                return super().json(**kwargs)
+            row = dict(first, id='p31', text='Làm sao đo lượng trà khi chỉ có thìa cà phê?')
+            return {'data': {'prompts': [row]}}
+
+    b04.chat = Refill()
+    replenished = b04.dispatch('b04/runs', 'POST', {
+        **request, 'input_key': removed['key'], 'request_id': 'refill-0001', 'max_refills': 2,
+    }, user)
+    assert replenished['status'] == 'passed'
+    assert replenished['result']['report']['generator_calls'] == 1
+    assert len(replenished['result']['prompt_set']['prompts']) == 30
+    assert first['id'] not in replenished['result']['report']['kept_ids']
+    replacement = 'Dùng cân để đo một phần trà cho ấm nhỏ như thế nào?'
+    body = {'review_of': original['id'], 'choices': {first['id']: replacement}}
+    edited = b04.dispatch('b04/inputs', 'POST', body, user)
+    assert edited['review_of'] == original['id'] and edited['key'] != source['key']
+    assert b04.dispatch('b04/inputs', 'POST', body, user)['key'] == edited['key']
+    checked = b04.dispatch('b04/runs', 'POST', {**request, 'input_key': edited['key'], 'request_id': 'reviewed-0001'}, user)
+    assert checked['status'] == 'passed'
+    assert checked['result']['prompt_set']['prompts'][0]['text'] == replacement
+    assert original['result']['prompt_set']['prompts'][0] == first

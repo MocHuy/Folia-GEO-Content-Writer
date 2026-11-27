@@ -101,7 +101,9 @@ def test_field_type_error_can_be_recorded_after_generic_adapter_validation(tmp_p
     recorder = BriefOutputRecorder('key',root=tmp_path)
     with pytest.raises(BriefAnalysisError) as e:
         analyze_brief(DEMO_BRIEF,Stub(),max_repairs=0,invalid_candidate_observer=recorder.record_candidate)
-    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in e.value.issues] == [dict(code='schema_type',path='/string_list_records/0/value',keyword='type',expected_type='array')]
+    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in e.value.issues] == [dict(
+        code='schema_type', path='/string_list_records/0/value', keyword='type', expected_type='array',
+        binding=dict(field='products', state='present', segment_id='line-3'))]
     assert len(recorder.files)==1 and json.loads((tmp_path/recorder.files[0]).read_text(encoding='utf-8'))['output']==c
 
 

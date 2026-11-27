@@ -4,6 +4,8 @@ import { PageHeading } from "../../components";
 import { editorialCaseHash } from "./EditorialCaseReview";
 import { calendarMemoryHash } from "./CalendarModelEvaluation";
 import { useAdminData } from "./useAdminData";
+import type { BrandProfile } from "../brand-brief/types";
+import type { Intent, PromptSet, RuleIssue } from "../prompt-generation/types";
 
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
@@ -60,6 +62,36 @@ type CalendarCase = {
   comparison?: { label: string; before: string; after: string }[];
 };
 
+type PromptGenerationCase = {
+  id: string;
+  title: string;
+  passed: boolean;
+  input: { profile: BrandProfile; topics: string[] };
+  sample: PromptSet;
+  total: number;
+  intentCounts: Record<Intent, number>;
+  brandMentions: number;
+  issues: RuleIssue[];
+  expected: { total: number; intentCounts: Record<Intent, number>; brandMentions: number };
+  rubric: string[];
+};
+
+type RecordedPromptRun = {
+  id: string;
+  title: string;
+  source: string;
+  topic: string;
+  persona: string;
+  attempts: number;
+  repairs: number;
+  automaticPassed: boolean;
+  total: number;
+  intentCounts: Record<Intent, number>;
+  brandMentions: number;
+  questions: { id: string; text: string; intent: Intent; mentionsBrand: boolean }[];
+  manualReview: { questionIds: string[]; finding: string; remainingNavigational: number; denominator: number };
+};
+
 type EvalReport = {
   retrieval: { cases: { id: string; hit: boolean }[] };
   claims: { cases: { id: string; gold: string; predicted: string }[] };
@@ -67,6 +99,8 @@ type EvalReport = {
   injection: { cases: { id: string; expected: boolean; predicted: boolean }[]; publishToolDenied: boolean };
   editorial?: { cases: EditorialCase[] };
   calendar?: { cases: CalendarCase[] };
+  promptGeneration?: { cases: PromptGenerationCase[] };
+  promptGenerationRecorded?: { cases: RecordedPromptRun[] };
 };
 
 const guard = "safety";
@@ -79,8 +113,8 @@ const domains = [
 ];
 
 const useCases = [
-  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "Có bộ brief và ca lọc trùng",
-    tests: ["Đối chiếu dữ kiện trích từ brief với đáp án.", "Kiểm đầu ra đúng cấu trúc, phân loại intent và lọc các prompt trùng nghĩa."] },
+  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "Ca viết sẵn và kết quả UIT đã ghi nhận",
+    tests: ["Đối chiếu dữ kiện trích từ brief với đáp án.", "Kiểm luật B03 và chấm riêng intent, độ bám hồ sơ, độ tự nhiên.", "Đánh giá lọc trùng ngữ nghĩa trong B04."] },
   { id: "UC-02", title: "Tìm nguồn", domain: "knowledge", coverage: "Có bộ truy xuất offline",
     tests: ["Kiểm nguồn mong đợi có xuất hiện trong 5 kết quả đầu.", "Đối chiếu đoạn trích với snapshot và kiểm cách xử lý nguồn không hợp lệ."] },
   { id: "UC-03", title: "Dàn ý và viết bài", domain: "authoring", coverage: "Có ca kiểm quy tắc bản thảo",
@@ -200,6 +234,77 @@ function CalendarResults({ cases }: { cases: CalendarCase[] }) {
   </>;
 }
 
+function PromptGenerationResults({ cases }: { cases: PromptGenerationCase[] }) {
+  return <>
+    <h3>Đối chiếu B03</h3>
+    <p className="role-context">Câu hỏi viết sẵn · 0 lượt gọi model. Kết quả tự động chỉ kiểm hợp đồng. Chất lượng câu hỏi cần chấm thủ công. B04 chưa chạy.</p>
+    {cases.map(item => {
+      const { profile, topics } = item.input;
+      const checks = [
+        ["Tổng số câu", item.total, item.expected.total],
+        ...Object.entries(item.expected.intentCounts).map(([intent, count]) =>
+          [intent, item.intentCounts[intent as Intent], count] as const),
+        ["Số câu nhắc thương hiệu", item.brandMentions, item.expected.brandMentions],
+      ];
+      return <details key={item.id} className="admin-editorial-case">
+        <summary className="admin-editorial-title">{item.title}
+          <span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt hợp đồng" : "Lệch hợp đồng"}</span>
+        </summary>
+        <h4>Đầu vào</h4>
+        <p>{profile.attributes.name} · v{profile.version} · {topics.join(", ")}</p>
+        <ul>{profile.attributes.personas.map(persona => <li key={persona.id}>{persona.name} · {persona.need}</li>)}</ul>
+        <details><summary>Xem BrandProfile và chủ đề</summary><div className="table-scroll"><pre>{JSON.stringify(item.input, null, 2)}</pre></div></details>
+        <h4>Kiểm hợp đồng tự động</h4>
+        <div className="table-scroll"><table className="article-table account-table">
+          <thead><tr><th scope="col">Chỉ số</th><th scope="col">Mẫu</th><th scope="col">Kỳ vọng</th></tr></thead>
+          <tbody>{checks.map(([label, actual, expected]) => <tr key={label}><th scope="row">{label}</th><td>{actual}</td><td>{expected}</td></tr>)}</tbody>
+        </table></div>
+        {item.issues.length > 0 && <ul>{item.issues.map((issue, index) =>
+          <li key={index}>{issue.code} · {issue.path}</li>)}</ul>}
+        <h4>Tiêu chí chấm thủ công</h4>
+        <ol>{item.rubric.map(criterion => <li key={criterion}>{criterion}</li>)}</ol>
+        <details>
+          <summary>Xem {item.sample.prompts.length} câu hỏi viết sẵn</summary>
+          <div className="table-scroll"><table className="article-table account-table">
+            <thead><tr><th scope="col">ID</th><th scope="col">Câu hỏi mẫu</th><th scope="col">Intent khai báo</th>
+              <th scope="col">Chủ đề</th><th scope="col">Persona</th><th scope="col">Từ khóa</th><th scope="col">Nhắc brand</th></tr></thead>
+            <tbody>{item.sample.prompts.map(prompt => <tr key={prompt.id}>
+              <td>{prompt.id}</td><td>{prompt.text}</td><td>{prompt.intent}</td><td>{prompt.topic}</td>
+              <td>{prompt.persona}</td><td>{prompt.keywords.join(", ")}</td><td>{prompt.mentions_brand ? "Có" : "Không"}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </details>
+      </details>;
+    })}
+  </>;
+}
+
+function RecordedPromptRuns({ cases }: { cases: RecordedPromptRun[] }) {
+  return <>
+    <h3>Kết quả UIT đã ghi nhận</h3>
+    {cases.map(item => <details key={item.id} className="admin-editorial-case">
+      <summary className="admin-editorial-title">{item.title}</summary>
+      <p className="role-context">{item.source}. Eval offline chỉ đọc lại bảng đã lưu.</p>
+      <p>{item.topic} · Persona {item.persona}</p>
+      <h4>Kiểm tra tự động đã ghi nhận</h4>
+      <p>{item.automaticPassed ? "Đạt quy tắc tự động" : "Chưa đạt quy tắc tự động"} · {item.total} câu · {item.attempts} lượt · {item.repairs} lần sửa · {item.brandMentions} câu nhắc thương hiệu</p>
+      <p>Intent khai báo · {Object.entries(item.intentCounts).map(([intent, count]) => `${intent}: ${count}`).join(" · ")}</p>
+      <p>Câu nhắc thương hiệu · {item.questions.filter(prompt => prompt.mentionsBrand).map(prompt => prompt.id).join(", ")}</p>
+      <h4>Nhận xét thủ công</h4>
+      <p>{item.manualReview.questionIds.join(", ")} · {item.manualReview.finding} Sau khi loại các câu này khỏi nhóm, còn {item.manualReview.remainingNavigational}/{item.manualReview.denominator} câu điều hướng, dưới ngưỡng 15%.</p>
+      <details>
+        <summary>Xem {item.questions.length} câu hỏi UIT đã ghi nhận</summary>
+        <div className="table-scroll"><table className="article-table account-table">
+          <thead><tr><th scope="col">ID</th><th scope="col">Câu hỏi</th><th scope="col">Intent khai báo</th><th scope="col">Nhắc thương hiệu</th></tr></thead>
+          <tbody>{item.questions.map(prompt => <tr key={prompt.id}>
+            <td>{prompt.id}</td><td>{prompt.text}</td><td>{prompt.intent}</td><td>{prompt.mentionsBrand ? "Có" : "Không"}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>
+    </details>)}
+  </>;
+}
+
 export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
   const [domain, setDomain] = useState("");
@@ -213,8 +318,10 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
   const rows = detail ? report?.[detail.id] : undefined;
   const editorialCases = report ? data?.report?.editorial?.cases : undefined;
   const calendarCases = report ? data?.report?.calendar?.cases : undefined;
+  const promptCases = report ? data?.report?.promptGeneration?.cases : undefined;
+  const recordedPromptRuns = report ? data?.report?.promptGenerationRecorded?.cases : undefined;
   const casesByUseCase: Partial<Record<string, { passed: boolean }[]>> = {
-    ...report, "UC-05": editorialCases, "UC-09": calendarCases,
+    ...report, "UC-01": promptCases, "UC-05": editorialCases, "UC-09": calendarCases,
   };
   const hasDetailResults = detail && casesByUseCase[detail.id]?.length;
   useEffect(() => {
@@ -263,7 +370,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                   <ChevronRight size={15} aria-hidden="true" />
                 </button></td>
                 <td>{coverage}</td>
-                <td>{cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : "—"}</td>
+                <td>{cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-01" ? "đạt hợp đồng B03" : id === "UC-05" ? "khớp luật" : "đạt"}` : "—"}</td>
               </tr>;
             })}
           </tbody>
@@ -284,6 +391,8 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           </p> : !loading && !error && <p className="role-context">Chưa có kết quả đánh giá.</p>}
           <h3>Loại kiểm thử</h3>
           <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul>
+          {detail.id === "UC-01" && !!promptCases?.length && <PromptGenerationResults cases={promptCases} />}
+          {detail.id === "UC-01" && !!recordedPromptRuns?.length && <RecordedPromptRuns cases={recordedPromptRuns} />}
           {detail.id === "UC-05" && <p>
             <a className="button button-secondary" href={"#" + editorialCaseHash("uc05-05")}>Mở trang chấm bài</a>
           </p>}

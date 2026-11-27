@@ -16,7 +16,7 @@ Trang chủ sau đăng nhập và hồ sơ người dùng. [Trang chủ](../../.
 
 ## Bàn giao N6.1
 
-- [Báo cáo cá nhân](./n61-report.md)
+- [Báo cáo UC01](../../domains/01-brand-and-visibility/bao-cao-uc-01.md)
 - [Bản đồ nghiệp vụ và cách kiểm tra](../../domains/01-brand-and-visibility/n61-handoff.md)
 
 ## 1. Bản đồ Mã nguồn Phụ trách

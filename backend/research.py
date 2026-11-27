@@ -200,10 +200,11 @@ class ResearchService:
         permitted_url(source['originalUrl'], self.domains)
         return {'source': source, 'cached': cached}
 
-    def search(self, query, *, on_page=None):
+    def discover_urls(self, query, *, domains=None):
+        domains = self.domains if domains is None else tuple(domains)
         if not self.key:
             raise ProviderError('search_unconfigured', 'Chưa có TAVILY_API_KEY. Thêm khóa vào .env và khởi động lại backend, hoặc nhập URL trong Nguồn tài liệu.')
-        if not self.domains:
+        if not domains:
             raise ProviderError('search_unconfigured', 'Chưa có domain nghiên cứu được cho phép.')
         query = query.strip()
         if not 3 <= len(query) <= 300:
@@ -213,7 +214,7 @@ class ResearchService:
             try:
                 with httpx.Client(transport=self.transport, timeout=15, trust_env=False) as client:
                     response = client.post('https://api.tavily.com/search', headers={'Authorization': 'Bearer ' + self.key}, json={
-                        'query': query, 'search_depth': 'basic', 'max_results': 5, 'include_domains': list(self.domains),
+                        'query': query, 'search_depth': 'basic', 'max_results': 5, 'include_domains': list(domains),
                         'include_answer': False, 'include_raw_content': False, 'include_images': False})
                 if response.status_code != 200:
                     reason = 'Kiểm tra khóa API và hạn mức Tavily.' if response.status_code in (401, 403, 429, 432) else 'Hãy thử lại sau.'
@@ -226,7 +227,7 @@ class ResearchService:
                     if not isinstance(item, dict) or not isinstance(item.get('url'), str):
                         continue
                     try:
-                        url = permitted_url(item['url'], self.domains)
+                        url = permitted_url(item['url'], domains)
                     except ProviderError:
                         continue
                     if url not in urls:
@@ -241,8 +242,13 @@ class ResearchService:
             except (ValueError, TypeError):
                 raise ProviderError('search_response', 'Tavily trả dữ liệu tìm kiếm không hợp lệ.') from None
 
+        cache_key = 'search:' + query if domains == self.domains else 'search:' + ','.join(domains) + ':' + query
         with self.slots:
-            urls, cached = self._cached('search:' + query, 900, discover)
+            return self._cached(cache_key, 900, discover)
+
+    def search(self, query, *, on_page=None):
+        query = query.strip()
+        urls, cached = self.discover_urls(query)
         sources, skipped = [], []
         for url in urls:
             if on_page:

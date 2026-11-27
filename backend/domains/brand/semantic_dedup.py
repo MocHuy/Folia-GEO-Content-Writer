@@ -5,16 +5,35 @@ injects an authorized embedding client and (only if needed) a B03 JSON client.
 """
 import copy
 import math
+import re
 from typing import Protocol
 
 from ...contracts.brand_visibility import ContractError, validate_contract
 from .prompt_generation import (MAX_PROMPTS, PromptGenerationError, check_prompt_set,
-                                prepare_inputs)
+                                normalized, prepare_inputs)
 from .prompt_refill import plan_refill, generate_refill_candidates
 from .prompt_review import review_candidates
 
 THRESHOLD = 0.9  # UC-01: every retained pair must be strictly below this value.
+REVIEW_THRESHOLD = 0.85
+MAX_REVIEW_PAIRS = 12
 MAX_REFILLS = 2
+PURCHASE_PATTERNS = {
+    'commercial': re.compile(r'\b(?:nơi nào bán|mua .+? ở đâu|chỗ nào bán)\b'),
+    'transactional': re.compile(r'\b(?:mua|đặt(?: hàng| mua)?)\b.*\bgiao (?:hàng|tận nơi|tới nhà)\b'),
+}
+
+
+def same_purchase_pattern(left, right):
+    pattern = PURCHASE_PATTERNS.get(left.get('intent'))
+    if not pattern or left.get('intent') != right.get('intent') or left.get('topic') != right.get('topic'):
+        return False
+    first, second = (normalized(row['text']) for row in (left, right))
+    if not (pattern.search(first) and pattern.search(second)):
+        return False
+    words = re.findall(r'\w+', first)
+    return any(re.search(r'(?<!\w)' + re.escape(' '.join(words[i:i + 3])) + r'(?!\w)', second)
+               for i in range(len(words) - 2))
 REPAIRABLE_RULES = {'too_few_prompts', 'intent_below_minimum', 'brand_ratio_exceeded', 'duplicate_text'}
 
 
@@ -64,6 +83,17 @@ def cosine(a, b):
     return min(1.0, max(-1.0, math.fsum(x * y for x, y in zip(a, b)) / (norm_a * norm_b)))
 
 
+COMPARISON_ASPECT = re.compile(r'\bso sánh\s+(giá|chất liệu)\b')
+
+
+def distinct_comparison_aspects(left, right):
+    if left.get('intent') != 'commercial' or right.get('intent') != 'commercial':
+        return False
+    first = COMPARISON_ASPECT.search(normalized(left['text']))
+    second = COMPARISON_ASPECT.search(normalized(right['text']))
+    return bool(first and second and first[1] != second[1])
+
+
 def filter_vectors(rows, vectors):
     """Greedy in immutable input order; first retained conflicting row wins.
 
@@ -73,7 +103,7 @@ def filter_vectors(rows, vectors):
     kept, kept_vectors, removed = [], [], []
     for row, vector in zip(rows, vectors):
         conflicts = [(old, cosine(old_vector, vector)) for old, old_vector in zip(kept, kept_vectors)]
-        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD), None)
+        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD and not distinct_comparison_aspects(old, row)), None)
         if conflict is not None:
             old, score = conflict
             removed.append(dict(kept_id=old['id'], dropped_id=row['id'], similarity=score))
@@ -81,16 +111,34 @@ def filter_vectors(rows, vectors):
             kept.append(row)
             kept_vectors.append(vector)
     # Independently scan ALL retained pairs, rather than infer success from removals.
-    scores = [cosine(kept_vectors[i], kept_vectors[j])
-              for i in range(len(kept)) for j in range(i + 1, len(kept))]
-    if any(score >= THRESHOLD for score in scores):
-        raise DedupError('retained_pair_above_threshold', '/prompts')
-    return kept, removed, dict(checked_pairs=len(scores), max_similarity=max(scores) if scores else None,
-                               all_pairs_below_threshold=True)
+    scores, review_pairs, protected_pairs = [], [], []
+    for i, left in enumerate(kept):
+        for j in range(i + 1, len(kept)):
+            score = cosine(kept_vectors[i], kept_vectors[j])
+            scores.append(score)
+            right = kept[j]
+            if score >= THRESHOLD:
+                if not distinct_comparison_aspects(left, right):
+                    raise DedupError('retained_pair_above_threshold', '/prompts')
+                protected_pairs.append(dict(left_id=left['id'], right_id=right['id'], similarity=score))
+                continue
+            same_purchase = same_purchase_pattern(left, right)
+            if score >= REVIEW_THRESHOLD or same_purchase:
+                review_pairs.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
+                                         reason='similar_purchase_request' if same_purchase else 'near_cosine_threshold'))
+    review_pairs.sort(key=lambda pair: (pair['reason'] != 'similar_purchase_request', -pair['similarity']))
+    pair_report = dict(checked_pairs=len(scores), max_similarity=max(scores) if scores else None,
+                       all_pairs_below_threshold=not protected_pairs)
+    if protected_pairs:
+        pair_report['protected_pairs'] = protected_pairs
+    if review_pairs:
+        pair_report.update(review_pairs=review_pairs[:MAX_REVIEW_PAIRS], review_pair_count=len(review_pairs))
+    return kept, removed, pair_report
 
 
 def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
-                           generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None):
+                           generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None,
+                           excluded_prompts=()):
     """Return passed + a new immutable version, or failed/not_passed + no PromptSet.
 
     Each refill has a separate candidate schema and one JSON call. At most 2 calls, not
@@ -131,7 +179,8 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
         working['version'] += 1
         rows, dimension = working['prompts'], None
         compared = {}
-        reserved_ids = {row['id'] for row in rows}
+        reserved_ids = {row['id'] for row in rows} | {row['id'] for row in excluded_prompts}
+        excluded_texts = {normalized(row['text']) for row in excluded_prompts}
         for round_index in range(max_refills + 1):
             if round_index:
                 if generation_client is None:
@@ -156,8 +205,14 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 reserved_ids.update(row['id'] for row in batch)
                 report['generation'].append(dict(round=round_index, status='rejected' if collision else 'generated',
                                                   attempts=generated['attempts'], usage=generated['usage'], origin=generated['origin'], plan=plan))
+                if generated['reassigned_ids']:
+                    report['generation'][-1]['reassigned_ids'] = generated['reassigned_ids']
                 if collision:
                     report['issues'].append(dict(code='refill_id_collision', path='/generation/prompts'))
+                    continue
+                if any(normalized(row['text']) in excluded_texts for row in batch):
+                    report['generation'][-1]['status'] = 'rejected'
+                    report['issues'].append(dict(code='refill_reuses_removed_prompt', path='/generation/prompts'))
                     continue
                 review = review_candidates(brand, rows, batch, review_client)
                 report['reviews'].append(dict(round=round_index, candidates=copy.deepcopy(batch), **review))
@@ -197,6 +252,10 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             report.update(kept_ids=[r['id'] for r in rows], rules=rules, final_pairs=pairs,
                           issues=copy.deepcopy(rules['issues']), semantic_dedup='computed_from_injected_embeddings')
             result['candidate_prompts'] = copy.deepcopy(rows)
+            if pairs.get('protected_pairs'):
+                result['status'] = 'needs_review'
+                report['issues'].append(dict(code='comparison_aspects_need_review', path='/prompts'))
+                return result
             if rules['passed']:
                 validate_contract('PromptSet', working, brand=brand)
                 result.update(status='passed', prompt_set=copy.deepcopy(working))

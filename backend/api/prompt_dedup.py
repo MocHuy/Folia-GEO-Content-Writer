@@ -6,8 +6,9 @@ import re
 from uuid import uuid4
 from .errors import ApiError
 from ..contracts.brand_visibility import validate_contract
-from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set
+from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set, detects_brand
 from ..domains.brand.semantic_dedup import deduplicate_prompt_set
+from ..domains.brand.prompt_refill import plan_refill
 from ..embedding_provider import MODEL
 
 
@@ -38,7 +39,7 @@ class PromptDedupAPI:
             review_tokens_per_call=4000,generation_tokens_per_call=12000,
             embedding_timeout_seconds=60,chat_timeout_seconds=dict(connect=120,read=getattr(self.chat,'read_timeout',120),write=120,pool=120),
             embedding_retries=0,chat_retry=dict(max_retries=2,statuses=[429,502,503,504],backoff_seconds=[1,2]),
-            review='model_assisted_not_certification')
+            review='model_assisted_not_certification', retained_pair_report_version=2, refill_id_policy_version=1)
 
     def dispatch(self,path,method,b,user):
         if not user:
@@ -56,17 +57,65 @@ class PromptDedupAPI:
         if path=='b04/runs' and method=='POST': return self.run(b,user)
         raise ApiError(404,'Không tìm thấy thao tác B04.')
 
-    def import_input(self,b):
+    def review_input(self, body):
+        run_id, choices = body.get('review_of'), body.get('choices')
+        if not isinstance(run_id, str) or not isinstance(choices, dict) or not choices:
+            raise ApiError(400, 'Cần lượt B04 và các thay đổi đã chọn.')
+        with self.store.connect() as db:
+            raw = db.execute('SELECT data FROM b04_runs WHERE id=?', (run_id,)).fetchone()
+        run = json.loads(raw[0]) if raw else None
+        result = run and run.get('result')
+        if not result or not result.get('candidate_prompts'):
+            raise ApiError(404, 'Không tìm thấy kết quả B04 để rà soát.')
+        prompts = copy.deepcopy(run['input']['prompt_set'])
+        brand = run['input']['brand']
+        rows = {row['id']: row for row in (result.get('comparison_prompts') or []) + result['candidate_prompts']}
+        if any(key not in rows or (value is not None and
+               (not isinstance(value, str) or not value.strip() or len(value) > 1000))
+               for key, value in choices.items()):
+            raise ApiError(400, 'Câu hỏi hoặc nội dung thay thế không hợp lệ.')
+        kept = {row['id'] for row in result['candidate_prompts']}
+        revised = []
+        for key, row in rows.items():
+            if key in choices:
+                text = choices[key]
+                if text is not None:
+                    revised.append(dict(row, text=text.strip(), mentions_brand=detects_brand(text, brand),
+                                        keywords=row['keywords'] if text.strip() == row['text'] else [row['topic']]))
+            elif key in kept:
+                revised.append(row)
+        prompts['prompts'] = revised
+        report = check_prompt_set(prompts, brand, prompts['topics'])
+        if not report['passed'] and (not revised or plan_refill(revised, report) is None):
+            codes = ', '.join(dict.fromkeys(issue['code'] for issue in report['issues']))
+            raise ApiError(400, 'Tập đang rà chưa đạt quy tắc B03: ' + codes)
+        excluded = [rows[key] for key in rows if key in choices and choices[key] is None]
+        revision_key = hashlib.sha256(encode([run_id, revised, excluded]).encode()).hexdigest()[:32]
+        prompts.update(id='prompts-' + revision_key, version=1)
+        return self.import_input(dict(brand=brand, prompt_set=prompts, origin='user_supplied'),
+                                 review_of=run_id, excluded=excluded)
+
+    def import_input(self,b, *, review_of=None, excluded=()):
+        if 'review_of' in b:
+            return self.review_input(b)
         try:
             brand,ps=b['brand'],b['prompt_set']
             validate_contract('BrandProfile',brand)
             validate_contract('PromptSet',ps,brand=brand)
             prepare_inputs(brand,ps['topics'])
-            if not check_prompt_set(ps,brand,ps['topics'])['passed']: raise ValueError()
+            rules = check_prompt_set(ps, brand, ps['topics'])
+            if not rules['passed'] and (not review_of or plan_refill(ps['prompts'], rules) is None):
+                raise ValueError()
             if b.get('origin') not in ('authored_fixture','user_supplied'): raise ValueError()
         except Exception:
             raise ApiError(400,'JSON không hợp lệ B01/B03 hoặc thiếu nhãn nguồn dữ liệu.') from None
         data=dict(brand=brand,prompt_set=ps,origin=b['origin'])
+        if review_of:
+            data['review_of'] = review_of
+            if excluded:
+                data['excluded'] = [{'id': row['id'], 'text': row['text']} for row in excluded]
+            if not rules['passed']:
+                data['review_issues'] = rules['issues']
         key=hashlib.sha256(encode(data).encode()).hexdigest()
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -101,9 +150,22 @@ class PromptDedupAPI:
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
             prior=db.execute('SELECT fingerprint,data FROM b04_runs WHERE owner=? AND token=?',(user['username'],token)).fetchone()
-            if prior and prior[0]!=fingerprint: raise ApiError(409,'request_id đã dùng cho yêu cầu khác.')
-            old=db.execute('SELECT data FROM b04_runs WHERE fingerprint=?',(fingerprint,)).fetchone()
-            if old: return json.loads(old[0])
+            if prior:
+                if prior[0].split(':', 1)[0] != fingerprint:
+                    raise ApiError(409,'request_id đã dùng cho yêu cầu khác.')
+                return json.loads(prior[1])
+            old = db.execute(
+                'SELECT data FROM b04_runs WHERE fingerprint=? OR fingerprint LIKE ? ORDER BY rowid DESC LIMIT 1',
+                (fingerprint, fingerprint + ':%'),
+            ).fetchone()
+            if old:
+                previous = json.loads(old[0])
+                issues = (previous.get('result') or {}).get('report', {}).get('issues', [])
+                if previous['status'] != 'failed' or not any(i['code'] == 'embedding_failed' for i in issues):
+                    return previous
+                # A new click may retry an embedding failure. Replaying the same token
+                # still returns its original run and pending attempts still coalesce.
+                fingerprint += ':' + hashlib.sha256(encode([user['username'], token]).encode()).hexdigest()
             raw=db.execute('SELECT data FROM b04_inputs WHERE key=?',(key,)).fetchone()
             if not raw: raise ApiError(404,'Không tìm thấy phiên bản đầu vào.')
             source=json.loads(raw[0])
@@ -117,7 +179,8 @@ class PromptDedupAPI:
         try:
             embedding=self.embedding_factory()
             result=deduplicate_prompt_set(source['prompt_set'],source['brand'],embedding,
-                embedding_model=embedding.model,generation_client=self.chat,review_client=self.chat,max_refills=budget)
+                embedding_model=embedding.model,generation_client=self.chat,review_client=self.chat,max_refills=budget,
+                excluded_prompts=source.get('excluded', ()))
             run.update(status=result['status'],result=result,
                        embedding_requests=copy.deepcopy(getattr(embedding,'requests',[])),
                        origin='fixture' if getattr(embedding,'origin',None)=='fixture' else 'provider')
@@ -130,6 +193,8 @@ class PromptDedupAPI:
             if run['status']=='passed':
                 ps=run['result']['prompt_set']
                 data=dict(brand=source['brand'],prompt_set=ps,origin=run['origin'])
+                if source.get('review_of'):
+                    data['review_of'] = source['review_of']
                 output_key=hashlib.sha256(encode(data).encode()).hexdigest()
                 inserted = db.execute(
                     'INSERT INTO b04_inputs (key,set_id,version,data) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',

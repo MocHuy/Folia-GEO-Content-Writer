@@ -11,7 +11,11 @@ from fastapi.responses import JSONResponse
 from .agent.content import invalidate
 from .agent.retrieval import digest
 from .api.errors import ApiError
-from .domains.brand.brand_brief import BriefAnalysisError, analyze_brief, validate_brief
+from .domains.brand.brand_brief import BriefAnalysisError, validate_brief
+from .domains.brand.brief_analysis import analyze_brief_two_step
+from .domains.brand.website_enrichment import (EXCERPTS, MAX_WEBSITE_PAGES, apply_website,
+                                               carry_website_sources, discover_website, read_website, suggest_website)
+from .provider import ProviderError, validate
 from .domains.brand import (
     BrandDomainError, REQUIRED_BRAND_FIELDS, sanitize_incoming_profile,
     evaluate_brand_projection,
@@ -117,13 +121,14 @@ class BrandProfilesAPI:
             raise ApiError(503, 'Chưa cấu hình AI để phân tích brief; không dùng fixture thay thế.')
         # No workspace/database lock is held over provider I/O.
         try:
-            result = analyze_brief(body['brief'], self.client)
+            result = analyze_brief_two_step(body['brief'], self.client)
         except BriefAnalysisError as error:
             status = 400 if error.attempts == 0 else 502
             return JSONResponse({'error': str(error), 'code': error.code, 'attempts': error.attempts,
                                  'issues': error.issues, 'trace': error.trace}, status_code=status)
         document = checked_profile(result['profile'])
         if existing_id:
+            document = checked_profile(carry_website_sources(document, versions[-1]['profile']))
             document.update(id=existing_id, version=expected + 1)
         result = {**result, 'profile': document}
         record = self.repo.save_brand_profile(document, expected_version=expected, actor=user['username'],
@@ -131,6 +136,54 @@ class BrandProfilesAPI:
         # Return the B02 envelope intact for the existing BriefAnalysisPanel callback.
         return {**result, 'saved': {'id': document['id'], 'version': document['version'],
                                   'profileHash': record['profileHash']}, 'activated': False}
+
+    def website(self, profile_id, version, body, user):
+        self.admin(user)
+        fields = set(body)
+        if fields not in ({'url'}, {'url', 'selected'}, {'url', 'discover'}, {'selected_sources'}):
+            raise ApiError(400, 'Cần URL hoặc URL và danh sách đoạn trích đã chọn.')
+        versions = self.repo.brand_versions(profile_id)
+        if not versions or versions[-1]['profile']['version'] != version:
+            raise ApiError(409, 'Hồ sơ đã đổi phiên bản. Hãy mở bản mới nhất.')
+        profile = versions[-1]['profile']
+        saving = 'selected' in body or 'selected_sources' in body
+        if not saving and not self.client:
+            raise ApiError(503, 'Chưa cấu hình AI để đọc thông tin từ website.')
+        try:
+            if body.get('discover') is True and isinstance(body.get('url'), str):
+                lookup = getattr(getattr(self.store, 'research_client', None), 'discover_urls', None)
+                return discover_website(profile, body['url'], self.client, lookup=lookup)
+            if 'selected_sources' in body:
+                selected_sources = body['selected_sources']
+                if (not isinstance(selected_sources, dict) or not 1 <= len(selected_sources) <= MAX_WEBSITE_PAGES
+                        or any(not isinstance(entries, list) for entries in selected_sources.values())):
+                    raise ApiError(400, 'Danh sách nguồn đã chọn không hợp lệ.')
+                combined = [entry for entries in selected_sources.values() for entry in entries]
+                validate(EXCERPTS, combined)
+                scalar_fields = [entry['field'] for entry in combined if entry['field'] != 'products']
+                if len(scalar_fields) != len(set(scalar_fields)):
+                    raise ApiError(400, 'Chỉ chọn một đoạn cho mỗi trường giới thiệu hoặc khẩu hiệu.')
+                for url, entries in selected_sources.items():
+                    validate(EXCERPTS, entries)
+                    apply_website(profile, read_website(profile, url), entries)
+                document = checked_profile(profile)
+            else:
+                if 'selected' in body:
+                    validate(EXCERPTS, body['selected'])
+                page = read_website(profile, body['url'])
+                if not saving:
+                    return {'url': page['url'], 'suggestions': suggest_website(profile, page, self.client)}
+                document = checked_profile(apply_website(profile, page, body['selected']))
+        except ProviderError as error:
+            status = 400 if error.code == 'blocked_url' or saving and error.code == 'invalid_output' else 502
+            raise ApiError(status, str(error)) from None
+        except ValueError as error:
+            raise ApiError(409, str(error)) from None
+        document['version'] = version + 1
+        record = self.repo.save_brand_profile(document, expected_version=version, actor=user['username'],
+                                             origin='user')
+        return {'profile': document, 'saved': {'id': document['id'], 'version': document['version'],
+                                               'profileHash': record['profileHash']}}
 
     def activate(self, record, body, user):
         if set(body) != {'confirm', 'expectedBrandHash'} or body.get('confirm') is not True:

@@ -59,7 +59,7 @@ def rich_profile():
 def test_legacy_modules_share_domain_globals(monkeypatch):
     assert brand_brief is extraction
     assert brief_analysis is two_step
-    assert brand_profiles.analyze_brief is extraction.analyze_brief
+    assert brand_profiles.analyze_brief_two_step is two_step.analyze_brief_two_step
     assert two_step.extract_records is extraction.analyze_brief
     sentinel = object()
     monkeypatch.setattr(brand_brief, 'assemble_records', sentinel)
@@ -155,7 +155,7 @@ def test_api_save_preserves_rich_profile_and_requires_explicit_activation(tmp_pa
     assert response.json()['brand'] == evaluate_brand_projection(record)[0]
 
 
-def test_api_keeps_one_step_and_cli_keeps_two_steps(tmp_path):
+def test_api_and_cli_use_two_steps(tmp_path):
     class RecordingFixture(DemoBriefClient):
         def __init__(self):
             self.calls = []
@@ -171,7 +171,7 @@ def test_api_keeps_one_step_and_cli_keeps_two_steps(tmp_path):
     assert response.status_code == 200
     assert response.json()['activated'] is False
     assert app.state.store.state['brand'] == before
-    assert api_fixture.calls == ['brand_brief_extraction']
+    assert api_fixture.calls == ['brand_brief_routing', 'brand_brief_extraction']
 
     brief_file = tmp_path / 'brief.txt'
     # The strict demo fixture binds to exact source text, including LF on Windows.

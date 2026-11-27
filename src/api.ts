@@ -1,7 +1,7 @@
 let activeNewsroom = "";
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly payload?: unknown) {
     super(message);
   }
 }
@@ -36,7 +36,8 @@ export async function api<T>(
   if (response.status === 401 && !path.startsWith("/auth/"))
     window.dispatchEvent(new Event("folio:session-expired"));
   if (!response.ok)
-    throw new ApiError(response.status, result.error || "Không thể kết nối với máy chủ.");
+    throw new ApiError(response.status, typeof result.error === "string" ? result.error
+      : result.error?.message || "Không thể kết nối với máy chủ.", result);
   return result;
 }
 export const post = <T>(path: string, data: unknown = {}) =>

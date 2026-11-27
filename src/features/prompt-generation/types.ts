@@ -1,6 +1,13 @@
 import type { BrandProfile } from "../brand-brief/types";
 
 export type Intent = "informational" | "navigational" | "commercial" | "transactional";
+export const intentLabels: Record<Intent, string> = {
+  informational: "Tìm hiểu",
+  navigational: "Điều hướng",
+  commercial: "Cân nhắc mua",
+  transactional: "Giao dịch",
+};
+
 export interface Prompt {
   id: string; text: string; intent: Intent; topic: string; persona: string;
   keywords: string[]; mentions_brand: boolean;
@@ -48,7 +55,11 @@ export interface SemanticDedupResult {
     embedding_origin: "fixture" | "client";
     embedding_calls: number; generator_calls: number;
     review_calls?: number; reviews?: unknown[];
-    final_pairs: { checked_pairs: number; max_similarity: number | null; all_pairs_below_threshold: boolean } | null;
+    final_pairs: { checked_pairs: number; max_similarity: number | null; all_pairs_below_threshold: boolean;
+      protected_pairs?: { left_id: string; right_id: string; similarity: number }[];
+      review_pair_count?: number;
+      review_pairs?: { left_id: string; right_id: string; similarity: number; reason: string }[];
+    } | null;
     rounds: { round: number; kept_ids: string[];
       removed: { kept_id: string; dropped_id: string; similarity: number }[] }[];
   };
