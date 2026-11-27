@@ -21,6 +21,11 @@ EDITORIAL_CASE_FIELDS = {"id": str, "title": str, "excerpt": str, "expectedVerdi
 CALENDAR_CASE_FIELDS = {"id": str, "title": str, "passed": bool}
 CALENDAR_CHECK_FIELDS = {"label": str, "expected": str, "actual": str, "passed": bool}
 CALENDAR_COMPARISON_FIELDS = ("label", "before", "after")
+PUBLISHING_CASE_FIELDS = {"id": str, "title": str, "passed": bool, "expected": str, "actual": str}
+OPTIONAL_CASE_FIELDS = {
+    "editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS,
+    **dict.fromkeys(("schema", "wordpress", "mcp"), PUBLISHING_CASE_FIELDS),
+}
 EDITORIAL_FINDING_FIELDS = ("rule_id", "method", "location", "reason", "excerpt")
 
 
@@ -118,7 +123,7 @@ def evaluations():
     ):
         raise ApiError(503, "Báo cáo eval offline sai định dạng.")
     suites = dict(CASE_FIELDS)
-    for suite, fields in {"editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS}.items():
+    for suite, fields in OPTIONAL_CASE_FIELDS.items():
         if suite not in report:
             continue
         if not isinstance(report[suite], dict) or not isinstance(report[suite].get("cases"), list):

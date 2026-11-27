@@ -102,8 +102,20 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(agents.getByRole("status")).toContainText("model giả lập");
   await expect(agents.getByRole("row", { name: /Bé Cám/ }).getByRole("cell")).toHaveText(["Rà soát biên tập", "2", "0", "UC-05"]);
   await expect(agents.getByRole("row", { name: /Bé Đậu/ }).getByRole("cell")).toHaveText(["Kiểm chứng", "0", "1", "UC-04"]);
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const agentColumn = agents.getByRole("columnheader", { name: "Agent", exact: true });
+  const taskColumn = agents.getByRole("columnheader", { name: "Nhiệm vụ", exact: true });
+  const evaluationLink = agents.getByRole("link", { name: "Xem đánh giá UC-05 của Bé Cám" });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect((await taskColumn.boundingBox())!.width, `${width}px: cột Nhiệm vụ rộng hơn Agent`)
+      .toBeGreaterThan((await agentColumn.boundingBox())!.width);
+    expect(await agents.locator(".table-scroll").evaluate((el) => el.scrollWidth - el.clientWidth), `${width}px: bảng không tràn`)
+      .toBeLessThanOrEqual(0);
+    const link = (await evaluationLink.boundingBox())!;
+    const frame = (await agents.locator(".table-scroll").boundingBox())!;
+    expect(link.x + link.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
   await agents.getByRole("link", { name: "Xem đánh giá UC-05 của Bé Cám" }).click();
   await expect(page).toHaveURL(/#admin\/evaluations\/UC-05$/);
@@ -115,7 +127,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(page.getByText("Chưa ghi nhận lỗi.")).toBeVisible();
   await nav.getByRole("button", { name: "Đánh giá UC" }).click();
   await expect(page.getByRole("button", { name: /^UC-/ })).toHaveCount(11);
-  await expect(page.getByRole("row", { name: /UC-05/ })).toContainText("1/1 khớp luật");
+  await expect(page.getByRole("row", { name: /UC-05/ }).getByRole("cell", { name: "1/1 đạt", exact: true })).toBeVisible();
   await page.getByRole("row", { name: /UC-04/ }).getByText("Có ca kiểm chứng offline").click();
   const verification = page.getByRole("region", { name: "Chi tiết UC-04" });
   await expect(verification.getByRole("row", { name: /c1/ })).toContainText("Trượt");

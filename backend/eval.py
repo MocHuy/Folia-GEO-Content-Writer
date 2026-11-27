@@ -8,6 +8,7 @@ from .agent.article_text import blocks
 from .agent.retrieval import retrieve, assess_evidence, inspect_text, assert_read_tool
 from .domains.editorial.eval_calendar import evaluate_calendar
 from .domains.editorial.validators import validate_article
+from .eval_publishing import evaluate_publishing
 from .n4_demo import run_demo
 from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT
 
@@ -80,12 +81,14 @@ def main():
     report['editorial'] = evaluate_editorial()
     report['calendar'] = evaluate_calendar()
     EVAL_REPORT.parent.mkdir(exist_ok=True)
+    publishing = evaluate_publishing(EVAL_REPORT.parent)
+    report.update(publishing)
     with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
         pending = Path(directory) / EVAL_REPORT.name
         pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         pending.replace(EVAL_REPORT)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if any(report[key]['passed'] != report[key]['total'] for key in ('writer', 'editorial', 'calendar')):
+    if any(report[key]['passed'] != report[key]['total'] for key in ('writer', 'editorial', 'calendar', *publishing)):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

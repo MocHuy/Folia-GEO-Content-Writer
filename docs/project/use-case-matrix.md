@@ -14,6 +14,6 @@ Xem [bản đồ use case](../architecture/use-case-map.md) để lần theo API
 | UC-08 · Làm mới bài cũ | Quỳnh | Có sửa, kiểm lại và xem phiên bản. Còn thiếu luồng làm mới bài đã đăng. | [Lưu phiên bản](../../backend/tests/test_n5_repository.py) |
 | UC-09 · Lịch nội dung và bộ nhớ dài hạn | Huy | Có trạng thái bài và rút gọn ngữ cảnh Writer. Còn thiếu lịch nhiều bài và bộ nhớ qua nhiều phiên. | [Tòa soạn](../../backend/tests/test_newsrooms.py), [Ngữ cảnh Writer](../../backend/tests/test_n4_writer.py) |
 | UC-10 · Duyệt và xuất bản WordPress | Nghĩa | Có luồng duyệt, xác nhận và gửi. Kiểm thử trình duyệt dùng WordPress giả lập. | [Xuất bản](../../backend/tests/test_n5_publication.py), [Luồng trình duyệt](../../tests/e2e/publishing.spec.ts) |
-| UC-11 · MCP Server | Nghĩa | Chưa triển khai MCP Server. | — |
+| UC-11 · MCP Server | Nghĩa | Có MCP server/client qua `stdio`, 5 công cụ và 3 tài nguyên. Worker dùng MCP để tra kho nguồn; chưa chuyển toàn bộ workflow. | [MCP gateway](../../backend/tests/test_mcp_gateway.py), [bộ eval offline](../../evals/publishing/README.md) |
 
 Các bài kiểm thử trên là điểm tham chiếu trong repo. Tiêu chí nghiệm thu nằm trong [yêu cầu từng use case](../TongQuanDoAn/KiemTraDeTai/03-UseCases/).

@@ -171,6 +171,16 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         assert (finding["rule_id"], finding["location"], finding["method"]) == ("geo-direct-answer", "content.0.paragraphs.0", "llm")
         assert "private" not in finding
 
+        publishing_case = {"id": "test", "title": "Ca mẫu", "expected": "Từ chối", "actual": "Từ chối", "passed": True}
+        publishing = {name: {"cases": [{**publishing_case, "private": "ignored"}]}
+                      for name in ("schema", "wordpress", "mcp")}
+        report.write_text(json.dumps({**payload, **publishing}), encoding="utf-8")
+        result = admin.get("/api/admin/evaluations").json()["report"]
+        assert all(result[name] == {"cases": [publishing_case]} for name in publishing)
+        publishing["mcp"]["cases"][0]["passed"] = "true"
+        report.write_text(json.dumps({**payload, **publishing}), encoding="utf-8")
+        assert admin.get("/api/admin/evaluations").status_code == 503
+
         report.write_text("not JSON", encoding="utf-8")
         assert admin.get("/api/admin/evaluations").status_code == 503
         entry = admin.get("/api/admin/errors").json()[0]

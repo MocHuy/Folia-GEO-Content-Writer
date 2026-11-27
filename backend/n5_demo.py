@@ -4,6 +4,7 @@ Uses the existing labelled demo article and a fake EditorReview. This demonstrat
 N5 contracts only; it is not an evaluation of writing or fact-checking quality.
 """
 import json
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import parse_qs
 from uuid import uuid4
@@ -17,9 +18,8 @@ from .n5_contracts import attach_editor_review
 from .wordpress import WordPressConfig
 
 
-def main():
-    directory = Path('.local/n5-demo') / uuid4().hex[:12]
-    directory.mkdir(parents=True)
+def run(directory):
+    directory.mkdir(parents=True, exist_ok=True)
     site = {'id': '77', 'url': 'https://offline-demo.wordpress.com'}
     remote = {}
     calls = {'reads': 0, 'writes': 0, 'realNetworkCalls': 0}
@@ -58,50 +58,62 @@ def main():
                    'passed': True, 'method': 'rule' if i % 2 == 0 else 'llm', 'location': 'article',
                    'message': 'Fixture checklist item, not a real Editor judgement.', 'suggestion': ''}
                   for i in range(15)]})
-    client = TestClient(app, base_url='http://localhost')
+    with closing(TestClient(app, base_url='http://localhost')) as client:
+        def call(method, path, body=None):
+            response = client.request(method, '/api/' + path, json=body)
+            if response.status_code != 200:
+                raise RuntimeError(f'{path}: {response.status_code}: {response.text}')
+            return response.json()
 
-    def call(method, path, body=None):
-        response = client.request(method, '/api/' + path, json=body)
-        if response.status_code != 200:
-            raise RuntimeError(f'{path}: {response.status_code}: {response.text}')
-        return response.json()
+        def login(role):
+            call('POST', 'auth/login', {'username': role, 'password': '123'})
 
-    def login(role):
-        call('POST', 'auth/login', {'username': role, 'password': '123'})
+        login('user')
+        submission = call('POST', 'articles/a1/submit', {'revisionId': revision})
+        login('user2')
+        decision = call('POST', 'articles/a1/decide', {
+            'revisionId': revision, 'submissionId': submission['submissionId'],
+            'decision': 'approve', 'reason': 'Kiểm tra hợp đồng fixture offline'})
+        login('user')
+        schema = call('POST', 'articles/a1/schema', {'revisionId': revision})
+        assert schema['valid']
+        job = call('POST', 'articles/a1/publication', {
+            'revisionId': revision, 'site': site, 'requestId': 'offline-demo-request', 'action': 'publish'})
+        blocked = client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code
+        writes_before_confirmation = calls['writes']
+        login('user2')
+        call('POST', 'publication-jobs/' + job['id'] + '/confirm', {
+            'payloadHash': job['payloadHash'], 'reason': 'Xác nhận đích và payload mô phỏng'})
+        uncertain = call('POST', 'publication-jobs/' + job['id'] + '/execute')
+        resolved = call('POST', 'publication-jobs/' + job['id'] + '/reconcile')
+        evidence = {
+            'label': 'Offline fixtures and MockTransport only; not live WordPress/LLM performance',
+            'revisionId': revision, 'schema': schema, 'submissionId': submission['submissionId'],
+            'decision': decision, 'blockedBeforeConfirmationHTTP': blocked,
+            'afterLostResponse': uncertain['state'], 'afterReconciliation': resolved,
+            'calls': calls, 'audit': call('GET', 'articles/a1/audit'),
+            'revisionCount': len(store.n5.revisions('a1')),
+            'writesBeforeConfirmation': writes_before_confirmation,
+        }
+        return evidence
 
-    login('user')
-    submission = call('POST', 'articles/a1/submit', {'revisionId': revision})
-    login('user2')
-    decision = call('POST', 'articles/a1/decide', {
-        'revisionId': revision, 'submissionId': submission['submissionId'],
-        'decision': 'approve', 'reason': 'Kiểm tra hợp đồng fixture offline'})
-    login('user')
-    schema = call('POST', 'articles/a1/schema', {'revisionId': revision})
-    assert schema['valid']
-    job = call('POST', 'articles/a1/publication', {
-        'revisionId': revision, 'site': site, 'requestId': 'offline-demo-request', 'action': 'publish'})
-    blocked = client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code
-    assert blocked == 409
-    login('user2')
-    call('POST', 'publication-jobs/' + job['id'] + '/confirm', {
-        'payloadHash': job['payloadHash'], 'reason': 'Xác nhận đích và payload mô phỏng'})
-    uncertain = call('POST', 'publication-jobs/' + job['id'] + '/execute')
-    assert uncertain['state'] == 'uncertain'
-    resolved = call('POST', 'publication-jobs/' + job['id'] + '/reconcile')
-    assert resolved['state'] == 'succeeded' and calls['writes'] == 1
-    evidence = {
-        'label': 'Offline fixtures and MockTransport only; not live WordPress/LLM performance',
-        'revisionId': revision, 'schema': schema, 'submissionId': submission['submissionId'],
-        'decision': decision, 'blockedBeforeConfirmationHTTP': blocked,
-        'afterLostResponse': uncertain['state'], 'afterReconciliation': resolved,
-        'calls': calls, 'audit': call('GET', 'articles/a1/audit'),
-        'revisionCount': len(store.n5.revisions('a1')),
-    }
+
+def main():
+    directory = Path('.local/n5-demo') / uuid4().hex[:12]
+    evidence = run(directory)
+    blocked = evidence['blockedBeforeConfirmationHTTP']
+    uncertain = evidence['afterLostResponse']
+    resolved = evidence['afterReconciliation']['state']
+    calls = evidence['calls']
+    schema = evidence['schema']
+    assert blocked == 409 and evidence['writesBeforeConfirmation'] == 0
+    assert uncertain == 'uncertain'
+    assert resolved == 'succeeded' and calls['writes'] == 1
     (directory / 'evidence.json').write_text(json.dumps(evidence, ensure_ascii=False, indent=2), encoding='utf-8')
     (directory / 'jsonld.json').write_text(json.dumps(schema['jsonld'], ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps({'label': evidence['label'], 'evidence': str(directory / 'evidence.json'),
-                      'beforeConfirmationHTTP': blocked, 'afterLostResponse': uncertain['state'],
-                      'afterReconciliation': resolved['state'], 'calls': calls}, ensure_ascii=True, indent=2))
+                      'beforeConfirmationHTTP': blocked, 'afterLostResponse': uncertain,
+                      'afterReconciliation': resolved, 'calls': calls}, ensure_ascii=True, indent=2))
 
 
 if __name__ == '__main__':
