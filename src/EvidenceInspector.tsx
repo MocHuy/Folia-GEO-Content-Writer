@@ -158,7 +158,7 @@ export default function EvidenceInspector({
               aria-label="Điều hướng khẳng định"
             >
               <span>
-                {claimIndex + 1} / {visibleClaims.length} khẳng định
+                {claimIndex + 1}/{visibleClaims.length} khẳng định
               </span>
               <div>
                 <button

@@ -49,7 +49,7 @@ export default function Users({ username }: { username: string }) {
         <tbody>{users.map((user) => <tr key={user.username}>
           <td><strong>{user.username}</strong>{user.username === username && <small className="account-alias">Bạn</small>}</td>
           <td>{roleLabels[user.role]}</td>
-          <td>{user.role === "admin" ? "—" : <button type="button" className="button button-secondary admin-row-action"
+          <td>{user.role === "admin" ? "Chưa có" : <button type="button" className="button button-secondary admin-row-action"
             disabled={!!pending} aria-label={`Kết thúc phiên của ${user.username}`}
             onClick={() => void revoke(user.username)}>
             {pending === user.username ? "Đang xử lý…" : "Kết thúc phiên"}

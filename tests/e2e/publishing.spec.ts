@@ -385,7 +385,7 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
     .getByRole("button", { name: "Xác nhận gửi" })
     .click();
   const reviewerHistory = review.getByRole("region", { name: "Lịch sử yêu cầu" });
-  await expect(reviewerHistory.getByText("Chưa rõ kết quả — cần đối soát", { exact: true })).toBeVisible();
+  await expect(reviewerHistory.getByText("Chưa rõ kết quả, cần đối soát", { exact: true })).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Gửi thao tác đã xác nhận" }),
   ).toHaveCount(0);

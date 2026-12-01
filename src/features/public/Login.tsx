@@ -34,7 +34,7 @@ export default function Login({
     }
     if (registering) {
       if (!isUsernameValid) {
-        return "Tên tài khoản cần 3–32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.";
+        return "Tên tài khoản cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.";
       }
       if (!isPasswordValid) {
         return "Mật khẩu cần ít nhất 8 ký tự.";
@@ -114,11 +114,11 @@ export default function Login({
           </div>
           {registering && (
             trimmedUsername.length === 0 ? (
-              <div className="login-field-hint">3–32 ký tự (chữ, số, dấu chấm, gạch dưới hoặc gạch ngang)</div>
+              <div className="login-field-hint">3-32 ký tự (chữ, số, dấu chấm, gạch dưới hoặc gạch ngang)</div>
             ) : isUsernameValid ? (
               <div className="login-field-hint is-valid"><Check size={13} /> Tên tài khoản hợp lệ</div>
             ) : (
-              <div className="login-field-hint is-warn">Bắt đầu bằng chữ/số, 3–32 ký tự không dấu</div>
+              <div className="login-field-hint is-warn">Bắt đầu bằng chữ/số, 3-32 ký tự không dấu</div>
             )
           )}
 

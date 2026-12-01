@@ -1,40 +1,21 @@
 /* Folio's public, create, and inline editing surfaces. */
-:root {
-  --cobalt: var(--accent, #24211e);
-  --cobalt-dark: var(--accent-strong, #171513);
-  --surface-cool: #f4f1ea;
-  --ink: #24211e;
-  --muted: #736c64;
-  --line: #e5dfd5;
-}
 body {
   color: var(--ink);
 }
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible,
-summary:focus-visible {
-  outline: 2px solid var(--accent, #24211e);
-  outline-offset: 2px;
-}
 input:focus,
-textarea:focus,
-select:focus {
-  outline: 2px solid var(--accent, #24211e);
-  border-color: var(--cobalt);
+textarea:focus {
+  border-color: var(--accent);
 }
 .text-link:hover {
-  color: var(--cobalt);
+  color: var(--accent);
 }
 .button-primary {
-  background: var(--cobalt);
-  border-color: var(--cobalt);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .button-primary:hover:not(:disabled) {
-  background: var(--cobalt-dark);
-  border-color: var(--cobalt-dark);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 .button-secondary {
   border-color: var(--line);
@@ -42,7 +23,7 @@ select:focus {
 
 .public-site {
   min-height: 100vh;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
 }
 .public-header {
@@ -65,7 +46,7 @@ select:focus {
 .public-wordmark span {
   margin-top: 2px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.1px;
 }
@@ -80,7 +61,7 @@ select:focus {
   font-size: 12px;
 }
 .public-nav-link:hover {
-  color: var(--cobalt);
+  color: var(--accent);
 }
 .home-hero,
 .home-faq,
@@ -99,8 +80,8 @@ select:focus {
 }
 .public-kicker {
   display: inline-flex;
-  color: var(--cobalt);
-  font-size: 10px;
+  color: var(--accent);
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 1.3px;
 }
@@ -112,7 +93,7 @@ select:focus {
   line-height: 1.23;
 }
 .home-hero h1 span {
-  color: var(--cobalt);
+  color: var(--accent);
 }
 .home-hero-copy > p {
   max-width: 520px;
@@ -139,8 +120,8 @@ select:focus {
 .home-preview {
   padding: 22px 24px;
   border: 1px solid var(--line);
-  background: #fff;
-  box-shadow: 0 16px 44px #2521300a;
+  background: var(--surface);
+  box-shadow: none;
 }
 .preview-top,
 .preview-bottom {
@@ -162,9 +143,12 @@ select:focus {
   padding: 4px 7px;
   border: 1px solid var(--line);
   color: var(--muted);
-  font-size: 9px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: normal;
+  text-transform: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 .home-preview h2 {
   margin-top: 28px;
@@ -180,7 +164,7 @@ select:focus {
 }
 .home-preview sup,
 .sample-reading sup {
-  color: var(--cobalt);
+  color: var(--accent);
   font-weight: 600;
 }
 .preview-rule {
@@ -192,7 +176,7 @@ select:focus {
   gap: 12px;
   padding: 15px;
   background: var(--surface);
-  color: var(--cobalt);
+  color: var(--accent);
 }
 .preview-evidence strong {
   color: var(--ink);
@@ -211,8 +195,8 @@ select:focus {
   border-top: 1px solid var(--line);
 }
 .home-section-title > span {
-  color: var(--cobalt);
-  font-size: 10px;
+  color: var(--accent);
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 1.1px;
 }
@@ -267,7 +251,7 @@ select:focus {
   padding: 14px max(24px, calc((100vw - 1180px) / 2));
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .public-footer strong {
   color: var(--ink);
@@ -290,7 +274,7 @@ select:focus {
   gap: 9px;
   width: fit-content;
   padding: 9px 12px;
-  background: var(--surface-cool, #f4f1ea);
+  background: var(--surface-cool);
   color: var(--muted);
   font-size: 11px;
 }
@@ -324,7 +308,7 @@ select:focus {
 }
 .sample-reading article p,
 .sample-reading aside p {
-  color: #414b59;
+  color: var(--muted);
   font-size: 14px;
   line-height: 1.9;
 }
@@ -387,7 +371,7 @@ select:focus {
   margin-bottom: 20px;
 }
 .create-section-title > span {
-  color: var(--cobalt);
+  color: var(--accent);
   font-size: 11px;
   font-weight: 600;
 }
@@ -409,7 +393,6 @@ select:focus {
   font-weight: 500;
 }
 .create-layout label input,
-.create-layout label select,
 .create-layout label textarea {
   display: block;
   width: 100%;
@@ -418,7 +401,7 @@ select:focus {
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-size: 13px;
 }
@@ -426,7 +409,7 @@ select:focus {
   display: block;
   margin-top: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   line-height: 1.6;
 }
@@ -463,7 +446,7 @@ select:focus {
   min-height: 16px;
   padding: 0;
   margin: 2px 0 0;
-  accent-color: var(--cobalt);
+  accent-color: var(--accent);
   flex: 0 0 auto;
 }
 .creation-modes strong,
@@ -477,7 +460,7 @@ select:focus {
 .creation-modes small {
   margin-top: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
   line-height: 1.6;
 }
@@ -498,7 +481,7 @@ select:focus {
 .create-options > p {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
 }
 .create-submit {
@@ -513,7 +496,7 @@ select:focus {
   top: 66px;
   padding: 18px;
   border: 1px solid var(--line);
-  background: #fafbfc;
+  background: var(--surface);
 }
 .create-summary h2 {
   margin-top: 8px;
@@ -532,7 +515,7 @@ select:focus {
 }
 .create-summary dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .create-summary dd {
   margin: 0;
@@ -543,7 +526,7 @@ select:focus {
 .create-summary dd small {
   display: block;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 .create-promise {
   display: flex;
@@ -551,17 +534,17 @@ select:focus {
   margin-top: 16px;
   padding-top: 13px;
   border-top: 1px solid var(--line);
-  color: var(--cobalt);
+  color: var(--accent);
 }
 .create-promise p {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
 }
 .unsaved-label {
   margin-top: 13px;
-  color: #8a4d0a;
-  font-size: 10px;
+  color: var(--accent-strong);
+  font-size: 11px;
 }
 
 .article-editor.inline-editor {
@@ -570,7 +553,7 @@ select:focus {
   margin: 0 auto;
   padding: 0 0 28px;
   border: 0;
-  background: #fff;
+  background: var(--surface);
 }
 .inline-editor-header {
   display: flex;
@@ -601,7 +584,7 @@ select:focus {
   line-height: 1.7;
 }
 .editor-notice svg {
-  color: var(--cobalt);
+  color: var(--accent);
 }
 .editor-tools {
   display: flex;
@@ -612,8 +595,8 @@ select:focus {
 .removal-preview {
   margin: 14px 0;
   padding: 14px;
-  border: 1px solid #e7c9ae;
-  background: #fffaf5;
+  border: 1px solid var(--accent-border);
+  background: var(--surface);
 }
 .removal-preview h3 {
   font-size: 13px;
@@ -651,7 +634,7 @@ select:focus {
   border: 1px solid var(--line);
   border-radius: 4px;
   resize: vertical;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-size: 13px;
   line-height: 1.75;
@@ -660,13 +643,13 @@ select:focus {
   margin: 24px 0;
   padding: 15px 18px;
   border-left: 2px solid var(--accent-pale);
-  background: #fafbfc;
+  background: var(--surface);
 }
 .editable-section > label small {
   display: block;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
 }
 .editable-table {
@@ -697,7 +680,7 @@ select:focus {
   margin-top: 18px;
   padding: 12px 0;
   border-top: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
 }
 .editor-savebar span {
   color: var(--muted);
@@ -713,7 +696,7 @@ select:focus {
 }
 .evidence-navigation > span {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .evidence-navigation > div,
 .evidence-claim-actions {
@@ -725,7 +708,7 @@ select:focus {
 .evidence-claim-actions .button {
   min-height: 35px;
   padding: 6px 9px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .evidence-claim-actions {
   margin: 14px 0;
@@ -739,21 +722,21 @@ select:focus {
   margin: 4px 0 18px;
   padding: 11px 13px;
   border: 1px solid var(--line);
-  background: #fafbfc;
+  background: var(--surface);
   color: var(--muted);
   font-size: 11px;
   line-height: 1.6;
 }
 .workflow-hint > span:nth-child(even) {
-  color: #9ba5b4;
+  color: var(--control-line);
 }
 .workflow-hint > span:nth-child(odd) {
-  color: #414b59;
+  color: var(--green);
 }
 .workflow-hint > button {
   margin-left: auto;
   padding: 5px 0;
-  color: var(--cobalt);
+  color: var(--accent);
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
@@ -776,22 +759,8 @@ select:focus {
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.list-advanced-filters select {
-  min-width: 114px;
-  max-width: 190px;
-  min-height: 34px;
-  padding: 5px 25px 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background-color: #fff;
-  color: var(--ink);
   font-size: 11px;
-}
-.list-advanced-filters label:last-child select {
-  min-width: 154px;
+  white-space: nowrap;
 }
 
 @media (max-width: 900px) {
@@ -800,9 +769,9 @@ select:focus {
     padding-left: 22px;
   }
   .home-hero,
-  .home-faq,
-  .home-start,
-  .sample-page {
+.home-faq,
+.home-start,
+.sample-page {
     width: min(100% - 44px, 720px);
   }
   .home-hero {
@@ -845,7 +814,7 @@ select:focus {
   }
   .public-wordmark span {
     max-width: 110px;
-    font-size: 9px;
+    font-size: 11px;
   }
   .public-header nav {
     gap: 8px;
@@ -858,9 +827,9 @@ select:focus {
     padding: 7px 10px;
   }
   .home-hero,
-  .home-faq,
-  .home-start,
-  .sample-page {
+.home-faq,
+.home-start,
+.sample-page {
     width: calc(100% - 32px);
   }
   .home-hero {
@@ -984,7 +953,7 @@ select:focus {
     align-items: flex-start;
     gap: 5px 8px;
     padding: 10px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .workflow-hint > span:nth-child(5) {
     flex: 1 0 100%;
@@ -1004,12 +973,6 @@ select:focus {
   .list-advanced-filters label {
     flex: 1 1 140px;
     min-width: 0;
-  }
-  .list-advanced-filters select,
-  .list-advanced-filters label:last-child select {
-    width: 100%;
-    min-width: 0;
-    max-width: none;
   }
   .list-advanced-filters label:last-child {
     flex-basis: 100%;
@@ -1032,9 +995,9 @@ select:focus {
     font-size: 11px;
   }
   .home-hero,
-  .home-faq,
-  .home-start,
-  .sample-page {
+.home-faq,
+.home-start,
+.sample-page {
     width: calc(100% - 26px);
   }
   .workflow-hint {
@@ -1056,8 +1019,8 @@ select:focus {
 }
 @media (prefers-reduced-motion: reduce) {
   .home-hero,
-  .public-header,
-  .home-preview {
+.public-header,
+.home-preview {
     scroll-behavior: auto;
   }
 }
@@ -1071,7 +1034,7 @@ select:focus {
   padding: 20px 22px 5px;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fff;
+  background: var(--surface);
 }
 .create-section + .create-section {
   margin-top: 12px;
@@ -1096,7 +1059,6 @@ select:focus {
   font-size: 14px;
 }
 .create-layout label input,
-.create-layout label select,
 .create-layout label textarea {
   min-height: 42px;
   border-color: var(--control-line);
@@ -1115,11 +1077,11 @@ select:focus {
   min-height: 90px;
   padding: 14px;
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface);
 }
 .creation-modes label.selected {
   border-color: var(--accent-border);
-  background: #f5f0fb;
+  background: var(--paper);
 }
 .creation-modes strong {
   color: var(--ink);
@@ -1153,7 +1115,7 @@ select:focus {
   background: var(--surface-cool);
 }
 .create-summary-label {
-  color: var(--cobalt-dark);
+  color: var(--accent-strong);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1184,21 +1146,21 @@ select:focus {
   font-size: 11px;
 }
 .create-summary .text-link {
-  color: var(--cobalt-dark);
+  color: var(--accent-strong);
   font-size: 13px;
 }
 .create-promise {
   gap: 8px;
   margin-top: 12px;
   padding-top: 11px;
-  border-color: #dce2eb;
+  border-color: var(--line);
 }
 .create-promise svg {
   flex: 0 0 auto;
-  color: var(--cobalt-dark);
+  color: var(--accent-strong);
 }
 .create-promise p {
-  color: #435064;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -1210,7 +1172,7 @@ select:focus {
   min-height: 42px;
 }
 .unsaved-label {
-  color: #874b0a;
+  color: var(--accent-strong);
   font-size: 12px;
 }
 .article-editor.inline-editor {
@@ -1235,13 +1197,13 @@ select:focus {
   border: 1px solid var(--accent-pale);
   border-radius: 5px;
   background: var(--surface-cool);
-  color: #435064;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
 }
 .editor-notice svg {
   flex: 0 0 auto;
-  color: var(--cobalt-dark);
+  color: var(--accent-strong);
 }
 .editor-tools {
   gap: 7px;
@@ -1255,12 +1217,12 @@ select:focus {
   border-radius: 5px;
 }
 .removal-preview h3 {
-  color: #6f3d12;
+  color: var(--accent-ink);
   font-size: 14px;
 }
 .removal-preview p,
 .removal-preview li {
-  color: #65491f;
+  color: var(--accent-ink);
   font-size: 13px;
 }
 .editor-fields > label,
@@ -1303,8 +1265,8 @@ select:focus {
   z-index: 2;
   bottom: 0;
   padding: 10px 0;
-  background: #fff;
-  box-shadow: 0 -7px 14px #ffffff;
+  background: var(--surface);
+  box-shadow: none;
 }
 .editor-savebar span {
   color: var(--muted);
@@ -1329,18 +1291,12 @@ select:focus {
   font-size: 13px;
 }
 .workflow-hint > span:nth-child(even) {
-  color: #8995a7;
+  color: var(--control-line);
 }
 .workflow-hint > span:nth-child(odd) {
-  color: #3c4859;
+  color: var(--green);
 }
 .list-advanced-filters label {
-  font-size: 12px;
-}
-.list-advanced-filters select {
-  min-height: 38px;
-  border-color: var(--control-line);
-  border-radius: 5px;
   font-size: 12px;
 }
 
@@ -1376,7 +1332,7 @@ select:focus {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  accent-color: var(--cobalt);
+  accent-color: var(--accent);
 }
 .create-layout .creation-modes label > span {
   display: block;
@@ -1416,15 +1372,14 @@ select:focus {
     padding: 17px 14px 3px;
   }
   .create-layout label,
-  .editor-fields > label,
-  .editable-section > label {
+.editor-fields > label,
+.editable-section > label {
     font-size: 16px;
   }
   .create-layout label input,
-  .create-layout label select,
-  .create-layout label textarea,
-  .editor-fields input,
-  .editor-fields textarea {
+.create-layout label textarea,
+.editor-fields input,
+.editor-fields textarea {
     font-size: 16px;
   }
   .create-summary {

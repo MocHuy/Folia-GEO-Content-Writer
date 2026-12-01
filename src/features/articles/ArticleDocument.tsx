@@ -122,7 +122,7 @@ export default function ArticleDocument({
         <span>
           {preview
             ? "Bản thảo đang soạn"
-            : `${saved ? "Bản đã lưu" : "Bản thảo"} · Phiên bản ${article.contentVersion ?? 0}`}
+            : `${saved ? "Bản đã lưu" : "Bản thảo"}`}
         </span>
       </div>
       <article className="prose">

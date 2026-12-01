@@ -27,7 +27,7 @@ export default function CitationFields({
       section[field]?.forEach((_, j) => {
         paths.push({
           value: `content.${i}.${field}.${j}`,
-          label: `${section.heading} / ${field === "paragraphs" ? "Đoạn" : "Ý"} ${j + 1}`,
+          label: `${section.heading}/${field === "paragraphs" ? "Đoạn" : "Ý"} ${j + 1}`,
         });
       }),
     );
@@ -35,7 +35,7 @@ export default function CitationFields({
       row.forEach((_, k) =>
         paths.push({
           value: `content.${i}.table.${j}.${k}`,
-          label: `${section.heading} / Bảng ${j + 1}, ${k + 1}`,
+          label: `${section.heading}/Bảng ${j + 1}, ${k + 1}`,
         }),
       ),
     );

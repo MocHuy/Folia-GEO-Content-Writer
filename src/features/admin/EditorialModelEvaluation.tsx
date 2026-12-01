@@ -72,10 +72,10 @@ export function EditorialModelEvaluation({ onRunChange }: { onRunChange: () => v
         report.cases.filter((item) => item.checks).length}/{report.total} bài.</p>}
       {report.labelStatus === "proposed-for-team-review" && <p>Nhãn đối chiếu đang chờ nhóm duyệt.</p>}
       <dl>
-        <div><dt>Tiêu chí đồng thuận</dt><dd>{report.agreement.matched}/{report.agreement.total || "—"}</dd></div>
-        <div><dt>Lỗi model chỉ đúng vị trí</dt><dd>{report.detected.matched}/{report.detected.total || "—"}</dd></div>
+        <div><dt>Tiêu chí đồng thuận</dt><dd>{report.agreement.matched}/{report.agreement.total || "Chưa có"}</dd></div>
+        <div><dt>Lỗi model chỉ đúng vị trí</dt><dd>{report.detected.matched}/{report.detected.total || "Chưa có"}</dd></div>
         {report.localizedDetection && <div><dt>Lỗi luật và model chỉ đúng vị trí</dt>
-          <dd>{report.localizedDetection.matched}/{report.localizedDetection.total || "—"}</dd></div>}
+          <dd>{report.localizedDetection.matched}/{report.localizedDetection.total || "Chưa có"}</dd></div>}
       </dl>
     </>}
   </div>;

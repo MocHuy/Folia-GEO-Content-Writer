@@ -13,6 +13,16 @@ def codes(article):
     return {issue['rule_id'] for issue in validate_article(article)['issues']}
 
 
+@pytest.mark.parametrize('dash', ['\u2013', '\u2014'])
+def test_ui_punctuation_reports_location_without_rewriting_article(dash):
+    article = run_demo()
+    article['content'][0]['paragraphs'][0] += ' Mệnh đề' + dash + 'phần giải thích.'
+    original = copy.deepcopy(article)
+    issues = [issue for issue in validate_article(article)['issues'] if issue['rule_id'] == 'ui-punctuation']
+    assert issues and issues[0]['location'] == 'content.0.paragraphs.0'
+    assert article == original
+
+
 def test_valid_article_and_repeatable_rule_results():
     article = run_demo()
     first = validate_article(article)

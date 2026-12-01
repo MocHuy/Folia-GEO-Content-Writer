@@ -45,7 +45,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     setError(""); setResult(null); setFailure(null); setIntentFilter(""); setTopicFilter(""); setDedupResult(null);
     const topics = topicsText.split("\n").map(t => t.trim()).filter(Boolean);
     if (topics.length < 1 || topics.length > 3 || topics.some(t => Array.from(t).length > 160)) {
-      setError("Nhập 1–3 chủ đề, mỗi dòng một chủ đề, tối đa 160 ký tự/chủ đề."); return;
+      setError("Nhập 1-3 chủ đề, mỗi dòng một chủ đề, tối đa 160 ký tự/chủ đề."); return;
     }
     const current = ++ticket.current;
     setBusy(true);
@@ -102,7 +102,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       <label htmlFor={`${id}-topics`}>Chủ đề được chọn</label>
       <textarea id={`${id}-topics`} rows={3} value={topicsText} disabled={busy}
         aria-describedby={`${id}-hint`} onChange={e => edit(e.target.value)} placeholder="Mỗi dòng một chủ đề" />
-      <div className="prompt-toolbar"><small id={`${id}-hint`}>1–3 chủ đề · Không tự thêm persona hay sản phẩm</small>
+      <div className="prompt-toolbar"><small id={`${id}-hint`}>1-3 chủ đề · Không tự thêm persona hay sản phẩm</small>
         <button className="button button-primary" disabled={busy}>{busy ? "Đang xử lý…" : mode === "fixture" ? "Xem tập mẫu" : "Sinh tập prompt"}</button>
       </div>
     </form>}
@@ -116,7 +116,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     {failure?.error.clarification_questions.length ? <ul>{failure.error.clarification_questions.map((q, i) => <li key={i}>{q.question}</li>)}</ul> : null}
     {report && <div className="prompt-report" aria-label="Báo cáo kiểm tra quy tắc">
       <strong>{report.passed ? "Đạt kiểm tra quy tắc B03" : "Còn vi phạm quy tắc"}</strong>
-      {report.total != null && <p>{report.total} prompt · Nhắc brand: {report.brand_mention_count ?? "—"}
+      {report.total != null && <p>{report.total} prompt · Nhắc brand: {report.brand_mention_count ?? "Chưa có"}
         {report.brand_mention_ratio != null && ` (${(report.brand_mention_ratio * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%)`}</p>}
       {report.intent_counts && <p>{Object.entries(report.intent_counts).map(([key, count]) => `${key}: ${count}`).join(" · ")}</p>}
       <p>Chưa đánh giá intent/ngôn ngữ/độ hữu ích. {dedupResult ? "Xem trạng thái B04 riêng bên dưới." : "Semantic dedup B04 chưa chạy."} Chưa đủ nghiệm thu UC-01.</p>
@@ -131,7 +131,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       <p>Ngưỡng loại ≥ {dedupResult.report.threshold} · Tổng đã đối chiếu {dedupResult.report.compared_count ?? rows.length}
         {" · "}Giữ {dedupResult.report.kept_ids.length} · Loại {removed.length}
         {" · "}{dedupResult.report.embedding_calls} embedding calls · {dedupResult.report.generator_calls} lượt bổ sung</p>
-      {dedupResult.report.embedding_model && <p>Embedding: {dedupResult.report.embedding_model.provider} / {dedupResult.report.embedding_model.name} / {dedupResult.report.embedding_model.revision}</p>}
+      {dedupResult.report.embedding_model && <p>Embedding: {dedupResult.report.embedding_model.provider}/{dedupResult.report.embedding_model.name}/{dedupResult.report.embedding_model.revision}</p>}
       {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp trong tập giữ; cosine lớn nhất: {dedupResult.report.final_pairs.max_similarity ?? "không có cặp"}.</p>}
       {!dedupResult.prompt_set && <p>Bảng dưới là dữ liệu tạm và câu bị loại để đối chiếu, chưa phải tập đạt yêu cầu.</p>}
       {removed.length > 0 && <details open><summary>Cặp giữ/bỏ theo từng vòng</summary><ul>{removed.map((r, i) =>
@@ -150,7 +150,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         </select></label>
         <span>{dedupResult
           ? `Bộ lọc: ${filtered.length}/${rows.length} câu đối chiếu · Giữ ${visibleKept} · Loại ${visibleDropped}`
-          : `${filtered.length} / ${rows.length} prompt`}</span>
+          : `${filtered.length}/${rows.length} prompt`}</span>
       </div>
       <div className="prompt-table-scroll"><table>
         <caption className="sr-only">Tập prompt và vi phạm theo từng câu</caption>
@@ -163,7 +163,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             : "Chưa kiểm"}</td>
           {dedupResult && <td>{dedupResult.report.kept_ids.includes(p.id) ? "Giữ"
             : removed.some(r => r.dropped_id === p.id) ? "Loại · trùng" : "Chưa kết luận"}</td>}
-          <td>{issues.filter(i => i.prompt_id === p.id).map(i => i.code).join(", ") || "—"}</td>
+          <td>{issues.filter(i => i.prompt_id === p.id).map(i => i.code).join(", ") || "Chưa có"}</td>
         </tr>)}</tbody>
       </table></div>
       {!filtered.length && <p>Không có prompt khớp bộ lọc.</p>}
