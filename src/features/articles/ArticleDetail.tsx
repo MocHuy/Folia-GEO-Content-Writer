@@ -334,6 +334,9 @@ export default function ArticleDetail({
     article.status !== "published" &&
     (!live || aiConfigured) &&
     connected;
+  const canResumeEditor = live && article.status === 'failed' && article.stageIndex === 2 &&
+    article.lastFailure?.stage === 'editor' && !!article.writerContractVersion &&
+    !!article.content.length && !!article.evidenceSources?.length;
   const unresolved = article.claims.filter(
     (claim) => !claim.checked || claim.verdict !== "supported",
   );
@@ -519,6 +522,7 @@ export default function ArticleDetail({
         : {};
       await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : refreshOptions);
       if (name === "recheck") notify("Đang kiểm tra bản hiện tại.");
+      if (name === 'editor') notify('Đang tiếp tục biên tập bản thảo và nguồn đã lưu.');
       if (name === "refresh") notify("Đã gửi đề xuất làm mới để duyệt. Nội dung bài hiện tại được giữ nguyên.");
       if (name === 'refresh') setRefreshOpen(false);
       if (name === "refresh-approve") notify(article.refreshProposal?.decision === "keep"
@@ -558,21 +562,21 @@ export default function ArticleDetail({
       <div className="article-meta">
         <StatusTag status={article.status} article={article} />
         <span>Bản {article.contentVersion ?? 0}</span>
-        <span>{dateLabel(article.updatedAt)}</span>
-        {article.wordCount > 0 && <span>{article.wordCount} từ</span>}
-        {!live && <span className="engine-label">Dữ liệu mẫu</span>}
+        <span title={new Date(article.updatedAt).toLocaleString('vi-VN')}>{dateLabel(article.updatedAt)}</span>
       </div>
       {(article.lastEditedBy || article.createdBy) && (
         <p className="article-attribution">
           {article.lastEditedBy ? `Chỉnh sửa bởi ${article.lastEditedBy}` : `Tạo bởi ${article.createdBy}`}
         </p>
       )}
+      {!live && <p className="article-attribution"><span className="engine-label">Dữ liệu mẫu</span></p>}
       <details className="article-context-details">
         <summary>Thông tin bài viết</summary>
         <dl>
           <div><dt>Từ khóa chính</dt><dd>{article.keyword || 'Chưa có'}</dd></div>
           <div><dt>Mục đích</dt><dd>{{ informational: 'Chia sẻ kiến thức', navigational: 'Hướng dẫn tìm thông tin', commercial: 'So sánh và lựa chọn', transactional: 'Hỗ trợ quyết định' }[article.intent] || article.intent}</dd></div>
           <div><dt>Nguồn tham khảo</dt><dd>{article.sourceIds.length} nguồn</dd></div>
+          <div><dt>Số từ</dt><dd>{article.wordCount || 0}</dd></div>
           {live && article.model && <div><dt>Model</dt><dd>{article.model}</dd></div>}
         </dl>
         {!!article.targetPrompts?.length && <div className="article-context-prompts"><strong>Câu hỏi mục tiêu</strong><ul>{article.targetPrompts.map(prompt => <li key={prompt.id}>{prompt.text}</li>)}</ul></div>}
@@ -755,19 +759,19 @@ export default function ArticleDetail({
                       <button
                         className="button button-primary"
                         disabled={
-                          !canRun || (!canResumeWriting && !sourceReady) || !!pending
+                          !canRun || (!canResumeWriting && !canResumeEditor && !sourceReady) || !!pending || editorOpen
                         }
                         onClick={() => {
                           if (switchTab("document"))
-                            void action("run", canResumeWriting);
+                            void action(canResumeEditor ? 'editor' : 'run', canResumeWriting);
                         }}
                       >
-                        {pending === "run" ? (
+                        {pending === "run" || pending === 'editor' ? (
                           <Loader2 size={15} className="spin" />
                         ) : (
                           <Play size={15} />
                         )}
-                        {canResumeWriting
+                        {canResumeEditor ? 'Tiếp tục biên tập' : canResumeWriting
                           ? "Tiếp tục viết"
                           : article.status === "draft"
                             ? "Bắt đầu tạo bài"
@@ -775,6 +779,9 @@ export default function ArticleDetail({
                               ? "Chạy lại"
                               : "Chạy lại dữ liệu mẫu"}
                       </button>
+                      {canResumeEditor && <p className="workflow-note" role="status">
+                        Bản thảo và kết quả kiểm chứng được giữ lại. Chỉ chạy lại bước biên tập, không tự duyệt hay xuất bản.
+                      </p>}
                       {canResumeWriting && (
                         <button
                           className="button button-secondary"

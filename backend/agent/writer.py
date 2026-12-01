@@ -61,6 +61,7 @@ def outline_article(article, call, *, topic=None):
         'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
         'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
         'Từ khóa chính phải xuất hiện tự nhiên trong title, meta_description và H2 đầu. '
+        'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
         {'topic': topic or article['title'], 'keyword': article['keyword'], 'intent': article.get('intent', 'informational'),
          'brand': article['brandSnapshot'],
@@ -202,6 +203,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             'Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. '
             'Chỉ dùng cặp sourceId/chunkId trực tiếp chứng minh ý đang viết, tối đa ba cặp khác nhau mỗi đoạn/ô. '
             'Không liệt kê toàn bộ nguồn, không lặp cặp và không gõ marker [n]. '
+            'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
             'Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. '
             'Ghi thông tin cần bổ sung trong missing_info, không tự tạo nhiệt độ, thời gian, giá hoặc công dụng. '
             'Không nhắc lại từ cấm kể cả trong câu phủ định. Chỉ dùng brand claim đã được phép. '
@@ -255,6 +257,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 "Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. "
                 "Chỉ dùng cặp sourceId/chunkId trực tiếp chứng minh ý đang viết, tối đa ba cặp khác nhau mỗi đoạn/ô. "
                 "Không liệt kê toàn bộ nguồn, không lặp cặp và không gõ marker [n]. "
+                "Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. "
                 "Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. "
                 "Khi có current_draft, sửa những phần được chỉ rõ trong feedback và location_map, giữ nội dung còn phù hợp. "
                 "Với khẳng định thiếu bằng chứng, sửa theo nguồn, chuyển sang diễn đạt định tính nếu phù hợp hoặc bỏ khẳng định. "

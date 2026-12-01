@@ -15,11 +15,11 @@ export default function AIRefreshForm({ article, configured, pending, onGenerate
     choices.push({ path: `content.${i}.heading`, label: `Đề mục: ${section.heading}` });
     for (const field of ['paragraphs', 'list'] as const) {
       section[field]?.forEach((text, j) => choices.push({
-        path: `content.${i}.${field}.${j}`, label: `${section.heading} — ${text.slice(0, 100)}`,
+        path: `content.${i}.${field}.${j}`, label: `${section.heading} , ${text.slice(0, 100)}`,
       }));
     }
     section.table?.forEach((row, j) => row.forEach((text, k) => choices.push({
-      path: `content.${i}.table.${j}.${k}`, label: `${section.heading} — ô bảng: ${text.slice(0, 80)}`,
+      path: `content.${i}.table.${j}.${k}`, label: `${section.heading} , ô bảng: ${text.slice(0, 80)}`,
     })));
   });
   return (
@@ -50,6 +50,7 @@ export default function AIRefreshForm({ article, configured, pending, onGenerate
         </label>
         <p>AI tạo bản sửa và gửi đề xuất chờ duyệt. Người có quyền duyệt xem diff rồi chấp nhận hoặc từ chối; bài đã đăng được giữ trong lúc chờ.</p>
         {!configured && <p role="status">Cần cấu hình AI để sử dụng chức năng này.</p>}
+        {scope === 'selected' && !locations.length && <p role="status">Chọn ít nhất một phần để tạo bản làm mới.</p>}
         <button className="button button-primary" disabled={!configured || pending || (scope === 'selected' && !locations.length)}>
           {pending ? 'Đang tạo bản làm mới…' : 'Tạo bản làm mới bằng AI'}
         </button>

@@ -119,6 +119,7 @@ function NewsroomMembers({ newsroomId }: { newsroomId: string }) {
           Gửi lời mời
         </button>
       </form>
+      {!accountName.trim() && <p className="muted">Nhập tài khoản người nhận để gửi lời mời.</p>}
       {!members && !error && <p role="status">Đang tải thành viên…</p>}
       {members?.map((member) => (
         <div className="newsroom-member-row" key={member.username}>

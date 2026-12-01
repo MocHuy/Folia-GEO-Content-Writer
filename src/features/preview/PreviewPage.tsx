@@ -179,7 +179,7 @@ export default function PreviewPage({
             onClick={() => setActiveTab("reviewer")}
           >
             <FileCheck2 size={15} />
-            Vai trò: Reviewer (Người duyệt & Xuất bản)
+            Vai trò: Reviewer (Người duyệt và Xuất bản)
           </button>
           <button
             role="tab"
@@ -197,7 +197,7 @@ export default function PreviewPage({
             onClick={() => setActiveTab("uc01")}
           >
             <Sparkles size={15} />
-            UC-01: Phân tích Brand & PromptSet
+            UC-01: Phân tích Brand và PromptSet
           </button>
           <button
             role="tab"
@@ -206,7 +206,7 @@ export default function PreviewPage({
             onClick={() => setActiveTab("uc05_06")}
           >
             <ShieldCheck size={15} />
-            UC-05 & 06: Editor & JSON-LD
+            UC-05 và 06: Editor và JSON-LD
           </button>
           <button
             role="tab"
@@ -262,7 +262,7 @@ export default function PreviewPage({
             <div className="uc-card" onClick={() => setActiveTab("uc01")}>
               <div className="uc-header">
                 <span className="uc-tag">K1 - Model</span>
-                <h3>UC-01: Phân tích thương hiệu & PromptSet</h3>
+                <h3>UC-01: Phân tích thương hiệu và PromptSet</h3>
               </div>
               <p>Chuẩn hóa Brief thành BrandProfile có truy nguyên provenance, phát hiện thông tin thiếu, và sinh tập ≥30 prompt đa intent.</p>
               <span className="text-link">Xem bản mô phỏng <ArrowRight size={13} /></span>
@@ -271,7 +271,7 @@ export default function PreviewPage({
             <div className="uc-card" onClick={() => navigate("knowledge")}>
               <div className="uc-header">
                 <span className="uc-tag">K2, K3 - RAG</span>
-                <h3>UC-02: Nghiên cứu nguồn & Kho tri thức</h3>
+                <h3>UC-02: Nghiên cứu nguồn và Kho tri thức</h3>
               </div>
               <p>Thu thập nguồn web qua Tavily, lưu trữ snapshot bất biến, trích xuất text và kiểm tra allowlist/robots.</p>
               <span className="text-link">Xem trang Nguồn đang chạy <ArrowRight size={13} /></span>
@@ -280,7 +280,7 @@ export default function PreviewPage({
             <div className="uc-card" onClick={() => navigate("articles/new")}>
               <div className="uc-header">
                 <span className="uc-tag">K1, K2 - Writing</span>
-                <h3>UC-03: Dàn ý & Viết bài GEO</h3>
+                <h3>UC-03: Dàn ý và Viết bài GEO</h3>
               </div>
               <p>Tạo dàn ý answer-first, bảng so sánh và viết bài 800-2.000 từ có trích dẫn nguồn citation chuẩn xác.</p>
               <span className="text-link">Xem trang Tạo bài đang chạy <ArrowRight size={13} /></span>
@@ -301,7 +301,7 @@ export default function PreviewPage({
                 <h3>UC-05: Editor SEO-GEO độc lập</h3>
               </div>
               <p>Checklist ≥15 tiêu chí (SEO nền, GEO, Brand, Tuân thủ), phân biệt luật code tất định vs LLM-as-judge có rubric.</p>
-              <span className="text-link">Xem checklist & điểm <ArrowRight size={13} /></span>
+              <span className="text-link">Xem checklist và điểm <ArrowRight size={13} /></span>
             </div>
 
             <div className="uc-card" onClick={() => setActiveTab("uc05_06")}>
@@ -316,7 +316,7 @@ export default function PreviewPage({
             <div className="uc-card" onClick={() => setActiveTab("uc07")}>
               <div className="uc-header">
                 <span className="uc-tag">K2, K4, K7 - Measurement</span>
-                <h3>UC-07: Đo AI Visibility trước & sau</h3>
+                <h3>UC-07: Đo AI Visibility trước và sau</h3>
               </div>
               <p>Mô phỏng answer engine trên mini-web snapshot, đo 5 chỉ số (Mentions, Citations, SoV, Sentiment, Prominence) có mean/std.</p>
               <span className="text-link">Xem bảng so sánh 5 chỉ số <ArrowRight size={13} /></span>
@@ -388,7 +388,7 @@ export default function PreviewPage({
                   <th>Bài viết</th>
                   <th>Phiên bản</th>
                   <th>Trạng thái biên tập</th>
-                  <th>Việc cần làm / Góp ý</th>
+                  <th>Việc cần làm/Góp ý</th>
                   <th>Cập nhật</th>
                   <th>Thao tác Writer</th>
                 </tr>
@@ -488,7 +488,7 @@ export default function PreviewPage({
         <div className="preview-section">
           <div className="preview-role-header">
             <div>
-              <h2>Không gian làm việc của Người duyệt & Xuất bản (Reviewer)</h2>
+              <h2>Không gian làm việc của Người duyệt và Xuất bản (Reviewer)</h2>
               <p className="text-muted">
                 Tài khoản: <strong>Trần Văn Minh (`reviewer_minh`)</strong> · Quyền: Xem hàng chờ, đọc bản thảo chỉ đọc, đối chiếu bằng chứng, trả bài kèm lý do, duyệt và quyết định xuất bản WordPress.
                 (Không sửa trực tiếp nội dung trong lúc duyệt).
@@ -555,7 +555,7 @@ export default function PreviewPage({
                     className="button button-primary"
                     onClick={() => setReviewerActionModal("publish")}
                   >
-                    <CheckCircle2 size={14} /> Duyệt & Xuất bản WordPress
+                    <CheckCircle2 size={14} /> Duyệt và Xuất bản WordPress
                   </button>
                 </div>
               </div>
@@ -667,7 +667,7 @@ export default function PreviewPage({
                   rows={4}
                   value={rejectReasonInput}
                   onChange={(e) => setRejectReasonInput(e.target.value)}
-                  placeholder="Nêu cụ thể câu, đoạn trích hoặc quy tắc chưa đạt để tác giả sửa..."
+                  placeholder="Nêu cụ thể câu, đoạn trích hoặc quy tắc chưa đạt để tác giả sửa…"
                 />
               </label>
               <div className="modal-actions">
@@ -689,7 +689,7 @@ export default function PreviewPage({
           <Modal
             open={reviewerActionModal === "publish"}
             onOpenChange={(open) => !open && setReviewerActionModal(null)}
-            title="Xác nhận duyệt & Xuất bản WordPress"
+            title="Xác nhận duyệt và Xuất bản WordPress"
             description={`Bạn đang phê duyệt và quyết định xuất bản bản v${reviewerSelectedArticle.contentVersion}.`}
           >
             <div className="form-stack">
@@ -712,7 +712,7 @@ export default function PreviewPage({
                   Đóng
                 </button>
                 <button className="button button-primary" onClick={handleApproveArticle}>
-                  Xác nhận duyệt & Gửi xuất bản
+                  Xác nhận duyệt và Gửi xuất bản
                 </button>
               </div>
             </div>
@@ -805,7 +805,7 @@ export default function PreviewPage({
 
             {/* Integrations & Site Allowlist */}
             <div className="admin-card integrations-card">
-              <h3>Tích hợp & Danh sách Website cho phép (Allowlist)</h3>
+              <h3>Tích hợp và Danh sách Website cho phép (Allowlist)</h3>
               <ul className="integration-items-list">
                 <li>
                   <div>
@@ -817,7 +817,7 @@ export default function PreviewPage({
                 <li>
                   <div>
                     <strong>Tavily Web Search</strong>
-                    <p className="text-small text-muted">Giới hạn: Tối đa 5 kết quả / lượt tìm, tôn trọng robots.txt</p>
+                    <p className="text-small text-muted">Giới hạn: Tối đa 5 kết quả mỗi lượt tìm, tôn trọng robots.txt</p>
                   </div>
                   <span className="status-tag status-ready">Hoạt động</span>
                 </li>
@@ -901,7 +901,7 @@ export default function PreviewPage({
       {activeTab === "uc01" && (
         <div className="preview-section">
           <div className="preview-hero">
-            <h2>UC-01: Phân tích thương hiệu & Sinh tập prompt mục tiêu (PromptSet)</h2>
+            <h2>UC-01: Phân tích thương hiệu và Sinh tập prompt mục tiêu (PromptSet)</h2>
             <p>
               Đầu vào là brief tự do → Agent chuẩn hóa thành <code>BrandProfile</code>, phát hiện <code>missing_info</code>,
               và sinh tập ≥30 câu hỏi người dùng hay hỏi AI với 4 intent chuẩn.
@@ -911,7 +911,7 @@ export default function PreviewPage({
           <div className="uc01-grid">
             {/* Left: Brand Brief & Missing Info */}
             <div className="card">
-              <h3>1. Hồ sơ BrandProfile & Thông tin thiếu (Missing Info)</h3>
+              <h3>1. Hồ sơ BrandProfile và Thông tin thiếu (Missing Info)</h3>
               <p className="text-small text-muted">
                 Thương hiệu: <strong>{mockBrandProfile.name}</strong> · {mockBrandProfile.tagline}
               </p>
@@ -975,8 +975,8 @@ export default function PreviewPage({
                     aria-label="Lọc theo Chủ đề"
                   >
                     <option value="all">Tất cả chủ đề</option>
-                    <option value="Trà thảo mộc & Sức khỏe">Trà thảo mộc & Sức khỏe</option>
-                    <option value="Quy trình & Đóng gói">Quy trình & Đóng gói</option>
+                    <option value="Trà thảo mộc và Sức khỏe">Trà thảo mộc và Sức khỏe</option>
+                    <option value="Quy trình và Đóng gói">Quy trình và Đóng gói</option>
                     <option value="Thương hiệu">Thương hiệu</option>
                   </select>
                 </div>
@@ -1018,7 +1018,7 @@ export default function PreviewPage({
       {activeTab === "uc05_06" && (
         <div className="preview-section">
           <div className="preview-hero">
-            <h2>UC-05 & UC-06: Báo cáo Editor độc lập & Schema Markup JSON-LD</h2>
+            <h2>UC-05 và UC-06: Báo cáo Editor độc lập và Schema Markup JSON-LD</h2>
             <p>
               Editor agent chấm bài độc lập theo checklist ≥15 tiêu chí (phân định Rule vs LLM-as-judge) và sinh mã JSON-LD Article, FAQPage, HowTo.
             </p>
@@ -1106,7 +1106,7 @@ export default function PreviewPage({
         "name": "Nên uống trà thảo mộc giảm căng thẳng vào thời điểm nào trong ngày?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Thời điểm tốt nhất là khoảng 30-45 phút sau bữa tối hoặc trước khi đi ngủ 1 tiếng..."
+          "text": "Thời điểm tốt nhất là khoảng 30-45 phút sau bữa tối hoặc trước khi đi ngủ 1 tiếng…"
         }
       }
     ]
@@ -1138,7 +1138,7 @@ export default function PreviewPage({
               <div>
                 <strong>Tiến trình Job đo lường (Batch 32 câu hỏi × 3 lần lặp = 96 lời gọi)</strong>
                 <p className="text-small text-muted">
-                  Đã hoàn thành {jobProgress}/96 lời gọi · Token budget: 142.500 / 250.000 tokens · Tránh gọi lặp nhờ SQLite cache
+                  Đã hoàn thành {jobProgress}/96 lời gọi · Token budget: 142.500/250.000 tokens · Tránh gọi lặp nhờ SQLite cache
                 </p>
               </div>
               <div className="job-controls">
@@ -1171,7 +1171,7 @@ export default function PreviewPage({
               <thead>
                 <tr>
                   <th>Chỉ số</th>
-                  <th>Công thức & Ý nghĩa</th>
+                  <th>Công thức và Ý nghĩa</th>
                   <th>Trước khi có bài (Before)</th>
                   <th>Sau khi có bài (After)</th>
                   <th>Chênh lệch (Delta)</th>
@@ -1200,7 +1200,7 @@ export default function PreviewPage({
       {activeTab === "uc10" && (
         <div className="preview-section">
           <div className="preview-hero">
-            <h2>UC-10: Cổng duyệt an toàn & Xuất bản WordPress REST API</h2>
+            <h2>UC-10: Cổng duyệt an toàn và Xuất bản WordPress REST API</h2>
             <p>
               Minh họa màn hình phê duyệt xuất bản với đầy đủ pre-flight checklist, kiểm tra phiên bản bất biến,
               và cơ chế xử lý khi có bản mới đang soạn trong lúc bản cũ đang xuất bản.
@@ -1233,13 +1233,13 @@ export default function PreviewPage({
                 </div>
                 <div className="preflight-row pass">
                   <CheckCircle2 size={16} />
-                  <span>6. Nhãn minh bạch AI & Người duyệt con người đã đính kèm</span>
+                  <span>6. Nhãn minh bạch AI và Người duyệt con người đã đính kèm</span>
                 </div>
               </div>
             </div>
 
             <div className="card">
-              <h3>Minh họa đa phiên bản (Revisions & Approval Invariant)</h3>
+              <h3>Minh họa đa phiên bản (Revisions và Approval Invariant)</h3>
               <div className="revision-scenario-box">
                 <div className="scenario-item">
                   <strong>Tình huống: Bản cũ đã xuất bản, bản mới đang soạn:</strong>
@@ -1273,7 +1273,7 @@ export default function PreviewPage({
             <div className="team-member-card">
               <div className="member-header">
                 <span className="member-num">Thành viên 1</span>
-                <h3>Phân quyền 3 vai trò & Quản trị Workspace</h3>
+                <h3>Phân quyền 3 vai trò và Quản trị Workspace</h3>
               </div>
               <div className="member-scope">
                 <strong>Phạm vi phụ trách:</strong>
@@ -1293,7 +1293,7 @@ export default function PreviewPage({
             <div className="team-member-card">
               <div className="member-header">
                 <span className="member-num">Thành viên 2</span>
-                <h3>UC-01 (Brand & PromptSet) & UC-02 (RAG)</h3>
+                <h3>UC-01 (Brand và PromptSet) và UC-02 (RAG)</h3>
               </div>
               <div className="member-scope">
                 <strong>Phạm vi phụ trách:</strong>

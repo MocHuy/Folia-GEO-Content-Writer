@@ -58,7 +58,10 @@ test("newsroom shows the brand profile and saves and starts a content calendar",
   await page.goto(`/#newsrooms/${room.id}`);
   await schedule.click();
   await expect(calendar.getByLabel("Bộ prompt UC-01")).toContainText("Pha trà tại nhà");
-  await calendar.getByLabel("Ngày bắt đầu").fill("2026-11-23");
+  await calendar.getByLabel("Ngày bắt đầu", { exact: true }).first().click();
+  const datePicker = calendar.getByRole('group', { name: 'Ngày bắt đầu', exact: true });
+  await datePicker.getByRole('button', { name: /^\d{4}-\d{2}-23$/ }).click();
+  await datePicker.getByRole('button', { name: 'Áp dụng', exact: true }).click();
   await calendar.getByLabel("Cách tạo bài").selectOption("demo");
   await calendar.getByRole("button", { name: "Lưu và xem lịch" }).click();
   await expect(calendar.getByRole("heading", { name: /^Tuần [1-4]$/ })).toHaveCount(4);
@@ -107,7 +110,7 @@ test("navigation keeps the main tools and the account shortcut", async ({ page }
   await expect(navigation.getByRole("button", { name: "Xem trước giao diện" })).toHaveCount(0);
   await page.goto("/#prompt-dedup");
   await expect(page).toHaveURL(/#prompt-dedup$/);
-  await expect(page.getByLabel("Tập prompt / Phiên bản đã lưu")).toBeVisible();
+  await expect(page.getByLabel("Tập prompt và phiên bản đã lưu")).toBeVisible();
   await page.getByRole("button", { name: "Xem hồ sơ cá nhân" }).click();
   await expect(page).toHaveURL(/#profile$/);
   let requests = 0;
@@ -324,7 +327,7 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await expect(page).toHaveURL(new RegExp(`${articleHash}$`));
   await expect(newsroomTab).toHaveAttribute("aria-current", "page");
   await expect(draftHeading).toBeVisible();
-  await page.getByRole("button", { name: "Folia — về trang chủ" }).click();
+  await page.getByRole("button", { name: "Folia, về trang chủ" }).click();
   await expect(page.getByRole("region", { name: "Tòa soạn thử nghiệm" })).toContainText(brandDetails.description);
   const recent = page.getByRole("region", { name: "Hoạt động gần đây" });
   await recent.getByRole("button", { name: /Bài cùng phát triển/ }).click();
