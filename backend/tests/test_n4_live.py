@@ -1,3 +1,4 @@
+import copy
 import json
 
 import httpx
@@ -109,6 +110,38 @@ def test_app_uses_the_configured_model_without_allowing_browser_overrides(tmp_pa
     assert response.status_code == 201 and response.json()['model'] == 'test-model'
     assert client.post('/api/articles', json={**payload, 'model': 'browser-model'}).status_code == 400
     assert configured_client({}) is None
+
+
+@pytest.mark.parametrize('resume', [False, True])
+@pytest.mark.parametrize('old_model', ['gemini', 'legacy-enabled'])
+def test_retry_uses_current_default_after_provider_change(tmp_path, resume, old_model):
+    provider = configured_client({'API_KEY': 'stub', 'MODEL': 'current-model',
+                                  'MODELS': 'current-model,legacy-enabled',
+                                  'BASE_URL': 'https://model.example.test/v1'})
+    app = create_app(tmp_path / 'switch-model.sqlite3', provider, tick_seconds=100)
+    article = run_demo()
+    article.update(id='switch-model', engine='ai', status='failed', stageIndex=0,
+                   model=old_model, researchMode='library',
+                   lastFailure={'stage': 'writer', 'code': 'invalid_output'})
+    article['versions'] = [{'id': 'previous-version', 'model': old_model}]
+    app.state.store.state['articles'].append(article)
+    app.state.store.save()
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    previous_trace = copy.deepcopy(article['trace'])
+    outline, sources = copy.deepcopy(article['outline']), copy.deepcopy(article['evidenceSources'])
+    response = client.post('/api/articles/switch-model/run', json={'resumeWriting': resume, 'model': 'browser-override'})
+    assert response.status_code == 200, response.text
+    assert response.json()['model'] == 'current-model'
+    assert provider.for_model(response.json()['model']).model == 'current-model'
+    assert article['versions'] == [{'id': 'previous-version', 'model': old_model}]
+    assert article['trace'][:len(previous_trace)] == previous_trace
+    assert any(e['node'] == 'model-change' and e['model'] == 'current-model'
+               and e['previousModel'] == old_model for e in article['trace'])
+    if resume:
+        assert article['outline'] == outline and article['evidenceSources'] == sources
+    else:
+        assert article['status'] == 'researching'
 
 
 def test_retry_failed_writer_keeps_outline_and_web_sources(tmp_path):
