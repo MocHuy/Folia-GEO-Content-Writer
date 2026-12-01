@@ -561,7 +561,14 @@ def register_newsroom_routes(app, store):
         tenant = request.app.state.newsroom_services.get(newsroom_id, membership["name"])
         with tenant.store.lock:
             brand = tenant.store.state["brand"]
-            return {key: brand.get(key, "") for key in ("name", "tagline", "description", "products", "website")}
+            return {
+                **{
+                    key: brand.get(key, "")
+                    for key in ("name", "tagline", "description", "audience", "voice", "forbidden", "products", "website")
+                },
+                "articleCount": len(tenant.store.state.get("articles", [])),
+                "sourceCount": len(tenant.store.state.get("sources", [])),
+            }
 
     @app.get("/api/newsrooms/{newsroom_id}/members")
     async def list_members(newsroom_id: str, request: Request):

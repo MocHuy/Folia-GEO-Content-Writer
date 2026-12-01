@@ -13,10 +13,20 @@ interface RecentActivity {
   sample: boolean;
 }
 
+function activityTone(message: string): "ok" | "warn" | "error" | "neutral" {
+  const lower = message.toLocaleLowerCase("vi-VN");
+  if (lower.includes("lỗi") || lower.includes("thất bại") || lower.includes("từ chối")) return "error";
+  if (lower.includes("revise") || lower.includes("cần sửa") || lower.includes("chờ duyệt") || lower.includes("chưa đạt")) return "warn";
+  if (lower.includes("đã duyệt") || lower.includes("xuất bản") || lower.includes("đối chiếu") || lower.includes("pass")) return "ok";
+  return "neutral";
+}
+
 export default function Activity({
   navigate,
+  showNewsroomName = true,
 }: {
   navigate: (hash: string) => void;
+  showNewsroomName?: boolean;
 }) {
   const [events, setEvents] = useState<RecentActivity[] | null>(null);
   const [error, setError] = useState(false);
@@ -55,28 +65,35 @@ export default function Activity({
         </div>
       ) : (
         <ul>
-          {events.map((item) => (
-            <li key={`${item.newsroomId}/${item.articleId}`}>
-              <button
-                onClick={() =>
-                  navigate(
-                    `newsrooms/${item.newsroomId}/articles/${item.articleId}`,
-                  )
-                }
-              >
-                <span className="home-activity-copy">
-                  <strong>{item.title}</strong>
-                  <span>
-                    {item.newsroomName} · {item.sample ? "Dữ liệu mẫu" : item.message}
+          {events.map((item) => {
+            const detail = item.sample ? "Dữ liệu mẫu" : item.message;
+            const tone = activityTone(detail);
+            return (
+              <li key={`${item.newsroomId}/${item.articleId}`}>
+                <button
+                  onClick={() =>
+                    navigate(
+                      `newsrooms/${item.newsroomId}/articles/${item.articleId}`,
+                    )
+                  }
+                >
+                  <span className="home-activity-copy">
+                    <strong>{item.title}</strong>
+                    <span className="home-activity-detail">
+                      <span className={`home-activity-dot is-${tone}`} aria-hidden="true" />
+                      <span>
+                        {showNewsroomName ? `${item.newsroomName} · ${detail}` : detail}
+                      </span>
+                    </span>
                   </span>
-                </span>
-                <time dateTime={item.at}>
-                  {dateLabel(item.at)} · {timeLabel(item.at)}
-                </time>
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
+                  <time dateTime={item.at}>
+                    {dateLabel(item.at)} · {timeLabel(item.at)}
+                  </time>
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

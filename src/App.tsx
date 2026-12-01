@@ -2,7 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import {
   ArrowRight,
   BookOpen,
-  Building2,
   Check,
   CircleHelp,
   FileText,
@@ -31,7 +30,6 @@ import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
 import PromptDedup from "./pages/PromptDedup";
 import Profile from "./features/dashboard/Profile";
-import Newsrooms from "./features/dashboard/Newsrooms";
 import { InvitationNotifications } from "./features/newsrooms/members/InvitationNotifications";
 import { ManageNewsroomMembers } from "./features/newsrooms/members/NewsroomMembers";
 import { articleRole, type Newsroom } from "./features/newsrooms/types";
@@ -54,23 +52,23 @@ const pages: {
   group: string;
   description?: string;
 }[] = [
-  { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
-  { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
-  {
-    id: "preview",
-    name: "Xem trước giao diện",
-    icon: Sparkles,
-    group: "Xem trước đề xuất",
-    description: "3 vai trò & 8 UC nghiệp vụ",
-  },
-  {
-    id: "profile",
-    name: "Hồ sơ",
-    icon: UserRound as unknown as typeof FileText,
-    group: "Cá nhân",
-    description: "Tài khoản và không gian làm việc",
-  },
-];
+    { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
+    { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
+    {
+      id: "preview",
+      name: "Xem trước giao diện",
+      icon: Sparkles,
+      group: "Xem trước đề xuất",
+      description: "3 vai trò & 8 UC nghiệp vụ",
+    },
+    {
+      id: "profile",
+      name: "Hồ sơ",
+      icon: UserRound as unknown as typeof FileText,
+      group: "Cá nhân",
+      description: "Tài khoản và không gian làm việc",
+    },
+  ];
 type DeskTool = "brand" | "knowledge" | "wordpress";
 type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean };
 
@@ -237,9 +235,9 @@ export default function App() {
 
   const toggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+      document.documentElement.requestFullscreen().catch(() => { });
     } else {
-      document.exitFullscreen().catch(() => {});
+      document.exitFullscreen().catch(() => { });
     }
   }, []);
   const onDirtyChange = useCallback((dirty: boolean) => {
@@ -286,7 +284,7 @@ export default function App() {
           null,
           "",
           currentHash.current ||
-            window.location.pathname + window.location.search,
+          window.location.pathname + window.location.search,
         );
         return;
       }
@@ -324,7 +322,7 @@ export default function App() {
         "input, textarea, select, [contenteditable]",
       );
       if (!isAdmin && (workspaceEnabled || (route.page === "profile" && user?.role !== "member" && !!user)) &&
-          (event.metaKey || event.ctrlKey) && event.key === "k") {
+        (event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
         openArticleSearch();
       }
@@ -399,7 +397,6 @@ export default function App() {
 
   const navTabs: WorkspaceNavItem[] = [
     { id: "home", name: "Trang chủ", icon: House },
-    { id: "newsrooms", name: "Tòa soạn", icon: Building2 },
     { id: "profile", name: "Hồ sơ", icon: UserRound },
   ];
   if (workspaceEnabled) for (const p of availablePages) {
@@ -432,8 +429,14 @@ export default function App() {
   const pageTitle = page === "sample" ? "Bài mẫu" : page === "articles"
     ? (route.newsroomId ? "Bài viết" : articlePageName)
     : current.name;
-  const activeNav = page === "sample" ? undefined : route.newsroomId ? "newsrooms" : page;
+  const activeNav = page === "sample" ? undefined : (route.newsroomId || page === "newsrooms") ? "home" : page;
   const workspaceName = room ? newsroomDisplayName(room.name, data?.brand.name) : data?.brand.name;
+  const isFirstTimeOnboarding =
+    !isAdmin &&
+    !!memberships &&
+    !memberships.error &&
+    memberships.rooms.length === 0 &&
+    (page === "home" || page === "newsrooms");
   return (
     <div className="app-shell full-layout">
       <a
@@ -448,7 +451,7 @@ export default function App() {
       </a>
 
       <div className="main-shell">
-        <header className="topbar">
+        <header className={isFirstTimeOnboarding ? "topbar topbar-floating" : "topbar"}>
           <div className="topbar-left">
             <button
               className="topbar-brand"
@@ -461,64 +464,68 @@ export default function App() {
               </span>
             </button>
           </div>
-          <WorkspaceNavigation
-            tabs={navTabs}
-            activeId={activeNav}
-            onSelect={(pageId) => {
-              if (pageId === "home" || pageId === "newsrooms" || pageId === "collaboration") navigate(pageId);
-              else navigateDesk(pageId);
-            }}
-          />
+          {!isFirstTimeOnboarding && (
+            <WorkspaceNavigation
+              tabs={navTabs}
+              activeId={activeNav}
+              onSelect={(pageId) => {
+                if (pageId === "home" || pageId === "newsrooms" || pageId === "collaboration") navigate(pageId);
+                else navigateDesk(pageId);
+              }}
+            />
+          )}
 
-          <div className="topbar-right">
-            {workspaceEnabled && (!room || (data?.articles.length && (route.page !== "articles" || route.id))) ? <button
-              className="topbar-search-trigger"
-              onClick={openArticleSearch}
-              title="Tìm kiếm bài viết (Ctrl K)"
-            >
-              <Search size={14} />
-              <span>Tìm bài viết...</span>
-              <kbd>Ctrl K</kbd>
-            </button> : null}
+          {!isFirstTimeOnboarding && (
+            <div className="topbar-right">
+              {workspaceEnabled && (!room || (data?.articles.length && (route.page !== "articles" || route.id))) ? <button
+                className="topbar-search-trigger"
+                onClick={openArticleSearch}
+                title="Tìm kiếm bài viết (Ctrl K)"
+              >
+                <Search size={14} />
+                <span>Tìm bài viết...</span>
+                <kbd>Ctrl K</kbd>
+              </button> : null}
 
-            {data && <button className="icon-button" onClick={() => setHelpOpen(true)} aria-label="Hướng dẫn sử dụng Folia" title="Hướng dẫn sử dụng Folia">
-              <CircleHelp size={17} />
-            </button>}
+              {data && <button className="icon-button" onClick={() => setHelpOpen(true)} aria-label="Hướng dẫn sử dụng Folia" title="Hướng dẫn sử dụng Folia">
+                <CircleHelp size={17} />
+              </button>}
 
-            <InvitationNotifications key={user.username} onAccept={(accepted) => {
-              openNewsroom(accepted);
-              retryNewsrooms();
-            }} />
+              <InvitationNotifications key={user.username} onAccept={(accepted) => {
+                openNewsroom(accepted);
+                retryNewsrooms();
+              }} />
 
-            <button
-              className="topbar-user-pill"
-              onClick={() => navigateDesk("profile")}
-              title={`Hồ sơ: ${user.username} (${roleLabels[room?.role ?? user.role]})`}
-              aria-label="Xem hồ sơ cá nhân"
-            >
-              <span className="topbar-user-avatar" aria-hidden="true">
-                {user.username.slice(0, 1).toUpperCase()}
-              </span>
-              <span className="topbar-user-name">
-                {user.username.charAt(0).toUpperCase() + user.username.slice(1)}
-              </span>
-            </button>
+              <button
+                className="topbar-user-pill"
+                onClick={() => navigateDesk("profile")}
+                title={`Hồ sơ: ${user.username} (${roleLabels[room?.role ?? user.role]})`}
+                aria-label="Xem hồ sơ cá nhân"
+              >
+                <span className="topbar-user-avatar" aria-hidden="true">
+                  {user.username.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="topbar-user-name">
+                  {user.username.charAt(0).toUpperCase() + user.username.slice(1)}
+                </span>
+              </button>
 
-            <button
-              className="topbar-fullscreen-btn"
-              onClick={toggleFullscreen}
-              title={isFullscreen ? "Thu nhỏ (Esc)" : "Toàn màn hình (F11)"}
-              aria-label={isFullscreen ? "Thoát toàn màn hình" : "Chế độ toàn màn hình"}
-            >
-              {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            </button>
-          </div>
+              <button
+                className="topbar-fullscreen-btn"
+                onClick={toggleFullscreen}
+                title={isFullscreen ? "Thu nhỏ (Esc)" : "Toàn màn hình (F11)"}
+                aria-label={isFullscreen ? "Thoát toàn màn hình" : "Chế độ toàn màn hình"}
+              >
+                {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              </button>
+            </div>
+          )}
         </header>
         {((deskPage && (!route.id || route.id === "new")) || page === "sample") && (
           <nav className="topbar-breadcrumb" aria-label="Đường dẫn điều hướng">
             {room && workspaceName && <>
-              <button className="breadcrumb-item breadcrumb-ancestor breadcrumb-newsrooms" onClick={() => navigate("newsrooms")}>
-                Tòa soạn
+              <button className="breadcrumb-item breadcrumb-ancestor breadcrumb-newsrooms" onClick={() => navigate("home")}>
+                Trang chủ
               </button>
               <span className="breadcrumb-separator breadcrumb-newsrooms" aria-hidden="true">/</span>
               <button
@@ -568,23 +575,20 @@ export default function App() {
               <h1>Trang dành cho quản trị viên</h1>
               <button className="button button-secondary" onClick={() => navigate("home")}>Về trang chủ</button>
             </section>
-          ) : page === "home" ? (
+          ) : page === "home" || page === "newsrooms" ? (
             <WorkspaceHome
-              key={user.username} rooms={memberships?.rooms}
-              activeRoomId={readSession(selectionKey)} loadError={memberships?.error}
-              onRetry={retryNewsrooms} navigate={navigate}
+              key={user.username}
+              rooms={memberships?.rooms}
+              activeRoomId={readSession(selectionKey)}
+              loadError={memberships?.error}
+              creating={!!route.createNewsroom}
+              onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "home")}
+              onChoose={openNewsroom}
+              onRetry={retryNewsrooms}
+              navigate={navigate}
             />
           ) : page === "sample" ? (
             <SampleArticle inWorkspace navigate={navigate} />
-          ) : page === "newsrooms" ? (
-            <Newsrooms
-              rooms={memberships?.rooms}
-              listError={memberships?.error}
-              creating={!!route.createNewsroom}
-              onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "newsrooms")}
-              onRetry={retryNewsrooms}
-              onChoose={openNewsroom}
-            />
           ) : page === "collaboration" ? (
             <Collaboration username={user.username} onChoose={openNewsroom} />
           ) : checkingRoom ? (
@@ -656,85 +660,85 @@ export default function App() {
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
-              {route.page === "articles" &&
-                (route.id === "new" ? (
-                  <CreateArticlePage
-                    data={data}
-                    connected={connected}
-                    onCreated={onCreated}
-                    navigate={navigateDesk}
-                    onOpenSources={() => setDeskTool("knowledge")}
-                    onDirtyChange={onDirtyChange}
-                  />
-                ) : route.id ? (
-                  article ? (
-                    <ArticleDetail
-                      role={user.role}
-                      canPublish={room ? room.canPublish : undefined}
-                      newsroomId={room?.id}
-                      key={`${listKey}:${article.id}`}
-                      article={article}
-                      sources={article.evidenceSources || data.sources}
-                      refresh={refresh}
-                      notify={setToast}
+                {route.page === "articles" &&
+                  (route.id === "new" ? (
+                    <CreateArticlePage
+                      data={data}
                       connected={connected}
-                      aiConfigured={!!data.ai?.configured}
-                      researchConfigured={!!data.research?.configured}
-                      librarySourceCount={data.sources.filter((source) => source.origin === "web").length}
+                      onCreated={onCreated}
+                      navigate={navigateDesk}
                       onOpenSources={() => setDeskTool("knowledge")}
-                      onOpenSettings={() => setDeskTool("wordpress")}
                       onDirtyChange={onDirtyChange}
                     />
+                  ) : route.id ? (
+                    article ? (
+                      <ArticleDetail
+                        role={user.role}
+                        canPublish={room ? room.canPublish : undefined}
+                        newsroomId={room?.id}
+                        key={`${listKey}:${article.id}`}
+                        article={article}
+                        sources={article.evidenceSources || data.sources}
+                        refresh={refresh}
+                        notify={setToast}
+                        connected={connected}
+                        aiConfigured={!!data.ai?.configured}
+                        researchConfigured={!!data.research?.configured}
+                        librarySourceCount={data.sources.filter((source) => source.origin === "web").length}
+                        onOpenSources={() => setDeskTool("knowledge")}
+                        onOpenSettings={() => setDeskTool("wordpress")}
+                        onDirtyChange={onDirtyChange}
+                      />
+                    ) : (
+                      <div className="empty">
+                        <h2>Không tìm thấy bài viết</h2>
+                        <p>
+                          Bài này không còn trong tòa soạn đang mở.
+                        </p>
+                        <button
+                          className="button button-secondary"
+                          onClick={() => navigateDesk("articles")}
+                        >
+                          Về bài viết
+                        </button>
+                      </div>
+                    )
                   ) : (
-                    <div className="empty">
-                      <h2>Không tìm thấy bài viết</h2>
-                      <p>
-                        Bài này không còn trong tòa soạn đang mở.
-                      </p>
-                      <button
-                        className="button button-secondary"
-                        onClick={() => navigateDesk("articles")}
-                      >
-                        Về bài viết
-                      </button>
-                    </div>
-                  )
-                ) : (
-                  <Articles
-                    key={listKey}
-                    newsroomName={room ? workspaceName : undefined}
-                    brand={room ? data.brand : undefined}
-                    aiConfigured={data.mode === "ai-enabled"}
-                    openPrompts={() => navigateDesk("prompt-dedup")}
-                    role={user.role}
-                    articles={data.articles}
-                    onCreate={() => navigateDesk("articles/new")}
-                    openArticle={(id) => navigateDesk(`articles/${id}`)}
-                    state={list}
-                    onStateChange={(value) => {
-                      const next = { ...list, ...value };
-                      setLists((current) => ({ ...current, [listKey]: next }));
-                      try { sessionStorage.setItem(listKey, JSON.stringify(next)); }
-                      catch { /* Session storage may be unavailable. */ }
-                    }}
-                    onSample={() => navigate("sample")}
-                    tools={<>
-                      {room?.role === "owner" && <ManageNewsroomMembers newsroom={room} />}
-                      <button className="button button-secondary" onClick={() => setDeskTool("knowledge")}>
-                        <BookOpen size={15} /> Nguồn tài liệu <small>{data.sources.length}</small>
-                      </button>
-                      <button className="button button-secondary" onClick={() => setDeskTool("brand")}>
-                        <Settings2 size={15} /> Cài đặt tòa soạn
-                      </button>
-                    </>}
-                  />
-                ))}
-              {route.page === "prompt-dedup" && <PromptDedup readOnly={user.role === 'reviewer'} />}
-              {route.page === "preview" && PreviewPage && user.role !== "member" && (
-                <Suspense fallback={<p role="status">Đang tải giao diện xem trước…</p>}>
-                  <PreviewPage key={user.role} initialRole={user.role === "owner" ? "writer" : user.role} navigate={navigateDesk} />
-                </Suspense>
-              )}
+                    <Articles
+                      key={listKey}
+                      newsroomName={room ? workspaceName : undefined}
+                      brand={room ? data.brand : undefined}
+                      aiConfigured={data.mode === "ai-enabled"}
+                      openPrompts={() => navigateDesk("prompt-dedup")}
+                      role={user.role}
+                      articles={data.articles}
+                      onCreate={() => navigateDesk("articles/new")}
+                      openArticle={(id) => navigateDesk(`articles/${id}`)}
+                      state={list}
+                      onStateChange={(value) => {
+                        const next = { ...list, ...value };
+                        setLists((current) => ({ ...current, [listKey]: next }));
+                        try { sessionStorage.setItem(listKey, JSON.stringify(next)); }
+                        catch { /* Session storage may be unavailable. */ }
+                      }}
+                      onSample={() => navigate("sample")}
+                      tools={<>
+                        {room?.role === "owner" && <ManageNewsroomMembers newsroom={room} />}
+                        <button className="button button-secondary" onClick={() => setDeskTool("knowledge")}>
+                          <BookOpen size={15} /> Nguồn tài liệu <small>{data.sources.length}</small>
+                        </button>
+                        <button className="button button-secondary" onClick={() => setDeskTool("brand")}>
+                          <Settings2 size={15} /> Cài đặt tòa soạn
+                        </button>
+                      </>}
+                    />
+                  ))}
+                {route.page === "prompt-dedup" && <PromptDedup readOnly={user.role === 'reviewer'} />}
+                {route.page === "preview" && PreviewPage && user.role !== "member" && (
+                  <Suspense fallback={<p role="status">Đang tải giao diện xem trước…</p>}>
+                    <PreviewPage key={user.role} initialRole={user.role === "owner" ? "writer" : user.role} navigate={navigateDesk} />
+                  </Suspense>
+                )}
               </>}
             </>
           )}

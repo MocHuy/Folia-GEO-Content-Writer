@@ -85,7 +85,10 @@ def test_newsroom_suggestion_uses_website_and_leaves_creation_to_user(tmp_path, 
     assert response.status_code == 201
     room = response.json()
     assert room["name"] == "Góc trà"
-    assert client.get(f"/api/newsrooms/{room['id']}/overview").json()["website"] == website
+    overview = client.get(f"/api/newsrooms/{room['id']}/overview").json()
+    assert overview["website"] == website
+    assert "voice" in overview and "audience" in overview
+    assert overview["articleCount"] == 0 and overview["sourceCount"] == 0
 
 
 def test_registration_and_newsroom_membership_are_scoped(tmp_path):
