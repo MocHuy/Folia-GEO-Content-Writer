@@ -3,17 +3,16 @@
 .prompt-mode { color: var(--accent-ink); background: var(--surface-cool); border: 1px solid var(--accent-pale); border-radius: 4px; padding: 5px 9px; }
 .prompt-generation label { display: block; font-weight: 500; }
 .prompt-generation textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px; font: inherit; line-height: 1.7; border: 1px solid var(--line); border-radius: 4px; background: white; margin-top: 8px; }
-.prompt-generation textarea:focus-visible, .prompt-generation select:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 2px; }
 .prompt-generation small { color: var(--muted); }
 .prompt-report { padding: 14px 0; margin: 16px 0; border-block: 1px solid var(--line); line-height: 1.7; }
 .prompt-report p { margin: 6px 0 0; }
-.prompt-report p:last-child { color: #806635; }
+.prompt-report p:last-child { color: var(--amber); }
 .prompt-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; padding: 10px 0; }
-.prompt-filters select { display: block; margin-top: 6px; padding: 6px; font: inherit; border: 1px solid var(--line); border-radius: 4px; background: white; max-width: 280px; }
 .prompt-filters span { color: var(--muted); margin-left: auto; padding-bottom: 6px; }
 .prompt-table-scroll { overflow-x: auto; }
 .prompt-generation table { border-collapse: collapse; width: 100%; text-align: left; min-width: 820px; }
-.prompt-generation th, .prompt-generation td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.7; overflow-wrap: anywhere; }
+.prompt-generation th,
+.prompt-generation td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.7; overflow-wrap: anywhere; }
 .prompt-generation th { color: var(--muted); font-weight: 500; font-size: 12px; background: var(--paper); }
 .prompt-generation td:nth-child(2) { min-width: 260px; }
 .prompt-issues { padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -35,7 +34,7 @@
   border: 1px solid var(--line, var(--line));
   border-left: 4px solid var(--accent, var(--accent-ink));
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -87,7 +86,7 @@
 }
 
 .prompt-dedup-card {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line, var(--line));
   border-radius: 8px;
   padding: 20px;
@@ -127,17 +126,6 @@
 .prompt-dedup-field label {
   font-size: 13px;
   font-weight: 500;
-  color: var(--ink, var(--ink));
-}
-
-.prompt-dedup-field select {
-  min-height: 38px;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #fff;
-  font: inherit;
-  font-size: 13px;
   color: var(--ink, var(--ink));
 }
 
@@ -190,28 +178,28 @@
 }
 
 .prompt-dedup-status-badge.status-pending {
-  background: #fdf3d8;
-  color: #8a6100;
-  border: 1px solid #f2e0a6;
+  background: var(--paper-warm);
+  color: var(--amber);
+  border: 1px solid var(--amber-pale);
 }
 
 .prompt-dedup-status-badge.status-passed {
-  background: #eef8f2;
-  color: #1e7040;
-  border: 1px solid #c9ebd4;
+  background: var(--surface-cool);
+  color: var(--green);
+  border: 1px solid var(--line);
 }
 
 .prompt-dedup-status-badge.status-needs_review {
-  background: #fdf6ea;
-  color: #9c6308;
-  border: 1px solid #f6deb4;
+  background: var(--paper);
+  color: var(--amber);
+  border: 1px solid var(--amber-pale);
 }
 
 .prompt-dedup-status-badge.status-not_passed,
 .prompt-dedup-status-badge.status-failed {
-  background: #fdf1f1;
-  color: #ad2828;
-  border: 1px solid #f7cece;
+  background: var(--paper);
+  color: var(--accent);
+  border: 1px solid var(--line);
 }
 
 .prompt-dedup-status-badge.status-idle {
@@ -223,7 +211,7 @@
 .prompt-dedup-import {
   border: 1px solid var(--line, var(--line));
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   padding: 16px 20px;
 }
 
@@ -283,12 +271,12 @@
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
+  background: var(--surface);
   resize: vertical;
 }
 
 .prompt-dedup-panel-card {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line, var(--line));
   border-radius: 8px;
   padding: 20px;
@@ -297,7 +285,7 @@
 .prompt-dedup-history {
   border: 1px solid var(--line, var(--line));
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface);
   padding: 16px 20px;
 }
 

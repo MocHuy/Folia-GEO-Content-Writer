@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRight,
+  ChevronRight,
   BookOpen,
   Check,
   CircleHelp,
@@ -456,7 +457,7 @@ export default function App() {
             <button
               className="topbar-brand"
               onClick={() => navigate("home")}
-              aria-label="Folia — về trang chủ"
+              aria-label="Folia, về trang chủ"
             >
               <BrandMark />
               <span className="brand-text">
@@ -483,7 +484,7 @@ export default function App() {
                 title="Tìm kiếm bài viết (Ctrl K)"
               >
                 <Search size={14} />
-                <span>Tìm bài viết...</span>
+                <span>Tìm bài viết…</span>
                 <kbd>Ctrl K</kbd>
               </button> : null}
 
@@ -527,7 +528,7 @@ export default function App() {
               <button className="breadcrumb-item breadcrumb-ancestor breadcrumb-newsrooms" onClick={() => navigate("home")}>
                 Trang chủ
               </button>
-              <span className="breadcrumb-separator breadcrumb-newsrooms" aria-hidden="true">/</span>
+              <span className="breadcrumb-separator breadcrumb-newsrooms" aria-hidden="true"><ChevronRight size={12} /></span>
               <button
                 className="breadcrumb-item breadcrumb-workspace"
                 onClick={() => navigate(newsroomHash(room.id))}
@@ -535,7 +536,7 @@ export default function App() {
               >
                 <span>{workspaceName}</span>
               </button>
-              <span className="breadcrumb-separator" aria-hidden="true">/</span>
+              <span className="breadcrumb-separator" aria-hidden="true"><ChevronRight size={12} /></span>
             </>}
 
             {route.id ? (
@@ -554,7 +555,7 @@ export default function App() {
 
             {route.id === "new" && (
               <>
-                <span className="breadcrumb-separator" aria-hidden="true">/</span>
+                <span className="breadcrumb-separator" aria-hidden="true"><ChevronRight size={12} /></span>
                 <span
                   className="breadcrumb-item breadcrumb-article"
                   aria-current="page"

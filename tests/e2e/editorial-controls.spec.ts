@@ -7,6 +7,9 @@ test('date range, time dropdown and sort filter actual articles and close predic
     new Date(item.updatedAt) > date ? new Date(item.updatedAt) : date, new Date(0));
   await page.clock.setFixedTime(new Date(latest.getFullYear(), latest.getMonth(), 10, 12));
   await page.goto('/#articles');
+  const sort = page.getByLabel('Sắp xếp bài viết', { exact: true });
+  expect(await sort.evaluate(element => ({ height: getComputedStyle(element).height, font: getComputedStyle(element).fontSize }))).toEqual({ height: '36px', font: '13px' });
+  await expect(page.getByText('Từ ngày', { exact: true })).toBeVisible();
   await page.getByLabel('Sắp xếp bài viết', { exact: true }).selectOption('oldest');
   await page.getByLabel('Sắp xếp bài viết', { exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('sort-dropdown.png'), animations: 'disabled' });
@@ -30,13 +33,22 @@ test('date range, time dropdown and sort filter actual articles and close predic
   await expect(calendar).not.toBeVisible();
   await expect(after).toBeFocused();
   await after.click();
-  await page.getByRole('banner').click({ position: { x: 250, y: 20 } });
+  const banner = page.getByRole('banner');
+  const bannerWidth = (await banner.boundingBox())!.width;
+  await banner.click({ position: { x: bannerWidth - 12, y: 20 } });
   await expect(calendar).not.toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await after.click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('calendar-mobile.png'), animations: 'disabled' });
   expect(await calendar.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 480 });
+  await after.click();
+  expect(await calendar.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    return bounds.top >= 0 && bounds.bottom <= innerHeight;
+  })).toBe(true);
 });
 
 test('newsroom profile groups identity and fields, article keeps tools separate from the draft', async ({ page }, testInfo) => {
@@ -53,6 +65,7 @@ test('newsroom profile groups identity and fields, article keeps tools separate 
   const modal = page.getByRole('dialog', { name: 'Cài đặt tòa soạn' });
   await expect(modal.getByRole('complementary', { name: 'Thông tin tòa soạn' })).toContainText('@' + username);
   await expect(modal.getByLabel(/Giới thiệu thương hiệu/)).toBeVisible();
+  expect(await modal.locator('.modal-heading').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   await page.screenshot({ path: testInfo.outputPath('newsroom-profile.png'), animations: 'disabled' });
   await modal.getByRole('tab', { name: 'Hồ sơ tòa soạn' }).focus();
   await page.keyboard.press('ArrowRight');

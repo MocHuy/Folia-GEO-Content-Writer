@@ -64,7 +64,7 @@ export default function WorkspaceNavigation({ tabs, activeId, onSelect }: Worksp
       })}
       {secondary.length > 0 && (
         <details className="workspace-nav-more" ref={menuRef}>
-          <summary className="workspace-nav-link" data-active={secondaryActive || undefined}>
+          <summary data-plain className="workspace-nav-link" data-active={secondaryActive || undefined}>
             <MoreHorizontal size={18} />
             <span>Thêm</span>
           </summary>

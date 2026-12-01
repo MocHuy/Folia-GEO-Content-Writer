@@ -38,7 +38,7 @@ export default function Profile({
 
   return (
     <div className="profile-page-container">
-      <PageHeading title="Hồ sơ & Tài khoản" />
+      <PageHeading title="Hồ sơ và tài khoản" />
 
       <div className="profile-grid">
         {/* User Account Card */}
@@ -97,7 +97,7 @@ export default function Profile({
             </div>
             {brand.tagline && (
               <div className="workspace-stat-item">
-                <span className="workspace-stat-label">Định vị / Khẩu hiệu</span>
+                <span className="workspace-stat-label">Định vị/Khẩu hiệu</span>
                 <span className="workspace-stat-value">{brand.tagline}</span>
               </div>
             )}
@@ -118,7 +118,7 @@ export default function Profile({
               <Keyboard size={18} />
             </div>
             <div>
-              <h3>Phím tắt & Điều hướng</h3>
+              <h3>Phím tắt và điều hướng</h3>
               <p className="profile-card-subtitle">Thao tác nhanh trên hệ thống</p>
             </div>
           </div>
@@ -135,7 +135,7 @@ export default function Profile({
               </li>
             )}
             <li>
-              <span>Đóng hộp thoại trợ giúp / popup</span>
+              <span>Đóng hộp thoại trợ giúp</span>
               <kbd>Esc</kbd>
             </li>
           </ul>

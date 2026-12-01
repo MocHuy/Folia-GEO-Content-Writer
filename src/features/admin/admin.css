@@ -66,8 +66,8 @@
   min-height: 32px;
 }
 
-.admin-pass { color: #315642; }
-.admin-fail { color: #9b3630; }
+.admin-pass { color: var(--green); }
+.admin-fail { color: var(--accent); }
 
 .admin-agent-config {
   display: flex;
@@ -128,17 +128,6 @@
   gap: 8px;
   color: var(--muted);
   font-size: 12px;
-}
-
-.admin-eval-filter select {
-  min-height: 34px;
-  max-width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 4px 8px;
-  font: inherit;
 }
 
 .admin-eval-layout {
@@ -276,11 +265,6 @@
 
 .admin-publishing-case summary::-webkit-details-marker { display: none; }
 
-.admin-publishing-case summary:focus-visible {
-  outline: 2px solid var(--accent-border);
-  outline-offset: 2px;
-}
-
 .admin-publishing-chevron {
   margin-top: 3px;
   color: var(--muted);
@@ -373,7 +357,7 @@
     flex-wrap: wrap;
   }
   .admin-content .account-table th,
-  .admin-content .account-table td {
+.admin-content .account-table td {
     padding: 10px 8px;
   }
   .admin-content .account-table th {
@@ -432,12 +416,6 @@
 .editorial-reader-choice {
   min-width: 0;
   font-size: 13px;
-}
-
-.editorial-reader-choice select {
-  display: block;
-  width: 100%;
-  margin-top: 5px;
 }
 
 .editorial-reader-status {
@@ -544,17 +522,17 @@
 }
 
 .editorial-mark[data-source="expected"] mark {
-  background: #f6ebcb;
-  border-bottom: 2px dashed #90631d;
+  background: var(--amber-pale);
+  border-bottom: 2px dashed var(--amber);
 }
 
 .editorial-mark[data-source="passed"] mark {
-  background: #e5efe4;
+  background: var(--surface-cool);
   border-bottom: 2px solid var(--green);
 }
 
 .editorial-mark[aria-pressed="true"] mark {
-  box-shadow: 0 0 0 1px currentColor;
+  box-shadow: none;
 }
 
 .editorial-review-notes {
@@ -619,13 +597,13 @@
 }
 
 .editorial-reader-legend i[data-source="expected"] {
-  border: 1px dashed #90631d;
-  background: #f6ebcb;
+  border: 1px dashed var(--amber);
+  background: var(--amber-pale);
 }
 
 .editorial-reader-legend i[data-source="passed"] {
   border-color: var(--green);
-  background: #e5efe4;
+  background: var(--surface-cool);
 }
 
 .editorial-note-detail {
@@ -673,7 +651,7 @@
   background: var(--accent-pale);
 }
 
-.editorial-note-list li[data-source="passed"] .editorial-note-toggle[aria-pressed="true"] { background: #e5efe4; }
+.editorial-note-list li[data-source="passed"] .editorial-note-toggle[aria-pressed="true"] { background: var(--surface-cool); }
 
 .editorial-note-list small {
   color: var(--muted);

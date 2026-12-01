@@ -94,6 +94,7 @@ def review_article(article, call, related=(), comparison_sources=None, fixture=F
         'editor', 'Bạn là Editor & SEO Optimizer, đánh giá TOÀN BÀI theo rubric. '
         'Chỉ đánh giá sáu tiêu chí trong rubric, không thay kết quả rule. '
         'Không sửa bài, không gọi tool. Nếu thiếu dữ liệu cần thiết để đánh giá một tiêu chí thì passed=false và nêu dữ liệu cần bổ sung. '
+        'Đánh dấu bản thảo dùng em dash (U+2014) hoặc en dash (U+2013); đề nghị dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không tự đề xuất số liệu, nhãn hiệu hoặc model sản phẩm chưa có trong đầu vào. '
         'Trả duy nhất object reviews có đúng sáu key rule ID trong rubric. '
         'Mỗi key có passed (boolean), location, message, suggestion. '

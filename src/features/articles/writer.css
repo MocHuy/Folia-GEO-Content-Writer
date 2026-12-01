@@ -14,15 +14,6 @@
   color: var(--muted);
   font-size: 12px;
 }
-.article-revision-picker select {
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--control-line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
 .article-revision-content { margin-top: 16px; }
 .article-revision-content > h3 { margin-bottom: 10px; }
 
@@ -69,8 +60,4 @@
 }
 .writer-panel summary {
   cursor: pointer;
-}
-[data-location]:focus {
-  outline: 2px solid var(--accent-border);
-  outline-offset: 5px;
 }

@@ -8,7 +8,7 @@
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface);
 }
 .article-workflow-icon {
   flex: none;
@@ -27,8 +27,8 @@
   flex: none;
   padding: 2px 6px;
   border-radius: 3px;
-  background: #fbf0dd;
-  color: #855315;
+  background: var(--paper-warm);
+  color: var(--accent-strong);
   font-size: 11px;
   font-weight: 600;
 }
@@ -103,17 +103,17 @@
   display: inline-block;
   padding: 1px 5px;
   border-radius: 3px;
-  background: var(--accent-pale, #ede7dc);
-  color: var(--accent-ink, #24211e);
+  background: var(--accent-pale);
+  color: var(--accent-ink);
   font-size: 11px;
   font-weight: 500;
 }
 .text-error {
-  color: #b33927;
+  color: var(--accent);
   font-weight: 500;
 }
 .text-attention {
-  color: #895916;
+  color: var(--amber);
   font-weight: 500;
 }
 
@@ -157,7 +157,7 @@
   padding: 0 5px;
   place-items: center;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -218,7 +218,7 @@
   min-height: 32px;
   padding: 5px 9px;
   border: 1px solid var(--control-line);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   cursor: pointer;
   font-size: 12px;
@@ -243,8 +243,8 @@
   width: min(520px, calc(100vw - 36px));
   padding: 13px;
   border: 1px solid var(--control-line);
-  background: #fff;
-  box-shadow: 0 8px 24px #25213014;
+  background: var(--surface);
+  box-shadow: none;
 }
 .article-filter-disclosure .list-advanced-filters label {
   display: grid;
@@ -258,22 +258,11 @@
 .article-filter-disclosure .list-advanced-filters label:nth-child(2) {
   grid-template-columns: 1fr;
 }
-.article-filter-disclosure .list-advanced-filters select {
-  width: 100%;
-  min-width: 0;
-  height: 34px;
-  padding: 0 8px;
-  border: 1px solid var(--control-line);
-  border-radius: 2px;
-  background: white;
-  color: var(--ink);
-  font-size: 12px;
-}
 
 .article-list-panel {
   border: 1px solid var(--line);
   border-radius: 3px;
-  background: #fff;
+  background: var(--surface);
 }
 .article-list-table {
   width: 100%;
@@ -288,7 +277,7 @@
   height: 38px;
   padding: 9px 14px;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: var(--surface);
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
@@ -314,7 +303,7 @@
   height: 64px;
   padding: 9px 14px;
   border-bottom: 1px solid var(--surface-cool);
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
   font-size: 12px;
   vertical-align: middle;
@@ -370,7 +359,7 @@
 }
 .article-list-table .metadata-dot {
   padding: 0 4px;
-  color: #a1a8b2;
+  color: var(--control-line);
 }
 .article-list-table .status-tag {
   max-width: 100%;
@@ -380,16 +369,16 @@
   font-weight: 500;
 }
 .article-list-table .status-ready {
-  border-color: #bfdfcd;
-  background: #edf7f1;
-  color: #246944;
+  border-color: var(--line);
+  background: var(--surface-cool);
+  color: var(--green);
 }
 .article-list-table .status-attention,
 .article-list-table .status-rejected,
 .article-list-table .status-failed {
-  border-color: #ead5b6;
-  background: #fbf4e8;
-  color: #895916;
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--amber);
 }
 .article-list-table .status-researching,
 .article-list-table .status-writing,
@@ -399,9 +388,9 @@
   color: var(--accent-ink);
 }
 .article-list-table .status-draft {
-  border-color: #e0e4e9;
-  background: #f6f7f9;
-  color: #667080;
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--muted);
 }
 .article-list-table .status-published {
   border-color: var(--accent-border);
@@ -474,7 +463,7 @@
     width: min(250px, calc(100vw - 44px));
   }
   .article-filter-disclosure .list-advanced-filters label:first-child,
-  .article-filter-disclosure .list-advanced-filters label:nth-child(2) {
+.article-filter-disclosure .list-advanced-filters label:nth-child(2) {
     grid-template-columns: 62px minmax(0, 1fr);
     align-items: center;
   }
@@ -482,7 +471,7 @@
     overflow: visible;
   }
   .article-list-table .article-table,
-  .article-list-table .article-table tbody {
+.article-list-table .article-table tbody {
     display: block;
     width: 100%;
   }
@@ -719,7 +708,7 @@
 
 /* One working sheet holds the controls and their data. */
 .article-library {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 17px 18px 0;
@@ -769,7 +758,7 @@
     width: 3%;
   }
   .article-list-table .article-table th,
-  .article-list-table .article-table td {
+.article-list-table .article-table td {
     padding-left: 12px;
     padding-right: 8px;
   }

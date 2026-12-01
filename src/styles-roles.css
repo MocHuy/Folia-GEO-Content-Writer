@@ -17,10 +17,12 @@
 .account-library { max-width: 1040px; }
 .account-library > .account-toolbar { padding-top: 14px; padding-bottom: 14px; align-items: center; }
 .account-table { width: 100%; }
-.account-table th, .account-table td { width: auto; text-align: left; padding: 16px; }
+.account-table th,
+.account-table td { width: auto; text-align: left; padding: 16px; }
 .account-table tbody tr { cursor: default; }
 .account-alias { display: block; margin-top: 3px; color: var(--muted); }
-.brand-form input[readonly], .brand-form textarea[readonly] { background: var(--paper); color: var(--ink); }
+.brand-form input[readonly],
+.brand-form textarea[readonly] { background: var(--paper); color: var(--ink); }
 .article-library > .list-toolbar .filter-tabs { min-width: 0; }
 .list-search-wrapper { min-width: 0; }
 .list-search-wrapper > .list-search { min-width: 0; flex: 1; }
@@ -28,7 +30,8 @@
   .article-library > .list-subtoolbar { align-items: stretch; flex-direction: column; gap: 8px; }
   .account-library > .account-toolbar { flex-direction: row; }
   .account-library .account-table { min-width: 0; table-layout: fixed; }
-  .account-table th, .account-table td { padding: 12px 8px; font-size: 12px; overflow-wrap: anywhere; }
+  .account-table th,
+.account-table td { padding: 12px 8px; font-size: 12px; overflow-wrap: anywhere; }
   .account-table th:first-child { width: 25%; }
   .account-table th:last-child { width: 34%; }
   .article-library > .list-toolbar .filter-tabs { max-width: 100%; overflow-x: auto; }

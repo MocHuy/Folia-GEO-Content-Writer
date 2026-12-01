@@ -7,6 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "lint:ui": "node scripts/ui-lint.mjs src",
     "dev": "node scripts/dev.mjs",
     "dev:be": "node scripts/python.mjs start",
     "dev:fe": "vite",

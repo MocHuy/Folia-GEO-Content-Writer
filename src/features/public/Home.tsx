@@ -54,7 +54,7 @@ export default function Home({
           </nav>
         </div>
       </header>
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1}>
         <SampleArticle navigate={navigate} />
       </main>
       <footer className="public-footer">

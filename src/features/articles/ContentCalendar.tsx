@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DateTimeFilter from './DateTimeFilter';
 import { api, post } from "../../api";
 
 type PromptInput = {
@@ -169,10 +170,10 @@ export function ContentCalendar({ aiConfigured, openPrompts }: {
         </select>
       </label>
       <div className="content-calendar-weeks">
-        <label className="content-calendar-field">
-          Ngày bắt đầu
-          <input type="date" required value={startDate} disabled={busy} onChange={(event) => setStartDate(event.target.value)} />
-        </label>
+        <div className="content-calendar-field">
+          <span>Ngày bắt đầu</span>
+          <DateTimeFilter label="Ngày bắt đầu" dateOnly value={startDate} disabled={busy} onChange={setStartDate} />
+        </div>
         <label className="content-calendar-field">
           Cách tạo bài
           <select value={engine} disabled={busy} onChange={(event) => setEngine(event.target.value as Calendar["engine"])}>
