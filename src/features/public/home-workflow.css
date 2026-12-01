@@ -99,8 +99,8 @@
 
 .workflow-edit {
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.55fr);
-  background: #322824;
-  color: #fff9f1;
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .workflow-edit .workflow-copy {
@@ -109,7 +109,7 @@
 }
 
 .workflow-edit .workflow-copy p {
-  color: #eadbd0;
+  color: var(--line);
 }
 
 .workflow-review {
@@ -156,7 +156,7 @@
 .workflow-review .workflow-flagged {
   margin-top: 13px;
   text-decoration: underline;
-  text-decoration-color: var(--orange);
+  text-decoration-color: var(--amber);
   text-underline-offset: 4px;
 }
 

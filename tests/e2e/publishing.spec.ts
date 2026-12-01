@@ -344,7 +344,7 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
     .getByRole("button", { name: "Xác nhận gửi" })
     .click();
   await expect(
-    review.getByText("publish · Chưa rõ kết quả — cần đối soát"),
+    review.getByText("publish · Chưa rõ kết quả, cần đối soát"),
   ).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Gửi thao tác đã xác nhận" }),

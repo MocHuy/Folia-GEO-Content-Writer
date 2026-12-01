@@ -20,7 +20,7 @@
   background: var(--surface);
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   backdrop-filter: blur(12px);
-  box-shadow: 0 6px 22px rgb(46 38 35 / 13%);
+  box-shadow: none;
 }
 .public-dock button {
   display: inline-flex;
@@ -132,8 +132,7 @@
   border: 1px solid var(--control-line);
   border-radius: 8px;
   box-shadow:
-    0 22px 38px -24px rgb(48 55 47 / 24%),
-    0 4px 10px -6px rgb(48 55 47 / 12%);
+    none;
   transform: translateZ(12px);
   transform-style: preserve-3d;
   z-index: 2;
@@ -158,13 +157,13 @@
 .home-preview-sheet-front {
   z-index: 1;
   background: var(--surface);
-  box-shadow: 0 8px 14px -12px rgb(48 55 47 / 16%);
+  box-shadow: none;
   transform: translate3d(7px, 10px, -16px) rotateZ(0.7deg);
 }
 .home-preview-sheet-back {
   z-index: 0;
   background: var(--accent-pale);
-  box-shadow: 0 12px 20px -16px rgb(48 55 47 / 18%);
+  box-shadow: none;
   transform: translate3d(14px, 20px, -34px) rotateZ(1.4deg);
 }
 .home-preview > * {
@@ -174,7 +173,7 @@
 .preview-evidence {
   transform: translateZ(14px);
   transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  box-shadow: 0 12px 22px -20px rgb(48 55 47 / 30%);
+  box-shadow: none;
 }
 .preview-evidence-copy {
   animation: home-evidence-reveal 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -205,9 +204,9 @@
     transform: translate3d(-5px, -5px, 44px);
   }
   .public-wordmark .brand-mark,
-  .public-site .button,
-  .public-site .button > svg,
-  .preview-case-switch button {
+.public-site .button,
+.public-site .button > svg,
+.preview-case-switch button {
     transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .public-wordmark .brand-mark {
@@ -224,7 +223,7 @@
     transform: translateX(3px);
   }
   .public-site .button:active,
-  .preview-case-switch button:active {
+.preview-case-switch button:active {
     transform: translateY(1px) scale(0.98);
   }
 }
@@ -267,7 +266,7 @@
   min-height: 36px;
   padding: 8px 10px;
   color: var(--muted);
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--control-line);
   border-radius: 5px;
   font-size: 12px;
@@ -285,7 +284,7 @@
   padding: 17px;
   min-height: 120px;
   border-radius: 6px;
-  background: #fff;
+  background: var(--surface);
 }
 .preview-evidence > svg {
   color: var(--accent-strong);
@@ -386,7 +385,7 @@
     transition: none;
   }
   .home-preview,
-  .preview-evidence {
+.preview-evidence {
     transform: none;
   }
   .home-preview-sheet-front {
@@ -457,9 +456,9 @@
     padding: 9px 12px;
   }
   .home-hero,
-  .home-faq,
-  .home-start,
-  .sample-page {
+.home-faq,
+.home-start,
+.sample-page {
     width: calc(100% - 40px);
   }
   .home-hero {

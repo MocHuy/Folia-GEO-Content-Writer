@@ -459,7 +459,10 @@ class ArticleAPI:
                     raise ApiError(409, 'Bài dùng cấu trúc cũ. Chạy lại Writer để tạo bản thảo theo contract N4 trước khi chấm Editor.')
                 if not a.get('content') or not a.get('evidenceSources'):
                     raise ApiError(409, 'Cần bản thảo và bằng chứng trước khi chấm Editor.')
+                self.use_current_model(a)
                 a.pop('editorReview', None)
+                log(a, 'editor-resume', 'Tiếp tục biên tập bản thảo đã lưu, giữ kết quả kiểm chứng.',
+                    previousRunCallCount=a.get('runCallCount', 0))
                 a.update(stageIndex=2, status='checking', progress=90,
                          editorRevisionCount=2, runCallCount=0, lastError=None, lastFailure=None)
                 begin_activity(a, 'Đã nhận yêu cầu đánh giá bản thảo.')

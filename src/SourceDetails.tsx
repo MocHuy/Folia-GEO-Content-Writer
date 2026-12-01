@@ -15,21 +15,21 @@ function getTierInfo(tier?: string | null, origin?: string) {
     case "A":
       return {
         code: "Tier A",
-        label: "Tier A: Nguồn chính thức / Có thẩm quyền",
+        label: "Tier A: nguồn chính thức, có thẩm quyền",
         desc: "Cơ quan chính phủ, tổ chức quốc tế hoặc nguồn chính thức thẩm định",
         badgeClass: "tier-badge tier-a",
       };
     case "B":
       return {
         code: "Tier B",
-        label: "Tier B: Báo chí uy tín / Chuyên môn",
+        label: "Tier B: báo chí uy tín, chuyên môn",
         desc: "Báo chí chính thống, ấn phẩm kỹ thuật, hiệp hội ngành nghề",
         badgeClass: "tier-badge tier-b",
       };
     case "C":
       return {
         code: "Tier C",
-        label: "Tier C: Tổng hợp / Cộng đồng",
+        label: "Tier C: tổng hợp, cộng đồng",
         desc: "Wikis, blog cá nhân, diễn đàn và nội dung người dùng tạo",
         badgeClass: "tier-badge tier-c",
       };
@@ -137,7 +137,7 @@ export default function SourceDetails({ source }: { source: Source }) {
       </div>
 
       <details className="source-technical" open>
-        <summary>Thông tin nguồn, phiên bản & bóc tách</summary>
+        <summary>Thông tin nguồn, phiên bản và bóc tách</summary>
         <dl className="source-metadata">
           <div>
             <dt>Xuất xứ</dt>
@@ -151,7 +151,7 @@ export default function SourceDetails({ source }: { source: Source }) {
             <dt>Độ tin cậy</dt>
             <dd>
               <strong className={tierInfo.badgeClass}>{tierInfo.code}</strong>{" "}
-              — {tierInfo.desc}
+              , {tierInfo.desc}
             </dd>
           </div>
           <div>

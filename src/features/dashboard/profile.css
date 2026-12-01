@@ -11,11 +11,11 @@
   margin-top: 18px;
 }
 .profile-card {
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 22px 24px;
-  box-shadow: 0 4px 14px -6px rgba(44, 38, 32, 0.05);
+  box-shadow: none;
 }
 .profile-user-card {
   grid-column: 1 / -1;
@@ -32,9 +32,9 @@
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ede2d3 0%, #d4c0aa 100%);
-  border: 2px solid #ffffff;
-  box-shadow: 0 6px 16px -4px rgba(44, 38, 32, 0.16);
+  background: var(--accent-pale);
+  border: 2px solid var(--surface);
+  box-shadow: none;
   display: grid;
   place-items: center;
   font-family: var(--serif);
@@ -92,11 +92,11 @@
   margin-top: 4px;
 }
 .profile-logout-button {
-  color: var(--orange);
+  color: var(--amber);
 }
 .profile-logout-button:hover {
-  border-color: var(--orange);
-  background: #fdf5f3;
+  border-color: var(--amber);
+  background: var(--paper);
 }
 .profile-card-header {
   display: flex;

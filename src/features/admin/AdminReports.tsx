@@ -101,7 +101,7 @@ const useCases = [
     tests: ["Kiểm cấu trúc dàn ý, độ phủ câu hỏi mục tiêu và định dạng bản thảo.", "Kiểm câu có số liệu có trích dẫn và đo tỷ lệ trùng cụm 8 từ."] },
   { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "Có ca kiểm chứng offline",
     tests: ["So danh sách khẳng định được tách với đáp án.", "Kiểm kết luận đúng bằng chứng và tỷ lệ phát hiện các ca cài lỗi."] },
-  { id: "UC-05", title: "Biên tập SEO–GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng · chờ nhóm duyệt nhãn",
+  { id: "UC-05", title: "Biên tập SEO-GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng · chờ nhóm duyệt nhãn",
     tests: [
       "Kiểm quy tắc. Chạy lại cùng bản thảo phải cho kết quả giống nhau.",
       "So model với nhãn chấm tay và kiểm lỗi cài sẵn tại đúng vị trí. Đề yêu cầu mỗi chỉ số đạt ít nhất 80%.",
@@ -138,7 +138,7 @@ function evaluationRows(report: EvalReport): Partial<Record<string, EvaluationRo
       id: item.id, expected: "Tìm được nguồn mong đợi", actual: item.hit ? "Tìm thấy" : "Không tìm thấy", passed: item.hit,
     })),
     "UC-03": report.writer.cases.map((item) => ({
-      id: item.id, expected: item.expected ? item.expected.join(", ") || "Không có lỗi" : "—",
+      id: item.id, expected: item.expected ? item.expected.join(", ") || "Không có lỗi" : "Chưa có",
       actual: item.found.join(", ") || "Không có lỗi", passed: item.passed,
     })),
     "UC-04": report.claims.cases.map((item) => ({
@@ -305,7 +305,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                 </button></td>
                 <td>{coverage}</td>
                 <td>{cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} đạt`
-                  : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "—"}</td>
+                  : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;
             })}
           </tbody>

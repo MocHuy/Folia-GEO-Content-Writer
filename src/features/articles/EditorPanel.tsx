@@ -178,7 +178,7 @@ export default function EditorPanel({
         <details>
           <summary>
             Trùng lặp 8-gram: {(validation.similarity.ratio * 100).toFixed(2)}%
-            / 5%
+           /5%
           </summary>
           {!validation.similarity.complete && <p>Chưa đủ dữ liệu so sánh.</p>}
           {validation.similarity.matches.map((match, index) => (

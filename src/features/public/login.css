@@ -1,5 +1,5 @@
 .login-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--paper); }
-.login-panel { width: min(100%, 420px); padding: 34px 36px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 38px rgb(48 55 47 / 8%); }
+.login-panel { width: min(100%, 420px); padding: 34px 36px; background: var(--surface); border: 1px solid var(--line); box-shadow: none; }
 .login-wordmark { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 23px; letter-spacing: -.5px; }
 .login-wordmark .brand-mark { width: 30px; height: 30px; }
 .login-kicker { display: flex; align-items: center; gap: 7px; margin: 36px 0 10px; color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -8,7 +8,7 @@
 .login-panel form { display: flex; flex-direction: column; }
 .login-panel label { margin: 0 0 7px; color: var(--ink); font-size: 13px; font-weight: 600; }
 .login-panel input { width: 100%; height: 43px; margin-bottom: 20px; padding: 0 12px; color: var(--ink); border: 1px solid var(--control-line); border-radius: 5px; background: var(--surface); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-.login-panel input:focus { outline: none; border-color: var(--orange); box-shadow: 0 0 0 2px rgba(189, 87, 56, 0.15); }
+.login-panel input:focus { border-color: var(--accent); }
 
 .login-field-wrap { display: flex; flex-direction: column; }
 .login-field-wrap.has-hint input { margin-bottom: 7px; }
@@ -19,20 +19,19 @@
 
 .login-pw-toggle { position: absolute; right: 8px; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; background: transparent; border: none; border-radius: 4px; color: var(--muted); cursor: pointer; transition: color 0.15s ease, background-color 0.15s ease; }
 .login-pw-toggle:hover { color: var(--ink); background: rgba(0, 0, 0, 0.05); }
-.login-pw-toggle:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
 
 .login-field-hint { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); line-height: 1.4; margin-bottom: 18px; }
 .login-field-hint.is-valid { color: var(--green); }
-.login-field-hint.is-warn { color: #944331; }
+.login-field-hint.is-warn { color: var(--accent); }
 
 .login-panel form .button { justify-content: center; margin-top: 4px; }
-.login-error { display: flex; align-items: center; gap: 8px; margin: -4px 0 16px; padding: 10px 12px; background: #fff4f2; border: 1px solid #f9d2cb; border-radius: 4px; color: #944331; font-size: 12px; line-height: 1.5; }
-.login-error-connection { background: #fff8eb; border-color: #fae2b8; color: #875416; }
+.login-error { display: flex; align-items: center; gap: 8px; margin: -4px 0 16px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--accent-pale); border-radius: 4px; color: var(--accent); font-size: 12px; line-height: 1.5; }
+.login-error-connection { background: var(--paper); border-color: var(--amber-pale); color: var(--accent-strong); }
 
 .login-switch { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
-.login-switch-action { background: transparent; border: none; padding: 0; color: var(--orange); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; transition: opacity 0.15s ease, color 0.15s ease; }
+.login-switch-action { background: transparent; border: none; padding: 0; color: var(--amber); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; transition: opacity 0.15s ease, color 0.15s ease; }
 .login-switch-action:hover { opacity: 0.85; }
-.login-switch-action:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: 2px; }
+.login-switch-action:focus-visible { border-radius: 2px; }
 
 .login-note { display: block; border-top: 1px solid var(--line); margin-top: 31px; padding-top: 16px; color: var(--muted); font-size: 11px; }
 @media (max-width: 480px) { .login-panel { padding: 28px 24px; } }

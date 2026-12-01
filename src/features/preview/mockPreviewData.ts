@@ -325,7 +325,7 @@ export const mockEditorChecklist: EditorRuleItem[] = [
     passed: true,
     method: "rule",
     location: "Thân bài",
-    message: "Mật độ từ khóa đạt 1.4% (14 lần / 1.020 từ), không bị nhồi từ.",
+    message: "Mật độ từ khóa đạt 1.4% (14 lần/1.020 từ), không bị nhồi từ.",
   },
   {
     rule_id: "SEO_05",
@@ -450,7 +450,7 @@ export const mockVisibilityComparison: VisibilityMetricRow[] = [
     formula: "SUM(mention_count) / total_runs",
     before: { mean: 0.12, std: 0.04, formatted: "0.12 ± 0.04" },
     after: { mean: 1.85, std: 0.22, formatted: "1.85 ± 0.22" },
-    delta: "+1.73 lần / câu trả lời",
+    delta: "+1.73 lần/câu trả lời",
     significant: true,
   },
   {

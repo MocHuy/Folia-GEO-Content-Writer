@@ -54,7 +54,7 @@ const states: Record<string, string> = {
   queued: "Đã xác nhận, chờ gửi",
   running: "Đang gửi",
   succeeded: "Hoàn tất",
-  uncertain: "Chưa rõ kết quả — cần đối soát",
+  uncertain: "Chưa rõ kết quả, cần đối soát",
   failed: "Thất bại",
   cancelled: "Đã hủy",
 };

@@ -185,7 +185,7 @@ export default function Home({
                 </h1>
                 <p>
                   Viết theo giọng thương hiệu, đối chiếu từng thông tin và duyệt
-                  bản cuối — trong một không gian biên tập.
+                  bản cuối , trong một không gian biên tập.
                 </p>
                 <div className="home-actions">
                   <button
