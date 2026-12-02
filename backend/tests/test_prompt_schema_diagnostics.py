@@ -2,16 +2,20 @@
 import io
 import json
 from copy import deepcopy
-
 import httpx
 import pytest
-
 from backend.provider import Client, ProviderError, validate
 from backend.prompt_generation import CANDIDATE_SCHEMA, generate_prompts, PromptGenerationError
 from backend.prompt_generation_demo import demo_candidate, demo_brand, TOPICS
 from backend.prompt_trial import main
 from backend.provider_output_debug import InvalidOutputRecorder
-
+from backend.provider import Client, inspect_http_error, ProviderError
+from backend.provider_http_debug import HttpErrorRecorder
+from backend.prompt_generation import generate_prompts, PromptGenerationError
+from backend.prompt_generation_demo import demo_brand, TOPICS, demo_candidate
+from jsonschema import Draft202012Validator
+from backend.prompt_generation_demo import demo_brand, demo_candidate
+from backend.provider import Client
 
 def response(data):
     return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {
@@ -152,3 +156,276 @@ def test_debug_recorder_success_size_and_failure_do_not_change_validation(tmp_pa
     with pytest.raises(ProviderError) as error:
         validate(CANDIDATE_SCHEMA, invalid('type'), invalid_output_observer=recorder)
     assert recorder.status == 'write_failed' and error.value.code == 'invalid_output'
+
+
+# Prompt http debug.
+
+
+@pytest.mark.parametrize('content,state', [
+    (b'<html>private</html>','not_json'), (b'{broken','not_json'),
+    (b'[]','error_object_missing'), (b'{}','error_object_missing'),
+    (b'{"error":null}','error_object_missing'), (b'{"error":"private"}','error_object_missing'),
+    (b'{"detail":"private"}','error_object_missing'), (b'{"error":{}}','fields_missing'),
+    (b'{"error":{"code":null,"type":"","param":" "}}','fields_missing'),
+    (b'{"error":{"code":"private-code","param":{"private":"data"}}}','fields_filtered'),
+    (b'{"error":{"code":"invalid_request_body","type":"private-type"}}','partial'),
+    (b'{"error":{"code":"invalid_request_body","type":"invalid_request_error","param":"model"}}','available'),
+    (b'x'*65_537,'body_too_large'),
+], ids=['html','broken-json','array','empty','null-error','string-error','nonstandard-envelope','no-fields',
+        'null-empty-fields','filtered','partial','available','oversized'])
+def test_states_explain_empty_identifiers_without_private_values(content,state):
+    result = inspect_http_error(httpx.Response(400,content=content))
+    assert result['status']['state'] == state
+    assert 'private' not in json.dumps(result)
+
+
+def test_field_level_reasons_are_explicit():
+    result = inspect_http_error(httpx.Response(400,json={'error':{'code':'private-code','type':None}}))
+    assert result['identifiers'] == {}
+    assert result['status']['fields'] == dict(code='filtered',type='null',param='missing')
+
+
+def test_b03_always_serializes_http_diagnostic_status_and_empty_identifiers():
+    def handler(request): return httpx.Response(400,content=b'not-json-private')
+    with pytest.raises(PromptGenerationError) as error:
+        generate_prompts(demo_brand(),TOPICS,Client('stub-key',transport=httpx.MockTransport(handler)),max_repairs=0)
+    value = error.value.as_dict()['error']
+    assert value['provider_diagnostics'] == {} and value['provider_diagnostic_status']['state'] == 'not_json'
+    assert 'not-json-private' not in json.dumps(value)
+
+
+@pytest.mark.parametrize('value', [{'state':['private']},{'state':'private'},{'state':'available','fields':{'private':'private','code':'retained'}}])
+def test_status_cannot_smuggle_dynamic_values(value):
+    error = ProviderError('provider_http','Application message',400,diagnostic_status=value)
+    assert 'private' not in json.dumps(error.diagnostic_status)
+
+
+def test_debug_recorder_only_saves_minimized_response_and_redacts_key(tmp_path):
+    recorder = HttpErrorRecorder('private-api-key',root=tmp_path)
+    body = {'error':{'message':'private-provider-message private-api-key','code':'new-provider-code'},
+            'request':{'brief':'private-request'}, 'headers':{'Authorization':'private-header'},
+            'nested':{'api_key':'private-api-key','messages':['private-request']}}
+    recorder(400,json.dumps(body).encode())
+    summary = recorder.summary()
+    assert summary['status']=='saved' and len(summary['files'])==1
+    path = tmp_path/summary['files'][0]
+    assert path.resolve().is_relative_to((tmp_path/'.local').resolve())
+    raw = path.read_text(encoding='utf-8'); value = json.loads(raw)
+    assert value['response']['error']['code']=='new-provider-code'  # Unknown codes visible locally only.
+    assert 'private-provider-message' in raw
+    assert not any(s in raw for s in ('private-api-key','private-request','private-header','Authorization'))
+    assert 'private-provider-message' not in json.dumps(summary)
+
+
+@pytest.mark.parametrize('body', [b'<html>gateway error</html>',b'{"request": "private-request"',b'Authorization: private-key'])
+def test_non_json_local_debug_redaction(tmp_path,body):
+    recorder = HttpErrorRecorder('private-key',root=tmp_path); recorder(400,body)
+    raw = (tmp_path/recorder.files[0]).read_text(encoding='utf-8')
+    assert 'private-key' not in raw and 'private-request' not in raw
+
+
+def test_oversized_body_is_not_partially_saved(tmp_path):
+    recorder = HttpErrorRecorder('private-key',root=tmp_path); recorder(400,b'x'*65_537)
+    value = json.loads((tmp_path/recorder.files[0]).read_text(encoding='utf-8'))
+    assert value['body_format']=='omitted_too_large' and value['response'] is None
+
+
+def test_debug_write_failure_does_not_leak_path(tmp_path):
+    (tmp_path/'.local').write_text('file blocks directory',encoding='utf-8')
+    recorder = HttpErrorRecorder('private-key',root=tmp_path); recorder(400,b'{}')
+    assert recorder.summary()==dict(enabled=True,status='write_failed',files=[])
+
+
+def test_adapter_without_observer_has_no_capture_and_bad_observer_does_not_change_error():
+    calls = []
+    def handler(request): calls.append(1); return httpx.Response(400,content=b'private-body')
+    def broken(status,body): raise RuntimeError('private-observer-error')
+    for observer in (None,broken):
+        with pytest.raises(ProviderError) as error:
+            Client('stub-key',transport=httpx.MockTransport(handler),http_error_observer=observer).json('', '', {'type':'object'}, 'test')
+        assert error.value.http_status==400 and 'private' not in str(error.value)
+    assert len(calls)==2
+
+
+def test_observer_receives_only_terminal_status_body_without_headers_or_request(monkeypatch):
+    captured = []
+    monkeypatch.setattr('backend.provider.time.sleep',lambda _:None)
+    def handler(request): return httpx.Response(429,content=b'body-only',headers={'x-private':'header-not-sent'})
+    with pytest.raises(ProviderError):
+        Client('stub-key',transport=httpx.MockTransport(handler),http_error_observer=lambda *args:captured.append(args)).json('', '', {'type':'object'}, 'test')
+    assert captured==[(429,b'body-only')]
+
+
+class UnreadableEnvironment:
+    def get(self,*args): raise AssertionError('No config read')
+
+
+def test_cli_debug_flag_without_provider_remains_inert():
+    out = io.StringIO()
+    def factory(*args,**kwargs): raise AssertionError('No client')
+    assert main(['--debug-http-errors'],environ=UnreadableEnvironment(),client_factory=factory,output=out)==0
+    value = json.loads(out.getvalue())
+    assert value['http_debug']['enabled'] is False and value['diagnostic_status']['state']=='not_applicable'
+
+
+@pytest.mark.parametrize('enabled', [False,True])
+def test_cli_debug_opt_in_saves_local_only_without_exposing_body(tmp_path,monkeypatch,enabled):
+    brand_file = tmp_path/'brand.json'; brand_file.write_text(json.dumps(demo_brand()),encoding='utf-8')
+    def recorder_factory(key): return HttpErrorRecorder(key,root=tmp_path)
+    monkeypatch.setattr('backend.provider_http_debug.HttpErrorRecorder',recorder_factory)
+    def handler(request):
+        return httpx.Response(400,json={'detail':'private-local-detail','api_key':'private-api-key'},headers={'x-private':'private-header'})
+    def client_factory(key,model,base,**kwargs):
+        return Client(key,model,base,transport=httpx.MockTransport(handler),**kwargs)
+    argv = ['--enable-provider','--brand-file',str(brand_file),'--topic',TOPICS[0]]
+    if enabled: argv.append('--debug-http-errors')
+    out = io.StringIO()
+    assert main(argv,environ={'UPSTAGE_API_KEY':'private-api-key'},client_factory=client_factory,output=out)==1
+    value = json.loads(out.getvalue())
+    assert value['diagnostic_status']['state']=='error_object_missing'
+    assert 'private-local-detail' not in out.getvalue() and 'private-api-key' not in out.getvalue()
+    if enabled:
+        assert value['http_debug']['status']=='saved'
+        raw = (tmp_path/value['http_debug']['files'][0]).read_text(encoding='utf-8')
+        assert 'private-local-detail' in raw and 'private-api-key' not in raw and 'private-header' not in raw
+    else:
+        assert value['http_debug']['status']=='disabled' and not (tmp_path/'.local').exists()
+
+
+def test_debug_enabled_success_does_not_write_any_response(tmp_path):
+    recorder = HttpErrorRecorder('stub-key',root=tmp_path)
+    def handler(request):
+        return httpx.Response(200,json={'choices':[{'message':{'content':json.dumps(demo_candidate())},'finish_reason':'stop'}]})
+    generate_prompts(demo_brand(),TOPICS,Client('stub-key',transport=httpx.MockTransport(handler),http_error_observer=recorder),max_repairs=0)
+    assert recorder.summary()['status']=='not_triggered' and not (tmp_path/'.local').exists()
+
+
+# Prompt observed output.
+
+
+OBSERVED_TOPICS = ['Bảo quản trà tại nhà']
+
+
+def observed():
+    return dict(brand_profile={'id': 'brand-moc-tra', 'version': 1}, topics=OBSERVED_TOPICS.copy(), prompts=[
+        dict(id='p1', intent='informational', keywords=list('baoqungtràtainhànhành'),
+             mentions_brand=False, persona='home', text='L', topic='B')])
+
+
+def reply(content):
+    return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {'content': content}}]})
+
+
+def test_observed_schema_failure_and_invalid_json_have_separate_attempt_files_and_repairs(tmp_path):
+    bad = observed()
+    before = deepcopy(bad)
+    internal = deepcopy(CANDIDATE_SCHEMA)
+    recorder = InvalidOutputRecorder('private-key', root=tmp_path)
+    malformed = '{\n "prompts": [}'
+    calls = []
+    def handler(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        schema = body['response_format']['json_schema']['schema']
+        # This corrupt output satisfies the current wire constraints after uniqueItems removal.
+        assert list(Draft202012Validator(schema).iter_errors(bad)) == []
+        assert schema['properties']['prompts']['minItems'] == 1
+        assert schema['properties']['topics']['const'] == OBSERVED_TOPICS
+        fields = schema['properties']['prompts']['items']['properties']
+        assert 'câu hỏi' in fields['text']['description']
+        assert 'ký tự' in fields['keywords']['description']
+        assert 'nguyên văn' in fields['topic']['description']
+        if len(calls) == 1:
+            return reply(json.dumps(bad))
+        if len(calls) == 2:
+            return reply(malformed)
+        # Explicit stub output for the successful repair; not model-quality evidence.
+        good = demo_candidate()
+        good['topics'] = OBSERVED_TOPICS.copy()
+        for row in good['prompts']:
+            row['topic'] = OBSERVED_TOPICS[0]
+        return reply(json.dumps(good))
+
+    result = generate_prompts(demo_brand(), OBSERVED_TOPICS, Client('private-key', transport=httpx.MockTransport(handler),
+                              invalid_output_observer=recorder), max_repairs=2)
+    assert result['attempts'] == 3 and result['repairs'] == 2
+    assert json.loads(calls[1]['messages'][1]['content'])['repair_issues'] == [
+        dict(code='schema_uniqueItems', path='/prompts/0/keywords', keyword='uniqueItems')]
+    assert json.loads(calls[2]['messages'][1]['content'])['repair_issues'] == [dict(code='invalid_json', path='/')]
+    files = recorder.summary()['files']
+    assert len(files) == 2
+    first, second = [json.loads((tmp_path / path).read_text(encoding='utf-8')) for path in files]
+    assert 'invalid_output-attempt-1-' in files[0] and 'invalid_json-attempt-2-' in files[1]
+    assert first == dict(attempt=1, reason='invalid_output', output=bad)
+    assert second['attempt'] == 2 and second['reason'] == 'invalid_json' and second['content'] == malformed
+    try:
+        json.loads(malformed)
+    except json.JSONDecodeError as error:
+        assert second['parse_position'] == dict(line=error.lineno, column=error.colno, position=error.pos)
+    assert bad == before and CANDIDATE_SCHEMA == internal  # No automatic data repair or schema relaxation.
+
+
+@pytest.mark.parametrize('debug', [False, True])
+def test_invalid_json_remains_error_without_leaking_text_and_without_extra_calls(tmp_path, debug):
+    recorder = InvalidOutputRecorder('private-key', root=tmp_path)
+    calls = []
+    def handler(request):
+        calls.append(request)
+        return reply('{"private-note": "private-key", broken')
+    with pytest.raises(PromptGenerationError) as error:
+        generate_prompts(demo_brand(), OBSERVED_TOPICS, Client('private-key', transport=httpx.MockTransport(handler),
+                         invalid_output_observer=recorder if debug else None), max_repairs=0)
+    assert len(calls) == 1
+    value = error.value.as_dict()
+    assert value['error']['provider_code'] == 'invalid_json' and value['error']['http_status'] == 200
+    assert value['error']['issues'] == [dict(code='invalid_json', path='/')]
+    assert value['error']['provider_diagnostic_status']['state'] == 'response_received'
+    assert 'private-' not in json.dumps(value)
+    if debug:
+        raw = (tmp_path / recorder.files[0]).read_text(encoding='utf-8')
+        assert 'private-key' not in raw and 'private-note' in raw
+    else:
+        assert not (tmp_path / '.local').exists()
+
+
+@pytest.mark.parametrize('text', ['{"headers": {"Authorization": "secret-value"}, broken',
+                                '{"api_key": "secret-value", broken', 'request: secret-value'])
+def test_malformed_credential_or_header_content_is_omitted_wholesale(tmp_path, text):
+    recorder = InvalidOutputRecorder('known-key', root=tmp_path)
+    recorder.record_invalid_json(text, attempt=1, parse_position=dict(line=1, column=1, position=0))
+    raw = (tmp_path / recorder.files[0]).read_text(encoding='utf-8')
+    assert 'secret-value' not in raw and 'Authorization' not in raw
+    assert json.loads(raw)['content'] == '[OMITTED_POSSIBLE_CREDENTIALS_OR_HEADERS]'
+
+
+def test_invalid_json_recorder_failure_does_not_replace_provider_error(tmp_path):
+    (tmp_path / '.local').write_text('block directory', encoding='utf-8')
+    recorder = InvalidOutputRecorder('key', root=tmp_path)
+    with pytest.raises(PromptGenerationError) as error:
+        generate_prompts(demo_brand(), OBSERVED_TOPICS, Client('key', transport=httpx.MockTransport(lambda r: reply('{')),
+                         invalid_output_observer=recorder), max_repairs=0)
+    assert error.value.provider_code == 'invalid_json' and recorder.status == 'write_failed'
+
+
+def test_cli_invalid_json_capture_and_transport_retry_do_not_confuse_attempts(tmp_path, monkeypatch):
+    path = tmp_path / 'brand.json'
+    path.write_text(json.dumps(demo_brand()), encoding='utf-8')
+    recorder = InvalidOutputRecorder('private-key', root=tmp_path)
+    monkeypatch.setattr('backend.provider_output_debug.InvalidOutputRecorder', lambda key: recorder)
+    monkeypatch.setattr('backend.provider.time.sleep', lambda seconds: None)
+    calls = []
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(429) if len(calls) == 1 else reply('{private-key')
+    def factory(*args, **kwargs):
+        return Client(*args, transport=httpx.MockTransport(handler), **kwargs)
+    out = io.StringIO()
+    assert main(['--enable-provider', '--brand-file', str(path), '--topic', OBSERVED_TOPICS[0],
+                 '--max-repairs', '1', '--debug-invalid-output'],
+                environ={'UPSTAGE_API_KEY': 'private-key'}, client_factory=factory, output=out) == 1
+    value = json.loads(out.getvalue())
+    assert value['attempts'] == 2 and len(calls) == 3
+    assert value['output_debug']['status'] == 'saved' and len(value['output_debug']['files']) == 2
+    assert [json.loads((tmp_path / file).read_text(encoding='utf-8'))['attempt']
+            for file in value['output_debug']['files']] == [1, 2]
+    assert 'private-key' not in out.getvalue() and 'parse_position' not in out.getvalue()

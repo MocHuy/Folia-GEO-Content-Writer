@@ -631,7 +631,249 @@
         }
       ],
       "semantic_quality": "not_evaluated",
-      "semantic_dedup": "not_run"
+      "semantic_dedup": "not_run",
+      "diversity_plan": [
+        {
+          "slot": 1,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "tiêu chí phù hợp với nhu cầu cụ thể",
+          "answer_goal": "Một câu trả lời riêng về tiêu chí phù hợp với nhu cầu cụ thể, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 2,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm thông số trong thông tin sản phẩm đã nêu",
+          "answer_goal": "Một câu trả lời riêng về tìm thông số trong thông tin sản phẩm đã nêu, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 3,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "so sánh mức độ phù hợp nhu cầu",
+          "answer_goal": "Một câu trả lời riêng về so sánh mức độ phù hợp nhu cầu, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 4,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "đặt một lựa chọn với yêu cầu cụ thể",
+          "answer_goal": "Một câu trả lời riêng về đặt một lựa chọn với yêu cầu cụ thể, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 5,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "điều kiện và giới hạn sử dụng",
+          "answer_goal": "Một câu trả lời riêng về điều kiện và giới hạn sử dụng, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 6,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm hướng dẫn thực hiện",
+          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn thực hiện, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 7,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "so sánh tổng chi phí",
+          "answer_goal": "Một câu trả lời riêng về so sánh tổng chi phí, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 8,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "chọn phương thức thanh toán",
+          "answer_goal": "Một câu trả lời riêng về chọn phương thức thanh toán, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 9,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "các bước thực hiện",
+          "answer_goal": "Một câu trả lời riêng về các bước thực hiện, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 10,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm phần giải đáp một vấn đề",
+          "answer_goal": "Một câu trả lời riêng về tìm phần giải đáp một vấn đề, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 11,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "so sánh chất liệu hoặc cấu tạo",
+          "answer_goal": "Một câu trả lời riêng về so sánh chất liệu hoặc cấu tạo, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 12,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "xác nhận điều kiện nhận hàng",
+          "answer_goal": "Một câu trả lời riêng về xác nhận điều kiện nhận hàng, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 13,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "nguyên nhân một vấn đề thường gặp",
+          "answer_goal": "Một câu trả lời riêng về nguyên nhân một vấn đề thường gặp, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 14,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm điều kiện giao dịch",
+          "answer_goal": "Một câu trả lời riêng về tìm điều kiện giao dịch, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 15,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "so sánh độ thuận tiện",
+          "answer_goal": "Một câu trả lời riêng về so sánh độ thuận tiện, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 16,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "điều chỉnh một lựa chọn trước khi đặt",
+          "answer_goal": "Một câu trả lời riêng về điều chỉnh một lựa chọn trước khi đặt, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 17,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "cách xử lý một tình huống cụ thể",
+          "answer_goal": "Một câu trả lời riêng về cách xử lý một tình huống cụ thể, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 18,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm thông tin liên hệ hỗ trợ",
+          "answer_goal": "Một câu trả lời riêng về tìm thông tin liên hệ hỗ trợ, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 19,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "đánh đổi giữa hai tiêu chí",
+          "answer_goal": "Một câu trả lời riêng về đánh đổi giữa hai tiêu chí, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 20,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "áp dụng điều kiện đổi trả cho đơn hàng",
+          "answer_goal": "Một câu trả lời riêng về áp dụng điều kiện đổi trả cho đơn hàng, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 21,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "cách kiểm tra kết quả",
+          "answer_goal": "Một câu trả lời riêng về cách kiểm tra kết quả, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 22,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm chính sách áp dụng",
+          "answer_goal": "Một câu trả lời riêng về tìm chính sách áp dụng, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 23,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "kiểm tra chất lượng trước khi mua",
+          "answer_goal": "Một câu trả lời riêng về kiểm tra chất lượng trước khi mua, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 24,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "hoàn tất giao dịch với ràng buộc cụ thể",
+          "answer_goal": "Một câu trả lời riêng về hoàn tất giao dịch với ràng buộc cụ thể, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 25,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "bảo quản và sử dụng lâu dài",
+          "answer_goal": "Một câu trả lời riêng về bảo quản và sử dụng lâu dài, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 26,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm hướng dẫn kiểm tra trước khi chọn",
+          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn kiểm tra trước khi chọn, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 27,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "commercial",
+          "aspect": "đánh giá điều kiện đổi trả",
+          "answer_goal": "Một câu trả lời riêng về đánh giá điều kiện đổi trả, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 28,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "transactional",
+          "aspect": "yêu cầu hỗ trợ cho giao dịch đang thực hiện",
+          "answer_goal": "Một câu trả lời riêng về yêu cầu hỗ trợ cho giao dịch đang thực hiện, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 29,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "informational",
+          "aspect": "sai sót cần tránh",
+          "answer_goal": "Một câu trả lời riêng về sai sót cần tránh, gắn với nhu cầu: Học cách pha trà"
+        },
+        {
+          "slot": 30,
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "intent": "navigational",
+          "aspect": "tìm hướng dẫn sau khi sử dụng",
+          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn sau khi sử dụng, gắn với nhu cầu: Học cách pha trà"
+        }
+      ]
     },
     "attempts": 1,
     "repairs": 0,

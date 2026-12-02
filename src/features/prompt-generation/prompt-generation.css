@@ -480,3 +480,32 @@
   .prompt-dedup-card, .prompt-dedup-panel-card, .prompt-report { padding: .8rem; }
   .prompt-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.b04-manual-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.b04-manual-fields textarea { width: 100%; resize: vertical; }
+
+
+.b04-manual-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.b04-manual-heading h3 { margin: 0; }
+.b04-manual-count { padding: .25rem .65rem; border-radius: 6px; background: var(--paper, #faf7f2); font-size: .85rem; white-space: nowrap; }
+.b04-manual-card .b04-manual-intro { margin: .5rem 0 1.25rem; color: var(--muted, #72665e); }
+.b04-manual-fields { display: grid; gap: 1.25rem; }
+.b04-manual-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 1rem 1.25rem; }
+.b04-manual-topic { grid-column: 1 / -1; }
+.b04-manual-hint { color: var(--muted, #72665e); line-height: 1.5; }
+.b04-manual-text-label { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.b04-manual-text-label span { color: var(--muted, #72665e); font-size: .75rem; }
+.b04-manual-fields textarea { box-sizing: border-box; min-height: 112px; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface, #fffdf9); color: var(--ink); font: inherit; line-height: 1.65; }
+.b04-manual-fields textarea:focus { outline: 2px solid #ad4b35; outline-offset: 2px; }
+.b04-manual-related { padding: .75rem 0; border-top: 1px solid var(--line); }
+.b04-manual-related ul { margin-bottom: 0; padding-left: 1.25rem; }
+.b04-manual-related li + li { margin-top: .5rem; }
+.b04-manual-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.b04-manual-footer p { margin: 0; color: var(--muted, #72665e); font-size: .85rem; }
+.b04-manual-footer small { display: block; margin-top: .35rem; }
+.b04-manual-footer .button { flex-shrink: 0; }
+.prompt-policy-notice { margin: 1rem 0 0; padding: .75rem; border-left: 3px solid #ad4b35; background: var(--paper, #faf7f2); line-height: 1.6; }
+@media (max-width: 640px) {
+  .b04-manual-grid { grid-template-columns: 1fr; }
+  .b04-manual-footer { flex-direction: column; align-items: stretch; }
+}

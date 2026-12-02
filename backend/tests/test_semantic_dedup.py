@@ -153,6 +153,16 @@ def test_b03_refill_reembeds_entire_kept_plus_new_and_preserves_ids():
     assert result['report']['final_pairs']['checked_pairs']==435
 
 
+def test_reserve_candidates_are_checked_but_only_needed_rows_are_kept():
+    value = run_demo()['result']['prompt_set']
+    embedding = Vectors({value['prompts'][13]['text']: value['prompts'][12]['text']})
+    result = run(value, embedding, generation_client=Generator(), max_refills=1, refill_reserve=2)
+    assert result['status'] == 'passed'
+    assert len(result['prompt_set']['prompts']) == 30
+    assert len(result['report']['reviews'][0]['reserve_not_selected_ids']) == 2
+    assert result['report']['final_pairs']['checked_pairs'] == 435
+
+
 def test_refill_duplicate_against_kept_is_filtered_and_limit_is_shared_not_hidden_repairs():
     value=prompt_set(); generator=Generator()
     class Repeated(Vectors):
@@ -195,7 +205,7 @@ def test_bad_input_rejected_before_embedding(mutation):
     assert result['status']=='failed' and not embedding.calls and result['prompt_set'] is None
 
 
-@pytest.mark.parametrize('max_refills', [-1,3,True,'2'])
+@pytest.mark.parametrize('max_refills', [-1,4,True,'2'])
 def test_invalid_budget_no_calls(max_refills):
     embedding=Vectors(); result=run(embedding=embedding,max_refills=max_refills)
     assert result['status']=='failed' and not embedding.calls
@@ -350,16 +360,33 @@ def test_retained_purchase_pairs_are_flagged_below_cosine_threshold():
     ]
 
 
-def test_craft_house_price_and_material_are_retained_for_review():
+def test_above_threshold_uses_cosine_even_when_topics_have_different_aspects():
     value = prompt_set()
     commercial = [row for row in value['prompts'] if row['intent'] == 'commercial']
     left, right = commercial[:2]
     left['text'] = 'So sánh giá giữa sổ tay Phở và sổ tay Bánh Mì Việt Nam.'
     right['text'] = 'So sánh chất liệu sổ tay Phở và sổ tay Bánh Mì.'
-    result = run(value, Vectors({right['text']: left['text']}), max_refills=1)
-    assert result['status'] == 'needs_review' and result['prompt_set'] is None
-    assert len(result['candidate_prompts']) == 30
+    result = run(value, Vectors({right['text']: left['text']}), max_refills=0)
+    assert result['status'] == 'not_passed' and result['prompt_set'] is None
+    assert len(result['candidate_prompts']) == 29
     assert result['report']['generator_calls'] == 0
-    assert result['report']['final_pairs']['protected_pairs'] == [
-        dict(left_id=left['id'], right_id=right['id'], similarity=1.0),
+    assert result['report']['rounds'][0]['removed'] == [
+        dict(kept_id=left['id'], dropped_id=right['id'], similarity=1.0),
     ]
+
+
+
+def test_third_refill_can_recover_without_a_fourth_call():
+    value = prompt_set()
+    embedding = Vectors({value['prompts'][1]['text']: value['prompts'][0]['text']})
+    class ThirdTry(Generator):
+        def json(self, **kwargs):
+            response = super().json(**kwargs)
+            if len(self.calls) < 3:
+                response['data']['prompts'] = []
+            return response
+    generator = ThirdTry()
+    result = run(value, embedding, generation_client=generator, max_refills=3)
+    assert result['status'] == 'passed'
+    assert result['report']['generator_calls'] == 3
+    assert result['report']['limits']['max_refills'] == 3

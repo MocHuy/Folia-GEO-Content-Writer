@@ -13,36 +13,33 @@ import {
 } from "lucide-react";
 import { api, post } from "../api";
 import { Empty, PageHeading } from "../components";
-import type { BrandProfile } from "../features/brand-brief/types";
 import type {
   PromptResult,
-  PromptSet,
-  RuleIssue,
+  SavedPromptInput as Input,
   SemanticDedupResult,
 } from "../features/prompt-generation/types";
+import PromptManualAddition from "../features/prompt-generation/PromptManualAddition";
 import PromptDedupReview from "../features/prompt-generation/PromptDedupReview";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
 import trialBrand from "../../data/runtime/b04-trial-brand.json";
 import trialPrompts from "../../data/runtime/b04-trial-prompts.json";
 
-type Input = {
-  key: string;
-  brand: BrandProfile;
-  prompt_set: PromptSet;
-  origin: string;
-  review_of?: string;
-  review_issues?: RuleIssue[];
-};
 type Run = {
   id: string;
   input_key: string;
+  output_key?: string | null;
   input: Input;
   status: string;
   origin: string;
+  max_refills?: number;
+  config?: { retained_pair_report_version?: number };
   result: SemanticDedupResult | null;
   embedding_requests?: { request: number; error: string | null; http_status: number | null }[];
 };
 type Config = {
+  retained_pair_report_version?: number;
+  max_refills?: number;
+  workflow_revision?: string;
   configured: boolean;
   chat_configured: boolean;
   embedding_model: { name: string } | string;
@@ -61,7 +58,7 @@ const states: Record<string, { label: string; class: string }> = {
   failed: { label: "Lỗi xử lý", class: "status-failed" },
 };
 
-export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean; inputKey?: string }) {
+export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: { readOnly: boolean; inputKey?: string; onMeasure?: (key: string) => void; onState?: (state: string) => void }) {
   const [inputs, setInputs] = useState<Input[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
@@ -70,7 +67,6 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
   const [brand, setBrand] = useState("");
   const [prompts, setPrompts] = useState("");
   const [origin, setOrigin] = useState("authored_fixture");
-  const [budget, setBudget] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -85,6 +81,24 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
     setInputs(i);
     setRuns(r);
     setConfig(c);
+    if (inputKey) {
+      const byId = new Map(r.map(run => [run.id, run]));
+      const latest = r.find(run => {
+        if (run.input_key === inputKey) return true;
+        if (!run.input.review_of) return false;
+        const seen = new Set<string>();
+        let previous: string | undefined = run.input.review_of;
+        while (previous && !seen.has(previous)) {
+          seen.add(previous);
+          const parent = byId.get(previous);
+          if (!parent) break;
+          if (parent.input_key === inputKey) return true;
+          previous = parent.input.review_of;
+        }
+        return false;
+      });
+      if (latest && latest.input_key !== inputKey) setReviewedKey(current => current || latest.input_key);
+    }
     setSelected((current) =>
       inputKey ?? (current && i.some((item) => item.key === current)
         ? current
@@ -111,7 +125,17 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
 
   const currentKey = reviewedKey || selected;
   const input = inputs.find((i) => i.key === currentKey);
+  const budget = input?.manual_ids?.length ? 0 : Math.max(0, (config?.max_refills ?? 3) - (input?.refills_used ?? 0));
   const run = runs.find((r) => r.input_key === currentKey);
+  useEffect(() => { if (run) onState?.(run.status); }, [run?.status, onState]);
+
+  const staleRun = !!(run?.config?.retained_pair_report_version && config?.retained_pair_report_version &&
+    run.config.retained_pair_report_version !== config.retained_pair_report_version);
+  const canResume = !staleRun && run?.max_refills === budget && run?.result?.report.pair_reviews?.some(
+    review => review.status === "failed" || review.status === "unavailable");
+  const canAddManually = !staleRun && run?.status === "not_passed" && !!run.result &&
+    run.result.candidate_prompts.length < 30 && (run.result.report.issues.some(issue => issue.code === "refill_limit_exhausted") ||
+      !!run.result.report.manual_check);
 
   const display = useMemo<PromptResult | undefined>(
     () =>
@@ -173,10 +197,13 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
 
         <div className="prompt-dedup-controls-grid">
           <div className="prompt-dedup-field">
-            <label htmlFor="b04-set-select">Tập prompt / Phiên bản đã lưu</label>
+            {inputKey ? <div>
+              <strong>Tập câu hỏi đang lọc</strong>
+              <p>{input ? `${input.brand.attributes.name || "Hồ sơ chưa đặt tên"} · v${input.prompt_set.version} · ${input.prompt_set.prompts.length} câu · ${input.prompt_set.topics[0]}` : "Đang tải tập câu hỏi…"}</p>
+            </div> : <><label htmlFor="b04-set-select">Tập prompt / Phiên bản đã lưu</label>
             <select
               id="b04-set-select"
-              disabled={busy || !!inputKey}
+              disabled={busy}
               value={currentKey}
               onChange={(e) => {
                 setReviewedKey("");
@@ -190,41 +217,29 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
                   {i.brand.attributes.name || "Hồ sơ chưa đặt tên"} · v{i.prompt_set.version} · {i.prompt_set.prompts.length} câu · {i.prompt_set.topics[0]}
                 </option>
               ))}
-            </select>
+            </select></>}
           </div>
 
-          <div className="prompt-dedup-field">
-            <label htmlFor="b04-budget-select">Vòng bổ sung khi loại trùng</label>
-            <select
-              id="b04-budget-select"
-              value={budget}
-              disabled={busy || readOnly}
-              onChange={(e) => {
-                setBudget(Number(e.target.value));
-                setConfirmed(false);
-              }}
-            >
-              {[0, 1, 2].map((n) => (
-                <option key={n} value={n}>
-                  {n} vòng bổ sung {n === 0 ? "(chỉ lọc)" : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+
         </div>
 
         <details className="prompt-dedup-disclaimer">
           <summary>Thông số kiểm tra</summary>
+          {config?.workflow_revision && <p>Phiên bản luồng {config.workflow_revision}</p>}
           <div className="prompt-dedup-chips">
             <span className="prompt-dedup-chip"><Cpu size={13} /> {typeof config?.embedding_model === "string"
               ? config.embedding_model : config?.embedding_model?.name ?? "Chưa có cấu hình embedding"}</span>
             <span className="prompt-dedup-chip"><Sparkles size={13} /> {config?.chat_model ?? (config?.chat_configured ? "UIT LLM" : "Chưa cấu hình chat")}</span>
             <span className="prompt-dedup-chip"><ShieldCheck size={13} /> Ngưỡng cosine 0,90</span>
           </div>
-          <p>Tối đa {budget} lượt sinh và {budget} lượt rà câu bổ sung. Tối đa {2 * (budget + 1)} yêu cầu embedding.</p>
+          <p>Tối đa {budget} lượt sinh và {budget} lượt rà câu bổ sung, cùng {3 * (budget + 1)} lượt rà các cặp câu gần nghĩa. Mỗi vòng rà tối đa 36 cặp. Tối đa {2 * (budget + 1)} yêu cầu embedding.</p>
+          <p>Mỗi lượt bổ sung có tối đa 2 ứng viên dự phòng. Folia giữ các câu đạt và kiểm tra lại toàn bộ tập trước khi lưu.</p>
           <p>Mỗi lượt chat có tối đa 3 lần gửi HTTP. Giới hạn mỗi lượt là 4.000 token khi rà và 12.000 token khi sinh. Embedding có thời gian chờ 60 giây, chat 120 giây mỗi pha.</p>
         </details>
 
+        {inputKey && config?.configured && !config.chat_configured && (
+          <p role="status">Backend cần cấu hình model sinh câu hỏi để tự động sinh bù khi lọc trùng.</p>
+        )}
         <div className="prompt-dedup-action-bar">
           <div className="prompt-dedup-action-left">
             {!readOnly && (
@@ -270,14 +285,24 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
                   !confirmed ||
                   !config?.configured ||
                   (budget > 0 && !config.chat_configured) ||
-                  run?.status === "pending"
+                  run?.status === "pending" || (!staleRun && run?.status === "needs_review" && !canResume)
                 }
                 onClick={() =>
                   void perform(async () => {
+                    let key = currentKey;
+                    if (staleRun && run) {
+                      const migrated = await post<Input>("/b04/inputs", { review_of: run.id, choices: {}, apply_policy: true });
+                      key = migrated.key;
+                      setReviewedKey(key);
+                    }
                     await post("/b04/runs", {
-                      input_key: currentKey,
+                      ...(canResume
+                        ? { resume_of: run.id } : {}),
+                      input_key: key,
                       request_id: crypto.randomUUID(),
                       max_refills: budget,
+                      ...(budget > 0 ? { refill_policy: "automatic" } : {}),
+                      workflow_revision: config?.workflow_revision,
                       confirm_provider: true,
                     });
                   })
@@ -289,7 +314,7 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
                   </>
                 ) : (
                   <>
-                    <Play size={15} /> Bắt đầu B04
+                    <Play size={15} /> {canResume ? "Tiếp tục xử lý" : !staleRun && run?.status === "needs_review" ? "Rà các cặp bên dưới" : "Bắt đầu lọc trùng"}
                   </>
                 )}
               </button>
@@ -297,6 +322,8 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
           </div>
         </div>
 
+        {staleRun && <p role="status" className="prompt-policy-notice">Quy tắc lọc đã được cập nhật.
+          Bấm “Bắt đầu lọc trùng” để kiểm tra bộ đã lưu; không cần sinh lại câu hỏi.</p>}
         {error && (
           <p role="alert" className="error-inline" style={{ marginTop: 12 }}>
             <AlertCircle size={15} /> {error}
@@ -387,8 +414,15 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
         </details>
       )}
 
+      {onMeasure && run?.status === "passed" && run.output_key && <div className="prompt-dedup-action-right" style={{ marginBottom: ".75rem" }}>
+        <button type="button" className="button button-primary" onClick={() => onMeasure(run.input_key)}>
+          Đo độ hiện diện
+        </button>
+      </div>}
       {input?.review_of && <p>Tập câu hỏi đã chỉnh từ một lượt B04 trước đó.</p>}
 
+      {run?.max_refills !== undefined && run.max_refills < budget && run.status !== "passed" &&
+        <p role="status">Kết quả đang xem dùng tối đa {run.max_refills} lượt bổ sung. Lượt mới dùng tối đa {budget} lượt.</p>}
       {/* Main Results Panel */}
       {input && display ? (
         <div className="prompt-dedup-panel-card">
@@ -398,23 +432,34 @@ export default function PromptDedup({ readOnly, inputKey }: { readOnly: boolean;
             generate={unused}
             mode={display.origin}
             suppliedResult={display}
-            suppliedDedup={run?.result}
-            pairReview={!readOnly && run?.result && (
+            suppliedDedup={staleRun ? undefined : run?.result}
+            pairReview={!readOnly && !staleRun && run?.result && (
               <PromptDedupReview key={run.id} result={run.result} consent={confirmed} busy={busy}
-                onCheck={choices => void perform(async () => {
-                  const saved = await post<Input>("/b04/inputs", { review_of: run.id, choices });
+                onCheck={(choices, distinctPairs) => void perform(async () => {
+                  const saved = await post<Input>("/b04/inputs", { review_of: run.id, choices, distinct_pairs: distinctPairs });
                   const checked = await post<Run>("/b04/runs", {
                     input_key: saved.key, request_id: crypto.randomUUID(),
-                    max_refills: saved.review_issues?.length ? 2 : 0, confirm_provider: true,
+                    max_refills: !saved.manual_ids?.length && saved.review_issues?.length ? 3 : 0, confirm_provider: true,
                   });
+                  setReviewedKey(saved.key);
                   if (checked.status !== "passed") {
+                    await refresh();
                     const codes = checked.result?.report.issues.map(issue => issue.code).join(", ");
                     throw new Error(codes ? `Tập sau rà soát chưa đạt: ${codes}.` : "Chưa kiểm tra xong tập sau rà soát.");
                   }
-                  setReviewedKey(saved.key);
                 })} />
             )}
           />
+          {!readOnly && canAddManually && run?.result && (
+            <PromptManualAddition key={run.id} result={run.result} input={input} busy={busy} consent={confirmed}
+              onCheck={addition => void perform(async () => {
+                const saved = await post<Input>("/b04/inputs", { review_of: run.id, choices: {}, addition });
+                await post<Run>("/b04/runs", {
+                  input_key: saved.key, request_id: crypto.randomUUID(), max_refills: 0, confirm_provider: true,
+                });
+                setReviewedKey(saved.key);
+              })} />
+          )}
           {run?.embedding_requests?.some(request => request.error) && <details open>
             <summary>Chẩn đoán embedding</summary>
             <ul>{run.embedding_requests.filter(request => request.error).map(request => <li key={request.request}>

@@ -185,7 +185,7 @@ def test_generation_blocks_brand_outside_navigational_even_with_false_flag(term)
     candidate = demo_candidate()
     candidate['prompts'][0]['text'] = f'{term} pha trà thế nào?'
     assert candidate['prompts'][0]['mentions_brand'] is False
-    client = Stub(candidate)
+    client = Stub(candidate, {'replacements': [{'text': candidate['prompts'][0]['text'], 'keywords': ['trà']}]})
     with pytest.raises(PromptGenerationError) as error:
         generate_prompts(brand_with_alias(), TOPICS, client)
     assert len(client.calls) == error.value.attempts == 3 and error.value.repairs == 2
@@ -418,3 +418,31 @@ def test_committed_fixture_matches_service():
     for key in ('brand_profile','topics','prompts'):
         assert fixture['result']['prompt_set'][key]==actual['result']['prompt_set'][key]
     assert fixture['result']['report']==actual['result']['report']
+
+
+@pytest.mark.parametrize('term', ['Mộc Trà', 'MT'])
+def test_combined_brand_errors_repair_only_offending_rows_in_one_call(term):
+    # Reproduce 15/30 branded questions including five outside navigation.
+    original = sized([10, 10, 5, 5], 10)
+    clean = copy.deepcopy(original)
+    for index in range(25, 30):
+        original['prompts'][index]['text'] += ' ' + term
+        original['prompts'][index]['mentions_brand'] = True
+    first = {key: original[key] for key in ('brand_profile', 'topics', 'prompts')}
+    targets = list(range(13, 20)) + list(range(25, 30))
+    replacements = [{'text': clean['prompts'][index]['text'].replace(' Mộc Trà', ''),
+                     'keywords': clean['prompts'][index]['keywords']} for index in targets]
+    client = Stub(first, {'replacements': replacements})
+    result = generate_prompts(brand_with_alias(), TOPICS, client, max_repairs=1)
+    assert result['attempts'] == 2 and result['repairs'] == 1
+    assert result['report']['passed'] and result['report']['brand_mention_count'] == 3
+    assert [call['name'] for call in client.calls] == ['brand_prompt_set', 'brand_prompt_replacements']
+    request = json.loads(client.calls[1]['user'])
+    assert request['repair_positions'] == [index + 1 for index in targets]
+    assert len(request['repair_goals']) == len(targets)
+    assert {'brand_ratio_exceeded', 'brand_outside_navigational', 'b01.brand_intent'} <= {issue['code'] for issue in request['repair_issues']}
+    for index, row in enumerate(result['prompt_set']['prompts']):
+        assert {key: row[key] for key in ('id', 'intent', 'topic', 'persona')} == {key: first['prompts'][index][key] for key in ('id', 'intent', 'topic', 'persona')}
+        if index not in targets:
+            assert row == first['prompts'][index]
+    assert sum(row['mentions_brand'] for row in first['prompts']) == 15

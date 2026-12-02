@@ -12,12 +12,13 @@ from ...contracts.brand_visibility import ContractError, validate_contract
 from .prompt_generation import (MAX_PROMPTS, PromptGenerationError, check_prompt_set,
                                 normalized, prepare_inputs)
 from .prompt_refill import plan_refill, generate_refill_candidates
-from .prompt_review import review_candidates
+from .prompt_review import review_candidates, CRITERIA
+from .prompt_pair_review import shortlist_pairs, review_pairs, MAX_CALLS_PER_ROUND, PAIR_THRESHOLD
 
-THRESHOLD = 0.9  # UC-01: every retained pair must be strictly below this value.
+THRESHOLD = 0.9  # Acceptance invariant: every retained pair must be strictly below it.
 REVIEW_THRESHOLD = 0.85
 MAX_REVIEW_PAIRS = 12
-MAX_REFILLS = 2
+MAX_REFILLS = 3
 PURCHASE_PATTERNS = {
     'commercial': re.compile(r'\b(?:nơi nào bán|mua .+? ở đâu|chỗ nào bán)\b'),
     'transactional': re.compile(r'\b(?:mua|đặt(?: hàng| mua)?)\b.*\bgiao (?:hàng|tận nơi|tới nhà)\b'),
@@ -94,7 +95,7 @@ def distinct_comparison_aspects(left, right):
     return bool(first and second and first[1] != second[1])
 
 
-def filter_vectors(rows, vectors):
+def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
     """Greedy in immutable input order; first retained conflicting row wins.
 
     This is deliberately not transitive clustering: A~B and B~C do not imply A~C.
@@ -103,7 +104,7 @@ def filter_vectors(rows, vectors):
     kept, kept_vectors, removed = [], [], []
     for row, vector in zip(rows, vectors):
         conflicts = [(old, cosine(old_vector, vector)) for old, old_vector in zip(kept, kept_vectors)]
-        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD and not distinct_comparison_aspects(old, row)), None)
+        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD), None)
         if conflict is not None:
             old, score = conflict
             removed.append(dict(kept_id=old['id'], dropped_id=row['id'], similarity=score))
@@ -118,17 +119,14 @@ def filter_vectors(rows, vectors):
             scores.append(score)
             right = kept[j]
             if score >= THRESHOLD:
-                if not distinct_comparison_aspects(left, right):
-                    raise DedupError('retained_pair_above_threshold', '/prompts')
-                protected_pairs.append(dict(left_id=left['id'], right_id=right['id'], similarity=score))
-                continue
+                raise DedupError('retained_pair_above_threshold', '/prompts')
             same_purchase = same_purchase_pattern(left, right)
             if score >= REVIEW_THRESHOLD or same_purchase:
                 review_pairs.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
                                          reason='similar_purchase_request' if same_purchase else 'near_cosine_threshold'))
     review_pairs.sort(key=lambda pair: (pair['reason'] != 'similar_purchase_request', -pair['similarity']))
     pair_report = dict(checked_pairs=len(scores), max_similarity=max(scores) if scores else None,
-                       all_pairs_below_threshold=not protected_pairs)
+                       all_pairs_below_threshold=all(score < THRESHOLD for score in scores))
     if protected_pairs:
         pair_report['protected_pairs'] = protected_pairs
     if review_pairs:
@@ -138,17 +136,19 @@ def filter_vectors(rows, vectors):
 
 def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
                            generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None,
-                           excluded_prompts=()):
+                           excluded_prompts=(), refill_reserve=0, resume_checkpoint=None, pair_cache_seed=(), pair_decisions=()):
     """Return passed + a new immutable version, or failed/not_passed + no PromptSet.
 
-    Each refill has a separate candidate schema and one JSON call. At most 2 calls, not
-    2*(1+2). The caller must account for earlier B02/B03 work in the UC budget.
+    Each refill has a separate candidate schema and one JSON call, at most 3 calls.
+    The caller must account for earlier B02/B03 work in the UC budget.
     """
     report = dict(threshold=THRESHOLD, comparison='similarity >= threshold => drop',
                   retention='input order, first retained conflict wins', embedding_model=None,
                   embedding_origin='fixture' if getattr(embedding_client, 'origin', None) == 'fixture' else 'client',
-                  rounds=[], generation=[], reviews=[], review_calls=0, embedding_calls=0, generator_calls=0,
-                  limits=dict(max_refills=max_refills, max_generator_repairs_per_refill=0),
+                  rounds=[], generation=[], reviews=[], review_calls=0, pair_reviews=[], pair_review_calls=0,
+                  embedding_calls=0, generator_calls=0,
+                  limits=dict(max_refills=max_refills, max_generator_repairs_per_refill=0,
+                              max_pair_review_calls=0),
                   kept_ids=[], issues=[], rules=None, final_pairs=None,
                   compared_count=0,
                   semantic_quality='not_evaluated', semantic_dedup='not_run')
@@ -157,6 +157,9 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
     try:
         if type(max_refills) is not int or not 0 <= max_refills <= MAX_REFILLS:
             raise DedupError('invalid_refill_limit', '/max_refills')
+        if type(refill_reserve) is not int or not 0 <= refill_reserve <= 2:
+            raise DedupError('invalid_refill_reserve', '/refill_reserve')
+        report['limits']['max_pair_review_calls'] = MAX_CALLS_PER_ROUND * (max_refills + 1)
         if (not isinstance(embedding_model, dict) or set(embedding_model) != {'provider', 'name', 'revision'}
                 or any(not isinstance(embedding_model[k], str) or not embedding_model[k].strip() or len(embedding_model[k]) > 200 for k in ('provider', 'name'))
                 or (embedding_model['revision'] is not None and (not isinstance(embedding_model['revision'], str) or not embedding_model['revision'].strip() or len(embedding_model['revision']) > 200))):
@@ -181,19 +184,47 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
         compared = {}
         reserved_ids = {row['id'] for row in rows} | {row['id'] for row in excluded_prompts}
         excluded_texts = {normalized(row['text']) for row in excluded_prompts}
-        for round_index in range(max_refills + 1):
-            if round_index:
+        removed_by_id = {row['id']: copy.deepcopy(row) for row in excluded_prompts}
+        pair_cache = {(row['left_id'], row['right_id']): copy.deepcopy(row) for row in pair_cache_seed}
+        confirmed_distinct = set()
+        current_rows = {row['id']: row for row in rows}
+        valid_decisions = [decision for decision in pair_decisions
+                           if all(current_rows.get(decision[side]['id']) == decision[side] for side in ('left', 'right'))]
+        for decision in valid_decisions:
+            left, right = decision['left']['id'], decision['right']['id']
+            confirmed_distinct.add(frozenset((left, right)))
+            for a, b in ((left, right), (right, left)):
+                pair_cache[a, b] = dict(left_id=a, right_id=b, verdict='different_answers',
+                                       reason='Người dùng xác nhận hai câu cần câu trả lời khác nhau.', origin='human_review')
+        if valid_decisions:
+            report['human_pair_decisions'] = copy.deepcopy(valid_decisions)
+        review_feedback = []
+        start_round = 0
+        if resume_checkpoint:
+            rows = copy.deepcopy(resume_checkpoint['rows'])
+            start_round = resume_checkpoint['round']
+            compared = copy.deepcopy(resume_checkpoint['compared'])
+            removed_by_id = copy.deepcopy(resume_checkpoint['removed_by_id'])
+            reserved_ids = set(resume_checkpoint['reserved_ids'])
+            excluded_texts = set(resume_checkpoint['excluded_texts'])
+            review_feedback = copy.deepcopy(resume_checkpoint['review_feedback'])
+            report.clear()
+            report.update(copy.deepcopy(resume_checkpoint['report']))
+        for round_index in range(start_round, max_refills + 1):
+            if round_index and not (resume_checkpoint and round_index == start_round):
                 if generation_client is None:
                     report['issues'].append(dict(code='generator_unavailable', path='/generation'))
                     break
-                plan = plan_refill(rows, report['rules'])
+                plan = plan_refill(rows, report['rules'], reserve=refill_reserve)
                 if plan is None:
                     report['issues'].append(dict(code='refill_plan_infeasible', path='/generation'))
                     break
                 report['generator_calls'] += 1
                 try:
                     generated = generate_refill_candidates(brand, working['topics'], rows, generation_client,
-                        count=plan['count'], deficits=plan, reserved_ids=reserved_ids)
+                        count=plan['count'], deficits=plan, reserved_ids=reserved_ids,
+                        removed_prompts=list(removed_by_id.values()), previous_issues=report['issues'],
+                        review_feedback=review_feedback)
                 except PromptGenerationError as error:
                     report['generation'].append(dict(round=round_index, status='failed', code=error.code,
                         issues=[dict(code=i['code'], path=i['path']) for i in error.issues], usage=error.usage, plan=plan))
@@ -210,20 +241,41 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 if collision:
                     report['issues'].append(dict(code='refill_id_collision', path='/generation/prompts'))
                     continue
-                if any(normalized(row['text']) in excluded_texts for row in batch):
+                reused = [row['id'] for row in batch if normalized(row['text']) in excluded_texts]
+                if reused:
+                    report['generation'][-1]['reused_ids'] = reused
+                    batch = [row for row in batch if row['id'] not in reused]
+                if not batch:
                     report['generation'][-1]['status'] = 'rejected'
                     report['issues'].append(dict(code='refill_reuses_removed_prompt', path='/generation/prompts'))
                     continue
                 review = review_candidates(brand, rows, batch, review_client)
                 report['reviews'].append(dict(round=round_index, candidates=copy.deepcopy(batch), **review))
+                report['reviews'][-1].update(quality_accepted_ids=list(review['accepted_ids']),
+                                            quality_status=review['status'],
+                                            status='pending_pair_review' if review['accepted_ids'] else review['status'],
+                                            accepted_ids=[], duplicate_ids=[], novelty_status='pending_pair_review')
                 report['review_calls'] += review['calls']
-                if review['status'] != 'accepted':
+                review_feedback = [dict(id=row['id'], failed_checks=[key for key in CRITERIA if row[key] == 'fail'],
+                    uncertain_checks=[key for key in CRITERIA if row[key] == 'uncertain'])
+                    for row in review['judgments'] if row['id'] not in review['accepted_ids']]
+                approved = set(review['accepted_ids']) if not review['error'] else set()
+                for row in batch:
+                    if row['id'] not in approved:
+                        removed_by_id[row['id']] = copy.deepcopy(row)
+                        excluded_texts.add(normalized(row['text']))
+                batch = [row for row in batch if row['id'] in approved]
+                if not batch:
                     report['issues'].append(dict(code='candidate_' + review['status'], path='/generation'))
                     continue
                 if len(rows) + len(batch) > MAX_PROMPTS:
                     report['issues'].append(dict(code='candidate_limit_exceeded', path='/generation/prompts'))
                     continue
                 rows = rows + copy.deepcopy(batch)
+            checkpoint = dict(round=round_index, rows=copy.deepcopy(rows), compared=copy.deepcopy(compared),
+                removed_by_id=copy.deepcopy(removed_by_id), reserved_ids=list(reserved_ids),
+                excluded_texts=list(excluded_texts), review_feedback=copy.deepcopy(review_feedback),
+                report=copy.deepcopy(report))
             report['embedding_calls'] += 1
             try:
                 response = embedding_client.embed([row['text'] for row in rows])
@@ -243,8 +295,73 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             result['comparison_prompts'] = list(compared.values())
             report['compared_count'] = len(compared)
             before = len(rows)
-            rows, removed, pairs = filter_vectors(rows, vectors)
+            embedded = {row['id']: vector for row, vector in zip(rows, vectors)}
+            rows, removed, pairs = filter_vectors(rows, vectors, confirmed_distinct)
+            reserve_ids = []
+            if round_index and report['reviews'] and report['reviews'][-1]['round'] == round_index:
+                generated_ids = set(report['reviews'][-1]['quality_accepted_ids'])
+                for row in list(reversed(rows)):
+                    if row['id'] not in generated_ids or len(rows) <= 30:
+                        continue
+                    trial = [item for item in rows if item['id'] != row['id']]
+                    if check_prompt_set(dict(working, prompts=trial), brand, working['topics'])['passed']:
+                        rows = trial
+                        reserve_ids.append(row['id'])
+                if reserve_ids:
+                    rows, _, pairs = filter_vectors(rows, [embedded[row['id']] for row in rows], confirmed_distinct)
+                if reserve_ids:
+                    report['reviews'][-1]['reserve_not_selected_ids'] = reserve_ids
+            unresolved_pairs = False
+            if not pairs.get('protected_pairs'):
+                selected, total_pairs = shortlist_pairs(rows, [embedded[row['id']] for row in rows],
+                    cosine, pairs.get('review_pairs', []))
+                if selected:
+                    review = review_pairs(rows, selected, review_client, pair_cache,
+                                          personas=brand['attributes']['personas'])
+                    report['pair_reviews'].append(dict(round=round_index, shortlisted_count=total_pairs, **review))
+                    report['pair_review_calls'] += review['calls']
+                    report['semantic_quality'] = 'model_assisted_bounded_review'
+                    unresolved_pairs = review['status'] != 'reviewed' or any(
+                        judgment['verdict'] in ('same_answer', 'uncertain') for judgment in review['judgments'])
+                    # Only cosine >= 0.9 removes a row. Model judgments below that
+                    # threshold require a human choice and never mutate the candidate set.
+                    pairs['semantic_decisions'] = copy.deepcopy(review['judgments'])
+                    selected_keys = {frozenset((pair['left_id'], pair['right_id'])) for pair in selected}
+                    pending = []
+                    for i, left in enumerate(rows):
+                        for right in rows[i + 1:]:
+                            key = frozenset((left['id'], right['id']))
+                            score = cosine(embedded[left['id']], embedded[right['id']])
+                            if score >= PAIR_THRESHOLD and key not in selected_keys and key not in confirmed_distinct:
+                                pending.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
+                                                    verdict='uncertain', reason='Chưa rà tự động trong giới hạn lượt này; cần bạn xác nhận.'))
+                    pairs['semantic_decisions'].extend(pending)
+                    pairs['unreviewed_pair_count'] = len(pending)
+                    unresolved_pairs = unresolved_pairs or bool(pending)
+                    for pair in pairs.get('review_pairs', []):
+                        decision = pair_cache.get((pair['left_id'], pair['right_id']))
+                        if decision:
+                            pair.update(semantic_verdict=decision['verdict'], explanation=decision['reason'])
+            for pair in removed:
+                removed_by_id[pair['dropped_id']] = copy.deepcopy(compared[pair['dropped_id']])
+                excluded_texts.add(normalized(compared[pair['dropped_id']]['text']))
             working['prompts'] = copy.deepcopy(rows)
+            if round_index and report['reviews'] and report['reviews'][-1]['round'] == round_index:
+                batch_report = report['reviews'][-1]
+                final_ids = {row['id'] for row in rows}
+                quality_ids = set(batch_report['quality_accepted_ids'])
+                duplicates = [row['id'] for row in batch_report['candidates']
+                              if row['id'] in quality_ids and row['id'] not in final_ids and row['id'] not in reserve_ids]
+                final_accepted = [row['id'] for row in rows if row['id'] in quality_ids]
+                batch_report.update(accepted_ids=[] if unresolved_pairs else final_accepted,
+                                    pending_ids=final_accepted if unresolved_pairs else [],
+                                    duplicate_ids=duplicates,
+                                    status='needs_review' if unresolved_pairs else
+                                        'accepted' if len(final_accepted) == len(batch_report['candidates']) else
+                                        'partially_accepted' if final_accepted else 'rejected',
+                                    novelty_status='needs_review' if unresolved_pairs else 'reviewed')
+                review_feedback.extend(dict(id=key, failed_checks=['distinct_meaning'], uncertain_checks=[])
+                                       for key in duplicates)
             rules = check_prompt_set(working, brand, working['topics'])
             report['rounds'].append(dict(round=round_index, input_count=before, kept_ids=[r['id'] for r in rows],
                                           removed=removed, pairs=pairs, usage=copy.deepcopy(response.get('usage')),
@@ -252,9 +369,19 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             report.update(kept_ids=[r['id'] for r in rows], rules=rules, final_pairs=pairs,
                           issues=copy.deepcopy(rules['issues']), semantic_dedup='computed_from_injected_embeddings')
             result['candidate_prompts'] = copy.deepcopy(rows)
+            if unresolved_pairs:
+                if report['pair_reviews'][-1]['status'] in ('failed', 'unavailable'):
+                    report['resume_checkpoint'] = checkpoint
+                result['status'] = 'needs_review'
+                report['issues'].append(dict(code='semantic_pairs_need_review', path='/prompts'))
+                return result
             if pairs.get('protected_pairs'):
                 result['status'] = 'needs_review'
                 report['issues'].append(dict(code='comparison_aspects_need_review', path='/prompts'))
+                return result
+            if rules['passed'] and not pairs['all_pairs_below_threshold']:
+                result['status'] = 'needs_review'
+                report['issues'].append(dict(code='retained_pair_above_threshold', path='/prompts'))
                 return result
             if rules['passed']:
                 validate_contract('PromptSet', working, brand=brand)

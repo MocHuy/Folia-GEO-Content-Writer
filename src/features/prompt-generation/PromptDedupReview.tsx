@@ -8,8 +8,9 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
   result: SemanticDedupResult;
   busy: boolean;
   consent: boolean;
-  onCheck: (choices: ReviewChoices) => void;
+  onCheck: (choices: ReviewChoices, distinctPairs: string[][]) => void;
 }) {
+  const [distinctPairs, setDistinctPairs] = useState<Record<string, string[]>>({});
   const [choices, setChoices] = useState<ReviewChoices>({});
   const editorId = useId();
   const [editing, setEditing] = useState<{ id: string; pair: string }>();
@@ -20,14 +21,25 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
     ...(result.report.final_pairs?.protected_pairs ?? []).map(pair => ({ ...pair, note: "Vượt ngưỡng nhưng khác tiêu chí so sánh" })),
     ...(result.report.final_pairs?.review_pairs ?? []).map(pair => ({ ...pair, note: pair.reason === "similar_purchase_request" ? "Nhu cầu mua tương tự" : "Sát ngưỡng lọc" })),
     ...result.report.rounds.flatMap(round => round.removed.map(pair => ({
-      left_id: pair.kept_id, right_id: pair.dropped_id, similarity: pair.similarity, note: "Đã lọc tự động",
+      left_id: pair.kept_id, right_id: pair.dropped_id, similarity: pair.similarity,
+      note: pair.reason === "same_answer" ? "Cùng nội dung trả lời · " + pair.explanation : "Đã lọc tự động",
     }))),
+    ...(result.report.final_pairs?.semantic_decisions ?? []).map(pair => ({
+      ...pair, note: (pair.verdict === "same_answer" ? "Cùng nội dung trả lời" :
+        pair.verdict === "different_answers" ? "Cần câu trả lời riêng" : "Cần xác nhận thêm") + " · " + pair.reason,
+    })),
   ];
-  const visiblePairs = [...new Map(pairs.map(pair => [`${pair.left_id}/${pair.right_id}`, pair])).values()];
+  const decisions = new Map((result.report.final_pairs?.semantic_decisions ?? []).map(pair =>
+    [`${pair.left_id}/${pair.right_id}`, pair.verdict]));
+  const droppedPairs = new Set(result.report.rounds.flatMap(round => round.removed.map(pair => `${pair.kept_id}/${pair.dropped_id}`)));
+  const visiblePairs = [...new Map(pairs.map(pair => [`${pair.left_id}/${pair.right_id}`, pair])).values()]
+    .filter(pair => pair.similarity >= 0.8 && (droppedPairs.has(`${pair.left_id}/${pair.right_id}`) ||
+      decisions.get(`${pair.left_id}/${pair.right_id}`) !== 'different_answers'));
   const included = (id: string) => Object.hasOwn(choices, id) ? choices[id] !== null : kept.has(id);
   const count = [...rows.keys()].filter(included).length;
 
   function choose(id: string, text: string | null) {
+    setDistinctPairs(previous => Object.fromEntries(Object.entries(previous).filter(([, pair]) => !pair.includes(id))));
     setChoices(previous => {
       const next = { ...previous };
       if ((text === null && !kept.has(id)) || (kept.has(id) && text === rows.get(id)?.text)) delete next[id];
@@ -40,11 +52,20 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
   return <details open>
     <summary>Cặp câu cần rà ({visiblePairs.length})</summary>
     <p>Giữ cả hai nếu mỗi câu cần một câu trả lời khác nhau. Bạn có thể sửa nội dung hoặc chọn lại câu được giữ.</p>
+    {!!result.report.final_pairs?.unreviewed_pair_count && <p>
+      Vòng này còn {result.report.final_pairs.unreviewed_pair_count} cặp ngoài giới hạn rà tự động 36 cặp.
+    </p>}
     {visiblePairs.map(pair => {
       const pairKey = `${pair.left_id}/${pair.right_id}`;
       return <fieldset key={pairKey} className="b04-review-pair" disabled={busy}>
         <legend>{pair.left_id} ↔ {pair.right_id} · cosine {pair.similarity.toFixed(4)}</legend>
         <p className="b04-review-reason">{pair.note}</p>
+        {pair.similarity < 0.9 ? <button type="button" className="button button-secondary" aria-pressed={!!distinctPairs[pairKey]}
+          onClick={() => {
+            setDistinctPairs(previous => ({ ...previous, [pairKey]: [pair.left_id, pair.right_id] }));
+            setChoices(previous => ({ ...previous, [pair.left_id]: rows.get(pair.left_id)!.text,
+              [pair.right_id]: rows.get(pair.right_id)!.text }));
+          }}> {distinctPairs[pairKey] ? "Đã xác nhận giữ cả hai" : "Giữ cả hai — khác mục tiêu"}</button> : <p className="b04-review-reason">Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.</p>}
         <div className="b04-review-questions">
           {[pair.left_id, pair.right_id].map(id => {
             const row = rows.get(id);
@@ -88,7 +109,7 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
         {!consent && <small>Tích xác nhận gửi dữ liệu tới model ở phần lọc trùng phía trên.</small>}
       </div>
       <button type="button" className="button button-primary" disabled={busy || !consent || count === 0 ||
-        !!editing || !Object.keys(choices).length} onClick={() => onCheck(choices)}>{count < 30 ? `Bổ sung ${30 - count} câu và kiểm tra lại` : "Kiểm tra và lưu tập đã rà"}</button>
+        !!editing || !Object.keys(choices).length} onClick={() => onCheck(choices, Object.values(distinctPairs))}>{count < 30 ? "Bổ sung câu còn thiếu và kiểm tra" : "Kiểm tra và lưu tập đã rà"}</button>
     </div>
   </details>;
 }

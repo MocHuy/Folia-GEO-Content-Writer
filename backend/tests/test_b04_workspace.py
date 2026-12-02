@@ -92,7 +92,7 @@ class Review:
     def json(self,**kw):
         self.calls+=1
         rows=json.loads(kw['user'])['candidates']
-        return dict(data={'judgments':[dict(id=r['id'],**{k:self.state if k in ('natural_clear','grounded_presuppositions') else 'pass' for k in CRITERIA}) for r in rows]},usage={'totalTokens':12})
+        return dict(data={'judgments':[dict(id=r['id'],observed_intent=r['intent'],**{k:self.state if k in ('natural_clear','grounded_presuppositions') else 'pass' for k in CRITERIA}) for r in rows]},usage={'totalTokens':12})
 
 
 @pytest.mark.parametrize('state,status',[('fail','not_passed'),('uncertain','needs_review'),('pass','passed')])
@@ -109,7 +109,10 @@ def test_review_gate_budget_and_p31_regression(state,status):
     result=deduplicate_prompt_set(d['prompt_set'],d['brand'],Vectors(collision=True),embedding_model=Vectors.model,
         generation_client=Refill(d['prompt_set'],d['brand']),review_client=reviewer,max_refills=2)
     assert result['status']==status and d==initial
-    assert reviewer.calls==(1 if state=='pass' else 2)
+    assert reviewer.calls == 1
+    if state != 'pass':
+        assert result['report']['generator_calls'] == 2
+        assert result['report']['generation'][-1]['reused_ids']
     assert result['report']['review_calls']==reviewer.calls
     if state!='pass': assert result['prompt_set'] is None
     if state=='fail':
@@ -175,9 +178,12 @@ def test_api_review_result_persisted_and_not_published(tmp_path,review_state,exp
                 self.review+=1
                 return Review(review_state).json(**kw)
             self.generate+=1
-            row=copy.deepcopy(source['prompt_set']['prompts'][1])
-            row.update(id=f'new-{self.generate}',text=row['text']+f' (test {self.generate})')
-            return dict(data={'prompts':[row]},usage=None)
+            rows = []
+            for index in range(request['count']):
+                row=copy.deepcopy(source['prompt_set']['prompts'][1])
+                row.update(id=f'new-{self.generate}-{index}',text=row['text']+f' (test {self.generate}-{index})')
+                rows.append(row)
+            return dict(data={'prompts':rows},usage=None)
     chat=Chat();vector=Vectors(collision=True)
     app=create_app(tmp_path/'w.sqlite3',ai_client=chat,embedding_factory=lambda:vector)
     client=TestClient(app,base_url='http://localhost');login(client)
@@ -209,8 +215,12 @@ def test_reviewed_input_preserves_original_and_rechecks_replacement(tmp_path):
         def json(self, **kwargs):
             if kwargs['name'] != 'brand_prompt_refill':
                 return super().json(**kwargs)
-            row = dict(first, id='p31', text='Làm sao đo lượng trà khi chỉ có thìa cà phê?')
-            return {'data': {'prompts': [row]}}
+            count = json.loads(kwargs['user'])['count']
+            texts = ['Làm sao đo lượng trà khi chỉ có thìa cà phê?',
+                     'Nên ghi lại thời gian ngâm trà để điều chỉnh lần pha sau như thế nào?',
+                     'Nên bảo quản trà đã mở gói trong phòng nhỏ như thế nào?']
+            return {'data': {'prompts': [dict(first, id=f'p{31+index}', text=texts[index])
+                                        for index in range(count)]}}
 
     b04.chat = Refill()
     replenished = b04.dispatch('b04/runs', 'POST', {
@@ -229,3 +239,196 @@ def test_reviewed_input_preserves_original_and_rechecks_replacement(tmp_path):
     assert checked['status'] == 'passed'
     assert checked['result']['prompt_set']['prompts'][0]['text'] == replacement
     assert original['result']['prompt_set']['prompts'][0] == first
+
+
+@pytest.mark.parametrize('quality,duplicate,expected', [('pass', False, 'passed'), ('fail', False, 'not_passed'), ('uncertain', False, 'needs_review'), ('pass', True, 'not_passed')])
+def test_manual_addition_checks_quality_duplicate_and_preserves_snapshot(tmp_path, quality, duplicate, expected):
+    class ManualVectors(Vectors):
+        def embed(self, texts):
+            response = super().embed(texts)
+            if duplicate and self.calls > 1:
+                response['vectors'][-1] = response['vectors'][0]
+            return response
+    vector = ManualVectors(collision=True)
+    b04 = create_app(tmp_path/'manual.sqlite3', embedding_factory=lambda: vector).state.b04
+    user = {'username': 'user', 'role': 'writer'}
+    source = b04.dispatch('b04/inputs', 'POST', data(), user)
+    body = dict(input_key=source['key'], request_id='manual-source', confirm_provider=True, max_refills=0)
+    original = b04.dispatch('b04/runs', 'POST', body, user)
+    assert len(original['result']['candidate_prompts']) == 29
+    b04.chat = Review(quality)
+    row = source['prompt_set']['prompts'][1]
+    addition = {key: row[key] for key in ('topic', 'intent', 'persona')}
+    addition['text'] = 'Làm sao đo lượng trà khi chỉ có thìa cà phê?'
+    request = dict(review_of=original['id'], choices={}, addition=addition)
+    draft = b04.dispatch('b04/inputs', 'POST', request, user)
+    assert draft['key'] == b04.dispatch('b04/inputs', 'POST', request, user)['key']
+    run_body = dict(body, input_key=draft['key'], request_id='manual-checked')
+    checked = b04.dispatch('b04/runs', 'POST', run_body, user)
+    assert checked['status'] == expected
+    assert checked['result']['report']['generator_calls'] == 0
+    review = checked['result']['report']['manual_check']
+    assert review['accepted'] is (expected == 'passed')
+    assert len(review['nearest']) == 3
+    assert len(checked['result']['candidate_prompts']) == (30 if expected == 'passed' else 29)
+    assert bool(checked['output_key']) is (expected == 'passed')
+    assert b04.dispatch('b04/runs', 'POST', run_body, user) == checked
+    assert b04.chat.calls == 1
+    assert original['input']['prompt_set'] == source['prompt_set']
+    assert len(b04.dispatch('b04/runs', 'GET', {}, user)) == 2
+    from backend.api.errors import ApiError
+    with pytest.raises(ApiError):
+        b04.dispatch('b04/runs', 'POST', dict(run_body, max_refills=3, request_id='manual-no-refill'), user)
+    with pytest.raises(ApiError):
+        b04.dispatch('b04/inputs', 'POST', dict(request, addition=dict(addition, topic='unrelated')), user)
+
+
+
+def test_automatic_refill_policy_uses_server_limit_and_rejects_stale_revision(tmp_path):
+    from backend.api.errors import ApiError
+    b04 = create_app(tmp_path/'policy.sqlite3', embedding_factory=Vectors, ai_client=FixtureReview()).state.b04
+    user = {'username': 'user', 'role': 'writer'}
+    source = b04.import_input(data())
+    body = dict(input_key=source['key'], request_id='automatic-policy', max_refills=2,
+                refill_policy='automatic', confirm_provider=True, workflow_revision=b04.config()['workflow_revision'])
+    result = b04.dispatch('b04/runs', 'POST', body, user)
+    assert result['max_refills'] == result['result']['report']['limits']['max_refills'] == 3
+    with pytest.raises(ApiError) as error:
+        b04.dispatch('b04/runs', 'POST', dict(body, workflow_revision='old-ui'), user)
+    assert error.value.status == 409
+
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_api_resumes_failed_pair_batch_and_replays_tokens_without_calls(tmp_path, legacy):
+    from backend.provider import ProviderError
+    class Near(Vectors):
+        def embed(self, texts):
+            result = super().embed(texts)
+            a,b = result['vectors'][:2]
+            result['vectors'][1] = [0.8*x + 0.6*y for x,y in zip(a,b)]
+            return result
+    class Reviewer(FixtureReview):
+        def __init__(self): self.calls = 0
+        def json(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1: raise ProviderError('timeout_read', 'secret')
+            return super().json(**kwargs)
+    reviewer = Reviewer()
+    b04 = create_app(tmp_path/'resume.sqlite3', embedding_factory=Near, ai_client=reviewer).state.b04
+    user = dict(username='user', role='writer')
+    source = b04.import_input(data())
+    body = dict(input_key=source['key'], max_refills=0, confirm_provider=True, request_id='original-pairs')
+    old = b04.dispatch('b04/runs', 'POST', body, user)
+    assert old['status'] == 'needs_review'
+    if legacy:
+        old['config']['retained_pair_report_version'] = 6
+        old['result']['report'].pop('resume_checkpoint')
+        with b04.store.connect() as db:
+            db.execute('UPDATE b04_runs SET data=? WHERE id=?', (json.dumps(old), old['id']))
+    request = dict(body, resume_of=old['id'], request_id='resume-pairs')
+    result = b04.dispatch('b04/runs', 'POST', request, user)
+    assert result['status'] == 'passed' and result['resumed_from'] == old['id']
+    assert reviewer.calls == 2
+    assert b04.dispatch('b04/runs', 'POST', request, user) == result and reviewer.calls == 2
+    assert old['status'] == 'needs_review' and old['output_key'] is None
+    from backend.api.errors import ApiError
+    with pytest.raises(ApiError) as forbidden:
+        b04.dispatch('b04/runs', 'POST', dict(request, request_id='other-resume'), dict(username='other', role='writer'))
+    assert forbidden.value.status == 403 and reviewer.calls == 2
+
+
+@pytest.mark.parametrize('similarity', [0.8, 0.95])
+def test_human_distinct_pair_restores_removed_question_and_persists(tmp_path, similarity):
+    import math
+    from backend.api.errors import ApiError
+    class Near(Vectors):
+        def embed(self, texts):
+            response = super().embed(texts)
+            a, b = response['vectors'][:2]
+            response['vectors'][1] = [similarity*x + math.sqrt(1-similarity**2)*y for x,y in zip(a,b)]
+            return response
+    class Same(FixtureReview):
+        def __init__(self): self.calls = 0
+        def json(self, **kwargs):
+            self.calls += 1
+            pairs = json.loads(kwargs['user'])['pairs']
+            return dict(data={'judgments': [dict(pair_id=p['pair_id'], verdict='same_answer', reason='Same topic') for p in pairs]})
+    reviewer = Same()
+    b04 = create_app(tmp_path/'human.sqlite3', embedding_factory=Near, ai_client=reviewer).state.b04
+    user = dict(username='user', role='writer')
+    source = b04.import_input(data())
+    body = dict(input_key=source['key'], max_refills=0, confirm_provider=True, request_id='before-human')
+    original = b04.dispatch('b04/runs', 'POST', body, user)
+    first, second = source['prompt_set']['prompts'][:2]
+    assert len(original['result']['candidate_prompts']) == (29 if similarity >= 0.9 else 30)
+    choices = {second['id']: second['text']}
+    review_body = dict(review_of=original['id'], choices=choices, distinct_pairs=[[first['id'], second['id']]])
+    if similarity >= 0.9:
+        with pytest.raises(ApiError):
+            b04.dispatch('b04/inputs', 'POST', review_body, user)
+        return
+    saved = b04.dispatch('b04/inputs', 'POST', review_body, user)
+    before = reviewer.calls
+    checked = b04.dispatch('b04/runs', 'POST', dict(body, input_key=saved['key'], request_id='after-human'), user)
+    assert checked['status'] == 'passed'
+    assert len(checked['result']['prompt_set']['prompts']) == 30
+    assert reviewer.calls == before  # No paid pair review for the confirmed pair.
+    assert checked['result']['report']['human_pair_decisions'] == saved['pair_decisions']
+    outputs = b04.dispatch('b04/inputs', 'GET', {}, user)
+    output = next(item for item in outputs if item['key'] == checked['output_key'])
+    assert output['pair_decisions'] == saved['pair_decisions']
+    assert original['status'] != 'passed' and len(original['result']['candidate_prompts']) == (29 if similarity >= 0.9 else 30)
+    with pytest.raises(ApiError):
+        b04.dispatch('b04/inputs', 'POST', dict(review_body, distinct_pairs=[[first['id'], 'unknown']]), user)
+    with pytest.raises(ApiError):
+        b04.dispatch('b04/inputs', 'POST', dict(review_body, choices={second['id']: 'Changed content'}), user)
+    # Editing either question expires its old confirmation, even on a later saved output.
+    edited = b04.dispatch('b04/inputs', 'POST', dict(review_of=checked['id'],
+        choices={second['id']: 'Tôi nên dùng bao nhiêu nước cho một ấm trà nhỏ?'}), user)
+    assert not edited.get('pair_decisions')
+
+
+
+def test_apply_new_policy_restores_old_ai_removal_below_threshold_without_overwriting(tmp_path):
+    from backend.api.errors import ApiError
+    b04 = create_app(tmp_path/'migration.sqlite3', embedding_factory=Vectors, ai_client=FixtureReview()).state.b04
+    user = dict(username='user', role='writer')
+    source = b04.import_input(data())
+    body = dict(input_key=source['key'], request_id='old-policy-input', max_refills=0, confirm_provider=True)
+    old = b04.dispatch('b04/runs', 'POST', body, user)
+    a, b = old['result']['candidate_prompts'][:2]
+    old['config']['retained_pair_report_version'] = 7
+    old['status'] = old['result']['status'] = 'needs_review'
+    old['result']['prompt_set'] = None
+    old['result']['candidate_prompts'] = [row for row in old['result']['candidate_prompts'] if row['id'] != b['id']]
+    old['result']['report']['rounds'][0]['removed'] = [dict(kept_id=a['id'], dropped_id=b['id'], similarity=0.77, reason='same_answer')]
+    with b04.store.connect() as db:
+        db.execute('UPDATE b04_runs SET data=?,status=? WHERE id=?', (json.dumps(old), old['status'], old['id']))
+    migrated = b04.dispatch('b04/inputs', 'POST', dict(review_of=old['id'], choices={}, apply_policy=True), user)
+    assert len(migrated['prompt_set']['prompts']) == 30
+    checked = b04.dispatch('b04/runs', 'POST', dict(body, input_key=migrated['key'], request_id='new-policy-check'), user)
+    assert checked['status'] == 'passed' and checked['result']['report']['pair_review_calls'] == 0
+    unchanged = next(run for run in b04.dispatch('b04/runs', 'GET', {}, user) if run['id'] == old['id'])
+    assert len(unchanged['result']['candidate_prompts']) == 29
+    with pytest.raises(ApiError):
+        b04.dispatch('b04/inputs', 'POST', dict(review_of=checked['id'], choices={}, apply_policy=True), user)
+
+
+def test_reviewing_does_not_reset_exhausted_automatic_refill_budget(tmp_path):
+    b04 = create_app(tmp_path/'budget.sqlite3', embedding_factory=Vectors, ai_client=FixtureReview()).state.b04
+    user = dict(username='user', role='writer')
+    original = b04.import_input(data())
+    value = data()
+    value['prompt_set']['id'] = 'prompts-exhausted-budget'
+    value['prompt_set']['prompts'] = value['prompt_set']['prompts'][:29]
+    draft = b04.import_input(value, review_of='authored-prior-run', refills_used=3)
+    body = dict(input_key=draft['key'], request_id='exhausted-check', max_refills=3,
+                refill_policy='automatic', confirm_provider=True)
+    checked = b04.dispatch('b04/runs', 'POST', body, user)
+    assert checked['max_refills'] == 0 and checked['result']['report']['generator_calls'] == 0
+    first = checked['result']['candidate_prompts'][0]
+    revised = b04.dispatch('b04/inputs', 'POST', dict(review_of=checked['id'], choices={first['id']: first['text']}), user)
+    assert revised['refills_used'] == 3
+    again = b04.dispatch('b04/runs', 'POST', dict(body, input_key=revised['key'], request_id='exhausted-recheck'), user)
+    assert again['max_refills'] == 0 and again['result']['report']['generator_calls'] == 0
