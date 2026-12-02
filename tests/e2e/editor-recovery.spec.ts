@@ -36,7 +36,7 @@ test('writer resumes only editor after connection failure, reviewer cannot resum
   article.status = 'failed';
   await page.request.post('/api/auth/login', { data: { username: 'user2', password: '123' } });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Xem hồ sơ cá nhân' })).toContainText('User2');
+  await expect(page.getByRole('button', { name: /Tài khoản User2/ })).toBeVisible();
   await expect(resume).toHaveCount(0);
   await page.unrouteAll({ behavior: 'wait' });
 });

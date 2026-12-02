@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -113,13 +113,29 @@ export function Modal({
   wide?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const wasOpen = useRef(false);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  if (open && !wasOpen.current) {
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  wasOpen.current = open;
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
         <Dialog.Content
           className={`modal-content ${wide ? "modal-wide" : ""}`}
-          onCloseAutoFocus={onCloseAutoFocus}
+          onCloseAutoFocus={(event) => {
+            if (onCloseAutoFocus) {
+              onCloseAutoFocus(event);
+              return;
+            }
+            if (previousFocus.current?.isConnected) {
+              event.preventDefault();
+              previousFocus.current.focus();
+            }
+          }}
         >
           <div className="modal-heading">
             <div>

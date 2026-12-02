@@ -1,0 +1,31 @@
+Folia immersive landing page
+
+Adapted from the complete authored Kage source by ThreeUI.
+https://threeui.com/landing-pages/kage.html
+https://threeui.com/source-code/kage-landing-page.json
+
+The user confirmed permission to use the free ThreeUI source in Folia.
+
+The live HTML delivered by ThreeUI includes its media URL rewrites.
+Downloaded HTML SHA-256
+da0df3a0f9245e369d1c25e452fbc959aaaee21cb98b08115027c4a040c9531c
+
+Registered upstream revision
+c8e06b90397ac246baf0ab6f32f5f6b570acc6fe03c7009f711b579fb72d9f49
+
+The fourteen WebP scene layers and local Three.js runtime match the hashes
+listed in the upstream source bundle. Folia supplies its existing licensed
+Be Vietnam Pro and Newsreader fonts.
+
+Folia changes
+Vietnamese product copy and route links, Folia identity and typography,
+a contemporary archive hall and portal, sunrise lighting, warm paper surfaces,
+local media URLs, keyboard actions,
+reduced-motion behavior, context-loss fallback and a teardown boundary.
+Balanced frame pacing reduces idle draws while keeping the same shaders,
+scene layers, resolution limits and postprocessing. The quality=full query
+selects the original uncapped scheduler for comparison.
+
+The original shaders, cloth simulation, postprocessing pipeline, camera rig,
+scroll choreography and atmospheric renderer remain in the authored document.
+No audio was present in the downloaded source.
