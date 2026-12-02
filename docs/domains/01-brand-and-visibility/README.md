@@ -1,52 +1,39 @@
-# Domain 1: Chiến lược Thương hiệu & Đo lường Hiển thị (Brand & Visibility)
+# Domain 1: Thương hiệu và AI Visibility
 
-**Thành viên Phụ trách Chính:** Đặng Bá Đông (`donguit2006`)
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 02/12/2026 sau khi PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60) được merge vào `main` (`6d837ed`).
 
-**Các Use Case Quản lý:**
-- **UC-01:** [Báo cáo tiến độ và kiểm chứng](./bao-cao-uc-01.md)
-- **UC-07:** Đo lường khả năng hiển thị AI (AI Visibility)
+| UC | Chức năng hiện có | Kiểm chứng và giới hạn |
+| --- | --- | --- |
+| UC-01 | Phân tích brief có provenance, lưu hồ sơ, sinh câu hỏi B03 và lọc trùng B04 trong tòa soạn. | Có bộ 40 câu intent và năm tình huống. Lượt `1796186149520757593` đạt 40/40 intent, 3/5 tình huống; chưa ổn định và nhãn còn chờ kiểm chéo. |
+| UC-07 | LLM và retrieval trên hai kho Trước/Sau cố định; 5 chỉ số, batch, cache, ledger và tiếp tục. | Bộ 50 câu mẫu có kết quả 50/50 nhắc, 50/50 trích dẫn, 49/50 sắc thái trong checkpoint được rà. Chưa có mini-web nghiệm thu. |
 
----
+[Báo cáo UC01](bao-cao-uc-01.md) · [Báo cáo UC07](bao-cao-uc-07.md) · [Bàn giao kỹ thuật](n61-handoff.md) · [Báo cáo cá nhân](../../members/donguit2006/README.md) · [Hướng dẫn eval](../../../evals/brand/README.md).
 
-**Bàn giao N6** [Phân công N6](../../README.md#phân-công-n6) · [Báo cáo cá nhân](../../members/donguit2006/README.md) · [Chi tiết bàn giao N6.1](./n61-handoff.md)
+## Bản đồ mã nguồn
 
-Khi bàn giao UC-01 và UC-07, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
+| Nhóm | Nơi xử lý | Trách nhiệm |
+| --- | --- | --- |
+| Hồ sơ | `backend/domains/brand/brand_brief.py`, `brief_analysis.py`, `brand_service.py`, `workspace_profile.py` | Trích dữ kiện, xác thực nguồn, thông tin thiếu và chiếu hồ sơ. API phân tích dùng luồng hai bước. |
+| Lưu và HTTP | `backend/brand_profiles.py`, `backend/api/routers/brand.py` | Quyền, phiên bản, transaction và dùng hồ sơ đúng tòa soạn. Không tự kích hoạt hồ sơ chỉ vì phân tích thành công. |
+| Câu hỏi | `backend/domains/brand/prompt_generation.py`, `prompt_intent.py`, `prompt_diversity.py` | Lập kế hoạch, sinh, kiểm ý định, kiểm luật và sửa có giới hạn. |
+| Lọc trùng | `semantic_dedup.py`, `prompt_refill.py`, `prompt_review.py`, `prompt_pair_review.py`, `prompt_conflict_repair.py` trong cùng domain; `backend/api/prompt_dedup.py` | Embedding/cosine, rà cặp, sinh bù, xử lý câu bổ sung và lưu phiên bản. |
+| UC07 | `backend/domains/brand/visibility.py`, `backend/api/visibility_jobs.py`, `backend/api/routers/visibility.py` | Engine, nhận diện, thống kê, trạng thái tác vụ, ngân sách và API. |
+| Eval | `backend/brand_acceptance.py`, `brand_acceptance_trial.py`, `brand_scenario_trial.py`, `brand_scenario_details.py` | Chấm đối chiếu và đọc trace. Nhãn trong `evals/brand/` không được đưa vào agent/retriever. |
+| Giao diện | `src/pages/BrandWorkflow.tsx`, `src/features/brand-brief/`, `src/features/prompt-generation/`, `src/features/visibility/`, `src/features/admin/` | Hồ sơ, câu hỏi, lọc trùng, đo và đọc/chạy eval. |
 
-| File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
-| --- | --- | --- | --- | --- |
-| `backend/brand_brief.py`, `backend/brief_analysis.py` | Analyzer một bước/hai bước, provenance và thông tin thiếu | `backend/domains/brand/brand_brief.py`, `brief_analysis.py` | API dùng phân tích hai bước; các đường import cũ dùng facade | Giữ facade và nguyên lựa chọn analyzer; xem [chi tiết bàn giao](./n61-handoff.md) |
-| `backend/brand_profiles.py` | `checked_profile`, `projection` | `backend/domains/brand/brand_service.py` | Wrapper trong adapter khi save/analyze/preview/activate | Giữ HTTP, quyền, repository/transaction, audit và invalidation; chưa xóa file cũ |
+Các module cũ như `backend/brand_brief.py`, `brief_analysis.py`, `prompt_generation.py`, `semantic_dedup.py`, `prompt_refill.py`, `prompt_review.py` giữ facade tương thích, không giữ bản sao thuật toán. `backend/brand_profiles.py` vẫn là adapter HTTP/lưu trữ. Phép đếm từ khóa cũ tại `backend/api/measurements.py` được giữ, không dùng thay phép đo UC07 mới.
 
-## 1. Mục tiêu Nghiệp vụ của Domain
+## Những điều cần giữ khi bàn giao
 
-Domain này chịu trách nhiệm cho giai đoạn đầu và giai đoạn đánh giá cuối cùng trong vòng đời nội dung:
-1. **Nghiên cứu & Định vị Thương hiệu (UC-01):**
-   - Phân tích văn bản giới thiệu/brief của thương hiệu để trích xuất có cấu trúc: Tên thương hiệu, ngành hàng, giá trị cốt lõi, danh sách sản phẩm/dịch vụ, đối thủ cạnh tranh và các từ khóa cấm/hướng dẫn bắt buộc.
-   - Tự động sinh ra một tập hợp tối thiểu **30+ prompts** phản ánh nhu cầu tìm kiếm của người dùng mục tiêu.
-   - Phân bổ cân đối theo 4 loại ý định tìm kiếm (Search Intents): Informational ($\ge 15\%$), Commercial ($\ge 15\%$), Transactional ($\ge 15\%$), Navigational ($\ge 15\%$).
-   - Đảm bảo tỷ lệ nhắc trực tiếp thương hiệu $\le 10\%$ và chỉ xuất hiện ở nhóm Navigational.
-   - Ứng dụng mô hình nhúng (Embedding) và thuật toán Cosine Similarity để lọc trùng ngữ nghĩa (Semantic Deduplication), loại bỏ các prompt tương tự nhau với ngưỡng runtime hiện tại $\ge 0.9$.
-2. **Đo lường Khả năng Hiển thị AI (UC-07):**
-   - Đo lường mức độ xuất hiện và sắc thái thương hiệu (Brand Sentiment & Visibility Rate) khi các công cụ tìm kiếm AI thế hệ mới (Answer Engines) phản hồi các câu hỏi của người dùng.
-   - So sánh trực quan chỉ số hiển thị của bài viết trước và sau khi tối ưu hóa GEO.
+- Tập B04 hoàn tất phải có mọi cặp cosine dưới 0,90 và qua kiểm luật B03. Không khôi phục ngoại lệ giữ cặp vượt ngưỡng.
+- **Tạo bộ câu hỏi** nối sang B04 tự động; dữ liệu đang đề xuất và tập cuối phải phân biệt. Lỗi kỹ thuật có thể tiếp tục khi phù hợp, cặp cần người rà không tự được đổi thành đã xác nhận.
+- Phép đo UC07 dùng snapshot nguồn/bài và cấu hình được cố định. Chưa có gói UC02 thì không gọi nguồn tự biên soạn là mini-web đã nghiệm thu.
+- Bộ 40/50 nhãn còn là bản nháp AI hỗ trợ, chờ người khác kiểm chéo. “Đạt ngưỡng chỉ số” khác “đủ điều kiện nghiệm thu UC”.
+- Eval admin không có checkbox và không đặt trần tổng token. Job đo UC07 vẫn yêu cầu xác nhận và có ngân sách. Hai luồng này không thay thế nhau.
+- Dữ liệu chạy thật, DB, history, ledger và trace thuộc `.local/` được Git bỏ qua; không xóa chúng như cache kiểm thử hoặc đưa lên Git mặc định.
 
----
+## Kiểm tra và dữ liệu tạm
 
-## 2. Bản đồ Mã nguồn & Điểm cuối API
+`npm test`, `npm run build`, `npm run eval` kiểm kỹ thuật; eval offline không gọi model. `npm run test:e2e:brand` chạy bộ giao diện tự chứa, không cần backend; `npm run test:e2e` chạy bộ trình duyệt toàn ứng dụng bằng fixture. Có thể đặt `E2E_BROWSER_CHANNEL=chrome` khi máy có Chrome phù hợp.
 
-| Thành phần | Vị trí File | Chức năng Kỹ thuật |
-|---|---|---|
-| **Frontend** | `src/pages/PromptDedup.tsx`<br>`src/pages/Brand.tsx` | Hồ sơ thương hiệu và danh sách prompt. Phần đo UC-07 hiện có điểm vào API. |
-| **API Endpoints** | `backend/api/routers/brand.py`<br>`backend/api/routers/prompts.py`<br>`backend/api/routers/visibility.py` | `POST /api/brand-profiles/analyze`, `POST /api/b04/runs`, `POST /api/visibility` |
-| **Nghiệp vụ hồ sơ trong domain** | `backend/domains/brand/brand_brief.py`<br>`backend/domains/brand/brief_analysis.py`<br>`backend/domains/brand/brand_service.py` | Trích xuất một bước/hai bước, provenance, thông tin thiếu, sanitize và projection. API hồ sơ gọi domain, không tự kích hoạt hồ sơ. |
-| **Nghiệp vụ prompt trong domain** | `backend/domains/brand/prompt_generation.py`<br>`backend/domains/brand/semantic_dedup.py`<br>`backend/domains/brand/prompt_refill.py`<br>`backend/domains/brand/prompt_review.py` | Sinh và kiểm quy tắc B03; embedding/cosine lọc trùng, lập kế hoạch bổ sung và review hữu hạn B04. Adapter B04 giữ HTTP, quyền và lưu trữ. |
-| **Facade cũ giữ tương thích** | `backend/brand_brief.py`, `backend/brief_analysis.py`<br>`backend/prompt_generation.py`, `backend/semantic_dedup.py`<br>`backend/prompt_refill.py`, `backend/prompt_review.py` | Alias tới implementation domain, không giữ bản sao thuật toán; CLI/demo và caller cũ tiếp tục dùng được. `backend/brand_profiles.py` giữ wrapper sanitize/projection và adapter HTTP/repository/activation. |
-| **Phép đếm từ khóa hiện có** | `backend/api/measurements.py` | Luồng cũ đếm từ khóa trên bài đã đăng và ghi lịch sử đo. |
-| **Kiểm thử** | `backend/tests/test_brand_brief.py`<br>`backend/tests/test_prompt_generation.py`<br>`backend/tests/test_semantic_dedup.py`<br>`backend/tests/test_brand_visibility_contract.py` | Kiểm thử định dạng structured schema, ngưỡng intent tối thiểu, thuật toán dedup và hợp đồng đo lường |
-
----
-
-## 3. Dữ liệu Đánh giá Cần Hoàn thiện (Evaluation Dataset)
-
-Để nghiệm thu hoàn chỉnh:
-- Chuẩn bị tập dataset mẫu gồm **40 prompts** được gán nhãn thủ công (Gold labels) chia đều cho 4 nhóm intent để chứng minh thuật toán phân loại và dedup đạt độ chính xác cao.
+Ảnh/bundle của bộ giao diện nằm trong `.local/test-artifacts/brand-panels/`. `npm test` tạo thư mục pytest riêng dưới `.local/test-artifacts/`, dọn sau khi thành công và giữ lại khi lỗi. [Script nhập minh chứng](../../../scripts/import-brand-evidence.ps1) chỉ nhập gói đã có; xem [giới hạn của script](../../../evals/brand/README.md#docker-và-bàn-giao-minh-chứng).
