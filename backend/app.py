@@ -130,6 +130,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     from .domains.editorial.evaluation import EditorialEvaluation
     app.state.editorial_evaluation = EditorialEvaluation(ai_client)
     app.state.calendar_model_evaluation = CalendarModelEvaluation(ai_client)
+    from .brand_acceptance_trial import BrandModelEvaluation
+    app.state.brand_model_evaluation = BrandModelEvaluation(ai_client, embedding_factory=embedding_factory)
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):

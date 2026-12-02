@@ -7,6 +7,7 @@ from .store import TEMPLATE
 from .agent.article_text import blocks
 from .agent.retrieval import retrieve, assess_evidence, inspect_text, assert_read_tool
 from .domains.brand.eval_prompt_generation import evaluate_prompt_generation
+from .domains.brand.visibility import mention_spans
 from .domains.editorial.eval_calendar import evaluate_calendar
 from .domains.editorial.validators import validate_article
 from .n4_demo import run_demo
@@ -57,6 +58,20 @@ def evaluate_editorial():
             'total': len(cases), 'cases': cases}
 
 
+def evaluate_visibility_mentions():
+    dataset = json.loads((ROOT / "evals/brand/uc-07-mentions.json").read_text(encoding="utf-8"))
+    cases = []
+    for case in dataset["cases"]:
+        detected = sum(item["entity"] == "brand" for item in mention_spans(case["text"], dataset["brand"]))
+        cases.append(dict(id=case["id"], group=case["group"], expected=case["expected"], detected=detected,
+                          passed=detected == case["expected"]))
+    total = len(cases)
+    correct = sum(item["passed"] for item in cases)
+    accuracy = correct / total
+    return {"mode": dataset["origin"], "providerCalls": 0, "passed": total >= 50 and accuracy >= .9,
+            "correct": correct, "total": total, "accuracy": accuracy, "cases": cases}
+
+
 def main():
     gold = json.loads(Path('evals/gold.json').read_text(encoding='utf-8'))
     sources = TEMPLATE['sources']
@@ -81,6 +96,9 @@ def main():
     report['editorial'] = evaluate_editorial()
     report['calendar'] = evaluate_calendar()
     report['promptGeneration'] = evaluate_prompt_generation()
+    report['visibilityMentions'] = evaluate_visibility_mentions()
+    from .brand_acceptance import saved_report
+    report['brandAcceptance'] = saved_report()
     recorded = ROOT / 'evals/brand/uc-01-b03-ben-gom-uit.json'
     report['promptGenerationRecorded'] = {'cases': [json.loads(recorded.read_text(encoding='utf-8'))]}
     EVAL_REPORT.parent.mkdir(exist_ok=True)
@@ -89,7 +107,9 @@ def main():
         pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         pending.replace(EVAL_REPORT)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if any(report[key]['passed'] != report[key]['total'] for key in ('writer', 'editorial', 'calendar', 'promptGeneration')):
+    if (not report['visibilityMentions']['passed']
+            or any(report[key]['passed'] != report[key]['total']
+                   for key in ('writer', 'editorial', 'calendar', 'promptGeneration'))):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

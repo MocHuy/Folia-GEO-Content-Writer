@@ -6,6 +6,7 @@ import { calendarMemoryHash } from "./CalendarModelEvaluation";
 import { useAdminData } from "./useAdminData";
 import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptSet, RuleIssue } from "../prompt-generation/types";
+import { BrandModelEvaluation, type BrandAcceptanceReport } from "./BrandModelEvaluation";
 
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
@@ -101,6 +102,8 @@ type EvalReport = {
   calendar?: { cases: CalendarCase[] };
   promptGeneration?: { cases: PromptGenerationCase[] };
   promptGenerationRecorded?: { cases: RecordedPromptRun[] };
+  brandAcceptance?: BrandAcceptanceReport;
+  visibilityMentions?: { cases: { id: string; expected: number; detected: number; passed: boolean }[] };
 };
 
 const guard = "safety";
@@ -113,7 +116,7 @@ const domains = [
 ];
 
 const useCases = [
-  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "Ca viết sẵn và kết quả UIT đã ghi nhận",
+  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "Kiểm luật B03 · chấm 40 câu ý định · 5 tình huống nghiệm thu",
     tests: ["Đối chiếu dữ kiện trích từ brief với đáp án.", "Kiểm luật B03 và chấm riêng intent, độ bám hồ sơ, độ tự nhiên.", "Đánh giá lọc trùng ngữ nghĩa trong B04."] },
   { id: "UC-02", title: "Tìm nguồn", domain: "knowledge", coverage: "Có bộ truy xuất offline",
     tests: ["Kiểm nguồn mong đợi có xuất hiện trong 5 kết quả đầu.", "Đối chiếu đoạn trích với snapshot và kiểm cách xử lý nguồn không hợp lệ."] },
@@ -129,7 +132,7 @@ const useCases = [
     ] },
   { id: "UC-06", title: "JSON-LD", domain: "publishing", coverage: "Có kiểm thử riêng",
     tests: ["Kiểm JSON-LD hợp lệ và khớp nội dung đã duyệt.", "Kiểm FAQ hoặc trường không có trong bài bị từ chối."] },
-  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "Có kiểm thử cấu trúc dữ liệu · chưa có báo cáo phép đo",
+  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "Nhận diện offline · chấm 50 câu trả lời · kiểm kê mini-web và 6 tình huống",
     tests: ["Kiểm nhận diện thương hiệu trong câu trả lời.", "So lượt nhắc, trích dẫn, tỷ trọng, sắc thái và vị trí trước và sau."] },
   { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Chưa có báo cáo eval",
     tests: ["Kiểm phát hiện nội dung lỗi thời.", "Đối chiếu bản sửa để phát hiện phần nội dung bị thay đổi vô cớ."] },
@@ -322,6 +325,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
   const recordedPromptRuns = report ? data?.report?.promptGenerationRecorded?.cases : undefined;
   const casesByUseCase: Partial<Record<string, { passed: boolean }[]>> = {
     ...report, "UC-01": promptCases, "UC-05": editorialCases, "UC-09": calendarCases,
+    "UC-07": data?.report?.visibilityMentions?.cases,
   };
   const hasDetailResults = detail && casesByUseCase[detail.id]?.length;
   useEffect(() => {
@@ -370,7 +374,13 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                   <ChevronRight size={15} aria-hidden="true" />
                 </button></td>
                 <td>{coverage}</td>
-                <td>{cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-01" ? "đạt hợp đồng B03" : id === "UC-05" ? "khớp luật" : "đạt"}` : "—"}</td>
+                <td>{id === "UC-01" && data?.report?.brandAcceptance ? <>
+                  <strong>{data.report.brandAcceptance.uc01.metrics.intent.accuracy == null ? "Chưa chấm intent" : `Intent: ${(data.report.brandAcceptance.uc01.metrics.intent.accuracy * 100).toFixed(1)}%`}</strong>
+                  <div className="role-context">{data.report.brandAcceptance.uc01.submitted}/{data.report.brandAcceptance.uc01.total} câu đã chấm</div>
+                </> : id === "UC-07" && data?.report?.brandAcceptance ? <>
+                  <strong>{data.report.brandAcceptance.uc07.metrics.mention.accuracy == null ? "Chưa chấm nhận diện" : `Nhận diện: ${(data.report.brandAcceptance.uc07.metrics.mention.accuracy * 100).toFixed(1)}%`}</strong>
+                  <div className="role-context">{data.report.brandAcceptance.uc07.submitted}/{data.report.brandAcceptance.uc07.total} câu đã chấm</div>
+                </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : "—"}</td>
               </tr>;
             })}
           </tbody>
@@ -386,13 +396,25 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                 button?.focus();
               }}><X size={17} /></button>
           </div>
-          {hasDetailResults ? data?.updatedAt && <p className="role-context">
-            Đánh giá lần gần nhất · <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
-          </p> : !loading && !error && <p className="role-context">Chưa có kết quả đánh giá.</p>}
-          <h3>Loại kiểm thử</h3>
-          <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul>
-          {detail.id === "UC-01" && !!promptCases?.length && <PromptGenerationResults cases={promptCases} />}
-          {detail.id === "UC-01" && !!recordedPromptRuns?.length && <RecordedPromptRuns cases={recordedPromptRuns} />}
+          {detail.id !== "UC-01" && detail.id !== "UC-07" && (hasDetailResults ? data?.updatedAt && <p className="role-context">
+            Báo cáo offline · <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
+          </p> : !loading && !error && <p className="role-context">Chưa có kết quả đánh giá.</p>)}
+          {detail.id !== "UC-01" && detail.id !== "UC-07" && <>
+            <h3>Loại kiểm thử</h3><ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></>}
+          {(detail.id === "UC-01" || detail.id === "UC-07") && <BrandModelEvaluation key={detail.id} uc={detail.id} onRunChange={refresh} />}
+          {(detail.id === "UC-01" || detail.id === "UC-07") && <details className="brand-eval-fold"><summary>Phạm vi đánh giá {detail.id}</summary>
+            <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></details>}
+          {detail.id === "UC-07" && !!data?.report?.visibilityMentions?.cases.length && <details className="brand-eval-fold">
+            <summary>Kiểm nhận diện offline · 0 lượt gọi model</summary>
+            <p className="role-context">Bộ mention biên soạn cũ, kiểm riêng bộ đếm. Không thay thế đánh giá 50 câu có ba nhãn hoặc lần đo Trước/Sau.</p>
+            <ul>{data.report.visibilityMentions.cases.map(row => <li key={row.id}>{row.id}: dự kiến {row.expected}, nhận diện {row.detected} · {row.passed ? "Khớp" : "Lệch"}</li>)}</ul>
+          </details>}
+          {detail.id === "UC-01" && (!!promptCases?.length || !!recordedPromptRuns?.length) && <details className="brand-eval-fold brand-eval-reference">
+            <summary>Dữ liệu mẫu và kết quả tham khảo</summary>
+            <p className="role-context">Các bộ dưới đây dùng kiểm luật hoặc ghi nhận lịch sử, tách biệt với lần chấm 40 câu ở trên.</p>
+            {!!promptCases?.length && <PromptGenerationResults cases={promptCases} />}
+            {!!recordedPromptRuns?.length && <RecordedPromptRuns cases={recordedPromptRuns} />}
+          </details>}
           {detail.id === "UC-05" && <p>
             <a className="button button-secondary" href={"#" + editorialCaseHash("uc05-05")}>Mở trang chấm bài</a>
           </p>}

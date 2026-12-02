@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "description": "INCOMPLETE TEMPLATE. Supply real UC02 snapshots; do not count this as evidence.",
+  "allowed_domains": [
+    "example.org"
+  ],
+  "sources": []
+}
