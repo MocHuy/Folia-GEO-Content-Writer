@@ -65,7 +65,7 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
             setDistinctPairs(previous => ({ ...previous, [pairKey]: [pair.left_id, pair.right_id] }));
             setChoices(previous => ({ ...previous, [pair.left_id]: rows.get(pair.left_id)!.text,
               [pair.right_id]: rows.get(pair.right_id)!.text }));
-          }}> {distinctPairs[pairKey] ? "Đã xác nhận giữ cả hai" : "Giữ cả hai — khác mục tiêu"}</button> : <p className="b04-review-reason">Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.</p>}
+          }}> {distinctPairs[pairKey] ? "Đã xác nhận giữ cả hai" : "Giữ cả hai, khác mục tiêu"}</button> : <p className="b04-review-reason">Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.</p>}
         <div className="b04-review-questions">
           {[pair.left_id, pair.right_id].map(id => {
             const row = rows.get(id);

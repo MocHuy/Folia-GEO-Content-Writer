@@ -29,6 +29,11 @@ RECORDED_PROMPT_FIELDS = {
     "attempts": int, "repairs": int, "automaticPassed": bool, "total": int,
     "intentCounts": dict, "brandMentions": int, "questions": list, "manualReview": dict,
 }
+PUBLISHING_CASE_FIELDS = {"id": str, "title": str, "passed": bool, "expected": str, "actual": str}
+OPTIONAL_CASE_FIELDS = {
+    "editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS,
+    **dict.fromkeys(("schema", "wordpress", "mcp"), PUBLISHING_CASE_FIELDS),
+}
 EDITORIAL_FINDING_FIELDS = ("rule_id", "method", "location", "reason", "excerpt")
 
 
@@ -126,8 +131,7 @@ def evaluations():
     ):
         raise ApiError(503, "Báo cáo eval offline sai định dạng.")
     suites = dict(CASE_FIELDS)
-    for suite, fields in {"editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS,
-                          "promptGeneration": PROMPT_CASE_FIELDS,
+    for suite, fields in {**OPTIONAL_CASE_FIELDS, "promptGeneration": PROMPT_CASE_FIELDS,
                           "promptGenerationRecorded": RECORDED_PROMPT_FIELDS}.items():
         if suite not in report:
             continue

@@ -78,7 +78,7 @@ export interface SemanticDedupResult {
   comparison_prompts?: Prompt[];
   report: {
     manual_check?: { accepted: boolean; error: { code: string } | null;
-      judgments: ({ id: string } & Record<string, string>)[];
+      judgments: ({ id: string } & Record<string, string>)[]; // ui-lint-ignore: TypeScript intersection, not display text.
       nearest: { id: string; text: string; similarity: number }[] };
     threshold: number; kept_ids: string[]; issues: RuleIssue[]; rules: RuleReport | null;
     compared_count?: number;

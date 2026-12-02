@@ -171,6 +171,26 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         assert (finding["rule_id"], finding["location"], finding["method"]) == ("geo-direct-answer", "content.0.paragraphs.0", "llm")
         assert "private" not in finding
 
+        publishing_case = {"id": "test", "title": "Ca mẫu", "expected": "Từ chối", "actual": "Từ chối", "passed": True}
+        publishing = {name: {"cases": [{**publishing_case, "private": "ignored"}]}
+                      for name in ("schema", "wordpress", "mcp")}
+        from backend.domains.brand.eval_prompt_generation import evaluate_prompt_generation
+        from backend.paths import ROOT
+        prompts = evaluate_prompt_generation()
+        recorded = json.loads((ROOT / "evals/brand/uc-01-b03-ben-gom-uit.json").read_text(encoding="utf-8"))
+        combined = {**payload, **publishing, "promptGeneration": prompts,
+                    "promptGenerationRecorded": {"cases": [recorded]}}
+        report.write_text(json.dumps(combined), encoding="utf-8")
+        result = admin.get("/api/admin/evaluations").json()["report"]
+        assert all(result[name] == {"cases": [publishing_case]} for name in publishing)
+        assert result["promptGeneration"]["cases"] == prompts["cases"]
+        assert result["promptGenerationRecorded"]["cases"] == [recorded]
+        assert result["brandAcceptance"]["uc01"]["total"] == 40
+        assert result["brandAcceptance"]["uc07"]["total"] == 50
+        publishing["mcp"]["cases"][0]["passed"] = "true"
+        report.write_text(json.dumps({**payload, **publishing}), encoding="utf-8")
+        assert admin.get("/api/admin/evaluations").status_code == 503
+
         report.write_text("not JSON", encoding="utf-8")
         assert admin.get("/api/admin/evaluations").status_code == 503
         entry = admin.get("/api/admin/errors").json()[0]

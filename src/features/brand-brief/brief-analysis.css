@@ -182,7 +182,7 @@
 }
 .brief-website-option:has(input:checked) {
   border-color: var(--accent-border);
-  background: #f9eee8;
+  background: var(--accent-pale);
 }
 .brief-website-option label { display: flex; align-items: flex-start; gap: .55rem; cursor: pointer; font-weight: 400; }
 .brief-website-option input { flex: 0 0 auto; }

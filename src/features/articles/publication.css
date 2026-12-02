@@ -37,7 +37,6 @@
   max-width: 420px;
 }
 .publication-panel input,
-.publication-panel select,
 .publication-panel textarea { width: 100%; }
 .publication-panel #publication-action { max-width: 420px; }
 .publication-actions { display: flex; flex-wrap: wrap; gap: 8px; }

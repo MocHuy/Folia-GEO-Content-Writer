@@ -4,7 +4,7 @@ import type { Brand } from "../../types";
 import type { BriefAnalysisResult } from "./types";
 
 export interface NewsroomBrand {
-  brand: Brand & { website?: string };
+  brand: Brand & { website?: string }; // ui-lint-ignore: TypeScript intersection, not display text.
   brandHash: string;
 }
 

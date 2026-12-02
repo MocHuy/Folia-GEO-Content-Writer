@@ -242,6 +242,9 @@ class Client:
                     httpx.WriteTimeout,
                     httpx.PoolTimeout,
                 ) as error:
+                    if self.before_request is not None and attempt < 2:
+                        time.sleep((2, 5)[attempt])
+                        continue
                     code = {
                         httpx.ConnectTimeout: "timeout_connect",
                         httpx.ReadTimeout: "timeout_read",
@@ -253,10 +256,16 @@ class Client:
                         phase, f"{provider_lbl} vượt thời gian chờ; hãy kiểm tra cấu hình lần thử."
                     ) from None
                 except httpx.TimeoutException:
+                    if self.before_request is not None and attempt < 2:
+                        time.sleep((2, 5)[attempt])
+                        continue
                     raise ProviderError(
                         "timeout", f"{provider_lbl} phản hồi quá chậm; hãy thử lại sau."
                     ) from None
                 except (httpx.ConnectError, httpx.NetworkError):
+                    if self.before_request is not None and attempt < 2:
+                        time.sleep((2, 5)[attempt])
+                        continue
                     if self.provider == "uit":
                         raise ProviderError(
                             "connection",
@@ -266,6 +275,9 @@ class Client:
                         "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
                     ) from None
                 except httpx.HTTPError:
+                    if self.before_request is not None and attempt < 2:
+                        time.sleep((2, 5)[attempt])
+                        continue
                     raise ProviderError(
                         "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
                     ) from None

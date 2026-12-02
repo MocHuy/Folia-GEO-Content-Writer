@@ -37,7 +37,7 @@ export function serializeBriefFields(fields: BriefFields) {
   const personaNeed = fields.personaNeed.trim();
   const lines: string[] = [];
   if (name) lines.push(fieldLabels.name + ": " + name);
-  if (personaName && personaNeed) lines.push(fieldLabels.personas + ": " + personaName + " — " + personaNeed);
+  if (personaName && personaNeed) lines.push(fieldLabels.personas + ": " + personaName + ": " + personaNeed);
   for (const { key } of contextFields) {
     const value = fields[key].trim();
     if (value) lines.push(fieldLabels[key] + ": " + value);

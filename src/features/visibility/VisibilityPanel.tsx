@@ -39,7 +39,7 @@ type Job = {
   config: { id: string; prompt_ids: string[]; repeats: number; model: { name: string }; corpora: Record<Phase, { content_sha256: string }> };
   result: {
     created_at: string; status: string; origin: "fixture" | "provider"; progress: { total: number; succeeded: number; failed: number; pending: number };
-    tasks: (TaskKey & { status: string; response: { text: string } | null; errors: { code: string; message: string }[] })[];
+    tasks: (TaskKey & { status: string; response: { text: string } | null; errors: { code: string; message: string }[] })[]; // ui-lint-ignore: TypeScript intersection, not display text.
     usage: { cache_hits: number; input_tokens: number | null; output_tokens: number | null };
     metrics: Record<Phase, Record<Metric, Stat> & { share_of_voice: Stat & { pooled: { value: number | null } } }>;
   };
@@ -59,12 +59,12 @@ type Job = {
   calls: number;
   charged_tokens: number;
   limits: { max_calls: number; max_tokens: number };
-  attempt_log: (TaskKey & { attempt_id: string; status: string; error: string | null; charged_tokens: number })[];
+  attempt_log: (TaskKey & { attempt_id: string; status: string; error: string | null; charged_tokens: number })[]; // ui-lint-ignore: TypeScript intersection, not display text.
 };
 
 const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
-const formatMetric = (value: number | null, suffix = "") => value === null ? "—" : number.format(value) + suffix;
+const formatMetric = (value: number | null, suffix = "") => value === null ? "Chưa có" : number.format(value) + suffix;
 const keyFor = (item: TaskKey) => [item.prompt_id, item.phase, item.repeat].join("/");
 const active = (status?: string) => status === "pending" || status === "running";
 const sentimentLabels: Record<string, string> = { positive: "Tích cực", neutral: "Trung tính", negative: "Tiêu cực" };
@@ -165,7 +165,7 @@ function Results({ job }: { job: Job }) {
       <summary>Cách đọc chỉ số</summary>
       <p>Trích dẫn website thương hiệu đếm lượt dẫn đoạn nguồn có URL thuộc tên miền thương hiệu trong hồ sơ, không phải tổng nguồn được dùng. Một nguồn có thể được dẫn trong nhiều đoạn trả lời. Nguồn chỉ được truy xuất chưa được tính là trích dẫn.</p>
       <p>SoV là lượt nhắc thương hiệu chia cho tổng lượt nhắc thương hiệu và đối thủ. Sắc thái chạy từ −1 đến +1 và chỉ áp dụng khi có nhắc thương hiệu. Độ nổi bật bằng 1 chia cho thứ tự nhắc thương hiệu đầu tiên trong các lượt nhắc đã nhận diện; không nhắc là 0.</p>
-      <p>Dấu — là chưa đủ dữ liệu. Tỷ trọng cần thông tin đối thủ và ít nhất một lượt nhắc. Sắc thái cần ít nhất một lượt nhắc thương hiệu. Chênh lệch chỉ dùng các cặp có dữ liệu.</p>
+      <p>“Chưa có” nghĩa là chưa đủ dữ liệu. Tỷ trọng cần thông tin đối thủ và ít nhất một lượt nhắc. Sắc thái cần ít nhất một lượt nhắc thương hiệu. Chênh lệch chỉ dùng các cặp có dữ liệu.</p>
     </details>
     <div className="visibility-inspect">
       <h3>Đối chiếu câu trả lời</h3>

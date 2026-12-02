@@ -207,3 +207,14 @@ npm run test:e2e -- tests/e2e/authoring-refresh.spec.ts
 | `tests/e2e/authoring-refresh.spec.ts` | Kiểm tra gửi sửa tay/AI, bài giữ nguyên trước duyệt và áp dụng đúng diff. |
 
 - Kiểm tra tích hợp: `npm test` đạt **1.046 passed, 1 skipped**; build đạt; eval offline đạt với `providerCalls: 0`; 4 E2E UC-08/giao diện và 9 E2E tòa soạn/xuất bản của main đạt trên Edge, dùng dữ liệu/provider giả lập. Môi trường Python cần cài lại `requirements.txt` để có dependency MCP mới của main. Trên PowerShell đặt `PYTHONIOENCODING=utf-8` khi chạy eval có tiếng Việt.
+
+## 11. Phục hồi khi mất kết nối ở bước biên tập
+
+- `backend/llm/client.py`: luồng có bộ đếm request được thử tối đa ba lần khi gặp lỗi mạng/timeout, chờ 2 rồi 5 giây. Mỗi lần thử đều qua bộ đếm ngân sách; không tạo retry ngoài kiểm soát cho client không có bộ đếm. Lỗi xác thực và lỗi schema không được xử lý như lỗi mạng.
+- `backend/api/articles.py`: action `editor` dùng model mặc định hiện tại, ghi trace có số request trước khi tiếp tục. Chỉ đưa bước Editor vào hàng xử lý và đặt lại ngân sách; giữ nội dung, dàn ý, nguồn, claims, verification và phiên bản đã lưu.
+- `src/features/articles/ArticleDetail.tsx`: bài thất bại ở Editor có nút **Tiếp tục biên tập** thay cho chạy lại toàn bài. Hint giải thích dữ liệu được giữ, nút bị khóa khi đang chạy hoặc đang sửa nội dung.
+- `src/features/articles/state.ts`: lỗi kết nối/timeout được hiển thị là **Tạm dừng, chờ thử lại**. Trạng thái backend vẫn là `failed` để không thay contract và không tự chạy lại vô hạn.
+- `src/types.ts`: bổ sung `writerContractVersion` đã có trong dữ liệu server để kiểm tra điều kiện tiếp tục.
+- `backend/tests/test_editor_recovery.py`: kiểm tra phục hồi sau hai lỗi, chờ có giới hạn, đếm request, hết ngân sách, giữ checkpoint và quyền reviewer. `tests/e2e/editor-recovery.spec.ts` kiểm tra writer chỉ gọi Editor, không gọi chạy lại từ đầu, reviewer không có nút tiếp tục.
+- Không tự duyệt hay xuất bản sau retry. Lỗi dịch vụ kéo dài vẫn cần người dùng thử lại sau khi kết nối ổn định. Kiểm thử dùng provider giả lập offline.
+- Kết quả kiểm tra bản phục hồi: toàn backend **1.062 passed, 1 skipped**; E2E phục hồi Editor đạt trên Edge, hai ca E2E UC-08 đạt; build, eval offline và lint UI đạt. Backend Docker đã nạp bản sửa và health check HTTP 200. Chưa chạy tiếp bài thật hay gọi model thật trong đợt kiểm thử này.

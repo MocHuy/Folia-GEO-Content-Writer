@@ -1,14 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   ArrowRight,
   CircleAlert,
   ExternalLink,
-  FileText,
-  Globe2,
   Loader2,
-  PencilLine,
   Play,
-  ShieldCheck,
 } from "lucide-react";
 import ArticleWorkflow, {
   ArticleDraftPlaceholder,
@@ -38,15 +34,6 @@ import {
 import type { Article, OutlinePlan, RefreshProposal, Source } from "../../types";
 import type { Role } from "../../auth";
 import { post } from "../../api";
-
-const readingTabs = [
-  { id: "document", name: "Nội dung", icon: FileText },
-];
-const publicationTab = {
-  id: "publication",
-  name: "WordPress",
-  icon: Globe2,
-};
 
 function refreshLocationLabel(path: string, article: Article) {
   if (path === 'title') return 'Tiêu đề';
@@ -148,6 +135,28 @@ function RefreshProposalPanel({
   );
 }
 
+export interface ArticleSidebarState {
+  tab: "document" | "publication";
+  running: boolean;
+  editing: boolean;
+  canPublishTab: boolean;
+  showEdit: boolean;
+  editDisabled: boolean;
+  showRecheck: boolean;
+  recheckLabel: string;
+  recheckDisabled: boolean;
+  showRefresh: boolean;
+  refreshDisabled: boolean;
+}
+
+export interface ArticleSidebarActions {
+  selectDocument: () => void;
+  selectPublish: () => void;
+  toggleEdit: () => void;
+  recheck: () => void;
+  openRefresh: () => void;
+}
+
 export default function ArticleDetail({
   article,
   sources,
@@ -163,6 +172,8 @@ export default function ArticleDetail({
   role,
   canPublish,
   newsroomId,
+  onSidebarStateChange,
+  sidebarActionsRef,
 }: {
   article: Article;
   sources: Source[];
@@ -178,8 +189,10 @@ export default function ArticleDetail({
   role: Role;
   canPublish?: boolean;
   newsroomId?: string;
+  onSidebarStateChange?: (state: ArticleSidebarState | null) => void;
+  sidebarActionsRef?: MutableRefObject<ArticleSidebarActions | null>;
 }) {
-  const [tab, setTab] = useState("document");
+  const [tab, setTab] = useState<"document" | "publication">("document");
   const [pending, setPending] = useState("");
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [requestQueued, setRequestQueued] = useState(false);
@@ -255,7 +268,6 @@ export default function ArticleDetail({
   const showWorkflow = tab === "document" && (running || showRunSettings ||
     (live && !!visibleOutline));
   const showPublication = !running && article.content.length > 0;
-  const tabs = showPublication ? [...readingTabs, publicationTab] : readingTabs;
   const activeTab =
     tab === "publication" && !showPublication ? "document" : tab;
   const showActivity =
@@ -267,7 +279,7 @@ export default function ArticleDetail({
     let frame = 0;
     function measure() {
       if (!desk) return;
-      const stickyTop = Math.ceil(document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 60) + 12;
+      const stickyTop = Math.ceil(document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 0) + 12;
       desk.style.setProperty("--desk-panel-top", `${stickyTop}px`);
       const offset = Math.max(stickyTop, Math.ceil(desk.getBoundingClientRect().top));
       desk.style.setProperty("--desk-panel-offset", `${offset}px`);
@@ -334,6 +346,9 @@ export default function ArticleDetail({
     article.status !== "published" &&
     (!live || aiConfigured) &&
     connected;
+  const canResumeEditor = live && article.status === 'failed' && article.stageIndex === 2 &&
+    article.lastFailure?.stage === 'editor' && !!article.writerContractVersion &&
+    !!article.content.length && !!article.evidenceSources?.length;
   const unresolved = article.claims.filter(
     (claim) => !claim.checked || claim.verdict !== "supported",
   );
@@ -368,21 +383,25 @@ export default function ArticleDetail({
     },
     [onDirtyChange],
   );
-  function switchTab(next: string) {
-    if (next === tab) return true;
-    if (
-      editorDirty.current &&
-      !window.confirm("Bỏ những thay đổi chưa lưu?")
-    )
-      return false;
-    markEditorDirty(false);
-    setTab(next);
-    setEditLocation(undefined);
-    setEditClaimId(undefined);
-    setEditorOpen(false);
-    setEvidenceOpen(false);
-    return true;
-  }
+  const switchTab = useCallback(
+    (next: "document" | "publication") => {
+      if (next === tab) return true;
+      if (
+        editorDirty.current &&
+        !window.confirm("Bỏ những thay đổi chưa lưu?")
+      ) {
+        return false;
+      }
+      markEditorDirty(false);
+      setTab(next);
+      setEditLocation(undefined);
+      setEditClaimId(undefined);
+      setEditorOpen(false);
+      setEvidenceOpen(false);
+      return true;
+    },
+    [markEditorDirty, tab],
+  );
 
   async function requestRevision(
     body:
@@ -519,6 +538,7 @@ export default function ArticleDetail({
         : {};
       await post(`/articles/${article.id}/${name}`, name === "run" && live ? runOptions : refreshOptions);
       if (name === "recheck") notify("Đang kiểm tra bản hiện tại.");
+      if (name === 'editor') notify('Đang tiếp tục biên tập bản thảo và nguồn đã lưu.');
       if (name === "refresh") notify("Đã gửi đề xuất làm mới để duyệt. Nội dung bài hiện tại được giữ nguyên.");
       if (name === 'refresh') setRefreshOpen(false);
       if (name === "refresh-approve") notify(article.refreshProposal?.decision === "keep"
@@ -558,21 +578,21 @@ export default function ArticleDetail({
       <div className="article-meta">
         <StatusTag status={article.status} article={article} />
         <span>Bản {article.contentVersion ?? 0}</span>
-        <span>{dateLabel(article.updatedAt)}</span>
-        {article.wordCount > 0 && <span>{article.wordCount} từ</span>}
-        {!live && <span className="engine-label">Dữ liệu mẫu</span>}
+        <span title={new Date(article.updatedAt).toLocaleString('vi-VN')}>{dateLabel(article.updatedAt)}</span>
       </div>
       {(article.lastEditedBy || article.createdBy) && (
         <p className="article-attribution">
           {article.lastEditedBy ? `Chỉnh sửa bởi ${article.lastEditedBy}` : `Tạo bởi ${article.createdBy}`}
         </p>
       )}
+      {!live && <p className="article-attribution"><span className="engine-label">Dữ liệu mẫu</span></p>}
       <details className="article-context-details">
         <summary>Thông tin bài viết</summary>
         <dl>
           <div><dt>Từ khóa chính</dt><dd>{article.keyword || 'Chưa có'}</dd></div>
           <div><dt>Mục đích</dt><dd>{{ informational: 'Chia sẻ kiến thức', navigational: 'Hướng dẫn tìm thông tin', commercial: 'So sánh và lựa chọn', transactional: 'Hỗ trợ quyết định' }[article.intent] || article.intent}</dd></div>
           <div><dt>Nguồn tham khảo</dt><dd>{article.sourceIds.length} nguồn</dd></div>
+          <div><dt>Số từ</dt><dd>{article.wordCount || 0}</dd></div>
           {live && article.model && <div><dt>Model</dt><dd>{article.model}</dd></div>}
         </dl>
         {!!article.targetPrompts?.length && <div className="article-context-prompts"><strong>Câu hỏi mục tiêu</strong><ul>{article.targetPrompts.map(prompt => <li key={prompt.id}>{prompt.text}</li>)}</ul></div>}
@@ -596,6 +616,97 @@ export default function ArticleDetail({
     )}
     </>
   );
+  const isAuthorRole = role === "writer" || role === "owner";
+  const showEditControl = isAuthorRole && article.status !== "published";
+  const editDisabled = running || !canEdit;
+  const showRecheckControl = isAuthorRole && live && article.status !== "published";
+  const recheckLabel =
+    article.status === "failed" &&
+    article.stageIndex === 1 &&
+    article.lastFailure?.code !== "stale_verification" &&
+    (article.lastFailure?.stage === "claim-extraction" ||
+      article.lastFailure?.stage === "fact-check")
+      ? "Tiếp tục kiểm chứng"
+      : "Kiểm tra lại";
+  const recheckDisabled =
+    running || !article.content.length || !canEdit || !!pending || editorOpen;
+  const showRefreshControl = canRefresh;
+  const refreshDisabled = running || !!pending || editorOpen;
+
+  if (sidebarActionsRef) {
+    sidebarActionsRef.current = {
+      selectDocument: () => {
+        switchTab("document");
+      },
+      selectPublish: () => {
+        if (showPublication) switchTab("publication");
+      },
+      toggleEdit: () => {
+        if (editing) {
+          closeEditor();
+          return;
+        }
+        if (editDisabled) return;
+        if (!switchTab("document")) return;
+        setEditClaimId(undefined);
+        const at = Math.max(110, window.innerHeight * 0.26);
+        const block = Array.from(
+          documentRef.current?.querySelectorAll<HTMLElement>("[data-location]") ?? [],
+        ).find((element) => element.getBoundingClientRect().bottom > at);
+        const location = block?.dataset.location;
+        setEditLocation(location ? { value: location } : undefined);
+        setEditorOpen(true);
+      },
+      recheck: () => {
+        if (recheckDisabled) return;
+        if (!switchTab("document")) return;
+        void action("recheck");
+      },
+      openRefresh: () => {
+        if (refreshDisabled) return;
+        if (!switchTab("document")) return;
+        setError("");
+        setRefreshOpen(true);
+      },
+    };
+  }
+
+  useEffect(() => {
+    onSidebarStateChange?.({
+      tab: activeTab,
+      running,
+      editing,
+      canPublishTab: showPublication,
+      showEdit: showEditControl,
+      editDisabled,
+      showRecheck: showRecheckControl,
+      recheckLabel,
+      recheckDisabled,
+      showRefresh: showRefreshControl,
+      refreshDisabled,
+    });
+  }, [
+    onSidebarStateChange,
+    activeTab,
+    running,
+    editing,
+    showPublication,
+    showEditControl,
+    editDisabled,
+    showRecheckControl,
+    recheckLabel,
+    recheckDisabled,
+    showRefreshControl,
+    refreshDisabled,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      onSidebarStateChange?.(null);
+      if (sidebarActionsRef) sidebarActionsRef.current = null;
+    };
+  }, [onSidebarStateChange, sidebarActionsRef]);
+
   return (
     <>
       <Modal open={refreshOpen} onOpenChange={setRefreshOpen} title="Làm mới bài viết" description={article.title}>
@@ -608,100 +719,6 @@ export default function ArticleDetail({
         </details>
         {error && <p role="alert" className="error-inline">{error}</p>}
       </Modal>
-      <div className="article-topbar">
-        <div
-          className="article-section-nav"
-          role="tablist"
-          aria-orientation="horizontal"
-          aria-label="Nội dung bài viết"
-        >
-          {tabs.map((item, index) => (
-            <button
-              key={item.id}
-              id={`tab-${item.id}`}
-              role="tab"
-              aria-selected={activeTab === item.id}
-              aria-controls="article-tab-panel"
-              tabIndex={activeTab === item.id ? 0 : -1}
-              onClick={() => switchTab(item.id)}
-              onKeyDown={(event) => {
-                const target =
-                  event.key === "ArrowRight"
-                    ? tabs[(index + 1) % tabs.length]
-                    : event.key === "ArrowLeft"
-                      ? tabs[(index + tabs.length - 1) % tabs.length]
-                      : event.key === "Home"
-                        ? tabs[0]
-                        : event.key === "End"
-                          ? tabs[tabs.length - 1]
-                          : null;
-                if (target) {
-                  event.preventDefault();
-                  if (!switchTab(target.id)) return;
-                  document.getElementById(`tab-${target.id}`)?.focus();
-                }
-              }}
-            >
-              <item.icon size={15} />
-              <span>{item.name}</span>
-            </button>
-          ))}
-        </div>
-        <div className="article-top-actions">
-            <div className="article-toolbar-actions">
-              {editing && (
-                <button type="button" className="button button-secondary" onClick={closeEditor}>
-                  Thoát chỉnh sửa
-                </button>
-              )}
-              {activeTab === "document" && canEdit && !editing && (
-                <button
-                  className="button button-secondary"
-                  onClick={() => {
-                    setEditClaimId(undefined);
-                    const at = Math.max(110, window.innerHeight * .26);
-                    const block = Array.from(documentRef.current?.querySelectorAll<HTMLElement>("[data-location]") ?? [])
-                      .find((element) => element.getBoundingClientRect().bottom > at);
-                    const location = block?.dataset.location;
-                    setEditLocation(location ? { value: location } : undefined);
-                    setEditorOpen(true);
-                  }}
-                >
-                  <PencilLine size={15} /> Sửa nội dung
-                </button>
-              )}
-              {activeTab === "document" &&
-                !!article.content.length &&
-                (role === "writer" || role === "owner") &&
-                live &&
-                article.status !== "published" && (
-                  <>
-                    <button
-                      className="button button-secondary"
-                      disabled={!canEdit || !!pending || editorOpen}
-                      onClick={() => void action("recheck")}
-                    >
-                      <ShieldCheck size={15} />
-                      {article.status === "failed" && article.stageIndex === 1 &&
-                      article.lastFailure?.code !== "stale_verification" &&
-                      (article.lastFailure?.stage === "claim-extraction" || article.lastFailure?.stage === "fact-check")
-                        ? "Tiếp tục kiểm chứng"
-                        : "Kiểm tra lại"}
-                    </button>
-                  </>
-                )}
-              {activeTab === "document" && canRefresh && (
-                <button
-                  className="button button-secondary"
-                  disabled={!!pending || editorOpen}
-                  onClick={() => { setError(''); setRefreshOpen(true); }}
-                >
-                  <PencilLine size={15} /> Làm mới bài
-                </button>
-              )}
-            </div>
-          </div>
-      </div>
       <div ref={deskRef} className={`article-desk-grid${showWorkflow ? "" : " article-desk-no-rail"}`}>
         {showWorkflow && (
           <div className="article-desk-rail">
@@ -755,19 +772,19 @@ export default function ArticleDetail({
                       <button
                         className="button button-primary"
                         disabled={
-                          !canRun || (!canResumeWriting && !sourceReady) || !!pending
+                          !canRun || (!canResumeWriting && !canResumeEditor && !sourceReady) || !!pending || editorOpen
                         }
                         onClick={() => {
                           if (switchTab("document"))
-                            void action("run", canResumeWriting);
+                            void action(canResumeEditor ? 'editor' : 'run', canResumeWriting);
                         }}
                       >
-                        {pending === "run" ? (
+                        {pending === "run" || pending === 'editor' ? (
                           <Loader2 size={15} className="spin" />
                         ) : (
                           <Play size={15} />
                         )}
-                        {canResumeWriting
+                        {canResumeEditor ? 'Tiếp tục biên tập' : canResumeWriting
                           ? "Tiếp tục viết"
                           : article.status === "draft"
                             ? "Bắt đầu tạo bài"
@@ -775,6 +792,9 @@ export default function ArticleDetail({
                               ? "Chạy lại"
                               : "Chạy lại dữ liệu mẫu"}
                       </button>
+                      {canResumeEditor && <p className="workflow-note" role="status">
+                        Bản thảo và kết quả kiểm chứng được giữ lại. Chỉ chạy lại bước biên tập, không tự duyệt hay xuất bản.
+                      </p>}
                       {canResumeWriting && (
                         <button
                           className="button button-secondary"
@@ -807,6 +827,42 @@ export default function ArticleDetail({
                   </p>
                 )}
               </ArticleWorkflow>
+              {article.content.length > 0 && (
+                <section className="article-rail-toc" aria-label="Mục lục bài viết">
+                  <div className="article-rail-toc-head">
+                    <h2>Mục lục bài viết</h2>
+                    {visibleOutline && (
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => setOutlineOpen(true)}
+                      >
+                        Dàn ý
+                      </button>
+                    )}
+                  </div>
+                  <ol className="article-rail-toc-list">
+                    {article.content.map((section, index) => (
+                      <li
+                        key={section.id || index}
+                        className={section.level === 3 ? "is-sub" : undefined}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const target = documentRef.current?.querySelector<HTMLElement>(
+                              `[data-location="content.${index}.heading"]`,
+                            );
+                            target?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }}
+                        >
+                          {section.heading || `Mục ${index + 1}`}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
             </aside>
           </div>
         )}
@@ -820,7 +876,7 @@ export default function ArticleDetail({
             <div
               id="article-tab-panel"
               role="tabpanel"
-              aria-labelledby="tab-publication"
+              aria-label="Đăng WordPress"
               className="article-publication-view"
             >
               <header className="publication-article-header">
@@ -860,7 +916,7 @@ export default function ArticleDetail({
               <section
                 id="article-tab-panel"
                 role="tabpanel"
-                aria-labelledby={`tab-${activeTab}`}
+                aria-label="Nội dung"
                 className={`document-panel ${tab !== "document" && !editing ? "panel-non-document" : ""}`}
               >
                 {articleHeading}

@@ -57,7 +57,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     setError(""); setResult(null); setFailure(null); setIntentFilter(""); setTopicFilter(""); setDedupResult(null);
     const topics = topicsText.split("\n").map(t => t.trim()).filter(Boolean);
     if (topics.length < 1 || topics.length > 3 || topics.some(t => Array.from(t).length > 160)) {
-      setError("Nhập 1–3 chủ đề, mỗi dòng một chủ đề, tối đa 160 ký tự/chủ đề."); return;
+      setError("Nhập 1-3 chủ đề, mỗi dòng một chủ đề, tối đa 160 ký tự/chủ đề."); return;
     }
     const current = ++ticket.current;
     setBusy(true);
@@ -180,7 +180,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         </p>)}
         <p>Ngưỡng {dedupResult.report.threshold} · {dedupResult.report.embedding_calls} lượt gọi embedding.</p>
         {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp · Cosine lớn nhất {dedupResult.report.final_pairs.max_similarity?.toFixed(4) ?? "chưa có"}.</p>}
-        {dedupResult.report.embedding_model && <p>Embedding {dedupResult.report.embedding_model.provider} / {dedupResult.report.embedding_model.name}{dedupResult.report.embedding_model.revision && ` / ${dedupResult.report.embedding_model.revision}`}.</p>}
+        {dedupResult.report.embedding_model && <p>Embedding {dedupResult.report.embedding_model.provider}/{dedupResult.report.embedding_model.name}{dedupResult.report.embedding_model.revision && ` / ${dedupResult.report.embedding_model.revision}`}.</p>}
         <p>{dedupResult.report.embedding_origin === "fixture" ? "Dùng vector giả lập." : "Vector từ client embedding đã cấu hình."} Kiểm tra tự động chưa đánh giá toàn bộ chất lượng ngữ nghĩa.</p>
         {!!dedupResult.report.reviews?.length && <details>
           <summary>Chẩn đoán câu bổ sung</summary><pre>{JSON.stringify(dedupResult.report.reviews, null, 2)}</pre>
@@ -236,7 +236,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         </select></label>
         <span>{dedupResult
           ? `Bộ lọc: ${filtered.length}/${rows.length} câu đối chiếu · Giữ ${visibleKept} · Loại ${visibleDropped}`
-          : `${filtered.length} / ${rows.length} câu`}</span>
+          : `${filtered.length}/${rows.length} câu`}</span>
       </div>
       <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table>
         <caption className="sr-only">Tập prompt và vi phạm theo từng câu</caption>
@@ -249,7 +249,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             : "Chưa kiểm"}</td>
           {dedupResult && <td>{dedupResult.report.kept_ids.includes(p.id) ? "Giữ"
             : removed.some(r => r.dropped_id === p.id) ? "Loại · trùng" : "Chưa kết luận"}</td>}
-          <td>{issues.filter(i => i.prompt_id === p.id).map(i => i.code).join(", ") || "—"}</td>
+          <td>{issues.filter(i => i.prompt_id === p.id).map(i => i.code).join(", ") || "Chưa có"}</td>
         </tr>)}</tbody>
       </table></div>
       {!filtered.length && <p>Không có câu hỏi khớp bộ lọc.</p>}

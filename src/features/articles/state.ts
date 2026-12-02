@@ -26,6 +26,9 @@ export function needsAttention(article: Article) {
 }
 
 export function articleStateLabel(article: Article) {
+  if (article.status === 'failed' && article.lastFailure &&
+      (article.lastFailure.code === 'connection' || article.lastFailure.code.startsWith('timeout')))
+    return 'Tạm dừng, chờ thử lại';
   if (article.status === "review")
     return readyToReview(article) ? "Sẵn sàng duyệt" : "Cần xử lý";
   if (article.status === "published" && !article.approvalCurrent)

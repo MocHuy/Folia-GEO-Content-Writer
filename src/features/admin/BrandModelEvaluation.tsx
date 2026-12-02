@@ -74,7 +74,7 @@ export function BrandModelEvaluation({ uc, onRunChange }: { uc: "UC-01" | "UC-07
     {score && <>
       <div className={`brand-eval-metrics${isIntent ? "" : " visibility-eval-metrics"}`}>
         {Object.entries(score.metrics).map(([key, value]) => <div key={key}>
-          <span>{labels[key] || key}</span><strong>{value.accuracy == null ? "—" : `${(value.accuracy * 100).toFixed(1)}%`}</strong>
+          <span>{labels[key] || key}</span><strong>{value.accuracy == null ? "Chưa có" : `${(value.accuracy * 100).toFixed(1)}%`}</strong>
           <span>{value.accuracy == null ? "Chưa có kết quả" : `${value.correct}/${value.total} khớp nhãn`}</span>
         </div>)}
       </div>
@@ -90,7 +90,7 @@ export function BrandModelEvaluation({ uc, onRunChange }: { uc: "UC-01" | "UC-07
     </div>
     {score?.confusion_matrix && <details className="brand-eval-fold brand-eval-matrix"><summary>Ma trận nhầm lẫn ý định</summary>
       <p className="role-context">Hàng là nhãn chuẩn, cột là dự đoán. Các ô ngoài đường chéo thể hiện câu phân loại sai.</p>
-      <div className="table-scroll"><table className="article-table account-table"><thead><tr><th>Nhãn chuẩn / Dự đoán</th>
+      <div className="table-scroll"><table className="article-table account-table"><thead><tr><th>Nhãn chuẩn/Dự đoán</th>
         {Object.keys(Object.values(score.confusion_matrix)[0]).map(key => <th key={key}>{labels[key] || key}</th>)}</tr></thead>
         <tbody>{Object.entries(score.confusion_matrix).map(([key, values]) => <tr key={key}><th scope="row">{labels[key] || key}</th>
           {Object.entries(values).map(([column, value]) => <td key={column}>{value}</td>)}</tr>)}</tbody></table></div></details>}

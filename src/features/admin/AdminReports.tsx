@@ -93,7 +93,21 @@ type RecordedPromptRun = {
   manualReview: { questionIds: string[]; finding: string; remainingNavigational: number; denominator: number };
 };
 
-type EvalReport = {
+type PublishingCase = { id: string; title: string; expected: string; actual: string; passed: boolean };
+
+const publishingDetails = {
+  "UC-06": { suite: "schema", label: "Validator JSON-LD · dữ liệu mẫu", limit: "Đối chiếu với nguồn mẫu. Không đo chất lượng sinh JSON-LD bằng model hoặc khả năng hiển thị rich results." },
+  "UC-10": { suite: "wordpress", label: "Luồng xuất bản · WordPress giả lập", limit: "Dùng dữ liệu mẫu và WordPress giả lập. Không xác nhận đã gửi, đăng bài hoặc khôi phục trên website thật." },
+  "UC-11": { suite: "mcp", label: "MCP qua stdio · dữ liệu mẫu", limit: "SDK kết nối tiến trình MCP cục bộ. Báo cáo kiểm danh mục, tra kho nguồn và chặn tạo nháp với scope read; không nghiệm thu toàn bộ workflow agent qua MCP." },
+} as const;
+
+type PublishingUC = keyof typeof publishingDetails;
+
+function getPublishingDetails(id: string) {
+  return Object.hasOwn(publishingDetails, id) ? publishingDetails[id as PublishingUC] : undefined;
+}
+
+type EvalReport = Partial<Record<(typeof publishingDetails)[PublishingUC]["suite"], { cases: PublishingCase[] }>> & {
   retrieval: { cases: { id: string; hit: boolean }[] };
   claims: { cases: { id: string; gold: string; predicted: string }[] };
   writer: { cases: { id: string; passed: boolean; expected?: string[]; found: string[] }[] };
@@ -124,14 +138,15 @@ const useCases = [
     tests: ["Kiểm cấu trúc dàn ý, độ phủ câu hỏi mục tiêu và định dạng bản thảo.", "Kiểm câu có số liệu có trích dẫn và đo tỷ lệ trùng cụm 8 từ."] },
   { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "Có ca kiểm chứng offline",
     tests: ["So danh sách khẳng định được tách với đáp án.", "Kiểm kết luận đúng bằng chứng và tỷ lệ phát hiện các ca cài lỗi."] },
-  { id: "UC-05", title: "Biên tập SEO–GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng · chờ nhóm duyệt nhãn",
+  { id: "UC-05", title: "Biên tập SEO-GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng · chờ nhóm duyệt nhãn",
     tests: [
       "Kiểm quy tắc. Chạy lại cùng bản thảo phải cho kết quả giống nhau.",
       "So model với nhãn chấm tay và kiểm lỗi cài sẵn tại đúng vị trí. Đề yêu cầu mỗi chỉ số đạt ít nhất 80%.",
       "Kiểm luồng phối hợp. Editor góp ý, Writer sửa, rồi Editor chấm lại. Tối đa hai vòng và có trace.",
     ] },
-  { id: "UC-06", title: "JSON-LD", domain: "publishing", coverage: "Có kiểm thử riêng",
-    tests: ["Kiểm JSON-LD hợp lệ và khớp nội dung đã duyệt.", "Kiểm FAQ hoặc trường không có trong bài bị từ chối."] },
+  { id: "UC-06", title: "Sinh và kiểm tra JSON-LD", domain: "publishing", coverage: "Validator JSON-LD trên dữ liệu mẫu",
+    tests: ["Sinh Article và Organization. Chỉ thêm FAQPage hoặc HowTo khi có nội dung tương ứng.",
+      "Kiểm FAQ nguyên văn, thứ tự các bước, ký tự đặc biệt và ngày sửa. Từ chối trường không có nguồn và giới hạn hai lần sửa."] },
   { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "Nhận diện offline · chấm 50 câu trả lời · kiểm kê mini-web và 6 tình huống",
     tests: ["Kiểm nhận diện thương hiệu trong câu trả lời.", "So lượt nhắc, trích dẫn, tỷ trọng, sắc thái và vị trí trước và sau."] },
   { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Chưa có báo cáo eval",
@@ -140,10 +155,12 @@ const useCases = [
     tests: ["Kiểm lịch 8 bài trong 4 tuần, từ khóa riêng và đích liên kết trong kế hoạch.",
       "Dừng rồi tiếp tục một lịch nhiều bài, kiểm có làm lại bài đã xong không.",
       "Kiểm rút gọn tiến độ và cách ghi nhớ được áp dụng sau khi lưu, sửa hoặc xóa."] },
-  { id: "UC-10", title: "Duyệt và xuất bản", domain: "publishing", coverage: "Có kiểm thử với WordPress giả lập",
-    tests: ["Kiểm chặn thao tác khi thiếu phê duyệt hoặc sai quyền.", "Thử lỗi mạng khi gửi và đối soát để kiểm không tạo bài trùng."] },
-  { id: "UC-11", title: "MCP Server", domain: "publishing", coverage: "Chưa triển khai",
-    tests: ["Khi có MCP, kiểm công cụ được công bố, quyền gọi và hành động bị từ chối."] },
+  { id: "UC-10", title: "Duyệt và xuất bản WordPress", domain: "publishing", coverage: "Xác nhận và đối soát với WordPress giả lập",
+    tests: ["Kiểm máy chủ chặn thực thi trước khi người duyệt xác nhận yêu cầu xuất bản.",
+      "Giả lập WordPress nhận ghi nhưng mất phản hồi. Đối soát bằng đọc, không ghi lần hai trong kịch bản mẫu."] },
+  { id: "UC-11", title: "MCP Server", domain: "publishing", coverage: "MCP server cục bộ qua stdio",
+    tests: ["Kết nối SDK qua stdio; liệt kê 5 công cụ, 3 tài nguyên và đọc hồ sơ thương hiệu mẫu.",
+      "Gọi kb_search qua MCP và kiểm scope read bị từ chối khi gọi wp_create_draft."] },
 ];
 const safetyChecks = { id: guard, title: "Kiểm tra an toàn chung", coverage: "Chỉ dẫn ẩn và quyền gọi công cụ",
   tests: ["Kiểm phát hiện chỉ dẫn ẩn trong dữ liệu mẫu và từ chối công cụ đăng bài."] };
@@ -158,7 +175,7 @@ function evaluationRows(report: EvalReport): Partial<Record<string, EvaluationRo
       id: item.id, expected: "Tìm được nguồn mong đợi", actual: item.hit ? "Tìm thấy" : "Không tìm thấy", passed: item.hit,
     })),
     "UC-03": report.writer.cases.map((item) => ({
-      id: item.id, expected: item.expected ? item.expected.join(", ") || "Không có lỗi" : "—",
+      id: item.id, expected: item.expected ? item.expected.join(", ") || "Không có lỗi" : "Chưa có",
       actual: item.found.join(", ") || "Không có lỗi", passed: item.passed,
     })),
     "UC-04": report.claims.cases.map((item) => ({
@@ -308,6 +325,26 @@ function RecordedPromptRuns({ cases }: { cases: RecordedPromptRun[] }) {
   </>;
 }
 
+function PublishingResults({ cases, label }: { cases: PublishingCase[]; label: string }) {
+  return <>
+    <h3>Kết quả kiểm thử offline · {cases.filter((item) => item.passed).length}/{cases.length} đạt</h3>
+    <p className="role-context">{label}</p>
+    {cases.map((item) => <details key={item.id} className="admin-publishing-case">
+      <summary>
+        <ChevronRight className="admin-publishing-chevron" size={14} aria-hidden="true" />
+        <span>{item.title}</span>
+        <span className={`admin-publishing-result ${item.passed ? "admin-pass" : "admin-fail"}`}>
+          {item.passed ? "Đạt" : "Trượt"}
+        </span>
+      </summary>
+      <dl className="admin-publishing-evidence">
+        <div><dt>Kỳ vọng</dt><dd>{item.expected}</dd></div>
+        <div><dt>Thực tế</dt><dd>{item.actual}</dd></div>
+      </dl>
+    </details>)}
+  </>;
+}
+
 export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
   const [domain, setDomain] = useState("");
@@ -323,9 +360,13 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
   const calendarCases = report ? data?.report?.calendar?.cases : undefined;
   const promptCases = report ? data?.report?.promptGeneration?.cases : undefined;
   const recordedPromptRuns = report ? data?.report?.promptGenerationRecorded?.cases : undefined;
+  const offlineReport = report ? data?.report : undefined;
+  const publishing = detail && getPublishingDetails(detail.id);
+  const publishingCases = publishing ? offlineReport?.[publishing.suite]?.cases : undefined;
   const casesByUseCase: Partial<Record<string, { passed: boolean }[]>> = {
     ...report, "UC-01": promptCases, "UC-05": editorialCases, "UC-09": calendarCases,
     "UC-07": data?.report?.visibilityMentions?.cases,
+    ...Object.fromEntries(Object.entries(publishingDetails).map(([id, { suite }]) => [id, offlineReport?.[suite]?.cases])),
   };
   const hasDetailResults = detail && casesByUseCase[detail.id]?.length;
   useEffect(() => {
@@ -380,7 +421,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                 </> : id === "UC-07" && data?.report?.brandAcceptance ? <>
                   <strong>{data.report.brandAcceptance.uc07.metrics.mention.accuracy == null ? "Chưa chấm nhận diện" : `Nhận diện: ${(data.report.brandAcceptance.uc07.metrics.mention.accuracy * 100).toFixed(1)}%`}</strong>
                   <div className="role-context">{data.report.brandAcceptance.uc07.submitted}/{data.report.brandAcceptance.uc07.total} câu đã chấm</div>
-                </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : "—"}</td>
+                </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;
             })}
           </tbody>
@@ -398,7 +439,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           </div>
           {detail.id !== "UC-01" && detail.id !== "UC-07" && (hasDetailResults ? data?.updatedAt && <p className="role-context">
             Báo cáo offline · <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
-          </p> : !loading && !error && <p className="role-context">Chưa có kết quả đánh giá.</p>)}
+          </p> : !loading && !error && <p className="role-context">{publishing ? "Chưa có kết quả offline cho UC này. Chạy npm run eval rồi tải lại." : "Chưa có kết quả đánh giá."}</p>)}
           {detail.id !== "UC-01" && detail.id !== "UC-07" && <>
             <h3>Loại kiểm thử</h3><ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></>}
           {(detail.id === "UC-01" || detail.id === "UC-07") && <BrandModelEvaluation key={detail.id} uc={detail.id} onRunChange={refresh} />}
@@ -415,6 +456,9 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
             {!!promptCases?.length && <PromptGenerationResults cases={promptCases} />}
             {!!recordedPromptRuns?.length && <RecordedPromptRuns cases={recordedPromptRuns} />}
           </details>}
+          {publishing && <p className="role-context"><strong>Phụ trách</strong> · Nguyễn Hữu Nghĩa (<code>huunghiac</code>)</p>}
+          {publishing && <p className="role-context">{publishing.limit}</p>}
+          {publishing && !!publishingCases?.length && <PublishingResults cases={publishingCases} label={publishing.label} />}
           {detail.id === "UC-05" && <p>
             <a className="button button-secondary" href={"#" + editorialCaseHash("uc05-05")}>Mở trang chấm bài</a>
           </p>}

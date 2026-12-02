@@ -102,8 +102,20 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(agents.getByRole("status")).toContainText("model giả lập");
   await expect(agents.getByRole("row", { name: /Bé Cám/ }).getByRole("cell")).toHaveText(["Rà soát biên tập", "2", "0", "UC-05"]);
   await expect(agents.getByRole("row", { name: /Bé Đậu/ }).getByRole("cell")).toHaveText(["Kiểm chứng", "0", "1", "UC-04"]);
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const agentColumn = agents.getByRole("columnheader", { name: "Agent", exact: true });
+  const taskColumn = agents.getByRole("columnheader", { name: "Nhiệm vụ", exact: true });
+  const evaluationLink = agents.getByRole("link", { name: "Xem đánh giá UC-05 của Bé Cám" });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect((await taskColumn.boundingBox())!.width, `${width}px: cột Nhiệm vụ rộng hơn Agent`)
+      .toBeGreaterThan((await agentColumn.boundingBox())!.width);
+    expect(await agents.locator(".table-scroll").evaluate((el) => el.scrollWidth - el.clientWidth), `${width}px: bảng không tràn`)
+      .toBeLessThanOrEqual(0);
+    const link = (await evaluationLink.boundingBox())!;
+    const frame = (await agents.locator(".table-scroll").boundingBox())!;
+    expect(link.x + link.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   await page.setViewportSize({ width: 1280, height: 800 });
   await agents.getByRole("link", { name: "Xem đánh giá UC-05 của Bé Cám" }).click();
   await expect(page).toHaveURL(/#admin\/evaluations\/UC-05$/);
@@ -115,7 +127,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(page.getByText("Chưa ghi nhận lỗi.")).toBeVisible();
   await nav.getByRole("button", { name: "Đánh giá UC" }).click();
   await expect(page.getByRole("button", { name: /^UC-/ })).toHaveCount(11);
-  await expect(page.getByRole("row", { name: /UC-05/ })).toContainText("1/1 khớp luật");
+  await expect(page.getByRole("row", { name: /UC-05/ }).getByRole("cell", { name: "1/1 khớp luật", exact: true })).toBeVisible();
   await page.getByRole("row", { name: /UC-04/ }).getByText("Có ca kiểm chứng offline").click();
   const verification = page.getByRole("region", { name: "Chi tiết UC-04" });
   await expect(verification.getByRole("row", { name: /c1/ })).toContainText("Trượt");
@@ -193,7 +205,9 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Điều hướng giới thiệu" })).toBeVisible();
+  await expect(
+    page.frameLocator(".folia-experience iframe").getByRole("heading", { level: 1 }),
+  ).toContainText("Viết có căn cứ.");
   await login(page, "user");
   await page.goto("/#admin/evaluations");
   await expect(page.getByRole("alert")).toContainText("Trang dành cho quản trị viên");
@@ -237,12 +251,12 @@ test("login, search, unsaved form, keyboard, permissions and mobile", async ({
   await expect(page.getByText("Không tìm thấy bài phù hợp")).toBeVisible();
   await page.getByRole("button", { name: "Tạo bài viết", exact: true }).click();
   await page
-    .getByPlaceholder("Ví dụ: Cách pha trà thảo mộc tại nhà")
+    .getByLabel("Chủ đề bài viết", { exact: true })
     .fill("QA chưa lưu nội dung");
   page.once("dialog", (d) => d.dismiss());
   await page.getByRole("button", { name: "Về bài viết", exact: true }).click();
   await expect(
-    page.getByPlaceholder("Ví dụ: Cách pha trà thảo mộc tại nhà"),
+    page.getByLabel("Chủ đề bài viết", { exact: true }),
   ).toHaveValue("QA chưa lưu nội dung");
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Về bài viết", exact: true }).click();
@@ -266,7 +280,7 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
 }) => {
   await login(page, "user");
   await page.goto("/#articles/a1");
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await expect(
     panel.getByRole("button", { name: "Sinh và kiểm tra JSON-LD" }),
@@ -284,7 +298,7 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
   const rp = await reviewer.newPage();
   await login(rp, "user2");
   await rp.goto("/#articles/a1");
-  await rp.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await rp.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   const review = rp.getByRole("region", { name: "Duyệt và xuất bản" });
   await review
     .getByLabel("Nhận xét quyết định")
@@ -332,7 +346,7 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
     .getByRole("button", { name: "Xác nhận gửi" })
     .click();
   await expect(
-    review.getByText("publish · Chưa rõ kết quả — cần đối soát"),
+    review.getByText("publish · Chưa rõ kết quả, cần đối soát"),
   ).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Gửi thao tác đã xác nhận" }),
@@ -366,7 +380,7 @@ test("reject, withdraw and pre-publication blockers remain authoritative", async
 }) => {
   await login(page, "user");
   await page.goto("/#articles/e2e-reject");
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   let panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await expect(
@@ -375,7 +389,7 @@ test("reject, withdraw and pre-publication blockers remain authoritative", async
   await page.request.post("/api/auth/logout");
   await login(page, "user2");
   await page.goto("/#articles/e2e-reject");
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await panel
     .getByLabel("Nhận xét quyết định")
@@ -387,18 +401,18 @@ test("reject, withdraw and pre-publication blockers remain authoritative", async
   await page.request.post("/api/auth/logout");
   await login(page, "user");
   await page.goto("/#articles/e2e-reject");
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   await panel.getByRole("button", { name: "Rút bản gửi duyệt" }).click();
   await expect(
     panel.getByRole("button", { name: "Gửi duyệt nội dung" }),
   ).toBeEnabled();
   await page.goto("/#articles/e2e-blocked");
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await page.request.post("/api/auth/logout");
   await login(page, "user2");
   await page.goto("/#articles/e2e-blocked");
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   await panel
     .getByLabel("Nhận xét quyết định")
     .fill("Không thể duyệt khi thiếu nhãn");

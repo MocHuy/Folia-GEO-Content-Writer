@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -28,7 +28,7 @@ export const dateLabel = (value: string) =>
   new Date(value).toLocaleDateString("vi-VN", {
     day: "2-digit",
     month: "2-digit",
-  });
+  }).replace(/[-.]/g, '/');
 export const timeLabel = (value: string) =>
   new Date(value).toLocaleTimeString("vi-VN", {
     hour: "2-digit",
@@ -66,7 +66,7 @@ export function StatusTag({
 }
 export function Score({ value }: { value: number | null }) {
   return value === null ? (
-    <span className="muted">—</span>
+    <span className="muted">,</span>
   ) : (
     <span className={`score ${value < 80 ? "score-low" : ""}`}>
       <span className="score-tick" />
@@ -113,13 +113,29 @@ export function Modal({
   wide?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
+  const wasOpen = useRef(false);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  if (open && !wasOpen.current) {
+    previousFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  wasOpen.current = open;
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
         <Dialog.Content
           className={`modal-content ${wide ? "modal-wide" : ""}`}
-          onCloseAutoFocus={onCloseAutoFocus}
+          onCloseAutoFocus={(event) => {
+            if (onCloseAutoFocus) {
+              onCloseAutoFocus(event);
+              return;
+            }
+            if (previousFocus.current?.isConnected) {
+              event.preventDefault();
+              previousFocus.current.focus();
+            }
+          }}
         >
           <div className="modal-heading">
             <div>
@@ -176,7 +192,7 @@ export function ArticleTable({
           <tr>
             <th>Bài viết</th>
             <th>Trạng thái</th>
-            <th>Việc cần làm / Kiểm chứng</th>
+            <th>Việc cần làm/Kiểm chứng</th>
             {!compact && <th>Cập nhật</th>}
             <th>
               <span className="sr-only">Mở bài</span>
@@ -235,7 +251,7 @@ export function ArticleTable({
                 </td>
                 {!compact && (
                   <td className="date-cell" data-label="Cập nhật">
-                    <span>{dateLabel(article.updatedAt)}</span>
+                    <span title={new Date(article.updatedAt).toLocaleString('vi-VN')}>{dateLabel(article.updatedAt)}</span>
                     <small>{timeLabel(article.updatedAt)}</small>
                   </td>
                 )}

@@ -26,6 +26,9 @@ def validate_article(article, related=(), comparison_sources=None):
     keyword = article.get('keyword', '')
     meta = article.get('metaDescription', '')
     brand_blocks = text_blocks + [('metaDescription', meta)]
+    check('ui-punctuation', 'brand', [(path, 'Nội dung có dấu gạch ngang dài chưa phù hợp quy tắc giao diện.')
+          for path, value in brand_blocks if re.search('[\u2013\u2014]', value)],
+          'Dùng dấu phẩy, dấu hai chấm hoặc tách câu; giữ nguyên ý nghĩa.')
     check('seo-title', 'seo', [] if 8 <= len(title) <= 70 else [('title', 'Tiêu đề cần có 8-70 ký tự.')], 'Rút gọn hoặc bổ sung tiêu đề.')
     check('seo-meta', 'seo', [] if 50 <= len(meta) <= 160 else [('metaDescription', 'Meta description cần có 50-160 ký tự.')], 'Bổ sung meta description trong khoảng đã chốt.')
     check('seo-title-keyword', 'seo', [] if has_phrase(title, keyword) else [('title', 'Tiêu đề thiếu từ khóa chính.')], 'Đưa từ khóa chính vào tiêu đề tự nhiên.')

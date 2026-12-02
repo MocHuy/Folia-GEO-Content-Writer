@@ -10,6 +10,7 @@ from .domains.brand.eval_prompt_generation import evaluate_prompt_generation
 from .domains.brand.visibility import mention_spans
 from .domains.editorial.eval_calendar import evaluate_calendar
 from .domains.editorial.validators import validate_article
+from .eval_publishing import evaluate_publishing
 from .n4_demo import run_demo
 from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT, ROOT
 
@@ -102,6 +103,8 @@ def main():
     recorded = ROOT / 'evals/brand/uc-01-b03-ben-gom-uit.json'
     report['promptGenerationRecorded'] = {'cases': [json.loads(recorded.read_text(encoding='utf-8'))]}
     EVAL_REPORT.parent.mkdir(exist_ok=True)
+    publishing = evaluate_publishing(EVAL_REPORT.parent)
+    report.update(publishing)
     with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
         pending = Path(directory) / EVAL_REPORT.name
         pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -109,7 +112,7 @@ def main():
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if (not report['visibilityMentions']['passed']
             or any(report[key]['passed'] != report[key]['total']
-                   for key in ('writer', 'editorial', 'calendar', 'promptGeneration'))):
+                   for key in ('writer', 'editorial', 'calendar', 'promptGeneration', *publishing))):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

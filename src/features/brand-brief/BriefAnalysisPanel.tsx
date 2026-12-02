@@ -178,7 +178,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
             <Globe2 size={15} aria-hidden="true" /> Có tên miền công khai thì Folia sẽ tự đọc tối đa 5 trang và gửi đoạn văn bản tới AI để đề xuất thông tin.
           </p>}
           <div className="brief-actions">
-            <small id={`${id}-hint`}>{count.toLocaleString("vi-VN")} / 12.000 ký tự</small>
+            <small id={`${id}-hint`}>{count.toLocaleString("vi-VN")}/12.000 ký tự</small>
             <button className="button button-primary" disabled={busy || websiteBusy || !draft.trim() || count > MAX_CHARS}>
               <Sparkles size={16} aria-hidden="true" />
               {busy ? "Đang xử lý…" : mode === "fixture" ? "Xem kết quả mẫu" : "Phân tích brief"}
@@ -221,7 +221,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
                     : <ul>{value.map((item, index) => <li key={index}>
                       {typeof item === "string" ? item
                         : "text" in item ? <>{item.text} <span className="brief-unverified">Chưa xác minh</span></>
-                        : "need" in item ? `${item.name} — ${item.need}`
+                        : "need" in item ? `${item.name}: ${item.need}`
                         : `${item.name}${item.aliases.length ? ` (${item.aliases.join(", ")})` : ""}`}
                     </li>)}</ul>}
                   </dd>
@@ -303,7 +303,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
             </div>)}
             <div className="brief-table-scroll"><table>
               <caption>Offset theo Unicode code point, dạng [start, end)</caption>
-              <thead><tr><th>Thuộc tính</th><th>Đoạn trích</th><th>Nguồn / vị trí</th></tr></thead>
+              <thead><tr><th>Thuộc tính</th><th>Đoạn trích</th><th>Nguồn/vị trí</th></tr></thead>
               <tbody>{profile.provenance.map((p, index) => <tr key={index}>
                 <td><code>{p.path}</code></td><td>{p.quote}</td>
                 <td>{p.source_id} [{p.start}, {p.end})</td>

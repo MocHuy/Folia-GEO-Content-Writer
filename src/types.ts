@@ -326,6 +326,7 @@ export interface Article {
   researchMode?: "web" | "library";
   engine?: "ai" | "demo";
   model?: string;
+  writerContractVersion?: number;
   tokens?: number;
   cost?: number;
   evidenceSources?: Source[];

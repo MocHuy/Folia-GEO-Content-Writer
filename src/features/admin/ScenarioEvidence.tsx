@@ -47,7 +47,7 @@ export function ScenarioEvidence({items,states}:{items:ScenarioDetail[];states?:
       <h4>Thông tin còn thiếu</h4><p>{item.profile.missing_info.map(v=>names[v]||v).join(' · ')||'Không ghi nhận'}</p>
       <h4>Câu hỏi làm rõ</h4>{item.profile.clarification_questions.map((q,i)=><p key={i}>{q.question}</p>)}
      </details>
-     <details className="scenario-section"><summary>Trích đoạn nguồn · {item.profile.provenance.length} mục</summary><p>Vị trí bắt đầu/kết thúc tính theo ký tự trong brief. Khớp đoạn trích chưa chứng minh dữ kiện đã được trích đầy đủ.</p>{item.profile.provenance.map((p,i)=><blockquote key={i}><p>{p.quote}</p><small>{p.path} · {p.start}–{p.end}{p.matched!=null&&` · ${p.matched?"Khớp brief":"Không khớp brief"}`}</small></blockquote>)}</details>
+     <details className="scenario-section"><summary>Trích đoạn nguồn · {item.profile.provenance.length} mục</summary><p>Vị trí bắt đầu/kết thúc tính theo ký tự trong brief. Khớp đoạn trích chưa chứng minh dữ kiện đã được trích đầy đủ.</p>{item.profile.provenance.map((p,i)=><blockquote key={i}><p>{p.quote}</p><small>{p.path} · {p.start}-{p.end}{p.matched!=null&&` · ${p.matched?"Khớp brief":"Không khớp brief"}`}</small></blockquote>)}</details>
      {item.prompts.length>0 && <details className="scenario-section"><summary>Câu hỏi {item.final_available?'sau lọc trùng':'đang đề xuất'} · {item.prompts.length} câu</summary>
       {!item.final_available && <p className="brand-batch-notice">Đây là câu hỏi đang đề xuất, chưa phải bộ cuối cùng đã đạt.</p>}
       <p>{Object.entries(item.summary.intent_counts).map(([key,n])=>`${names[key]||key}: ${n}`).join(' · ')}</p>
@@ -63,7 +63,7 @@ export function ScenarioEvidence({items,states}:{items:ScenarioDetail[];states?:
      </details>}
      {item.summary.dedup_status && <details className="scenario-section"><summary>Kết quả lọc trùng</summary>
       <p>Trạng thái: {names[item.summary.dedup_status]||item.summary.dedup_status}</p>
-      <p>{item.summary.checked_pairs ?? '—'} cặp đã so sánh · Độ tương đồng lớn nhất: {item.summary.max_similarity?.toFixed(4)??'—'} · Ngưỡng: 0,9</p>
+      <p>{item.summary.checked_pairs ?? 'Chưa có'} cặp đã so sánh · Độ tương đồng lớn nhất: {item.summary.max_similarity?.toFixed(4)??'Chưa có'} · Ngưỡng: 0,9</p>
       {item.pair_reviews.map((p,i)=><p key={i}><strong>{p.left_id} ↔ {p.right_id}: {names[p.verdict]||p.verdict}</strong>{p.reason&&` · ${p.reason}`}</p>)}
      </details>}
      {!!item.repair_history?.length && <details className="scenario-section"><summary>Các lượt sửa và kiểm tra lại · {item.repair_history.length} lượt</summary>

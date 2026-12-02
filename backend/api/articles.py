@@ -50,6 +50,14 @@ class ArticleAPI:
         self.store = store
         self.ai_client = ai_client
 
+    def use_current_model(self, article):
+        """Bind a new run to current configuration without rewriting prior traces/revisions."""
+        previous = article.get('model')
+        article['model'] = self.ai_client.model
+        if previous and previous != article['model']:
+            log(article, 'model-change', 'Lần chạy mới dùng model đang cấu hình.',
+                previousModel=previous, model=article['model'])
+
     def refresh_ai(self, article_id, body, user):
         if not self.ai_client:
             raise ApiError(503, 'Cần cấu hình AI để tạo bản làm mới.')
@@ -404,6 +412,7 @@ class ArticleAPI:
                         or (a.get('lastFailure') or {}).get('stage') != 'writer'
                         or not a.get('outline') or not a.get('evidenceSources') or a.get('editorialRequest')):
                     raise ApiError(409, 'Bài hiện không thể tiếp tục viết từ dàn ý đã lưu.')
+                self.use_current_model(a)
                 a.update(status='writing', runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
                 begin_activity(a, 'Tiếp tục viết từ dàn ý và nguồn đã lưu.')
                 store.save()
@@ -414,7 +423,8 @@ class ArticleAPI:
                     raise ApiError(400, 'Chế độ nguồn không hợp lệ.')
                 if research_mode == 'web' and not (getattr(store, 'research_client', None) and store.research_client.status()['configured']):
                     raise ApiError(503, 'Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu.')
-                a.update(researchMode=research_mode, model=a.get('model') or ai_client.model)
+                a.update(researchMode=research_mode)
+                self.use_current_model(a)
             start(a, state['brand'])
         elif action == 'passage-note':
             if a['status'] in ACTIVE or b.get('contentHash') != a.get('contentHash'):
@@ -449,7 +459,10 @@ class ArticleAPI:
                     raise ApiError(409, 'Bài dùng cấu trúc cũ. Chạy lại Writer để tạo bản thảo theo contract N4 trước khi chấm Editor.')
                 if not a.get('content') or not a.get('evidenceSources'):
                     raise ApiError(409, 'Cần bản thảo và bằng chứng trước khi chấm Editor.')
+                self.use_current_model(a)
                 a.pop('editorReview', None)
+                log(a, 'editor-resume', 'Tiếp tục biên tập bản thảo đã lưu, giữ kết quả kiểm chứng.',
+                    previousRunCallCount=a.get('runCallCount', 0))
                 a.update(stageIndex=2, status='checking', progress=90,
                          editorRevisionCount=2, runCallCount=0, lastError=None, lastFailure=None)
                 begin_activity(a, 'Đã nhận yêu cầu đánh giá bản thảo.')

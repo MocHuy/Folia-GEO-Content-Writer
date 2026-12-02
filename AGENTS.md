@@ -1,5 +1,7 @@
 # Folia workspace
 
+- UI: theo `UI_RULES.md`. Không em/en dash, không `a / b` (viết `a/b`), không `&` trong chữ tiếng Việt, không hex ngoài `tokens.css`, mọi `select` định kiểu ở `styles-controls.css`. Chạy `npm run lint:ui` trước khi xong.
+
 - `doc/` contains original course requirements. Preserve these documents.
 - Frontend: React + TypeScript in `src/`. Backend: Python/FastAPI in `backend/`; agent and verification logic in `backend/agent/`. Use `.venv` and `requirements.txt`. `legacy/node-backend/` is an archived reference, never part of runtime.
 - Use the Folia palette: warm paper background, ivory reading and writing surfaces, dark brown text, terracotta primary actions, and pale peach selections. The logo uses a folded paper ribbon inside a terracotta square. Use Newsreader for article titles and draft text in reading and editing views. Use Be Vietnam Pro for the wordmark, controls, metadata, and other interface text. Use thin rules and compact controls. Desktop is primary. Keep green, amber and red for semantic states. Open the article list when entering a newsroom and show evidence on demand. Avoid neon, gradients and generic dashboard cards. The public Home preview may use the requested shallow paper-stack depth and bounded pointer tilt. Avoid continuous decorative animation.

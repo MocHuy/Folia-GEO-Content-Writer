@@ -46,7 +46,7 @@
   margin: .7rem 0;
 }
 .visibility-panel label { font-weight: 600; min-width: 0; }
-.visibility-panel :is(select, input[type="number"]) { width: 100%; margin-top: .35rem; font: inherit; }
+
 .visibility-panel input[type="number"] {
   padding: .6rem;
   border: 1px solid var(--control-line);
@@ -67,10 +67,10 @@
   font-size: .76rem;
   font-weight: 600;
 }
-.visibility-status[data-status="completed"] { background: #e7f2eb; color: #245d40; }
+.visibility-status[data-status="completed"] { background: var(--green-pale); color: var(--green); }
 .visibility-status:is([data-status="partial"], [data-status="failed"]), .visibility-notice {
-  background: #f8eddf;
-  color: #78491f;
+  background: var(--amber-pale);
+  color: var(--amber);
 }
 .visibility-notice { padding: .6rem .75rem; border-radius: var(--radius-sm); }
 .visibility-panel > .visibility-notice { margin: 0; }

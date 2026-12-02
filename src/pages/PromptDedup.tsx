@@ -187,6 +187,33 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
     <div className="prompt-dedup-page" aria-busy={busy}>
       <PageHeading title="Lọc trùng prompt B04" />
 
+      {/* Top Banner Notice */}
+      {!inputKey && <section className="prompt-dedup-banner" aria-label="Thông tin công cụ B04">
+        <div className="prompt-dedup-banner-header">
+          <h2>
+            <Layers size={18} />
+            Lọc trùng ngữ nghĩa và Khử lặp tập prompt (B04)
+          </h2>
+          <div className="prompt-dedup-chips">
+            <span className="prompt-dedup-chip" title="Mô hình vector hóa ngữ nghĩa">
+              <Cpu size={13} />
+              Embedding: {typeof config?.embedding_model === "string" ? config.embedding_model : config?.embedding_model?.name ?? "Chưa cấu hình"}
+            </span>
+            <span className="prompt-dedup-chip" title="Mô hình kiểm duyệt và sinh bổ sung">
+              <Sparkles size={13} />
+              Chat/Review: {config?.chat_model ?? (config?.chat_configured ? "UIT LLM" : "Chưa cấu hình")}
+            </span>
+            <span className="prompt-dedup-chip" title="Ngưỡng phát hiện trùng ngữ nghĩa">
+              <ShieldCheck size={13} />
+              Cosine loại: ≥ 0.9
+            </span>
+          </div>
+        </div>
+        <p>
+          Nhập BrandProfile và PromptSet B01 để đối chiếu trùng lặp ngữ nghĩa theo tiêu chí B04. Không tự ý chuyển hồ sơ thương hiệu demo thành dữ liệu B01.
+        </p>
+      </section>}
+
       <section className="prompt-dedup-card" aria-label="Cấu hình phiên bản và thực thi">
         <div className="prompt-dedup-card-title">
           <h2><Layers size={20} aria-hidden="true" />Lọc trùng câu hỏi</h2>
@@ -200,7 +227,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
             {inputKey ? <div>
               <strong>Tập câu hỏi đang lọc</strong>
               <p>{input ? `${input.brand.attributes.name || "Hồ sơ chưa đặt tên"} · v${input.prompt_set.version} · ${input.prompt_set.prompts.length} câu · ${input.prompt_set.topics[0]}` : "Đang tải tập câu hỏi…"}</p>
-            </div> : <><label htmlFor="b04-set-select">Tập prompt / Phiên bản đã lưu</label>
+            </div> : <><label htmlFor="b04-set-select">Tập prompt và phiên bản đã lưu</label>
             <select
               id="b04-set-select"
               disabled={busy}
@@ -359,7 +386,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                   value={origin}
                   onChange={(e) => setOrigin(e.target.value)}
                   disabled={busy}
-                  style={{ padding: "4px 8px", fontSize: 12, borderRadius: 4, border: "1px solid #ded9e5" }}
+                  style={{ padding: "4px 8px", fontSize: 12, borderRadius: 4, border: "1px solid var(--line)" }}
                 >
                   <option value="authored_fixture">Fixture viết sẵn</option>
                   <option value="user_supplied">Người dùng cung cấp</option>
@@ -373,7 +400,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                 <textarea
                   rows={8}
                   value={brand}
-                  placeholder="Dán JSON BrandProfile hợp lệ theo hợp đồng B01..."
+                  placeholder="Dán JSON BrandProfile hợp lệ theo hợp đồng B01…"
                   onChange={(e) => setBrand(e.target.value)}
                   disabled={busy}
                 />
@@ -383,7 +410,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                 <textarea
                   rows={8}
                   value={prompts}
-                  placeholder="Dán JSON PromptSet hợp lệ theo hợp đồng B03..."
+                  placeholder="Dán JSON PromptSet hợp lệ theo hợp đồng B03…"
                   onChange={(e) => setPrompts(e.target.value)}
                   disabled={busy}
                 />
@@ -482,7 +509,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
         </summary>
         <div className="prompt-dedup-history-list">
           {runs.length === 0 ? (
-            <p style={{ margin: "12px 0", color: "var(--muted, #756c7b)", fontSize: 13 }}>
+            <p style={{ margin: "12px 0", color: "var(--muted)", fontSize: 13 }}>
               Chưa có lượt chạy B04 nào được ghi nhận.
             </p>
           ) : (
@@ -496,7 +523,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                         {rStatus.label}
                       </span>
                       <strong style={{ fontSize: 13, fontFamily: "monospace" }}>{r.id.slice(0, 18)}…</strong>
-                      <span style={{ fontSize: 12, color: "var(--muted, #756c7b)" }}>
+                      <span style={{ fontSize: 12, color: "var(--muted)" }}>
                         Nguồn: {r.origin}
                       </span>
                     </div>
@@ -511,7 +538,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                   </div>
 
                   <details>
-                    <summary style={{ fontSize: 12, color: "var(--accent, #68527e)", cursor: "pointer", marginTop: 4 }}>
+                    <summary style={{ fontSize: 12, color: "var(--accent)", cursor: "pointer", marginTop: 4 }}>
                       Chi tiết chẩn đoán JSON
                     </summary>
                     <pre className="prompt-dedup-json-preview">

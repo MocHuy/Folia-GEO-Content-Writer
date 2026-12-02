@@ -3,14 +3,55 @@ import { test, expect, type Page } from "@playwright/test";
 const brandDetails = {
   description: "Thương hiệu trà thảo mộc của nhóm",
   audience: "Người thích pha trà tại nhà",
-  voice: "Gần gũi",
+  voice: "Gần gũi, nhẹ nhàng",
 };
+
+function sseSuggestion(payload: Record<string, unknown>, sourceUrl: string) {
+  const url = new URL(sourceUrl);
+  const path = url.pathname || "/";
+  return [
+    `event: mapped\ndata: ${JSON.stringify({ mappedCount: 1, url: sourceUrl, title: "Hiên Trà", host: url.hostname, path })}\n\n`,
+    `event: checked\ndata: ${JSON.stringify({ url: sourceUrl, title: "Hiên Trà", path })}\n\n`,
+    `event: drafting\ndata: ${JSON.stringify({ count: 1 })}\n\n`,
+    `event: done\ndata: ${JSON.stringify(payload)}\n\n`,
+  ].join("");
+}
 
 async function fillBrand(page: Page, name: string) {
   await page.getByLabel("Tên thương hiệu", { exact: true }).fill(name);
   await page.getByLabel("Giới thiệu thương hiệu", { exact: true }).fill(brandDetails.description);
   await page.getByLabel("Độc giả mục tiêu", { exact: true }).fill(brandDetails.audience);
   await page.getByLabel("Giọng văn", { exact: true }).fill(brandDetails.voice);
+}
+
+async function completeOnboarding(
+  page: Page,
+  { roomName, brandName, website = "https://tea.example/about" }: { roomName: string; brandName: string; website?: string },
+) {
+  const routePattern = "**/api/newsrooms/suggest/stream";
+  await page.route(routePattern, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: sseSuggestion(
+        {
+          name: roomName,
+          brand: { name: brandName, ...brandDetails },
+          sourceUrl: website,
+          sources: [{ url: website, title: brandName, path: new URL(website).pathname || "/" }],
+          origin: "fixture",
+        },
+        website,
+      ),
+    });
+  });
+  await page.getByLabel("Website thương hiệu", { exact: true }).fill(website);
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await page.getByLabel("Tên tòa soạn", { exact: true }).fill(roomName);
+  await fillBrand(page, brandName);
+  await page.getByRole("button", { name: "Tạo tòa soạn và bắt đầu", exact: true }).click();
+  await expect(page).toHaveURL(/#newsrooms\/[a-f0-9]{32}$/);
+  await page.unroute(routePattern);
 }
 
 test("newsroom shows the brand profile and saves and starts a content calendar", async ({ page }) => {
@@ -37,7 +78,7 @@ test("newsroom shows the brand profile and saves and starts a content calendar",
   const table = page.getByRole("table");
   const profileBox = await profile.boundingBox();
   const tableBox = await table.boundingBox();
-  expect(profileBox!.x + profileBox!.width).toBeLessThan(tableBox!.x);
+  expect(tableBox!.x + tableBox!.width).toBeLessThan(profileBox!.x);
 
   const schedule = page.getByRole("button", { name: "Lập lịch nội dung" });
   await schedule.click();
@@ -58,7 +99,10 @@ test("newsroom shows the brand profile and saves and starts a content calendar",
   await page.goto(`/#newsrooms/${room.id}`);
   await schedule.click();
   await expect(calendar.getByLabel("Bộ prompt UC-01")).toContainText("Pha trà tại nhà");
-  await calendar.getByLabel("Ngày bắt đầu").fill("2026-11-23");
+  await calendar.getByLabel("Ngày bắt đầu", { exact: true }).first().click();
+  const datePicker = calendar.getByRole("group", { name: "Ngày bắt đầu", exact: true });
+  await datePicker.getByRole("button", { name: /^\d{4}-\d{2}-23$/ }).click();
+  await datePicker.getByRole("button", { name: "Áp dụng", exact: true }).click();
   await calendar.getByLabel("Cách tạo bài").selectOption("demo");
   await calendar.getByRole("button", { name: "Lưu và xem lịch" }).click();
   await expect(calendar.getByRole("heading", { name: /^Tuần [1-4]$/ })).toHaveCount(4);
@@ -74,7 +118,7 @@ test("newsroom shows the brand profile and saves and starts a content calendar",
   await page.keyboard.press("Escape");
   await expect(table.getByRole("row", { name: /Pha trà tại nhà cần chuẩn bị/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Cài đặt tòa soạn" }).click();
+  await profile.getByRole("button", { name: "Chỉnh sửa" }).click();
   const settings = page.getByRole("dialog", { name: "Cài đặt tòa soạn" });
   await settings.getByLabel("Thông điệp thương hiệu").fill("Thử vị trà mỗi ngày");
   await settings.getByRole("button", { name: "Lưu hồ sơ" }).click();
@@ -93,23 +137,26 @@ test("navigation keeps the main tools and the account shortcut", async ({ page }
   await page.getByLabel("Tài khoản", { exact: true }).fill("user");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  const navigation = page.getByRole("navigation", { name: "Điều hướng chính" });
+  const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   const articles = navigation.getByRole("button", { name: "Bài viết", exact: true });
-  await expect(page.getByRole("banner").getByRole("navigation", { name: "Điều hướng chính" })).toBeVisible();
+  await expect(navigation).toBeVisible();
   await expect(articles).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Tòa soạn", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Trang chủ", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: /^Kho nguồn/ })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Lọc trùng prompt" })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Thử nghiệm từ khóa" })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Nhật ký hoạt động" })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Tài liệu", exact: true })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveCount(0);
-  await expect(navigation.getByRole("button", { name: "Hồ sơ", exact: true })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Xem trước giao diện" })).toHaveCount(0);
   await page.goto("/#prompt-dedup");
   await expect(page).toHaveURL(/#prompt-dedup$/);
-  await expect(page.getByLabel("Tập prompt / Phiên bản đã lưu")).toBeVisible();
-  await page.getByRole("button", { name: "Xem hồ sơ cá nhân" }).click();
+  await expect(page.getByLabel("Tập prompt và phiên bản đã lưu")).toBeVisible();
+  await page.getByRole("button", { name: /Tài khoản User/ }).click();
+  await page.getByRole("menuitem", { name: "Hồ sơ cá nhân" }).click();
   await expect(page).toHaveURL(/#profile$/);
+  await expect(page.getByText("@user", { exact: true })).toBeVisible();
   let requests = 0;
   await page.route("**/api/newsrooms", async (route) => {
     requests += 1;
@@ -121,10 +168,8 @@ test("navigation keeps the main tools and the account shortcut", async ({ page }
   });
   await page.goto("/#newsrooms");
   await expect(page.getByRole("alert")).toContainText("khởi động lại backend Folia");
-  await page.getByRole("button", { name: "Tải lại danh sách" }).click();
-  await expect(page.getByRole("button", { name: "Tạo tòa soạn", exact: true })).toBeVisible();
-  await navigation.getByRole("button", { name: "Hồ sơ", exact: true }).click();
-  await expect(page.getByText("@user", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
 });
 
 test("newsroom suggestion can be reviewed and edited before creation", async ({ page }) => {
@@ -135,63 +180,79 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
   const website = "https://tea.example/about";
-  await page.route("**/api/newsrooms/suggest", async (route) => {
+  await page.route("**/api/newsrooms/suggest/stream", async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
-      website, description: "Tụi mình viết về trà.", voice: "Gần gũi",
+      website,
+      voice: "Gần gũi, nhẹ nhàng",
     });
-    await route.fulfill({ json: {
-      name: "Bàn biên tập Hiên Trà", brand: { name: "Hiên Trà", ...brandDetails },
-      sourceUrl: website, origin: "fixture",
-    } });
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: sseSuggestion(
+        {
+          name: "Bàn biên tập Hiên Trà",
+          brand: { name: "Hiên Trà", ...brandDetails },
+          sourceUrl: website,
+          sources: [{ url: website, title: "Hiên Trà", path: "/about" }],
+          origin: "fixture",
+        },
+        website,
+      ),
+    });
   });
-  await page.getByLabel("Giới thiệu thương hiệu", { exact: true }).fill("Tụi mình viết về trà.");
-  await page.getByLabel("Website", { exact: true }).fill(website);
-  await page.getByLabel("Giọng văn", { exact: true }).fill("Gần gũi");
-  await page.getByRole("button", { name: "Gợi ý bằng AI" }).click();
-  await expect(page.getByRole("status")).toContainText("Gợi ý từ dữ liệu mẫu");
-  await expect(page.getByRole("link", { name: "Website đã tham khảo" })).toHaveAttribute("href", website);
+  await page.getByLabel("Website thương hiệu", { exact: true }).fill(website);
+  await page.getByRole("button", { name: "Gần gũi, nhẹ nhàng", exact: true }).click();
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  const sourcesToggle = page.getByRole("button", { name: /Phác thảo hồ sơ\s*Đã đọc 1 trang/ });
+  await expect(sourcesToggle).toBeVisible();
+  await sourcesToggle.click();
+  await expect(page.getByRole("link", { name: "/about" })).toHaveAttribute("href", website);
   expect(await (await page.request.get("/api/newsrooms")).json()).toEqual([]);
   await page.getByLabel("Tên tòa soạn", { exact: true }).fill("Góc trà");
-  await page.getByRole("button", { name: "Tạo tòa soạn", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo tòa soạn và bắt đầu", exact: true }).click();
   await expect(page).toHaveURL(/#newsrooms\/[a-f0-9]{32}$/);
-  await page.getByRole("navigation", { name: "Điều hướng chính" }).getByRole("button", { name: "Trang chủ" }).click();
+  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Trang chủ", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Góc trà" })).toBeVisible();
   await expect(page.getByRole("link", { name: "tea.example" })).toHaveAttribute("href", website);
 
   await page.setViewportSize({ width: 360, height: 780 });
-  await expect(page.getByRole("banner").getByRole("navigation", { name: "Điều hướng chính" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mở thanh điều hướng" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test("home opens a branded newsroom and its writer finds the shared draft in collaboration", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
+      if (type.startsWith("webgl") || type === "experimental-webgl") return null;
+      return Reflect.apply(getContext, this, [type, ...args]);
+    } as typeof getContext;
+  });
   const suffix = Date.now().toString(36);
   const writer = `writer_${suffix}`;
   const owner = `owner_${suffix}`;
 
   await page.goto("/");
-  const navigation = page.getByRole("navigation", { name: "Điều hướng chính" });
+  const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   await expect(navigation).toHaveCount(0);
-  const homeActions = page.locator(".home-actions");
-  await homeActions.getByRole("button", { name: "Mở tòa soạn" }).click();
+  const scene = page.frameLocator(".folia-experience iframe");
+  await expect(scene.getByRole("heading", { level: 1 })).toContainText("Viết có căn cứ.");
+  await scene.getByRole("link", { name: "Đăng nhập", exact: true }).first().click();
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Bắt đầu với tòa soạn" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Bắt đầu với tòa soạn" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Được mời vào tòa soạn?" })).toContainText("tên tài khoản");
+  await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Hoạt động gần đây" })).toHaveCount(0);
   await page.getByRole("button", { name: "Xem bài mẫu", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cách bảo quản trà thảo mộc tại nhà" })).toBeVisible();
   await expect(navigation).toBeVisible();
   await page.getByRole("button", { name: "← Trang chủ" }).click();
-  await expect(homeActions).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
   await page.goto("/#collaboration");
   await expect(page.getByRole("heading", { name: "Cộng tác" })).toBeVisible();
-  await navigation.getByRole("button", { name: "Tòa soạn", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Tòa soạn của tôi" })).toBeAttached();
-  await expect(page.getByLabel("Tên tòa soạn", { exact: true })).toHaveCount(0);
   await page.goto("/#home");
   await page.getByRole("button", { name: "Xem tên tài khoản" }).click();
   const accountHandle = page.getByText(`@${writer}`, { exact: true });
@@ -200,39 +261,33 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await expect(page.getByText("Thành viên", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
 
-  await homeActions.getByRole("button", { name: "Mở tòa soạn" }).click();
+  await expect(scene.getByRole("heading", { level: 1 })).toContainText("Viết có căn cứ.");
+  await scene.getByRole("link", { name: "Đăng nhập", exact: true }).first().click();
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Tài khoản", { exact: true }).fill(owner);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
-  await page.getByRole("button", { name: "Tạo tòa soạn đầu tiên", exact: true }).click();
-  await expect(page).toHaveURL(/#newsrooms\/new$/);
-  await page.getByRole("button", { name: "Tự điền hồ sơ" }).click();
-  await page.getByLabel("Tên tòa soạn", { exact: true }).fill("Tòa soạn thử nghiệm");
-  await fillBrand(page, "Hiên Trà");
-  await page.getByRole("button", { name: "Tạo tòa soạn" }).click();
-  await expect(page).toHaveURL(/#newsrooms\/[a-f0-9]{32}$/);
+  await completeOnboarding(page, { roomName: "Tòa soạn thử nghiệm", brandName: "Hiên Trà" });
   const newsroomHash = new URL(page.url()).hash;
   const newsroomId = newsroomHash.split("/")[1];
   const filters = page.getByRole("group", { name: "Lọc nhanh trạng thái" });
-  await expect(page.getByText("Tòa soạn chưa có bài viết", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bạn muốn viết về chủ đề gì?" })).toBeVisible();
   await expect(filters).toHaveCount(0);
   const headers = { "X-Folio-Newsroom": newsroomId };
   const workspace = await page.request.get("/api/workspace", { headers });
   expect(await workspace.json()).toMatchObject({ brand: { name: "Hiên Trà", ...brandDetails }, articles: [] });
-  await page.getByRole("button", { name: /^Nguồn tài liệu/ }).click();
+  await navigation.getByRole("button", { name: /^Kho nguồn/ }).click();
   const sources = page.getByRole("dialog", { name: "Nguồn tài liệu" });
   await expect(sources.getByText("Tòa soạn chưa có tài liệu")).toBeVisible();
   await sources.getByRole("button", { name: "Đóng", exact: true }).click();
-  await page.getByRole("button", { name: "Cài đặt tòa soạn", exact: true }).click();
+  await page.getByRole("complementary", { name: "Hồ sơ thương hiệu" }).getByRole("button", { name: "Chỉnh sửa" }).click();
   const settings = page.getByRole("dialog", { name: "Cài đặt tòa soạn" });
   await expect(settings.getByLabel(/Giới thiệu thương hiệu/)).toHaveValue(brandDetails.description);
   await expect(settings.getByRole("tab", { name: "Kết nối WordPress" })).toBeVisible();
   await settings.getByRole("button", { name: "Đóng", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}$`));
-  await page.getByRole("button", { name: "Tạo bài viết", exact: true }).click();
-  await page.getByPlaceholder("Ví dụ: Cách pha trà thảo mộc tại nhà").fill("Bài cùng phát triển");
-  await page.getByRole("button", { name: "Lưu bản nháp" }).click();
+  await page.getByLabel("Chủ đề bài viết", { exact: true }).fill("Bài cùng phát triển");
+  await page.getByRole("button", { name: "Lưu nháp", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}/articles/[a-f0-9-]+$`));
   const articleHash = new URL(page.url()).hash;
   await expect(page.getByRole("tab", { name: "Kiểm tra và lịch sử" })).toHaveCount(0);
@@ -245,12 +300,9 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await revisions.selectOption({ index: 1 });
   await expect(page.getByText("Bản này chưa có nội dung.")).toBeVisible();
   await history.getByRole("button", { name: "Đóng", exact: true }).click();
-  await page.getByRole("tab", { name: "Nội dung", exact: true }).click();
   await expect(page.getByRole("button", { name: "Bắt đầu tạo bài" })).toBeDisabled();
   await expect(page.getByRole("region", { name: "Tiến độ tạo bài" })).toBeVisible();
   expect((await (await page.request.get(`/api/articles/${articleHash.split("/").at(-1)}`, { headers })).json()).engine).toBe("ai");
-  await expect(navigation.getByRole("button", { name: "Tòa soạn", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Bài viết", exact: true })).toHaveCount(0);
   await page.goto(`/${newsroomHash}`);
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}$`));
   await expect(filters.getByRole("button", { name: /Tất cả\s*1/ })).toBeVisible();
@@ -262,11 +314,12 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   expect(other.status()).toBe(201);
   const { id: otherId } = await other.json();
   await page.goto(`/#newsrooms/${otherId}`);
-  await expect(page.getByText("Tòa soạn chưa có bài viết", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bạn muốn viết về chủ đề gì?" })).toBeVisible();
   await expect(filters).toHaveCount(0);
   await page.goBack();
   await expect(filters.getByRole("button", { name: /Tất cả\s*1/ })).toBeVisible();
 
+  await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
   await page.getByRole("button", { name: "Thành viên", exact: true }).click();
   const members = page.getByRole("dialog", { name: "Thành viên tòa soạn" });
   await expect(members.getByText("@", { exact: true })).toBeVisible();
@@ -286,17 +339,15 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await page.goto(`/${articleHash}`);
   await expect(page.getByText(`Tạo bởi ${owner}`, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Giao bài", exact: true })).toHaveCount(0);
-  await navigation.getByRole("button", { name: "Hồ sơ", exact: true }).click();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.getByRole("button", { name: new RegExp(`Tài khoản ${owner}`, "i") }).click();
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
 
-  await expect(page.getByRole("navigation", { name: "Điều hướng giới thiệu" })).toBeVisible();
+  await expect(scene.getByRole("heading", { level: 1 })).toContainText("Viết có căn cứ.");
   await page.goto("/#newsrooms");
   await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  const newsroomRow = page.locator(".newsrooms-row").filter({ hasText: "Tòa soạn thử nghiệm" });
-  await expect(page.getByText(/Chưa có tòa soạn/)).toBeVisible();
-  await expect(newsroomRow).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
   await page.getByRole("button", { name: "Thông báo, 1 lời mời mới" }).click();
   const notifications = page.getByRole("dialog", { name: "Thông báo" });
   await expect(notifications).toContainText(owner);
@@ -305,26 +356,22 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await notifications.getByRole("button", { name: "Chấp nhận" }).click();
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}$`));
   await expect(page.getByRole("button", { name: "Tạo bài viết", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Thành viên", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Thông báo", exact: true })).toBeVisible();
-  await navigation.getByRole("button", { name: "Tòa soạn", exact: true }).click();
-  await expect(newsroomRow.getByText("Biên tập trưởng")).toBeVisible();
+  await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Thành viên", exact: true })).toHaveCount(0);
   await page.goto("/#collaboration");
   await page.getByRole("button", { name: /Việc của tôi\s*1/ }).click();
   const shared = page.getByRole("region", { name: "Tòa soạn thử nghiệm" });
   await expect(shared.getByText(`Tạo bởi ${owner}`, { exact: false })).toBeVisible();
   await shared.getByRole("button", { name: /Bài cùng phát triển/ }).click();
   await expect(page).toHaveURL(new RegExp(`${articleHash}$`));
-  const newsroomTab = navigation.getByRole("button", { name: "Tòa soạn", exact: true });
-  await expect(newsroomTab).toHaveAttribute("aria-current", "page");
   const draftHeading = page.getByRole("heading", { name: "Bài cùng phát triển", exact: true });
   await expect(draftHeading).toBeVisible();
   await page.evaluate((name) => sessionStorage.removeItem(`folio.newsroom.${name}`), writer);
   await page.reload();
   await expect(page).toHaveURL(new RegExp(`${articleHash}$`));
-  await expect(newsroomTab).toHaveAttribute("aria-current", "page");
   await expect(draftHeading).toBeVisible();
-  await page.getByRole("button", { name: "Folia — về trang chủ" }).click();
+  await page.getByRole("button", { name: "Folia, về trang chủ" }).click();
   await expect(page.getByRole("region", { name: "Tòa soạn thử nghiệm" })).toContainText(brandDetails.description);
   const recent = page.getByRole("region", { name: "Hoạt động gần đây" });
   await recent.getByRole("button", { name: /Bài cùng phát triển/ }).click();
@@ -341,12 +388,7 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await page.getByLabel("Tài khoản", { exact: true }).fill(username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
-  await page.getByRole("button", { name: "Tạo tòa soạn", exact: true }).click();
-  await page.getByRole("button", { name: "Tự điền hồ sơ" }).click();
-  await page.getByLabel("Tên tòa soạn", { exact: true }).fill("Tòa soạn solo");
-  await fillBrand(page, "Thương hiệu solo");
-  await page.getByRole("button", { name: "Tạo tòa soạn" }).click();
-  await expect(page.getByRole("button", { name: "Tạo bài viết", exact: true })).toBeVisible();
+  await completeOnboarding(page, { roomName: "Tòa soạn solo", brandName: "Thương hiệu solo" });
   const newsroomId = await page.evaluate((name) => sessionStorage.getItem(`folio.newsroom.${name}`), username);
   expect(newsroomId).toBeTruthy();
   const fixture = await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${newsroomId}`);
@@ -354,7 +396,7 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   const { articleId } = await fixture.json();
   await page.goto(`/#newsrooms/${newsroomId}/articles/${articleId}`);
   await expect(page.getByRole("tabpanel", { name: "Nội dung", exact: true }).getByText("Dữ liệu mẫu", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "WordPress", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await panel.getByLabel("Nhận xét quyết định").fill("Đã kiểm tra báo cáo mẫu");
