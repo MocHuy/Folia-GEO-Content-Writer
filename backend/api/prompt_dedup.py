@@ -6,8 +6,10 @@ import re
 from uuid import uuid4
 from .errors import ApiError
 from ..contracts.brand_visibility import validate_contract
-from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set
-from ..domains.brand.semantic_dedup import deduplicate_prompt_set
+from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set, detects_brand
+from ..domains.brand.semantic_dedup import deduplicate_prompt_set, MAX_REFILLS, cosine
+from ..domains.brand.prompt_review import review_candidates
+from ..domains.brand.prompt_refill import plan_refill
 from ..embedding_provider import MODEL
 
 
@@ -33,12 +35,14 @@ class PromptDedupAPI:
 
     def config(self):
         return dict(configured=bool(self.embedding_factory),chat_configured=bool(self.chat),
-            embedding_model=MODEL,chat_model=getattr(self.chat,'model',None),threshold=0.9,
-            max_refills=2,max_generation_calls=2,max_review_calls=2,
+            embedding_model=MODEL,chat_model=getattr(self.chat,'model',None),threshold=0.9,pair_review_threshold=0.8,semantic_duplicate_action='human_review',
+            max_refills=MAX_REFILLS,max_generation_calls=MAX_REFILLS,max_review_calls=MAX_REFILLS,max_pair_review_calls=12,
+            refill_candidate_reserve=2,
             review_tokens_per_call=4000,generation_tokens_per_call=12000,
             embedding_timeout_seconds=60,chat_timeout_seconds=dict(connect=120,read=getattr(self.chat,'read_timeout',120),write=120,pool=120),
             embedding_retries=0,chat_retry=dict(max_retries=2,statuses=[429,502,503,504],backoff_seconds=[1,2]),
-            review='model_assisted_not_certification')
+            review='model_assisted_not_certification', retained_pair_report_version=9, refill_id_policy_version=1,
+            workflow_revision='uc01-intents-v2')
 
     def dispatch(self,path,method,b,user):
         if not user:
@@ -56,17 +60,141 @@ class PromptDedupAPI:
         if path=='b04/runs' and method=='POST': return self.run(b,user)
         raise ApiError(404,'Không tìm thấy thao tác B04.')
 
-    def import_input(self,b):
+    def review_input(self, body):
+        run_id, choices = body.get('review_of'), body.get('choices')
+        addition = body.get('addition')
+        apply_policy = body.get('apply_policy') is True
+        distinct_pairs = body.get('distinct_pairs', [])
+        if not isinstance(distinct_pairs, list) or len(distinct_pairs) > 36:
+            raise ApiError(400, 'Danh sách cặp xác nhận không hợp lệ.')
+        if not isinstance(run_id, str) or not isinstance(choices, dict) or (not choices and addition is None and not distinct_pairs and not apply_policy):
+            raise ApiError(400, 'Cần lượt B04 và các thay đổi đã chọn.')
+        with self.store.connect() as db:
+            raw = db.execute('SELECT data FROM b04_runs WHERE id=?', (run_id,)).fetchone()
+        run = json.loads(raw[0]) if raw else None
+        result = run and run.get('result')
+        if not result or not result.get('candidate_prompts'):
+            raise ApiError(404, 'Không tìm thấy kết quả B04 để rà soát.')
+        prompts = copy.deepcopy(run['input']['prompt_set'])
+        brand = run['input']['brand']
+        rows = {row['id']: row for row in (result.get('comparison_prompts') or []) + result['candidate_prompts']}
+        if any(key not in rows or (value is not None and
+               (not isinstance(value, str) or not value.strip() or len(value) > 1000))
+               for key, value in choices.items()):
+            raise ApiError(400, 'Câu hỏi hoặc nội dung thay thế không hợp lệ.')
+        kept = {row['id'] for row in result['candidate_prompts']}
+        if apply_policy:
+            if run.get('config', {}).get('retained_pair_report_version') not in (6, 7, 8):
+                raise ApiError(400, 'Lượt này đã dùng luồng lọc hiện tại.')
+            explicitly_excluded = {row['id'] for row in run['input'].get('excluded', [])}
+            kept.update(pair['dropped_id'] for round_ in result['report']['rounds'] for pair in round_['removed']
+                        if pair['similarity'] < 0.9 and pair['dropped_id'] not in explicitly_excluded)
+
+        revised = []
+        for key, row in rows.items():
+            if key in choices:
+                text = choices[key]
+                if text is not None:
+                    revised.append(dict(row, text=text.strip(), mentions_brand=detects_brand(text, brand),
+                                        keywords=row['keywords'] if text.strip() == row['text'] else [row['topic']]))
+            elif key in kept:
+                revised.append(row)
+        revised_rows = {row['id']: row for row in revised}
+        observed_pairs = {tuple(sorted((pair['left_id'], pair['right_id'])))
+                          for review in result['report'].get('pair_reviews', [])
+                          for pair in review['judgments']}
+        final_pairs = result['report'].get('final_pairs') or {}
+        for name in ('protected_pairs', 'review_pairs', 'semantic_decisions'):
+            observed_pairs.update(tuple(sorted((pair['left_id'], pair['right_id'])))
+                                  for pair in final_pairs.get(name, []))
+        observed_pairs.update(tuple(sorted((pair['kept_id'], pair['dropped_id'])))
+                              for round_ in result['report']['rounds'] for pair in round_['removed'])
+        decisions = {}
+        for decision in run['input'].get('pair_decisions', []):
+            left, right = decision['left'], decision['right']
+            if revised_rows.get(left['id']) == left and revised_rows.get(right['id']) == right:
+                decisions[tuple(sorted((left['id'], right['id'])))] = decision
+        for pair in distinct_pairs:
+            if (not isinstance(pair, list) or len(pair) != 2 or any(not isinstance(i, str) for i in pair)
+                    or pair[0] == pair[1] or tuple(sorted(pair)) not in observed_pairs
+                    or any(i not in revised_rows or revised_rows[i] != rows[i] for i in pair)):
+                raise ApiError(400, 'Chỉ xác nhận cặp đã rà và giữ nguyên nội dung cả hai câu.')
+            matching = [p for review in result['report'].get('pair_reviews', []) for p in review['judgments']
+                        if {p['left_id'], p['right_id']} == set(pair)]
+            matching += [p for name in ('protected_pairs', 'review_pairs', 'semantic_decisions')
+                         for p in final_pairs.get(name, []) if {p['left_id'], p['right_id']} == set(pair)]
+            matching += [p for round_ in result['report']['rounds'] for p in round_['removed']
+                         if {p['kept_id'], p['dropped_id']} == set(pair)]
+            if any(p['similarity'] >= 0.9 for p in matching):
+                raise ApiError(400, 'Cặp cosine từ 0,9 phải bỏ hoặc sửa một câu rồi kiểm tra lại; không thể xác nhận giữ cả hai.')
+            left, right = sorted(pair)
+            decisions[left, right] = dict(left=copy.deepcopy(revised_rows[left]),
+                                         right=copy.deepcopy(revised_rows[right]), origin='human_review')
+        decisions = list(decisions.values())
+        # Only reuse judgments for unchanged rows. Explicit human decisions take precedence.
+        cache = {}
+        for review in result['report'].get('pair_reviews', []):
+            for pair in review['judgments']:
+                ids = pair['left_id'], pair['right_id']
+                if all(i in revised_rows and revised_rows[i] == rows[i] for i in ids):
+                    cache[ids] = copy.deepcopy(pair)
+        manual_ids = [row['id'] for row in revised
+                      if row['id'].startswith('manual-') and row['id'] in choices]
+        if addition is not None:
+            personas = {p['id'] for p in brand['attributes']['personas']}
+            if (not isinstance(addition, dict) or set(addition) != {'text', 'topic', 'intent', 'persona'}
+                    or not isinstance(addition['text'], str) or not 1 <= len(addition['text'].strip()) <= 1000
+                    or not isinstance(addition['topic'], str) or addition['topic'] not in prompts['topics']
+                    or not isinstance(addition['persona'], str) or addition['persona'] not in personas
+                    or addition['intent'] not in ('informational', 'navigational', 'commercial', 'transactional')):
+                raise ApiError(400, 'Chọn chủ đề, chân dung, ý định và nhập câu hỏi tối đa 1.000 ký tự.')
+            text = addition['text'].strip()
+            key = 'manual-' + hashlib.sha256(encode([run_id, addition]).encode()).hexdigest()[:20]
+            manual_ids.append(key)
+            revised.append(dict(addition, id=key, text=text, keywords=[addition['topic']],
+                                mentions_brand=detects_brand(text, brand)))
+        prompts['prompts'] = revised
+        report = check_prompt_set(prompts, brand, prompts['topics'])
+        if not report['passed'] and (not revised or plan_refill(revised, report) is None):
+            codes = ', '.join(dict.fromkeys(issue['code'] for issue in report['issues']))
+            raise ApiError(400, 'Tập đang rà chưa đạt quy tắc B03: ' + codes)
+        excluded = [rows[key] for key in rows if key in choices and choices[key] is None]
+        revision_key = hashlib.sha256(encode([run_id, revised, excluded, decisions]).encode()).hexdigest()[:32]
+        prompts.update(id='prompts-' + revision_key, version=1)
+        return self.import_input(dict(brand=brand, prompt_set=prompts, origin='user_supplied'),
+                                 review_of=run_id, excluded=excluded, manual_ids=manual_ids,
+                                 pair_decisions=decisions, reviewed_pair_cache=list(cache.values()),
+                                 refills_used=min(MAX_REFILLS, run['input'].get('refills_used', 0) + result['report'].get('generator_calls', 0)))
+
+    def import_input(self,b, *, review_of=None, excluded=(), manual_ids=(), pair_decisions=(), reviewed_pair_cache=(), refills_used=0):
+        if 'review_of' in b:
+            return self.review_input(b)
         try:
             brand,ps=b['brand'],b['prompt_set']
             validate_contract('BrandProfile',brand)
             validate_contract('PromptSet',ps,brand=brand)
             prepare_inputs(brand,ps['topics'])
-            if not check_prompt_set(ps,brand,ps['topics'])['passed']: raise ValueError()
+            rules = check_prompt_set(ps, brand, ps['topics'])
+            if not rules['passed'] and (not review_of or plan_refill(ps['prompts'], rules) is None):
+                raise ValueError()
             if b.get('origin') not in ('authored_fixture','user_supplied'): raise ValueError()
         except Exception:
             raise ApiError(400,'JSON không hợp lệ B01/B03 hoặc thiếu nhãn nguồn dữ liệu.') from None
         data=dict(brand=brand,prompt_set=ps,origin=b['origin'])
+        if review_of:
+            data['review_of'] = review_of
+            if refills_used:
+                data['refills_used'] = refills_used
+            if pair_decisions:
+                data['pair_decisions'] = list(pair_decisions)
+            if reviewed_pair_cache:
+                data['reviewed_pair_cache'] = list(reviewed_pair_cache)
+            if manual_ids:
+                data['manual_ids'] = list(manual_ids)
+            if excluded:
+                data['excluded'] = [{'id': row['id'], 'text': row['text']} for row in excluded]
+            if not rules['passed']:
+                data['review_issues'] = rules['issues']
         key=hashlib.sha256(encode(data).encode()).hexdigest()
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -90,25 +218,78 @@ class PromptDedupAPI:
     def run(self,b,user):
         budget=b.get('max_refills',0)
         token=b.get('request_id','')
-        if (type(budget) is not int or not 0<=budget<=2 or not isinstance(token,str)
+        if (type(budget) is not int or not 0<=budget<=MAX_REFILLS or not isinstance(token,str)
             or not re.fullmatch(r'[A-Za-z0-9-]{8,80}',token) or b.get('confirm_provider') is not True):
-            raise ApiError(400,'Cần xác nhận chạy provider, request_id và giới hạn 0–2.')
+            raise ApiError(400,'Cần xác nhận chạy provider, request_id và giới hạn 0–3.')
+        if b.get('refill_policy') not in (None, 'automatic'):
+            raise ApiError(400, 'Chính sách bổ sung không hợp lệ.')
+        if b.get('workflow_revision') not in (None, self.config()['workflow_revision']):
+            raise ApiError(409, 'Giao diện khác phiên bản backend. Tải lại trang trước khi chạy.')
+        if b.get('refill_policy') == 'automatic':
+            budget = MAX_REFILLS
         if not self.embedding_factory or (budget and not self.chat):
             raise ApiError(503,'Chưa cấu hình đủ embedding/chat backend.')
         key=b.get('input_key')
         if not isinstance(key,str): raise ApiError(400,'Chọn phiên bản đầu vào.')
-        fingerprint=hashlib.sha256(encode([key,budget,self.config()]).encode()).hexdigest()
+        resume_id = b.get('resume_of')
+        if resume_id is not None and not isinstance(resume_id, str):
+            raise ApiError(400, 'Lượt cần tiếp tục không hợp lệ.')
+        fingerprint=hashlib.sha256(encode([key,budget,self.config()] + ([resume_id] if resume_id else [])).encode()).hexdigest()
+        resume_checkpoint, pair_cache_seed = None, []
         with self.store.connect() as db:
             db.execute('BEGIN IMMEDIATE')
+            if resume_id:
+                resume_owner = db.execute('SELECT owner FROM b04_runs WHERE id=?', (resume_id,)).fetchone()
+                if not resume_owner or resume_owner[0] != user['username']:
+                    raise ApiError(403, 'Chỉ người chạy lượt gốc được tiếp tục lượt rà cặp.')
             prior=db.execute('SELECT fingerprint,data FROM b04_runs WHERE owner=? AND token=?',(user['username'],token)).fetchone()
-            if prior and prior[0]!=fingerprint: raise ApiError(409,'request_id đã dùng cho yêu cầu khác.')
-            old=db.execute('SELECT data FROM b04_runs WHERE fingerprint=?',(fingerprint,)).fetchone()
-            if old: return json.loads(old[0])
+            if prior:
+                if prior[0].split(':', 1)[0] != fingerprint:
+                    raise ApiError(409,'request_id đã dùng cho yêu cầu khác.')
+                return json.loads(prior[1])
+            old = db.execute(
+                'SELECT data FROM b04_runs WHERE fingerprint=? OR fingerprint LIKE ? ORDER BY rowid DESC LIMIT 1',
+                (fingerprint, fingerprint + ':%'),
+            ).fetchone()
+            if old:
+                previous = json.loads(old[0])
+                issues = (previous.get('result') or {}).get('report', {}).get('issues', [])
+                if previous['status'] != 'failed' or not any(i['code'] == 'embedding_failed' for i in issues):
+                    return previous
+                # A new click may retry an embedding failure. Replaying the same token
+                # still returns its original run and pending attempts still coalesce.
+                fingerprint += ':' + hashlib.sha256(encode([user['username'], token]).encode()).hexdigest()
             raw=db.execute('SELECT data FROM b04_inputs WHERE key=?',(key,)).fetchone()
             if not raw: raise ApiError(404,'Không tìm thấy phiên bản đầu vào.')
             source=json.loads(raw[0])
+            budget = min(budget, MAX_REFILLS - source.get('refills_used', 0))
+            if resume_id:
+                prior_run = db.execute('SELECT owner,data FROM b04_runs WHERE id=?', (resume_id,)).fetchone()
+                previous = json.loads(prior_run[1]) if prior_run else None
+                resume_config = dict(previous.get('config', {})) if previous else {}
+                if resume_config.get('retained_pair_report_version') in (6, 7, 8):
+                    prior_report = (previous.get('result') or {}).get('report', {})
+                    prior_reviews = prior_report.get('pair_reviews', [])
+                    if prior_reviews and prior_reviews[-1]['round'] == 0:
+                        resume_config.update(retained_pair_report_version=9, pair_review_threshold=0.8,
+                                             semantic_duplicate_action='human_review')
+                if (not previous or prior_run[0] != user['username'] or previous['input_key'] != key
+                        or previous['max_refills'] != budget or resume_config != self.config()):
+                    raise ApiError(409, 'Chỉ tiếp tục cùng đầu vào, model, cấu hình và người chạy.')
+                prior_report = (previous.get('result') or {}).get('report', {})
+                reviews = prior_report.get('pair_reviews', [])
+                if (previous['status'] != 'needs_review' or not reviews
+                        or reviews[-1]['status'] not in ('failed', 'unavailable')):
+                    raise ApiError(400, 'Lượt này không có nhóm rà cặp thất bại để tiếp tục.')
+                resume_checkpoint = prior_report.get('resume_checkpoint')
+                if not resume_checkpoint and reviews[-1]['round'] != 0:
+                    raise ApiError(409, 'Lượt cũ thiếu checkpoint; không thể tiếp tục an toàn.')
+                pair_cache_seed = [row for review in reviews for row in review['judgments']]
+            if source.get('manual_ids') and (budget != 0 or not self.chat):
+                raise ApiError(400, 'Câu nhập thêm cần model kiểm tra và không chạy lại bổ sung tự động.')
             run=dict(id=str(uuid4()),status='pending',input_key=key,input=source,
                      config=self.config(),max_refills=budget,result=None,output_key=None,
+                     **({'resumed_from': resume_id} if resume_id else {}),
                      origin='provider',created_by=user['username'])
             db.execute('INSERT INTO b04_runs (id,owner,token,fingerprint,input_key,status,data) VALUES (?,?,?,?,?,?,?)',
                 (run['id'],user['username'],token,fingerprint,key,'pending',encode(run)))
@@ -116,8 +297,39 @@ class PromptDedupAPI:
         embedding=None
         try:
             embedding=self.embedding_factory()
+            manual_ids = set(source.get('manual_ids', ()))
+            rows = source['prompt_set']['prompts']
+            batch = [row for row in rows if row['id'] in manual_ids]
+            retained = [row for row in rows if row['id'] not in manual_ids]
+            manual_review = review_candidates(source['brand'], retained, batch, self.chat) if batch else None
+            nearest = []
+            def observe(round_index, observed, vectors):
+                for row, vector in zip(observed, vectors):
+                    if row['id'] in manual_ids:
+                        nearest.extend(sorted([
+                            dict(id=other['id'], text=other['text'], similarity=cosine(vector, other_vector))
+                            for other, other_vector in zip(observed, vectors) if other['id'] not in manual_ids
+                        ], key=lambda item: -item['similarity'])[:3])
             result=deduplicate_prompt_set(source['prompt_set'],source['brand'],embedding,
-                embedding_model=embedding.model,generation_client=self.chat,review_client=self.chat,max_refills=budget)
+                embedding_model=embedding.model,generation_client=self.chat,
+                review_client=self.chat if not manual_review or manual_review['status'] == 'accepted' else None,
+                max_refills=budget,
+                excluded_prompts=source.get('excluded', ()), refill_reserve=2, pair_observer=observe,
+                resume_checkpoint=resume_checkpoint,
+                pair_cache_seed=pair_cache_seed or source.get('reviewed_pair_cache', ()),
+                pair_decisions=source.get('pair_decisions', ()))
+            if manual_review:
+                accepted = (manual_review['status'] == 'accepted' and not manual_review['error']
+                            and manual_ids.issubset(result['report']['kept_ids']))
+                result['report']['manual_check'] = dict(accepted=accepted, nearest=nearest, **manual_review)
+                result['report']['review_calls'] += manual_review['calls']
+                if not accepted:
+                    result.update(status='needs_review' if manual_review['status'] == 'needs_review' else 'not_passed',
+                                  prompt_set=None, candidate_prompts=copy.deepcopy(retained))
+                    result['report']['kept_ids'] = [row['id'] for row in retained]
+                    restored = dict(source['prompt_set'], prompts=retained)
+                    result['report']['rules'] = check_prompt_set(restored, source['brand'], restored['topics'])
+                    result['report']['issues'].append(dict(code='manual_candidate_not_accepted', path='/addition'))
             run.update(status=result['status'],result=result,
                        embedding_requests=copy.deepcopy(getattr(embedding,'requests',[])),
                        origin='fixture' if getattr(embedding,'origin',None)=='fixture' else 'provider')
@@ -130,6 +342,13 @@ class PromptDedupAPI:
             if run['status']=='passed':
                 ps=run['result']['prompt_set']
                 data=dict(brand=source['brand'],prompt_set=ps,origin=run['origin'])
+                used = source.get('refills_used', 0) + result['report'].get('generator_calls', 0)
+                if used:
+                    data['refills_used'] = min(MAX_REFILLS, used)
+                if source.get('review_of'):
+                    data['review_of'] = source['review_of']
+                if source.get('pair_decisions'):
+                    data['pair_decisions'] = source['pair_decisions']
                 output_key=hashlib.sha256(encode(data).encode()).hexdigest()
                 inserted = db.execute(
                     'INSERT INTO b04_inputs (key,set_id,version,data) VALUES (?,?,?,?) ON CONFLICT DO NOTHING',

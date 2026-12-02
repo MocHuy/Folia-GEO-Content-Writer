@@ -8,7 +8,7 @@ import pytest
 from backend.semantic_dedup import (deduplicate_prompt_set, unit_vectors, filter_vectors,
                                     DedupError, THRESHOLD)
 from backend.prompt_generation import check_prompt_set
-from backend.prompt_generation_demo import demo_brand, demo_candidate, TOPICS
+from backend.prompt_generation_demo import demo_brand, demo_candidate, run_demo, TOPICS
 from backend.semantic_dedup_demo import FixtureReview
 
 MODEL = dict(provider='fixture', name='synthetic-basis', revision='test-v1')
@@ -137,7 +137,8 @@ def test_distribution_rechecked_even_when_more_than_30_remain():
 
 
 def test_b03_refill_reembeds_entire_kept_plus_new_and_preserves_ids():
-    value=prompt_set(); generator=Generator()
+    value = run_demo()['result']['prompt_set']
+    generator = Generator()
     embedding=Vectors({value['prompts'][13]['text']:value['prompts'][12]['text']})
     result=run(value,embedding,generation_client=generator,max_refills=2)
     assert result['status']=='passed' and len(generator.calls)==1 and len(embedding.calls)==2
@@ -150,6 +151,16 @@ def test_b03_refill_reembeds_entire_kept_plus_new_and_preserves_ids():
     assert generator.calls[0]['schema']['properties']['prompts']['maxItems']==1
     assert result['report']['generator_calls']==1 and result['report']['embedding_calls']==2
     assert result['report']['final_pairs']['checked_pairs']==435
+
+
+def test_reserve_candidates_are_checked_but_only_needed_rows_are_kept():
+    value = run_demo()['result']['prompt_set']
+    embedding = Vectors({value['prompts'][13]['text']: value['prompts'][12]['text']})
+    result = run(value, embedding, generation_client=Generator(), max_refills=1, refill_reserve=2)
+    assert result['status'] == 'passed'
+    assert len(result['prompt_set']['prompts']) == 30
+    assert len(result['report']['reviews'][0]['reserve_not_selected_ids']) == 2
+    assert result['report']['final_pairs']['checked_pairs'] == 435
 
 
 def test_refill_duplicate_against_kept_is_filtered_and_limit_is_shared_not_hidden_repairs():
@@ -194,20 +205,27 @@ def test_bad_input_rejected_before_embedding(mutation):
     assert result['status']=='failed' and not embedding.calls and result['prompt_set'] is None
 
 
-@pytest.mark.parametrize('max_refills', [-1,3,True,'2'])
+@pytest.mark.parametrize('max_refills', [-1,4,True,'2'])
 def test_invalid_budget_no_calls(max_refills):
     embedding=Vectors(); result=run(embedding=embedding,max_refills=max_refills)
     assert result['status']=='failed' and not embedding.calls
 
 
-def test_refill_id_collision_is_error_not_silent_rename_or_drop():
-    value=prompt_set()
+def test_refill_assigns_unique_id_when_model_reuses_dropped_id():
+    value = prompt_set()
+
     class SameIds:
-        def json(self,**kwargs): return dict(data=dict(prompts=[demo_candidate()['prompts'][0]]))
-    embedding=Vectors({value['prompts'][13]['text']:value['prompts'][12]['text']})
-    result=run(value,embedding,generation_client=SameIds(),max_refills=1)
-    assert result['prompt_set'] is None and len(embedding.calls)==1
-    assert any(i['code']=='refill_id_collision' for i in result['report']['issues'])
+        def json(self, **kwargs):
+            row = dict(value['prompts'][13], text='Tìm mục tỷ lệ trà và nước trong sổ tay pha trà ở đâu?', mentions_brand=False)
+            return {'data': {'prompts': [row]}}
+
+    embedding = Vectors({value['prompts'][13]['text']: value['prompts'][12]['text']})
+    result = run(value, embedding, generation_client=SameIds(), max_refills=1)
+    assert result['status'] == 'passed' and len(embedding.calls) == 2
+    assert result['report']['generation'][0]['reassigned_ids'] == ['p31']
+    assert [row['id'] for row in result['prompt_set']['prompts']] == [
+        row['id'] for row in value['prompts'] if row['id'] != 'p14'
+    ] + ['p31']
 
 
 def test_invalid_b03_refill_stops_at_finite_budget_without_embedding_bad_output():
@@ -323,3 +341,52 @@ def test_candidate_count_is_exact_not_a_full_set_minimum(count):
     result=run(value,embedding,generation_client=WrongCount(),max_refills=1)
     assert result['prompt_set'] is None and len(embedding.calls)==1
     assert any(i['code'] in ('schema_minItems','schema_maxItems') for i in result['report']['issues'])
+
+
+def test_retained_purchase_pairs_are_flagged_below_cosine_threshold():
+    texts = [
+        ('p16', 'commercial', 'Nơi nào bán cà phê phin ngon và giá hợp lý?'),
+        ('p18', 'commercial', 'Nên mua cà phê phin ở đâu để có vị chuẩn nhất?'),
+        ('p24', 'transactional', 'Mua cà phê phin qua ứng dụng giao hàng.'),
+        ('p25', 'transactional', 'Đặt hàng cà phê phin để giao tận nơi.'),
+    ]
+    rows = [dict(id=pid, intent=intent, text=text, topic='Cà phê phin') for pid, intent, text in texts]
+    vectors = [[float(i == j) for j in range(len(rows))] for i in range(len(rows))]
+    kept, removed, report = filter_vectors(rows, vectors)
+    assert kept == rows and not removed
+    assert [(pair['left_id'], pair['right_id'], pair['reason']) for pair in report['review_pairs']] == [
+        ('p16', 'p18', 'similar_purchase_request'),
+        ('p24', 'p25', 'similar_purchase_request'),
+    ]
+
+
+def test_above_threshold_uses_cosine_even_when_topics_have_different_aspects():
+    value = prompt_set()
+    commercial = [row for row in value['prompts'] if row['intent'] == 'commercial']
+    left, right = commercial[:2]
+    left['text'] = 'So sánh giá giữa sổ tay Phở và sổ tay Bánh Mì Việt Nam.'
+    right['text'] = 'So sánh chất liệu sổ tay Phở và sổ tay Bánh Mì.'
+    result = run(value, Vectors({right['text']: left['text']}), max_refills=0)
+    assert result['status'] == 'not_passed' and result['prompt_set'] is None
+    assert len(result['candidate_prompts']) == 29
+    assert result['report']['generator_calls'] == 0
+    assert result['report']['rounds'][0]['removed'] == [
+        dict(kept_id=left['id'], dropped_id=right['id'], similarity=1.0),
+    ]
+
+
+
+def test_third_refill_can_recover_without_a_fourth_call():
+    value = prompt_set()
+    embedding = Vectors({value['prompts'][1]['text']: value['prompts'][0]['text']})
+    class ThirdTry(Generator):
+        def json(self, **kwargs):
+            response = super().json(**kwargs)
+            if len(self.calls) < 3:
+                response['data']['prompts'] = []
+            return response
+    generator = ThirdTry()
+    result = run(value, embedding, generation_client=generator, max_refills=3)
+    assert result['status'] == 'passed'
+    assert result['report']['generator_calls'] == 3
+    assert result['report']['limits']['max_refills'] == 3

@@ -1,21 +1,25 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
+import { ArrowRight, CheckCircle2, CircleAlert, Sparkles } from "lucide-react";
 import type { BrandProfile } from "../brand-brief/types";
-import type { Intent, PromptFailure, PromptGenerator, PromptResult, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
+import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
+import { intentLabels } from "./types";
 import "./prompt-generation.css";
 
-const intents: Intent[] = ["informational", "navigational", "commercial", "transactional"];
+const intents = Object.keys(intentLabels) as Intent[];
 
 /** Injected service boundary: no fetch, secret, API writes or shared persistence. */
-export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup }: {
+export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult }: {
   brand: BrandProfile; generate: PromptGenerator; mode: "fixture" | "provider"; sampleTopics?: string[];
   deduplicate?: SemanticDeduplicator;
-  suppliedResult?: PromptResult; suppliedDedup?: SemanticDedupResult | null;
+  handoff?: PromptHandoff;
+  initialResult?: PromptResult;
+  suppliedResult?: PromptResult; suppliedDedup?: SemanticDedupResult | null; pairReview?: ReactNode;
 }) {
   const id = useId();
-  const [topicsText, setTopicsText] = useState("");
+  const [topicsText, setTopicsText] = useState(() => initialResult?.prompt_set.topics.join("\n") ?? "");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<PromptResult | null>(null);
+  const [result, setResult] = useState<PromptResult | null>(initialResult ?? null);
   const [failure, setFailure] = useState<PromptFailure | null>(null);
   const [error, setError] = useState("");
   const [dedupResult, setDedupResult] = useState<SemanticDedupResult | null>(null);
@@ -25,23 +29,31 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const ticket = useRef(0);
   useEffect(() => {
     ticket.current += 1;
-    setResult(null); setFailure(null); setError(""); setBusy(false); setDedupResult(null); setDedupBusy(false);
+    setResult(initialResult ?? null); setFailure(null); setError(""); setBusy(false); setDedupResult(null); setDedupBusy(false);
     return () => { ticket.current += 1; };
-  }, [brand, generate, mode]);
+  }, [brand, generate, mode, initialResult]);
   useEffect(() => {
     ticket.current += 1; setDedupResult(null); setDedupBusy(false); setBusy(false);
     return () => { ticket.current += 1; };
   }, [deduplicate]);
   useEffect(() => { if (suppliedResult) setResult(suppliedResult); setDedupResult(suppliedDedup ?? null); }, [suppliedResult, suppliedDedup]);
 
+  const onResultChange = handoff?.onResultChange;
+  useEffect(() => {
+    onResultChange?.(result?.report.passed ? result : undefined);
+  }, [onResultChange, result]);
+  const locked = busy || Boolean(handoff?.pending);
+  const saved = !!result && (!!result.savedInputKey || result.prompt_set === handoff?.savedSet);
+
   function edit(text: string) {
+    handoff?.onProgress?.("idle");
     ticket.current += 1;
     setTopicsText(text); setResult(null); setFailure(null); setError(""); setBusy(false); setDedupResult(null); setDedupBusy(false);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (locked) return;
     setError(""); setResult(null); setFailure(null); setIntentFilter(""); setTopicFilter(""); setDedupResult(null);
     const topics = topicsText.split("\n").map(t => t.trim()).filter(Boolean);
     if (topics.length < 1 || topics.length > 3 || topics.some(t => Array.from(t).length > 160)) {
@@ -49,16 +61,20 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     }
     const current = ++ticket.current;
     setBusy(true);
+    handoff?.onProgress?.("generating");
     try {
       const value = await generate(brand, topics);
       if (current !== ticket.current) return;
-      if ("error" in value) { setFailure(value); setError(value.error.message); return; }
+      if ("error" in value) { setFailure(value); setError(value.error.message); handoff?.onProgress?.("failed"); return; }
       if (value.origin !== mode) throw new Error("Nguồn kết quả không khớp chế độ sinh prompt.");
       if (value.prompt_set.brand_profile.id !== brand.id || value.prompt_set.brand_profile.version !== brand.version)
         throw new Error("Kết quả thuộc phiên bản thương hiệu khác.");
       setResult(value);
+      if (value.report.passed) await handoff?.onGenerated?.(value);
+      else handoff?.onProgress?.("failed");
     } catch (cause) {
       if (current === ticket.current) setError(cause instanceof Error ? cause.message : "Chưa sinh được tập prompt.");
+      handoff?.onProgress?.("failed");
     } finally {
       if (current === ticket.current) setBusy(false);
     }
@@ -91,74 +107,144 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const filtered = rows.filter(p => (!intentFilter || p.intent === intentFilter) && (!topicFilter || p.topic === topicFilter));
   const visibleKept = filtered.filter(p => dedupResult?.report.kept_ids.includes(p.id)).length;
   const visibleDropped = filtered.filter(p => removed.some(r => r.dropped_id === p.id)).length;
-  return <section className="prompt-generation" aria-label="Sinh và kiểm tra tập prompt" aria-busy={busy}>
+  return <section className="prompt-generation" aria-label="Sinh và kiểm tra tập prompt" aria-busy={locked}>
     <div className="prompt-toolbar">
-      <span className="prompt-mode">{suppliedResult ? "Tập JSON đã lưu · nguồn theo khai báo khi nhập" : mode === "fixture" ? "Fixture offline · Không gọi AI" : "Sinh qua client AI"}</span>
-      <span>{brand.attributes.name || "Chưa có tên brand"} · v{brand.version}</span>
+      <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"} · v{brand.version}</span>
+      {mode === "fixture" && <span className="prompt-mode">{suppliedResult ? "Tập câu hỏi mẫu" : "Mẫu offline · Không gọi AI"}</span>}
       {mode === "fixture" && sampleTopics.length > 0 && <button className="button" type="button" disabled={busy}
         onClick={() => edit(sampleTopics.join("\n"))}>Điền chủ đề mẫu</button>}
     </div>
-    {!suppliedResult && <form onSubmit={submit} noValidate>
+    {!suppliedResult && <form className="prompt-topic-form" onSubmit={submit} noValidate>
       <label htmlFor={`${id}-topics`}>Chủ đề được chọn</label>
-      <textarea id={`${id}-topics`} rows={3} value={topicsText} disabled={busy}
+      <textarea id={`${id}-topics`} rows={3} value={topicsText} disabled={locked}
         aria-describedby={`${id}-hint`} onChange={e => edit(e.target.value)} placeholder="Mỗi dòng một chủ đề" />
-      <div className="prompt-toolbar"><small id={`${id}-hint`}>1-3 chủ đề · Không tự thêm persona hay sản phẩm</small>
-        <button className="button button-primary" disabled={busy}>{busy ? "Đang xử lý…" : mode === "fixture" ? "Xem tập mẫu" : "Sinh tập prompt"}</button>
+      <div className="prompt-toolbar"><small id={`${id}-hint`}>Nhập từ 1 đến 3 chủ đề, mỗi dòng một chủ đề.</small>
+        <button className="button button-primary" disabled={locked}><Sparkles size={16} aria-hidden="true" />{busy ? "Đang xử lý…" : mode === "fixture" ? "Xem tập mẫu" : handoff?.integrated ? "Tạo bộ câu hỏi" : "Sinh tập prompt"}</button>
       </div>
     </form>}
+    {handoff?.integrated && !suppliedResult && <p className="brief-notice">Bấm Tạo bộ câu hỏi để gửi hồ sơ và chủ đề đến AI, tự kiểm tra và lọc trùng. Hệ thống có thể bổ sung tối đa 3 lượt nếu thiếu câu.</p>}
     <div role="status" aria-live="polite">
-      {busy ? <p>{dedupBusy ? "Đang kiểm embedding và loại trùng…" : "Đang sinh và kiểm tra quy tắc…"}</p> : result ? <p>
-        {suppliedResult ? "Đang xem tập đã lưu" : result.origin === "fixture" ? "Đã nạp fixture" : "Đã nhận kết quả client"} · {result.attempts} lượt, {result.repairs} lần sửa.
-      </p> : !error && <p className="muted">Chưa có tập prompt. Chọn chủ đề để bắt đầu.</p>}
+      {handoff?.pending ? <p>Đang chuyển bộ câu hỏi sang Lọc trùng…</p> : busy ? <p>{dedupBusy ? "Đang kiểm embedding và loại trùng…" : "Đang sinh và kiểm tra quy tắc…"}</p> : !result && !error && <p className="muted">Chưa có câu hỏi. Nhập chủ đề để bắt đầu.</p>}
     </div>
-    {error && <p role="alert" className="error-inline">{error}</p>}
+    {(error || handoff?.error) && <p role="alert" className="error-inline">{error || handoff?.error}</p>}
+    {result?.saveError && !saved && !handoff?.error && !handoff?.pending && <p role="alert" className="error-inline">
+      Chưa lưu bộ câu hỏi. {result.saveError} Bấm Chuyển sang lọc trùng để thử lưu lại.
+    </p>}
+    {failure && report?.total != null && report.brand_mention_count != null &&
+      issues.some(issue => issue.code === "brand_ratio_exceeded") &&
+      <p>{report.brand_mention_count}/{report.total} câu nhắc thương hiệu, tối đa {Math.floor(report.total / 10)}.</p>}
     {failure && <p>{failure.attempts} lượt · {failure.repairs} lần sửa · {failure.error.code}</p>}
     {failure?.error.clarification_questions.length ? <ul>{failure.error.clarification_questions.map((q, i) => <li key={i}>{q.question}</li>)}</ul> : null}
     {report && <div className="prompt-report" aria-label="Báo cáo kiểm tra quy tắc">
-      <strong>{report.passed ? "Đạt kiểm tra quy tắc B03" : "Còn vi phạm quy tắc"}</strong>
-      {report.total != null && <p>{report.total} prompt · Nhắc brand: {report.brand_mention_count ?? "Chưa có"}
-        {report.brand_mention_ratio != null && ` (${(report.brand_mention_ratio * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%)`}</p>}
-      {report.intent_counts && <p>{Object.entries(report.intent_counts).map(([key, count]) => `${key}: ${count}`).join(" · ")}</p>}
-      <p>Chưa đánh giá intent/ngôn ngữ/độ hữu ích. {dedupResult ? "Xem trạng thái B04 riêng bên dưới." : "Semantic dedup B04 chưa chạy."} Chưa đủ nghiệm thu UC-01.</p>
+      <div className={`prompt-report-title ${report.passed ? "is-passed" : "is-warning"}`}>
+        {report.passed ? <CheckCircle2 size={17} aria-hidden="true" /> : <CircleAlert size={17} aria-hidden="true" />}
+        <strong>{report.passed ? "Đạt kiểm tra quy tắc B03" : "Còn vi phạm quy tắc"}</strong>
+        {saved && <span className="prompt-mode">Bộ câu hỏi đã lưu</span>}
+      </div>
+      <div className="prompt-metrics">
+        {report.total != null && <div><strong>{report.total}</strong><span>Câu hỏi</span></div>}
+        {report.brand_mention_count != null && <div><strong>{report.brand_mention_count}</strong><span>Câu nhắc thương hiệu</span></div>}
+        {report.intent_counts && intents.map(intent => <div key={intent}><strong>{report.intent_counts?.[intent] ?? 0}</strong><span>{intentLabels[intent]}</span></div>)}
+      </div>
+      <details className="prompt-tech">
+        <summary>Phạm vi kiểm tra B03</summary>
+        <p>{report.semantic_quality === "model_assisted_intent_review" ? "Ý định đã được model đối chiếu theo nội dung. Độ tự nhiên và hữu ích vẫn cần rà soát." : "Chưa đánh giá độ đúng của intent, độ tự nhiên hoặc độ hữu ích của câu hỏi."}</p>
+        {!suppliedResult && !!result?.attempts && <p>{result.attempts} lượt sinh · {result.repairs} lượt sửa.</p>}
+        {!!result?.planning?.calls && <p>{result.planning.calls} lượt lập kế hoạch khía cạnh theo chủ đề · {result.planning.review_calls ?? 0} lượt rà ý định kế hoạch.</p>}
+        {report.brand_mention_ratio != null && <p>Tỷ lệ câu nhắc thương hiệu {(report.brand_mention_ratio * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%.</p>}
+      </details>
     </div>}
+    {result?.report.passed && handoff && !handoff.integrated && <button className="button button-primary prompt-next" type="button"
+      disabled={locked} onClick={handoff.open}>Chuyển sang lọc trùng <ArrowRight size={16} aria-hidden="true" /></button>}
     {result && deduplicate && <button className="button" type="button" disabled={busy} onClick={runDedup}>
       {dedupBusy ? "Đang kiểm B04…" : "Kiểm tra trùng ngữ nghĩa B04"}
     </button>}
     {dedupResult && <div className="prompt-report" aria-label="Báo cáo B04">
-      <strong>{dedupResult.status === "passed" ? `Đạt kiểm cơ chế B04 · phiên bản ${dedupResult.prompt_set?.version}` : dedupResult.status === "needs_review" ? "Cần người review · không công bố tập mới" : "B04 chưa đạt · không công bố PromptSet mới"}</strong>
-      {dedupResult.report.reviews && <details><summary>Review câu bổ sung · tự động, không chứng nhận chất lượng</summary><pre>{JSON.stringify(dedupResult.report.reviews,null,2)}</pre></details>}
-      <p>{dedupResult.report.embedding_origin === "fixture" ? "Vector fixture tổng hợp · không chứng minh chất lượng ngữ nghĩa" : "Vector từ client inject · cần kiểm chứng model/ngữ nghĩa"}</p>
-      <p>Ngưỡng loại ≥ {dedupResult.report.threshold} · Tổng đã đối chiếu {dedupResult.report.compared_count ?? rows.length}
-        {" · "}Giữ {dedupResult.report.kept_ids.length} · Loại {removed.length}
-        {" · "}{dedupResult.report.embedding_calls} embedding calls · {dedupResult.report.generator_calls} lượt bổ sung</p>
-      {dedupResult.report.embedding_model && <p>Embedding: {dedupResult.report.embedding_model.provider}/{dedupResult.report.embedding_model.name}/{dedupResult.report.embedding_model.revision}</p>}
-      {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp trong tập giữ; cosine lớn nhất: {dedupResult.report.final_pairs.max_similarity ?? "không có cặp"}.</p>}
+      <div className={`prompt-report-title ${dedupResult.status === "passed" ? "is-passed" : "is-warning"}`}>
+        {dedupResult.status === "passed" ? <CheckCircle2 size={17} aria-hidden="true" /> : <CircleAlert size={17} aria-hidden="true" />}
+        <strong>{dedupResult.status === "passed" ? `Đạt kiểm tra lọc trùng · v${dedupResult.prompt_set?.version}`
+          : dedupResult.status === "needs_review" ? "Cần rà soát trước khi lưu" : "Chưa đạt kiểm tra lọc trùng"}</strong>
+      </div>
+      {dedupResult.report.issues.some(issue => issue.code === "semantic_pairs_need_review") &&
+        <p role="status">Có cặp cần bạn quyết định. Chọn giữ cả hai, bỏ một câu hoặc sửa nội dung ở phần bên dưới.</p>}
+      <div className="prompt-metrics">
+        <div><strong>{dedupResult.report.compared_count ?? rows.length}</strong><span>Câu đã đối chiếu</span></div>
+        <div><strong>{dedupResult.report.kept_ids.length}</strong><span>Câu giữ lại</span></div>
+        <div><strong>{removed.length}</strong><span>Câu bị loại</span></div>
+        <div><strong>{dedupResult.report.generator_calls}</strong><span>Lượt bổ sung</span></div>
+      </div>
+      <details className="prompt-tech">
+        <summary>Chi tiết kiểm tra B04</summary>
+        {dedupResult.report.reviews?.filter(review => review.accepted_ids).map(review => <p key={review.round}>
+          Bổ sung lượt {review.round} · {review.accepted_ids?.length} câu đạt · {review.rejected_ids?.length ?? 0} câu bị loại · {review.uncertain_ids?.length ?? 0} câu chưa rõ.
+        </p>)}
+        <p>Ngưỡng {dedupResult.report.threshold} · {dedupResult.report.embedding_calls} lượt gọi embedding.</p>
+        {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp · Cosine lớn nhất {dedupResult.report.final_pairs.max_similarity?.toFixed(4) ?? "chưa có"}.</p>}
+        {dedupResult.report.embedding_model && <p>Embedding {dedupResult.report.embedding_model.provider}/{dedupResult.report.embedding_model.name}{dedupResult.report.embedding_model.revision && ` / ${dedupResult.report.embedding_model.revision}`}.</p>}
+        <p>{dedupResult.report.embedding_origin === "fixture" ? "Dùng vector giả lập." : "Vector từ client embedding đã cấu hình."} Kiểm tra tự động chưa đánh giá toàn bộ chất lượng ngữ nghĩa.</p>
+        {!!dedupResult.report.reviews?.length && <details>
+          <summary>Chẩn đoán câu bổ sung</summary><pre>{JSON.stringify(dedupResult.report.reviews, null, 2)}</pre>
+        </details>}
+      </details>
+      {!pairReview && !!dedupResult.report.final_pairs?.protected_pairs?.length && <details open>
+        <summary>Vượt ngưỡng cosine nhưng khác tiêu chí so sánh</summary>
+        <p>B04 giữ cả hai câu trong kết quả tạm để rà trước khi lưu phiên bản mới.</p>
+        <ul>{dedupResult.report.final_pairs.protected_pairs.map(pair => <li key={`${pair.left_id}/${pair.right_id}`}>
+          <strong>{pair.left_id} ↔ {pair.right_id}</strong> · cosine {pair.similarity.toFixed(4)}
+          <div>{rows.find(row => row.id === pair.left_id)?.text}</div>
+          <div>{rows.find(row => row.id === pair.right_id)?.text}</div>
+        </li>)}</ul>
+      </details>}
+      {!pairReview && !!dedupResult.report.final_pairs?.review_pairs?.length && <details open>
+        <summary>Cặp gần trùng cần rà ({dedupResult.report.final_pairs.review_pair_count})</summary>
+        <p>Các câu này vẫn được giữ. Danh sách hiển thị tối đa 12 cặp để đối chiếu.</p>
+        <ul>{dedupResult.report.final_pairs.review_pairs.map(pair => <li key={`${pair.left_id}/${pair.right_id}`}>
+          <strong>{pair.left_id} ↔ {pair.right_id}</strong> · cosine {pair.similarity.toFixed(4)} ·
+          {pair.reason === "similar_purchase_request" ? " Nhu cầu mua tương tự" : " Sát ngưỡng lọc"}
+          <div>{rows.find(row => row.id === pair.left_id)?.text}</div>
+          <div>{rows.find(row => row.id === pair.right_id)?.text}</div>
+        </li>)}</ul>
+      </details>}
+      {dedupResult.report.pair_reviews?.filter(review => review.status === 'failed').map((review, index) => <details key={index} open>
+        <summary>Rà cặp chưa hoàn tất</summary>
+        <p>Đã có {review.judgments.length} kết luận; còn {review.missing_pairs?.length ?? 'một số'} cặp chưa rà xong.</p>
+        <p>{review.error?.code}{review.error?.http_status != null && ` · HTTP ${review.error.http_status}`}</p>
+        {!!review.error?.schema_issues?.length && <ul>{review.error.schema_issues.map((issue, i) =>
+          <li key={i}><code>{issue.path}</code> · {issue.keyword}</li>)}</ul>}
+      </details>)}
+      {pairReview}
       {!dedupResult.prompt_set && <p>Bảng dưới là dữ liệu tạm và câu bị loại để đối chiếu, chưa phải tập đạt yêu cầu.</p>}
-      {removed.length > 0 && <details open><summary>Cặp giữ/bỏ theo từng vòng</summary><ul>{removed.map((r, i) =>
+      {!pairReview && removed.length > 0 && <details open><summary>Cặp giữ/bỏ theo từng vòng</summary><ul>{removed.map((r, i) =>
         <li key={i}>Giữ {r.kept_id} · Bỏ {r.dropped_id} · cosine {r.similarity.toPrecision(6)}</li>)}</ul></details>}
     </div>}
     {issues.length > 0 && <details className="prompt-issues" open><summary>Vi phạm ({issues.length})</summary>
-      <ul>{issues.map((i, index) => <li key={index}><code>{i.code}</code> · {i.path}{i.prompt_id && ` · ${i.prompt_id}`}</li>)}</ul>
+      <ul>{issues.map((i, index) => <li key={index}>
+        {i.code === 'intent_semantic_mismatch' && typeof i.expected === 'string' && typeof i.actual === 'string' &&
+          <span>Nội dung đang thuộc {intentLabels[i.actual as Intent] ?? 'ý định chưa rõ'}, cần viết lại đúng {intentLabels[i.expected as Intent] ?? i.expected}. </span>}
+        <code>{i.code}</code> · {i.path}{i.prompt_id && ` · ${i.prompt_id}`}
+        {i.code === 'intent_semantic_mismatch' && report?.intent_diagnostics?.filter(row => i.path === `/prompts/${row.index}/intent`).map(row =>
+          <div key={row.prompt_id}><p>{row.text}</p><small>{row.reason}</small></div>)}
+      </li>)}</ul>
     </details>}
     {result && <>
       <div className="prompt-filters">
-        <label>Intent<select value={intentFilter} onChange={e => setIntentFilter(e.target.value)}>
-          <option value="">Tất cả intent</option>{intents.map(i => <option key={i}>{i}</option>)}
+        <label>Ý định<select value={intentFilter} onChange={e => setIntentFilter(e.target.value)}>
+          <option value="">Tất cả ý định</option>{intents.map(i => <option key={i} value={i}>{intentLabels[i]}</option>)}
         </select></label>
         <label>Chủ đề<select value={topicFilter} onChange={e => setTopicFilter(e.target.value)}>
           <option value="">Tất cả chủ đề</option>{result.prompt_set.topics.map(t => <option key={t}>{t}</option>)}
         </select></label>
         <span>{dedupResult
           ? `Bộ lọc: ${filtered.length}/${rows.length} câu đối chiếu · Giữ ${visibleKept} · Loại ${visibleDropped}`
-          : `${filtered.length}/${rows.length} prompt`}</span>
+          : `${filtered.length}/${rows.length} câu`}</span>
       </div>
-      <div className="prompt-table-scroll"><table>
+      <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table>
         <caption className="sr-only">Tập prompt và vi phạm theo từng câu</caption>
-        <thead><tr><th>ID</th><th>Câu hỏi</th><th>Persona</th><th>Intent</th><th>Chủ đề</th><th>Nhắc brand</th>{dedupResult && <th>B04</th>}<th>Vi phạm</th></tr></thead>
+        <thead><tr><th>ID</th><th>Câu hỏi</th><th>Chân dung</th><th>Ý định</th><th>Chủ đề</th><th>Nhắc thương hiệu</th>{dedupResult && <th>B04</th>}<th>Vi phạm</th></tr></thead>
         <tbody>{filtered.map((p, index) => <tr key={`${p.id}-${index}`}>
-          <td>{p.id}</td><td>{p.text}</td>
+          <td className="prompt-row-id">{p.id}</td><td className="prompt-row-question">{p.text}</td>
           <td>{brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona}</td>
-          <td>{p.intent}</td><td>{p.topic}</td><td>{report?.detected_mentions?.some(x => x.prompt_id === p.id)
+          <td><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td><td className="prompt-row-topic">{p.topic}</td><td>{report?.detected_mentions?.some(x => x.prompt_id === p.id)
             ? report.detected_mentions.find(x => x.prompt_id === p.id)?.mentions_brand ? "Có" : "Không"
             : "Chưa kiểm"}</td>
           {dedupResult && <td>{dedupResult.report.kept_ids.includes(p.id) ? "Giữ"
@@ -166,7 +252,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           <td>{issues.filter(i => i.prompt_id === p.id).map(i => i.code).join(", ") || "Chưa có"}</td>
         </tr>)}</tbody>
       </table></div>
-      {!filtered.length && <p>Không có prompt khớp bộ lọc.</p>}
+      {!filtered.length && <p>Không có câu hỏi khớp bộ lọc.</p>}
     </>}
   </section>;
 }

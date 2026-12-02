@@ -7,6 +7,7 @@ import { ErrorLog, Evaluations } from "./AdminReports";
 import { Agents } from "./Agents";
 import { EditorialCaseReview, editorialCaseHash } from "./EditorialCaseReview";
 import { CalendarModelEvaluation } from "./CalendarModelEvaluation";
+import { BrandCaseReview } from "./BrandCaseReview";
 import "./admin.css";
 
 const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
@@ -16,11 +17,13 @@ const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
   { id: "evaluations", name: "Đánh giá UC", icon: ClipboardCheck },
 ];
 
-export default function AdminWorkspace({ page, evaluationId, editorialCaseId, calendarMemory, username, navigate, onLogout, toast }: {
+export default function AdminWorkspace({ page, evaluationId, editorialCaseId, calendarMemory, brandReview, brandCaseId, username, navigate, onLogout, toast }: {
   page: AdminPage;
   evaluationId?: string;
   editorialCaseId?: string;
   calendarMemory?: boolean;
+  brandReview?: boolean;
+  brandCaseId?: string;
   username: string;
   navigate: (hash: string) => void;
   onLogout: () => void;
@@ -50,7 +53,7 @@ export default function AdminWorkspace({ page, evaluationId, editorialCaseId, ca
             </button>
           </div>
         </header>
-        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory ? " admin-editorial-reader" : ""}`} tabIndex={-1}>
+        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview ? " admin-editorial-reader" : ""}`} tabIndex={-1}>
           <nav className="admin-breadcrumb" aria-label="Đường dẫn điều hướng">
             <span>Quản trị</span><span aria-hidden="true">/</span><span aria-current="page">{title}</span>
           </nav>
@@ -60,6 +63,8 @@ export default function AdminWorkspace({ page, evaluationId, editorialCaseId, ca
           {page === "evaluations" && (editorialCaseId
             ? <EditorialCaseReview key={editorialCaseId} caseId={editorialCaseId}
                 onSelect={(id) => navigate(editorialCaseHash(id))} />
+            : brandReview && (evaluationId === "UC-01" || evaluationId === "UC-07")
+              ? <BrandCaseReview uc={evaluationId} caseId={brandCaseId} onSelect={id => navigate(`admin/evaluations/${evaluationId}/doi-chieu/${id}`)} />
             : calendarMemory ? <CalendarModelEvaluation />
               : <Evaluations selected={evaluationId} onSelect={(id) => navigate(id ? `admin/evaluations/${id}` : "admin/evaluations")} />)}
           {toast && <p className="error-inline" role="alert">{toast}</p>}

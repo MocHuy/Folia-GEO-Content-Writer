@@ -14,8 +14,12 @@ class FixtureReview:
 
     def json(self, **kwargs):
         from .prompt_review import CRITERIA
+        if kwargs['name'] == 'prompt_pair_review':
+            pairs = json.loads(kwargs['user'])['pairs']
+            return dict(data={'judgments': [dict(pair_id=p['pair_id'], verdict='different_answers',
+                reason='Nhãn mô phỏng kiểm thử cơ chế.') for p in pairs]}, usage=None)
         rows = json.loads(kwargs['user'])['candidates']
-        return dict(data={'judgments':[dict(id=p['id'], **{k:'pass' for k in CRITERIA}) for p in rows]},usage=None)
+        return dict(data={'judgments':[dict(id=p['id'], observed_intent=p['intent'], **{k:'pass' for k in CRITERIA}) for p in rows]},usage=None)
 
 
 class MechanismVectors:

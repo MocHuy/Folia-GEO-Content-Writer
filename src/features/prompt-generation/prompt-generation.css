@@ -1,32 +1,138 @@
-.prompt-generation { font-family: "Be Vietnam Pro", sans-serif; color: var(--ink); font-size: 13px; }
-.prompt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 14px 0; }
-.prompt-mode { color: var(--accent-ink); background: var(--surface-cool); border: 1px solid var(--accent-pale); border-radius: 4px; padding: 5px 9px; }
-.prompt-generation label { display: block; font-weight: 500; }
-.prompt-generation textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px; font: inherit; line-height: 1.7; border: 1px solid var(--line); border-radius: 4px; background: white; margin-top: 8px; }
-.prompt-generation small { color: var(--muted); }
-.prompt-report { padding: 14px 0; margin: 16px 0; border-block: 1px solid var(--line); line-height: 1.7; }
-.prompt-report p { margin: 6px 0 0; }
-.prompt-report p:last-child { color: var(--amber); }
-.prompt-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; padding: 10px 0; }
-.prompt-filters span { color: var(--muted); margin-left: auto; padding-bottom: 6px; }
-.prompt-table-scroll { overflow-x: auto; }
-.prompt-generation table { border-collapse: collapse; width: 100%; text-align: left; min-width: 820px; }
-.prompt-generation th,
-.prompt-generation td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.7; overflow-wrap: anywhere; }
-.prompt-generation th { color: var(--muted); font-weight: 500; font-size: 12px; background: var(--paper); }
-.prompt-generation td:nth-child(2) { min-width: 260px; }
-.prompt-issues { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.prompt-issues summary { cursor: pointer; }
-.prompt-issues ul { line-height: 1.8; overflow-wrap: anywhere; }
+.prompt-generation {
+  min-width: 0;
+  color: var(--ink);
+  font-family: "Be Vietnam Pro", sans-serif;
+  font-size: .875rem;
+}
+.brand-prompt-generation h2, .prompt-dedup-card-title h2 {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  margin: 0;
+  font-size: 1.13rem;
+  line-height: 1.3;
+}
+.brand-prompt-generation h2 svg, .prompt-dedup-card-title h2 svg { color: var(--accent); flex-shrink: 0; }
+.prompt-toolbar, .prompt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .7rem;
+  margin: .7rem 0;
+}
+.prompt-profile-name { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.prompt-mode {
+  color: var(--accent-ink);
+  background: var(--accent-pale);
+  border-radius: var(--radius-sm);
+  padding: .25rem .55rem;
+  font-size: .76rem;
+  font-weight: 600;
+}
+.prompt-topic-form {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: clamp(.8rem, 2vw, 1.15rem);
+}
+.prompt-topic-form .prompt-toolbar { margin: .7rem 0 0; }
+.prompt-generation label { display: block; font-weight: 600; }
+.prompt-generation textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: .65rem .75rem;
+  font: inherit;
+  line-height: 1.65;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  margin-top: .45rem;
+}
 
-/* Dedicated Folio workspace styles for B04 Prompt Dedup page */
+.prompt-generation small { color: var(--muted); }
+.prompt-report {
+  padding: .9rem 1rem;
+  margin: 1rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  line-height: 1.6;
+}
+.prompt-report-title { display: flex; align-items: center; gap: .46rem; }
+.prompt-report-title svg { flex-shrink: 0; }
+.prompt-report-title.is-passed { color: var(--green); }
+.prompt-report-title.is-warning { color: var(--amber); }
+.prompt-report p { margin: .4rem 0 0; }
+.prompt-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: .5rem;
+  margin-top: .65rem;
+}
+.prompt-metrics > div {
+  padding: .4rem .62rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.prompt-metrics strong, .prompt-metrics span { display: block; }
+.prompt-metrics strong { font-size: 1.15rem; }
+.prompt-metrics span { color: var(--muted); font-size: .71rem; }
+.prompt-tech { margin-top: .6rem; font-size: .78rem; color: var(--muted); }
+.prompt-report summary, .prompt-issues summary, .prompt-dedup-disclaimer summary { cursor: pointer; font-weight: 600; }
+.prompt-tech pre { max-height: 17rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-next { margin-bottom: .4rem; }
+.prompt-filters { align-items: end; justify-content: flex-start; }
+
+.prompt-filters label { max-width: min(100%, 20rem); }
+.prompt-filters > span { margin-left: auto; color: var(--muted); font-size: .78rem; }
+.prompt-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+.prompt-generation table { border-collapse: collapse; width: 100%; text-align: left; min-width: 820px; }
+.prompt-generation :is(th, td) {
+  padding: .65rem .72rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.prompt-generation th { color: var(--muted); font-weight: 600; font-size: .75rem; background: var(--paper-warm); }
+.prompt-generation tbody tr:last-child td { border-bottom: 0; }
+.prompt-generation tbody tr:hover { background: var(--paper); }
+.prompt-row-id { font-variant-numeric: tabular-nums; color: var(--muted); }
+.prompt-row-question { width: 39%; min-width: 235px; }
+.prompt-row-topic { min-width: 135px; max-width: 200px; color: var(--muted); font-size: .8rem; }
+.prompt-intent, .prompt-row-state {
+  display: inline-block;
+  white-space: nowrap;
+  padding: .15rem .4rem;
+  border-radius: .35rem;
+  font-size: .72rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-cool);
+}
+.prompt-intent.intent-commercial { color: var(--accent-ink); background: var(--accent-pale); }
+.prompt-intent.intent-transactional, .prompt-row-state.is-kept { color: var(--green); background: var(--green-pale); }
+.prompt-row-state.is-dropped { color: var(--red); background: var(--red-pale); }
+.prompt-issues { padding: .65rem 0; border-bottom: 1px solid var(--line); }
+.prompt-issues ul { overflow-wrap: anywhere; }
+
 .prompt-dedup-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: .85rem;
+  min-width: 0;
   width: 100%;
   font-family: "Be Vietnam Pro", sans-serif;
-  color: var(--ink, var(--ink));
+  color: var(--ink);
 }
 
 .prompt-dedup-banner {
@@ -88,7 +194,7 @@
 .prompt-dedup-card {
   background: var(--surface);
   border: 1px solid var(--line, var(--line));
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 20px;
 }
 
@@ -106,7 +212,7 @@
 
 .prompt-dedup-controls-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 1.8fr) minmax(130px, 0.8fr);
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
   gap: 16px;
   align-items: end;
 }
@@ -121,6 +227,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .prompt-dedup-field label {
@@ -135,9 +242,9 @@
   line-height: 1.6;
   margin-top: 14px;
   padding: 10px 12px;
-  background: var(--surface);
-  border-radius: 6px;
-  border: 1px dashed var(--line);
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
 }
 
 .prompt-dedup-action-bar {
@@ -172,7 +279,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   padding: 4px 10px;
   border-radius: 4px;
 }
@@ -278,7 +385,7 @@
 .prompt-dedup-panel-card {
   background: var(--surface);
   border: 1px solid var(--line, var(--line));
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 20px;
 }
 
@@ -337,3 +444,83 @@
   margin-top: 8px;
 }
 
+
+.prompt-dedup-disclaimer :is(p, .prompt-dedup-chips) { margin: .4rem 0 0; }
+.prompt-dedup-consent { display: flex; align-items: flex-start; gap: .5rem; cursor: pointer; }
+.prompt-dedup-consent input { flex-shrink: 0; }
+.prompt-dedup-action-bar { gap: .7rem; }
+.prompt-dedup-action-right { flex-wrap: wrap; }
+
+.b04-review-pair {
+  min-width: 0;
+  padding: .55rem .7rem .7rem;
+  margin: .65rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.b04-review-pair legend { padding: 0 .35rem; font-weight: 600; font-size: .8rem; }
+.b04-review-pair .b04-review-reason { margin: 0 0 .55rem; color: var(--muted); font-size: .76rem; }
+.b04-review-questions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.b04-review-question {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: .7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.b04-review-question[data-kept="false"] { background: var(--paper-warm); }
+.b04-review-meta, .b04-review-buttons, .b04-review-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.b04-review-text { overflow-wrap: anywhere; }
+.b04-review-question .b04-review-topic { color: var(--muted); font-size: .76rem; flex: 1; }
+.b04-review-buttons { margin-top: .55rem; }
+.b04-review-buttons > .button { font-size: .76rem; min-height: 35px; padding: .32rem .62rem; }
+.b04-review-editor { margin-top: .65rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.b04-review-footer {
+  margin-top: .75rem;
+  padding-top: .6rem;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+.b04-review-footer p { margin: 0; }
+@media (max-width: 640px) {
+  .b04-review-questions { grid-template-columns: 1fr; }
+  .prompt-filters > span { margin: 0; flex-basis: 100%; }
+  .prompt-dedup-card, .prompt-dedup-panel-card, .prompt-report { padding: .8rem; }
+  .prompt-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.b04-manual-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.b04-manual-fields textarea { width: 100%; resize: vertical; }
+
+
+.b04-manual-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.b04-manual-heading h3 { margin: 0; }
+.b04-manual-count { padding: .25rem .65rem; border-radius: 6px; background: var(--paper); font-size: .85rem; white-space: nowrap; }
+.b04-manual-card .b04-manual-intro { margin: .5rem 0 1.25rem; color: var(--muted); }
+.b04-manual-fields { display: grid; gap: 1.25rem; }
+.b04-manual-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 1rem 1.25rem; }
+.b04-manual-topic { grid-column: 1 / -1; }
+.b04-manual-hint { color: var(--muted); line-height: 1.5; }
+.b04-manual-text-label { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.b04-manual-text-label span { color: var(--muted); font-size: .75rem; }
+.b04-manual-fields textarea { box-sizing: border-box; min-height: 112px; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; line-height: 1.65; }
+.b04-manual-fields textarea:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.b04-manual-related { padding: .75rem 0; border-top: 1px solid var(--line); }
+.b04-manual-related ul { margin-bottom: 0; padding-left: 1.25rem; }
+.b04-manual-related li + li { margin-top: .5rem; }
+.b04-manual-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.b04-manual-footer p { margin: 0; color: var(--muted); font-size: .85rem; }
+.b04-manual-footer small { display: block; margin-top: .35rem; }
+.b04-manual-footer .button { flex-shrink: 0; }
+.prompt-policy-notice { margin: 1rem 0 0; padding: .75rem; border-left: 3px solid var(--accent); background: var(--paper); line-height: 1.6; }
+@media (max-width: 640px) {
+  .b04-manual-grid { grid-template-columns: 1fr; }
+  .b04-manual-footer { flex-direction: column; align-items: stretch; }
+}

@@ -1,0 +1,164 @@
+{
+  "1": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "description",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "audience",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-5"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-6"
+      },
+      {
+        "field": "competitors",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "tagline",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "website_domains",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "forbidden",
+        "state": "present",
+        "segment_id": "line-8"
+      }
+    ]
+  },
+  "2": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "description",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "audience",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-5"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-6"
+      },
+      {
+        "field": "forbidden",
+        "state": "present",
+        "segment_id": "line-8"
+      }
+    ]
+  },
+  "3": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "description",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "audience",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-5"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-6"
+      },
+      {
+        "field": "competitors",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "tagline",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "website_domains",
+        "state": "confirmed_absent",
+        "segment_id": "line-7"
+      },
+      {
+        "field": "claims",
+        "state": "confirmed_absent",
+        "segment_id": "line-8"
+      }
+    ]
+  }
+}

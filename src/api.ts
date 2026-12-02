@@ -1,12 +1,14 @@
 let activeNewsroom = "";
+let newsroomEpoch = 0;
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) {
+  constructor(public readonly status: number, message: string, public readonly payload?: unknown) {
     super(message);
   }
 }
 
 export function setActiveNewsroom(id: string) {
+  if (id !== activeNewsroom) newsroomEpoch += 1;
   activeNewsroom = id;
 }
 
@@ -14,6 +16,8 @@ export async function api<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  const requestEpoch = newsroomEpoch;
+  const scopedRequest = !!activeNewsroom && !path.startsWith("/auth/") && !/^\/newsrooms(?:\/|$)/.test(path);
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -33,10 +37,14 @@ export async function api<T>(
   } catch {
     throw new Error("Máy chủ chưa sẵn sàng. Hãy kiểm tra backend đang chạy rồi thử lại.");
   }
+  // A late response must not trigger an automatic save/run in another newsroom.
+  if (scopedRequest && requestEpoch !== newsroomEpoch)
+    throw new Error("Bạn đã chuyển tòa soạn. Kết quả của thao tác trước không được dùng để tiếp tục ở tòa soạn mới.");
   if (response.status === 401 && !path.startsWith("/auth/"))
     window.dispatchEvent(new Event("folio:session-expired"));
   if (!response.ok)
-    throw new ApiError(response.status, result.error || "Không thể kết nối với máy chủ.");
+    throw new ApiError(response.status, typeof result.error === "string" ? result.error
+      : result.error?.message || "Không thể kết nối với máy chủ.", result);
   return result;
 }
 export const post = <T>(path: string, data: unknown = {}) =>

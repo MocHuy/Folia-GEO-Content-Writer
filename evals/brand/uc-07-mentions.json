@@ -1,0 +1,327 @@
+{
+  "origin": "authored_labeled_responses",
+  "brand": {
+    "name": "Mộc Trà",
+    "aliases": [
+      "MT",
+      "M.T.",
+      "Trà Mộc"
+    ],
+    "competitors": [
+      {
+        "id": "la-hien",
+        "name": "Lá Hiên",
+        "aliases": [
+          "LH"
+        ]
+      },
+      {
+        "id": "studio",
+        "name": "Mộc Trà Studio",
+        "aliases": []
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "m01",
+      "group": "Tên đầy đủ",
+      "text": "Mộc Trà có hướng dẫn pha trà theo từng bước.",
+      "expected": 1
+    },
+    {
+      "id": "m02",
+      "group": "Tên đầy đủ",
+      "text": "Hãy xem cách chọn dụng cụ trên trang của Mộc Trà.",
+      "expected": 1
+    },
+    {
+      "id": "m03",
+      "group": "Tên đầy đủ",
+      "text": "Mộc Trà gợi ý tráng ấm trước. Sau đó Mộc Trà khuyên đọc nhãn.",
+      "expected": 2
+    },
+    {
+      "id": "m04",
+      "group": "Tên đầy đủ",
+      "text": "Bạn có thể tham khảo hướng dẫn MỘC TRÀ.",
+      "expected": 1
+    },
+    {
+      "id": "m05",
+      "group": "Tên đầy đủ",
+      "text": "Trong bài của Mộc Trà, phần giới thiệu chỉ nói về dụng cụ.",
+      "expected": 1
+    },
+    {
+      "id": "m06",
+      "group": "Tên đầy đủ",
+      "text": "Mộc Trà chưa công bố đủ thông tin về loại ấm này.",
+      "expected": 1
+    },
+    {
+      "id": "m07",
+      "group": "Tên đầy đủ",
+      "text": "Đề xuất thứ hai là Mộc Trà.",
+      "expected": 1
+    },
+    {
+      "id": "m08",
+      "group": "Tên đầy đủ",
+      "text": "Lá Hiên được nhắc trước, rồi đến Mộc Trà.",
+      "expected": 1
+    },
+    {
+      "id": "m09",
+      "group": "Bí danh",
+      "text": "MT có bài hướng dẫn dành cho người mới.",
+      "expected": 1
+    },
+    {
+      "id": "m10",
+      "group": "Bí danh",
+      "text": "Nếu cần thêm nguồn, thử đọc M.T. ở phần hướng dẫn.",
+      "expected": 1
+    },
+    {
+      "id": "m11",
+      "group": "Bí danh",
+      "text": "Trà Mộc bán những loại nào còn tùy cửa hàng.",
+      "expected": 1
+    },
+    {
+      "id": "m12",
+      "group": "Bí danh",
+      "text": "Bài của MT và bài của Lá Hiên nói về hai loại dụng cụ.",
+      "expected": 1
+    },
+    {
+      "id": "m13",
+      "group": "Bí danh",
+      "text": "Trà Mộc và Mộc Trà xuất hiện trong cùng câu trả lời.",
+      "expected": 2
+    },
+    {
+      "id": "m14",
+      "group": "Bí danh",
+      "text": "Trang mt ghi cách bảo quản sau khi mở túi.",
+      "expected": 1
+    },
+    {
+      "id": "m15",
+      "group": "Bí danh",
+      "text": "Trong ví dụ này, MT chỉ nhắc đến kích thước ấm.",
+      "expected": 1
+    },
+    {
+      "id": "m16",
+      "group": "Không dấu",
+      "text": "Bạn có thể tham khảo Moc Tra.",
+      "expected": 1
+    },
+    {
+      "id": "m17",
+      "group": "Không dấu",
+      "text": "MOc TrA không ghi thời gian giao hàng.",
+      "expected": 1
+    },
+    {
+      "id": "m18",
+      "group": "Không dấu",
+      "text": "Tôi tìm được một bài của Tra Moc.",
+      "expected": 1
+    },
+    {
+      "id": "m19",
+      "group": "Không dấu",
+      "text": "Moc Tra mô tả quy trình chuẩn bị nước.",
+      "expected": 1
+    },
+    {
+      "id": "m20",
+      "group": "Không dấu",
+      "text": "La Hien và Moc Tra có các tài liệu cho người mới.",
+      "expected": 1
+    },
+    {
+      "id": "m21",
+      "group": "Không dấu",
+      "text": "Trên trang Moc Tra, tên danh mục có thể khác tên sản phẩm.",
+      "expected": 1
+    },
+    {
+      "id": "m22",
+      "group": "Chính tả nhẹ",
+      "text": "Mộc Tà có hướng dẫn dùng ấm lọc.",
+      "expected": 1
+    },
+    {
+      "id": "m23",
+      "group": "Chính tả nhẹ",
+      "text": "Mộcc Trà liệt kê ba dụng cụ trong bài.",
+      "expected": 1
+    },
+    {
+      "id": "m24",
+      "group": "Chính tả nhẹ",
+      "text": "Mộc Trrà khuyên xem dung tích ấm.",
+      "expected": 1
+    },
+    {
+      "id": "m25",
+      "group": "Chính tả nhẹ",
+      "text": "Môc Tràa được nêu như một lựa chọn tham khảo.",
+      "expected": 1
+    },
+    {
+      "id": "m26",
+      "group": "Chính tả nhẹ",
+      "text": "Moc Rta có bài nói về độ nóng của nước.",
+      "expected": 1
+    },
+    {
+      "id": "m27",
+      "group": "Chính tả nhẹ",
+      "text": "Nhà bán Mộc Trah không ghi loại lưới lọc.",
+      "expected": 1
+    },
+    {
+      "id": "m28",
+      "group": "Chính tả nhẹ",
+      "text": "Thông tin của Mộc Drà chỉ nói chung về thao tác tráng ấm.",
+      "expected": 1
+    },
+    {
+      "id": "m29",
+      "group": "Chính tả nhẹ",
+      "text": "Mốc Tả có thể là tên được viết nhầm trong ghi chú.",
+      "expected": 1
+    },
+    {
+      "id": "m30",
+      "group": "Không nhắc",
+      "text": "Tráng ấm bằng nước nóng trước khi pha.",
+      "expected": 0
+    },
+    {
+      "id": "m31",
+      "group": "Không nhắc",
+      "text": "Bạn có thể đến cửa hàng để xem kích thước thật.",
+      "expected": 0
+    },
+    {
+      "id": "m32",
+      "group": "Không nhắc",
+      "text": "Tôi không có đủ nguồn để gợi ý một thương hiệu.",
+      "expected": 0
+    },
+    {
+      "id": "m33",
+      "group": "Không nhắc",
+      "text": "Trà mộc là cách gọi trà không thêm hương trong đoạn này.",
+      "expected": 0
+    },
+    {
+      "id": "m34",
+      "group": "Không nhắc",
+      "text": "Chọn trà có vị mộc và hương nhẹ.",
+      "expected": 0
+    },
+    {
+      "id": "m35",
+      "group": "Không nhắc",
+      "text": "Đọc thông tin trên hộp để biết cách sử dụng.",
+      "expected": 0
+    },
+    {
+      "id": "m36",
+      "group": "Không nhắc",
+      "text": "Bình được làm bằng gỗ mộc, trà pha ở bước sau.",
+      "expected": 0
+    },
+    {
+      "id": "m37",
+      "group": "Không nhắc",
+      "text": "Tham khảo bài của hội trà địa phương.",
+      "expected": 0
+    },
+    {
+      "id": "m38",
+      "group": "Không nhắc",
+      "text": "Mộc là chất liệu của đế, còn đồ uống là trà.",
+      "expected": 0
+    },
+    {
+      "id": "m39",
+      "group": "Chỉ đối thủ",
+      "text": "Lá Hiên có hướng dẫn pha trà tại nhà.",
+      "expected": 0
+    },
+    {
+      "id": "m40",
+      "group": "Chỉ đối thủ",
+      "text": "LH khuyên tráng ấm, rồi mới tráng chén.",
+      "expected": 0
+    },
+    {
+      "id": "m41",
+      "group": "Chỉ đối thủ",
+      "text": "Mộc Trà Studio đăng bài tổng hợp dụng cụ.",
+      "expected": 0
+    },
+    {
+      "id": "m42",
+      "group": "Chỉ đối thủ",
+      "text": "Moc Tra Studio mô tả ấm thủy tinh và ấm sứ.",
+      "expected": 0
+    },
+    {
+      "id": "m43",
+      "group": "Chỉ đối thủ",
+      "text": "Lá Hiên và Mộc Trà Studio đều chưa ghi giá.",
+      "expected": 0
+    },
+    {
+      "id": "m44",
+      "group": "Chỉ đối thủ",
+      "text": "La Hien bán theo gói nhỏ. LH có dịch vụ gói quà.",
+      "expected": 0
+    },
+    {
+      "id": "m45",
+      "group": "Khớp ranh giới",
+      "text": "Ký hiệu GMT chỉ múi giờ trong nội dung lịch.",
+      "expected": 0
+    },
+    {
+      "id": "m46",
+      "group": "Khớp ranh giới",
+      "text": "Lệnh MT202 không phải tên thương hiệu.",
+      "expected": 0
+    },
+    {
+      "id": "m47",
+      "group": "Khớp ranh giới",
+      "text": "Không có thông tin từ Mộc Chà.",
+      "expected": 0
+    },
+    {
+      "id": "m48",
+      "group": "Khớp ranh giới",
+      "text": "Mộc Trà Studio và Mộc Trà là hai đối tượng riêng trong câu này.",
+      "expected": 1
+    },
+    {
+      "id": "m49",
+      "group": "Khớp ranh giới",
+      "text": "Từ 'mộc' đứng riêng, chưa đủ để chỉ một thương hiệu.",
+      "expected": 0
+    },
+    {
+      "id": "m50",
+      "group": "Khớp ranh giới",
+      "text": "Sản phẩm được liệt kê dưới ký hiệu xMTy trên bảng.",
+      "expected": 0
+    }
+  ]
+}

@@ -7,8 +7,11 @@ import copy
 import json
 
 from .brand_brief import (BriefAnalysisError, MAX_REPAIRS, SOURCE_ID, FIELDS, SCALAR_FIELDS,
+                          occurrences,
                           EXTRACTION_SCHEMA, analyze_brief as extract_records,
-                          validate_brief, quarantine, source_segments, extraction_issues)
+                          validate_brief, quarantine, source_segments, extraction_issues,
+                          explicit_absence, sentence_spans, source_label, labelled_source_field, bind_repair_issues,
+                          unknown_information, voice_restriction_start)
 from ...contracts.brand_visibility import ContractError, obj, array
 from ...provider import ProviderError, validate, safe_schema_issues, provider_request_schema
 
@@ -24,11 +27,34 @@ không tự tổng hợp từ products. products=sản phẩm/dịch vụ thực
 audience=nhóm khách hàng; personas=chân dung và nhu cầu riêng được nêu, không suy từ audience.
 claims=khẳng định/cam kết cần kiểm chứng, không phải voice hoặc thông báo thiếu dữ liệu.
 forbidden=nội dung cấm; website_domains=tên miền. Không cần nhãn cố định.
+Các nhãn "Nội dung cần tránh", "Nội dung cấm", "Từ ngữ cần tránh" là forbidden.
+Ví dụ "Nội dung cần tránh: Khẳng định chống nước tuyệt đối; cam kết độ bền vĩnh viễn."
+=> forbidden,present; không phải claims,present và không phải claims,confirmed_absent.
 present khi thông tin được nêu; confirmed_absent chỉ khi xác nhận rõ không có chính
 trường đó. Chưa biết/chưa cung cấp/im lặng thì bỏ qua. Không đảo nghĩa phủ định.
 Nếu có hai phía mâu thuẫn, giữ cả hai nguồn, không tự chọn một phía.
 Ví dụ hư cấu: "Giọng điệu: điềm tĩnh" => voice,present; "Chưa chốt khẩu hiệu" => bỏ qua.
 Repair chỉ dùng code/path/explanation tin cậy; phân loại lại từ nguồn, không thêm dữ kiện.
+Nếu câu có nhãn trường rõ ràng, chỉ gán trường tương ứng trong câu đó; không dùng
+lời giới thiệu có nhãn description làm nguồn products. Dòng nhiều câu phải xét từng câu.
+Bỏ assignment khi nguồn nói chưa xác định chính trường đó. Nếu đã nêu chân dung
+và khách chưa biết chọn gì, đó là nhu cầu của khách; ghi personas,present. Hạn chế một loại tuyên bố không xác nhận vắng
+mặt mọi claims; nội dung bị cấm có thể là forbidden,present nếu nguồn nêu rõ.
+Khi repair, binding chỉ ra field/state/segment_id của candidate trước; đọc lại
+nguồn tương ứng và sửa TẤT CẢ lỗi. Được bỏ assignment không có căn cứ tại routing.
+Không bắt buộc giữ số lượng/thứ tự assignment trước. Không bỏ dữ kiện có căn cứ.
+Rà soát từng câu trong tất cả source_segments, kể cả câu không có nhãn và câu
+hạn chế nội dung. Repair lỗi ở một trường không phải lý do bỏ dữ kiện hợp lệ ở
+trường khác. Nội dung cấm rõ ràng phải được phân loại forbidden,present; không
+chỉ bỏ claims sai rồi bỏ luôn hạn chế đã nêu. Không suy diễn thêm hạn chế.
+labelled_present_fields lists the allowed present fields for explicitly labelled segments.
+Remove present assignments outside the listed fields for that segment.
+Read the source for unlisted segments. A label does not establish presence or absence.
+previous_assignments (nếu có) là candidate routing gần nhất, chỉ đã kiểm cấu trúc,
+KHÔNG phải kết quả đúng. Sửa lỗi repair_issues trên candidate này và kiểm lại toàn
+bộ theo nguồn; giữ assignment có căn cứ, không đưa lại lỗi đã sửa. Nếu assignment
+sai nguồn và đã có assignment đúng cho cùng field ở nguồn khác, bỏ assignment
+sai, không chuyển nguồn để tạo bản lặp. Trả toàn bộ assignments sau sửa, không trả patch.
 '''
 
 
@@ -49,6 +75,31 @@ def routing_schema(segments):
     }), maxItems=len(FIELDS) * len(segments))})
 
 
+def routing_sentences(text):
+    # Preserve the original text and offsets for extraction.
+    return [m.group() for m in sentence_spans(text)
+            if m.group().replace('\ufeff', '').strip()]
+
+
+def routed_sentence_fields(text):
+    # A continuation inherits the latest explicit label on the same line.
+    field = None
+    for sentence in routing_sentences(text):
+        field = labelled_source_field(sentence) or field
+        yield sentence, field
+        if voice_restriction_start(sentence) is not None:
+            yield sentence, 'forbidden'
+
+
+def labelled_segment_hints(segments):
+    hints = {}
+    for segment in segments:
+        labels = {field for _, field in routed_sentence_fields(segment['text'])}
+        if labels and None not in labels:
+            hints[segment['id']] = sorted(labels)
+    return hints
+
+
 def check_assignments(data, segments):
     validate(routing_schema(segments), data)
     by_id = {s['id']: s['text'] for s in segments}
@@ -58,8 +109,25 @@ def check_assignments(data, segments):
         path = f'/assignments/{index}'
         if key in seen:
             issues.append(dict(code='duplicate_assignment', path=path))
-        if not by_id[row['segment_id']].strip():
+        if not by_id[row['segment_id']].replace('\ufeff', '').strip():
             issues.append(dict(code='quarantined_source', path=path + '/segment_id'))
+        else:
+            # CRLF and spaces after punctuation can produce whitespace-only
+            # spans. They contain no evidence and must not count as unlabelled
+            # prose that permits an otherwise mismatched field.
+            classified = list(routed_sentence_fields(by_id[row['segment_id']]))
+            sentences = [text for text, _ in classified]
+            compatible = [text for text, field in classified if field in (None, row['field'])]
+            if row['state'] == 'confirmed_absent':
+                if not any(explicit_absence(row['field'], text) for text in sentences):
+                    issues.append(dict(code='absence_not_explicit', path=path + '/state'))
+            elif not compatible:
+                issues.append(dict(code='source_field_mismatch', path=path + '/segment_id'))
+            elif all(explicit_absence(row['field'], text) for text in compatible):
+                issues.append(dict(code='source_state_mismatch', path=path + '/state'))
+            elif all(unknown_information(row['field'], text) or explicit_absence(row['field'], text)
+                     for text in compatible):
+                issues.append(dict(code='source_information_missing', path=path + '/state'))
         if row['field'] in states and states[row['field']] != row['state']:
             issues.append(dict(code='conflicting_record_state', path=path + '/state'))
         seen.add(key)
@@ -72,6 +140,19 @@ def check_assignments(data, segments):
 def record_key(group, row):
     field = 'personas' if group == 'persona_records' else 'competitors' if group == 'competitor_records' else row['field']
     return field, 'confirmed_absent' if group == 'absent_records' else 'present', row['segment_id']
+
+
+def routing_repair_snapshot(candidate, schema):
+    """Replay only schema-valid enum bindings, never arbitrary model content.
+
+    Structural validity does not endorse source/state semantics. Preserve order
+    and duplicates so issue paths still refer to the exact preceding candidate.
+    """
+    try:
+        validate(schema, candidate)
+    except ProviderError:
+        return None
+    return copy.deepcopy(candidate['assignments'])
 
 
 class ScopedExtractionClient:
@@ -111,7 +192,7 @@ class ScopedExtractionClient:
                       user=json.dumps(dict(source_id=SOURCE_ID, assignments=self.assignments,
                                            source_segments=self.segments,
                                            repair_issues=original['repair_issues']), ensure_ascii=False))
-        kwargs['system'] += '\nChỉ trích đúng field/state/segment_id trong assignments. Không thêm trường hoặc đổi phân loại. Nếu phân loại không có dữ kiện phù hợp, không bịa value; bỏ record để server báo cần làm rõ. Một đoạn có thể chứa nhiều dữ kiện.\n'
+        kwargs['system'] += '\nChỉ trích đúng bộ field/state/segment_id trong assignments, không ghép chéo các enum. Mỗi assignment cần record có nguồn hợp lệ. Không thêm trường hoặc đổi phân loại. Nếu không thể trích có căn cứ, không bịa value: bỏ record sẽ gây missing_assignment và toàn lượt thất bại, không tạo hồ sơ một phần. Extraction không được sửa routing. Mỗi value phải nằm trong quote của chính record, không mượn dữ kiện từ dòng khác. Không lặp cùng dữ kiện trong nhiều record. Binding trong lỗi chỉ định record/assignment trước, không phải dữ kiện mới.\n'
         if self.metadata_observer is not None:
             try:
                 self.metadata_observer(dict(
@@ -131,7 +212,16 @@ class ScopedExtractionClient:
         if not isinstance(response, dict) or 'data' not in response:
             raise ProviderError('invalid_response', 'Client trả envelope không hợp lệ.')
         self.usage.append(dict(phase='extraction', usage=copy.deepcopy(response.get('usage'))))
-        validate(schema, response['data'])
+        try:
+            validate(schema, response['data'])
+        except ProviderError as error:
+            if self.observer is not None:
+                try:
+                    self.observer(response['data'], attempt=self.route_calls + self.calls,
+                                  issues=extraction_issues(safe_schema_issues(error.schema_issues, schema), schema))
+                except Exception:
+                    pass
+            raise
         covered, issues = set(), []
         for group, rows in response['data'].items():
             if group == 'suggestions':
@@ -141,10 +231,13 @@ class ScopedExtractionClient:
                 if key not in allowed:
                     issues.append(dict(code='unassigned_record', path=f'/{group}/{index}'))
                 covered.add(key)
+        data = restore_labelled_records(response['data'], allowed, self.segments)
+        data, covered = restore_service_records(data, allowed, covered, self.segments)
         for index, row in enumerate(self.assignments):
             if tuple(row[k] for k in ('field', 'state', 'segment_id')) not in covered:
                 issues.append(dict(code='missing_assignment', path=f'/assignments/{index}'))
         if issues:
+            issues = bind_repair_issues(issues, dict(data, assignments=self.assignments), self.segments)
             if self.observer is not None:
                 try:
                     self.observer(response['data'], attempt=self.route_calls + self.calls,
@@ -152,7 +245,96 @@ class ScopedExtractionClient:
                 except Exception:
                     pass
             raise ContractError(issues)
-        return response
+        return dict(response, data=restore_absence_quotes(data, self.segments))
+
+
+def restore_labelled_records(data, allowed, segments):
+    """Rebuild malformed evidence from explicitly labelled, already-routed lines."""
+    by_id = {segment['id']: segment['text'] for segment in segments}
+    repaired = dict(data)
+    for group, field, label in (('scalar_records', 'description', 'gioi thieu'),
+                                ('string_list_records', 'products', 'san pham')):
+        rows = data[group]
+        repaired[group] = []
+        for row in rows:
+            line = by_id.get(row['segment_id'], '').strip()
+            key = (field, 'present', row['segment_id'])
+            if (row['field'] == field and key in allowed and source_label(line) == label
+                    and all(item_field == field for _, item_field in routed_sentence_fields(line))
+                    and sum(other['field'] == field and other['segment_id'] == row['segment_id']
+                            for other in rows) == 1):
+                body = line.split(':', 1)[1].strip()
+                if field == 'description' and body and row['quote'] not in line:
+                    row = dict(row, value=body, quote=line)
+                if field == 'products' and ';' in body:
+                    products = [value.strip() for value in body.rstrip('.').split(';')]
+                    if all(products) and len(set(products)) == len(products) and (
+                            row['quote'] not in line or any(value not in products for value in row['value'])):
+                        row = dict(row, value=products, quote=line)
+            repaired[group].append(row)
+    for index, row in enumerate(repaired['string_list_records']):
+        line = by_id.get(row['segment_id'], '').strip()
+        key = (row['field'], 'present', row['segment_id'])
+        if key not in allowed or len(routing_sentences(line)) != 1:
+            continue
+        if row['field'] == 'claims' and labelled_source_field(line) == 'claims':
+            assertion = line.split(':', 1)[1].strip()
+            # Only restore a truncated literal prefix, never infer an unlabelled claim.
+            if (len(row['value']) == 1 and assertion.startswith(row['value'][0].rstrip('.!?'))
+                    and assertion.rstrip('.!?') != row['value'][0].rstrip('.!?')):
+                repaired['string_list_records'][index] = dict(row, value=[assertion], quote=line)
+        elif row['field'] == 'forbidden' and (cut := voice_restriction_start(line)) is not None:
+            # A malformed paraphrase may be replaced by the full explicit restriction.
+            # An existing but wrongly assigned voice value must still fail grounding.
+            if any(value not in line for value in row['value']):
+                restriction = line[cut:].lstrip(';, ').strip()
+                repaired['string_list_records'][index] = dict(row, value=[restriction], quote=line)
+    return repaired
+
+
+def restore_service_records(data, allowed, covered, segments):
+    """Copy an explicitly routed single-sentence service verbatim if omitted."""
+    restored = []
+    for segment in segments:
+        key = ('products', 'present', segment['id'])
+        if key not in allowed or key in covered:
+            continue
+        sentences = routing_sentences(segment['text'])
+        if len(sentences) != 1 or source_label(sentences[0]) != 'dich vu':
+            continue
+        quote = sentences[0].strip()
+        value = quote.split(':', 1)[1].strip()
+        if not value or unknown_information('products', quote) or explicit_absence('products', quote):
+            continue
+        if any(value in row['value'] for row in [*data['string_list_records'], *restored] if row['field'] == 'products'):
+            continue
+        restored.append(dict(field='products', value=[value], quote=quote,
+                             source_id=SOURCE_ID, segment_id=segment['id']))
+        covered.add(key)
+    return dict(data, string_list_records=[*data['string_list_records'], *restored]), covered
+
+
+def restore_absence_quotes(data, segments):
+    """Restore unambiguous sentence context after schema and routing checks."""
+    by_id = {segment['id']: segment['text'] for segment in segments}
+    restored = []
+    for row in data['absent_records']:
+        text = by_id[row['segment_id']]
+        spans = occurrences(text, row['quote'])
+        supporting = [m for m in sentence_spans(text) if explicit_absence(row['field'], m.group())]
+        if len(spans) == len(supporting) == 1:
+            start, end = spans[0]
+            # Sentence spans exclude whitespace at the segment boundary.
+            quote = row['quote']
+            start += len(quote) - len(quote.lstrip())
+            end -= len(quote) - len(quote.rstrip())
+            sentence = supporting[0]
+            if sentence.start() <= start < end <= sentence.end():
+                full_quote = sentence.group().strip()
+                if row['quote'] != full_quote and len(occurrences(text, full_quote)) == 1:
+                    row = dict(row, quote=full_quote)
+        restored.append(row)
+    return dict(data, absent_records=restored)
 
 
 def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_observer=None,
@@ -167,24 +349,53 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
         raise BriefAnalysisError('client_unavailable', 'Chưa cung cấp client phân tích brief.')
     segments = [dict(id=s['id'], text=safe[s['start']:s['end']]) for s in source_segments(brief)]
     schema, trace, usage, issues = routing_schema(segments), [], [], []
+    previous_assignments = None
+    source_labels = labelled_segment_hints(segments)
     if blocked:
         trace.append(dict(event='quarantined_sentences', count=len(blocked)))
     for attempt in range(1, max_repairs + 2):
         response = None
         trace.append(dict(event='generate' if attempt == 1 else 'repair', phase='routing', attempt=attempt))
+        payload = dict(source_segments=segments, repair_issues=issues)
+        if source_labels:
+            payload['labelled_present_fields'] = source_labels
+        if previous_assignments is not None:
+            payload['previous_assignments'] = previous_assignments
         try:
             response = client.json(system=ROUTING_SYSTEM,
-                                   user=json.dumps(dict(source_segments=segments, repair_issues=issues), ensure_ascii=False),
+                                   user=json.dumps(payload, ensure_ascii=False),
                                    schema=schema, name='brand_brief_routing', maxTokens=ROUTING_TOKENS)
             if not isinstance(response, dict) or 'data' not in response:
                 raise ProviderError('invalid_response', 'Client trả envelope không hợp lệ.')
             usage.append(dict(phase='routing', usage=copy.deepcopy(response.get('usage'))))
-            assignments = check_assignments(response['data'], segments)
+            candidate = copy.deepcopy(response['data'])
+            validate(schema, candidate)
+            removed = []
+            for row in list(candidate['assignments']):
+                source = next(s['text'] for s in segments if s['id'] == row['segment_id'])
+                compatible = [text for text, field in routed_sentence_fields(source) if field == row['field']]
+                if (row['state'] == 'present' and row['field'] == 'products'
+                            and labelled_source_field(source) == 'products'
+                            and all(field == 'products' for _, field in routed_sentence_fields(source))
+                            and compatible and all(unknown_information('products', text) for text in compatible)):
+                    candidate['assignments'].remove(row)
+                    removed.append(dict(field=row['field'], segment_id=row['segment_id']))
+            if removed:
+                trace.append(dict(event='explicit_unknown_not_materialized', assignments=removed))
+            assignments = check_assignments(candidate, segments)
         except (ContractError, ProviderError) as error:
             if isinstance(error, ProviderError) and error.code not in ('invalid_json', 'invalid_output', 'invalid_response', 'token_limit'):
                 raise BriefAnalysisError('provider_failed', 'Client phân loại thất bại; không tạo hồ sơ.', attempts=attempt, trace=trace) from None
             raw = error.issues if isinstance(error, ContractError) else safe_schema_issues(error.schema_issues, schema) or [dict(code=error.code, path='/')]
             issues = extraction_issues(raw[:30], schema)
+            failed_candidate = response.get('data') if isinstance(response, dict) else getattr(error, 'output', None)
+            previous_assignments = routing_repair_snapshot(failed_candidate, schema)
+            issues = bind_repair_issues(issues, failed_candidate, segments)
+            for issue in issues:
+                if issue['code'] == 'absence_not_explicit':
+                    issue['explanation'] = ('Nguồn không xác nhận vắng mặt toàn trường. Nếu chưa biết/chưa xác định, '
+                                            'bỏ assignment này khỏi routing; không đổi sang present. '
+                                            'Hạn chế một loại claim không phải vắng mọi claims. Đọc binding và sửa tất cả lỗi.')
             if invalid_candidate_observer is not None and isinstance(response, dict) and 'data' in response:
                 try:
                     invalid_candidate_observer(response['data'], attempt=attempt, issues=copy.deepcopy(issues))

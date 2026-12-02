@@ -130,6 +130,11 @@
   font-size: 12px;
 }
 
+@media (max-width: 600px) {
+  .admin-evaluations > .list-toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
+  .admin-evaluations .admin-eval-filter { min-width: 0; max-width: 100%; }
+}
+
 .admin-eval-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -154,25 +159,7 @@
   background: var(--accent-pale);
 }
 
-.admin-eval-select {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
 
-.admin-eval-select svg {
-  flex: none;
-  color: var(--accent-strong);
-}
 
 .admin-eval-details {
   min-width: 0;
@@ -210,6 +197,63 @@
 .admin-eval-details li + li {
   margin-top: 4px;
 }
+
+.admin-brand-evaluation {
+  margin-block: 16px;
+  padding-block: 4px 16px;
+  border-block: 1px solid var(--line);
+  line-height: 1.65;
+}
+.admin-brand-evaluation > label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+}
+.admin-brand-evaluation input[type="checkbox"] { flex: none; margin-top: 6px; }
+.admin-brand-evaluation > details { margin-block: 12px; }
+.admin-brand-evaluation summary { cursor: pointer; font-weight: 600; }
+
+.compact-brand-evaluation { border: 0; padding: 0; margin: 18px 0 0; }
+.brand-eval-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand-eval-heading h3 { margin: 0; }
+.brand-eval-status { font-size: 12px; color: var(--muted); }
+.brand-eval-threshold { display: block; color: var(--muted); margin-top: 4px; }
+.brand-eval-review-note { font-size: 13px; padding-left: 10px; border-left: 2px solid var(--amber); color: var(--muted); }
+.brand-eval-fold { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; font-size: 13px; line-height: 1.65; }
+.brand-eval-fold > summary { cursor: pointer; font-weight: 600; }
+.brand-eval-fold > summary > span { display: block; margin: 2px 0 0 14px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.brand-eval-action label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
+.brand-eval-action input { flex: none; margin-top: 4px; }
+.brand-eval-metrics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 18px; margin-top: 14px; border-top: 1px solid var(--line); }
+.brand-eval-metrics.visibility-eval-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.brand-eval-metrics > div { display: grid; gap: 5px; min-width: 0; }
+.brand-eval-metrics > div > span { font-size: 12px; color: var(--muted); }
+.brand-eval-metrics strong { font-size: 30px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.visibility-eval-metrics strong { font-size: clamp(21px, 2vw, 28px); }
+.brand-eval-completion { border-bottom: 1px solid var(--line); padding-bottom: 14px; font-size: 13px; }
+
+.brand-review-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.brand-case-controls { padding: 20px; position: sticky; top: 80px; font-size: 13px; }
+.brand-case-controls > label { display: block; margin-bottom: 14px; }
+
+
+.brand-case-controls .brand-case-values { min-width: 0; font-size: 13px; }
+.brand-case-controls .brand-case-values :is(th, td) { padding: 11px 8px; font-size: inherit; }
+.brand-case-controls h2 { font-size: 18px; }
+.brand-case-content { white-space: pre-wrap; }
+.brand-case-text .brand-case-meta { font: 400 13px/1.65 "Be Vietnam Pro", sans-serif; color: var(--muted); margin-bottom: 22px; }
+.brand-case-text mark { padding: 1px 3px; border-radius: 3px; }
+.brand-case-text mark[data-entity="brand"] { background: var(--green-pale); color: inherit; border-bottom: 2px solid var(--green); }
+.brand-case-text mark[data-entity="competitor"] { background: var(--amber-pale); color: inherit; border-bottom: 2px solid var(--amber); }
+.brand-label-reason { border-top: 1px solid var(--line); margin-top: 30px; padding-top: 14px; font: 400 14px/1.65 "Be Vietnam Pro", sans-serif; }
+.brand-label-reason h2 { font: 600 14px "Be Vietnam Pro", sans-serif; }
+.brand-case-values { width: 100%; margin-block: 18px; }
+.brand-case-values > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.brand-case-values dd { margin: 0; font-weight: 600; }
+.brand-case-values tr[data-mismatch] { background: var(--red-pale); }
+.brand-case-citations { overflow-wrap: anywhere; }
+@media (max-width: 850px) { .brand-case-controls { position: static; } .brand-case-layout { grid-template-columns: minmax(0, 1fr); } }
 
 .admin-editorial-model {
   padding: 10px 0;
@@ -702,4 +746,194 @@
 @media (max-width: 800px) {
   .editorial-reader-layout { grid-template-columns: minmax(0, 1fr); }
   .editorial-review-notes { position: static; grid-row: 1; max-height: clamp(280px, 58vh, 490px); }
+}
+
+
+/* Shared UC01/UC07 evaluation: compact results, optional paid actions. */
+.compact-brand-evaluation .brand-eval-metrics { margin-top: 12px; padding-block: 16px 12px; }
+.compact-brand-evaluation .brand-eval-completion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding-bottom: 10px; }
+.compact-brand-evaluation .brand-eval-threshold { display: inline; margin: 0; font-size: 12px; }
+.brand-eval-date { font-size: 12px; color: var(--muted); margin: 8px 0 12px; }
+.compact-brand-evaluation .brand-eval-review-note { margin: 12px 0; padding: 8px 12px; background: var(--paper-warm); border-left: 2px solid var(--amber); border-radius: 0 6px 6px 0; }
+.compact-brand-evaluation .brand-eval-rerun { background: var(--paper); padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.brand-eval-action { padding-top: 8px; }
+.brand-eval-action > p { margin: 6px 0 12px; }
+.brand-eval-action .button { width: 100%; margin-top: 4px; }
+.brand-eval-action label { line-height: 1.6; }
+.brand-scenario-list { list-style: none; padding: 0; margin: 14px 0; }
+.brand-scenario-list > li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.brand-scenario-list .brand-scenario-status { flex: none; font-size: 11px; line-height: 1.5; font-weight: 500; border-radius: 5px; padding: 3px 7px; background: var(--surface-cool); color: var(--muted); }
+.brand-scenario-status[data-outcome="reported_pass"], .brand-scenario-status[data-outcome="controlled_pass"] { background: var(--green-pale); color: var(--green); }
+.brand-scenario-status[data-outcome="reported_fail"] { background: var(--amber-pale); color: var(--amber); }
+.brand-eval-explanation { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.brand-case-run { padding: 14px; margin: 14px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.brand-case-run .button { width: 100%; margin-top: 12px; }
+.brand-case-run .role-context { font-size: 12px; margin-bottom: 0; }
+.brand-case-consent { display: flex; align-items: flex-start; gap: 9px; line-height: 1.6; }
+.brand-case-controls input[type="checkbox"] { display: inline-block; width: 16px; height: 16px; min-height: 0; flex: 0 0 16px; padding: 0; margin: 3px 0 0; accent-color: var(--accent); }
+@media (max-width: 600px) { .brand-scenario-list > li { flex-wrap: wrap; gap: 5px; } }
+
+
+/* Dedicated grading reader, aligned with the UC05 workspace. */
+.brand-grading-topline { display: flex; align-items: center; gap: 18px; margin: 0 0 22px; }
+.brand-grading-topline .editorial-reader-back { margin: 0; }
+.brand-grading-topline > span { margin-left: auto; font-size: 12px; color: var(--muted); }
+.brand-grading-layout { grid-template-columns: minmax(0, 2.15fr) minmax(340px, 1fr); gap: 24px; align-items: start; }
+.brand-grading-input { min-height: 560px; padding: 48px 52px; }
+.brand-input-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin-bottom: 28px; }
+.brand-input-heading > span:first-child { font-weight: 600; color: var(--accent-strong); }
+.brand-input-heading > span:nth-child(2) { border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; }
+.brand-grading-input .brand-case-content { font-family: 'Be Vietnam Pro', sans-serif; font-size: clamp(22px, 2vw, 30px); line-height: 1.75; margin: 0 0 26px; font-weight: 500; }
+.brand-case-legend { display: flex; gap: 18px; color: var(--muted); font-size: 12px; }
+.brand-case-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.brand-case-legend i { width: 10px; height: 10px; background: var(--green-pale); border: 1px solid var(--green); }
+.brand-case-legend i[data-entity="competitor"] { background: var(--amber-pale); border-color: var(--amber); }
+.brand-input-context { border-top: 1px solid var(--line); margin-top: 32px; padding-top: 20px; font-size: 14px; line-height: 1.8; }
+.brand-input-context h2 { font: 600 13px 'Be Vietnam Pro', sans-serif; margin: 0 0 8px; }
+.brand-input-context p { margin: 6px 0; }
+.brand-input-context .role-context { font-size: 12px; }
+.brand-case-controls.brand-grader { padding: 0; overflow: hidden; position: sticky; top: 88px; }
+.brand-grader-actions { padding: 18px 18px 16px; border-bottom: 1px solid var(--line); }
+.brand-grader-actions .editorial-reader-stepper { margin: 0 0 14px; }
+.brand-grader-actions .brand-case-consent { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+.brand-grader-actions > .button { width: 100%; min-height: 42px; }
+.brand-grader-results { padding: 20px 18px; overflow-y: auto; max-height: calc(100dvh - 330px); min-height: 300px; }
+.brand-grader-result-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.brand-grader-result-heading h2 { font-size: 16px; margin: 0; }
+.brand-grader-result-tag { color: var(--amber); background: var(--amber-pale); border-radius: 5px; padding: 3px 7px; font-size: 11px; white-space: nowrap; }
+.brand-grader-result-tag[data-matched="true"] { color: var(--green); background: var(--green-pale); }
+.brand-result-caption { margin: 8px 0 18px; font-size: 12px; color: var(--muted); }
+.brand-grader .brand-case-values { margin: 12px 0 20px; }
+.brand-grader .table-scroll { margin-block: 12px 20px; }
+.brand-grader .table-scroll .brand-case-values { margin: 0; }
+.brand-history-choice, .brand-grader-filter label { display: block; font-size: 12px; margin: 16px 0; }
+
+.brand-grading-note { border-left: 2px solid var(--amber); padding-left: 10px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.brand-grader-filter { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; }
+.brand-grader-filter summary { font-weight: 500; cursor: pointer; }
+.brand-grading-footnote { font-size: 11px; line-height: 1.7; color: var(--muted); margin: 18px 0 0; }
+@media (max-width: 1000px) { .brand-grading-input { padding: 30px; } .brand-grading-layout { grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 18px; } }
+@media (max-width: 850px) { .brand-grading-layout { grid-template-columns: minmax(0, 1fr); } .brand-case-controls.brand-grader { position: static; } .brand-grader-results { max-height: none; } .brand-grading-input { min-height: 0; padding: 24px; } .brand-grading-topline { flex-wrap: wrap; gap: 8px; } .brand-grading-topline > span { margin-left: 0; } }
+
+
+/* Case review workspace. */
+.brand-review-workspace { display: grid; grid-template-columns: 270px minmax(0,1fr); gap: 24px; align-items: start; }
+.brand-case-browser { padding: 18px 0 0; min-width: 0; }
+.brand-case-browser-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.brand-case-browser-heading h2 { font-size: 14px; margin: 0; }
+.brand-case-browser-heading > span { font-size: 12px; color: var(--muted); }
+.brand-case-browser > label { display: block; color: var(--muted); font-size: 12px; margin: 12px 0; }
+
+.brand-case-browser-list { max-height: calc(100dvh - 340px); min-height: 180px; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 18px; padding-top: 6px; }
+.brand-case-browser-list > button { display: block; width: 100%; text-align: left; padding: 13px 12px; border: 0; border-radius: 7px; margin: 3px 0; color: var(--ink); background: transparent; }
+.brand-case-browser-list > button:hover { background: var(--surface-cool); }
+.brand-case-browser-list > button[aria-current="true"] { background: var(--accent-pale); box-shadow: inset 3px 0 var(--accent-strong); }
+.brand-case-list-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; gap: 6px; }
+.brand-case-list-meta > span { color: var(--amber); }
+.brand-case-list-meta > span[data-matched="true"] { color: var(--green); }
+.brand-case-list-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 7px; font-size: 12px; line-height: 1.65; }
+.brand-review-stage { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-width: 0; overflow: hidden; }
+.brand-stage-toolbar { padding: 16px 28px; border-bottom: 1px solid var(--line); }
+.brand-stage-toolbar .editorial-reader-stepper { margin: 0; max-width: 440px; margin-left: auto; }
+
+.brand-review-question { padding: 26px 32px 18px; }
+.brand-review-eyebrow { font-size: 12px; color: var(--muted); margin: 0 0 16px; }
+.brand-review-question .brand-case-content { font: 500 clamp(20px,2vw,27px)/1.7 'Be Vietnam Pro',sans-serif; margin: 0 0 12px; }
+.brand-review-question mark { color: inherit; padding: 0 3px; border-radius: 3px; }
+.brand-review-question mark[data-entity="brand"] { background: var(--green-pale); border-bottom: 2px solid var(--green); }
+.brand-review-question mark[data-entity="competitor"] { background: var(--amber-pale); border-bottom: 2px solid var(--amber); }
+.brand-review-submit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 0 32px 24px; }
+.brand-review-submit .brand-case-consent { font-size: 12px; color: var(--muted); max-width: 420px; }
+.brand-review-submit input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 16px; margin: 3px 0 0; accent-color: var(--accent); }
+.brand-review-submit > .button { min-width: 155px; min-height: 40px; }
+.brand-review-comparison.brand-case-controls { position: static; padding: 24px 32px; border: 0; border-top: 1px solid var(--line); }
+.brand-review-comparison .brand-case-values { margin: 16px 0; }
+.brand-review-comparison .brand-history-choice { max-width: 420px; }
+.brand-review-comparison .brand-grading-note { background: var(--paper); padding: 10px 12px; border-radius: 0 6px 6px 0; }
+.brand-review-help { font-size: 12px; line-height: 1.7; color: var(--muted); margin-top: 18px; }
+.brand-review-help summary { cursor: pointer; font-weight: 500; color: var(--ink); }
+.brand-review-empty { padding: 32px; color: var(--muted); }
+@media (max-width: 850px) {
+ .brand-eval-full-detail > .compact-brand-evaluation { grid-template-columns: minmax(0,1fr); gap: 20px; }
+ .brand-eval-full-detail .brand-eval-proof { grid-column: 1; grid-row: auto; }
+ .brand-eval-full-detail .brand-eval-metrics strong { font-size: 34px; }
+ .brand-review-workspace { grid-template-columns: minmax(0,1fr); gap: 16px; }
+ .brand-case-browser { padding-top: 0; }
+ .brand-case-browser-list { max-height: 180px; min-height: 0; }
+ .brand-stage-toolbar, .brand-review-question, .brand-review-comparison.brand-case-controls { padding: 18px; }
+ .brand-review-submit { padding: 0 18px 20px; }
+ .brand-eval-full-detail .brand-eval-result-panel { padding: 20px; }
+}
+
+.brand-stage-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.brand-stage-toolbar > h2 { margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.brand-stage-toolbar .editorial-reader-stepper { min-width: 0; flex: 0 1 380px; }
+.brand-browser-caption { color: var(--muted); font-size: 11px; margin: -8px 0 16px; }
+@media (max-width: 600px) { .brand-stage-toolbar { flex-wrap: wrap; } .brand-stage-toolbar .editorial-reader-stepper { flex-basis: 100%; } }
+
+/* Batch grading is the primary action; the overview remains a two-column report. */
+.brand-batch-bar { display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,360px); gap: 20px 40px; padding: 24px 28px; margin: 0 0 26px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.brand-batch-intro h1 { font-size: 21px; line-height: 1.5; margin: 0 0 8px; }
+.brand-batch-intro p { font-size: 13px; color: var(--muted); line-height: 1.7; max-width: 640px; margin: 6px 0; }
+.brand-batch-intro .brand-batch-meta { font-size: 12px; margin-top: 16px; }
+.brand-batch-action { display: grid; gap: 10px; align-content: center; }
+.brand-batch-action .brand-case-consent { font-size: 12px; color: var(--muted); }
+.brand-batch-action input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 16px; margin: 3px 0 0; accent-color: var(--accent); }
+.brand-batch-action > .button { width: 100%; min-height: 42px; }
+.brand-batch-action > small { font-size: 11px; color: var(--muted); line-height: 1.6; }
+.brand-batch-progress { grid-column: 1/-1; display: flex; align-items: center; gap: 14px; font-size: 12px; }
+.brand-batch-progress progress { flex: 1; accent-color: var(--accent); height: 7px; }
+.brand-case-paging { display: flex; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
+.admin-eval-details .brand-eval-result-panel > p:has(.button) { margin-block: 16px; }
+.admin-eval-details .brand-eval-metrics { margin-top: 12px; padding-block: 16px; }
+.admin-eval-details .brand-eval-metrics strong { font-size: 30px; }
+@media (max-width: 850px) { .brand-batch-bar { grid-template-columns: minmax(0,1fr); padding: 20px; gap: 16px; } }
+
+.brand-batch-notice { grid-column: 1/-1; background: var(--paper-warm); border-left: 2px solid var(--amber); padding: 10px 12px; font-size: 12px; color: var(--muted); margin: 0; }
+
+.brand-campaign-summary { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 20px 24px; margin: 0 0 24px; display: flex; flex-wrap: wrap; gap: 16px 36px; font-size: 13px; }
+.brand-campaign-summary > div { display: grid; gap: 5px; }
+.brand-campaign-summary > div > span, .brand-campaign-summary > p { color: var(--muted); font-size: 12px; }
+.brand-campaign-summary > p { margin-left: auto; }
+.brand-campaign-summary > ul { flex-basis: 100%; list-style: none; margin: 0; padding: 0; }
+.brand-campaign-summary li { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); padding: 9px 0; }
+@media(max-width:600px) { .brand-campaign-summary > p { margin-left: 0; } }
+
+.scenario-evidence { flex-basis:100%; min-width:0; width:100%; }
+.scenario-evidence-item { border-top:1px solid var(--line); }
+.scenario-evidence-item > summary { display:flex; align-items:center; justify-content:space-between; gap:16px; cursor:pointer; padding:15px 0; list-style:none; }
+.scenario-evidence-item > summary > span:first-child { display:flex; align-items:center; gap:12px; }
+.scenario-number { color:var(--muted); font-size:12px; }
+.scenario-state { font-size:11px; padding:4px 8px; background:var(--paper-warm); border-radius:4px; white-space:nowrap; }
+.scenario-state[data-status=passed] { background:var(--green-pale); color:var(--green); }
+.scenario-evidence-item > summary strong::after { content:' ＋'; font-weight:400; color:var(--muted); }
+.scenario-evidence-item[open] > summary strong::after { content:' −'; }
+.scenario-evidence-body { padding:0 0 20px 25px; max-width:100%; overflow-wrap:anywhere; }
+.scenario-evidence-body h3 { font-size:14px; margin:20px 0 12px; }
+.scenario-scope { color:var(--muted); font-size:12px; }
+.scenario-evidence-body .brand-batch-notice { margin:10px 0; }
+.scenario-checks > div { display:flex; justify-content:space-between; gap:20px; padding:12px 0; border-bottom:1px solid var(--line); }
+.scenario-checks p { margin:5px 0 0; color:var(--muted); font-size:12px; }
+.scenario-checks > div > span { white-space:nowrap; font-size:12px; }
+.scenario-checks span[data-passed=true] { color:var(--green); }
+.scenario-section { border-bottom:1px solid var(--line); padding:13px 0; }
+.scenario-section > summary { cursor:pointer; font-weight:500; }
+.scenario-section small { color:var(--muted); }
+.scenario-brief { white-space:pre-wrap; font:inherit; line-height:1.8; max-height:330px; overflow:auto; padding:12px; background:var(--bg); }
+.scenario-profile > div { display:grid; grid-template-columns:160px minmax(0,1fr); gap:14px; padding:8px 0; }
+.scenario-profile dt { color:var(--muted); }
+.scenario-profile dd { margin:0; }
+.scenario-section blockquote { margin:12px 0; padding-left:12px; border-left:2px solid var(--line); }
+.scenario-section blockquote p { margin:4px 0; }
+.scenario-prompts { max-height:430px; overflow:auto; padding-left:24px; }
+.scenario-prompts li { display:list-item; padding:10px 0; }
+.scenario-prompts p { margin:4px 0; }
+@media(max-width:600px) { .scenario-evidence-body { padding-left:0; } .scenario-evidence-item > summary { align-items:flex-start; } .scenario-profile > div { grid-template-columns:1fr; gap:4px; } }
+
+.scenario-intent-review { padding:10px 0; border-top:1px solid var(--line); }
+.scenario-intent-review p { color:var(--muted); margin:5px 0; }
+
+.admin-eval-select svg {
+  flex: none;
+  color: var(--accent-strong);
 }

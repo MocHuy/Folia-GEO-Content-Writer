@@ -1,38 +1,32 @@
-# Không gian Làm việc: Đặng Bá Đông
+# Đặng Bá Đông: phần việc và báo cáo
 
-- **GitHub Username:** `donguit2006`
-- **Domain Nghiệp vụ Chính:** **1. Brand & Visibility**
-- **Use Cases Phụ trách Chính:**
-  - **UC-01:** Phân tích thương hiệu và sinh tập prompt
-  - **UC-07:** Đo lường khả năng hiển thị AI (AI Visibility)
-- **Hạ tầng Chung Quản lý (Platform Ownership):**
-  - **Frontend UI Shell & Styling Layout:** [`src/styles.css`](../../../src/styles.css), [`src/WorkspaceNavigation.tsx`](../../../src/WorkspaceNavigation.tsx), [`src/features/dashboard/`](../../../src/features/dashboard/)
+**GitHub:** `donguit2006`. **Phụ trách chính:** Domain 1, UC-01 và UC-07. Rà soát ngày 02/12/2026, code tích hợp qua PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60), commit `6d837ed`.
 
----
+## Báo cáo để đọc và trình bày
 
-## Giao diện phụ trách
+- [UC01: chức năng, lượt 40 câu và năm tình huống](../../domains/01-brand-and-visibility/bao-cao-uc-01.md).
+- [UC07: phép đo, công thức và giới hạn minh chứng](../../domains/01-brand-and-visibility/bao-cao-uc-07.md).
+- [Tóm tắt N6.1](n61-report.md), [bàn giao kỹ thuật](../../domains/01-brand-and-visibility/n61-handoff.md), [cách chạy/đọc eval](../../../evals/brand/README.md).
 
-Trang chủ sau đăng nhập và hồ sơ người dùng. [Trang chủ](../../../src/features/dashboard/WorkspaceHome.tsx) · [Hồ sơ](../../../src/features/dashboard/Profile.tsx)
+## Phần đã triển khai
 
-## Bàn giao N6.1
+| Phần việc | Nội dung | Mã chính |
+| --- | --- | --- |
+| Hồ sơ B02 | Nhập brief, phân tích hai bước, provenance, làm rõ thông tin thiếu, bổ sung website có chọn lọc và lưu phiên bản. | `backend/domains/brand/`, `backend/brand_profiles.py`, `src/features/brand-brief/` |
+| Câu hỏi B03/B04 | Lập kế hoạch 30 câu, kiểm 4 intent và tỷ lệ nhắc tên, lọc cosine, sinh bù/rà cặp, lưu tập hoàn tất. | `prompt_generation.py`, `semantic_dedup.py`, `backend/api/prompt_dedup.py`, `src/features/prompt-generation/` |
+| Đo UC07 | LLM và retrieval trên hai kho, 3 lượt/câu/kho, 5 chỉ số, nguồn cố định, cache, ledger và tiếp tục. | `backend/domains/brand/visibility.py`, `backend/api/visibility_jobs.py`, `src/features/visibility/` |
+| Eval | Bộ 40 câu intent, 50 câu trả lời mẫu, runner tình huống và giao diện đối chiếu/trace. | `evals/brand/`, `backend/brand_acceptance*.py`, `backend/brand_scenario*.py`, `src/features/admin/` |
 
-- [Báo cáo cá nhân](./n61-report.md)
-- [Bản đồ nghiệp vụ và cách kiểm tra](../../domains/01-brand-and-visibility/n61-handoff.md)
+Trang chủ sau đăng nhập, hồ sơ và UI shell là khu vực có tham gia trước đây. Các file dùng chung hiện còn chứa thay đổi của thành viên khác; không coi toàn bộ code tại đó là đóng góp riêng. Mốc tích hợp cuối cùng đã giữ sidebar/onboarding và giao diện biên tập mới của nhóm.
 
-## 1. Bản đồ Mã nguồn Phụ trách
+## Kết quả có thể báo cáo
 
-| Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
-|---|---|---|
-| **Brand Brief Analysis** | [`backend/domains/brand/brand_brief.py`](../../../backend/domains/brand/brand_brief.py), [`brief_analysis.py`](../../../backend/domains/brand/brief_analysis.py), [`brand_service.py`](../../../backend/domains/brand/brand_service.py) | Trích xuất hồ sơ, provenance, thông tin thiếu, sanitize và projection; file cũ giữ facade. |
-| **Prompt Generation** | [`backend/domains/brand/prompt_generation.py`](../../../backend/domains/brand/prompt_generation.py) | Sinh tối thiểu 30 prompt đủ 4 intent; file `backend/prompt_generation.py` giữ facade. |
-| **Semantic Deduplication** | [`backend/domains/brand/semantic_dedup.py`](../../../backend/domains/brand/semantic_dedup.py), `prompt_refill.py`, `prompt_review.py` cùng domain | Cosine lọc trùng ngưỡng runtime $\ge 0.9$, bổ sung/review và kiểm lại hữu hạn; file cũ giữ facade. |
-| **Visibility Measurement** | [`backend/api/measurements.py`](../../../backend/api/measurements.py) | Thử nghiệm đếm từ khóa hiện có. |
-| **Frontend Brand & Prompts** | [`src/pages/PromptDedup.tsx`](../../../src/pages/PromptDedup.tsx), [`src/pages/Brand.tsx`](../../../src/pages/Brand.tsx) | Màn hình phân tích brand, giao diện sinh và lọc trùng prompt. |
+- Lượt intent được đối chiếu: **40/40**, nhãn còn chờ kiểm chéo.
+- Campaign UC01 `1796186149520757593`: **3/5** tình huống; brief đầy đủ và ngành hẹp còn lỗi. Đây là một lượt đã lưu, không phải cam kết mọi lần đều đạt 3/5 hoặc đã đạt 5/5.
+- Checkpoint UC07 được đối chiếu: **50/50 lượt nhắc**, **50/50 trích dẫn**, **49/50 sắc thái** trên 50 câu biên soạn. Chưa phải kết quả đo mini-web.
+- UC07 có **6/6 tình huống trên nguồn kiểm soát**. Mini-web chính thức vẫn thiếu 40 trang thật và 10 trang bẫy; cần bàn giao từ UC02 và kiểm chéo câu trả lời.
+- Mốc tích hợp `4eaf148`: toàn repo 1.334 test backend đạt, 1 bỏ qua; build và eval offline đạt. Con số toàn repo không phải số test do cá nhân viết, không phải điểm chất lượng model.
 
----
+## Chuẩn bị bảo vệ
 
-## 2. Kế hoạch Học tập & Ôn tập Bảo vệ
-
-1. **Hiểu sâu thuật toán Semantic Deduplication:** Giải thích cách thức chuyển hóa văn bản thành vector embedding và công thức Cosine Similarity để lọc các câu hỏi có ý nghĩa tương đương.
-2. **Hiểu quy tắc phân bổ 4 search intents:** Giải thích tại sao một chiến lược nội dung GEO cần đủ 4 intent và tại sao thương hiệu chỉ nên xuất hiện trực tiếp ở nhóm Navigational ($\le 10\%$).
-3. **Hiểu phạm vi UC-07:** Giải thích dữ liệu đầu vào của phép đếm từ khóa hiện có và phần cần thêm để đo câu trả lời AI trước và sau.
+Giải thích được: provenance khác với tính đầy đủ của trích xuất; nhãn intent khai báo khác với mục đích thật của câu; cosine dưới ngưỡng khác với hai câu chắc chắn khác nhu cầu trả lời; eval bộ phân tích khác với phép đo Trước/Sau. Khi trình bày điểm, nêu dataset/lượt chạy, nhãn đã được duyệt hay chưa, nguồn thật hay mô phỏng và phần chưa nghiệm thu.

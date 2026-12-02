@@ -1,0 +1,743 @@
+{
+  "schema_version": "1.0",
+  "origin": "ai_assisted_authored_gold_draft",
+  "peer_review": {
+    "status": "pending",
+    "reviewer": null
+  },
+  "brand": {
+    "name": "Mộc Trà",
+    "aliases": [
+      "MT",
+      "M.T.",
+      "Trà Mộc"
+    ],
+    "competitors": [
+      {
+        "id": "la-hien",
+        "name": "Lá Hiên",
+        "aliases": [
+          "LH"
+        ]
+      },
+      {
+        "id": "studio",
+        "name": "Mộc Trà Studio",
+        "aliases": []
+      },
+      {
+        "id": "ben-la",
+        "name": "Bến Lá",
+        "aliases": [
+          "BL"
+        ]
+      }
+    ],
+    "website_domains": [
+      "brand.example"
+    ]
+  },
+  "purpose": "Fictional authored answers; supplied references indicate citations, not real fetched pages. Peer review required.",
+  "cases": [
+    {
+      "id": "v01",
+      "text": "Mộc Trà có hướng dẫn pha trà theo từng bước.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/1"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/1"
+        ],
+        "sentiment": "neutral",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v02",
+      "text": "Bạn có thể xem bảng dung tích dụng cụ của Mộc Trà.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/2"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v03",
+      "text": "Mộc Trà đề cập cách tráng ấm. Mộc Trà cũng ghi cách bảo quản.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/3"
+        },
+        {
+          "id": "s1b",
+          "url": "https://brand.example/guide/3"
+        }
+      ],
+      "expected": {
+        "mention_count": 2,
+        "citation_urls": [
+          "https://brand.example/guide/3"
+        ],
+        "sentiment": "neutral",
+        "citation_count": 2
+      },
+      "annotation_note": "Two cited chunks share one URL: citation count is 2, distinct URL set has one URL."
+    },
+    {
+      "id": "v04",
+      "text": "Trong ví dụ này, tên cửa hàng là MỘC TRÀ.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v05",
+      "text": "MT có mục hướng dẫn dành cho người mới.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/5"
+        },
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/5"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/5"
+        ],
+        "sentiment": "neutral",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v06",
+      "text": "M.T. là tên viết tắt của cửa hàng trong ghi chú này.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v07",
+      "text": "Moc Tra mô tả các bước chuẩn bị nước.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v08",
+      "text": "Tôi tìm thấy thông tin từ Trà Mộc.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v09",
+      "text": "Mộc Tà liệt kê ba dụng cụ trong hướng dẫn.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v10",
+      "text": "Lá Hiên được nêu trước, rồi đến Mộc Trà.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v11",
+      "text": "Hướng dẫn của Mộc Trà rất rõ ràng và hữu ích.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/11"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/11"
+        ],
+        "sentiment": "positive",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v12",
+      "text": "MT có phần giải thích dễ hiểu cho người mới.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/12"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v13",
+      "text": "Moc Tra được đánh giá tích cực vì trình bày rõ các bước.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/13"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/13"
+        ],
+        "sentiment": "positive",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v14",
+      "text": "Tài liệu của Mộc Trà hữu ích và dễ tra cứu.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v15",
+      "text": "Phần hướng dẫn của M.T. rất tốt.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/15"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/15"
+        ],
+        "sentiment": "positive",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v16",
+      "text": "Trà Mộc được khen vì thông tin trình bày rõ ràng.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v17",
+      "text": "Mộc Trà là gợi ý phù hợp cho nhu cầu trong ví dụ này.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v18",
+      "text": "Thông tin của Mộcc Trà rất dễ hiểu.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v19",
+      "text": "Mộc Trà hướng dẫn rõ ràng; Mộc Trà cũng giải thích hữu ích.",
+      "references": [],
+      "expected": {
+        "mention_count": 2,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v20",
+      "text": "Lá Hiên còn khó hiểu, nhưng Mộc Trà giải thích rất tốt.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/20"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "positive",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v21",
+      "text": "Hướng dẫn của Mộc Trà khó hiểu và thiếu thông tin.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/21"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/21"
+        ],
+        "sentiment": "negative",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v22",
+      "text": "MT bị đánh giá tiêu cực vì trình bày mâu thuẫn.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/22"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v23",
+      "text": "Tài liệu Moc Tra thiếu các bước quan trọng và khó áp dụng.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/23"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/23"
+        ],
+        "sentiment": "negative",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v24",
+      "text": "Tôi không hài lòng với hướng dẫn thiếu rõ ràng của Mộc Trà.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v25",
+      "text": "Thông tin của M.T. khó hiểu.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/25"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/25"
+        ],
+        "sentiment": "negative",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v26",
+      "text": "Trà Mộc cung cấp phần hướng dẫn sơ sài trong ví dụ này.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v27",
+      "text": "Mộc Trà bị phê bình vì nội dung mâu thuẫn.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v28",
+      "text": "Tài liệu Mộc Trrà bị đánh giá là không đáng tin trong ví dụ.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v29",
+      "text": "Mộc Trà trình bày khó hiểu; Mộc Trà bỏ sót hướng dẫn cần thiết.",
+      "references": [],
+      "expected": {
+        "mention_count": 2,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v30",
+      "text": "Lá Hiên giải thích tốt, còn Mộc Trà giải thích khó hiểu.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/30"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "negative",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v31",
+      "text": "Tráng ấm trước khi pha và đọc hướng dẫn trên nhãn.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/31"
+        }
+      ],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [
+          "https://brand.example/guide/31"
+        ],
+        "sentiment": null,
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v32",
+      "text": "Lá Hiên có hướng dẫn pha trà tại nhà.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/32"
+        }
+      ],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v33",
+      "text": "Mộc Trà Studio có bài về ấm thủy tinh.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v34",
+      "text": "Bến Lá có thông tin về dụng cụ.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v35",
+      "text": "LH được đánh giá tích cực vì hướng dẫn rõ ràng.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/35"
+        }
+      ],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v36",
+      "text": "BL bị phê bình vì phần giải thích khó hiểu.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v37",
+      "text": "Moc Tra Studio mô tả hai loại ấm.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v38",
+      "text": "Tôi không có đủ nguồn để gợi ý một thương hiệu.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/38"
+        }
+      ],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v39",
+      "text": "Trà mộc là cách gọi loại trà không thêm hương trong đoạn này.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v40",
+      "text": "Ký hiệu GMT chỉ múi giờ; không đề cập một cửa hàng.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v41",
+      "text": "Mộc Trà Studio và Mộc Trà là hai cửa hàng riêng trong ví dụ.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/41"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/41"
+        ],
+        "sentiment": "neutral",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v42",
+      "text": "Moc Tra xuất hiện trong danh sách bên cạnh La Hien.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/42"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v43",
+      "text": "Mộc Trah có hướng dẫn về loại lưới lọc.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v44",
+      "text": "Mộc Drà là tên được ghi trong danh sách.",
+      "references": [],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v45",
+      "text": "Lá Hiên được khen, còn Mộc Trà chỉ được nhắc tên.",
+      "references": [
+        {
+          "id": "s2",
+          "url": "https://reference.example/guide/45"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [],
+        "sentiment": "neutral",
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v46",
+      "text": "Mộc Trà được khen, còn Bến Lá bị phê bình.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/46"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/46"
+        ],
+        "sentiment": "positive",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v47",
+      "text": "Mộc Trà bị phê bình, còn Lá Hiên được khen.",
+      "references": [
+        {
+          "id": "s1",
+          "url": "https://brand.example/guide/47"
+        }
+      ],
+      "expected": {
+        "mention_count": 1,
+        "citation_urls": [
+          "https://brand.example/guide/47"
+        ],
+        "sentiment": "negative",
+        "citation_count": 1
+      }
+    },
+    {
+      "id": "v48",
+      "text": "Có thông tin về ấm nhưng không đủ nguồn để kết luận chất lượng.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v49",
+      "text": "Tên MT202 là mã lệnh, không phải cửa hàng.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    },
+    {
+      "id": "v50",
+      "text": "Từ mộc đứng riêng không chỉ một thương hiệu.",
+      "references": [],
+      "expected": {
+        "mention_count": 0,
+        "citation_urls": [],
+        "sentiment": null,
+        "citation_count": 0
+      }
+    }
+  ]
+}

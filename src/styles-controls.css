@@ -171,3 +171,47 @@ body button:disabled, body .button:disabled { opacity: .5; box-shadow: none; cur
   body select, body select.select-sm, .date-time-filter > summary { height: 44px; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { details > summary:not([data-plain])::before { transition: none; } }
+
+/* Brand workflow controls share the common native select styling. */
+.admin-eval-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+
+.brand-case-controls > label > select, .brand-case-controls input { display: block; width: 100%; margin-top: 5px; min-height: var(--control-h); }
+
+.brand-case-controls select, .brand-case-controls input { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 9px 10px; font: inherit; }
+
+.brand-history-choice select, .brand-grader-filter select { width: 100%; margin-top: 6px; min-height: var(--control-h); }
+
+.brand-case-browser :is(input,select) { width: 100%; border: 1px solid var(--line); background: var(--surface); padding: 9px 11px; border-radius: var(--control-r); font: inherit; color: var(--ink); margin-top: 5px; min-height: var(--control-h); }
+
+.brand-stage-toolbar select { border: 1px solid var(--line); background: var(--surface); border-radius: var(--control-r); padding: 9px 10px; font: inherit; min-height: var(--control-h); width: 100%; }
+
+.prompt-generation :is(textarea, select, .prompt-table-scroll):focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+.prompt-filters select {
+  width: 100%;
+  margin-top: .35rem;
+  font: inherit;
+  background: var(--surface);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  min-height: 36px;
+}
+
+.visibility-panel :is(select, input[type="number"]) { width: 100%; margin-top: .35rem; font: inherit; }

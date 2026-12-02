@@ -1,0 +1,27 @@
+{
+  "id": "uc01-b03-moc-tra",
+  "title": "Mộc Trà · Pha trà tại nhà",
+  "fixture": {
+    "source": "data/runtime/prompt-generation-demo.json",
+    "input": ["#/brand_profile", "#/topics"],
+    "sample": "#/result/prompt_set",
+    "origin": "offline_fixture"
+  },
+  "expected": {
+    "total": 30,
+    "intentCounts": {
+      "informational": 12,
+      "navigational": 6,
+      "commercial": 6,
+      "transactional": 6
+    },
+    "brandMentions": 3
+  },
+  "rubric": [
+    "Số lượng: kiểm ít nhất 30 câu, ID duy nhất. Đối chiếu tổng và phân bổ chính xác của mẫu với bảng kiểm luật.",
+    "Độ phủ intent: mỗi nhóm chiếm ít nhất 15% tổng số câu. Tự gán nhãn theo mục đích hỏi: tìm hiểu, tìm đích cụ thể, so sánh trước khi mua, hoặc thực hiện giao dịch. Ghi ID và nhãn đề xuất cho câu lệch. Chỉ navigational được nhắc thương hiệu và tổng lượt nhắc không vượt 10%.",
+    "Bám hồ sơ: đối chiếu từng câu với persona và chủ đề đã chốt. Ghi ID của câu xa nhu cầu pha trà tại nhà hoặc ngầm khẳng định sản phẩm, giá, chính sách hay kênh bán chưa có trong hồ sơ.",
+    "Độ tự nhiên: đọc từng câu như câu người dùng sẽ hỏi AI. Ghi ID và cách viết lại nếu câu dài dòng, gượng, thiếu ngữ cảnh hoặc ghép nhiều ý định.",
+    "Điểm cần soi trong mẫu: p16–p18 dẫn tới sổ tay hư cấu dành riêng cho demo. Một số câu p19–p29 hỏi về dụng cụ, giao hàng hoặc đổi trả dù hồ sơ chưa có danh mục sản phẩm hay chính sách. Kiểm xem câu chỉ hỏi chung hay đang gán dữ kiện cho thương hiệu. Cả bộ dùng cùng từ khóa “pha trà”, cần rà mức độ cụ thể theo từng câu."
+  ]
+}

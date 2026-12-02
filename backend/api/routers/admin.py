@@ -21,6 +21,14 @@ EDITORIAL_CASE_FIELDS = {"id": str, "title": str, "excerpt": str, "expectedVerdi
 CALENDAR_CASE_FIELDS = {"id": str, "title": str, "passed": bool}
 CALENDAR_CHECK_FIELDS = {"label": str, "expected": str, "actual": str, "passed": bool}
 CALENDAR_COMPARISON_FIELDS = ("label", "before", "after")
+PROMPT_CASE_FIELDS = {"id": str, "title": str, "passed": bool, "input": dict, "sample": dict,
+                      "total": int, "intentCounts": dict, "brandMentions": int, "issues": list,
+                      "expected": dict, "rubric": list}
+RECORDED_PROMPT_FIELDS = {
+    "id": str, "title": str, "source": str, "topic": str, "persona": str,
+    "attempts": int, "repairs": int, "automaticPassed": bool, "total": int,
+    "intentCounts": dict, "brandMentions": int, "questions": list, "manualReview": dict,
+}
 PUBLISHING_CASE_FIELDS = {"id": str, "title": str, "passed": bool, "expected": str, "actual": str}
 OPTIONAL_CASE_FIELDS = {
     "editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS,
@@ -123,7 +131,8 @@ def evaluations():
     ):
         raise ApiError(503, "Báo cáo eval offline sai định dạng.")
     suites = dict(CASE_FIELDS)
-    for suite, fields in OPTIONAL_CASE_FIELDS.items():
+    for suite, fields in {**OPTIONAL_CASE_FIELDS, "promptGeneration": PROMPT_CASE_FIELDS,
+                          "promptGenerationRecorded": RECORDED_PROMPT_FIELDS}.items():
         if suite not in report:
             continue
         if not isinstance(report[suite], dict) or not isinstance(report[suite].get("cases"), list):
@@ -180,7 +189,44 @@ def evaluations():
     if not isinstance(denied, bool):
         raise ApiError(503, "Báo cáo eval offline thiếu kết quả kiểm quyền công cụ.")
     result["injection"]["publishToolDenied"] = denied
+    # Scorer output is rebuilt from saved evidence, never copied from arbitrary offline JSON.
+    from ...brand_acceptance import saved_report
+    try:
+        result["brandAcceptance"] = saved_report()
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ApiError(503, "Chưa đọc được minh chứng đánh giá UC01/UC07.") from None
+    mentions = report.get('visibilityMentions')
+    if isinstance(mentions, dict) and isinstance(mentions.get('cases'), list):
+        rows = mentions['cases']
+        if any(not isinstance(row, dict) or not isinstance(row.get('id'), str)
+               or any(type(row.get(key)) is not int or row[key] < 0 for key in ('expected', 'detected'))
+               for row in rows):
+            raise ApiError(503, 'Báo cáo nhận diện thương hiệu sai định dạng.')
+        result['visibilityMentions'] = {'cases': [dict(id=row['id'], expected=row['expected'],
+            detected=row['detected'], passed=row['expected'] == row['detected']) for row in rows]}
     return {
         "updatedAt": datetime.fromtimestamp(modified, timezone.utc).isoformat(),
         "report": result,
     }
+
+
+@router.get('/evaluations/brand-model')
+def brand_model_status(request: Request):
+    return request.app.state.brand_model_evaluation.status()
+
+
+@router.post('/evaluations/brand-model/{suite}', status_code=202)
+async def start_brand_model(suite: str, request: Request, background_tasks: BackgroundTasks):
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ApiError(400, 'Cần xác nhận trước khi chấm bằng model.') from None
+    job = request.app.state.brand_model_evaluation
+    if suite == 'intent' and isinstance(body,dict) and body.get('include_scenarios') is True:
+        arguments=job.reserve_full(body.get('confirm_provider'),body.get('token_budget'))
+        background_tasks.add_task(job.run_full,*arguments)
+        return {'started':True}
+    arguments = job.reserve(suite, body.get('confirm_provider') if isinstance(body, dict) else False,
+                            new_run=body.get('new_run') is True if isinstance(body,dict) else False)
+    background_tasks.add_task(job.run, *arguments)
+    return {'started': True}
