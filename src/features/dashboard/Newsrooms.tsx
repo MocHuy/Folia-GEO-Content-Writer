@@ -12,13 +12,12 @@ interface NewsroomSuggestion {
   origin: "fixture" | "provider";
 }
 
-export default function Newsrooms({ rooms, listError, creating, onCreatingChange, onRetry, onChoose }: {
-  rooms?: Newsroom[];
-  listError?: string;
-  creating: boolean;
-  onCreatingChange: (creating: boolean) => void;
-  onRetry: () => void;
-  onChoose: (room: Newsroom) => void;
+export function NewsroomCreateForm({
+  onCancel,
+  onCreated,
+}: {
+  onCancel: () => void;
+  onCreated: (room: Newsroom) => void;
 }) {
   const [name, setName] = useState("");
   const [brand, setBrand] = useState({ name: "", description: "", audience: "", voice: "", tagline: "", forbidden: "" });
@@ -36,7 +35,7 @@ export default function Newsrooms({ rooms, listError, creating, onCreatingChange
     setBusy(true);
     try {
       const room = await post<Newsroom>("/newsrooms", { name, brand: { ...brand, website } });
-      onChoose(room);
+      onCreated(room);
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -64,11 +63,80 @@ export default function Newsrooms({ rooms, listError, creating, onCreatingChange
   }
 
   return (
+    <form className="newsrooms-create" onSubmit={create}>
+      <div className="newsrooms-heading">
+        <h2>Tòa soạn mới</h2>
+        <button type="button" className="text-link" disabled={busy || suggesting} onClick={onCancel}>Đóng</button>
+      </div>
+      <fieldset disabled={busy || suggesting}>
+        <legend className="sr-only">Thông tin tòa soạn</legend>
+        <label>Giới thiệu thương hiệu
+          <textarea rows={3} minLength={editingProfile ? 10 : undefined} maxLength={2000} value={brand.description} onChange={(event) => setBrand({ ...brand, description: event.target.value })} placeholder="Ví dụ: Hiên Trà chia sẻ cách pha trà thảo mộc tại nhà, với lối viết nhẹ nhàng và dễ hiểu." required={editingProfile} />
+        </label>
+        <div className="newsroom-form-fields">
+          <label>Website
+            <input type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://hientrablog.wordpress.com/" maxLength={500} />
+          </label>
+          <label>Giọng văn
+            <input value={brand.voice} onChange={(event) => setBrand({ ...brand, voice: event.target.value })} placeholder="Ví dụ: Gần gũi, nhẹ nhàng" minLength={editingProfile ? 5 : undefined} maxLength={1000} required={editingProfile} />
+          </label>
+        </div>
+        <p className="newsroom-form-hint">AI dùng thông tin bạn nhập và nội dung website nếu có để gợi ý hồ sơ.</p>
+        <div className="newsroom-form-actions">
+          <button type="button" className="button button-secondary" disabled={!brand.description.trim() && !website.trim() && !brand.voice.trim() && !name.trim() && !brand.name.trim() && !brand.audience.trim()} onClick={() => void suggest()}>
+            <Sparkles size={15} aria-hidden="true" /> {suggesting ? "Đang soạn gợi ý…" : "Gợi ý bằng AI"}
+          </button>
+          {!editingProfile && <button type="button" className="text-link" onClick={() => setEditingProfile(true)}>Tự điền hồ sơ</button>}
+        </div>
+        {editingProfile && <>
+          <div className="newsroom-profile-fields">
+            <div className="newsroom-form-fields">
+              <label>Tên tòa soạn
+                <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ví dụ: Bàn biên tập Hiên Trà" maxLength={80} required />
+              </label>
+              <label>Tên thương hiệu
+                <input value={brand.name} onChange={(event) => setBrand({ ...brand, name: event.target.value })} minLength={2} maxLength={80} placeholder="Ví dụ: Hiên Trà" required />
+              </label>
+            </div>
+            <label>Độc giả mục tiêu
+              <textarea rows={2} minLength={5} maxLength={1000} value={brand.audience} onChange={(event) => setBrand({ ...brand, audience: event.target.value })} required />
+            </label>
+            <details className="newsroom-brand-fields">
+              <summary>Thông tin bổ sung</summary>
+              <label>Thông điệp thương hiệu
+                <input maxLength={160} value={brand.tagline} onChange={(event) => setBrand({ ...brand, tagline: event.target.value })} />
+              </label>
+              <label>Từ và khẳng định không sử dụng
+                <input maxLength={500} value={brand.forbidden} onChange={(event) => setBrand({ ...brand, forbidden: event.target.value })} />
+              </label>
+            </details>
+          </div>
+          <button className="button button-primary newsroom-create-submit">Tạo tòa soạn</button>
+        </>}
+      </fieldset>
+      {suggestion && <p className="newsroom-form-hint" role="status">
+        {suggestion.origin === "fixture" ? "Gợi ý từ dữ liệu mẫu." : "Gợi ý đã điền vào hồ sơ. Bạn có thể sửa trước khi tạo."}
+        {suggestion.sourceUrl && <> <a href={suggestion.sourceUrl} target="_blank" rel="noreferrer">Website đã tham khảo</a></>}
+      </p>}
+      {error && <p className="error-inline" role="alert">{error}</p>}
+    </form>
+  );
+}
+
+export default function Newsrooms({ rooms, listError, creating, onCreatingChange, onRetry, onChoose }: {
+  rooms?: Newsroom[];
+  listError?: string;
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
+  onRetry: () => void;
+  onChoose: (room: Newsroom) => void;
+}) {
+  return (
     <section className="newsrooms-panel">
         <div className="newsrooms-heading">
           <h1 className="sr-only">Tòa soạn của tôi</h1>
           {!creating && rooms && !listError && (
-            <button className="button button-primary" onClick={() => { onCreatingChange(true); setError(""); }}>
+            <button className="button button-primary" onClick={() => onCreatingChange(true)}>
               <Plus size={16} /> Tạo tòa soạn
             </button>
           )}
@@ -77,64 +145,9 @@ export default function Newsrooms({ rooms, listError, creating, onCreatingChange
           <p className="error-inline">{listError}</p>
           <button className="button button-secondary" onClick={onRetry}>Tải lại danh sách</button>
         </div>}
-        {!creating && error && <p className="error-inline" role="alert">{error}</p>}
-        {creating && rooms && !listError && <form className="newsrooms-create" onSubmit={create}>
-          <div className="newsrooms-heading">
-            <h2>Tòa soạn mới</h2>
-            <button type="button" className="text-link" disabled={busy || suggesting} onClick={() => { onCreatingChange(false); setError(""); }}>Đóng</button>
-          </div>
-          <fieldset disabled={busy || suggesting}>
-            <legend className="sr-only">Thông tin tòa soạn</legend>
-            <label>Giới thiệu thương hiệu
-              <textarea rows={3} minLength={editingProfile ? 10 : undefined} maxLength={2000} value={brand.description} onChange={(event) => setBrand({ ...brand, description: event.target.value })} placeholder="Ví dụ: Hiên Trà chia sẻ cách pha trà thảo mộc tại nhà, với lối viết nhẹ nhàng và dễ hiểu." required={editingProfile} />
-            </label>
-            <div className="newsroom-form-fields">
-              <label>Website
-                <input type="url" value={website} onChange={(event) => setWebsite(event.target.value)} placeholder="https://hientrablog.wordpress.com/" maxLength={500} />
-              </label>
-              <label>Giọng văn
-                <input value={brand.voice} onChange={(event) => setBrand({ ...brand, voice: event.target.value })} placeholder="Ví dụ: Gần gũi, nhẹ nhàng" minLength={editingProfile ? 5 : undefined} maxLength={1000} required={editingProfile} />
-              </label>
-            </div>
-            <p className="newsroom-form-hint">AI dùng thông tin bạn nhập và nội dung website nếu có để gợi ý hồ sơ.</p>
-            <div className="newsroom-form-actions">
-              <button type="button" className="button button-secondary" disabled={!brand.description.trim() && !website.trim() && !brand.voice.trim() && !name.trim() && !brand.name.trim() && !brand.audience.trim()} onClick={() => void suggest()}>
-                <Sparkles size={15} aria-hidden="true" /> {suggesting ? "Đang soạn gợi ý…" : "Gợi ý bằng AI"}
-              </button>
-              {!editingProfile && <button type="button" className="text-link" onClick={() => setEditingProfile(true)}>Tự điền hồ sơ</button>}
-            </div>
-            {editingProfile && <>
-              <div className="newsroom-profile-fields">
-                <div className="newsroom-form-fields">
-                  <label>Tên tòa soạn
-                    <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ví dụ: Bàn biên tập Hiên Trà" maxLength={80} required />
-                  </label>
-                  <label>Tên thương hiệu
-                    <input value={brand.name} onChange={(event) => setBrand({ ...brand, name: event.target.value })} minLength={2} maxLength={80} placeholder="Ví dụ: Hiên Trà" required />
-                  </label>
-                </div>
-                <label>Độc giả mục tiêu
-                  <textarea rows={2} minLength={5} maxLength={1000} value={brand.audience} onChange={(event) => setBrand({ ...brand, audience: event.target.value })} required />
-                </label>
-                <details className="newsroom-brand-fields">
-                  <summary>Thông tin bổ sung</summary>
-                  <label>Thông điệp thương hiệu
-                    <input maxLength={160} value={brand.tagline} onChange={(event) => setBrand({ ...brand, tagline: event.target.value })} />
-                  </label>
-                  <label>Từ và khẳng định không sử dụng
-                    <input maxLength={500} value={brand.forbidden} onChange={(event) => setBrand({ ...brand, forbidden: event.target.value })} />
-                  </label>
-                </details>
-              </div>
-              <button className="button button-primary newsroom-create-submit">Tạo tòa soạn</button>
-            </>}
-          </fieldset>
-          {suggestion && <p className="newsroom-form-hint" role="status">
-            {suggestion.origin === "fixture" ? "Gợi ý từ dữ liệu mẫu." : "Gợi ý đã điền vào hồ sơ. Bạn có thể sửa trước khi tạo."}
-            {suggestion.sourceUrl && <> <a href={suggestion.sourceUrl} target="_blank" rel="noreferrer">Website đã tham khảo</a></>}
-          </p>}
-          {error && <p className="error-inline" role="alert">{error}</p>}
-        </form>}
+        {creating && rooms && !listError && (
+          <NewsroomCreateForm onCancel={() => onCreatingChange(false)} onCreated={onChoose} />
+        )}
         {(!creating || !!rooms?.length) && <section className="newsrooms-list" aria-label="Danh sách tòa soạn">
           {!rooms ? <p role="status">Đang tải tòa soạn…</p> : rooms.length === 0 && !listError && !creating && (
             <p>Chưa có tòa soạn. Bạn có thể tạo mới hoặc nhờ chủ tòa soạn thêm tên tài khoản của bạn.</p>

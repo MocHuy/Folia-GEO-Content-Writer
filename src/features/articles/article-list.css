@@ -1,6 +1,6 @@
 .newsroom-articles-layout {
   display: grid;
-  grid-template-columns: minmax(245px, 0.9fr) minmax(0, 3fr);
+  grid-template-columns: minmax(0, 3fr) minmax(245px, 0.9fr);
   gap: 20px;
   align-items: start;
 }
@@ -11,29 +11,47 @@
 
 .newsroom-brand-overview {
   min-width: 0;
-  padding: 20px;
+  padding: 22px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface);
   overflow-wrap: anywhere;
 }
 
+.newsroom-brand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
 .newsroom-brand-overview h2 {
-  margin: 0 0 12px;
+  margin: 0;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
+}
+
+.newsroom-brand-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
 }
 
 .newsroom-brand-name {
   display: block;
   color: var(--ink);
-  font-size: 20px;
-  line-height: 1.4;
+  font-family: var(--article-font);
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
 }
 
 .newsroom-brand-tagline {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
@@ -41,10 +59,19 @@
 
 .newsroom-brand-overview dl {
   display: grid;
-  gap: 14px;
+  gap: 0;
   margin: 16px 0 0;
-  padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+
+.newsroom-brand-overview dl > div {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.newsroom-brand-overview dl > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .newsroom-brand-overview dt {
@@ -54,11 +81,232 @@
 }
 
 .newsroom-brand-overview dd {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   color: var(--ink);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.58;
   white-space: pre-line;
+}
+
+.newsroom-brand-overview dd.is-empty {
+  color: var(--muted);
+}
+
+.newsroom-brand-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.newsroom-brand-missing .text-link {
+  font-size: 12.5px;
+}
+
+/* Editorial getting-started roadmap when a newsroom has no articles yet */
+.newsroom-empty-card {
+  border-radius: 12px;
+}
+
+.newsroom-start-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.newsroom-start-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 24px 26px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.newsroom-start-head-copy {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.newsroom-start-hero-cta {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.newsroom-start-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 11px 26px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.newsroom-start-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.newsroom-start-bar {
+  width: 88px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--paper-warm);
+  overflow: hidden;
+}
+
+.newsroom-start-eyebrow {
+  margin: 0 0 6px;
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.newsroom-start-head h2 {
+  margin: 0;
+  font-family: var(--article-font);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+.newsroom-start-lead {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.newsroom-start-bar > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.newsroom-start-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.newsroom-start-steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 16px;
+  padding: 18px 26px;
+  border-bottom: 1px solid var(--line);
+}
+
+.newsroom-start-steps li:last-child {
+  border-bottom: 0;
+}
+
+.newsroom-start-steps li.is-primary {
+  background: color-mix(in srgb, var(--paper) 65%, var(--surface));
+}
+
+.newsroom-start-marker {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.newsroom-start-steps li.is-done .newsroom-start-marker {
+  border-color: var(--green);
+  background: var(--green-pale);
+  color: var(--green);
+}
+
+.newsroom-start-steps li.is-primary .newsroom-start-marker {
+  border-color: var(--accent);
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+}
+
+.newsroom-start-copy {
+  min-width: 0;
+}
+
+.newsroom-start-copy strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.newsroom-start-copy p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.newsroom-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.newsroom-start-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 26px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.newsroom-start-foot .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 780px) {
+  .newsroom-start-steps li {
+    grid-template-columns: 26px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .newsroom-start-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .newsroom-start-progress {
+    text-align: left;
+  }
 }
 
 .newsroom-articles-list .article-library > .list-toolbar {

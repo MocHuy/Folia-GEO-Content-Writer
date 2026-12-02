@@ -22,12 +22,20 @@ type Member = {
   canPublish: boolean;
 };
 
-export function ManageNewsroomMembers({ newsroom }: { newsroom: Newsroom }) {
+export function ManageNewsroomMembers({
+  newsroom,
+  className = "button button-secondary",
+  disabled = false,
+}: {
+  newsroom: Newsroom;
+  className?: string;
+  disabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
-    <button ref={trigger} type="button" className="button button-secondary" onClick={() => setOpen(true)}>
-      <Users size={15} aria-hidden="true" /> Thành viên
+    <button ref={trigger} type="button" className={className} disabled={disabled} onClick={() => setOpen(true)}>
+      <Users size={15} aria-hidden="true" /> <span>Thành viên</span>
     </button>
     <Modal open={open} onOpenChange={setOpen} title="Thành viên tòa soạn" description={newsroom.name}
       onCloseAutoFocus={(event) => { event.preventDefault(); trigger.current?.focus(); }}>

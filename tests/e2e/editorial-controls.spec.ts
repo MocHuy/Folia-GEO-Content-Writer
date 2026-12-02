@@ -33,9 +33,9 @@ test('date range, time dropdown and sort filter actual articles and close predic
   await expect(calendar).not.toBeVisible();
   await expect(after).toBeFocused();
   await after.click();
-  const banner = page.getByRole('banner');
-  const bannerWidth = (await banner.boundingBox())!.width;
-  await banner.click({ position: { x: bannerWidth - 12, y: 20 } });
+  const sidebar = page.getByRole('complementary', { name: 'Thanh điều hướng chính' });
+  const sidebarBox = (await sidebar.boundingBox())!;
+  await page.mouse.click(sidebarBox.x + sidebarBox.width - 8, sidebarBox.y + sidebarBox.height / 2);
   await expect(calendar).not.toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await after.click();
@@ -61,7 +61,7 @@ test('newsroom profile groups identity and fields, article keeps tools separate 
   } } })).json();
   await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${room.id}`);
   await page.goto(`/#newsrooms/${room.id}`);
-  await page.getByRole('button', { name: 'Cài đặt tòa soạn', exact: true }).click();
+  await page.getByRole('complementary', { name: 'Hồ sơ thương hiệu' }).getByRole('button', { name: 'Chỉnh sửa' }).click();
   const modal = page.getByRole('dialog', { name: 'Cài đặt tòa soạn' });
   await expect(modal.getByRole('complementary', { name: 'Thông tin tòa soạn' })).toContainText('@' + username);
   await expect(modal.getByLabel(/Giới thiệu thương hiệu/)).toBeVisible();

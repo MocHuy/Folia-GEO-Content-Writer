@@ -12,7 +12,13 @@ type Invitation = Pick<Newsroom, "canPublish"> & {
   role: Exclude<Newsroom["role"], "owner">;
 };
 
-export function InvitationNotifications({ onAccept }: { onAccept: (room: Newsroom) => void }) {
+export function InvitationNotifications({
+  onAccept,
+  hideWhenEmpty = false,
+}: {
+  onAccept: (room: Newsroom) => void;
+  hideWhenEmpty?: boolean;
+}) {
   const [invitations, setInvitations] = useState<Invitation[]>();
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -68,6 +74,7 @@ export function InvitationNotifications({ onAccept }: { onAccept: (room: Newsroo
   }
 
   const count = invitations?.length ?? 0;
+  if (hideWhenEmpty && count === 0 && !open) return null;
   return <>
     <button ref={trigger} type="button" className="icon-button newsroom-notification" title="Thông báo"
       aria-label={count ? `Thông báo, ${count} lời mời mới` : "Thông báo"}

@@ -1,0 +1,440 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  FileText,
+  Globe2,
+  House,
+  Loader2,
+  Menu,
+  MessageSquareText,
+  PencilLine,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import BrandMark, { BrandName } from "../../BrandMark";
+import { roleLabels, type Role } from "../../auth";
+import { newsroomDisplayName } from "../../app/newsroomIdentity";
+import type { Newsroom } from "../newsrooms/types";
+import type { ArticleSidebarState } from "../articles/ArticleDetail";
+import { InvitationNotifications } from "../newsrooms/members/InvitationNotifications";
+import AccountMenu from "./AccountMenu";
+import "./sidebar.css";
+
+interface WorkspaceSidebarProps {
+  username: string;
+  userRole: Role;
+  rooms: Newsroom[];
+  activeRoom?: Newsroom;
+  activeBrandName?: string;
+  activePage: string;
+  sourceCount?: number;
+  reviewBadge?: number;
+  setupCompleted?: number;
+  setupTotal?: number;
+  hasWorkspace?: boolean;
+  canCreateArticle: boolean;
+  articleControls?: ArticleSidebarState | null;
+  onSelectHome: () => void;
+  onSelectRoom: (room: Newsroom) => void;
+  onCreateNewsroom: () => void;
+  onSelectArticles: () => void;
+  onArticleDocument?: () => void;
+  onArticlePublish?: () => void;
+  onArticleToggleEdit?: () => void;
+  onArticleRecheck?: () => void;
+  onArticleRefresh?: () => void;
+  onSelectQuestions: () => void;
+  onOpenSources: () => void;
+  onOpenCalendar: () => void;
+  onOpenBrand: () => void;
+  onOpenSetupGuide?: () => void;
+  onOpenProfile: () => void;
+  onOpenHelp: () => void;
+  onLogout: () => void;
+  onAcceptInvitation: (room: Newsroom) => void;
+}
+
+export default function WorkspaceSidebar({
+  username,
+  userRole,
+  rooms,
+  activeRoom,
+  activeBrandName,
+  activePage,
+  sourceCount,
+  reviewBadge,
+  setupCompleted,
+  setupTotal = 4,
+  hasWorkspace,
+  canCreateArticle,
+  articleControls,
+  onSelectHome,
+  onSelectRoom,
+  onCreateNewsroom,
+  onSelectArticles,
+  onArticleDocument,
+  onArticlePublish,
+  onArticleToggleEdit,
+  onArticleRecheck,
+  onArticleRefresh,
+  onSelectQuestions,
+  onOpenSources,
+  onOpenCalendar,
+  onOpenBrand,
+  onOpenSetupGuide,
+  onOpenProfile,
+  onOpenHelp,
+  onLogout,
+  onAcceptInvitation,
+}: WorkspaceSidebarProps) {
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+
+  const currentRoom = activeRoom ?? rooms[0];
+  const switcherTitle = currentRoom
+    ? newsroomDisplayName(
+        currentRoom.name,
+        activeRoom && currentRoom.id === activeRoom.id ? activeBrandName : undefined,
+      )
+    : "Tòa soạn";
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
+        setSwitcherOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSwitcherOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [switcherOpen]);
+
+  const closeMobile = () => setMobileOpen(false);
+  const navAction = (fn: () => void) => () => {
+    closeMobile();
+    fn();
+  };
+
+  const inNewsroom = !!activeRoom;
+  const inWorkspace = hasWorkspace ?? inNewsroom;
+  const effectiveRoleLabel = roleLabels[activeRoom?.role ?? userRole];
+  const accountSubtitle = activeRoom ? switcherTitle : effectiveRoleLabel;
+  const articleLabel = userRole === "reviewer" ? "Hàng chờ duyệt" : "Bài viết";
+  const articlesActive = activePage === "articles" && !articleControls;
+
+  const sidebarContent = (
+    <div className="ws-sidebar-inner">
+      <div className="ws-sidebar-top">
+        <div className="ws-switcher" ref={switcherRef}>
+          <button
+            type="button"
+            className={`ws-switcher-trigger${switcherOpen ? " is-open" : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={switcherOpen}
+            onClick={() => setSwitcherOpen((open) => !open)}
+            title={switcherTitle}
+          >
+            <span className="ws-switcher-icon" aria-hidden="true">
+              <Globe2 size={14} />
+            </span>
+            <span className="ws-switcher-name">{switcherTitle}</span>
+            <ChevronDown size={14} className="ws-switcher-caret" aria-hidden="true" />
+          </button>
+
+          {switcherOpen && (
+            <div className="ws-switcher-menu" role="menu" aria-label="Chuyển tòa soạn">
+              {rooms.map((item) => {
+                const isCurrent = item.id === activeRoom?.id;
+                const label = newsroomDisplayName(
+                  item.name,
+                  isCurrent ? activeBrandName : undefined,
+                );
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    className={`ws-switcher-option${isCurrent ? " is-current" : ""}`}
+                    onClick={() => {
+                      setSwitcherOpen(false);
+                      closeMobile();
+                      onSelectRoom(item);
+                    }}
+                  >
+                    <span className="ws-switcher-copy">
+                      <strong>{label}</strong>
+                      <small>{roleLabels[item.role]}</small>
+                    </span>
+                    {isCurrent && <Check size={14} aria-hidden="true" />}
+                  </button>
+                );
+              })}
+              <div className="ws-switcher-sep" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="ws-switcher-option is-create"
+                onClick={() => {
+                  setSwitcherOpen(false);
+                  closeMobile();
+                  onCreateNewsroom();
+                }}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Tạo tòa soạn mới</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <nav className="ws-sidebar-nav" aria-label="Điều hướng tòa soạn">
+        <button
+          type="button"
+          className={`ws-nav-item${activePage === "home" || activePage === "newsrooms" ? " is-active" : ""}`}
+          aria-current={activePage === "home" || activePage === "newsrooms" ? "page" : undefined}
+          onClick={navAction(onSelectHome)}
+        >
+          <House size={15} aria-hidden="true" />
+          <span>Trang chủ</span>
+        </button>
+
+        {inWorkspace && (
+          <>
+            <div className="ws-nav-section">
+              <span className="ws-nav-label">Biên tập</span>
+              <button
+                type="button"
+                className={`ws-nav-item${articlesActive ? " is-active" : ""}`}
+                aria-current={articlesActive ? "page" : undefined}
+                onClick={navAction(onSelectArticles)}
+              >
+                <FileText size={15} aria-hidden="true" />
+                <span>{articleLabel}</span>
+                {!!reviewBadge && reviewBadge > 0 && (
+                  <span className="ws-nav-badge">{reviewBadge}</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className={`ws-nav-item${activePage === "prompt-dedup" ? " is-active" : ""}`}
+                aria-current={activePage === "prompt-dedup" ? "page" : undefined}
+                onClick={navAction(onSelectQuestions)}
+              >
+                <MessageSquareText size={15} aria-hidden="true" />
+                <span>Câu hỏi khách hàng</span>
+              </button>
+
+              <button
+                type="button"
+                className="ws-nav-item"
+                onClick={navAction(onOpenSources)}
+              >
+                <BookOpen size={15} aria-hidden="true" />
+                <span>Kho nguồn</span>
+                {sourceCount !== undefined && (
+                  <span className="ws-nav-count">{sourceCount}</span>
+                )}
+              </button>
+
+              {canCreateArticle && (
+                <button
+                  type="button"
+                  className="ws-nav-item"
+                  onClick={navAction(onOpenCalendar)}
+                >
+                  <CalendarDays size={15} aria-hidden="true" />
+                  <span>Lịch nội dung</span>
+                </button>
+              )}
+            </div>
+
+            {articleControls && (
+              <div className="ws-nav-section ws-nav-section-divided">
+                <div className="ws-nav-label-row">
+                  <span className="ws-nav-label">Bài viết</span>
+                  {articleControls.running && (
+                    <span className="ws-nav-status" role="status">
+                      <Loader2 size={11} className="spin" aria-hidden="true" />
+                      Đang viết…
+                    </span>
+                  )}
+                </div>
+
+                {onArticleDocument && (
+                  <button
+                    type="button"
+                    className={`ws-nav-item${articleControls.tab === "document" && !articleControls.editing ? " is-active" : ""}`}
+                    aria-current={articleControls.tab === "document" && !articleControls.editing ? "page" : undefined}
+                    onClick={navAction(onArticleDocument)}
+                  >
+                    <FileText size={15} aria-hidden="true" />
+                    <span>Nội dung</span>
+                  </button>
+                )}
+
+                {onArticlePublish && (
+                  <button
+                    type="button"
+                    className={`ws-nav-item${articleControls.tab === "publication" ? " is-active" : ""}`}
+                    aria-current={articleControls.tab === "publication" ? "page" : undefined}
+                    disabled={!articleControls.canPublishTab}
+                    onClick={navAction(onArticlePublish)}
+                  >
+                    <Send size={15} aria-hidden="true" />
+                    <span>Đăng WordPress</span>
+                  </button>
+                )}
+
+                {articleControls.showEdit && onArticleToggleEdit && (
+                  <button
+                    type="button"
+                    className={`ws-nav-item${articleControls.editing ? " is-active" : ""}`}
+                    disabled={articleControls.editDisabled}
+                    onClick={navAction(onArticleToggleEdit)}
+                  >
+                    <PencilLine size={15} aria-hidden="true" />
+                    <span>{articleControls.editing ? "Thoát chỉnh sửa" : "Chỉnh sửa"}</span>
+                  </button>
+                )}
+
+                {articleControls.showRecheck && onArticleRecheck && (
+                  <button
+                    type="button"
+                    className="ws-nav-item"
+                    disabled={articleControls.recheckDisabled}
+                    onClick={navAction(onArticleRecheck)}
+                  >
+                    <ShieldCheck size={15} aria-hidden="true" />
+                    <span>{articleControls.recheckLabel}</span>
+                  </button>
+                )}
+
+                {articleControls.showRefresh && onArticleRefresh && (
+                  <button
+                    type="button"
+                    className="ws-nav-item"
+                    disabled={articleControls.refreshDisabled}
+                    onClick={navAction(onArticleRefresh)}
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    <span>Làm mới bài</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </nav>
+
+      <div className="ws-sidebar-foot">
+        {inNewsroom && canCreateArticle && onOpenSetupGuide && setupCompleted !== undefined && setupCompleted < setupTotal && (
+          <button
+            type="button"
+            className="ws-getting-started"
+            onClick={navAction(onOpenSetupGuide)}
+          >
+            <span className="ws-gs-row">
+              <strong>Khởi đầu</strong>
+              <span>{setupCompleted}/{setupTotal}</span>
+            </span>
+            <span className="ws-gs-bar" aria-hidden="true">
+              <span style={{ width: `${Math.round((setupCompleted / setupTotal) * 100)}%` }} />
+            </span>
+          </button>
+        )}
+
+        <div className="ws-sidebar-brandbar">
+          <button
+            type="button"
+            className="ws-brand-btn"
+            onClick={navAction(onSelectHome)}
+            aria-label="Folia, về trang chủ"
+          >
+            <BrandMark />
+            <BrandName />
+          </button>
+          <div className="ws-sidebar-foot-actions">
+            <InvitationNotifications key={username} onAccept={onAcceptInvitation} />
+            <AccountMenu
+              username={username}
+              subtitle={accountSubtitle}
+              roleLabel={effectiveRoleLabel}
+              variant="avatar"
+              direction="up"
+              showSettings={inNewsroom && activeRoom.role !== "reviewer"}
+              onProfile={navAction(onOpenProfile)}
+              onSettings={inNewsroom ? navAction(onOpenBrand) : undefined}
+              onHelp={navAction(onOpenHelp)}
+              onLogout={onLogout}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="ws-mobile-bar">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="Mở thanh điều hướng"
+          onClick={() => setMobileOpen(true)}
+        >
+          <Menu size={18} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="ws-brand-btn"
+          onClick={onSelectHome}
+          aria-label="Folia, về trang chủ"
+        >
+          <BrandMark />
+          <BrandName />
+        </button>
+        <InvitationNotifications key={`mobile-${username}`} onAccept={onAcceptInvitation} />
+      </div>
+
+      <aside className="ws-sidebar" aria-label="Thanh điều hướng chính">
+        {sidebarContent}
+      </aside>
+
+      {mobileOpen && (
+        <div className="ws-mobile-overlay" onClick={closeMobile}>
+          <aside
+            className="ws-sidebar ws-sidebar-drawer"
+            aria-label="Thanh điều hướng di động"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="icon-button ws-drawer-close"
+              aria-label="Đóng thanh điều hướng"
+              onClick={closeMobile}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
