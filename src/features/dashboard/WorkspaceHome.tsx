@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
+  FilePlus2,
   Globe2,
+  MessageSquareText,
   MoreVertical,
   Pencil,
   Plus,
+  Settings2,
+  SlidersHorizontal,
 } from "lucide-react";
 import Activity from "./Activity";
 import NewsroomOnboarding from "./NewsroomOnboarding";
@@ -31,22 +35,37 @@ function shortRoleBadge(role: Newsroom["role"]) {
   return roleLabels[role];
 }
 
+function greetingForHour(hour: number) {
+  if (hour < 12) return "Chào buổi sáng";
+  if (hour < 18) return "Chào buổi chiều";
+  return "Chào buổi tối";
+}
+
+function vietnameseTodayLabel(now: Date) {
+  const days = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+  return `${days[now.getDay()]}, ${now.getDate()} tháng ${now.getMonth() + 1}, ${now.getFullYear()}`;
+}
+
 export default function WorkspaceHome({
+  username,
   rooms,
   activeRoomId,
   loadError,
   creating = false,
   onCreatingChange,
   onChoose,
+  onOpenWordPress,
   onRetry,
   navigate,
 }: {
+  username?: string;
   rooms?: Newsroom[];
   activeRoomId?: string | null;
   loadError?: string;
   creating?: boolean;
   onCreatingChange?: (creating: boolean) => void;
   onChoose?: (room: Newsroom) => void;
+  onOpenWordPress?: (room: Newsroom) => void;
   onRetry: () => void;
   navigate: (hash: string) => void;
 }) {
@@ -112,6 +131,11 @@ export default function WorkspaceHome({
   };
 
   const hasIdentityDetails = !!(brand?.voice?.trim() || brand?.audience?.trim() || brand?.forbidden?.trim());
+  const now = new Date();
+  const displayName = username
+    ? username.charAt(0).toUpperCase() + username.slice(1)
+    : "";
+  const canCreateInSelected = !!room && room.role !== "reviewer";
 
   return (
     <div className="workspace-home">
@@ -124,11 +148,21 @@ export default function WorkspaceHome({
           navigate={navigate}
         />
       ) : room ? (
-        <div className="workspace-home-grid">
-          <section
-            className="workspace-home-profile"
-            aria-labelledby="workspace-home-profile-title"
-          >
+        <>
+          <header className="workspace-home-greeting">
+            <p className="workspace-home-date">{vietnameseTodayLabel(now)}</p>
+            <h2 className="workspace-home-hello">
+              {greetingForHour(now.getHours())}
+              {displayName ? `, ${displayName}` : ""}
+            </h2>
+          </header>
+
+          <div className="workspace-home-grid">
+            <div className="workspace-home-main-col">
+              <section
+                className="workspace-home-profile"
+                aria-labelledby="workspace-home-profile-title"
+              >
             <div className="workspace-home-dossier-bar">
               {rooms && rooms.length > 1 ? (
                 <div className="workspace-home-switcher" role="tablist" aria-label="Chuyển tòa soạn">
@@ -149,6 +183,15 @@ export default function WorkspaceHome({
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    className="workspace-home-switch-add"
+                    onClick={startCreating}
+                    title="Tạo tòa soạn mới"
+                  >
+                    <Plus size={13} aria-hidden="true" />
+                    <span>Mới</span>
+                  </button>
                 </div>
               ) : (
                 <div className="workspace-home-dossier-meta">
@@ -261,7 +304,7 @@ export default function WorkspaceHome({
 
             {!!brand?.products?.length && (
               <div className="workspace-home-products-block">
-                <h3 className="workspace-home-section-label">Sản phẩm &amp; dịch vụ</h3>
+                <h3 className="workspace-home-section-label">Sản phẩm và dịch vụ</h3>
                 <ul
                   className="workspace-home-products"
                   aria-label="Sản phẩm và dịch vụ"
@@ -276,22 +319,83 @@ export default function WorkspaceHome({
               </div>
             )}
 
-            <div className="workspace-home-footer-actions">
-              <button
-                className="button button-primary workspace-home-open"
-                onClick={() => openRoom(room)}
-              >
-                Mở tòa soạn <ArrowRight size={15} aria-hidden="true" />
-              </button>
-              {room.role === "owner" && <ManageNewsroomMembers newsroom={room} />}
-            </div>
+            {(canEditBrand || room.role === "owner") && (
+              <div className="workspace-home-manage-bar" aria-label="Quản lý tòa soạn">
+                {canEditBrand && (
+                  <button
+                    type="button"
+                    className="workspace-home-manage-btn"
+                    onClick={() => navigate(`newsrooms/${room.id}/brand`)}
+                  >
+                    <SlidersHorizontal size={14} aria-hidden="true" />
+                    <span>Hồ sơ thương hiệu</span>
+                  </button>
+                )}
+                {room.role === "owner" && (
+                  <ManageNewsroomMembers
+                    newsroom={room}
+                    className="workspace-home-manage-btn"
+                  />
+                )}
+                {canEditBrand && (
+                  <button
+                    type="button"
+                    className="workspace-home-manage-btn"
+                    onClick={() => {
+                      if (onOpenWordPress) onOpenWordPress(room);
+                      else navigate(`newsrooms/${room.id}/brand`);
+                    }}
+                  >
+                    <Settings2 size={14} aria-hidden="true" />
+                    <span>Cài đặt xuất bản</span>
+                  </button>
+                )}
+              </div>
+            )}
           </section>
+
+              {canCreateInSelected && (
+                <div className="workspace-home-shortcuts" aria-label="Thao tác nhanh">
+                  <button
+                    type="button"
+                    className="workspace-home-shortcut"
+                    onClick={() => navigate(`newsrooms/${room.id}/articles/new`)}
+                  >
+                    <span className="workspace-home-shortcut-icon" aria-hidden="true">
+                      <FilePlus2 size={16} />
+                    </span>
+                    <span className="workspace-home-shortcut-copy">
+                      <strong>Viết bài mới</strong>
+                      <small>Tạo bản thảo mới cho {title}</small>
+                    </span>
+                    <ArrowRight size={15} className="workspace-home-shortcut-arrow" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="workspace-home-shortcut"
+                    onClick={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
+                  >
+                    <span className="workspace-home-shortcut-icon" aria-hidden="true">
+                      <MessageSquareText size={16} />
+                    </span>
+                    <span className="workspace-home-shortcut-copy">
+                      <strong>Tạo câu hỏi khách hàng</strong>
+                      <small>Tìm chủ đề khách hay hỏi AI để lên ý tưởng bài</small>
+                    </span>
+                    <ArrowRight size={15} className="workspace-home-shortcut-arrow" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </div>
 
           <Activity
             navigate={navigate}
             showNewsroomName={(rooms?.length ?? 0) > 1}
+            selectedNewsroomId={room.id}
           />
-        </div>
+          </div>
+        </>
       ) : loadError ? (
         <section className="workspace-welcome" role="alert">
           <p>{loadError}</p>

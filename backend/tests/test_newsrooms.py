@@ -91,6 +91,105 @@ def test_newsroom_suggestion_uses_website_and_leaves_creation_to_user(tmp_path, 
     assert overview["articleCount"] == 0 and overview["sourceCount"] == 0
 
 
+def test_newsroom_suggestion_stream_discovers_same_host_subpages(tmp_path, monkeypatch):
+    import json
+    import socket
+
+    def resolve(host, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+
+    def fetch(request):
+        assert request.headers["Host"] == "brand.example"
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        if request.url.path == "/":
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                text=(
+                    "<title>Trang chủ Hiên Trà</title><main>"
+                    + "Hiên Trà chuyên trà thảo mộc nguyên lá chọn lọc tại Việt Nam. " * 4
+                    + '<a href="/gioi-thieu">Giới thiệu</a>'
+                    + '<a href="/san-pham">Sản phẩm</a>'
+                    + '<a href="https://other.example/about">Ngoài domain</a>'
+                    + "</main>"
+                ),
+            )
+        if request.url.path == "/gioi-thieu":
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                text="<title>Giới thiệu Hiên Trà</title><main>"
+                + "Câu chuyện thương hiệu Hiên Trà khởi nguồn từ vùng trà cao nguyên. " * 4
+                + "</main>",
+            )
+        if request.url.path == "/san-pham":
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                text="<title>Sản phẩm trà</title><main>"
+                + "Dòng trà hoa cúc, trà sen và trà ô long đóng gói thủ công. " * 4
+                + "</main>",
+            )
+        return httpx.Response(404)
+
+    class MultiPageClient:
+        origin = "fixture"
+
+        def json(self, *, user, **kwargs):
+            notes = json.loads(user)
+            assert "vùng trà cao nguyên" in notes["websiteText"]
+            assert "trà hoa cúc" in notes["websiteText"]
+            return {"data": {
+                "name": "Tòa soạn Hiên Trà",
+                "brandName": "Hiên Trà",
+                "description": "Hiên Trà là thương hiệu trà thảo mộc nguyên lá tại Việt Nam.",
+                "audience": "Người yêu trà thảo mộc",
+                "voice": "Gần gũi, nhẹ nhàng",
+            }}
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
+    app = create_app(
+        tmp_path / "workspace.sqlite3",
+        brief_client=MultiPageClient(),
+        research_client=ResearchService(transport=httpx.MockTransport(fetch)),
+    )
+    client = TestClient(app, base_url="http://localhost")
+    assert client.post("/api/auth/register", json={"username": "multi_owner", "password": "passphrase"}).status_code == 201
+    assert client.post("/api/auth/login", json={"username": "multi_owner", "password": "passphrase"}).status_code == 200
+
+    response = client.post("/api/newsrooms/suggest/stream", json={"website": "https://brand.example/"})
+    assert response.status_code == 200
+    assert "text/event-stream" in response.headers["content-type"]
+
+    events = []
+    for block in response.text.strip().split("\n\n"):
+        event_name = ""
+        data_text = ""
+        for line in block.splitlines():
+            if line.startswith("event:"):
+                event_name = line[6:].strip()
+            elif line.startswith("data:"):
+                data_text = line[5:].strip()
+        if event_name and data_text:
+            events.append((event_name, json.loads(data_text)))
+
+    names = [name for name, _ in events]
+    assert "mapped" in names
+    assert "checking" in names
+    assert "checked" in names
+    assert "drafting" in names
+    assert names[-1] == "done"
+
+    done_payload = events[-1][1]
+    assert done_payload["brand"]["name"] == "Hiên Trà"
+    urls = [src["url"] for src in done_payload["sources"]]
+    assert "https://brand.example/" in urls
+    assert "https://brand.example/gioi-thieu" in urls
+    assert "https://brand.example/san-pham" in urls
+    assert all("other.example" not in url for url in urls)
+
+
 def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     app = create_app(tmp_path / "workspace.sqlite3")
     owner = TestClient(app, base_url="http://localhost")

@@ -2,16 +2,19 @@
 
 import asyncio
 import copy
+from html.parser import HTMLParser
 import json
 import re
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from pathlib import Path
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
 from fastapi import Request
+from fastapi.responses import StreamingResponse
 
 from .api.errors import ApiError, text
 from .api.routers.dependencies import parse_body
@@ -47,7 +50,93 @@ def newsroom_website(value):
         raise ApiError(400, "Nhập địa chỉ website công khai bắt đầu bằng https://.") from None
 
 
-def suggest_newsroom(body, client, research):
+_SKIP_EXTENSIONS = (
+    ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico",
+    ".zip", ".rar", ".mp4", ".mp3", ".css", ".js", ".xml", ".json", ".woff", ".woff2",
+)
+_SKIP_PATH_PARTS = (
+    "/wp-json", "/wp-admin", "/wp-login", "/wp-content", "/login", "/register",
+    "/signin", "/signup", "/cart", "/checkout", "/account", "/search", "/feed",
+    "/tag/", "/author/", "/cdn-cgi/",
+)
+_PRIORITY_KEYWORDS = (
+    ("about", "gioi-thieu", "ve-chung-toi", "brand", "thuong-hieu", "story", "cau-chuyen"),
+    ("product", "san-pham", "service", "dich-vu", "solution", "giai-phap", "collection"),
+    ("blog", "tin-tuc", "news", "journal", "bai-viet", "guide", "huong-dan", "contact", "lien-he"),
+)
+
+
+class _HrefParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "a":
+            return
+        for key, value in attrs:
+            if key.lower() == "href" and value:
+                self.hrefs.append(value.strip())
+                break
+
+
+def _normalize_page_key(url):
+    parts = urlsplit(url)
+    path = parts.path.rstrip("/") or "/"
+    return (parts.hostname or "").lower(), path.lower()
+
+
+def _discover_subpages(base_url, html_bytes, host, max_links=4):
+    if not html_bytes or not host:
+        return 0, []
+    parser = _HrefParser()
+    try:
+        parser.feed(html_bytes.decode("utf-8", errors="ignore"))
+    except Exception:
+        return 0, []
+
+    base_key = _normalize_page_key(base_url)
+    seen = {base_key}
+    scored = []
+    for raw_href in parser.hrefs:
+        if not raw_href or raw_href.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+        resolved = urljoin(base_url, raw_href)
+        parts = urlsplit(resolved)
+        if parts.scheme not in ("http", "https"):
+            continue
+        if (parts.hostname or "").lower() != host.lower():
+            continue
+        if parts.query:
+            continue
+        lower_path = (parts.path or "/").lower()
+        if any(lower_path.endswith(ext) for ext in _SKIP_EXTENSIONS):
+            continue
+        if any(bad in lower_path for bad in _SKIP_PATH_PARTS):
+            continue
+        clean_url = urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
+        key = _normalize_page_key(clean_url)
+        if key in seen:
+            continue
+        seen.add(key)
+
+        priority = 3
+        for idx, group in enumerate(_PRIORITY_KEYWORDS):
+            if any(word in lower_path for word in group):
+                priority = idx
+                break
+        depth = len([seg for seg in lower_path.split("/") if seg])
+        scored.append((priority, depth, len(lower_path), clean_url))
+
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    return len(scored), [item[3] for item in scored[:max_links]]
+
+
+def suggest_newsroom(body, client, research, emit=None):
+    def notify(event, payload):
+        if emit:
+            emit(event, payload)
+
     if client is None:
         raise ApiError(503, "Chưa cấu hình AI. Bạn vẫn có thể điền hồ sơ và tạo tòa soạn.")
     notes = {}
@@ -63,20 +152,66 @@ def suggest_newsroom(body, client, research):
         raise ApiError(400, "Nhập vài dòng giới thiệu hoặc địa chỉ website để tạo gợi ý.")
 
     source_url = ""
+    sources = []
     if website:
         host = urlsplit(website).hostname
+        captured_html = []
+
+        def capture_raw(_snapshot_id, raw_body):
+            captured_html.append(raw_body)
+            return None
+
         try:
             fetcher = PageFetcher((host,), transport=getattr(research, "transport", None))
             # A suggestion does not add a source to the newsroom library.
-            fetcher.save_raw_html = lambda *_: None
+            fetcher.save_raw_html = capture_raw
             page = fetcher.fetch(website)
         except ProviderError:
             raise ApiError(422, "Không đọc được website. Thử trang Giới thiệu hoặc bỏ URL để dùng thông tin bạn nhập.") from None
         source_url = page["originalUrl"]
-        notes["websiteText"] = quarantine(page["title"] + "\n" + page["content"][:6000])[0].strip()
+        main_path = urlsplit(source_url).path or "/"
+        sources.append({"url": source_url, "title": page["title"], "path": main_path})
+        excerpts = [quarantine(page["title"] + "\n" + page["content"][:5000])[0].strip()]
+        seen_keys = {_normalize_page_key(source_url)}
+
+        raw_main = captured_html[0] if captured_html else b""
+        mapped_extra, candidates = _discover_subpages(source_url, raw_main, host, max_links=4)
+        notify("mapped", {
+            "host": host,
+            "url": source_url,
+            "title": page["title"],
+            "path": main_path,
+            "mappedCount": mapped_extra + 1,
+        })
+
+        fetcher.save_raw_html = lambda *_: None
+        subpage_deadline = time.monotonic() + 8.0
+        for sub_url in candidates:
+            if time.monotonic() >= subpage_deadline:
+                break
+            sub_path = urlsplit(sub_url).path or "/"
+            notify("checking", {"url": sub_url, "path": sub_path})
+            try:
+                sub_page = fetcher.fetch(sub_url)
+            except ProviderError:
+                continue
+            final_url = sub_page["originalUrl"]
+            final_key = _normalize_page_key(final_url)
+            if final_key in seen_keys:
+                continue
+            seen_keys.add(final_key)
+            final_path = urlsplit(final_url).path or "/"
+            sources.append({"url": final_url, "title": sub_page["title"], "path": final_path})
+            excerpt = quarantine(sub_page["title"] + "\n" + sub_page["content"][:1800])[0].strip()
+            if excerpt:
+                excerpts.append(excerpt)
+            notify("checked", {"url": final_url, "path": final_path, "title": sub_page["title"]})
+
+        notes["websiteText"] = "\n\n---\n\n".join(part for part in excerpts if part)[:9000].strip()
         if not notes["websiteText"]:
             raise ApiError(422, "Website chưa có nội dung dùng được. Hãy nhập vài dòng giới thiệu và bỏ URL để thử lại.")
 
+    notify("drafting", {"pageCount": len(sources)})
     fields = ("name", "brandName", "description", "audience", "voice")
     schema = {
         "type": "object",
@@ -109,7 +244,7 @@ def suggest_newsroom(body, client, research):
     except (ProviderError, ApiError, KeyError, TypeError, ValueError):
         raise ApiError(502, "AI chưa trả về hồ sơ hợp lệ. Hãy thử lại hoặc điền hồ sơ thủ công.") from None
     return {
-        "name": name, "brand": brand, "sourceUrl": source_url,
+        "name": name, "brand": brand, "sourceUrl": source_url, "sources": sources,
         "origin": "fixture" if getattr(client, "origin", None) == "fixture" else "provider",
     }
 
@@ -538,6 +673,43 @@ def register_newsroom_routes(app, store):
         body = await parse_body(request, max_size=32768)
         client = request.app.state.brand_profiles.client
         return await asyncio.to_thread(suggest_newsroom, body, client, store.research_client)
+
+    @app.post("/api/newsrooms/suggest/stream")
+    async def newsroom_suggestion_stream(request: Request):
+        body = await parse_body(request, max_size=32768)
+        client = request.app.state.brand_profiles.client
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue()
+
+        def emit(event, payload):
+            loop.call_soon_threadsafe(queue.put_nowait, (event, payload))
+
+        def worker():
+            try:
+                result = suggest_newsroom(body, client, store.research_client, emit=emit)
+                loop.call_soon_threadsafe(queue.put_nowait, ("done", result))
+            except ApiError as err:
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", {"error": err.message, "status": err.status}))
+            except Exception:
+                loop.call_soon_threadsafe(queue.put_nowait, ("error", {"error": "Không phác thảo được hồ sơ thương hiệu.", "status": 500}))
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+        async def event_stream():
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                event, payload = item
+                yield f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/newsrooms/collaboration")
     def collaboration(request: Request):

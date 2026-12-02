@@ -1,6 +1,7 @@
 import {
   ArrowDownWideNarrow,
   CalendarDays,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
@@ -15,7 +16,8 @@ import {
 } from "../../components";
 import { needsAttention, readyToReview } from "./state";
 import { ContentCalendar } from "./ContentCalendar";
-import type { Article, Brand } from "../../types";
+import ArticleComposer from "./ArticleComposer";
+import type { Article, Brand, Workspace } from "../../types";
 import type { Role } from "../../auth";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import DateTimeFilter from './DateTimeFilter';
@@ -29,27 +31,46 @@ export interface ArticleListState {
   updatedBefore?: string;
 }
 
-function BrandOverview({ brand }: { brand: Brand }) {
+function BrandOverview({
+  brand,
+  onEdit,
+}: {
+  brand: Brand;
+  onEdit?: () => void;
+}) {
   const fields = [
     ["Giới thiệu", brand.description],
     ["Độc giả mục tiêu", brand.audience],
     ["Giọng văn", brand.voice],
     ["Từ và khẳng định cần tránh", brand.forbidden],
-  ];
+  ].filter(([, value]) => !!value?.trim());
 
   return (
     <aside className="newsroom-brand-overview" aria-labelledby="newsroom-brand-heading">
-      <h2 id="newsroom-brand-heading">Hồ sơ thương hiệu</h2>
+      <div className="newsroom-brand-head">
+        <h2 id="newsroom-brand-heading">Hồ sơ thương hiệu</h2>
+        {onEdit && (
+          <button
+            type="button"
+            className="text-link newsroom-brand-edit"
+            onClick={onEdit}
+          >
+            <Pencil size={12} aria-hidden="true" /> Chỉnh sửa
+          </button>
+        )}
+      </div>
       <strong className="newsroom-brand-name">{brand.name}</strong>
       {brand.tagline?.trim() && <p className="newsroom-brand-tagline">{brand.tagline}</p>}
-      <dl>
-        {fields.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value?.trim() || "Chưa bổ sung"}</dd>
-          </div>
-        ))}
-      </dl>
+      {!!fields.length && (
+        <dl>
+          {fields.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </aside>
   );
 }
@@ -64,9 +85,15 @@ export default function Articles({
   role,
   newsroomName,
   brand,
+  workspace,
+  connected = true,
+  onArticleCreated,
   tools,
   aiConfigured,
   openPrompts,
+  onOpenSources,
+  onOpenCalendar,
+  onOpenBrand,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -77,9 +104,15 @@ export default function Articles({
   role: Role;
   newsroomName?: string;
   brand?: Brand;
-  tools: ReactNode;
+  workspace?: Workspace;
+  connected?: boolean;
+  onArticleCreated?: (article: Article) => void;
+  tools?: ReactNode;
   aiConfigured: boolean;
   openPrompts: () => void;
+  onOpenSources?: () => void;
+  onOpenCalendar?: () => void;
+  onOpenBrand?: () => void;
 }) {
   const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
@@ -182,10 +215,15 @@ export default function Articles({
     return "Cần xem lại báo cáo kiểm chứng";
   };
 
+  const openCalendar = () => {
+    if (onOpenCalendar) onOpenCalendar();
+    else setScheduleOpen(true);
+  };
+
   const canCreate = role === "writer" || role === "owner";
   const articleActions = canCreate && (
     <div className="article-list-actions">
-      {brand && <button ref={scheduleTrigger} type="button" className="button button-secondary" onClick={() => setScheduleOpen(true)}>
+      {brand && <button ref={scheduleTrigger} type="button" className="button button-secondary" onClick={openCalendar}>
         <CalendarDays size={16} /> Lập lịch nội dung
       </button>}
       <button type="button" className="button button-primary" onClick={onCreate}>
@@ -195,11 +233,21 @@ export default function Articles({
   );
 
   const articleList = newsroomName && !articles.length ? (
-    <section className="table-panel">
-      <Empty title="Tòa soạn chưa có bài viết" action={articleActions}>
-        {canCreate ? "Tạo bản thảo đầu tiên cho tòa soạn." : "Bài sẽ xuất hiện khi người viết lưu bản thảo."}
-      </Empty>
-    </section>
+    canCreate && workspace && onArticleCreated ? (
+      <ArticleComposer
+        data={workspace}
+        connected={connected}
+        onCreated={onArticleCreated}
+        onOpenSources={onOpenSources ?? (() => {})}
+        onOpenQuestions={openPrompts}
+      />
+    ) : (
+      <section className="table-panel newsroom-empty-card">
+        <Empty title="Tòa soạn chưa có bài viết">
+          Bài viết sẽ xuất hiện khi người viết lưu hoặc gửi bản thảo chờ duyệt.
+        </Empty>
+      </section>
+    )
   ) : (
     <>
       {role !== "admin" && nextArticle && (
@@ -357,11 +405,11 @@ export default function Articles({
   return (
     <>
       <PageHeading title={newsroomName ? `Bài viết · ${newsroomName}` : "Danh sách bài viết"} />
-      <div className="newsroom-tools">{tools}</div>
+      {tools && <div className="newsroom-tools">{tools}</div>}
       {brand ? (
         <div className="newsroom-articles-layout">
-          <BrandOverview brand={brand} />
           <div className="newsroom-articles-list">{articleList}</div>
+          <BrandOverview brand={brand} onEdit={onOpenBrand} />
         </div>
       ) : articleList}
       {scheduleOpen && brand && canCreate && <Modal
