@@ -1,10 +1,8 @@
 """Two-stage authored offline cases; no probe report or live model inputs."""
 import json
 from copy import deepcopy
-
 import httpx
 import pytest
-
 from backend.brief_analysis import analyze_brief_two_step, request_limits
 from backend.brand_brief import BriefAnalysisError, EXTRACTION_SCHEMA
 from backend.brand_brief_demo import DEMO_BRIEF, demo_candidate, demo_assignments, DemoBriefClient
@@ -12,7 +10,12 @@ from backend.contracts.brand_visibility import validate_contract
 from backend.eval_briefs import DATASET, evaluate
 from backend.provider import Client, ProviderError, provider_request_schema
 from backend.tests.test_brand_brief import candidate, record
-
+import io
+from backend.brand_brief import analyze_brief, BriefAnalysisError, EXTRACTION_SCHEMA, extraction_request_schema
+from backend.brand_brief_demo import DEMO_BRIEF, demo_candidate, demo_assignments
+from backend.brief_trial import main
+from backend.brief_output_debug import BriefOutputRecorder
+from backend.provider import Client
 
 class TwoStepStub:
     origin = 'fixture'
@@ -30,6 +33,57 @@ class TwoStepStub:
         if isinstance(item, Exception):
             raise item
         return dict(data=deepcopy(item), usage=dict(totalTokens=3))
+
+
+def test_voice_and_explicit_restriction_share_a_line_without_cross_field_leakage():
+    brief='Tên thương hiệu: Bút Mây\nGiọng thương hiệu: gần gũi; tránh chữa bệnh.'
+    routing=dict(assignments=[dict(field='name',state='present',segment_id='line-1'),
+        dict(field='voice',state='present',segment_id='line-2'),dict(field='forbidden',state='present',segment_id='line-2')])
+    def output(forbidden):
+        return candidate([record('name','Bút Mây','Tên thương hiệu: Bút Mây',segment_id='line-1'),
+            record('voice','gần gũi',brief.splitlines()[1],segment_id='line-2'),
+            record('forbidden',[forbidden],brief.splitlines()[1],segment_id='line-2')])
+    result=analyze_brief_two_step(brief,TwoStepStub([routing],[output('chữa bệnh')]))
+    assert result['profile']['attributes']['forbidden']==['chữa bệnh']
+    with pytest.raises(BriefAnalysisError):
+        analyze_brief_two_step(brief,TwoStepStub([routing],[output('gần gũi')]),max_repairs=0)
+
+
+def test_explicit_unknown_products_stay_missing_without_wasting_repairs():
+    brief='Tên thương hiệu: Bút Mây\nSản phẩm: Chưa xác định danh mục và giá.'
+    routing=dict(assignments=[dict(field='name',state='present',segment_id='line-1'),
+                              dict(field='products',state='present',segment_id='line-2')])
+    extraction=candidate([record('name','Bút Mây','Tên thương hiệu: Bút Mây',segment_id='line-1')])
+    result=analyze_brief_two_step(brief,TwoStepStub([routing],[extraction]))
+    assert result['profile']['attributes']['products']==[] and result['repairs']==0
+    assert any(t['event']=='explicit_unknown_not_materialized' for t in result['trace'])
+
+
+@pytest.mark.parametrize('label', ['Nội dung cần tránh', 'Nội dung cấm', 'Từ ngữ cần tránh', 'Từ cấm'])
+def test_content_restrictions_are_not_brand_claims_and_keep_original_evidence(label):
+    restriction = f'{label}: Khẳng định chống nước tuyệt đối; cam kết độ bền vĩnh viễn; thông số sản phẩm không có căn cứ.'
+    brief = f'Tên thương hiệu: Mây Vải\n{restriction}'
+    wrong = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                              dict(field='claims', state='present', segment_id='line-2')])
+    correct = deepcopy(wrong)
+    correct['assignments'][1]['field'] = 'forbidden'
+    values = ['Khẳng định chống nước tuyệt đối', 'cam kết độ bền vĩnh viễn',
+              'thông số sản phẩm không có căn cứ']
+    client = TwoStepStub([wrong, correct], [candidate([
+        record('name', 'Mây Vải', 'Tên thương hiệu: Mây Vải', segment_id='line-1'),
+        record('forbidden', values, restriction, segment_id='line-2'),
+    ])])
+    result = analyze_brief_two_step(brief, client)
+    profile = result['profile']
+    assert profile['attributes']['forbidden'] == values
+    assert profile['attributes']['claims'] == []
+    assert result['attempts'] == 3 and result['repairs'] == 1
+    assert client.counts['brand_brief_extraction'] == 1
+    repair = json.loads(client.calls[1]['user'])
+    assert repair['labelled_present_fields']['line-2'] == ['forbidden']
+    assert any(issue['code'] == 'source_field_mismatch' for issue in repair['repair_issues'])
+    for evidence in profile['provenance']:
+        assert brief[evidence['start']:evidence['end']] == evidence['quote']
 
 
 def test_two_step_demo_and_wire_are_scoped_and_original_schema_unchanged():
@@ -75,6 +129,36 @@ def test_one_repair_each_stage_shares_two_repairs():
     assert result['attempts'] == 4 and result['repairs'] == 2
     assert result['limits']['max_requested_output_tokens'] == 22200
     assert len(result['usage']) == 4
+
+
+@pytest.mark.parametrize('need_in_named_sentence', [True, False])
+def test_repeated_persona_name_in_prose_requires_a_clear_need_binding(need_in_named_sentence):
+    need = 'một cuốn sổ nhẹ, dễ bỏ vào túi và có đủ chỗ để ghi bài trong một buổi học'
+    lead = 'Lan cần ' if need_in_named_sentence else 'Người dùng cần '
+    paragraph = ('Một chân dung khách hàng điển hình là Lan, một sinh viên hay mang sổ lên lớp. '
+                 f'{lead}{need}. Lan cũng muốn theo dõi lịch học và hạn nộp bài trên cùng một trang.')
+    brief = f'Tên thương hiệu: Nếp Giấy\n\n{paragraph}'
+    client = TwoStepStub([dict(assignments=[
+        dict(field='name', state='present', segment_id='line-1'),
+        dict(field='personas', state='present', segment_id='line-3'),
+    ])], [candidate([
+        record('name', 'Nếp Giấy', 'Tên thương hiệu: Nếp Giấy', segment_id='line-1'),
+        record('personas', [dict(name='Lan', need=need)], paragraph, segment_id='line-3'),
+    ])])
+    if not need_in_named_sentence:
+        with pytest.raises(BriefAnalysisError) as error:
+            analyze_brief_two_step(brief, client, max_repairs=0)
+        assert any(issue['code'] == 'ambiguous_fact_value' for issue in error.value.issues)
+        return
+
+    result = analyze_brief_two_step(brief, client, max_repairs=0)
+    assert result['profile']['attributes']['personas'] == [dict(id='persona-1', name='Lan', need=need)]
+    evidence = {row['path']: row for row in result['profile']['provenance']}
+    name_span = evidence['/attributes/personas/0/name']
+    need_span = evidence['/attributes/personas/0/need']
+    assert name_span['start'] == brief.index('Lan cần')
+    assert brief[name_span['start']:name_span['end']] == 'Lan'
+    assert brief[need_span['start']:need_span['end']] == need
 
 
 @pytest.mark.parametrize('routing,code', [
@@ -208,3 +292,170 @@ def test_limits_and_readiness_before_client():
         client=TwoStepStub([],[])
         with pytest.raises(BriefAnalysisError): analyze_brief_two_step(brief,client,max_repairs=repairs)
         assert not client.calls
+
+
+# Brief provenance debug.
+
+def reply(data):
+    return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps(data)}}]})
+
+def broken_source():
+    c = demo_candidate(); c['scalar_records'][0]['quote'] = 'private-nonexistent-quote'; return c
+
+def test_schema_then_source_details_reach_repair_without_values():
+    bad = demo_candidate(); bad['scalar_records'][0]['field'] = 'private-invalid-field'
+    calls = []
+    def handler(request):
+        calls.append(json.loads(request.content))
+        return reply([bad,broken_source(),demo_candidate()][len(calls)-1])
+    r = analyze_brief(DEMO_BRIEF,Client('private-key',transport=httpx.MockTransport(handler)),max_repairs=2)
+    assert r['attempts'] == 3
+    first = json.loads(calls[1]['messages'][1]['content'])['repair_issues']
+    assert [(i['code'], i['path'], i['keyword']) for i in first] == [('schema_enum','/scalar_records/0/field','enum')]
+    issues = json.loads(calls[2]['messages'][1]['content'])['repair_issues']
+    assert any(i['code'] == 'source_quote_not_in_segment' and i['path'] == '/scalar_records/0/quote' for i in issues)
+    assert 'private-' not in json.dumps(issues)
+
+@pytest.mark.parametrize('debug',[False,True])
+def test_cli_separate_schema_and_source_debug_without_raw_output(tmp_path,monkeypatch,debug):
+    path = tmp_path/'brief.txt'; path.write_text(DEMO_BRIEF,encoding='utf-8')
+    recorder = BriefOutputRecorder('private-key',root=tmp_path)
+    monkeypatch.setattr('backend.brief_output_debug.BriefOutputRecorder',lambda key:recorder)
+    bad = demo_candidate(); bad['scalar_records'][0]['value'] = {'private-value':'private-key'}
+    bad['headers'] = {'Authorization':'private-header'}
+    calls = []
+    def handler(request):
+        calls.append(request)
+        if json.loads(request.content)['response_format']['json_schema']['name'] == 'brand_brief_routing':
+            return reply(demo_assignments())
+        return reply(bad if len(calls)==2 else broken_source())
+    def factory(*args,**kwargs): return Client(*args,transport=httpx.MockTransport(handler),**kwargs)
+    out = io.StringIO(); args = ['--enable-provider','--brief-file',str(path),'--max-repairs','1']
+    if debug: args.append('--debug-invalid-output')
+    assert main(args,environ={'UPSTAGE_API_KEY':'private-key'},client_factory=factory,output=out)==1
+    value = json.loads(out.getvalue())
+    assert len(calls)==3 and 'private-' not in out.getvalue() and 'Authorization' not in out.getvalue()
+    if debug:
+        files = value['output_debug']['files']; assert len(files)==4
+        saved = [json.loads((tmp_path/f).read_text(encoding='utf-8')) for f in files]
+        first,second = [f for f in saved if f['reason'] != 'extraction_metadata']
+        metadata = [f for f in saved if f['reason'] == 'extraction_metadata']
+        assert [f['attempt'] for f in metadata] == [2,3]
+        assert all(f['metadata']['routing']['assignments'] == demo_assignments()['assignments'] for f in metadata)
+        assert len({f['run_id'] for f in saved}) == 1
+        assert first['attempt']==2 and first['reason']=='invalid_output'
+        assert second['attempt']==3 and second['reason']=='invalid_contract' and second['output']==broken_source()
+        raw = json.dumps(first)
+        assert 'private-value' in raw and 'private-key' not in raw and 'private-header' not in raw
+        assert all(f.startswith('.local/brief-output-debug/') for f in files)
+    else: assert value['output_debug']['enabled'] is False and not (tmp_path/'.local').exists()
+
+def test_debug_default_off_and_invalid_input_no_env_client_or_recorder(tmp_path,monkeypatch):
+    class NoEnvironment:
+        def get(self,*args): raise AssertionError('No env access')
+    def forbidden(*args,**kwargs): raise AssertionError('No client/recorder')
+    monkeypatch.setattr('backend.brief_output_debug.BriefOutputRecorder',forbidden)
+    out = io.StringIO()
+    assert main(['--debug-invalid-output'],environ=NoEnvironment(),client_factory=forbidden,output=out)==0
+    assert json.loads(out.getvalue())['output_debug']['enabled'] is False
+    path = tmp_path/'brief.txt'; path.write_text('   ',encoding='utf-8')
+    assert main(['--enable-provider','--debug-invalid-output','--brief-file',str(path)],environ=NoEnvironment(),client_factory=forbidden,output=io.StringIO())==2
+
+def test_descriptions_do_not_mutate_schema():
+    before = deepcopy(EXTRACTION_SCHEMA); s = extraction_request_schema()
+    fields = s['properties']['scalar_records']['items']['properties']
+    assert 'đúng kiểu' in fields['value']['description'] and 'server' in fields['segment_id']['description']
+    assert 'start' not in fields and 'context' not in fields and EXTRACTION_SCHEMA==before
+
+def test_debug_write_failure_not_replace_source_error(tmp_path):
+    (tmp_path/'.local').write_text('blocking file',encoding='utf-8')
+    recorder = BriefOutputRecorder('key',root=tmp_path)
+    with pytest.raises(BriefAnalysisError) as e:
+        analyze_brief(DEMO_BRIEF,Client('key',transport=httpx.MockTransport(lambda req:reply(broken_source()))),max_repairs=0,invalid_candidate_observer=recorder.record_candidate)
+    assert recorder.status=='write_failed' and any(i['code']=='source_quote_not_in_segment' for i in e.value.issues)
+
+def test_valid_candidate_not_recorded(tmp_path):
+    recorder = BriefOutputRecorder('key',root=tmp_path)
+    client = Client('key',transport=httpx.MockTransport(lambda req:reply(demo_candidate())),invalid_output_observer=recorder)
+    assert analyze_brief(DEMO_BRIEF,client,max_repairs=0,invalid_candidate_observer=recorder.record_candidate)['attempts']==1
+    assert not recorder.files and not (tmp_path/'.local').exists()
+
+def test_field_type_error_can_be_recorded_after_generic_adapter_validation(tmp_path):
+    c = demo_candidate(); c['string_list_records'][0]['value'] = 'private-value'
+    class Stub:
+        def json(self,**kwargs): return dict(data=deepcopy(c))
+    recorder = BriefOutputRecorder('key',root=tmp_path)
+    with pytest.raises(BriefAnalysisError) as e:
+        analyze_brief(DEMO_BRIEF,Stub(),max_repairs=0,invalid_candidate_observer=recorder.record_candidate)
+    assert [{k:v for k,v in i.items() if k != 'explanation'} for i in e.value.issues] == [dict(
+        code='schema_type', path='/string_list_records/0/value', keyword='type', expected_type='array',
+        binding=dict(field='products', state='present', segment_id='line-3'))]
+    assert len(recorder.files)==1 and json.loads((tmp_path/recorder.files[0]).read_text(encoding='utf-8'))['output']==c
+
+
+@pytest.mark.parametrize('failure', ['contract','invalid_json','connection'])
+def test_failed_extraction_retains_own_routing_and_wire_schema_locally(tmp_path, monkeypatch, failure):
+    path = tmp_path/'brief.txt'; path.write_text(DEMO_BRIEF,encoding='utf-8')
+    route = demo_assignments()
+    route['assignments'].reverse()  # Preserve actual received order, not a canned reconstruction.
+    bad = demo_candidate(); bad['scalar_records'].append(deepcopy(bad['scalar_records'][0]))
+    calls, recorders = [], []
+    def recorder_factory(key):
+        recorder = BriefOutputRecorder(key,root=tmp_path); recorders.append(recorder); return recorder
+    monkeypatch.setattr('backend.brief_output_debug.BriefOutputRecorder',recorder_factory)
+    def handler(request):
+        body = json.loads(request.content); calls.append(body)
+        if len(calls)==1: return reply(route)
+        if failure=='connection': raise httpx.ConnectError('private-key private-transport')
+        if failure=='invalid_json':
+            return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':'{broken'}}]})
+        return reply(bad)
+    def factory(*args,**kwargs): return Client(*args,transport=httpx.MockTransport(handler),**kwargs)
+    out = io.StringIO()
+    assert main(['--enable-provider','--brief-file',str(path),'--debug-invalid-output'],
+                environ={'UPSTAGE_API_KEY':'private-key'},client_factory=factory,output=out)==1
+    result=json.loads(out.getvalue())
+    files=[json.loads((tmp_path/f).read_text(encoding='utf-8')) for f in result['output_debug']['files']]
+    sidecar=next(f for f in files if f['reason']=='extraction_metadata')
+    metadata=sidecar['metadata']
+    assert metadata['routing']['assignments']==route['assignments']
+    assert metadata['routing']['attempt']==1 and metadata['routing']['semantic_review']=='required'
+    assert metadata['phase']=='extraction' and metadata['attempt']==2 and metadata['phase_attempt']==1
+    assert metadata['provider_request_schema']==calls[1]['response_format']['json_schema']['schema']
+    assert metadata['config']['model']=='solar-mini4' and metadata['config']['read_timeout']==120
+    assert metadata['config']['max_output_tokens']==7000
+    assert metadata['validation_schema'] != metadata['provider_request_schema']
+    serialized=json.dumps(metadata)
+    assert 'private-key' not in serialized and DEMO_BRIEF not in serialized
+    assert not any(k in metadata for k in ('brief','headers','request','user','system','source_segments'))
+    assert len({f['run_id'] for f in files})==1 and sidecar['run_id']==recorders[0].run_id
+    assert len(calls)==result['error']['attempts']==2  # Capture added no calls/repairs.
+    assert 'assignments' not in result['error'] and 'routing' not in result['error']
+    assert 'validation_schema' not in out.getvalue() and 'provider_request_schema' not in out.getvalue()
+    assert 'private-' not in out.getvalue()
+
+
+def test_metadata_write_failure_does_not_change_two_step_result_or_calls(tmp_path):
+    from backend.brief_analysis import analyze_brief_two_step
+    from backend.brand_brief_demo import DemoBriefClient
+    recorder=BriefOutputRecorder('key',root=tmp_path)
+    (tmp_path/'.local').write_text('blocking file',encoding='utf-8')
+    result=analyze_brief_two_step(DEMO_BRIEF,DemoBriefClient(),max_repairs=0,
+                                 debug_metadata_observer=recorder.record_metadata)
+    assert result['attempts']==2 and result['repairs']==0 and recorder.status=='write_failed'
+
+
+def test_labelled_claim_keeps_qualifier_and_voice_restriction_keeps_literal_source():
+    brief = 'Tên thương hiệu: Bút Mây\nGiọng: gần gũi; tránh chữa bệnh và tốt nhất.\nKhẳng định quảng bá: Bút Mây là số 1; chưa có tài liệu chứng minh.'
+    routing = dict(assignments=[dict(field=field,state='present',segment_id=segment)
+        for field,segment in [('name','line-1'),('voice','line-2'),('forbidden','line-2'),('claims','line-3')]])
+    output = candidate([record('name','Bút Mây',brief.splitlines()[0],segment_id='line-1'),
+        record('voice','gần gũi',brief.splitlines()[1],segment_id='line-2'),
+        record('forbidden',['không được chữa bệnh'],brief.splitlines()[1],segment_id='line-2'),
+        record('claims',['Bút Mây là số 1'],brief.splitlines()[2],segment_id='line-3')])
+    result = analyze_brief_two_step(brief,TwoStepStub([routing],[output]),max_repairs=0)
+    attrs = result['profile']['attributes']
+    assert attrs['claims'][0]['text'] == 'Bút Mây là số 1; chưa có tài liệu chứng minh.'
+    assert attrs['claims'][0]['status'] == 'unverified'
+    assert attrs['forbidden'] == ['tránh chữa bệnh và tốt nhất.']
+    assert all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])

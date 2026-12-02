@@ -120,6 +120,33 @@ def test_other_label_cannot_shield_bad_state_in_same_segment(text, code):
     assert caught.value.attempts == 3
 
 
+@pytest.mark.parametrize('prefix', ['Chân dung khách hàng: ', ''])
+def test_customer_uncertainty_is_a_persona_need_at_both_layers(prefix):
+    need = 'muốn uống cà phê phin nhưng chưa biết nên chọn món đậm vị hay món có sữa đặc'
+    sentence = prefix + f'An {need}.'
+    brief = '\n'.join(['Tên thương hiệu: Highlands Coffee', 'Tên miền: highlandscoffee.com.vn',
+                      'Khách hàng mục tiêu: Người chọn cà phê phin.', sentence])
+    route = dict(assignments=[dict(field='personas', state='present', segment_id='line-4')])
+    data = candidate([record('personas', [{'name': 'An', 'need': need}], sentence, segment_id='line-4')])
+
+    results = [analyze_brief(brief, Stub(data), max_repairs=0),
+               analyze_brief_two_step(brief, TwoStepStub([route], [data]), max_repairs=0)]
+    for result in results:
+        profile = result['profile']
+        validate_contract('BrandProfile', profile)
+        assert [(item['name'], item['need']) for item in profile['attributes']['personas']] == [('An', need)]
+        assert all(brief[item['start']:item['end']] == item['quote'] for item in profile['provenance'])
+
+
+@pytest.mark.parametrize('brief', ['Chân dung khách hàng: Chưa biết.',
+                                  'Chưa xác định chân dung khách hàng.'])
+def test_missing_persona_still_rejects_present(brief):
+    route = dict(assignments=[dict(field='personas', state='present', segment_id='line-1')])
+    with pytest.raises(BriefAnalysisError) as caught:
+        analyze_brief_two_step(brief, TwoStepStub([route], []), max_repairs=0)
+    assert any(issue['code'] == 'source_information_missing' for issue in caught.value.issues)
+
+
 def test_valid_profile_is_not_proof_of_complete_extraction():
     brief = 'Tên thương hiệu: Bút Việt.\r\nKhông sử dụng thông điệp bảo đảm lợi nhuận.'
     name = record('name', 'Bút Việt', brief.splitlines()[0], segment_id='line-1')

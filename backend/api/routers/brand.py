@@ -55,6 +55,14 @@ async def analyze_brand_profile(request: Request):
     return await asyncio.to_thread(brand_profiles.dispatch, "brand-profiles/analyze", "POST", body, user)
 
 
+@router.api_route("/brand-profiles/from-workspace", methods=["GET", "POST"])
+async def newsroom_brand_profile(request: Request):
+    profiles = getattr(request.state, "services", request.app.state).brand_profiles
+    body = await parse_body(request) if request.method == "POST" else {}
+    return await asyncio.to_thread(profiles.dispatch, "brand-profiles/from-workspace",
+                                  request.method, body, getattr(request.state, "user", None))
+
+
 @router.get("/brand-profiles/{profile_id}/versions")
 async def list_brand_profile_versions(profile_id: str, request: Request):
     brand_profiles = getattr(request.state, "services", request.app.state).brand_profiles
@@ -87,7 +95,8 @@ async def generate_brand_prompts(profile_id: str, version: int, request: Request
     record = await asyncio.to_thread(services.brand_profiles.dispatch,
                                      f"brand-profiles/{profile_id}/versions/{version}", "GET", {}, user)
     try:
-        return await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client)
+        return await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client,
+                                       plan_with_model=True)
     except PromptGenerationError as error:
         status = 503 if error.code == "client_unavailable" else 502 if error.attempts else 400
         return JSONResponse(error.as_dict(), status_code=status)

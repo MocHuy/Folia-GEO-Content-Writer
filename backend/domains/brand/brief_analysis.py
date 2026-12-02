@@ -11,7 +11,7 @@ from .brand_brief import (BriefAnalysisError, MAX_REPAIRS, SOURCE_ID, FIELDS, SC
                           EXTRACTION_SCHEMA, analyze_brief as extract_records,
                           validate_brief, quarantine, source_segments, extraction_issues,
                           explicit_absence, sentence_spans, source_label, labelled_source_field, bind_repair_issues,
-                          unknown_information)
+                          unknown_information, voice_restriction_start)
 from ...contracts.brand_visibility import ContractError, obj, array
 from ...provider import ProviderError, validate, safe_schema_issues, provider_request_schema
 
@@ -27,6 +27,9 @@ không tự tổng hợp từ products. products=sản phẩm/dịch vụ thực
 audience=nhóm khách hàng; personas=chân dung và nhu cầu riêng được nêu, không suy từ audience.
 claims=khẳng định/cam kết cần kiểm chứng, không phải voice hoặc thông báo thiếu dữ liệu.
 forbidden=nội dung cấm; website_domains=tên miền. Không cần nhãn cố định.
+Các nhãn "Nội dung cần tránh", "Nội dung cấm", "Từ ngữ cần tránh" là forbidden.
+Ví dụ "Nội dung cần tránh: Khẳng định chống nước tuyệt đối; cam kết độ bền vĩnh viễn."
+=> forbidden,present; không phải claims,present và không phải claims,confirmed_absent.
 present khi thông tin được nêu; confirmed_absent chỉ khi xác nhận rõ không có chính
 trường đó. Chưa biết/chưa cung cấp/im lặng thì bỏ qua. Không đảo nghĩa phủ định.
 Nếu có hai phía mâu thuẫn, giữ cả hai nguồn, không tự chọn một phía.
@@ -34,8 +37,8 @@ Ví dụ hư cấu: "Giọng điệu: điềm tĩnh" => voice,present; "Chưa ch
 Repair chỉ dùng code/path/explanation tin cậy; phân loại lại từ nguồn, không thêm dữ kiện.
 Nếu câu có nhãn trường rõ ràng, chỉ gán trường tương ứng trong câu đó; không dùng
 lời giới thiệu có nhãn description làm nguồn products. Dòng nhiều câu phải xét từng câu.
-Chưa xác định/chưa chốt/chưa biết là thiếu thông tin: bỏ assignment của trường đó,
-không đổi thành present để né lỗi. Hạn chế một loại tuyên bố không xác nhận vắng
+Bỏ assignment khi nguồn nói chưa xác định chính trường đó. Nếu đã nêu chân dung
+và khách chưa biết chọn gì, đó là nhu cầu của khách; ghi personas,present. Hạn chế một loại tuyên bố không xác nhận vắng
 mặt mọi claims; nội dung bị cấm có thể là forbidden,present nếu nguồn nêu rõ.
 Khi repair, binding chỉ ra field/state/segment_id của candidate trước; đọc lại
 nguồn tương ứng và sửa TẤT CẢ lỗi. Được bỏ assignment không có căn cứ tại routing.
@@ -84,6 +87,8 @@ def routed_sentence_fields(text):
     for sentence in routing_sentences(text):
         field = labelled_source_field(sentence) or field
         yield sentence, field
+        if voice_restriction_start(sentence) is not None:
+            yield sentence, 'forbidden'
 
 
 def labelled_segment_hints(segments):
@@ -267,6 +272,23 @@ def restore_labelled_records(data, allowed, segments):
                             row['quote'] not in line or any(value not in products for value in row['value'])):
                         row = dict(row, value=products, quote=line)
             repaired[group].append(row)
+    for index, row in enumerate(repaired['string_list_records']):
+        line = by_id.get(row['segment_id'], '').strip()
+        key = (row['field'], 'present', row['segment_id'])
+        if key not in allowed or len(routing_sentences(line)) != 1:
+            continue
+        if row['field'] == 'claims' and labelled_source_field(line) == 'claims':
+            assertion = line.split(':', 1)[1].strip()
+            # Only restore a truncated literal prefix, never infer an unlabelled claim.
+            if (len(row['value']) == 1 and assertion.startswith(row['value'][0].rstrip('.!?'))
+                    and assertion.rstrip('.!?') != row['value'][0].rstrip('.!?')):
+                repaired['string_list_records'][index] = dict(row, value=[assertion], quote=line)
+        elif row['field'] == 'forbidden' and (cut := voice_restriction_start(line)) is not None:
+            # A malformed paraphrase may be replaced by the full explicit restriction.
+            # An existing but wrongly assigned voice value must still fail grounding.
+            if any(value not in line for value in row['value']):
+                restriction = line[cut:].lstrip(';, ').strip()
+                repaired['string_list_records'][index] = dict(row, value=[restriction], quote=line)
     return repaired
 
 
@@ -346,7 +368,21 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
             if not isinstance(response, dict) or 'data' not in response:
                 raise ProviderError('invalid_response', 'Client trả envelope không hợp lệ.')
             usage.append(dict(phase='routing', usage=copy.deepcopy(response.get('usage'))))
-            assignments = check_assignments(response['data'], segments)
+            candidate = copy.deepcopy(response['data'])
+            validate(schema, candidate)
+            removed = []
+            for row in list(candidate['assignments']):
+                source = next(s['text'] for s in segments if s['id'] == row['segment_id'])
+                compatible = [text for text, field in routed_sentence_fields(source) if field == row['field']]
+                if (row['state'] == 'present' and row['field'] == 'products'
+                            and labelled_source_field(source) == 'products'
+                            and all(field == 'products' for _, field in routed_sentence_fields(source))
+                            and compatible and all(unknown_information('products', text) for text in compatible)):
+                    candidate['assignments'].remove(row)
+                    removed.append(dict(field=row['field'], segment_id=row['segment_id']))
+            if removed:
+                trace.append(dict(event='explicit_unknown_not_materialized', assignments=removed))
+            assignments = check_assignments(candidate, segments)
         except (ContractError, ProviderError) as error:
             if isinstance(error, ProviderError) and error.code not in ('invalid_json', 'invalid_output', 'invalid_response', 'token_limit'):
                 raise BriefAnalysisError('provider_failed', 'Client phân loại thất bại; không tạo hồ sơ.', attempts=attempt, trace=trace) from None

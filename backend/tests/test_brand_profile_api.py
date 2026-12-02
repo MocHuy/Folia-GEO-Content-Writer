@@ -124,6 +124,54 @@ def test_partial_analysis_persists_candidate_but_never_activates(tmp_path):
     assert activate(client, value['profile']).status_code == 409
 
 
+def test_newsroom_snapshot_reuses_user_fields_and_preserves_writer_details(tmp_path):
+    app, client = make_client(tmp_path)
+    original = copy.deepcopy(app.state.store.state['brand'])
+    original['products'] = [dict(name='Sổ A5', detail='Giấy kẻ dòng 80 trang', price='25000')]
+    original['website'] = 'https://nepgiay.example/about'
+    original['personas'] = []
+    app.state.store.state['brand'] = copy.deepcopy(original)
+    app.state.store.save()
+    current = client.get('/api/brand-profiles/from-workspace').json()
+    assert current['brand'] == original
+    assert client.get('/api/brand-profiles').json()['items'] == []
+    body = dict(expectedBrandHash=current['brandHash'], personas=[dict(name='Lan', need='Chọn sổ dễ mang lên lớp')])
+    response = client.post('/api/brand-profiles/from-workspace', json=body)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    profile = result['profile']
+    validate_contract('BrandProfile', profile)
+    assert result['origin'] == 'user' and result['attempts'] == 0
+    assert profile['attributes']['audience'] == original['audience']
+    assert profile['attributes']['personas'][0]['name'] == 'Lan'
+    assert profile['attributes']['website_domains'] == ['nepgiay.example']
+    assert app.state.store.state['brand'] == original
+    assert client.post('/api/brand-profiles/from-workspace', json=body).status_code == 409
+    assert activate(client, profile).status_code == 200
+    applied = client.get('/api/workspace').json()['brand']
+    assert applied['products'] == original['products']
+    assert applied['website'] == original['website']
+    assert applied['personas'] == profile['attributes']['personas']
+    assert applied['profileRef'] == dict(id=profile['id'], version=1)
+    restarted, other = make_client(tmp_path)
+    assert other.get('/api/workspace').json()['brand'] == applied
+    assert other.get(path(profile)).json()['profile'] == profile
+
+
+@pytest.mark.parametrize('personas', [[], [dict(name='Lan', need='')], [dict(name='Lan')]])
+def test_workspace_snapshot_requires_explicit_persona_and_current_brand(tmp_path, personas):
+    app, client = make_client(tmp_path)
+    snapshot = client.get('/api/brand-profiles/from-workspace').json()
+    request = dict(expectedBrandHash=snapshot['brandHash'], personas=personas)
+    assert client.post('/api/brand-profiles/from-workspace', json=request).status_code == 400
+    request['personas'] = [dict(name='Lan', need='Chọn sổ')]
+    app.state.store.state['brand']['voice'] = 'Giọng văn đã đổi'
+    assert client.post('/api/brand-profiles/from-workspace', json=request).status_code == 409
+    assert client.get('/api/brand-profiles').json()['items'] == []
+    login(client, 'writer')
+    assert client.post('/api/brand-profiles/from-workspace', json=request).status_code == 403
+
+
 @pytest.mark.parametrize('role', ['writer', 'reviewer'])
 def test_permissions_and_missing_provider_do_not_fallback(tmp_path, role):
     app, client = make_client(tmp_path)

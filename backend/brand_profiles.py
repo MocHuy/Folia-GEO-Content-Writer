@@ -13,6 +13,7 @@ from .agent.retrieval import digest
 from .api.errors import ApiError
 from .domains.brand.brand_brief import BriefAnalysisError, validate_brief
 from .domains.brand.brief_analysis import analyze_brief_two_step
+from .domains.brand.workspace_profile import workspace_profile
 from .domains.brand.website_enrichment import (EXCERPTS, MAX_WEBSITE_PAGES, apply_website,
                                                carry_website_sources, discover_website, read_website, suggest_website)
 from .provider import ProviderError, validate
@@ -41,7 +42,13 @@ def checked_profile(value):
 
 def projection(record):
     """Compatibility entry point for the domain's lossless workspace view."""
-    return evaluate_brand_projection(record)
+    brand, blockers = evaluate_brand_projection(record)
+    snapshot = (record.get('analysis') or {}).get('workspaceBrand')
+    if snapshot is not None:
+        # A snapshot reuses existing product details and publishing metadata.
+        brand = {**copy.deepcopy(snapshot), **brand, 'products': copy.deepcopy(snapshot.get('products', [])),
+                 'approvedClaims': copy.deepcopy(snapshot.get('approvedClaims', []))}
+    return brand, blockers
 
 
 class BrandProfilesAPI:
@@ -60,6 +67,32 @@ class BrandProfilesAPI:
     def dispatch(self, path, method, body, user):
         if method != 'GET':
             self.admin(user)
+        if path == 'brand-profiles/from-workspace':
+            with self.store.lock:
+                brand = copy.deepcopy(self.store.state['brand'])
+                brand_hash = digest(brand)
+                if method == 'GET':
+                    return {'brand': brand, 'brandHash': brand_hash}
+                if method != 'POST':
+                    raise ApiError(405, 'Phương thức không hỗ trợ.')
+                if set(body) != {'expectedBrandHash', 'personas'}:
+                    raise ApiError(400, 'Cần expectedBrandHash và danh sách chân dung.')
+                if body['expectedBrandHash'] != brand_hash or self.repo.brand_versions():
+                    raise ApiError(409, 'Hồ sơ tòa soạn đã đổi. Hãy tải lại trước khi lưu.')
+                from .api.errors import text
+                personas = body['personas']
+                if not isinstance(personas, list) or not 1 <= len(personas) <= 20:
+                    raise ApiError(400, 'Cần từ 1 đến 20 chân dung khách hàng.')
+                if any(not isinstance(row, dict) or set(row) != {'name', 'need'} for row in personas):
+                    raise ApiError(400, 'Mỗi chân dung cần tên hoặc nhãn và nhu cầu.')
+                brand['personas'] = [dict(name=text(row['name'], 'Tên hoặc nhãn chân dung', 1, 200),
+                                           need=text(row['need'], 'Nhu cầu', 1, 2000)) for row in personas]
+                document = checked_profile(workspace_profile(brand))
+                record = self.repo.save_brand_profile(document, expected_version=0, actor=user['username'],
+                    origin='user', analysis={'workspaceBrand': brand})
+                return {'profile': document, 'saved': {'id': document['id'], 'version': 1,
+                        'profileHash': record['profileHash']}, 'origin': 'user',
+                        'attempts': 0, 'repairs': 0, 'suggestions': []}
         if path == 'brand-profiles' and method == 'GET':
             with self.store.lock:
                 active = copy.deepcopy(self.store.state.get('brandProfileRef'))

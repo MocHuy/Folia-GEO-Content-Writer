@@ -30,7 +30,7 @@ VALUE_SCHEMAS = {field: copy.deepcopy(TEXT) if field in SCALAR_FIELDS else
 VALUE_SCHEMAS['personas'] = array(obj({'name': copy.deepcopy(TEXT), 'need': copy.deepcopy(TEXT)}))
 VALUE_SCHEMAS['competitors'] = array(obj({'name': copy.deepcopy(TEXT), 'aliases': array(copy.deepcopy(TEXT), uniqueItems=True)}))
 VALUE_SCHEMAS['claims'] = array(copy.deepcopy(TEXT), uniqueItems=True)
-CLAIM_LABELS = ('tuyên bố', 'tuyên bố thương hiệu', 'cam kết', 'khẳng định')
+CLAIM_LABELS = ('tuyên bố', 'tuyên bố thương hiệu', 'cam kết', 'khẳng định', 'khẳng định quảng bá')
 STRING_LIST_FIELDS = ('aliases', 'products', 'forbidden', 'website_domains', 'claims')
 SOURCE_FIELDS = {'source_id': copy.deepcopy(ID), 'segment_id': {**copy.deepcopy(ID), 'type': ['string', 'null']},
                  'quote': copy.deepcopy(TEXT)}
@@ -167,6 +167,16 @@ def refers_to_field(field, text):
 
 def unknown_information(field, quote):
     text = normalize(quote)
+    if field == 'personas':
+        # A persona may be known even when the customer is unsure what to choose.
+        target = rf"(?:{re.escape(normalize(LABELS[field]))}|{field})"
+        if labelled_source_field(quote) == field:
+            body = text.partition(':')[2].lstrip()
+            if re.match(rf'(?:(?:hien(?: tai)?|nhom|chung toi)\s+)*{UNKNOWN_INFORMATION}', body):
+                return True
+        return bool(re.search(
+            rf'{UNKNOWN_INFORMATION}\s+(?:(?:ve|duoc|bat ky)\s+)?\b{target}\b'
+            rf'|\b{target}(?:\s+cua (?:chung toi|thuong hieu))?\s+{UNKNOWN_INFORMATION}', text))
     return refers_to_field(field, text) and bool(re.search(UNKNOWN_INFORMATION, text))
 
 
@@ -204,11 +214,27 @@ def source_label(sentence):
 def labelled_source_field(sentence):
     """Resolve an explicit field label; shared by routing and final grounding."""
     label = source_label(sentence)
+    if label in ('noi dung can tranh', 'noi dung cam', 'tu ngu can tranh'):
+        return 'forbidden'
+    if label == 'giong':
+        return 'voice'
+    if label == 'doi thu hu cau':
+        return 'competitors'
+    if label == 'san pham gia dinh':
+        return 'products'
     if label == 'dich vu':
         return 'products'
     if label in tuple(map(normalize, CLAIM_LABELS)):
         return 'claims'
     return next((k for k in FIELDS if label in (normalize(LABELS[k]), normalize(k))), None)
+
+
+def voice_restriction_start(sentence):
+    """An explicit restriction clause can coexist with voice on one labelled line."""
+    if labelled_source_field(sentence) != 'voice':
+        return None
+    match = re.search(r'[;,]\s*(?:tránh|tranh|không dùng|khong dung|không tuyên bố|khong tuyen bo)\b', sentence, re.I)
+    return match.start() if match else None
 
 
 def source_segments(brief):
@@ -231,6 +257,12 @@ def occurrences(text, needle):
 
 def word_character(char):
     return char == '_' or char.isalnum() or unicodedata.category(char).startswith('M')
+
+
+def evidence_value_spans(brief, quote, start, value):
+    return [(start + a, start + b) for a, b in occurrences(quote, value)
+            if not (word_character(value[0]) and start + a > 0 and word_character(brief[start + a - 1]))
+            and not (word_character(value[-1]) and start + b < len(brief) and word_character(brief[start + b]))]
 
 
 def assemble_records(candidate):
@@ -370,9 +402,7 @@ def resolve_evidence(candidate, brief, blocked):
                 issues.append(dict(code='source_state_mismatch', path=path))
                 continue
             # Match a complete lexical value only within the selected evidence.
-            matches = [(a, b) for a, b in occurrences(quote, value)
-                       if not (word_character(value[0]) and start + a > 0 and word_character(brief[start+a-1]))
-                       and not (word_character(value[-1]) and start + b < len(brief) and word_character(brief[start+b]))]
+            matches = evidence_value_spans(brief, quote, start, value)
             if len(matches) > 1 and re.fullmatch(r'/attributes/personas/\d+/name', path):
                 # In an explicitly labelled persona line, the name at the start
                 # introduces the persona. Later repetitions are references to it.
@@ -380,11 +410,23 @@ def resolve_evidence(candidate, brief, blocked):
                 if segment and labelled_source_field(segment['text']) == 'personas':
                     _, _, body = segment['text'].partition(':')
                     name_start = segment['end'] - len(body.lstrip())
-                    matches = [(a, b) for a, b in matches if start + a == name_start] or matches
+                    matches = [(a, b) for a, b in matches if a == name_start] or matches
+                elif segment:
+                    # A prose paragraph can introduce the persona and repeat its
+                    # name when describing the need. Prefer the name by that need.
+                    need = facts[path.removesuffix('/name') + '/need']
+                    need_spans = evidence_value_spans(brief, quote, start, need)
+                    if len(need_spans) == 1:
+                        need_start, need_end = need_spans[0]
+                        sentence = next((m for m in sentence_spans(brief)
+                                         if m.start() <= need_start < need_end <= m.end()), None)
+                        if sentence and labelled_source_field(sentence.group()) is None:
+                            matches = [(a, b) for a, b in matches
+                                       if sentence.start() <= a <= need_start and b <= sentence.end()] or matches
             if len(matches) != 1:
                 issues.append(dict(code='ambiguous_fact_value' if matches else 'unsupported_value', path=path))
                 continue
-            leaf_start, leaf_end = start + matches[0][0], start + matches[0][1]
+            leaf_start, leaf_end = matches[0]
             # Do not use a labelled field as evidence for a different field.
             sentence = next((m.group() for m in sentence_spans(brief)
                              if m.start() <= leaf_start < leaf_end <= m.end()), quote)
@@ -400,7 +442,11 @@ def resolve_evidence(candidate, brief, blocked):
                     issues.append(dict(code='incomplete_claim', path=path))
                     continue
             labelled = labelled_source_field(sentence)
-            if labelled is not None and labelled != path.split('/')[2]:
+            restriction = voice_restriction_start(sentence)
+            sentence_match = next((m for m in sentence_spans(brief) if m.start() <= leaf_start < leaf_end <= m.end()), None)
+            is_restriction = (path.split('/')[2] == 'forbidden' and restriction is not None
+                              and sentence_match is not None and leaf_start >= sentence_match.start() + restriction)
+            if labelled is not None and labelled != path.split('/')[2] and not is_restriction:
                 issues.append(dict(code='source_field_mismatch', path=path))
                 continue
         else:

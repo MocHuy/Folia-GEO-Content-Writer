@@ -29,7 +29,7 @@ export interface BriefAnalysisResult {
   saved?: { id: string; version: number; profileHash: string };
   profile: BrandProfile;
   suggestions: { field: string; text: string; confirmed: boolean }[];
-  origin: "fixture" | "provider";
+  origin: "fixture" | "provider" | "user";
   attempts: number;
   repairs: number;
 }
