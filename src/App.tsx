@@ -29,6 +29,7 @@ import CreateArticlePage from "./features/articles/CreateArticlePage";
 import { ContentCalendar } from "./features/articles/ContentCalendar";
 import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
+import BrandWorkflow from "./pages/BrandWorkflow";
 import PromptDedup from "./pages/PromptDedup";
 import Profile from "./features/dashboard/Profile";
 import WorkspaceSidebar from "./features/dashboard/WorkspaceSidebar";
@@ -51,25 +52,26 @@ const pages: {
   group: string;
   description?: string;
 }[] = [
-    { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
-    { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
-    {
-      id: "preview",
-      name: "Xem trước giao diện",
-      icon: Sparkles,
-      group: "Xem trước đề xuất",
-      description: "3 vai trò & 8 UC nghiệp vụ",
-    },
-    {
-      id: "profile",
-      name: "Hồ sơ",
-      icon: UserRound as unknown as typeof FileText,
-      group: "Cá nhân",
-      description: "Tài khoản và không gian làm việc",
-    },
-  ];
+  { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
+  { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
+  { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
+  {
+    id: "preview",
+    name: "Xem trước giao diện",
+    icon: Sparkles,
+    group: "Xem trước đề xuất",
+    description: "3 vai trò & 8 UC nghiệp vụ",
+  },
+  {
+    id: "profile",
+    name: "Hồ sơ",
+    icon: UserRound as unknown as typeof FileText,
+    group: "Cá nhân",
+    description: "Tài khoản và không gian làm việc",
+  },
+];
 type DeskTool = "brand" | "knowledge" | "wordpress";
-type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean };
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string };
 
 function isAdminPage(page: string): page is AdminPage {
   return page === "users" || page === "agents" || page === "errors" || page === "evaluations";
@@ -87,6 +89,8 @@ function routeFromHash(): Route {
     editorialCaseId: second === "evaluations" && third === "UC-05" && fourth === "bai" &&
       /^uc05-\d+$/.test(fifth) ? fifth : undefined,
     calendarMemory: second === "evaluations" && third === "UC-09" && fourth === "ghi-nho",
+    brandReview: second === "evaluations" && (third === "UC-01" || third === "UC-07") && fourth === "doi-chieu",
+    brandCaseId: fourth === "doi-chieu" && /^[iv]\d+$/.test(fifth) ? fifth : undefined,
   };
   if (requested === "users") return { page: "users" };
   if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
@@ -133,7 +137,7 @@ function savedList(key: string, role?: User["role"]) {
 
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
-  const deskPage = route.page === "articles" || route.page === "prompt-dedup" ||
+  const deskPage = route.page === "articles" || route.page === "brand-workflow" || route.page === "prompt-dedup" ||
     route.page === "preview" || (route.page === "profile" && !!route.newsroomId);
   const viewingNewsrooms = route.page === "newsrooms";
   const [account, setUser] = useState<User | null>(null);
@@ -255,7 +259,7 @@ export default function App() {
   }, [room?.id, navigate]);
   const adminPage = isAdminPage(route.page) ? route.page : "users";
   const evaluationId = adminPage === "evaluations" ? route.id : undefined;
-  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : "";
+  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : "";
   const adminHash = `admin/${adminPage}${evaluationId ? `/${evaluationId}` : ""}${evaluationSuffix}`;
   useEffect(() => {
     if (isAdmin) navigate(adminHash);
@@ -369,7 +373,7 @@ export default function App() {
   if (isAdmin) {
     return <Suspense fallback={<main className="app-loading" role="status">Đang tải khu quản trị…</main>}>
       <AdminWorkspace page={adminPage} evaluationId={evaluationId} editorialCaseId={route.editorialCaseId}
-        calendarMemory={route.calendarMemory} username={user.username}
+        calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} username={user.username}
         navigate={navigate} onLogout={() => void logout()} toast={toast} />
     </Suspense>;
   }
@@ -582,6 +586,15 @@ export default function App() {
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
+              {room && (user.role === "admin" || room.role === "owner") &&
+                (route.page === "brand-workflow" || (route.page === "articles" && !route.id)) &&
+                <nav className="brand-workflow-nav" aria-label="Công việc tòa soạn">
+                  <a href={`#${newsroomHash(room.id)}`} aria-current={route.page === "articles" ? "page" : undefined}>Bài viết</a>
+                  <a href={`#${newsroomHash(room.id, "brand-workflow")}`} aria-current={route.page === "brand-workflow" ? "page" : undefined}>Thương hiệu</a>
+                </nav>}
+              {route.page === "brand-workflow" && (room && (user.role === "admin" || room.role === "owner")
+                ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id} onApplied={refresh} />
+                : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
                 {route.page === "articles" &&
                   (route.id === "new" ? (
                     <CreateArticlePage
@@ -811,6 +824,7 @@ export default function App() {
             <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
           ) : (
             <Brand
+              onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
               newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sources.length } : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}

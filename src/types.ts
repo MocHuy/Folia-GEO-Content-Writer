@@ -11,6 +11,7 @@ export type Status =
   | "rejected"
   | "failed";
 export type Page =
+  | "brand-workflow"
   | "prompt-dedup"
   | "articles"
   | "preview"
@@ -442,6 +443,7 @@ export interface WriterValidation {
 }
 
 export interface Brand {
+  profileRef?: { id: string; version: number };
   name: string;
   tagline: string;
   description: string;

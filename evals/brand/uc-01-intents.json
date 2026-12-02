@@ -1,0 +1,251 @@
+{
+  "schema_version": "1.0",
+  "origin": "ai_assisted_authored_gold_draft",
+  "peer_review": {
+    "status": "pending",
+    "reviewer": null
+  },
+  "purpose": "Independent held-out intent questions; peer review required before acceptance claims.",
+  "cases": [
+    {
+      "id": "i01",
+      "text": "Làm sao làm sạch vết mực trên túi canvas mà không làm phai màu?",
+      "expected_intent": "informational",
+      "rationale": "Hỏi cách sử dụng, không lựa chọn mua."
+    },
+    {
+      "id": "i02",
+      "text": "Nên phơi túi canvas nằm phẳng hay treo sau khi giặt?",
+      "expected_intent": "informational",
+      "rationale": "So sánh thao tác chăm sóc vẫn là tìm hiểu."
+    },
+    {
+      "id": "i03",
+      "text": "Giấy 80 gsm và 100 gsm khác nhau thế nào về định lượng?",
+      "expected_intent": "informational",
+      "rationale": "Hỏi kiến thức về đặc tính, chưa yêu cầu chọn mua."
+    },
+    {
+      "id": "i04",
+      "text": "Tại sao túi bị lệch khi đặt laptop vào một bên?",
+      "expected_intent": "informational",
+      "rationale": "Tìm nguyên nhân của tình huống sử dụng."
+    },
+    {
+      "id": "i05",
+      "text": "Cần đo chiều rộng laptop như thế nào để biết kích thước máy?",
+      "expected_intent": "informational",
+      "rationale": "Hỏi cách đo, chưa so sánh sản phẩm mua."
+    },
+    {
+      "id": "i06",
+      "text": "Trà nên được bảo quản ra sao sau khi mở gói?",
+      "expected_intent": "informational",
+      "rationale": "Hướng dẫn bảo quản."
+    },
+    {
+      "id": "i07",
+      "text": "Có cách nào sắp xếp sạc và bút trong túi để dễ tìm không?",
+      "expected_intent": "informational",
+      "rationale": "Giải quyết thao tác sử dụng."
+    },
+    {
+      "id": "i08",
+      "text": "Tôi có thể đọc ký hiệu giặt trên nhãn vải như thế nào?",
+      "expected_intent": "informational",
+      "rationale": "Hỏi cách đọc ký hiệu, không tìm trang cụ thể."
+    },
+    {
+      "id": "i09",
+      "text": "Khi sổ bị ẩm, làm sao hong giấy để bớt cong?",
+      "expected_intent": "informational",
+      "rationale": "Xử lý sự cố."
+    },
+    {
+      "id": "i10",
+      "text": "Quai bản rộng phân bố lực trên vai như thế nào?",
+      "expected_intent": "informational",
+      "rationale": "Giải thích cơ chế, không đánh giá lựa chọn mua."
+    },
+    {
+      "id": "i11",
+      "text": "Bảng kích thước trên trang sản phẩm Mây Vải nằm ở mục nào?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm đích thông tin cụ thể."
+    },
+    {
+      "id": "i12",
+      "text": "Mở trang liên hệ chính thức của Nếp Giấy ở đâu?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm trang liên hệ được xác định."
+    },
+    {
+      "id": "i13",
+      "text": "Tôi tìm mục hướng dẫn bảo quản trong tài liệu đi kèm túi ở đâu?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm vị trí trong tài liệu đã xác định."
+    },
+    {
+      "id": "i14",
+      "text": "Mục điều khoản đổi trả trên website Mộc Trà nằm ở đâu?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm chính sách, chưa thực hiện đổi trả."
+    },
+    {
+      "id": "i15",
+      "text": "Đường dẫn đến trang theo dõi đơn hàng của Bến Gốm nằm ở mục nào?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm trang theo dõi, chưa thao tác trên đơn cụ thể."
+    },
+    {
+      "id": "i16",
+      "text": "Tôi muốn mở danh mục sổ A5 trên website Nếp Giấy, vào đâu?",
+      "expected_intent": "navigational",
+      "rationale": "Đi đến danh mục xác định."
+    },
+    {
+      "id": "i17",
+      "text": "Bảng thành phần trong hồ sơ sản phẩm Mộc Trà ở trang nào?",
+      "expected_intent": "navigational",
+      "rationale": "Định vị thông tin đã nêu."
+    },
+    {
+      "id": "i18",
+      "text": "Mục số đo ngăn laptop trong trang mô tả túi Mây Vải ở đâu?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm một mục cụ thể."
+    },
+    {
+      "id": "i19",
+      "text": "Tôi có thể tải bản hướng dẫn sử dụng đính kèm sản phẩm Bến Gốm ở đâu?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm tài liệu xác định."
+    },
+    {
+      "id": "i20",
+      "text": "Trang hỏi đáp về giao hàng của Nếp Giấy có đường dẫn nào?",
+      "expected_intent": "navigational",
+      "rationale": "Tìm trang hỏi đáp, không hỏi tiến độ đơn riêng."
+    },
+    {
+      "id": "i21",
+      "text": "Để mang laptop mỗi ngày, tôi nên mua túi quai bản rộng hay bản hẹp?",
+      "expected_intent": "commercial",
+      "rationale": "Chọn giữa hai loại trước khi mua."
+    },
+    {
+      "id": "i22",
+      "text": "Nên mua sổ A5 hay A6 nếu cần cân bằng chỗ ghi bài và trọng lượng?",
+      "expected_intent": "commercial",
+      "rationale": "Quyết định mua với tiêu chí đánh đổi."
+    },
+    {
+      "id": "i23",
+      "text": "Với ngân sách 200 nghìn, nên chọn túi ít ngăn hay nhiều ngăn để đi học?",
+      "expected_intent": "commercial",
+      "rationale": "Chọn sản phẩm theo ngân sách."
+    },
+    {
+      "id": "i24",
+      "text": "Hai nhà bán túi cùng kích thước nhưng điều kiện bảo hành khác nhau, nên mua bên nào?",
+      "expected_intent": "commercial",
+      "rationale": "Đánh giá nhà bán trước mua."
+    },
+    {
+      "id": "i25",
+      "text": "Có đáng trả thêm tiền mua ngăn đệm laptop thay vì dùng bao chống sốc riêng không?",
+      "expected_intent": "commercial",
+      "rationale": "Cân nhắc chi phí giữa lựa chọn mua."
+    },
+    {
+      "id": "i26",
+      "text": "Tôi nên mua ấm thủy tinh hay ấm sứ nếu ưu tiên dễ vệ sinh và ít vỡ?",
+      "expected_intent": "commercial",
+      "rationale": "Đánh đổi thuộc tính để chọn mua."
+    },
+    {
+      "id": "i27",
+      "text": "Nên chọn gói trà nhỏ để thử hay gói lớn để tiết kiệm khi mới mua lần đầu?",
+      "expected_intent": "commercial",
+      "rationale": "Chọn quy mô sản phẩm trước khi mua."
+    },
+    {
+      "id": "i28",
+      "text": "Giữa hai sổ cùng số trang, loại giấy dày hơn có đáng mua với giá cao hơn không?",
+      "expected_intent": "commercial",
+      "rationale": "Đánh giá giá trị mua, không chỉ hỏi định lượng."
+    },
+    {
+      "id": "i29",
+      "text": "Tôi nên mua túi khóa kéo hay nút bấm để đi xe buýt và lấy đồ nhanh?",
+      "expected_intent": "commercial",
+      "rationale": "So sánh loại sản phẩm để quyết định mua."
+    },
+    {
+      "id": "i30",
+      "text": "Trước khi chọn nhà bán, nên ưu tiên giá thấp hay thời hạn đổi trả dài hơn?",
+      "expected_intent": "commercial",
+      "rationale": "Cân nhắc lựa chọn người bán, chưa gửi yêu cầu đổi trả."
+    },
+    {
+      "id": "i31",
+      "text": "Làm thế nào đặt mua một túi màu đen với quai ngắn trên cửa hàng?",
+      "expected_intent": "transactional",
+      "rationale": "Thực hiện đặt mua."
+    },
+    {
+      "id": "i32",
+      "text": "Tôi đang ở bước thanh toán, đổi từ chuyển khoản sang thẻ bằng cách nào?",
+      "expected_intent": "transactional",
+      "rationale": "Thay đổi phương thức cho giao dịch đang thực hiện."
+    },
+    {
+      "id": "i33",
+      "text": "Tôi muốn hủy đơn vừa đặt trước khi giao, cần gửi yêu cầu ở bước nào?",
+      "expected_intent": "transactional",
+      "rationale": "Hành động hủy đơn cụ thể."
+    },
+    {
+      "id": "i34",
+      "text": "Làm sao gửi yêu cầu đổi túi của đơn đã nhận vì ngăn laptop không vừa?",
+      "expected_intent": "transactional",
+      "rationale": "Thực hiện đổi trả cho hàng đã mua."
+    },
+    {
+      "id": "i35",
+      "text": "Tôi đã đặt sổ, cập nhật địa chỉ nhận hàng của đơn đó thế nào?",
+      "expected_intent": "transactional",
+      "rationale": "Sửa thông tin đơn đang có."
+    },
+    {
+      "id": "i36",
+      "text": "Làm thế nào hoàn tất thanh toán giỏ hàng bằng mã giảm giá tôi đang có?",
+      "expected_intent": "transactional",
+      "rationale": "Hoàn tất giao dịch."
+    },
+    {
+      "id": "i37",
+      "text": "Đơn của tôi có mã DH123, tôi kiểm tra trạng thái giao thực tế bằng cách nào?",
+      "expected_intent": "transactional",
+      "rationale": "Theo dõi đơn cụ thể, không chỉ tìm trang chung."
+    },
+    {
+      "id": "i38",
+      "text": "Tôi muốn thêm một cuốn sổ A5 vào giỏ để thanh toán, thao tác ra sao?",
+      "expected_intent": "transactional",
+      "rationale": "Thao tác giỏ hàng."
+    },
+    {
+      "id": "i39",
+      "text": "Tôi đã nhận sản phẩm bị nứt, gửi ảnh và yêu cầu hoàn tiền như thế nào?",
+      "expected_intent": "transactional",
+      "rationale": "Nộp yêu cầu sau mua."
+    },
+    {
+      "id": "i40",
+      "text": "Tôi muốn xác nhận lại số lượng của đơn đang chờ thanh toán, làm thế nào?",
+      "expected_intent": "transactional",
+      "rationale": "Chỉnh và xác nhận giao dịch cụ thể."
+    }
+  ]
+}

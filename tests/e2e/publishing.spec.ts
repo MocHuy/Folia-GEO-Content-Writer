@@ -127,7 +127,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(page.getByText("Chưa ghi nhận lỗi.")).toBeVisible();
   await nav.getByRole("button", { name: "Đánh giá UC" }).click();
   await expect(page.getByRole("button", { name: /^UC-/ })).toHaveCount(11);
-  await expect(page.getByRole("row", { name: /UC-05/ }).getByRole("cell", { name: "1/1 đạt", exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: /UC-05/ }).getByRole("cell", { name: "1/1 khớp luật", exact: true })).toBeVisible();
   await page.getByRole("row", { name: /UC-04/ }).getByText("Có ca kiểm chứng offline").click();
   const verification = page.getByRole("region", { name: "Chi tiết UC-04" });
   await expect(verification.getByRole("row", { name: /c1/ })).toContainText("Trượt");

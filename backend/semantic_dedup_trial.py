@@ -57,6 +57,7 @@ def configuration(args, env):
         chat_endpoint=base.rstrip('/')+'/chat/completions' if args.max_refills else None,
         max_refills=args.max_refills, max_generation_calls=args.max_refills,
         max_review_calls=args.max_refills, max_review_http_attempts=3*args.max_refills,
+        max_pair_review_calls=3*(args.max_refills+1), max_pair_review_http_attempts=9*(args.max_refills+1),
         max_review_output_tokens_per_call=4000,
         max_generation_http_attempts=3*args.max_refills, max_embedding_calls=1+args.max_refills,
         max_embedding_requests=2*(1+args.max_refills), embedding_retries=0,

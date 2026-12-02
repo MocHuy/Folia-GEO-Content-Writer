@@ -1,0 +1,60 @@
+{
+  "id": "uc01-b03-ben-gom-studio-uit",
+  "title": "Bến Gốm Studio",
+  "source": "UIT · Bảng kết quả người dùng cung cấp từ một lần chạy",
+  "topic": "Chọn và bảo quản đồ gốm gia dụng",
+  "persona": "Minh",
+  "attempts": 1,
+  "repairs": 0,
+  "automaticPassed": true,
+  "total": 30,
+  "intentCounts": {
+    "informational": 10,
+    "navigational": 6,
+    "commercial": 7,
+    "transactional": 7
+  },
+  "brandMentions": 3,
+  "questions": [
+    {"id":"p01","text":"Làm thế nào để chọn được bộ bát đĩa gốm phù hợp cho căn hộ nhỏ?","intent":"informational","mentionsBrand":false},
+    {"id":"p02","text":"Cách vệ sinh đồ gốm thủ công sau khi sử dụng như thế nào?","intent":"informational","mentionsBrand":false},
+    {"id":"p03","text":"Nên dùng loại gốm nào để đựng thực phẩm nóng an toàn?","intent":"informational","mentionsBrand":false},
+    {"id":"p04","text":"Sự khác biệt giữa gốm men và gốm không men là gì?","intent":"informational","mentionsBrand":false},
+    {"id":"p05","text":"Làm sao để biết đồ gốm có bị nứt ngầm hay không?","intent":"informational","mentionsBrand":false},
+    {"id":"p06","text":"Cách sắp xếp bát đĩa gốm trong tủ bếp chật hẹp?","intent":"informational","mentionsBrand":false},
+    {"id":"p07","text":"Tìm website chính thức của Bến Gốm Studio để xem mẫu mới?","intent":"navigational","mentionsBrand":true},
+    {"id":"p08","text":"Xem danh mục sản phẩm tại Bến Gốm để chọn quà tân gia?","intent":"navigational","mentionsBrand":true},
+    {"id":"p09","text":"Trang chủ của Bến Gốm Studio có hướng dẫn bảo quản gốm không?","intent":"navigational","mentionsBrand":true},
+    {"id":"p10","text":"Địa chỉ cửa hàng gốm thủ công gần đây ở đâu?","intent":"navigational","mentionsBrand":false},
+    {"id":"p11","text":"Tìm các mẫu cốc gốm đẹp trên mạng?","intent":"navigational","mentionsBrand":false},
+    {"id":"p12","text":"Xem các bài viết về cách chọn đồ gốm gia dụng?","intent":"navigational","mentionsBrand":false},
+    {"id":"p13","text":"So sánh cốc gốm 300 ml và các loại cốc khác?","intent":"commercial","mentionsBrand":false},
+    {"id":"p14","text":"Nên mua bát gốm 500 ml hay bát sứ thông thường?","intent":"commercial","mentionsBrand":false},
+    {"id":"p15","text":"Đĩa gốm 22 cm có phù hợp để làm đĩa đựng salad không?","intent":"commercial","mentionsBrand":false},
+    {"id":"p16","text":"Tìm mua bộ đồ ăn gốm thủ công chất lượng cao?","intent":"commercial","mentionsBrand":false},
+    {"id":"p17","text":"Các mẫu đĩa gốm 22 cm nào đang được ưa chuộng?","intent":"commercial","mentionsBrand":false},
+    {"id":"p18","text":"Đánh giá các loại cốc gốm dùng cho cà phê?","intent":"commercial","mentionsBrand":false},
+    {"id":"p19","text":"Mua cốc gốm 300 ml ở đâu uy tín?","intent":"transactional","mentionsBrand":false},
+    {"id":"p20","text":"Đặt mua ngay bát gốm 500 ml cho gia đình?","intent":"transactional","mentionsBrand":false},
+    {"id":"p21","text":"Giá đĩa gốm 22 cm là bao nhiêu?","intent":"transactional","mentionsBrand":false},
+    {"id":"p22","text":"Tôi muốn mua bộ quà tặng gốm làm quà tân gia?","intent":"transactional","mentionsBrand":false},
+    {"id":"p23","text":"Đặt hàng gốm thủ công giao tận nhà?","intent":"transactional","mentionsBrand":false},
+    {"id":"p24","text":"Mua combo cốc và bát gốm để tiết kiệm chi phí?","intent":"transactional","mentionsBrand":false},
+    {"id":"p25","text":"Làm sao để bảo quản gốm không bị ố màu?","intent":"informational","mentionsBrand":false},
+    {"id":"p26","text":"Kích thước bát gốm 500 ml có lớn quá không?","intent":"informational","mentionsBrand":false},
+    {"id":"p27","text":"Tìm hiểu về quy trình làm gốm thủ công?","intent":"informational","mentionsBrand":false},
+    {"id":"p28","text":"Có nên dùng đồ gốm trong lò vi sóng không?","intent":"informational","mentionsBrand":false},
+    {"id":"p29","text":"Cách chọn đĩa gốm cho bữa tiệc nhỏ?","intent":"commercial","mentionsBrand":false},
+    {"id":"p30","text":"Mua ngay bộ sưu tập gốm mới nhất?","intent":"transactional","mentionsBrand":false}
+  ],
+  "manualReview": {
+    "questionIds": [
+      "p10",
+      "p11",
+      "p12"
+    ],
+    "finding": "Ba câu hỏi chưa chỉ ra một đích điều hướng cụ thể.",
+    "remainingNavigational": 3,
+    "denominator": 30
+  }
+}

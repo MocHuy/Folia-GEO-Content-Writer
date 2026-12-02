@@ -1085,11 +1085,14 @@
         "generation": [],
         "reviews": [],
         "review_calls": 0,
+        "pair_reviews": [],
+        "pair_review_calls": 0,
         "embedding_calls": 1,
         "generator_calls": 0,
         "limits": {
           "max_refills": 0,
-          "max_generator_repairs_per_refill": 0
+          "max_generator_repairs_per_refill": 0,
+          "max_pair_review_calls": 3
         },
         "kept_ids": [
           "p01",
@@ -2044,11 +2047,14 @@
         "generation": [],
         "reviews": [],
         "review_calls": 0,
+        "pair_reviews": [],
+        "pair_review_calls": 0,
         "embedding_calls": 1,
         "generator_calls": 0,
         "limits": {
           "max_refills": 0,
-          "max_generator_repairs_per_refill": 0
+          "max_generator_repairs_per_refill": 0,
+          "max_pair_review_calls": 3
         },
         "kept_ids": [
           "p01",
@@ -3478,23 +3484,38 @@
             "judgments": [
               {
                 "id": "supplement-p02",
+                "observed_intent": "informational",
                 "intent": "pass",
                 "natural_clear": "pass",
                 "useful_on_topic": "pass",
-                "grounded_presuppositions": "pass",
-                "distinct_meaning": "pass"
+                "grounded_presuppositions": "pass"
               }
             ],
+            "accepted_ids": [
+              "supplement-p02"
+            ],
+            "rejected_ids": [],
+            "uncertain_ids": [],
             "error": null,
-            "max_output_tokens": 800
+            "max_output_tokens": 800,
+            "quality_accepted_ids": [
+              "supplement-p02"
+            ],
+            "quality_status": "accepted",
+            "duplicate_ids": [],
+            "novelty_status": "reviewed",
+            "pending_ids": []
           }
         ],
         "review_calls": 1,
+        "pair_reviews": [],
+        "pair_review_calls": 0,
         "embedding_calls": 2,
         "generator_calls": 1,
         "limits": {
           "max_refills": 1,
-          "max_generator_repairs_per_refill": 0
+          "max_generator_repairs_per_refill": 0,
+          "max_pair_review_calls": 6
         },
         "kept_ids": [
           "p01",

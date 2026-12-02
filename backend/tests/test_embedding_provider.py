@@ -191,7 +191,7 @@ def test_cli_refill_flow(tmp_path,monkeypatch,scenario,budget,status,calls,embed
         data=json.loads(payload['messages'][1]['content'])
         if payload['response_format']['json_schema']['name']=='prompt_quality_review':
             from backend.prompt_review import CRITERIA
-            judgments=[dict(id=p['id'],**{k:'pass' for k in CRITERIA}) for p in data['candidates']]
+            judgments=[dict(id=p['id'],observed_intent=p['intent'],**{k:'pass' for k in CRITERIA}) for p in data['candidates']]
             return httpx.Response(200,json={'choices':[{'message':{'content':json.dumps({'judgments':judgments})}}]})
         generated.append(data)
         assert data['count']==1 and len(data['retained_prompts'])==29

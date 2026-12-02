@@ -8,6 +8,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 from uuid import uuid4
+from xml.etree import ElementTree
 
 import httpx
 
@@ -282,6 +283,53 @@ class PageFetcher:
             rate = parser.request_rate(USER_AGENT)
             return max(parser.crawl_delay(USER_AGENT) or 0, rate.seconds / rate.requests if rate and rate.requests else 0)
         raise failure('fetch_redirect', 'Trang chuyển hướng quá nhiều lần.')
+
+    def sitemap_pages(self, url):
+        """Read bounded sitemap metadata through the same pinned HTTPS transport."""
+        root = permitted_url(url, self.domains)
+        deadline = time.monotonic() + 10
+        robots = urljoin(root, '/robots.txt')
+        default_sitemap = urljoin(root, '/sitemap.xml')
+        locations = []
+        try:
+            status, _, body = self._get(robots, deadline)
+            if status == 200:
+                for line in body.decode('utf-8', errors='replace').splitlines():
+                    if line.lower().startswith('sitemap:'):
+                        locations.append(line.split(':', 1)[1].strip())
+        except ProviderError:
+            pass
+
+        pending = list(dict.fromkeys([*locations, default_sitemap]))
+        visited, pages = set(), []
+        for _ in range(2):
+            while pending:
+                try:
+                    sitemap = permitted_url(pending.pop(0), self.domains)
+                except ProviderError:
+                    continue
+                if sitemap not in visited:
+                    break
+            else:
+                break
+            visited.add(sitemap)
+            try:
+                status, _, body = self._get(sitemap, deadline)
+                if status != 200:
+                    continue
+                xml = body.decode('utf-8-sig')
+                if '<!doctype' in xml.lower() or '<!entity' in xml.lower():
+                    continue
+                tree = ElementTree.fromstring(xml)
+            except (ProviderError, UnicodeError, ElementTree.ParseError):
+                continue
+            entries = [element.text.strip() for element in tree.findall('./*/{*}loc') if element.text]
+            if tree.tag.rsplit('}', 1)[-1] == 'sitemapindex':
+                entries.sort(key=lambda entry: not re.search(r'product|page|collection', entry, re.I))
+                pending[:0] = entries
+            elif tree.tag.rsplit('}', 1)[-1] == 'urlset':
+                pages.extend(entries)
+        return pages
 
     def fetch(self, url, fetch_call_id=None):
         fetch_call_id = fetch_call_id or f"fetch:{uuid4()}"

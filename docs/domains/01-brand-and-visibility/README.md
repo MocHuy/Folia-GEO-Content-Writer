@@ -3,7 +3,7 @@
 **Thành viên Phụ trách Chính:** Đặng Bá Đông (`donguit2006`)
 
 **Các Use Case Quản lý:**
-- **UC-01:** Phân tích thương hiệu và sinh tập prompt
+- **UC-01:** [Báo cáo tiến độ và kiểm chứng](./bao-cao-uc-01.md)
 - **UC-07:** Đo lường khả năng hiển thị AI (AI Visibility)
 
 ---
@@ -14,7 +14,7 @@ Khi bàn giao UC-01 và UC-07, cập nhật bản đồ mã nguồn bên dưới
 
 | File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
 | --- | --- | --- | --- | --- |
-| `backend/brand_brief.py`, `backend/brief_analysis.py` | Analyzer một bước/hai bước, provenance và thông tin thiếu | `backend/domains/brand/brand_brief.py`, `brief_analysis.py` | API gọi domain một bước; CLI/demo và caller cũ qua facade | Giữ facade và nguyên lựa chọn analyzer; xem [chi tiết bàn giao](./n61-handoff.md) |
+| `backend/brand_brief.py`, `backend/brief_analysis.py` | Analyzer một bước/hai bước, provenance và thông tin thiếu | `backend/domains/brand/brand_brief.py`, `brief_analysis.py` | API dùng phân tích hai bước; các đường import cũ dùng facade | Giữ facade và nguyên lựa chọn analyzer; xem [chi tiết bàn giao](./n61-handoff.md) |
 | `backend/brand_profiles.py` | `checked_profile`, `projection` | `backend/domains/brand/brand_service.py` | Wrapper trong adapter khi save/analyze/preview/activate | Giữ HTTP, quyền, repository/transaction, audit và invalidation; chưa xóa file cũ |
 
 ## 1. Mục tiêu Nghiệp vụ của Domain

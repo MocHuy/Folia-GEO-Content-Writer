@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Sao chép mã và dữ liệu cần cho runtime
 COPY backend ./backend
 COPY data ./data
+COPY evals ./evals
 COPY contracts ./contracts
 COPY skills ./skills
 

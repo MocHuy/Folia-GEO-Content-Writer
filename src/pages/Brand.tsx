@@ -13,6 +13,7 @@ export default function Brand({
   readOnly = false,
   showConnection = false,
   newsroom,
+  onEditProfile,
 }: {
   brand: BrandType;
   refresh: () => Promise<void>;
@@ -21,6 +22,7 @@ export default function Brand({
   readOnly?: boolean;
   showConnection?: boolean;
   newsroom?: { name: string; owner: string; role: string; articleCount: number; sourceCount: number };
+  onEditProfile?: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<"profile" | "integrations">(
     showConnection ? "integrations" : "profile",
@@ -106,6 +108,11 @@ export default function Brand({
       </div>
 
       {activeTab === "profile" && (
+        brand.profileRef && newsroom && !readOnly ? <div className="brief-clarification-card">
+          <h2>{brand.name}</h2>
+          <p>Tòa soạn đang dùng hồ sơ thương hiệu phiên bản {brand.profileRef.version} cho bài viết và câu hỏi.</p>
+          <button type="button" className="button button-primary" onClick={onEditProfile}>Mở hồ sơ thương hiệu</button>
+        </div> :
         <>
           <div className="brand-profile-layout" role="tabpanel" id={`${id}-profile-panel`} aria-labelledby={`${id}-profile`}>
             <aside className="brand-profile-overview" aria-label="Thông tin tòa soạn">

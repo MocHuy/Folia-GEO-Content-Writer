@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { resolve, sep, join } from "node:path";
 import { terminateChild } from "./processes.mjs";
 const python =
   process.env.FOLIO_PYTHON ||
@@ -11,6 +12,16 @@ if (!existsSync(python) && !process.env.FOLIO_PYTHON) {
   process.exit(1);
 }
 const mode = process.argv[2];
+const workspaceRoot = realpathSync(".");
+const artifactRoot = resolve(workspaceRoot, ".local/test-artifacts");
+let testDirectory;
+if (mode === "test") {
+  mkdirSync(artifactRoot, { recursive: true });
+  if (!realpathSync(artifactRoot).startsWith(workspaceRoot + sep)) {
+    throw new Error("Thư mục kiểm thử phải nằm trong workspace.");
+  }
+  testDirectory = mkdtempSync(join(artifactRoot, "pytest-"));
+}
 const args =
   mode === "test"
     ? [
@@ -22,7 +33,7 @@ const args =
         "-p",
         "no:cacheprovider",
         "--basetemp",
-        `.local/pytest-${Date.now()}`,
+        testDirectory,
       ]
     : mode === "eval"
       ? ["-m", "backend.eval"]
@@ -35,6 +46,17 @@ child.on("error", () => {
 });
 child.on("exit", (code) => {
   process.exitCode = code ?? 1;
+  // Keep failed test fixtures for inspection; successful temporary DBs are disposable.
+  if (code === 0 && testDirectory) {
+    const target = resolve(testDirectory);
+    if (target.startsWith(artifactRoot + sep) && target !== artifactRoot) {
+      try {
+        rmSync(target, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      } catch {
+        console.warn(`Đã kiểm thử thành công; chưa xóa được cache: ${target}`);
+      }
+    }
+  }
 });
 for (const signal of ["SIGINT", "SIGTERM"])
   process.on(signal, () => terminateChild(child));

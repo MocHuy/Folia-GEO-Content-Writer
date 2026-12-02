@@ -1,12 +1,21 @@
 import type { BrandProfile } from "../brand-brief/types";
 
 export type Intent = "informational" | "navigational" | "commercial" | "transactional";
+export const intentLabels: Record<Intent, string> = {
+  informational: "Tìm hiểu",
+  navigational: "Điều hướng",
+  commercial: "Cân nhắc mua",
+  transactional: "Giao dịch",
+};
+
 export interface Prompt {
   id: string; text: string; intent: Intent; topic: string; persona: string;
   keywords: string[]; mentions_brand: boolean;
 }
-export interface RuleIssue { code: string; path: string; prompt_id?: string }
+export interface RuleIssue { code: string; path: string; prompt_id?: string;
+  expected?: string | number; actual?: string | number }
 export interface RuleReport {
+  intent_diagnostics?: { index: number; prompt_id: string; text: string; reason: string; expected_intent: string; observed_intent: string }[];
   passed: boolean;
   issues: RuleIssue[];
   total?: number | null;
@@ -22,10 +31,36 @@ export interface PromptSet {
     brand_profile: { id: string; version: number }; topics: string[]; prompts: Prompt[];
     errors: { code: string; stage: string; message: string; retryable: boolean }[];
 }
+export interface SavedPromptInput {
+  refills_used?: number;
+  key: string;
+  brand: BrandProfile;
+  prompt_set: PromptSet;
+  origin: string;
+  review_of?: string;
+  manual_ids?: string[];
+  review_issues?: RuleIssue[];
+}
+
+export interface PromptHandoff {
+  integrated?: boolean;
+  onGenerated?: (result: PromptResult) => Promise<void>;
+  onProgress?: (phase: string) => void;
+  onResultChange: (result: PromptResult | undefined) => void;
+  savedSet?: PromptSet;
+  open: () => void;
+  pending: boolean;
+  error: string;
+}
+
 export interface PromptResult {
   prompt_set: PromptSet;
   origin: "fixture" | "provider";
   attempts: number; repairs: number; report: RuleReport;
+  planning?: { calls: number; review_calls?: number; usage?: unknown };
+  intent_review?: { calls: number };
+  savedInputKey?: string;
+  saveError?: string;
 }
 export interface PromptFailure {
   error: { code: string; message: string; issues: RuleIssue[];
@@ -42,15 +77,31 @@ export interface SemanticDedupResult {
   candidate_prompts: Prompt[];
   comparison_prompts?: Prompt[];
   report: {
+    manual_check?: { accepted: boolean; error: { code: string } | null;
+      judgments: ({ id: string } & Record<string, string>)[]; // ui-lint-ignore: TypeScript intersection, not display text.
+      nearest: { id: string; text: string; similarity: number }[] };
     threshold: number; kept_ids: string[]; issues: RuleIssue[]; rules: RuleReport | null;
     compared_count?: number;
     embedding_model: { provider: string; name: string; revision: string | null } | null;
     embedding_origin: "fixture" | "client";
     embedding_calls: number; generator_calls: number;
-    review_calls?: number; reviews?: unknown[];
-    final_pairs: { checked_pairs: number; max_similarity: number | null; all_pairs_below_threshold: boolean } | null;
+    review_calls?: number; reviews?: {
+      round: number; accepted_ids?: string[]; quality_accepted_ids?: string[]; duplicate_ids?: string[]; rejected_ids?: string[]; uncertain_ids?: string[];
+    }[];
+    pair_review_calls?: number;
+    pair_reviews?: { round: number; status: string; calls: number;
+      judgments: unknown[]; missing_pairs?: unknown[]; shortlisted_count?: number;
+      error?: { code: string; http_status: number | null; batch_size: number; schema_issues?: { code: string; path: string; keyword: string }[] } | null }[];
+    final_pairs: { checked_pairs: number; max_similarity: number | null; all_pairs_below_threshold: boolean;
+      protected_pairs?: { left_id: string; right_id: string; similarity: number }[];
+      review_pair_count?: number;
+      review_pairs?: { left_id: string; right_id: string; similarity: number; reason: string }[];
+      semantic_decisions?: { left_id: string; right_id: string; similarity: number;
+        verdict: "same_answer" | "different_answers" | "uncertain"; reason: string }[];
+      unreviewed_pair_count?: number;
+    } | null;
     rounds: { round: number; kept_ids: string[];
-      removed: { kept_id: string; dropped_id: string; similarity: number }[] }[];
+      removed: { kept_id: string; dropped_id: string; similarity: number; reason?: string; explanation?: string }[] }[];
   };
 }
 export type SemanticDeduplicator = (brand: BrandProfile, promptSet: PromptSet) => Promise<SemanticDedupResult>;

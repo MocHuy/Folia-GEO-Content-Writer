@@ -135,14 +135,119 @@ def test_navigational_not_required_to_name_brand():
     assert report(sized([12,6,6,6],0))['passed']
 
 
-def test_alias_detection_is_used_by_set_validator():
+def brand_with_alias():
     b = demo_brand(); alias = 'MT'; b['attributes']['aliases'] = [alias]
     s = b['sources'][0]; start = len(s['text']); s['text'] += alias
     b['provenance'].append(dict(path='/attributes/aliases/0',source_id=s['id'],quote=alias,start=start,end=start+len(alias)))
     b['missing_info'].remove('aliases'); b['clarification_questions'] = [q for q in b['clarification_questions'] if q['field']!='aliases']
+    return b
+
+
+def test_alias_detection_is_used_by_set_validator():
+    b = brand_with_alias()
     v = prompt_set(); v['prompts'][0].update(text='MT pha trà thế nào?',mentions_brand=False)
     r = check_prompt_set(v,b,TOPICS)
     assert {'brand_flag_mismatch','brand_outside_navigational'} <= {i['code'] for i in r['issues']}
+
+
+def test_generation_recomputes_seven_incorrect_flags_without_repair():
+    # Synthetic reproduction of the counts, not a replay of provider text.
+    counts = [11, 8, 6, 5]
+    value = sized(counts)
+    for row in value['prompts'][:7]:
+        row['mentions_brand'] = True
+    strict = report(value)
+    assert sum(i['code'] == 'brand_flag_mismatch' for i in strict['issues']) == 7
+    assert strict['brand_mention_count'] == 0 and not strict['passed']
+    client = Stub({key: value[key] for key in ('brand_profile', 'topics', 'prompts')})
+
+    result = generate_prompts(demo_brand(), TOPICS, client)
+
+    assert len(client.calls) == result['attempts'] == 1 and result['repairs'] == 0
+    assert result['report']['passed'] and result['report']['total'] == 30
+    assert result['report']['intent_counts'] == dict(zip(INTENTS, counts))
+    assert not any(row['mentions_brand'] for row in result['prompt_set']['prompts'])
+    assert all(row['mentions_brand'] for row in value['prompts'][:7])
+
+
+def test_generation_checks_flag_type_before_recomputing():
+    candidate = demo_candidate()
+    candidate['prompts'][0]['mentions_brand'] = 'false'
+    client = Stub(candidate, demo_candidate())
+    result = generate_prompts(demo_brand(), TOPICS, client)
+    assert len(client.calls) == result['attempts'] == 2 and result['repairs'] == 1
+    assert any(issue['path'] == '/prompts/0/mentions_brand'
+               for issue in json.loads(client.calls[1]['user'])['repair_issues'])
+
+
+@pytest.mark.parametrize('term', ['Mộc Trà', 'MT'])
+def test_generation_blocks_brand_outside_navigational_even_with_false_flag(term):
+    candidate = demo_candidate()
+    candidate['prompts'][0]['text'] = f'{term} pha trà thế nào?'
+    assert candidate['prompts'][0]['mentions_brand'] is False
+    client = Stub(candidate, {'replacements': [{'text': candidate['prompts'][0]['text'], 'keywords': ['trà']}]})
+    with pytest.raises(PromptGenerationError) as error:
+        generate_prompts(brand_with_alias(), TOPICS, client)
+    assert len(client.calls) == error.value.attempts == 3 and error.value.repairs == 2
+    issues = {i['code'] for i in error.value.report['issues']}
+    assert 'brand_outside_navigational' in issues and 'brand_flag_mismatch' not in issues
+    assert 'prompt_set' not in error.value.as_dict()
+
+
+@pytest.mark.parametrize('mentions', [3, 4])
+def test_generation_recomputes_false_flags_and_enforces_mention_limit(mentions):
+    value = sized([12, 6, 6, 6], mentions)
+    for row in value['prompts']:
+        row['mentions_brand'] = False
+    client = Stub({key: value[key] for key in ('brand_profile', 'topics', 'prompts')})
+    if mentions == 3:
+        result = generate_prompts(demo_brand(), TOPICS, client)
+        assert result['report']['passed'] and result['report']['brand_mention_ratio'] == 0.1
+        assert sum(row['mentions_brand'] for row in result['prompt_set']['prompts']) == 3
+        assert len(client.calls) == 1
+    else:
+        with pytest.raises(PromptGenerationError) as error:
+            generate_prompts(demo_brand(), TOPICS, client, max_repairs=0)
+        assert error.value.report['brand_mention_count'] == 4
+        issues = {i['code'] for i in error.value.report['issues']}
+        assert 'brand_ratio_exceeded' in issues and 'brand_flag_mismatch' not in issues
+        assert len(client.calls) == 1
+
+
+def test_brand_ratio_repair_replaces_only_excess_mentions():
+    value = sized([11, 8, 6, 5], 4)
+    first = {key: value[key] for key in ('brand_profile', 'topics', 'prompts')}
+    replacement = {'text': 'Tìm mục hướng dẫn vệ sinh ấm pha trà ở đâu?', 'keywords': ['vệ sinh ấm']}
+    client = Stub(first, {'replacements': [replacement]})
+
+    result = generate_prompts(demo_brand(), TOPICS, client)
+
+    assert result['attempts'] == 2 and result['report']['brand_mention_count'] == 3
+    rows = result['prompt_set']['prompts']
+    assert rows[:14] == first['prompts'][:14]
+    assert rows[15:] == first['prompts'][15:]
+    assert rows[14] == {**first['prompts'][14], **replacement, 'mentions_brand': False}
+    request = json.loads(client.calls[1]['user'])
+    assert request['brand_ratio_repair']['mention_positions'] == [12, 13, 14, 15]
+    assert request['repair_targets'] == [
+        {field: first['prompts'][14][field] for field in ('intent', 'topic', 'persona')}
+    ]
+    assert first['prompts'][14]['text'] not in client.calls[1]['user']
+
+
+def test_brand_ratio_repair_is_rechecked_and_cannot_exceed_attempt_limit():
+    value = sized([11, 8, 6, 5], 4)
+    first = {key: value[key] for key in ('brand_profile', 'topics', 'prompts')}
+    replacement = {'text': 'Mộc Trà có hướng dẫn vệ sinh ấm ở đâu?', 'keywords': ['vệ sinh ấm']}
+    client = Stub(first, {'replacements': [replacement]}, {'replacements': [replacement]})
+
+    with pytest.raises(PromptGenerationError) as error:
+        generate_prompts(demo_brand(), TOPICS, client)
+
+    assert error.value.attempts == len(client.calls) == 3
+    assert error.value.report['brand_mention_count'] == 4
+    assert {item['code'] for item in error.value.issues} == {'brand_ratio_exceeded'}
+    assert json.loads(client.calls[2]['user'])['brand_ratio_repair']['mention_positions'] == [12, 13, 14, 15]
 
 
 @pytest.mark.parametrize('field', ['name','personas'])
@@ -313,3 +418,31 @@ def test_committed_fixture_matches_service():
     for key in ('brand_profile','topics','prompts'):
         assert fixture['result']['prompt_set'][key]==actual['result']['prompt_set'][key]
     assert fixture['result']['report']==actual['result']['report']
+
+
+@pytest.mark.parametrize('term', ['Mộc Trà', 'MT'])
+def test_combined_brand_errors_repair_only_offending_rows_in_one_call(term):
+    # Reproduce 15/30 branded questions including five outside navigation.
+    original = sized([10, 10, 5, 5], 10)
+    clean = copy.deepcopy(original)
+    for index in range(25, 30):
+        original['prompts'][index]['text'] += ' ' + term
+        original['prompts'][index]['mentions_brand'] = True
+    first = {key: original[key] for key in ('brand_profile', 'topics', 'prompts')}
+    targets = list(range(13, 20)) + list(range(25, 30))
+    replacements = [{'text': clean['prompts'][index]['text'].replace(' Mộc Trà', ''),
+                     'keywords': clean['prompts'][index]['keywords']} for index in targets]
+    client = Stub(first, {'replacements': replacements})
+    result = generate_prompts(brand_with_alias(), TOPICS, client, max_repairs=1)
+    assert result['attempts'] == 2 and result['repairs'] == 1
+    assert result['report']['passed'] and result['report']['brand_mention_count'] == 3
+    assert [call['name'] for call in client.calls] == ['brand_prompt_set', 'brand_prompt_replacements']
+    request = json.loads(client.calls[1]['user'])
+    assert request['repair_positions'] == [index + 1 for index in targets]
+    assert len(request['repair_goals']) == len(targets)
+    assert {'brand_ratio_exceeded', 'brand_outside_navigational', 'b01.brand_intent'} <= {issue['code'] for issue in request['repair_issues']}
+    for index, row in enumerate(result['prompt_set']['prompts']):
+        assert {key: row[key] for key in ('id', 'intent', 'topic', 'persona')} == {key: first['prompts'][index][key] for key in ('id', 'intent', 'topic', 'persona')}
+        if index not in targets:
+            assert row == first['prompts'][index]
+    assert sum(row['mentions_brand'] for row in first['prompts']) == 15
