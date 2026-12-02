@@ -162,7 +162,7 @@ class Client:
             return "UIT LLM"
         return self.provider
 
-    def json(self, system, user, schema, name, maxTokens=5000):
+    def json(self, system, user, schema, name, maxTokens=5000, *, max_attempts=3, usage_unknown=False):
         self.json_calls += 1
         json_attempt = self.json_calls
         start = time.monotonic()
@@ -227,7 +227,7 @@ class Client:
             transport=self.transport,
             timeout=httpx.Timeout(120, read=self.read_timeout),
         ) as http:
-            for attempt in range(3):
+            for attempt in range(max_attempts):
                 if self.before_request:
                     self.before_request()
                 try:
@@ -270,7 +270,7 @@ class Client:
                         "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
                     ) from None
 
-                if response.status_code in (429, 502, 503, 504) and attempt < 2:
+                if response.status_code in (429, 502, 503, 504) and attempt + 1 < max_attempts:
                     time.sleep(2**attempt)
                     continue
 
@@ -288,7 +288,7 @@ class Client:
                         response.status_code == 400
                         and self.provider == "uit"
                         and "response_format" in body
-                        and attempt < 2
+                        and attempt + 1 < max_attempts
                     ):
                         is_unsupported_format = (
                             diagnostic["identifiers"].get("param") in ("response_format", "response_format.json_schema")
@@ -410,14 +410,15 @@ class Client:
                     http_status=response.status_code,
                     invalid_output_observer=observer,
                 )
-                usage = raw.get("usage", {})
+                usage = raw.get("usage") or {}
+                missing_usage = None if usage_unknown else 0
                 return {
                     "data": data,
                     "model": raw.get("model", self.model),
                     "usage": {
-                        "inputTokens": usage.get("prompt_tokens", 0),
-                        "outputTokens": usage.get("completion_tokens", 0),
-                        "totalTokens": usage.get("total_tokens", 0),
+                        "inputTokens": usage.get("prompt_tokens", missing_usage),
+                        "outputTokens": usage.get("completion_tokens", missing_usage),
+                        "totalTokens": usage.get("total_tokens", missing_usage),
                         "requestCount": attempt + 1,
                         "latencyMs": round((time.monotonic() - start) * 1000),
                     },

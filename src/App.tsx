@@ -665,7 +665,7 @@ export default function App() {
                   <a href={`#${newsroomHash(room.id, "brand-workflow")}`} aria-current={route.page === "brand-workflow" ? "page" : undefined}>Thương hiệu</a>
                 </nav>}
               {route.page === "brand-workflow" && (room && (user.role === "admin" || room.role === "owner")
-                ? <BrandWorkflow key={room.id} />
+                ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id} onApplied={refresh} />
                 : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
               {route.page === "articles" &&
                 (route.id === "new" ? (
@@ -772,6 +772,7 @@ export default function App() {
             <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
           ) : (
             <Brand
+              onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
               newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sources.length } : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}

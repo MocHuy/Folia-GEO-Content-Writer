@@ -40,6 +40,12 @@ def authorize(user, path, method):
         if method != 'GET' and role not in allowed_roles:
             raise ApiError(403, 'Tài khoản không có quyền thực hiện thao tác này.')
         return
+    if path.startswith("visibility/"):
+        if not user.get("newsroomId"):
+            raise ApiError(400, "Chọn tòa soạn trước khi đo độ hiện diện.")
+        if method != "GET" and role not in {"owner", "writer"}:
+            raise ApiError(403, "Tài khoản không có quyền bắt đầu hoặc tiếp tục lần đo.")
+        return
     if role == "owner":
         return
     if role not in {"writer", "reviewer", "admin"}:

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from .api.errors import ApiError, text
 from .auth import Auth, COOKIE, authorize, register_auth_routes
 from .api.workspace import WorkspaceAPI
+from .api.visibility_jobs import VisibilityJobs
 from .runtime import ACTIVE, tick
 from .storage.factory import get_workspace_store
 from .web import markdown, register_web_routes
@@ -59,6 +60,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     api_handlers = WorkspaceAPI(store, ai_client, store.research_client, n5, brand_profiles)
     from .api.prompt_dedup import PromptDedupAPI
     b04 = PromptDedupAPI(store, embedding_factory, ai_client)
+    visibility = VisibilityJobs(store, ai_client)
     if initial_state is None and (store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3')):
         _seed_b04_trial_if_empty(b04)
 
@@ -87,15 +89,24 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     await asyncio.to_thread(tenant.tick, on_failure=record_workflow_error, newsroom_id=newsroom_id,
                                             membership=newsrooms.membership)
 
+        async def visibility_worker():
+            while True:
+                await asyncio.sleep(tick_seconds)
+                tenants = newsroom_services.active()
+                for tenant in tenants:
+                    try:
+                        await asyncio.to_thread(tenant.visibility_jobs.step)
+                    except Exception:
+                        record_workflow_error({"code": "visibility_worker_failed"})
+
         task = asyncio.create_task(worker())
+        visibility_task = asyncio.create_task(visibility_worker())
         try:
             yield
         finally:
             task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+            visibility_task.cancel()
+            await asyncio.gather(task, visibility_task, return_exceptions=True)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.store = store
@@ -113,6 +124,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.brand_profiles = brand_profiles
     app.state.api_handlers = api_handlers
     app.state.b04 = b04
+    app.state.visibility_jobs = visibility
     app.state.ai_client = ai_client
     from .domains.editorial.calendar_model_eval import CalendarModelEvaluation
     from .domains.editorial.evaluation import EditorialEvaluation

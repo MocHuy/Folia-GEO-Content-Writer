@@ -442,6 +442,7 @@ export interface WriterValidation {
 }
 
 export interface Brand {
+  profileRef?: { id: string; version: number };
   name: string;
   tagline: string;
   description: string;
