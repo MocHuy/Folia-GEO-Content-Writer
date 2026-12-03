@@ -32,7 +32,7 @@ export default function Home({
         <div className="public-header-inner">
           <button
             className="public-wordmark"
-            aria-label="Folia — Trang giới thiệu"
+            aria-label="Folia, trang giới thiệu"
             onClick={() => navigate("")}
           >
             <BrandMark />
@@ -59,7 +59,7 @@ export default function Home({
       </main>
       <footer className="public-footer">
         <BrandName />
-        <p>Folia — GEO Content Writer Agent</p>
+        <p>Folia | GEO Content Writer Agent</p>
       </footer>
     </div>
   );

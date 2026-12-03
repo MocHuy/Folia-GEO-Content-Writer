@@ -20,7 +20,7 @@ from ..domains.editorial.validators import validate_article
 from ..agent.workflow import comparison_sources
 from ..agent.article_text import blocks, locations
 from ..agent.schemas import STR, STRINGS, obj
-from ..agent.writer_contracts import REF, validate_outline
+from ..agent.writer_contracts import META_DESCRIPTION, REF, validate_outline
 from ..agent.writer import article_steps
 from ..agent.events import begin_activity
 from ..domains.authoring.ai_refresh import generate_refresh
@@ -43,6 +43,11 @@ def passage_note(article, body):
     if original[offset:offset + len(selection)] != selection:
         raise ApiError(409, 'Đoạn chọn đã đổi. Hãy chọn lại trên phiên bản hiện tại.')
     return {'location': location, 'offset': offset, 'selection': selection, 'note': note}
+
+
+def configured_article_model(article, client):
+    model = article.get('model') or client.model
+    return model if model in getattr(client, 'models', (model,)) else client.model
 
 
 class ArticleAPI:
@@ -272,6 +277,7 @@ class ArticleAPI:
             raise ApiError(409, 'Đã có 5 bài đang xử lý.')
 
         kind = body.get('kind')
+        model = configured_article_model(article, self.ai_client)
         if kind == 'feedback':
             report = article.get('editorReview') or {}
             verification = article.get('verification') or {}
@@ -287,7 +293,7 @@ class ArticleAPI:
                 article['writerFeedback'] = copy.deepcopy(report)
             else:
                 article.pop('writerFeedback', None)
-            article.update(status='writing', stageIndex=0, progress=45, runCallCount=0,
+            article.update(status='writing', stageIndex=0, progress=45, runCallCount=0, model=model,
                            editorRevisionCount=2, lastError=None, lastFailure=None, updatedAt=now())
             begin_activity(article, 'Đã giao Bé Gạo sửa các góp ý trên bản thảo.')
             log(article, 'writer-revision', 'Bé Gạo nhận các góp ý của bản thảo để chỉnh bài.', 'warning')
@@ -305,14 +311,19 @@ class ArticleAPI:
         elif kind == 'outline':
             if not article.get('outline'):
                 raise ApiError(409, 'Bài chưa có dàn ý để sửa.')
+            outline = body.get('outline')
+            if isinstance(outline, dict):
+                outline = {**outline, 'meta_description': text(
+                    outline.get('meta_description'), 'Mô tả dàn ý',
+                    META_DESCRIPTION['minLength'], META_DESCRIPTION['maxLength'],
+                )}
             try:
-                outline = validate_outline(body.get('outline'), article.get('targetPrompts', article['outline']['target_prompts']))
+                outline = validate_outline(outline, article.get('targetPrompts', article['outline']['target_prompts']))
             except (ValueError, TypeError, ProviderError) as error:
                 raise ApiError(400, str(error)) from None
             if outline == article['outline']:
                 raise ApiError(400, 'Dàn ý chưa thay đổi.')
             text(outline['title'], 'Tiêu đề dàn ý', 8, 180)
-            text(outline['meta_description'], 'Mô tả dàn ý', 1, 500)
             for section in outline['sections']:
                 text(section['heading'], 'Tên đề mục', 1, 180)
             for item in outline['faq']:
@@ -333,14 +344,14 @@ class ArticleAPI:
             request.setdefault('returnCallCount', article.get('runCallCount', 0))
             request.setdefault('returnError', article.get('lastError'))
             request.setdefault('returnFailure', article.get('lastFailure'))
-            article.update(editorialRequest=request, status='writing', runCallCount=0, lastError=None,
+            article.update(editorialRequest=request, status='writing', runCallCount=0, model=model, lastError=None,
                            lastFailure=None, updatedAt=now())
             begin_activity(article, 'Đã nhận câu hỏi trong chat.')
             if body.get('kind') != 'retry':
                 log(article, 'editorial-chat', request['note'], actor=request['actor'], recipient=request['recipient'])
             return
         invalidate(article)
-        article.update(editorialRequest=request, status='writing', stageIndex=0, progress=45,
+        article.update(editorialRequest=request, status='writing', stageIndex=0, progress=45, model=model,
                        claims=[], score=None, review=None, validationIssues=[], runCallCount=0,
                        editorRevisionCount=2, revisionCount=1, lastError=None, lastFailure=None, updatedAt=now())
         if not article.get('brandSnapshot'):
@@ -445,11 +456,13 @@ class ArticleAPI:
                 raise ApiError(403, 'EditorReview chỉ do server tính, không nhận điểm hoặc verdict từ trình duyệt.')
             if not ai_client or a.get('engine') != 'ai' or a['status'] in ACTIVE or (a['status'] == 'published'):
                 raise ApiError(409, 'Bài hiện không thể sửa/kiểm lại; cần AI đã cấu hình.')
-            if (action == 'recheck' and a['status'] == 'failed' and a.get('stageIndex') == 1
+            model = configured_article_model(a, ai_client)
+            switched_model = bool(a.get('model')) and model != a['model']
+            if (action == 'recheck' and not switched_model and a['status'] == 'failed' and a.get('stageIndex') == 1
                     and (a.get('lastFailure') or {}).get('stage') in {'claim-extraction', 'fact-check'}
                     and (a.get('lastFailure') or {}).get('code') != 'stale_verification'
                     and a.get('content') and a.get('evidenceSources') and a.get('verification')):
-                a.update(status='checking', runCallCount=0, editorRevisionCount=2,
+                a.update(status='checking', model=model, runCallCount=0, editorRevisionCount=2,
                          lastError=None, lastFailure=None, updatedAt=now())
                 begin_activity(a, 'Tiếp tục kiểm chứng bản thảo và nguồn đã lưu.')
                 store.save()
@@ -530,11 +543,15 @@ class ArticleAPI:
             else:
                 if not a['content'] or not a.get('evidenceSources'):
                     raise ApiError(409, 'Chưa có nội dung/nguồn để kiểm lại.')
-                research = retrieve(real_sources(state['sources']), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
-                a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
+                if switched_model:
+                    # Recheck the saved draft against its original sources, without mixing model verdicts.
+                    a.pop('editorialRequest', None)
+                else:
+                    research = retrieve(real_sources(state['sources']), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
+                    a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
             invalidate(a)
             touch(a)
-            a.update(status='checking', stageIndex=1, progress=65, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
+            a.update(status='checking', stageIndex=1, progress=65, model=model, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
             a['editorRevisionCount'] = 2
             begin_activity(a, 'Đã lưu bản sửa và gửi kiểm chứng.' if action == 'edit' else 'Đã nhận yêu cầu kiểm chứng lại.')
         else:

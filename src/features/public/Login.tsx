@@ -55,7 +55,7 @@ export default function Login({
   const validateForm = (): LoginError | null => {
     if (!trimmedUsername) return { field: "username", message: "Vui lòng nhập tên tài khoản." };
     if (registering && !isUsernameValid) {
-      return { field: "username", message: "Tên tài khoản cần 3–32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang." };
+      return { field: "username", message: "Tên tài khoản cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang." };
     }
     if (!password && !registering) return { field: "password", message: "Vui lòng nhập mật khẩu." };
     if (registering && !isPasswordValid) return { field: "password", message: "Mật khẩu cần ít nhất 8 ký tự." };
@@ -156,7 +156,7 @@ export default function Login({
             <li>
               <span className="login-pillar-num">02</span>
               <div>
-                <strong>Kiểm chứng &amp; tối ưu GEO</strong>
+                <strong>Kiểm chứng và tối ưu GEO</strong>
                 <p>Fact-checker và Editor rà soát giọng văn, cấu trúc trước khi trình duyệt.</p>
               </div>
             </li>
@@ -208,8 +208,8 @@ export default function Login({
                 <div id="login-username-hint" className={`login-field-hint${trimmedUsername ? isUsernameValid ? " is-valid" : " is-warn" : ""}`}>
                   {isUsernameValid && <Check size={13} aria-hidden="true" />}
                   {isUsernameValid ? "Tên tài khoản hợp lệ" : trimmedUsername
-                    ? "Bắt đầu bằng chữ/số, 3–32 ký tự không dấu"
-                    : "3–32 ký tự (chữ, số, dấu chấm, gạch dưới hoặc gạch ngang)"}
+                    ? "Bắt đầu bằng chữ/số, 3-32 ký tự không dấu"
+                    : "3-32 ký tự (chữ, số, dấu chấm, gạch dưới hoặc gạch ngang)"}
                 </div>
               )}
             </div>

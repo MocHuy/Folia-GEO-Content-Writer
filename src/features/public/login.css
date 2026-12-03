@@ -1,19 +1,19 @@
 .login-page {
   color-scheme: light dark;
-  --login-paper: light-dark(var(--paper), #211b17);
-  --login-paper-warm: light-dark(#f3eadc, #27201a);
-  --login-surface: light-dark(var(--surface), #2c241e);
-  --login-field-surface: light-dark(var(--white), #322923);
-  --login-ink: light-dark(var(--ink), #f4e9de);
-  --login-muted: light-dark(var(--muted), #c4b2a3);
-  --login-rule: light-dark(var(--line), #4e3f33);
-  --login-control: light-dark(color-mix(in srgb, var(--control-line), var(--muted) 57%), #978373);
-  --login-accent: light-dark(var(--accent), #efaa8d);
-  --login-accent-soft: light-dark(var(--accent-pale), #493127);
-  --login-action-ink: light-dark(var(--white), #2c1d16);
-  --login-error-ink: light-dark(var(--red), #ffae9d);
-  --login-warning: light-dark(#855315, #f2c38b);
-  --login-success: light-dark(var(--green), #8ad3ac);
+  --login-paper: light-dark(var(--paper), var(--paper-dark));
+  --login-paper-warm: light-dark(var(--login-warm-light), var(--login-warm-dark));
+  --login-surface: light-dark(var(--surface), var(--surface-dark));
+  --login-field-surface: light-dark(var(--white), var(--login-field-dark));
+  --login-ink: light-dark(var(--ink), var(--ink-dark));
+  --login-muted: light-dark(var(--muted), var(--muted-dark));
+  --login-rule: light-dark(var(--line), var(--line-dark));
+  --login-control: light-dark(color-mix(in srgb, var(--control-line), var(--muted) 57%), var(--control-line-dark));
+  --login-accent: light-dark(var(--accent), var(--accent-dark));
+  --login-accent-soft: light-dark(var(--accent-pale), var(--accent-pale-dark));
+  --login-action-ink: light-dark(var(--white), var(--public-action-ink-dark));
+  --login-error-ink: light-dark(var(--red), var(--red-dark));
+  --login-warning: light-dark(var(--login-warning-light), var(--amber-dark));
+  --login-success: light-dark(var(--green), var(--green-dark));
   --login-ease: cubic-bezier(.2, .8, .2, 1);
   --login-spring: cubic-bezier(.34, 1.2, .64, 1);
 

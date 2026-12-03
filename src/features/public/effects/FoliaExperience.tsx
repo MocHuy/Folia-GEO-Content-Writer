@@ -43,7 +43,7 @@ export default function FoliaExperience({
     <main className="folia-experience">
       <iframe
         ref={frameRef}
-        title="Folia — GEO Content Writer Agent"
+        title="Folia | GEO Content Writer Agent"
         src={import.meta.env.BASE_URL + "landing-pages/folia.html"}
         sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups"
         allow="fullscreen"

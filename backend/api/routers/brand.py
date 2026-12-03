@@ -110,6 +110,13 @@ async def enrich_brand_from_website(profile_id: str, version: int, request: Requ
                                    await parse_body(request), user)
 
 
+@router.post("/brand-profiles/{profile_id}/versions/{version}/edit")
+async def edit_brand_profile_version(profile_id: str, version: int, request: Request):
+    profiles = getattr(request.state, "services", request.app.state).brand_profiles
+    return await asyncio.to_thread(profiles.dispatch, f"brand-profiles/{profile_id}/versions/{version}/edit",
+                                   "POST", await parse_body(request), getattr(request.state, "user", None))
+
+
 @router.post("/brand-profiles/{profile_id}/versions/{version}/activate")
 async def activate_brand_profile_version(profile_id: str, version: int, request: Request):
     body = await parse_body(request)

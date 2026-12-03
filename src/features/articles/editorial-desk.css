@@ -308,6 +308,77 @@
   min-width: 0;
 }
 .article-desk-main { min-width: 0; }
+.article-rail-toc {
+  min-width: 0;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.article-rail-toc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-inline: 8px;
+  margin-bottom: 4px;
+}
+.article-rail-toc-head h2 { font-size: 13px; font-weight: 600; }
+.article-rail-toc-outline {
+  min-height: var(--control-h-sm);
+  padding-inline: 4px;
+  border-radius: var(--control-r);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.article-rail-toc-list,
+.article-rail-toc-sublist { margin: 0; padding: 0; list-style: none; }
+.article-rail-toc-item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  align-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: var(--control-h-sm);
+  padding: 4px 8px;
+  border-radius: var(--control-r);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.article-rail-toc-number {
+  padding-top: 1px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.article-rail-toc-sublist {
+  margin-inline-start: 16px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--line);
+}
+.article-rail-toc-sublist .article-rail-toc-item {
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--muted);
+}
+.article-rail-toc-item:hover,
+.article-rail-toc-outline:hover { background: var(--surface-cool); }
+.article-rail-toc-item[aria-current="location"] {
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.article-rail-toc-item[aria-current="location"] .article-rail-toc-number { color: inherit; }
+.article-desk-main .prose section > :is(h2, h3)[data-location] {
+  scroll-margin-top: var(--desk-panel-top, 72px);
+}
+@media (max-width: 760px) {
+  .article-rail-toc-item,
+  .article-rail-toc-outline { min-height: 44px; }
+}
 @media (min-width: 1121px) {
   .article-desk-grid :is(.article-desk-rail, .article-side-panel) {
     top: var(--desk-panel-top, 72px);

@@ -49,7 +49,9 @@ if __name__ == '__main__':
             cookies = SimpleCookie()
             cookies.load(headers.get(b'cookie', b'').decode())
             user = app.state.auth.user(cookies['folio_session'].value if 'folio_session' in cookies else None)
-            newsroom_id = parse_qs(scope.get('query_string', b'').decode()).get('newsroom', [''])[0]
+            query = parse_qs(scope.get('query_string', b'').decode())
+            newsroom_id = query.get('newsroom', [''])[0]
+            scenario = query.get('scenario', [''])[0]
             if not user:
                 return await JSONResponse({'error': 'login required'}, status_code=401)(scope, receive, send)
             membership = app.state.newsrooms.membership(user['username'], newsroom_id)
@@ -64,12 +66,20 @@ if __name__ == '__main__':
                 sources=copy.deepcopy(store.state['sources']),
                 articles=[fixture],
             )
+            if scenario == 'invalid-schema':
+                tenant.store.state['brand'].pop('schemaProfile', None)
+            if scenario in {'blocked', 'blocked-reviewer'}:
+                fixture['aiDisclosure'] = False
             tenant.store.save()
-            attach_editor_review(tenant.store, fixture['id'], report_for(tenant.store, fixture=True))
-            tenant.wordpress._token = 'n5-stub-token'
+            report = report_for(tenant.store, fixture=True)
+            report['items'][0].update(passed=False, message='Tiêu đề dài.', suggestion='Rút gọn tiêu đề.')
+            attach_editor_review(tenant.store, fixture['id'], report)
+            tenant.wordpress._token = None if scenario == 'disconnected' else 'n5-stub-token'
             tenant.wordpress._site = {'id': '77', 'url': 'https://n5-example.wordpress.com', 'name': 'Offline N5 site'}
             import httpx
-            tenant.wordpress.transport = httpx.MockTransport(FakeWordPress())
+            tenant_remote = FakeWordPress()
+            tenant_remote.timeout_after_write = scenario == 'uncertain'
+            tenant.wordpress.transport = httpx.MockTransport(tenant_remote)
             return await JSONResponse({'articleId': fixture['id']})(scope, receive, send)
         # The Vite proxy preserves Host; let the app check the matching browser origin.
         return await app(scope, receive, send)

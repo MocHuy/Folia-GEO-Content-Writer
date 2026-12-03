@@ -98,7 +98,7 @@ export default function Knowledge({
       {(hasDomainStats || hasRecentFailures) && (
         <details className="research-settings crawl-stats-details">
           <summary>
-            <Activity size={14} /> Thống kê thu thập &amp; giám sát lỗi crawler ({Object.keys(research?.domainStats || {}).length} domain)
+            <Activity size={14} /> Thống kê thu thập và giám sát lỗi crawler ({Object.keys(research?.domainStats || {}).length} domain)
           </summary>
           <div className="crawl-stats-content">
             {hasDomainStats && (

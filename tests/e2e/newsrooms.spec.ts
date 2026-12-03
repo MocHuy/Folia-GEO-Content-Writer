@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Request } from "@playwright/test";
 
 const brandDetails = {
   description: "Thương hiệu trà thảo mộc của nhóm",
@@ -54,7 +54,7 @@ async function completeOnboarding(
   await page.unroute(routePattern);
 }
 
-test("newsroom shows the brand profile and saves and starts a content calendar", async ({ page }) => {
+test("articles use full width and keep scheduling, while Brand owns profile editing", async ({ page }, testInfo) => {
   const account = { username: `profile_${Date.now().toString(36)}`, password: "password123" };
   expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
@@ -70,15 +70,11 @@ test("newsroom shows the brand profile and saves and starts a content calendar",
   expect(article.status()).toBe(201);
 
   await page.goto(`/#newsrooms/${room.id}`);
-  const profile = page.getByRole("complementary", { name: "Hồ sơ thương hiệu" });
-  await expect(profile).toContainText("Hiên Trà thử");
-  await expect(profile).toContainText(brandDetails.audience);
-  await expect(profile).toContainText("Tuyên bố chưa kiểm chứng");
-  await expect(profile.getByRole("textbox")).toHaveCount(0);
   const table = page.getByRole("table");
-  const profileBox = await profile.boundingBox();
-  const tableBox = await table.boundingBox();
-  expect(tableBox!.x + tableBox!.width).toBeLessThan(profileBox!.x);
+  await expect(table).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Hồ sơ thương hiệu", exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: testInfo.outputPath("articles-1440.png"), animations: "disabled" });
 
   const schedule = page.getByRole("button", { name: "Lập lịch nội dung" });
   await schedule.click();
@@ -118,18 +114,23 @@ test("newsroom shows the brand profile and saves and starts a content calendar",
   await page.keyboard.press("Escape");
   await expect(table.getByRole("row", { name: /Pha trà tại nhà cần chuẩn bị/ })).toBeVisible();
 
-  await profile.getByRole("button", { name: "Chỉnh sửa" }).click();
-  const settings = page.getByRole("dialog", { name: "Cài đặt tòa soạn" });
-  await settings.getByLabel("Thông điệp thương hiệu").fill("Thử vị trà mỗi ngày");
-  await settings.getByRole("button", { name: "Lưu hồ sơ" }).click();
-  await expect(settings.getByText("Hồ sơ thương hiệu đã đồng bộ với máy chủ.")).toBeVisible();
-  await settings.getByRole("button", { name: "Đóng" }).click();
-  await expect(settings).toBeHidden();
-  await expect(profile).toContainText("Thử vị trà mỗi ngày");
-
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(schedule).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("articles-390.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Thương hiệu", exact: true }).click();
+  const profile = page.getByRole("region", { name: "Thông tin hồ sơ", exact: true });
+  await expect(profile).toContainText(brandDetails.audience);
+  await expect(profile).toContainText("Tuyên bố chưa kiểm chứng");
+  await page.getByRole("button", { name: "Chỉnh sửa", exact: true }).click();
+  await profile.getByRole("textbox", { name: "Khẩu hiệu", exact: true }).fill("Thử vị trà mỗi ngày");
+  await profile.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await page.getByRole("dialog", { name: "Lưu thay đổi hồ sơ?" }).getByRole("button", { name: "Xác nhận lưu" }).click();
+  await expect(profile).toContainText("Thử vị trà mỗi ngày");
+  const state = await page.request.get("/api/workspace", { headers: { "X-Folio-Newsroom": room.id } });
+  expect(await state.json()).toMatchObject({ brand: { tagline: "Thử vị trà mỗi ngày" } });
 });
 
 test("navigation keeps the main tools and the account shortcut", async ({ page }) => {
@@ -220,7 +221,60 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
-test("home opens a branded newsroom and its writer finds the shared draft in collaboration", async ({ page }) => {
+test("late unauthorized responses do not sign out a newly logged-in account", async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  const previous = { username: `previous_${suffix}`, password: "password123" };
+  const current = { username: `current_${suffix}`, password: "password123" };
+  for (const account of [previous, current]) {
+    expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  }
+  expect((await page.request.post("/api/auth/login", { data: previous })).ok()).toBeTruthy();
+
+  const collaborationPath = "**/api/newsrooms/collaboration";
+  const held = Promise.withResolvers<Request>();
+  const release = Promise.withResolvers<void>();
+  await page.route(collaborationPath, async (route) => {
+    held.resolve(route.request());
+    await release.promise;
+    await route.fulfill({ status: 401, json: { error: "Phiên đăng nhập đã hết hạn." } });
+  }, { times: 1 });
+
+  try {
+    await page.goto("/#collaboration");
+    const request = await held.promise;
+    await page.goto("/#home");
+    await page.getByRole("button", { name: "Xem tên tài khoản" }).click();
+    await expect(page.getByText(`@${previous.username}`, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+    await expect(page).toHaveURL(/\/#?$/);
+
+    await page.goto("/#login");
+    await page.getByLabel("Tài khoản", { exact: true }).fill(current.username);
+    await page.getByLabel("Mật khẩu", { exact: true }).fill(current.password);
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    const website = page.getByLabel("Website thương hiệu", { exact: true });
+    await expect(website).toBeVisible();
+
+    const lateResponse = page.waitForResponse((response) => response.request() === request);
+    release.resolve();
+    const response = await lateResponse;
+    expect(response.status()).toBe(401);
+    await response.finished();
+    await expect(website).toBeVisible();
+    await website.fill("https://tea.example/about");
+    await page.getByRole("button", { name: "Xem tên tài khoản" }).click();
+    await expect(page.getByText(`@${current.username}`, { exact: true })).toBeVisible();
+
+    await page.route(collaborationPath, (route) =>
+      route.fulfill({ status: 401, json: { error: "Phiên đăng nhập đã hết hạn." } }));
+    await page.goto("/#collaboration");
+    await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+});
+
+test("public home registration opens first-time onboarding and the sample article", async ({ page }) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...args: unknown[]) {
@@ -228,9 +282,7 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
       return Reflect.apply(getContext, this, [type, ...args]);
     } as typeof getContext;
   });
-  const suffix = Date.now().toString(36);
-  const writer = `writer_${suffix}`;
-  const owner = `owner_${suffix}`;
+  const writer = `writer_${Date.now().toString(36)}`;
 
   await page.goto("/");
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
@@ -257,17 +309,18 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await page.getByRole("button", { name: "Xem tên tài khoản" }).click();
   const accountHandle = page.getByText(`@${writer}`, { exact: true });
   await expect(accountHandle).toBeVisible();
-  const writerHandle = await accountHandle.innerText();
   await expect(page.getByText("Thành viên", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
-
   await expect(scene.getByRole("heading", { level: 1 })).toContainText("Viết có căn cứ.");
-  await scene.getByRole("link", { name: "Đăng nhập", exact: true }).first().click();
-  await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
-  await page.getByLabel("Tài khoản", { exact: true }).fill(owner);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
-  await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+});
+
+test("new branded newsroom opens the article list and saves an empty draft with history", async ({ page }) => {
+  const account = { username: `owner_${Date.now().toString(36)}`, password: "password123" };
+  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  await page.goto("/#home");
   await completeOnboarding(page, { roomName: "Tòa soạn thử nghiệm", brandName: "Hiên Trà" });
+  const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   const newsroomHash = new URL(page.url()).hash;
   const newsroomId = newsroomHash.split("/")[1];
   const filters = page.getByRole("group", { name: "Lọc nhanh trạng thái" });
@@ -280,7 +333,8 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   const sources = page.getByRole("dialog", { name: "Nguồn tài liệu" });
   await expect(sources.getByText("Tòa soạn chưa có tài liệu")).toBeVisible();
   await sources.getByRole("button", { name: "Đóng", exact: true }).click();
-  await page.getByRole("complementary", { name: "Hồ sơ thương hiệu" }).getByRole("button", { name: "Chỉnh sửa" }).click();
+  await page.getByRole("button", { name: /mở menu tài khoản$/ }).click();
+  await page.getByRole("menuitem", { name: "Cài đặt tòa soạn" }).click();
   const settings = page.getByRole("dialog", { name: "Cài đặt tòa soạn" });
   await expect(settings.getByLabel(/Giới thiệu thương hiệu/)).toHaveValue(brandDetails.description);
   await expect(settings.getByRole("tab", { name: "Kết nối WordPress" })).toBeVisible();
@@ -318,13 +372,42 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await expect(filters).toHaveCount(0);
   await page.goBack();
   await expect(filters.getByRole("button", { name: /Tất cả\s*1/ })).toBeVisible();
+});
 
+test("an invited editor finds the shared draft in collaboration without access to private newsrooms", async ({ page }) => {
+  const suffix = Date.now().toString(36);
+  const writer = `collaborator_${suffix}`;
+  const owner = `host_${suffix}`;
+  const password = "password123";
+  for (const username of [writer, owner]) {
+    expect((await page.request.post("/api/auth/register", { data: { username, password } })).status()).toBe(201);
+  }
+  expect((await page.request.post("/api/auth/login", { data: { username: owner, password } })).ok()).toBeTruthy();
+  const createRoom = async (name: string, brandName: string) => {
+    const response = await page.request.post("/api/newsrooms", { data: { name, brand: { name: brandName, ...brandDetails } } });
+    expect(response.status()).toBe(201);
+    const { id } = await response.json();
+    return id;
+  };
+  const roomId = await createRoom("Tòa soạn thử nghiệm", "Hiên Trà");
+  const otherId = await createRoom("Tòa soạn riêng", "Thương hiệu riêng");
+  const newsroomHash = `#newsrooms/${roomId}`;
+  const draft = await page.request.post("/api/articles", {
+    headers: { "X-Folio-Newsroom": roomId },
+    data: { title: "Bài cùng phát triển", engine: "ai", run: false },
+  });
+  expect(draft.status()).toBe(201);
+  const articleHash = `${newsroomHash}/articles/${(await draft.json()).id}`;
+  const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
+  const filters = page.getByRole("group", { name: "Lọc nhanh trạng thái" });
+  await page.goto(`/${newsroomHash}`);
+  await expect(filters.getByRole("button", { name: /Tất cả\s*1/ })).toBeVisible();
   await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
   await page.getByRole("button", { name: "Thành viên", exact: true }).click();
   const members = page.getByRole("dialog", { name: "Thành viên tòa soạn" });
   await expect(members.getByText("@", { exact: true })).toBeVisible();
   const invitee = members.getByLabel("Tên tài khoản");
-  await invitee.fill(writerHandle);
+  await invitee.fill(`@${writer}`);
   await expect(invitee).toHaveValue(writer);
   const invitedRole = members.getByLabel("Vai trò khi tham gia");
   await expect(invitedRole).toHaveValue("writer");
@@ -333,7 +416,7 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await expect(members.getByText("Duyệt, bình luận và đăng bài.")).toBeVisible();
   await invitedRole.selectOption({ label: "Biên tập trưởng" });
   await members.getByRole("button", { name: "Gửi lời mời" }).click();
-  await expect(members.getByText(`Đã gửi lời mời cho ${writerHandle}. Đang chờ xác nhận.`)).toBeVisible();
+  await expect(members.getByText(`Đã gửi lời mời cho @${writer}. Đang chờ xác nhận.`)).toBeVisible();
   await expect(members.getByText(writer, { exact: true })).toHaveCount(0);
   await members.getByRole("button", { name: "Đóng", exact: true }).click();
   await page.goto(`/${articleHash}`);
@@ -341,8 +424,7 @@ test("home opens a branded newsroom and its writer finds the shared draft in col
   await expect(page.getByRole("button", { name: "Giao bài", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: new RegExp(`Tài khoản ${owner}`, "i") }).click();
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
-
-  await expect(scene.getByRole("heading", { level: 1 })).toContainText("Viết có căn cứ.");
+  await expect(page).toHaveURL(/\/#?$/);
   await page.goto("/#newsrooms");
   await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
@@ -400,10 +482,25 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await panel.getByLabel("Nhận xét quyết định").fill("Đã kiểm tra báo cáo mẫu");
-  await panel.getByRole("button", { name: "Duyệt nội dung", exact: true }).click();
+  const approveButton = panel.getByRole("button", { name: "Duyệt nội dung", exact: true });
+  await approveButton.click();
+  const approval = page.getByRole("dialog", { name: "Xác nhận duyệt nội dung" });
+  await expect(approval).toContainText("https://n5-example.wordpress.com");
+  await expect(approval).toContainText("Tiêu đề dài. Rút gọn tiêu đề.");
+  await approval.getByRole("button", { name: "Quay lại" }).click();
+  await expect(approveButton).toBeFocused();
+  const publications = `/api/articles/${articleId}/publication`;
+  const headers = { "X-Folio-Newsroom": newsroomId! };
+  expect((await (await page.request.get(publications, { headers })).json()).items).toHaveLength(0);
+  await approveButton.click();
+  await approval.getByRole("button", { name: "Xác nhận duyệt và gửi nháp" }).click();
   await expect(panel.getByText("Nội dung đã được duyệt cho bản hiện tại.")).toBeVisible();
-  await panel.getByRole("button", { name: "Sinh và kiểm tra JSON-LD" }).click();
+  await expect(panel.getByText("JSON-LD hợp lệ cho bản hiện tại.")).toBeVisible();
+  await expect(panel.getByText("Đã gửi bản nháp WordPress.")).toBeVisible();
+  const { items: [draft] } = await (await page.request.get(publications, { headers })).json();
+  expect(draft.result.status).toBe("draft");
   await panel.getByLabel("Thao tác", { exact: true }).selectOption("publish");
+  await expect(panel.getByLabel("ID bài WordPress (nếu dùng lại bài đã có)")).toHaveValue(draft.result.remoteId);
   await panel.getByRole("button", { name: "Lập yêu cầu WordPress" }).click();
   await panel.getByRole("button", { name: "Xem và xác nhận đích" }).click();
   const modal = page.getByRole("dialog");
@@ -412,6 +509,112 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await panel.getByRole("button", { name: "Gửi thao tác đã xác nhận" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận gửi" }).click();
   const history = panel.getByRole("region", { name: "Lịch sử yêu cầu" });
-  await expect(history.getByRole("heading", { name: "Xuất bản", exact: true })).toBeVisible();
-  await expect(history.getByText("Hoàn tất", { exact: true })).toBeVisible();
+  const publicJob = history.locator(".publication-job").filter({ has: page.getByRole("heading", { name: "Xuất bản", exact: true }) });
+  await expect(publicJob.getByText("Hoàn tất", { exact: true })).toBeVisible();
+  const { items } = await (await page.request.get(publications, { headers })).json();
+  expect(items[1].result).toMatchObject({ remoteId: draft.result.remoteId, status: "publish" });
 });
+
+for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-reviewer", "disconnected", "stale", "review-only"]) {
+  test(`newsroom draft approval: ${scenario}`, async ({ page }) => {
+    const asReviewer = scenario === "review-only" || scenario === "blocked-reviewer";
+    const account = { username: `draft_${scenario.replace("-", "_")}_${Date.now().toString(36)}`, password: "password123" };
+    expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+    expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+    const room = await (await page.request.post("/api/newsrooms", {
+      data: { name: "Tòa soạn nháp", brand: { name: "Thương hiệu nháp", ...brandDetails } },
+    })).json();
+    const fixture = await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${room.id}&scenario=${scenario}`);
+    expect(fixture.ok()).toBeTruthy();
+    const { articleId } = await fixture.json();
+    const base = `/api/articles/${articleId}`;
+    const headers = { "X-Folio-Newsroom": room.id };
+    const getJobs = async () => (await (await page.request.get(`${base}/publication`, { headers })).json()).items;
+    if (asReviewer) {
+      const { revisionId } = await (await page.request.get(`${base}/submission`, { headers })).json();
+      expect((await page.request.post(`${base}/submit`, { headers, data: { revisionId } })).ok()).toBeTruthy();
+      const reviewer = { ...account, username: `review_${Date.now().toString(36)}` };
+      expect((await page.request.post("/api/auth/register", { data: reviewer })).status()).toBe(201);
+      const invitation = await page.request.post(`/api/newsrooms/${room.id}/invitations`, {
+        data: { username: reviewer.username, role: "reviewer" },
+      });
+      expect(invitation.status()).toBe(201);
+      const { id } = await invitation.json();
+      expect((await page.request.post("/api/auth/login", { data: reviewer })).ok()).toBeTruthy();
+      expect((await page.request.post(`/api/newsrooms/invitations/${id}/respond`, { data: { decision: "accept" } })).ok()).toBeTruthy();
+      expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+      expect((await page.request.put(`/api/newsrooms/${room.id}/members/${reviewer.username}`, {
+        data: { role: "reviewer", canPublish: false },
+      })).ok()).toBeTruthy();
+      expect((await page.request.post("/api/auth/login", { data: reviewer })).ok()).toBeTruthy();
+    }
+    await page.goto(`/#newsrooms/${room.id}/articles/${articleId}`);
+    await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
+    const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
+    if (!asReviewer) await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
+    await panel.getByLabel("Nhận xét quyết định").fill("Đã kiểm tra báo cáo mẫu");
+    const approve = panel.getByRole("button", { name: "Duyệt nội dung", exact: true });
+    if (scenario === "blocked" || scenario === "blocked-reviewer") {
+      await panel.getByText(/mục cần xử lý trước khi duyệt/).click();
+      await expect(panel.getByText("Thiếu nhãn AI.", { exact: true })).toBeVisible();
+      if (asReviewer) {
+        await expect(approve).toBeDisabled();
+      } else {
+        await approve.click();
+        const internal = page.getByRole("dialog", { name: "Xác nhận duyệt nội bộ" });
+        await expect(internal).toContainText("Thiếu nhãn AI.");
+        await expect(internal).toContainText("Không gửi WordPress");
+        await internal.getByRole("button", { name: "Quay lại" }).click();
+        const submission = await (await page.request.get(`${base}/submission`, { headers })).json();
+        expect(submission.decisions).toHaveLength(0);
+        await expect(approve).toBeFocused();
+        await approve.click();
+        await internal.getByRole("button", { name: "Vẫn duyệt nội bộ" }).click();
+        await expect(panel.getByText("Đã duyệt nội bộ, còn mục cần xử lý")).toBeVisible();
+        await expect(panel.getByRole("button", { name: "Lập yêu cầu WordPress" })).toBeDisabled();
+        await expect(approve).toBeDisabled();
+        await page.reload();
+        await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
+        await expect(panel.getByText("Đã duyệt nội bộ, còn mục cần xử lý")).toBeVisible();
+        await panel.getByText("Lịch sử quyết định", { exact: true }).click();
+        await expect(panel.getByText(/Duyệt nội bộ: Đã kiểm tra báo cáo mẫu/)).toBeVisible();
+      }
+      expect(await getJobs()).toHaveLength(0);
+      return;
+    }
+    await approve.click();
+    const modal = page.getByRole("dialog", { name: "Xác nhận duyệt nội dung" });
+    if (scenario === "stale") {
+      await page.route(`**${base}/decide`, async (route) => {
+        const response = await route.fetch({ postData: { ...route.request().postDataJSON(), revisionId: "rev-old" } });
+        await route.fulfill({ response });
+      });
+    }
+    if (scenario === "review-only") await expect(modal).toContainText("không có quyền gửi bản nháp WordPress");
+    const confirm = ["disconnected", "review-only"].includes(scenario) ? "Xác nhận duyệt" : "Xác nhận duyệt và gửi nháp";
+    await modal.getByRole("button", { name: confirm, exact: true }).click();
+    if (scenario === "stale") {
+      await expect(modal.getByRole("alert")).toContainText("Phiên bản đã đổi");
+      expect(await getJobs()).toHaveLength(0);
+      return;
+    }
+    await expect(panel.getByText("Nội dung đã được duyệt cho bản hiện tại.")).toBeVisible();
+    if (scenario === "uncertain") {
+      await expect(panel.getByText(/Chưa rõ kết quả gửi bản nháp/)).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Lập yêu cầu WordPress" })).toBeDisabled();
+      await panel.getByRole("button", { name: "Đối soát kết quả (chỉ đọc)" }).click();
+      await expect(panel.getByText("Đã gửi bản nháp WordPress.")).toBeVisible();
+      const jobs = await getJobs();
+      expect(jobs).toHaveLength(1);
+      expect(jobs[0]).toMatchObject({ state: "succeeded", attempt: 1, result: { status: "draft" } });
+    } else {
+      expect(await getJobs()).toHaveLength(0);
+      if (scenario === "invalid-schema") {
+        await expect(panel.getByText("Chưa gửi bản nháp WordPress: JSON-LD chưa hợp lệ.")).toBeVisible();
+        await page.reload();
+        await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
+        await expect(panel.getByText("Chưa gửi bản nháp WordPress: JSON-LD chưa hợp lệ.")).toBeVisible();
+      }
+    }
+  });
+}

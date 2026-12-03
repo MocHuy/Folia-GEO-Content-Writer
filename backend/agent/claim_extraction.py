@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .content import clean, digest
 from ..contracts.claim_report import ClaimLocation
+from ..domains.editorial.units import recipe_amount
 
 NUMERICAL_REGEX = re.compile(
     r"\b\d+(?:[.,]\d+)*(?:\s*(?:%|phần trăm|kg|g|ml|l|lít|°C|độ|đồng|₫|vnđ|\$|năm|tháng|ngày|giờ|phút|giây))\b"
@@ -95,6 +96,8 @@ def extract_article_units(article: Dict[str, Any]) -> List[Dict[str, Any]]:
         para_idx: int,
         sent_idx: int,
         context: Optional[str] = None,
+        *,
+        suggested_amount: bool = False,
     ):
         nonlocal char_cursor
         c_text = clean(text)
@@ -115,6 +118,7 @@ def extract_article_units(article: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "context": ctx,
                 "category": category,
                 "numerical": has_num,
+                **({"suggestedRecipeAmount": True} if suggested_amount else {}),
                 "location": ClaimLocation(
                     heading=heading,
                     paragraph_index=para_idx,
@@ -187,16 +191,8 @@ def extract_article_units(article: Dict[str, Any]) -> List[Dict[str, Any]]:
         # Table rows
         table = section.get("table", [])
         if table:
-            headers = table[0] if table else []
+            headers = table[0]
             for r_idx, row in enumerate(table):
-                row_ctx = (
-                    " | ".join(row)
-                    if r_idx == 0
-                    else "; ".join(
-                        f"{headers[c] if c < len(headers) else c+1}: {val}"
-                        for c, val in enumerate(row)
-                    )
-                )
                 for c_idx, cell in enumerate(row):
                     col_header = headers[c_idx] if c_idx < len(headers) else f"Cột {c_idx+1}"
                     cell_ctx = (
@@ -210,6 +206,7 @@ def extract_article_units(article: Dict[str, Any]) -> List[Dict[str, Any]]:
                         para_idx=r_idx,
                         sent_idx=c_idx,
                         context=cell_ctx,
+                        suggested_amount=r_idx > 0 and recipe_amount(headers, c_idx, cell),
                     )
 
     return units
@@ -230,21 +227,19 @@ def extract_atomic_claims(
         unit_text = unit["text"]
         unit_context = unit["context"]
         is_num = unit["numerical"]
+        if unit.get("suggestedRecipeAmount"):
+            continue
 
         extracted_texts = []
         if llm_extractions and unit_id in llm_extractions:
             for item in llm_extractions[unit_id]:
                 t = clean(item.get("text", ""))
-                # Must be anchored in text or context
-                if t and (t in clean(unit_text) or t in clean(unit_context)):
+                if t and (t in unit_text or (unit["category"] != "table" and t in unit_context)):
                     extracted_texts.append(t)
 
-        # Numerical Safeguard: Never lose numbers due to empty/missing LLM claims
-        if is_num and not extracted_texts:
-            clauses = split_atomic_clauses(
-                unit_context if unit["category"] == "table" else unit_text
-            )
-            extracted_texts.extend(clauses)
+        # Preserve numbers even when an otherwise valid quote is incomplete.
+        if is_num and not set(extract_numbers(unit_text)) <= set(extract_numbers(" ".join(extracted_texts))):
+            extracted_texts = split_atomic_clauses(unit_text)
         elif not extracted_texts:
             # If not numerical and no LLM claims, check if unit is meaningful
             # Skip short generic fragments

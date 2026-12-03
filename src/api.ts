@@ -1,5 +1,15 @@
 let activeNewsroom = "";
 let newsroomEpoch = 0;
+let sessionEpoch = 0;
+
+export function sessionExpiryHandler() {
+  const requestEpoch = sessionEpoch;
+  return () => {
+    if (requestEpoch !== sessionEpoch) return;
+    sessionEpoch += 1;
+    window.dispatchEvent(new Event("folio:session-expired"));
+  };
+}
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly payload?: unknown) {
@@ -17,6 +27,8 @@ export async function api<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const requestEpoch = newsroomEpoch;
+  const expireSession = sessionExpiryHandler();
+  const changesSession = path === "/auth/login" || path === "/auth/logout";
   const scopedRequest = !!activeNewsroom && !path.startsWith("/auth/") && !/^\/newsrooms(?:\/|$)/.test(path);
   let response: Response;
   try {
@@ -31,6 +43,8 @@ export async function api<T>(
   } catch {
     throw new Error("Không kết nối được máy chủ. Hãy khởi động ứng dụng rồi thử lại.");
   }
+  // A successful login or logout has already changed the browser cookie.
+  if (response.ok && changesSession) sessionEpoch += 1;
   let result;
   try {
     result = await response.json();
@@ -40,8 +54,7 @@ export async function api<T>(
   // A late response must not trigger an automatic save/run in another newsroom.
   if (scopedRequest && requestEpoch !== newsroomEpoch)
     throw new Error("Bạn đã chuyển tòa soạn. Kết quả của thao tác trước không được dùng để tiếp tục ở tòa soạn mới.");
-  if (response.status === 401 && !path.startsWith("/auth/"))
-    window.dispatchEvent(new Event("folio:session-expired"));
+  if (response.status === 401 && !path.startsWith("/auth/")) expireSession();
   if (!response.ok)
     throw new ApiError(response.status, typeof result.error === "string" ? result.error
       : result.error?.message || "Không thể kết nối với máy chủ.", result);

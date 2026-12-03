@@ -6,7 +6,7 @@ from ..paths import ROOT
 from .content import clean, content_hash, evidence_hash, now, touch
 from .events import log
 from .retrieval import digest
-from .writer_contracts import OUTLINE, draft_batch_request_schema, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
+from .writer_contracts import META_DESCRIPTION, OUTLINE, draft_batch_request_schema, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
 
 
 def load_skills():
@@ -60,6 +60,7 @@ def outline_article(article, call, *, topic=None):
         'Lập dàn ý cho bài tiếng Việt 800–2.000 từ dành cho thương hiệu đã cung cấp. '
         'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
         'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
+        'Viết meta_description từ 50 đến 160 ký tự. '
         'Từ khóa chính phải xuất hiện tự nhiên trong title, meta_description và H2 đầu. '
         'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
@@ -195,6 +196,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. '
             'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
             'Viết title từ 8–70 ký tự và meta_description từ 50–160 ký tự. Từ khóa chính nằm trong title, meta_description và H2 đầu. '
+            'Không sao chép nguyên mô tả từ dàn ý nếu ngoài giới hạn. '
             'Trả faq là object có đúng các key faq-1, faq-2... đã cho, mỗi key có question, text, citations. '
             'Được sửa câu hỏi FAQ để bỏ từ cấm hoặc diễn đạt rõ hơn; giữ intent và ID câu hỏi. '
             'Section có format=steps phải có list gồm các bước theo đúng thứ tự. '
@@ -245,7 +247,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
 
             batch_desc = f"Phần {batch_num}/{num_batches}: Viết các mục: {', '.join(s['id'] for s in batch_sections)}."
             if is_first:
-                batch_desc += " Bao gồm title (8–70 ký tự), meta_description (50–160 ký tự) và excerpt."
+                batch_desc += (' Bao gồm title (8–70 ký tự), meta_description (50–160 ký tự) và excerpt.'
+                               ' Không sao chép nguyên mô tả từ dàn ý nếu ngoài giới hạn.')
             if is_last:
                 batch_desc += " Bao gồm faq_intro và danh sách FAQ."
 
@@ -333,7 +336,10 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
 
     if edited_outline:
         raw['title'] = outline['title']
-        raw['meta_description'] = outline['meta_description']
+        # Legacy outlines can predate the shared length constraint; keep the validated Writer value then.
+        meta = outline['meta_description']
+        if META_DESCRIPTION['minLength'] <= len(meta) <= META_DESCRIPTION['maxLength']:
+            raw['meta_description'] = meta
         for draft, plan in zip(raw['sections'], outline['sections'], strict=True):
             draft['heading'] = plan['heading']
         for draft, plan in zip(raw['faq'], outline['faq'], strict=True):

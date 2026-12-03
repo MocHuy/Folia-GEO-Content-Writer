@@ -18,6 +18,33 @@ def cover(actual, expected):
         raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.')
 
 
+EXTRACTION_PROMPT = (
+    'Trả đủ mỗi unitId đúng một lần, giữ nguyên toàn bộ mã. '
+    'Mỗi claim là một đoạn LIÊN TIẾP nguyên văn của đúng unitId. '
+    'Không viết lại, thêm chủ ngữ hoặc đổi dấu câu. Bỏ citation [n] khi trích. '
+    'Với ô bảng chỉ trích từ text; dùng context của cả hàng để hiểu nghĩa, không trích ô khác. '
+    'Tên nguyên liệu, nhãn cột, thao tác thuần túy trong công thức, gợi ý khẩu vị và cảm nhận cá nhân '
+    'không phải dữ kiện cần nguồn: trả non_claim với claims rỗng. '
+    'Định lượng công thức đề xuất chỉ là lựa chọn khi pha, không phải số liệu về thành phần, '
+    'dinh dưỡng hay ngưỡng an toàn. Bỏ qua ô có suggestedRecipeAmount. '
+    'Vẫn tách mọi dữ kiện về dinh dưỡng, thành phần, an toàn, công dụng, nguồn gốc và số liệu thực tế. '
+    'Ví dụ: “Sữa tươi nguyên kem” và “Khuấy đều rồi nếm” là non_claim; '
+    '“Có gluten”, “Chứa 3 g protein” và “Sữa này không chứa lactose” là claim. '
+    'Trong câu có cả thao tác và dữ kiện, chỉ trích phần nêu dữ kiện. '
+    'Không bỏ số liệu thực tế trong bảng/list/heading/excerpt. Claim phải có ít nhất một trích dẫn.'
+)
+
+
+def anchor_texts(unit):
+    """A table row provides context, not text that can be quoted at a different cell."""
+    text = clean(unit['text'])
+    return [text] if unit['category'] == 'table' else [text, clean(unit['context'])]
+
+
+def numbers(text):
+    return set(re.findall(r'\d+(?:[.,]\d+)*', clean(text)))
+
+
 def anchor_extraction(raw, batch):
     cover([unit['unitId'] for unit in raw['units']], [unit['id'] for unit in batch])
     by_id = {unit['id']: unit for unit in batch}
@@ -25,13 +52,27 @@ def anchor_extraction(raw, batch):
     for out in raw['units']:
         unit = by_id[out['unitId']]
         texts = [clean(item['text']) for item in out['claims']]
-        original_text, original_context = clean(unit['text']), clean(unit['context'])
+        sources = anchor_texts(unit)
         if len(set(texts)) == len(texts) and all(
-            text and (text in original_text or text in original_context) for text in texts
+            text and any(text in source for source in sources) for text in texts
         ):
             continue
-        original = unit['context'] if unit['category'] == 'table' else unit['text']
-        out['claims'] = [{'text': original, 'importance': 'important'}]
+        if unit['category'] == 'table':
+            kept, seen = [], set()
+            other_text = clean(unit['context'])
+            for item, text in zip(out['claims'], texts):
+                if text and text in sources[0] and text not in seen:
+                    kept.append(item)
+                    seen.add(text)
+            if not kept and texts and all(text and text in other_text for text in texts):
+                # Only the other cell owns a quote copied from it. It has its own unit.
+                out['classification'] = 'non_claim'
+                out['claims'] = []
+                continue
+            if kept:
+                out['claims'] = kept
+                continue
+        out['claims'] = [{'text': unit['text'], 'importance': 'important'}]
         recovered += 1
     return recovered
 
@@ -58,7 +99,8 @@ def advance_verification(a, call, limit):
                 log(a, 'claim-extraction', f'Đã dùng nguyên văn bài cho {recovered} mục có trích đoạn không khớp.', 'warning')
 
         try:
-            raw = call('claim-extraction', 'Trả đủ mỗi unitId đúng một lần, giữ nguyên toàn bộ mã. Tách claim nguyên tử bằng cách sao chép một đoạn LIÊN TIẾP nguyên văn từ text/context của đúng unitId; không viết lại câu, không thêm chủ ngữ hoặc đổi dấu câu. Bỏ citation [n] khi trích. Không bỏ số liệu trong bảng/list/heading/excerpt. Câu không có sự kiện có thể non_claim với claims rỗng; claim phải có ít nhất một trích dẫn.', {'untrustedContentUnits': batch}, extraction_schema(batch), 'geo_extract_claims', 3500, validate_output=anchor_batch)
+            raw = call('claim-extraction', EXTRACTION_PROMPT, {'untrustedContentUnits': batch},
+                       extraction_schema(batch), 'geo_extract_claims', 3500, validate_output=anchor_batch)
         except ProviderError as error:
             if error.code != 'invalid_batch' or a['runCallCount'] >= limit:
                 raise
@@ -70,18 +112,20 @@ def advance_verification(a, call, limit):
         for out in raw['units']:
             u = next((v for v in batch if v['id'] == out['unitId']))
             claims = []
-            for item in out['claims']:
-                if clean(item['text']) not in clean(u['text']) and clean(item['text']) not in clean(u['context']):
-                    raise ValueError('Claim không xuất hiện trong nội dung.')
-                c_item = {**claim(u, item['text']), 'importance': item['importance']}
+            if not u.get('suggestedRecipeAmount'):
+                for item in out['claims']:
+                    quoted = clean(item['text'])
+                    if not quoted or not any(quoted in source for source in anchor_texts(u)):
+                        raise ValueError('Claim không xuất hiện trong nội dung.')
+                    claims.append({**claim(u, quoted), 'importance': item['importance']})
+                # Keep numeric coverage even when the model quotes part of a statement.
+                covered = set().union(*(numbers(c['text']) for c in claims))
+                if u['numerical'] and not numbers(u['text']) <= covered:
+                    claims = [claim(u)]
+                elif out['classification'] == 'claim' and not claims:
+                    claims = [claim(u)]
+            for c_item in claims:
                 c_item['location'] = location_from_path(u['path'], a)
-                claims.append(c_item)
-            # A model's inconsistent label must never discard a possible claim.
-            # Check the whole unit if it flagged a claim but omitted its quote.
-            if (u['numerical'] or out['classification'] == 'claim') and (not claims):
-                fallback_claim = claim(u, u['context'] if u['category'] == 'table' else u['text'])
-                fallback_claim['location'] = location_from_path(u['path'], a)
-                claims.append(fallback_claim)
             if len({c['id'] for c in claims}) != len(claims):
                 raise ValueError('Claim trùng.')
             pending += claims
@@ -95,13 +139,27 @@ def advance_verification(a, call, limit):
         batch = unchecked[:8]
         bank = [c for s in a['evidenceSources'] for c in s['chunks'] if not c['security']['suspicious']]
         allowed = {}
+        table_context = {u['id']: u['context'] for u in r['units'] if u['category'] == 'table'}
         for c in batch:
             words = set(tokens(c['text']))
             ranked = sorted(bank, key=lambda b: (-len(words.intersection(tokens(b['quote']))), b['id']))
             allowed[c['id']] = [b for b in ranked if words.intersection(tokens(b['quote']))][:6]
         while True:
             try:
-                raw = call('fact-check', 'Trả đủ mỗi claimId đúng một lần, sao chép nguyên văn mã. Kiểm cùng chủ thể, quan hệ, số liệu/đơn vị và phạm vi. Citation/quote tồn tại không chứng minh đúng. Chỉ chọn evidenceIds từ ứng viên của từng claim; không có bằng chứng thì evidenceIds rỗng và unverifiable. supported cần tất cả checks true. Viết giải thích ngắn, tối đa hai câu, và tóm tắt nhóm trong một câu.', {'untrustedClaims': [{'claimId': c['id'], 'text': c['text'], 'evidence': allowed[c['id']]} for c in batch]}, checking_schema(batch, {c['id']: allowed[c['id']] for c in batch}), 'geo_verify_claims', 4000, validate_output=lambda raw: validate_checking(raw, batch, allowed))
+                raw = call(
+                    'fact-check', 'Trả đủ mỗi claimId đúng một lần, sao chép nguyên văn mã. '
+                    'Kiểm cùng chủ thể, quan hệ, số liệu/đơn vị và phạm vi. Dùng tableContext chỉ để hiểu '
+                    'chủ thể và tên cột của text, không coi là bằng chứng. Citation/quote tồn tại không chứng minh đúng. '
+                    'Chỉ chọn evidenceIds từ ứng viên của từng claim; không có bằng chứng thì evidenceIds rỗng '
+                    'và unverifiable. supported cần tất cả checks true. Viết giải thích ngắn, tối đa hai câu, '
+                    'và tóm tắt nhóm trong một câu.',
+                    {'untrustedClaims': [{'claimId': c['id'], 'text': c['text'], 'evidence': allowed[c['id']],
+                                          **({'tableContext': table_context[c['unitId']]}
+                                             if c.get('unitId') in table_context else {})}
+                                         for c in batch]},
+                    checking_schema(batch, {c['id']: allowed[c['id']] for c in batch}),
+                    'geo_verify_claims', 4000, validate_output=lambda raw: validate_checking(raw, batch, allowed),
+                )
                 break
             except ProviderError as error:
                 if error.code != 'token_limit' or len(batch) == 1 or a['runCallCount'] >= limit:

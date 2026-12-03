@@ -20,11 +20,11 @@ TIMEOUT=
 RESPONSE_FORMAT=
 ```
 
-`API_KEY`, `BASE_URL` and `MODEL` are required. Empty values and `your_...` placeholders do not configure a client. `MODEL` selects the default model; `MODELS` lists additional allowed models, separated by commas. Only configured models appear in the registry.
+`BASE_URL`, `MODEL` and a chat credential are required. Use `API_KEY` for most providers, or `UPSTAGE_API_KEY` for official Upstage chat as described below. Empty values and `your_...` placeholders are ignored. `MODEL` selects the default model; `MODELS` lists additional allowed models, separated by commas. Only configured models appear in the registry.
 
 Models share `BASE_URL` unless `MODEL_BASE_URLS` supplies an override. Its value is a JSON object keyed by exact model names, for example `{"second-test":"https://second.example.test/v1"}`. The model must also be registered in `MODEL` or `MODELS`. Invalid URLs or a malformed mapping leave the client unconfigured.
 
-The registry uses one chat credential. Endpoint overrides must accept the same `API_KEY`.
+The registry uses one chat credential. Endpoint overrides must accept that same credential.
 
 ## Limits and structured output
 
@@ -36,6 +36,8 @@ Token limits, HTTP error handling, reasoning cleanup, validation and workflow re
 
 ## Credentials and embeddings
 
-The application uses `API_KEY` for chat and `UPSTAGE_API_KEY` for embeddings. Neither credential is used as a fallback for the other. Missing configuration stays unconfigured and does not fall back to fixture output. Standalone Upstage trial commands retain their own provider settings.
+With `LLM_PROVIDER=upstage` (explicit or auto-detected), chat prefers `UPSTAGE_API_KEY` if `BASE_URL` and every registered model endpoint use the official HTTPS origin `https://api.upstage.ai` (default port 443). In that setup, omit `API_KEY` if you want one key for both chat and embeddings.
+
+If `UPSTAGE_API_KEY` is absent or any chat endpoint is outside that origin, chat requires `API_KEY`, as do other provider profiles. Embeddings still use only `UPSTAGE_API_KEY`. Missing chat configuration does not fall back to fixture output. Standalone Upstage trial commands retain their own provider settings.
 
 Keep supplied keys, endpoints and model names in the ignored local `.env`. Tests use synthetic endpoints and models with `MockTransport`; they do not read `.env` or call a live service.

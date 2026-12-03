@@ -7,7 +7,7 @@ from .errors import ApiError, text
 from .views import article_view
 from .measurements import measure_keywords
 from ..agent.content import invalidate
-from ..agent.retrieval import corpus
+from ..agent.retrieval import corpus, digest
 from ..agent.workflow import log
 from ..provider import ProviderError
 from ..research import upsert_sources
@@ -100,8 +100,13 @@ class WorkspaceAPI:
             if path == 'brand' and method == 'PUT':
                 if state.get('brandProfileRef'):
                     raise ApiError(409, 'Brand đang dùng hồ sơ versioned; hãy lưu/kích hoạt phiên bản BrandProfile mới.')
-                brand = copy.deepcopy(state['brand'])
+                current = state['brand']
+                if 'expectedBrandHash' in b and b['expectedBrandHash'] != digest(current):
+                    raise ApiError(409, 'Hồ sơ tòa soạn đã đổi. Hãy tải lại trước khi lưu.')
+                brand = copy.deepcopy(current)
                 brand.update(parse_brand_fields(b))
+                if brand['forbidden'] != current.get('forbidden', ''):
+                    brand.pop('forbiddenTerms', None)
                 state['brand'] = brand
                 state['sources'] = corpus(state['sources'], brand)
                 for a in state['articles']:
@@ -112,6 +117,8 @@ class WorkspaceAPI:
                         c.update(checked=False, verdict='unverifiable', sourceId=None, quote='', evidenceIds=[], evidence=[])
                     log(a, 'brand-change', 'Brand đổi; báo cáo và duyệt cũ mất hiệu lực.', 'warning')
                 store.save()
+                if 'expectedBrandHash' in b:
+                    return {'brand': brand, 'brandHash': digest(brand)}
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)

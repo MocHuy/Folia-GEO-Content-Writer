@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChartNoAxesColumnIncreasing, FileText, Layers, ListChecks, CheckCircle2, Loader2 } from "lucide-react";
 import { api, post } from "../api";
+import { PageHeading } from "../components";
 import BriefAnalysisPanel from "../features/brand-brief/BriefAnalysisPanel";
 import NewsroomBrandProfile from "../features/brand-brief/NewsroomBrandProfile";
+import BrandProfileEdit from "../features/brand-brief/BrandProfileEdit";
+import type { BrandFields } from "../features/brand-brief/BrandFieldsEditor";
 import type { NewsroomBrand } from "../features/brand-brief/NewsroomBrandProfile";
 import type { BrandProfile, BriefAnalysisResult, BriefAnalyzer } from "../features/brand-brief/types";
 import BrandPromptGeneration, { savePromptInput } from "../features/prompt-generation/BrandPromptGeneration";
@@ -12,7 +15,7 @@ import VisibilityPanel from "../features/visibility/VisibilityPanel";
 import "./brand-workflow.css";
 
 const steps = [
-  { label: "Hồ sơ thương hiệu", Icon: FileText },
+  { label: "Hồ sơ", Icon: FileText },
   { label: "Tạo câu hỏi", Icon: ListChecks },
   { label: "Lọc trùng", Icon: Layers },
 ];
@@ -41,7 +44,11 @@ function restorePrompt(input: SavedPromptInput): PromptResult {
   };
 }
 
-export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: string; onApplied: () => Promise<void> }) {
+export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
+  resumeKey: string;
+  onApplied: () => Promise<void>;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState("idle");
   const onDedupState = useCallback((state: string) => setPhase(state), []);
@@ -66,6 +73,10 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [workspace, setWorkspace] = useState<NewsroomBrand>();
   const [newBrief, setNewBrief] = useState(false);
+  const [editingWorkspace, setEditingWorkspace] = useState(false);
+  const [editingVersion, setEditingVersion] = useState<BrandProfile>();
+  const versionEditButton = useRef<HTMLButtonElement>(null);
+  const editing = editingWorkspace || !!editingVersion;
   const [usingProfile, setUsingProfile] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
@@ -75,7 +86,10 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
     async function restore() {
       const { signal } = controller;
       try {
-        const { items } = await api<{ items: Pick<BrandProfile, "id" | "version">[] }>(
+        const { items, active } = await api<{
+          items: Pick<BrandProfile, "id" | "version">[];
+          active?: Pick<BrandProfile, "id" | "version"> | null;
+        }>(
           "/brand-profiles", { signal },
         );
         const latest = items.at(-1);
@@ -87,16 +101,20 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
         }
         const record = await api<{
           profile: BrandProfile; profileHash: string; origin: string;
-          analysis?: Pick<BriefAnalysisResult, "suggestions" | "attempts" | "repairs"> | null;
+          analysis?: Partial<Pick<BriefAnalysisResult, "suggestions" | "attempts" | "repairs" | "manualEdit">> | null;
         }>(`/brand-profiles/${encodeURIComponent(latest.id)}/versions/${latest.version}`, { signal });
         if (signal.aborted) return;
         const brand = record.profile;
         setRestoredBrief({
           origin: record.origin === "fixture" ? "fixture" : record.origin === "user" ? "user" : "provider",
+          manualEdit: record.analysis?.manualEdit,
           suggestions: record.analysis?.suggestions ?? [], attempts: record.analysis?.attempts ?? 0,
           repairs: record.analysis?.repairs ?? 0, profile: brand,
           saved: { id: brand.id, version: brand.version, profileHash: record.profileHash },
         });
+
+        // A manual candidate not yet in use must reopen on Hồ sơ, not resume prompts for it.
+        if (record.analysis?.manualEdit && (active?.id !== brand.id || active.version !== brand.version)) return;
 
         let view: string | null = null;
         try { view = sessionStorage.getItem(resumeKey); } catch { /* Storage may be disabled. */ }
@@ -136,6 +154,12 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
   const readyProfile = briefProfile ?? (briefProfile === undefined && savedProfile && isReady(savedProfile)
     ? savedProfile : undefined);
 
+  const awaitingUse = !!(restoredBrief?.manualEdit &&
+    (profile?.id !== restoredBrief.profile.id || profile.version !== restoredBrief.profile.version));
+  const current = step === 0 ? briefProfile ?? savedProfile ?? profile : profile ?? savedProfile;
+  const brandName = current?.attributes.name || workspace?.brand.name;
+
+
   const canOpenDedup = (step === 1 && !!candidate) || Boolean(inputKey && (step !== 0 ||
     (readyProfile && readyProfile.id === profile?.id && readyProfile.version === profile.version)));
 
@@ -143,6 +167,36 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
     setStep(next);
     stepNavigation.current?.scrollIntoView({ block: "nearest" });
     stepNavigation.current?.focus({ preventScroll: true });
+  }
+
+  async function updateWorkspaceBrand(fields: BrandFields, expectedBrandHash: string) {
+    const updated = await api<NewsroomBrand>("/brand", {
+      method: "PUT", body: JSON.stringify({ ...fields, expectedBrandHash }),
+    });
+    setWorkspace(updated);
+    setProfileError("");
+    setProfileNotice("Đã lưu hồ sơ thương hiệu.");
+    await Promise.all([
+      api<NewsroomBrand>("/brand-profiles/from-workspace").then(setWorkspace).catch(() => {
+        // The committed snapshot from PUT remains usable if reload fails.
+      }),
+      onApplied().catch(() => {
+        setProfileNotice("Đã lưu hồ sơ thương hiệu. Chưa tải lại được dữ liệu bài viết.");
+      }),
+    ]);
+  }
+
+  function finishVersionEdit() {
+    setEditingVersion(undefined);
+    requestAnimationFrame(() => versionEditButton.current?.focus());
+  }
+
+  function saveEditedVersion(result: BriefAnalysisResult) {
+    setRestoredBrief(result);
+    setBriefProfile(undefined);
+    setProfileError("");
+    setProfileNotice(`Đã lưu bản v${result.profile.version}. Bấm Dùng hồ sơ này để áp dụng.`);
+    finishVersionEdit();
   }
 
   async function useProfile(value: BrandProfile) {
@@ -239,6 +293,7 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
   if (restoring) return <p role="status">Đang tải tiến độ thương hiệu đã lưu…</p>;
 
   return <section className="brand-workflow" aria-label="Thương hiệu">
+    <PageHeading title="Thương hiệu" />
     {loadError && <div>
       <p role="alert">{loadError}</p>
       <button type="button" className="button button-secondary" onClick={() => {
@@ -251,22 +306,24 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
     {profileError && <p role="alert" className="error-inline">{profileError}</p>}
     {profileNotice && <p role="status" className="brief-notice">{profileNotice}</p>}
     <nav className="brand-workflow-nav" aria-label="Phân mục thương hiệu">
-      <button type="button" aria-pressed={!measurement} onClick={() => setMeasurement(false)}><FileText size={16} aria-hidden="true" />Hồ sơ &amp; câu hỏi</button>
-      <button type="button" aria-pressed={measurement} disabled={handoffPending || phase === "generating"} onClick={() => setMeasurement(true)}><ChartNoAxesColumnIncreasing size={16} aria-hidden="true" />Đo độ hiện diện</button>
+      <button type="button" aria-pressed={!measurement} onClick={() => setMeasurement(false)}><FileText size={16} aria-hidden="true" />Hồ sơ và câu hỏi</button>
+      <button type="button" aria-pressed={measurement} disabled={editing || awaitingUse || handoffPending || phase === "generating"} onClick={() => setMeasurement(true)}><ChartNoAxesColumnIncreasing size={16} aria-hidden="true" />Đo độ hiện diện</button>
     </nav>
     {measurement && <VisibilityPanel inputKey={measurementInput || inputKey}
       profile={briefProfile ?? profile ?? savedProfile} onPrompts={() => setMeasurement(false)} />}
     <div hidden={measurement} className="brand-workflow-layout">
-      <aside className="brand-workflow-sidebar">
-      <div className="brand-progress-heading"><span>QUY TRÌNH</span><h2>Hồ sơ &amp; bộ câu hỏi</h2>
-        <p>{profile?.attributes.name || savedProfile?.attributes.name || "Thiết lập thương hiệu"}
-          {(profile || savedProfile) && ` · hồ sơ v${(profile || savedProfile)!.version}`}</p></div>
+      <aside className="brand-workflow-sidebar" aria-label="Tiến độ tạo bộ câu hỏi">
+      {brandName && <p className="brand-progress-meta">
+        <strong>{brandName}</strong>
+      </p>}
       <ol ref={stepNavigation} tabIndex={-1} className="brand-workflow-steps" aria-label="Tiến độ tạo bộ câu hỏi">
         {steps.map(({ label, Icon }, index) => {
-          const available = index === 0 || (index === 1 && (step === 2 || !!readyProfile)) || (index === 2 && canOpenDedup);
+          const available = index === 0 || (!awaitingUse && (
+            (index === 1 && (step === 2 || !!readyProfile)) || (index === 2 && canOpenDedup)
+          ));
           return <li key={label}>
             <button type="button" aria-current={index === step ? "step" : undefined}
-              disabled={usingProfile || phase === "generating" || handoffPending || (index !== step && !available)} onClick={() => {
+              disabled={usingProfile || phase === "generating" || handoffPending || (index !== step && (editing || !available))} onClick={() => {
                 if (index === step) return;
                 if (index === 1 && step === 0 && readyProfile) void useProfile(readyProfile);
                 else if (index === 2 && step === 1 && candidate) void openDedup();
@@ -282,22 +339,30 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
       <div className="brand-progress-status" role="status" aria-live="polite">
         {(["generating", "filtering", "pending"].includes(phase) || handoffPending) && <Loader2 size={17} className="spin" aria-hidden="true" />}
         <strong>{phase === "generating" ? "Đang sinh và kiểm tra câu hỏi" : phase === "filtering" || phase === "pending" ? "Đang lọc trùng và bổ sung nếu thiếu" : phase === "passed" ? "Bộ câu hỏi đã được lưu" : phase === "needs_review" ? "Cần bạn rà soát các cặp câu" : phase === "failed" || phase === "not_passed" ? "Cần xử lý trước khi lưu" : step === 0 ? "Xác nhận hồ sơ để bắt đầu" : "Nhập chủ đề để tạo bộ câu hỏi"}</strong>
-        <p>{phase === "passed" ? "Đã đạt kiểm tra quy tắc và lọc trùng. Có thể chuyển sang đo độ hiện diện." : "Dùng lại hồ sơ đã có. Các bước kiểm tra và lọc trùng tự chạy sau khi tạo câu hỏi."}</p>
+        <p>{phase === "passed" ? "Đã đạt kiểm tra quy tắc và lọc trùng. Có thể chuyển sang đo độ hiện diện." : "Kiểm tra quy tắc và lọc trùng tự chạy sau khi tạo câu hỏi."}</p>
       </div>
       </aside>
-      <main className="brand-workflow-content">
+      <div className="brand-workflow-content">
       {handoffError && <p role="alert" className="error-inline">{handoffError}</p>}
       <div className="brand-workflow-panel" hidden={step !== 0}>
         {workspace && !restoredBrief && !newBrief
-          ? <NewsroomBrandProfile workspace={workspace} onBrief={() => setNewBrief(true)} onSaved={async result => {
-            setRestoredBrief(result);
-            await useProfile(result.profile);
-          }} />
+          ? <NewsroomBrandProfile workspace={workspace} onBrief={() => setNewBrief(true)}
+              onEditChange={setEditingWorkspace} onDirtyChange={onDirtyChange} onUpdate={updateWorkspaceBrand}
+              onSaved={async result => {
+                setRestoredBrief(result);
+                await useProfile(result.profile);
+              }} />
           : <>
-            {workspace && !restoredBrief && <button type="button" className="button button-secondary"
-              onClick={() => setNewBrief(false)}>Về hồ sơ tòa soạn</button>}
-            <BriefAnalysisPanel analyze={analyze} mode="provider" initialResult={restoredBrief} onUseProfile={useProfile}
-              usingProfile={usingProfile} onReadyProfileChange={setBriefProfile} />
+            {editingVersion && <BrandProfileEdit profile={editingVersion} onCancel={finishVersionEdit}
+              onSaved={saveEditedVersion} onDirtyChange={onDirtyChange} />}
+            <div hidden={!!editingVersion}>
+              {workspace && !restoredBrief && <button type="button" className="button button-secondary"
+                onClick={() => setNewBrief(false)}>Về hồ sơ tòa soạn</button>}
+              <BriefAnalysisPanel key={restoredBrief ? `${restoredBrief.profile.id}/${restoredBrief.profile.version}` : "new"}
+                analyze={analyze} mode="provider" initialResult={restoredBrief} onUseProfile={useProfile}
+                usingProfile={usingProfile} onReadyProfileChange={setBriefProfile}
+                onEdit={result => setEditingVersion(result.profile)} editButtonRef={versionEditButton} />
+            </div>
           </>}
       </div>
       {profile && <div className="brand-workflow-panel" hidden={step !== 1}>
@@ -314,7 +379,7 @@ export default function BrandWorkflow({ resumeKey, onApplied }: { resumeKey: str
           stepNavigation.current?.scrollIntoView({ block: "nearest" });
         }} />
       </div>}
-      </main>
+      </div>
     </div>
   </section>;
 }

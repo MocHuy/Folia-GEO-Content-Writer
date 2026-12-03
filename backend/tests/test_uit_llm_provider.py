@@ -457,7 +457,7 @@ def test_os_environ_mapping_accepted_by_configured_client(monkeypatch):
 
 
 @pytest.mark.parametrize('provider', ['generic', 'uit', 'upstage'])
-def test_embedding_key_does_not_configure_chat(provider):
+def test_upstage_key_does_not_configure_chat_at_unofficial_endpoints(provider):
     env = uit_env({
         "LLM_PROVIDER": provider,
         "UPSTAGE_API_KEY": "upstage-secret-token",
@@ -466,7 +466,7 @@ def test_embedding_key_does_not_configure_chat(provider):
 
 
 @pytest.mark.parametrize('provider,label', [('generic', 'LLM'), ('uit', 'uit'), ('upstage', 'Upstage')])
-def test_chat_always_uses_shared_key_when_embedding_key_exists(provider, label):
+def test_unofficial_chat_endpoints_keep_using_shared_key(provider, label):
     env = uit_env({
         "LLM_PROVIDER": provider,
         "API_KEY": "chat-token",
@@ -485,10 +485,76 @@ def test_chat_always_uses_shared_key_when_embedding_key_exists(provider, label):
 ])
 def test_provider_detection_uses_chat_endpoint(base_url, label):
     resolved = resolve_llm_config({'API_KEY': 'chat-key', 'MODEL': 'test-model',
-                                   'BASE_URL': base_url, 'UPSTAGE_API_KEY': 'embedding-key'})
+                                   'BASE_URL': base_url, 'UPSTAGE_API_KEY': 'upstage-key'})
     assert resolved['provider'] == label
-    assert resolved['key'] == 'chat-key'
+    assert resolved['key'] == ('upstage-key' if label == 'Upstage' else 'chat-key')
     assert resolved['models'] == ['test-model']
+
+
+@pytest.mark.parametrize('chat_key', [None, 'legacy-chat-key'])
+def test_official_upstage_uses_its_key_for_all_registered_models(chat_key):
+    config = {
+        'LLM_PROVIDER': 'upstage', 'BASE_URL': 'https://api.upstage.ai/v1',
+        'MODEL': 'solar-pro4', 'MODELS': 'solar-mini4',
+        'MODEL_BASE_URLS': json.dumps({'solar-mini4': 'https://api.upstage.ai:443/v1/'}),
+        'UPSTAGE_API_KEY': 'upstage-test-key',
+    }
+    if chat_key is not None:
+        config['API_KEY'] = chat_key
+    seen = []
+
+    def handler(request):
+        assert request.url == 'https://api.upstage.ai/v1/chat/completions'
+        assert request.headers['Authorization'] == 'Bearer upstage-test-key'
+        model = json.loads(request.content)['model']
+        seen.append(model)
+        return httpx.Response(200, json={'model': model, 'choices': [{'message': {
+            'content': json.dumps({'title': 'Sample', 'points': []}),
+        }}]})
+
+    client = configured_client(config, transport=httpx.MockTransport(handler))
+    for current in (client, client.for_model('solar-mini4')):
+        assert current.json('Write a title.', 'Sample', TEST_SCHEMA, 'sample')['data']['title'] == 'Sample'
+    assert seen == ['solar-pro4', 'solar-mini4']
+
+
+@pytest.mark.parametrize('url', [
+    'http://api.upstage.ai/v1',
+    'https://api.upstage.ai:8443/v1',
+    'https://api.upstage.ai.example.test/v1',
+    'https://api.upstage.ai@other.example.test/v1',
+])
+def test_upstage_key_is_not_used_with_nonofficial_base_url(url):
+    assert configured_client({'LLM_PROVIDER': 'upstage', 'BASE_URL': url,
+                              'MODEL': 'solar-pro4', 'UPSTAGE_API_KEY': 'upstage-test-key'}) is None
+
+
+@pytest.mark.parametrize('model', ['solar-pro4', 'solar-mini4'])
+def test_upstage_key_is_not_used_when_registered_model_overrides_origin(model):
+    config = {
+        'LLM_PROVIDER': 'upstage', 'BASE_URL': 'https://api.upstage.ai/v1',
+        'MODEL': 'solar-pro4', 'MODELS': 'solar-mini4',
+        'MODEL_BASE_URLS': json.dumps({model: TEST_ALT_BASE_URL}),
+        'UPSTAGE_API_KEY': 'upstage-test-key',
+    }
+    assert configured_client(config) is None
+    assert resolve_llm_config({**config, 'API_KEY': 'legacy-chat-key'})['key'] == 'legacy-chat-key'
+
+
+@pytest.mark.parametrize('provider', ['generic', 'openai', 'uit'])
+def test_other_chat_profiles_do_not_use_upstage_key_even_on_official_endpoint(provider):
+    config = {'LLM_PROVIDER': provider, 'BASE_URL': 'https://api.upstage.ai/v1',
+              'MODEL': 'solar-pro4', 'UPSTAGE_API_KEY': 'upstage-test-key'}
+    assert configured_client(config) is None
+    assert resolve_llm_config({**config, 'API_KEY': 'chat-key'})['key'] == 'chat-key'
+
+
+@pytest.mark.parametrize('upstage_key', ['', 'your_upstage_api_key'])
+def test_official_upstage_keeps_legacy_key_if_upstage_key_is_not_configured(upstage_key):
+    config = {'LLM_PROVIDER': 'upstage', 'BASE_URL': 'https://api.upstage.ai/v1',
+              'MODEL': 'solar-pro4', 'UPSTAGE_API_KEY': upstage_key}
+    assert configured_client(config) is None
+    assert resolve_llm_config({**config, 'API_KEY': 'legacy-chat-key'})['key'] == 'legacy-chat-key'
 
 
 @pytest.mark.parametrize('provider', ['generic', 'uit', 'upstage'])

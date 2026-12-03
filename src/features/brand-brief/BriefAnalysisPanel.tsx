@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowRight, CheckCircle2, FileText, Globe2, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileText, Globe2, Pencil, Sparkles } from "lucide-react";
 import type { BriefAnalyzer, BriefAnalysisResult } from "./types";
 import { fieldLabels } from "./types";
 import BrandWebsite from "./BrandWebsite";
@@ -24,13 +24,16 @@ function sourceLink(reference: string, brandName: string | null) {
 const MAX_CHARS = 12_000;
 
 /** Stateless integration boundary: no fetch, storage, or automatic profile save. */
-export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange, usingProfile = false }: {
+export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange,
+  onEdit, editButtonRef, usingProfile = false }: {
   analyze: BriefAnalyzer;
   mode: "fixture" | "provider";
   sampleBrief?: string;
   initialResult?: BriefAnalysisResult;
   onUseProfile?: (profile: NonNullable<BriefAnalysisResult["profile"]>) => void;
   onReadyProfileChange?: (profile: BriefAnalysisResult["profile"] | null | undefined) => void;
+  onEdit?: (result: BriefAnalysisResult) => void;
+  editButtonRef?: React.Ref<HTMLButtonElement>;
   usingProfile?: boolean;
 }) {
   const id = useId();
@@ -201,22 +204,29 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
               {result.saved ? `Đã lưu · v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
             </div>
           </div>
-          {result.saved && onUseProfile && <button type="button" className="button button-primary"
-            disabled={!readyProfile || usingProfile}
-            onClick={() => onUseProfile(profile)}>Dùng hồ sơ này <ArrowRight size={16} aria-hidden="true" /></button>}
+          <div className="brand-heading-actions">
+            {mode === "provider" && result.origin !== "fixture" && result.saved && onEdit && <button ref={editButtonRef} type="button"
+              className="button button-secondary" disabled={dirty || busy || websiteBusy || usingProfile || !!additions.length}
+              onClick={() => onEdit(result)}><Pencil size={14} aria-hidden="true" />Chỉnh sửa</button>}
+            {result.saved && onUseProfile && <button type="button" className="button button-primary"
+              disabled={!readyProfile || usingProfile}
+              onClick={() => onUseProfile(profile)}>Dùng hồ sơ này <ArrowRight size={16} aria-hidden="true" /></button>}
+          </div>
         </div>
         {onUseProfile && <p className="brief-notice">Dùng hồ sơ này để áp dụng cho bài viết, câu hỏi và đo độ hiện diện. Các bài liên quan sẽ cần kiểm tra lại khi hồ sơ thay đổi.</p>}
         {required.length > 0 && <p className="brief-notice">Bổ sung {required.map(field => fieldLabels[field]).join(", ").toLocaleLowerCase("vi")} trước khi sinh câu hỏi.</p>}
         {!required.length && profile.errors.length > 0 && <p className="brief-notice">Hồ sơ còn lỗi. Hãy kiểm tra brief trước khi tiếp tục.</p>}
-        <p className="brief-notice">Thông tin trong hồ sơ được trích từ các nguồn bên dưới và chưa được kiểm chứng độc lập.</p>
+        <p className="brief-notice">{result.manualEdit
+          ? "Phiên bản này có thông tin chỉnh sửa thủ công. Nội dung chưa được kiểm chứng độc lập."
+          : "Thông tin trong hồ sơ được trích từ các nguồn bên dưới và chưa được kiểm chứng độc lập."}</p>
         <div className="brief-columns">
           <section className="brief-profile-card" aria-label="Thông tin hồ sơ">
             <dl className="brief-fields">
               {Object.entries(profile.attributes).map(([key, value]) => (
                 <div key={key}>
                   <dt>{fieldLabels[key] || key}</dt>
-                  <dd>{value === null || (Array.isArray(value) && !value.length)
-                    ? profile.confirmed_absent.includes(key) ? "Đã xác nhận không có" : "Chưa biết"
+                  <dd>{value === null || (typeof value === "string" ? !value.trim() : !value.length)
+                    ? <span className="brief-empty">{profile.confirmed_absent.includes(key) ? "Đã xác nhận không có" : "Chưa có"}</span>
                     : typeof value === "string" ? value
                     : <ul>{value.map((item, index) => <li key={index}>
                       {typeof item === "string" ? item

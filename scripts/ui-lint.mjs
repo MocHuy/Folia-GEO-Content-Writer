@@ -61,7 +61,7 @@ for (const file of walk(root)) {
       // T2: "a / b" (có khoảng trắng hai bên dấu /)
       if (looksText && !/formula:/.test(line) && (/[\p{L}\d%X] \/ [\p{L}\dX]/u.test(flat) || /^\s*\/ [\p{L}\d]/u.test(flat))) add("T2 spaced slash", file, n, raw);
       // T3: dấu & trong chữ hiển thị
-      if (looksText && /[\p{L}] & [\p{L}]/u.test(flat) && !/&&/.test(flat)) add("T3 ampersand", file, n, raw);
+      if (looksText && /[\p{L}] &(?:amp;)? [\p{L}]/u.test(flat) && !/&&/.test(flat)) add("T3 ampersand", file, n, raw);
       // T4: ba chấm ASCII thay cho …
       if (looksText && /[\p{L}\d]\.\.\.(?=["'`<\s]|$)/u.test(flat)) add("T4 ascii ellipsis", file, n, raw);
       // S7: input date/time native

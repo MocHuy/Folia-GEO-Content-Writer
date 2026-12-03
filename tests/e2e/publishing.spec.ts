@@ -274,8 +274,16 @@ test("login, search, unsaved form, keyboard, permissions and mobile", async ({
   ).toBe(true);
 });
 
-test("WordPress shows the next step for a blocked article on desktop and mobile", async ({ page }) => {
+test("WordPress shows the next step for a blocked article on desktop and mobile", async ({ page }, testInfo) => {
   const destinationUrl = `https://example.wordpress.com/${"long-destination-".repeat(12)}`;
+  const longIssue = "EditorReview thiếu các trường group/method/location/message/suggestion cho v2.";
+  await page.route("**/api/articles/e2e-blocked/submission", async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const submission = await response.json();
+    submission.contentGateReasons.push(longIssue);
+    await route.fulfill({ response, json: submission });
+  });
   await page.route("**/api/wordpress", (route) => route.fulfill({ json: {
     configured: true, connected: false, publishSiteUrl: destinationUrl,
   } }));
@@ -284,8 +292,7 @@ test("WordPress shows the next step for a blocked article on desktop and mobile"
   } }));
   await login(page, "user");
   await page.goto("/#articles/e2e-blocked");
-  const wordpressTab = page.getByRole("tab", { name: "WordPress", exact: true });
-  await wordpressTab.click();
+  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   const destination = panel.getByRole("region", { name: "Website đích" });
   const conditions = panel.getByRole("region", { name: "Điều kiện xuất bản" });
@@ -297,18 +304,31 @@ test("WordPress shows the next step for a blocked article on desktop and mobile"
   await expect(request.getByText("Thiết lập website đích trước khi lập yêu cầu.")).toBeVisible();
   await expect(panel.getByRole("region", { name: "Lịch sử yêu cầu" })).toContainText("Chưa có yêu cầu WordPress cho bài này.");
   await expect(conditions.getByText("Thiếu nhãn AI.", { exact: true })).toBeHidden();
-  await conditions.getByText(/mục cần xử lý trước khi duyệt/, { exact: true }).click();
-  await expect(conditions.getByText("Thiếu nhãn AI.", { exact: true })).toBeVisible();
+  const contentSummary = conditions.getByText(/mục cần xử lý trước khi duyệt/);
+  await contentSummary.press("Enter");
+  const contentList = conditions.getByRole("list").filter({ hasText: longIssue });
+  await expect(contentList.getByRole("listitem").filter({ hasText: "Thiếu nhãn AI." })).toBeVisible();
+  const longItem = contentList.getByRole("listitem").filter({ hasText: longIssue });
+  await expect(longItem).toBeVisible();
+  await contentSummary.press("Enter");
+  await expect(longItem).toBeHidden();
+  await contentSummary.click();
+  await conditions.getByText(/mục cần kiểm tra trong JSON-LD/).click();
+  await expect(conditions.getByRole("listitem").filter({ hasText: "Chưa sinh JSON-LD." })).toBeVisible();
   const left = (await conditions.boundingBox())!;
   expect((await request.boundingBox())!.x).toBeGreaterThan(left.x + left.width);
+  await conditions.screenshot({ path: testInfo.outputPath("wordpress-issues-desktop.png"), animations: "disabled" });
 
   await page.setViewportSize({ width: 390, height: 844 });
   const top = (await conditions.boundingBox())!;
   expect((await request.boundingBox())!.y).toBeGreaterThan(top.y + top.height);
+  expect(await longItem.evaluate((item) => item.scrollWidth <= item.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await conditions.screenshot({ path: testInfo.outputPath("wordpress-issues-mobile.png"), animations: "disabled" });
   await conditions.getByRole("button", { name: "Mở kiểm tra bài" }).click();
-  await expect(page.getByRole("tab", { name: "Nội dung", exact: true })).toHaveAttribute("aria-selected", "true");
-  const review = page.getByRole("tab", { name: "Đối chiếu và nhận xét" });
+  await expect(page.getByRole("tabpanel", { name: "Nội dung", exact: true })).toBeVisible();
+  const review = page.getByRole("tablist", { name: "Công cụ bản thảo" })
+    .getByRole("tab", { name: "Đối chiếu và nhận xét", exact: true });
   await expect(review).toHaveAttribute("aria-selected", "true");
   await expect(review).toBeFocused();
 });
@@ -345,6 +365,9 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
   await review
     .getByRole("button", { name: "Duyệt nội dung", exact: true })
     .click();
+  const approval = rp.getByRole("dialog", { name: "Xác nhận duyệt nội dung" });
+  await expect(approval).toContainText("Chỉ lưu quyết định duyệt.");
+  await approval.getByRole("button", { name: "Xác nhận duyệt", exact: true }).click();
   await expect(
     review.getByText("Nội dung đã được duyệt cho bản hiện tại."),
   ).toBeVisible();

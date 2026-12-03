@@ -84,15 +84,21 @@ def _setting(config: Mapping, name: str) -> str:
     return "" if value.startswith("your_") else value
 
 
+def _is_official_upstage_url(url: str) -> bool:
+    parsed = urlparse(url)
+    return parsed.scheme == "https" and parsed.netloc.lower() in {
+        "api.upstage.ai", "api.upstage.ai:443",
+    }
+
+
 def resolve_llm_config(config: Mapping) -> Optional[dict]:
-    """Resolve shared chat settings without using embedding credentials."""
+    """Resolve chat settings, keeping the Upstage key on its official HTTPS origin."""
     if not isinstance(config, Mapping):
         return None
 
-    key = _setting(config, "API_KEY")
     default_model = _setting(config, "MODEL")
     base_url = _setting(config, "BASE_URL").rstrip("/")
-    if not key or not default_model or not is_valid_http_url(base_url):
+    if not default_model or not is_valid_http_url(base_url):
         return None
 
     provider = _setting(config, "LLM_PROVIDER").lower()
@@ -118,6 +124,16 @@ def resolve_llm_config(config: Mapping) -> Optional[dict]:
     ):
         return None
 
+    endpoints = {model: model_urls.get(model, base_url).strip().rstrip("/") for model in models}
+    key = _setting(config, "API_KEY")
+    upstage_key = _setting(config, "UPSTAGE_API_KEY") if provider == "upstage" else ""
+    if upstage_key and _is_official_upstage_url(base_url) and all(
+        _is_official_upstage_url(url) for url in endpoints.values()
+    ):
+        key = upstage_key
+    if not key:
+        return None
+
     try:
         timeout = float(_setting(config, "TIMEOUT") or 120.0)
         if not math.isfinite(timeout) or timeout <= 0:
@@ -138,7 +154,7 @@ def resolve_llm_config(config: Mapping) -> Optional[dict]:
         specs[model] = ModelSpec(
             name=model,
             provider=provider_label,
-            base_url=model_urls.get(model, base_url).strip().rstrip("/"),
+            base_url=endpoints[model],
             max_tokens=(
                 resolve_upstage_model_max_tokens(model, config)
                 if provider == "upstage" else DEFAULT_MAX_TOKENS

@@ -11,6 +11,7 @@ import ArticleWorkflow, {
 } from "./ArticleWorkflow";
 import ArticleEditor from "./ArticleEditor";
 import ArticleDocument from "./ArticleDocument";
+import ArticleToc from "./ArticleToc";
 import OutlineEditor from "./OutlineEditor";
 import PassageComment, {
   type Passage,
@@ -833,41 +834,12 @@ export default function ArticleDetail({
                   </p>
                 )}
               </ArticleWorkflow>
-              {article.content.length > 0 && (
-                <section className="article-rail-toc" aria-label="Mục lục bài viết">
-                  <div className="article-rail-toc-head">
-                    <h2>Mục lục bài viết</h2>
-                    {visibleOutline && (
-                      <button
-                        type="button"
-                        className="text-link"
-                        onClick={() => setOutlineOpen(true)}
-                      >
-                        Dàn ý
-                      </button>
-                    )}
-                  </div>
-                  <ol className="article-rail-toc-list">
-                    {article.content.map((section, index) => (
-                      <li
-                        key={section.id || index}
-                        className={section.level === 3 ? "is-sub" : undefined}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const target = documentRef.current?.querySelector<HTMLElement>(
-                              `[data-location="content.${index}.heading"]`,
-                            );
-                            target?.scrollIntoView({ behavior: "smooth", block: "start" });
-                          }}
-                        >
-                          {section.heading || `Mục ${index + 1}`}
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
+              {!editing && draft.content.length > 0 && (
+                <ArticleToc
+                  sections={draft.content}
+                  documentRef={documentRef}
+                  onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
+                />
               )}
             </aside>
           </div>

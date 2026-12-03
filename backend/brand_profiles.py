@@ -13,6 +13,7 @@ from .agent.retrieval import digest
 from .api.errors import ApiError
 from .domains.brand.brand_brief import BriefAnalysisError, validate_brief
 from .domains.brand.brief_analysis import analyze_brief_two_step
+from .domains.brand.profile_edit import edit_profile
 from .domains.brand.workspace_profile import workspace_profile
 from .domains.brand.website_enrichment import (EXCERPTS, MAX_WEBSITE_PAGES, apply_website,
                                                carry_website_sources, discover_website, read_website, suggest_website)
@@ -111,7 +112,7 @@ class BrandProfilesAPI:
                                                 actor=user['username'], origin='user', submitted=body['profile'])
         if path == 'brand-profiles/analyze' and method == 'POST':
             return self.analyze(body, user)
-        match = re.fullmatch(rf'brand-profiles/({ID})/versions(?:/([1-9][0-9]*)(?:/(preview|activate))?)?', path)
+        match = re.fullmatch(rf'brand-profiles/({ID})/versions(?:/([1-9][0-9]*)(?:/(preview|activate|edit))?)?', path)
         if not match:
             raise ApiError(404, 'Không tìm thấy API BrandProfile.')
         profile_id, raw_version, action = match.groups()
@@ -131,7 +132,30 @@ class BrandProfilesAPI:
                         'baseBrandHash': digest(self.store.state['brand'])}
         if method == 'POST' and action == 'activate':
             return self.activate(record, body, user)
+        if method == 'POST' and action == 'edit':
+            return self.edit(record, body, user)
         raise ApiError(405, 'Phương thức không hỗ trợ.')
+
+    def edit(self, record, body, user):
+        if set(body) != {'attributes'}:
+            raise ApiError(400, 'Chỉ nhận các trường hồ sơ cần sửa.')
+        previous = record['profile']
+        latest = self.repo.brand_versions(previous['id'])[-1]['profile']
+        if latest['version'] != previous['version']:
+            raise ApiError(409, 'Hồ sơ đã đổi phiên bản. Hãy mở bản mới nhất.')
+        try:
+            document = checked_profile(edit_profile(previous, body['attributes']))
+        except BrandDomainError as error:
+            raise ApiError(400, error.message) from None
+        snapshot = (record.get('analysis') or {}).get('workspaceBrand')
+        analysis = {'manualEdit': True}
+        if snapshot is not None:
+            analysis['workspaceBrand'] = snapshot
+        saved = self.repo.save_brand_profile(document, expected_version=previous['version'],
+                                            actor=user['username'], origin='user', analysis=analysis)
+        return {'profile': document, 'saved': {'id': document['id'], 'version': document['version'],
+                                                'profileHash': saved['profileHash']},
+                'origin': 'user', 'manualEdit': True, 'attempts': 0, 'repairs': 0, 'suggestions': []}
 
     def analyze(self, body, user):
         if set(body) - {'brief', 'profileId', 'expectedVersion'} or 'brief' not in body:

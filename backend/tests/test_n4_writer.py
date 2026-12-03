@@ -35,6 +35,25 @@ def test_outline_and_draft_contracts_keep_prompt_ids_and_chunk_pairs():
         validate_draft(raw, data['outline'], data['sources'])
 
 
+@pytest.mark.parametrize('length, valid', [(49, False), (50, True), (160, True), (167, False)])
+def test_outline_and_writer_share_meta_description_limits(length, valid):
+    data = sample()
+    outline = data['outline']
+    draft = draft_output(data['draft'])
+    outline['meta_description'] = draft['meta_description'] = 'á' * length
+    validators = (
+        lambda: validate_outline(outline, outline['target_prompts']),
+        lambda: expand_draft(draft, outline, data['sources']),
+    )
+    for check in validators:
+        if valid:
+            check()
+        else:
+            with pytest.raises(ProviderError) as error:
+                check()
+            assert error.value.details[0]['path'] == 'meta_description'
+
+
 def test_writer_can_edit_metadata_without_changing_section_identity():
     data = sample()
     original = copy.deepcopy(DRAFT)
@@ -131,6 +150,82 @@ def test_writer_retry_keeps_rejected_output_and_specific_schema_errors():
     assert article['writerTrace'][0]['output']['sections'] == {}
     assert article['writerTrace'][0]['schemaErrors']
     assert article['content'][0]['id'] == 'prepare'
+
+
+@pytest.mark.parametrize('case', ['single', 'batch', 'mixed_errors', 'ungrounded_repair', 'repair_limit', 'run_budget'])
+def test_writer_repairs_only_meta_description_and_revalidates_draft(case):
+    import httpx
+    from backend.provider import Client
+
+    article = run_demo()
+    article.update(engine='ai', model='solar-pro4', stageIndex=0, status='writing', runCallCount=0,
+                   maxRunCalls=1 if case == 'run_budget' else 5, writerTrace=[])
+    data = sample()
+    valid = draft_output(data['draft'])
+    source = data['sources'][0]
+    ref = {'sourceId': source['id'], 'chunkId': source['chunks'][0]['id']}
+    valid['sections']['prepare']['answer_first']['citations'] = [ref]
+    article['outline']['meta_description'] = 'á' * 167  # Legacy saved outline.
+    if case == 'batch':
+        article['writerBatchSize'] = 1
+        article['outline']['sections'].append({**article['outline']['sections'][0], 'id': 'second',
+                                               'heading': 'Mục tiếp theo', 'level': 3, 'format': 'paragraph'})
+        second = copy.deepcopy(valid['sections']['prepare'])
+        second['paragraphs'].insert(0, second.pop('answer_first'))
+        valid['sections']['second'] = second
+    requests = []
+
+    def handle(request):
+        body = json.loads(request.content)
+        contract = body['response_format']['json_schema']
+        name, schema = contract['name'], contract['schema']
+        payload = json.loads(body['messages'][-1]['content'])
+        requests.append(name)
+        if name == 'geo_draft_meta_repair':
+            assert list(schema['properties']) == ['meta_description']
+            assert set(payload) == {'title', 'meta_description', 'primary_keyword'}
+            assert len(payload['meta_description']) == 167
+            meta = ('á' * 167 if case == 'repair_limit' else
+                    valid['meta_description'] + ' Dùng 250 ml.' if case == 'ungrounded_repair' else
+                    valid['meta_description'])
+            result = {'meta_description': meta}
+        else:
+            result = {key: copy.deepcopy(valid[key]) for key in schema['properties']}
+            section_ids = schema['properties']['sections']['properties']
+            result['sections'] = {key: result['sections'][key] for key in section_ids}
+            if len(requests) == 1:
+                result['meta_description'] = article['outline']['meta_description']
+                if case == 'mixed_errors':
+                    result['sections'] = {}
+            if case == 'ungrounded_repair' and len(requests) == 3:
+                assert payload['repair']['errors'][0]['rule'] == 'numeric_evidence'
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(result)}}]})
+
+    client = Client('stub', 'solar-pro4', 'https://api.upstage.ai/v1', httpx.MockTransport(handle))
+    before = copy.deepcopy(article['content'])
+    if case in ('run_budget', 'repair_limit'):
+        with pytest.raises(ProviderError) as error:
+            advance(article, {'sources': article['evidenceSources']}, client)
+        assert error.value.code == 'invalid_output'
+        assert requests == (['geo_draft'] if case == 'run_budget' else
+                            ['geo_draft', 'geo_draft_meta_repair', 'geo_draft_meta_repair'])
+        assert article['content'] == before and article['stageIndex'] == 0
+    else:
+        advance(article, {'sources': article['evidenceSources']}, client)
+        assert requests == {
+            'batch': ['geo_draft_batch_1', 'geo_draft_meta_repair', 'geo_draft_batch_2'],
+            'single': ['geo_draft', 'geo_draft_meta_repair'],
+            'mixed_errors': ['geo_draft', 'geo_draft'],
+            'ungrounded_repair': ['geo_draft', 'geo_draft_meta_repair', 'geo_draft'],
+        }[case]
+        assert article['stageIndex'] == 1 and article['metaDescription'] == valid['meta_description']
+        assert article['citations'] == [
+            {**ref, 'location': f'content.{i}.paragraphs.0'} for i in range(2 if case == 'batch' else 1)
+        ]
+        rendered = materialize_draft(expand_draft(valid, article['outline'], article['evidenceSources']),
+                                    article['evidenceSources'])
+        assert article['content'] == rendered['content'] and article['excerpt'] == rendered['excerpt']
+    assert article['runCallCount'] == len(requests)
 
 
 def test_revision_receives_current_draft_and_repairs_metadata_without_losing_references():
@@ -384,7 +479,7 @@ def test_meta_prompt_and_citation_changes_invalidate_reports():
         assert article['contentHash'] != old and 'editorReview' not in article
 
 
-@pytest.mark.parametrize('failure', ['shape', 'mapping'])
+@pytest.mark.parametrize('failure', ['shape', 'mapping', 'meta_length'])
 def test_outline_repairs_at_most_twice_and_records_trace(failure):
     data = sample()
     article = run_demo()
@@ -400,6 +495,8 @@ def test_outline_repairs_at_most_twice_and_records_trace(failure):
             if self.calls <= 2:
                 if failure == 'shape':
                     result['data'].pop('meta_description')
+                elif failure == 'meta_length':
+                    result['data']['meta_description'] = 'á' * 167
                 else:
                     result['data']['sections'][0]['target_prompt_ids'] = []
             return result

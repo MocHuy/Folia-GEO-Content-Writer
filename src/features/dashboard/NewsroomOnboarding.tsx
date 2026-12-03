@@ -11,7 +11,7 @@ import {
   Loader2,
   ShieldCheck,
 } from "lucide-react";
-import { post } from "../../api";
+import { post, sessionExpiryHandler } from "../../api";
 import BrandMark, { BrandName } from "../../BrandMark";
 import type { Newsroom } from "../newsrooms/types";
 import { newsroomWebsite } from "../../app/newsroomIdentity";
@@ -163,6 +163,7 @@ export default function NewsroomOnboarding({
       website: parsedWebsite?.href || website,
     };
 
+    const expireSession = sessionExpiryHandler();
     try {
       const response = await fetch("/api/newsrooms/suggest/stream", {
         method: "POST",
@@ -171,7 +172,7 @@ export default function NewsroomOnboarding({
       });
 
       if (response.status === 401) {
-        window.dispatchEvent(new Event("folio:session-expired"));
+        expireSession();
         throw new Error("Phiên đăng nhập đã hết hạn.");
       }
 

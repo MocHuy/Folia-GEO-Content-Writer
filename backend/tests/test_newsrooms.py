@@ -482,6 +482,246 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
     assert remote.writes == 2
 
 
+@pytest.fixture
+def draft_approval(tmp_path):
+    app, client, remote, _ = prepare(tmp_path)
+    credentials = {"username": "draft_owner", "password": "password123"}
+    assert client.post("/api/auth/register", json=credentials).status_code == 201
+    assert client.post("/api/auth/login", json=credentials).status_code == 200
+    room = client.post("/api/newsrooms", json=room_payload("Draft")).json()
+    tenant = app.state.newsroom_services.get(room["id"], room["name"])
+    tenant.store.state = copy.deepcopy(app.state.store.state)
+    article = tenant.store.state["articles"][0]
+    article["createdBy"] = credentials["username"]
+    article.pop("schemaResult", None)
+    tenant.store.save()
+    tenant.wordpress._token = "n5-stub-token"
+    tenant.wordpress._site = SITE.copy()
+    path = f"/api/articles/{article['id']}"
+    headers = {"X-Folio-Newsroom": room["id"]}
+
+    def submit():
+        revision = tenant.n5.current(article)
+        response = client.post(path + "/submit", headers=headers, json={"revisionId": revision})
+        assert response.status_code == 200, response.text
+        return {"revisionId": revision, "submissionId": response.json()["submissionId"],
+                "decision": "approve", "reason": "Đã kiểm tra bài", "draftSite": SITE}
+
+    return app, client, remote, tenant, article, path, headers, submit
+
+
+@pytest.mark.parametrize("case", ["success", "uncertain", "invalid-schema", "remote-error", "changed-during-send"])
+def test_approval_sends_only_a_valid_draft(draft_approval, case, monkeypatch):
+    from backend.agent.content import touch
+
+    _, client, remote, tenant, article, path, headers, submit = draft_approval
+    if case == "invalid-schema":
+        tenant.store.state["brand"].pop("schemaProfile")
+        tenant.store.save()
+    report = report_for(tenant.store, fixture=True)
+    report["items"][0].update(passed=False, message="Tiêu đề dài.", suggestion="Rút gọn tiêu đề.")
+    attach_editor_review(tenant.store, article["id"], report)
+    body = submit()
+    assert client.get(path + "/submission", headers=headers).json()["contentWarnings"] == [
+        "Tiêu đề dài. Rút gọn tiêu đề."
+    ]
+    remote.timeout_after_write = case == "uncertain"
+    remote.redirect = case == "remote-error"
+    if case == "changed-during-send":
+        read = tenant.n5.posts.read
+
+        def edit_while_reading(*args, **kwargs):
+            result = read(*args, **kwargs)
+            article["title"] += " (đã đổi)"
+            touch(article)
+            tenant.store.save()
+            return result
+
+        monkeypatch.setattr(tenant.n5.posts, "read", edit_while_reading)
+
+    response = client.post(path + "/decide", headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    decision = response.json()
+    status = client.get(path + "/submission", headers=headers).json()
+    assert status["contentApproved"] is (case != "changed-during-send")
+    if case in {"invalid-schema", "remote-error", "changed-during-send"}:
+        assert decision["draft"]["error"]
+        assert remote.writes == (1 if case == "remote-error" else 0) and not remote.posts
+        if case != "changed-during-send":
+            assert status["draftError"] == decision["draft"]["error"]
+        if case == "invalid-schema":
+            assert remote.reads == 0
+            assert not client.get(path + "/schema", headers=headers).json()["valid"]
+        return
+
+    job = decision["draft"]["job"]
+    assert job["payload"]["contentApprovalId"] == decision["id"]
+    assert job["payload"]["revisionId"] == body["revisionId"]
+    schema = client.get(path + "/schema", headers=headers).json()
+    assert schema["valid"] and schema["revisionId"] == body["revisionId"]
+    assert {node["@type"] for node in schema["jsonld"]["@graph"]} == {"Article", "Organization"}
+    post = next(iter(remote.posts.values()))
+    assert post["title"] == article["title"] and post["status"] == "draft"
+    assert "application/ld+json" in post["content"]
+    assert client.post(path + "/decide", headers=headers, json=body).status_code == 409
+    if case == "uncertain":
+        assert job["state"] == "uncertain"
+        job_path = f"/api/publication-jobs/{job['id']}"
+        assert client.post(job_path + "/execute", headers=headers).status_code == 409
+        assert client.post(job_path + "/reconcile", headers=headers).json()["state"] == "succeeded"
+    else:
+        assert job["state"] == "succeeded"
+    assert remote.writes == 1
+
+
+def test_renewed_approval_updates_same_draft_unless_changed_remotely(draft_approval):
+    _, client, remote, _, _, path, headers, submit = draft_approval
+
+    def approve_again():
+        body = submit()
+        response = client.post(path + "/decide", headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        return response.json()["draft"]
+
+    first = approve_again()["job"]
+    second = approve_again()["job"]
+    remote_id = first["result"]["remoteId"]
+    assert second["result"]["remoteId"] == remote_id and remote.writes == 2
+    remote.posts[remote_id]["title"] = "WordPress edit"
+    assert "không tự ghi đè" in approve_again()["error"]
+    assert remote.writes == 2 and len(remote.posts) == 1
+    assert remote.posts[remote_id]["title"] == "WordPress edit"
+
+
+@pytest.mark.parametrize("blocker", ["disclosure", "verification", "compliance", "revision", "site", "disconnected"])
+def test_draft_approval_rejects_mandatory_blockers(draft_approval, blocker):
+    _, client, remote, tenant, article, path, headers, submit = draft_approval
+    report = report_for(tenant.store, fixture=True)
+    if blocker == "disclosure":
+        article["aiDisclosure"] = False
+    if blocker == "verification":
+        for claims in (article["claims"], article["verification"]["claims"]):
+            claims[0].update(checked=False, verdict="unverified")
+    if blocker == "compliance":
+        report["items"][3].update(passed=False, message="Trượt tuân thủ.", suggestion="Sửa nội dung.")
+        report["verdict"] = "revise"
+        attach_editor_review(tenant.store, article["id"], report)
+    body = submit()
+    if blocker == "revision":
+        body["revisionId"] = "rev-old"
+    if blocker == "site":
+        body["draftSite"] = {**SITE, "id": "88"}
+    if blocker == "disconnected":
+        tenant.wordpress._token = None
+    response = client.post(path + "/decide", headers=headers, json=body)
+    assert response.status_code == (503 if blocker == "disconnected" else 409), response.text
+    status = client.get(path + "/submission", headers=headers).json()
+    assert status["decisions"] == []
+    assert not status["contentApproved"] and remote.reads == remote.writes == 0
+    if blocker in {"disclosure", "verification", "compliance"}:
+        assert status["contentGateReasons"] and not status["contentWarnings"]
+
+
+def test_internal_approval_records_blockers_without_allowing_publication(draft_approval):
+    _, owner, remote, tenant, article, path, headers, submit = draft_approval
+    article["validationIssues"] = ["Còn câu về thành phần chưa xác minh."]
+    body = submit()
+    status = owner.get(path + "/submission", headers=headers).json()
+    assert status["canApproveInternally"] and status["internalApprovalId"] is None
+    blockers = status["contentGateReasons"]
+    assert blockers == article["validationIssues"]
+    internal = {**body, "decision": "approve_internal", "blockers": blockers}
+    assert owner.post(path + "/decide", headers=headers, json=internal).status_code == 400  # draftSite
+    internal.pop("draftSite")
+    for changed in ({"revisionId": "rev-old"}, {"submissionId": "old"}, {"blockers": []}):
+        assert owner.post(path + "/decide", headers=headers, json={**internal, **changed}).status_code == 409
+    article["validationIssues"].append("Còn mục chặn mới.")
+    assert owner.post(path + "/decide", headers=headers, json=internal).status_code == 409
+    article["validationIssues"].pop()
+    assert owner.post(path + "/decide", headers=headers, json=body).status_code == 409
+    response = owner.post(path + "/decide", headers=headers, json=internal)
+    assert response.status_code == 200, response.text
+    decision = response.json()
+    assert decision["blockers"] == blockers and decision["reason"] == internal["reason"]
+    assert "draft" not in decision and "draftSite" not in decision
+    assert article["status"] == "review" and not article.get("n5ApprovalId")
+    status = owner.get(path + "/submission", headers=headers).json()
+    assert status["internalApprovalId"] == decision["id"] and not status["contentApproved"]
+    assert status["decisions"] == [decision]
+    audit = owner.get(path + "/audit", headers=headers).json()[-1]
+    assert {k: audit[k] for k in ("actor", "decision", "reason", "blockers", "revisionId", "submissionId")} == {
+        k: decision[k] for k in ("actor", "decision", "reason", "blockers", "revisionId", "submissionId")
+    }
+    assert owner.post(path + "/decide", headers=headers, json=internal).status_code == 409
+    assert owner.post(path + "/schema", headers=headers, json={"revisionId": body["revisionId"]}).status_code == 409
+    for action in ("draft", "publish"):
+        assert owner.post(path + "/publication", headers=headers, json={
+            "revisionId": body["revisionId"], "action": action, "site": SITE, "requestId": f"internal-{action}",
+        }).status_code == 409
+    assert owner.get(path + "/publication", headers=headers).json()["items"] == []
+    assert remote.reads == remote.writes == 0
+
+    # Clearing blockers does not turn the internal decision into a publication approval.
+    article["validationIssues"].clear()
+    tenant.store.save()
+    status = owner.get(path + "/submission", headers=headers).json()
+    assert status["internalApprovalId"] is None and not status["contentApproved"]
+    assert status["decisions"] == [decision]
+    assert owner.post(path + "/schema", headers=headers, json={"revisionId": body["revisionId"]}).status_code == 409
+    response = owner.post(path + "/decide", headers=headers, json=body)
+    assert response.status_code == 200 and response.json()["draft"]["job"]["state"] == "succeeded", response.text
+    assert remote.writes == 1
+
+
+@pytest.mark.parametrize("role", ["reviewer", "editor_in_chief"])
+def test_only_newsroom_owner_can_approve_internally(draft_approval, role):
+    app, owner, remote, _, article, path, headers, submit = draft_approval
+    article["validationIssues"] = ["Còn mục chặn."]
+    body = submit()
+    body.pop("draftSite")
+    credentials = {"username": "internal_" + role, "password": "password123"}
+    actor = TestClient(app, base_url="http://localhost")
+    assert actor.post("/api/auth/register", json=credentials).status_code == 201
+    assert actor.post("/api/auth/login", json=credentials).status_code == 200
+    room_id = headers["X-Folio-Newsroom"]
+    invite = owner.post(f"/api/newsrooms/{room_id}/invitations", json={"username": credentials["username"], "role": role})
+    assert invite.status_code == 201, invite.text
+    assert actor.post(f"/api/newsrooms/invitations/{invite.json()['id']}/respond", json={"decision": "accept"}).status_code == 200
+    status = actor.get(path + "/submission", headers=headers).json()
+    assert not status["canApproveInternally"]
+    assert actor.post(path + "/decide", headers=headers, json=body).status_code == 409
+    assert actor.post(path + "/decide", headers=headers, json={
+        **body, "decision": "approve_internal", "blockers": status["contentGateReasons"],
+    }).status_code == 403
+    assert remote.reads == remote.writes == 0
+
+
+def test_draft_approval_checks_review_and_wordpress_permissions_separately(draft_approval):
+    app, owner, remote, _, _, path, headers, submit = draft_approval
+    body = submit()
+    actors = []
+    room_id = headers["X-Folio-Newsroom"]
+    for role, can_publish in (("writer", True), ("reviewer", False)):
+        actor = TestClient(app, base_url="http://localhost")
+        credentials = {"username": "draft_" + role, "password": "password123"}
+        assert actor.post("/api/auth/register", json=credentials).status_code == 201
+        assert actor.post("/api/auth/login", json=credentials).status_code == 200
+        invited = owner.post(f"/api/newsrooms/{room_id}/invitations", json={"username": credentials["username"], "role": role})
+        assert invited.status_code == 201
+        assert actor.post(f"/api/newsrooms/invitations/{invited.json()['id']}/respond", json={"decision": "accept"}).status_code == 200
+        member = owner.put(f"/api/newsrooms/{room_id}/members/{credentials['username']}",
+                           json={"role": role, "canPublish": can_publish})
+        assert member.status_code == 200, member.text
+        assert not actor.get(path + "/submission", headers=headers).json()["canSendDraftOnApproval"]
+        assert actor.post(path + "/decide", headers=headers, json=body).status_code == 403
+        actors.append(actor)
+    review_only = {key: value for key, value in body.items() if key != "draftSite"}
+    assert actors[-1].post(path + "/decide", headers=headers, json=review_only).status_code == 200
+    status = owner.get(path + "/submission", headers=headers).json()
+    assert status["contentApproved"] and not status["approvedDraftSite"]
+    assert remote.reads == remote.writes == 0
+
+
 def test_writer_can_edit_after_owner_requests_changes(tmp_path):
     class OfflineClient:
         model = "offline-test"

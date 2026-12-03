@@ -2,7 +2,7 @@
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: #181411;
+  background: var(--landing-backdrop);
 }
 .folia-experience iframe {
   display: block;

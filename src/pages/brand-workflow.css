@@ -10,7 +10,7 @@
   padding: 0;
   margin: 0 0 1rem;
 }
-.brand-workflow-nav :is(a, button) {
+.brand-workflow-nav button {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -70,7 +70,7 @@
   color: var(--ink);
   font: inherit;
   font-weight: 600;
-  font-size: 0.83rem;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
 }
@@ -82,7 +82,7 @@
   color: var(--accent-ink);
 }
 .brand-workflow-steps button:disabled {
-  opacity: 0.65;
+  opacity: 0.5;
   cursor: default;
 }
 .brand-step-icon {
@@ -134,23 +134,10 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
-.brand-progress-heading {
-  padding: 1.1rem 1rem 0.65rem;
-}
-.brand-progress-heading > span {
-  color: var(--accent-ink);
-  font-size: 0.65rem;
-  letter-spacing: 0.1em;
-  font-weight: 600;
-}
-.brand-progress-heading h2 {
-  font-size: 1rem;
-  margin: 0.5rem 0;
-}
-.brand-progress-heading p {
-  font-size: 0.8rem;
-  color: var(--muted);
+.brand-progress-meta {
   margin: 0;
+  padding: 12px 16px 4px;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
 .brand-progress-status {
@@ -159,7 +146,7 @@
   padding: 1rem;
   margin-top: 0.3rem;
   border-top: 1px solid var(--line);
-  font-size: 0.8rem;
+  font-size: 13px;
 }
 .brand-progress-status strong {
   color: var(--accent-ink);
@@ -167,7 +154,7 @@
 }
 .brand-progress-status p {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 12px;
   line-height: 1.7;
   margin: 0;
 }
@@ -176,6 +163,13 @@
 }
 .brand-workflow-content > [hidden] {
   display: none;
+}
+.brand-workflow .brief-analysis :is(.brief-editor, .brief-profile-card, .brief-clarification-card, .brief-website) {
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 @media (max-width: 850px) {
   .brand-workflow-layout {
@@ -189,5 +183,13 @@
   }
   .brand-progress-status {
     padding: 0.75rem 1rem;
+  }
+}
+@media (max-width: 480px) {
+  .brand-workflow-sidebar .brand-workflow-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brand-workflow-steps button {
+    min-height: 44px;
   }
 }

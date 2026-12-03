@@ -99,10 +99,11 @@ export default function OutlineEditor({
                 />
               </label>
               <label>
-                Mô tả bài
+                Mô tả bài (50 đến 160 ký tự)
                 <textarea
                   required
-                  maxLength={500}
+                  minLength={50}
+                  maxLength={160}
                   rows={2}
                   value={draft.meta_description}
                   disabled={busy}

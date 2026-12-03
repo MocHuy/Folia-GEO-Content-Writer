@@ -1,7 +1,6 @@
 import {
   ArrowDownWideNarrow,
   CalendarDays,
-  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
@@ -31,50 +30,6 @@ export interface ArticleListState {
   updatedBefore?: string;
 }
 
-function BrandOverview({
-  brand,
-  onEdit,
-}: {
-  brand: Brand;
-  onEdit?: () => void;
-}) {
-  const fields = [
-    ["Giới thiệu", brand.description],
-    ["Độc giả mục tiêu", brand.audience],
-    ["Giọng văn", brand.voice],
-    ["Từ và khẳng định cần tránh", brand.forbidden],
-  ].filter(([, value]) => !!value?.trim());
-
-  return (
-    <aside className="newsroom-brand-overview" aria-labelledby="newsroom-brand-heading">
-      <div className="newsroom-brand-head">
-        <h2 id="newsroom-brand-heading">Hồ sơ thương hiệu</h2>
-        {onEdit && (
-          <button
-            type="button"
-            className="text-link newsroom-brand-edit"
-            onClick={onEdit}
-          >
-            <Pencil size={12} aria-hidden="true" /> Chỉnh sửa
-          </button>
-        )}
-      </div>
-      <strong className="newsroom-brand-name">{brand.name}</strong>
-      {brand.tagline?.trim() && <p className="newsroom-brand-tagline">{brand.tagline}</p>}
-      {!!fields.length && (
-        <dl>
-          {fields.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </aside>
-  );
-}
-
 export default function Articles({
   articles,
   onCreate,
@@ -93,7 +48,6 @@ export default function Articles({
   openPrompts,
   onOpenSources,
   onOpenCalendar,
-  onOpenBrand,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -112,7 +66,6 @@ export default function Articles({
   openPrompts: () => void;
   onOpenSources?: () => void;
   onOpenCalendar?: () => void;
-  onOpenBrand?: () => void;
 }) {
   const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
@@ -406,12 +359,7 @@ export default function Articles({
     <>
       <PageHeading title={newsroomName ? `Bài viết · ${newsroomName}` : "Danh sách bài viết"} />
       {tools && <div className="newsroom-tools">{tools}</div>}
-      {brand ? (
-        <div className="newsroom-articles-layout">
-          <div className="newsroom-articles-list">{articleList}</div>
-          <BrandOverview brand={brand} onEdit={onOpenBrand} />
-        </div>
-      ) : articleList}
+      {brand ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
       {scheduleOpen && brand && canCreate && <Modal
         open
         title="Lập lịch nội dung"

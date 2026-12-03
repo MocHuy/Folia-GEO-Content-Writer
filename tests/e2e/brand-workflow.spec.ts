@@ -50,8 +50,13 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   }));
 
   await page.goto(`/#newsrooms/${room.id}`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("link", { name: "Thương hiệu", exact: true }).click();
+  const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
+  await expect(page.getByRole("navigation", { name: "Công việc tòa soạn" })).toHaveCount(0);
+  await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
+  await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("button", { name: "Bài viết", exact: true })).not.toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Nhập brief mới", exact: true }).click();
   await page.getByRole("button", { name: "Dán brief có sẵn" }).click();
   await page.getByRole("textbox", { name: "Brief thương hiệu" }).fill("Mộc Trà hướng dẫn người mới pha trà tại nhà.");
@@ -289,7 +294,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await migrateButton.click();
   await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: /^Hồ sơ thương hiệu(?: Đã thực hiện)?$/ }).click();
+  await page.getByRole("list", { name: "Tiến độ tạo bộ câu hỏi" }).getByRole("button", { name: /^Hồ sơ(?: Đã thực hiện)?$/ }).click();
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
   await expect(page.getByText(/Đã lưu · v2/)).toBeVisible();
   await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
@@ -304,6 +309,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
     name: "Nếp Giấy", description: "Sổ tay giấy dành cho sinh viên đại học.",
     audience: "Sinh viên thường xuyên mang sổ lên lớp.", voice: "Gần gũi, rõ ràng.",
     forbidden: "rẻ nhất thị trường",
+    website: "https://nepgiay.example/about",
   };
   const response = await page.request.post("/api/newsrooms", { data: { name: "Nếp Giấy Blog", brand: existing } });
   const room = await response.json();
@@ -312,29 +318,157 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Thông tin hồ sơ", exact: true }).getByText(existing.description, { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Tên hoặc nhãn chân dung" }).fill("Lan");
-  await page.getByRole("textbox", { name: "Nhu cầu", exact: true }).fill("Chọn sổ nhẹ, đủ chỗ ghi bài.");
+  await expect(page.getByRole("navigation", { name: "Phân mục thương hiệu" })
+    .getByRole("button", { name: "Hồ sơ và câu hỏi", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("complementary", { name: "Tiến độ tạo bộ câu hỏi" })
+    .getByText(existing.name, { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Thanh điều hướng chính" })
+    .getByRole("button", { name: "Folia, về trang chủ" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Thông tin hồ sơ", exact: true })
+    .getByText("Chưa có", { exact: true }).first()).toBeVisible();
+
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("textbox", { name: "Tên hoặc nhãn chân dung" }).first()).toBeVisible();
+  const fitsViewport = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  await expect.poll(fitsViewport).toBe(true);
+  await page.setViewportSize(desktop);
+  await expect.poll(fitsViewport).toBe(true);
+
+  const personas = [
+    { name: "Lan", need: "Chọn sổ nhẹ, đủ chỗ ghi bài." },
+    { name: "Minh", need: "Cần giấy dày để dùng bút mực." },
+  ];
+  const saveButton = page.getByRole("button", { name: "Lưu và dùng hồ sơ này" });
+  for (const [index, row] of personas.entries()) {
+    await expect(saveButton).toBeDisabled();
+    await expect(saveButton).toHaveAccessibleDescription(`Còn ${personas.length - index} chân dung thiếu tên hoặc nhu cầu.`);
+    const group = page.getByRole("group", { name: `Chân dung ${index + 1}`, exact: true });
+    await group.getByRole("textbox", { name: "Tên hoặc nhãn chân dung" }).fill(row.name);
+    await group.getByRole("textbox", { name: "Nhu cầu", exact: true }).fill(row.need);
+  }
+  await expect(page.getByRole("button", { name: /^Xóa chân dung/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Thêm chân dung", exact: true }).click();
+  await expect(saveButton).toBeDisabled();
+  await page.getByRole("button", { name: "Xóa chân dung 3", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Tên hoặc nhãn chân dung" })).toHaveCount(2);
+
+  const updatedVoice = "Gần gũi, rõ ràng và thực tế.";
+  const beforeEdit = await (await page.request.get("/api/brand-profiles/from-workspace", { headers })).json();
+  await page.getByRole("button", { name: "Chỉnh sửa", exact: true }).click();
+  await page.getByRole("textbox", { name: "Giọng thương hiệu", exact: true }).fill(updatedVoice);
+  await expect(saveButton).toBeDisabled();
+  await expect(page.getByRole("region", { name: "Thông tin hồ sơ" })).toContainText(existing.website);
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
+  await page.getByRole("dialog", { name: "Lưu thay đổi hồ sơ?" }).getByRole("button", { name: "Xác nhận lưu" }).click();
+  await expect(page.getByRole("region", { name: "Thông tin hồ sơ" })).toContainText(updatedVoice);
+  await expect(page.getByRole("textbox", { name: "Tên hoặc nhãn chân dung" }).first()).toHaveValue(personas[0].name);
+  const afterEdit = await (await page.request.get("/api/brand-profiles/from-workspace", { headers })).json();
+  expect(afterEdit.brandHash).not.toBe(beforeEdit.brandHash);
+
+  const confirm = page.getByRole("dialog", { name: "Lưu và dùng hồ sơ này?" });
+  await saveButton.click();
+  await expect(confirm.getByText("Hồ sơ gồm 2 chân dung khách hàng.", { exact: true })).toBeVisible();
+  await confirm.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(saveButton).toBeFocused();
+  const beforeConfirm = await (await page.request.get("/api/brand-profiles", { headers })).json();
+  expect(beforeConfirm.items).toEqual([]);
+
+  await saveButton.click();
   const saved = page.waitForResponse(r => r.url().endsWith("/api/brand-profiles/from-workspace") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Lưu và dùng hồ sơ này" }).click();
-  expect((await saved).ok()).toBeTruthy();
+  await confirm.getByRole("button", { name: "Xác nhận lưu", exact: true }).click();
+  const saveResponse = await saved;
+  expect(saveResponse.ok()).toBeTruthy();
+  expect(saveResponse.request().postDataJSON()).toEqual({ personas, expectedBrandHash: afterEdit.brandHash });
   await expect(page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ })).toHaveAttribute("aria-current", "step");
   const workspace = await (await page.request.get("/api/workspace", { headers })).json();
-  expect(workspace.brand).toMatchObject(existing);
-  expect(workspace.brand.personas).toEqual([{ id: "persona-1", name: "Lan", need: "Chọn sổ nhẹ, đủ chỗ ghi bài." }]);
+  expect(workspace.brand).toMatchObject({ ...existing, voice: updatedVoice });
+  expect(workspace.brand.personas).toEqual(personas.map((row, index) => ({ ...row, id: `persona-${index + 1}` })));
   expect(workspace.brandProfileRef).toEqual(workspace.brand.profileRef);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ })).toHaveAttribute("aria-current", "step");
-  await page.getByRole("button", { name: /^Hồ sơ thương hiệu(?: Đã thực hiện)?$/ }).click();
+  await page.getByRole("list", { name: "Tiến độ tạo bộ câu hỏi" }).getByRole("button", { name: /^Hồ sơ(?: Đã thực hiện)?$/ }).click();
   const profile = page.getByRole("region", { name: "Thông tin hồ sơ", exact: true });
   await expect(profile.getByText("Lan: Chọn sổ nhẹ, đủ chỗ ghi bài.", { exact: true })).toBeVisible();
   await expect(profile.getByText(existing.description, { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Bài viết", exact: true }).click();
-  await page.getByRole("complementary", { name: "Hồ sơ thương hiệu", exact: true }).getByRole("button", { name: "Chỉnh sửa", exact: true }).click();
+  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Bài viết", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Hồ sơ thương hiệu", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: /mở menu tài khoản$/ }).click();
+  await page.getByRole("menuitem", { name: "Cài đặt tòa soạn" }).click();
   await page.getByRole("tab", { name: "Hồ sơ tòa soạn", exact: true }).click();
   await page.getByRole("button", { name: "Mở hồ sơ thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(page.getByRole("dialog", { name: "Cài đặt tòa soạn" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
+});
+
+test("manual edits to a versioned Brand profile stay inactive until applied", async ({ page }, testInfo) => {
+  const account = { username: `edit_brand_${Date.now().toString(36)}`, password: "password123" };
+  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  const response = await page.request.post("/api/newsrooms", { data: { name: "Sổ tay thử", brand: {
+    name: "Nếp Giấy", description: "Sổ tay giấy dùng cho sinh viên đại học.", audience: "Sinh viên ghi bài", voice: "Gần gũi, dễ đọc",
+  } } });
+  expect(response.ok()).toBeTruthy();
+  const room = await response.json();
+  const headers = { "X-Folio-Newsroom": room.id };
+  const source = await (await page.request.get("/api/brand-profiles/from-workspace", { headers })).json();
+  const seed = await page.request.post("/api/brand-profiles/from-workspace", { headers, data: {
+    expectedBrandHash: source.brandHash, personas: [{ name: "Lan", need: "Cần sổ dễ mang lên lớp." }],
+  } });
+  expect(seed.ok(), await seed.text()).toBeTruthy();
+  const { profile: first } = await seed.json();
+  const versionPath = `/api/brand-profiles/${first.id}/versions/1`;
+  const preview = await (await page.request.get(`${versionPath}/preview`, { headers })).json();
+  expect((await page.request.post(`${versionPath}/activate`, { headers, data: {
+    confirm: true, expectedBrandHash: preview.baseBrandHash,
+  } })).ok()).toBeTruthy();
+
+  await page.goto(`/#newsrooms/${room.id}/brand-workflow`);
+  const edit = page.getByRole("button", { name: "Chỉnh sửa", exact: true });
+  const tagline = page.getByRole("textbox", { name: "Khẩu hiệu", exact: true });
+  const save = page.getByRole("button", { name: "Lưu bản mới", exact: true });
+  const confirm = page.getByRole("dialog", { name: "Lưu bản hồ sơ mới?" });
+  const listVersions = async () => (await page.request.get("/api/brand-profiles", { headers })).json();
+  await edit.click();
+  await expect(tagline).toHaveValue("");
+  await expect(save).toBeDisabled();
+  await tagline.fill("Nội dung bỏ đi");
+  let writes = 0;
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith(`${versionPath}/edit`)) writes += 1;
+  });
+  await page.getByRole("button", { name: "Hủy", exact: true }).click();
+  await expect(edit).toBeFocused();
+  expect(writes).toBe(0);
+  expect((await listVersions()).items).toHaveLength(1);
+
+  await edit.click();
+  await expect(tagline).toHaveValue("");
+  await tagline.fill("Ghi lại mỗi ngày");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: testInfo.outputPath("brand-edit-1440.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: testInfo.outputPath("brand-edit-390.png"), animations: "disabled" });
+  await save.click();
+  await confirm.getByRole("button", { name: "Quay lại", exact: true }).click();
+  await expect(save).toBeFocused();
+  expect(writes).toBe(0);
+  await save.click();
+  await confirm.getByRole("button", { name: "Xác nhận lưu", exact: true }).click();
+  await expect(page.getByText("Đã lưu · v2", { exact: true })).toBeVisible();
+  expect(writes).toBe(1);
+  expect((await listVersions()).active).toEqual({ id: first.id, version: 1 });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Phiên bản này có thông tin chỉnh sửa thủ công.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tạo câu hỏi", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
+  await expect(page.getByRole("button", { name: "Tạo câu hỏi", exact: true })).toHaveAttribute("aria-current", "step");
+  const current = await (await page.request.get("/api/workspace", { headers })).json();
+  expect(current.brand).toMatchObject({ tagline: "Ghi lại mỗi ngày", profileRef: { id: first.id, version: 2 } });
 });
 
 test("B02 automatically previews the homepage and only saves checked information", async ({ page }) => {

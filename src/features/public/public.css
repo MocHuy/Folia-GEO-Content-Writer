@@ -1,21 +1,21 @@
 /* Folia public pages. Motion adapted from Lucian #216 and #212. */
 .public-site {
   color-scheme: light dark;
-  --paper: light-dark(#faf7f1, #211b17);
-  --surface: light-dark(#fffdf9, #2c241e);
-  --paper-warm: light-dark(#f3e9dc, #382b22);
-  --ink: light-dark(#2e2623, #f4e9de);
-  --muted: light-dark(#685e57, #c4b2a3);
-  --line: light-dark(#e3d9cd, #4e3f33);
-  --control-line: light-dark(#cbbeb2, #978373);
-  --accent: light-dark(#a74632, #efaa8d);
-  --accent-strong: light-dark(#883725, #f8c3ad);
-  --accent-pale: light-dark(#f5e3d9, #493127);
-  --accent-ink: light-dark(#7c3324, #f8c3ad);
-  --green: light-dark(#307151, #8ad3ac);
-  --orange: light-dark(#a16b25, #f2c38b);
-  --red: light-dark(#ad4b43, #ffae9d);
-  --public-action-ink: light-dark(#fffdf9, #2c1d16);
+  --paper: light-dark(var(--paper-light), var(--paper-dark));
+  --surface: light-dark(var(--surface-light), var(--surface-dark));
+  --paper-warm: light-dark(var(--paper-warm-light), var(--paper-warm-dark));
+  --ink: light-dark(var(--ink-light), var(--ink-dark));
+  --muted: light-dark(var(--muted-light), var(--muted-dark));
+  --line: light-dark(var(--line-light), var(--line-dark));
+  --control-line: light-dark(var(--control-line-light), var(--control-line-dark));
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --accent-strong: light-dark(var(--accent-strong-light), var(--accent-ink-dark));
+  --accent-pale: light-dark(var(--accent-pale-light), var(--accent-pale-dark));
+  --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+  --green: light-dark(var(--green-light), var(--green-dark));
+  --orange: light-dark(var(--amber), var(--amber-dark));
+  --red: light-dark(var(--red-light), var(--red-dark));
+  --public-action-ink: light-dark(var(--surface-light), var(--public-action-ink-dark));
   --public-ease: cubic-bezier(.2, .8, .2, 1);
   background: var(--paper);
   color: var(--ink);

@@ -156,6 +156,70 @@ def test_newsroom_snapshot_reuses_user_fields_and_preserves_writer_details(tmp_p
     restarted, other = make_client(tmp_path)
     assert other.get('/api/workspace').json()['brand'] == applied
     assert other.get(path(profile)).json()['profile'] == profile
+    edited = other.post(path(profile) + '/edit', json={'attributes': {'voice': 'Rõ ràng, thân thiện và cụ thể.'}})
+    assert edited.status_code == 200, edited.text
+    second = edited.json()['profile']
+    assert other.get('/api/workspace').json()['brand'] == applied
+    assert activate(other, second).status_code == 200
+    updated = other.get('/api/workspace').json()['brand']
+    assert updated['profileRef'] == dict(id=profile['id'], version=2)
+    assert updated['voice'] == second['attributes']['voice']
+    assert updated['products'] == original['products'] and updated['website'] == original['website']
+
+
+def test_workspace_brand_edit_rejects_stale_hash_and_returns_new_snapshot(tmp_path):
+    _, client = make_client(tmp_path)
+    current = client.get('/api/brand-profiles/from-workspace').json()
+    body = dict(current['brand'], expectedBrandHash=current['brandHash'], tagline='Hương trà mỗi ngày')
+    response = client.put('/api/brand', json=body)
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated['brand']['tagline'] == body['tagline']
+    assert updated['brandHash'] != current['brandHash']
+    assert updated == client.get('/api/brand-profiles/from-workspace').json()
+    assert client.put('/api/brand', json=dict(body, tagline='Không được ghi đè')).status_code == 409
+    assert client.get('/api/brand-profiles/from-workspace').json() == updated
+
+
+def test_manual_edit_keeps_old_version_and_does_not_activate(tmp_path):
+    _, client = make_client(tmp_path)
+    first = complete_profile()
+    save(client, first)
+    assert activate(client, first).status_code == 200
+    endpoint = path(first) + '/edit'
+    for invalid in ({'name': []}, {'products': []}, {'voice': 'a'},
+                    {'name': first['attributes']['name']}):
+        assert client.post(endpoint, json={'attributes': invalid}).status_code == 400
+    assert client.post(endpoint, content=b'{"attributes":{"tagline":"\\ud800"}}',
+                       headers={'Content-Type': 'application/json'}).status_code == 400
+    for role in ('writer', 'reviewer'):
+        login(client, role)
+        assert client.post(endpoint, json={'attributes': {'tagline': 'Mới'}}).status_code == 403
+    login(client)
+    persona = first['attributes']['personas'][0]
+    changes = {'tagline': 'Một tách trà mỗi ngày 🍵', 'description': '', 'forbidden': ['chữa bệnh'],
+               'personas': [dict(persona, need='Chọn trà pha tại nhà'), dict(name='Minh', need='Pha trà nhanh')]}
+    response = client.post(endpoint, json={'attributes': changes})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    edited = result['profile']
+    validate_contract('BrandProfile', edited)
+    attrs = edited['attributes']
+    assert result['origin'] == 'user' and result['manualEdit'] is True
+    assert edited['id'] == first['id'] and edited['version'] == 2
+    assert attrs['description'] is None and 'description' in edited['missing_info']
+    assert any(q['field'] == 'description' for q in edited['clarification_questions'])
+    assert attrs['personas'][0]['id'] == persona['id']
+    assert attrs['personas'][0]['need'] == changes['personas'][0]['need']
+    assert attrs['forbidden'] == ['chữa bệnh']
+    assert edited['sources'][:-1] == first['sources'] and edited['sources'][-1]['reference'] == 'user:edit'
+    retained = {'/attributes/name', '/attributes/personas/0/name'}
+    assert all(p in edited['provenance'] for p in first['provenance'] if p['path'] in retained)
+    assert next(p for p in edited['provenance'] if p['path'] == '/attributes/personas/0/need')['source_id'] == edited['sources'][-1]['id']
+    assert client.get(path(first)).json()['profile'] == first
+    assert client.get(path(edited) + '/preview').json()['canActivate'] is False
+    assert client.get('/api/brand-profiles').json()['active'] == dict(id=first['id'], version=1)
+    assert client.post(endpoint, json={'attributes': changes}).status_code == 409
 
 
 @pytest.mark.parametrize('personas', [[], [dict(name='Lan', need='')], [dict(name='Lan')]])

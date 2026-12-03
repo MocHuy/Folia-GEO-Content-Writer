@@ -9,13 +9,15 @@ from ..provider import ProviderError, validate
 PROMPT = obj({'id': STR, 'text': STR})
 FORMAT = {'type': 'string', 'enum': ['paragraph', 'list', 'steps', 'table']}
 REF = obj({'sourceId': STR, 'chunkId': STR})
+META_DESCRIPTION = {'type': 'string', 'minLength': 50, 'maxLength': 160}
+META_DESCRIPTION_REPAIR = obj({'meta_description': META_DESCRIPTION})
 SECTION = {
     'id': STR, 'heading': STR, 'level': {'type': 'integer', 'enum': [2, 3]},
     'answer_first': STR, 'points': STRINGS, 'format': FORMAT,
     'needs_citation': {'type': 'boolean'}, 'target_prompt_ids': STRINGS,
 }
 OUTLINE = obj({
-    'title': STR, 'meta_description': STR, 'primary_keyword': STR,
+    'title': STR, 'meta_description': META_DESCRIPTION, 'primary_keyword': STR,
     'secondary_keywords': STRINGS,
     'target_prompts': {'type': 'array', 'minItems': 1, 'maxItems': 100, 'items': PROMPT},
     'sections': {'type': 'array', 'minItems': 1, 'maxItems': 20, 'items': obj(SECTION)},
@@ -24,7 +26,7 @@ OUTLINE = obj({
 })
 BLOCK = obj({'text': STR, 'citations': {'type': 'array', 'items': REF}})
 DRAFT = obj({
-    'title': STR, 'meta_description': STR, 'primary_keyword': STR, 'secondary_keywords': STRINGS,
+    'title': STR, 'meta_description': META_DESCRIPTION, 'primary_keyword': STR, 'secondary_keywords': STRINGS,
     'excerpt': BLOCK,
     'sections': {'type': 'array', 'minItems': 1, 'maxItems': 20, 'items': obj({
         'id': STR, 'heading': STR, 'level': {'type': 'integer', 'enum': [2, 3]},
@@ -125,7 +127,7 @@ def draft_batch_request_schema(sections_subset, outline, sources, include_metada
     if include_metadata:
         schema_props = {
             'title': {'type': 'string', 'minLength': 8, 'maxLength': 180},
-            'meta_description': {'type': 'string', 'minLength': 50, 'maxLength': 160},
+            'meta_description': base['properties']['meta_description'],
             'excerpt': copy.deepcopy(base['properties']['excerpt']),
             **schema_props,
         }

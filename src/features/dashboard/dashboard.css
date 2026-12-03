@@ -436,11 +436,9 @@
   border-top: 1px solid var(--line);
 }
 .workspace-home-identity dt {
-  color: var(--accent-strong);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .workspace-home-identity dd {
   margin: 0;
@@ -456,11 +454,9 @@
 }
 .workspace-home-section-label {
   margin: 0 0 8px;
-  color: var(--accent-strong);
-  font-size: 11px;
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 .workspace-home-products { margin: 0; padding: 0; list-style: none; }
 .workspace-home-products li {

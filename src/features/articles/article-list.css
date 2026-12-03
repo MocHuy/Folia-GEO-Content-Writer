@@ -1,105 +1,5 @@
-.newsroom-articles-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(245px, 0.9fr);
-  gap: 20px;
-  align-items: start;
-}
-
 .newsroom-articles-list {
   min-width: 0;
-}
-
-.newsroom-brand-overview {
-  min-width: 0;
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  overflow-wrap: anywhere;
-}
-
-.newsroom-brand-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.newsroom-brand-overview h2 {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.newsroom-brand-edit {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-
-.newsroom-brand-name {
-  display: block;
-  color: var(--ink);
-  font-family: var(--article-font);
-  font-size: 25px;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-}
-
-.newsroom-brand-tagline {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.newsroom-brand-overview dl {
-  display: grid;
-  gap: 0;
-  margin: 16px 0 0;
-  border-top: 1px solid var(--line);
-}
-
-.newsroom-brand-overview dl > div {
-  padding: 13px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.newsroom-brand-overview dl > div:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.newsroom-brand-overview dt {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.newsroom-brand-overview dd {
-  margin: 4px 0 0;
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 1.58;
-  white-space: pre-line;
-}
-
-.newsroom-brand-overview dd.is-empty {
-  color: var(--muted);
-}
-
-.newsroom-brand-missing {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.newsroom-brand-missing .text-link {
-  font-size: 12.5px;
 }
 
 /* Editorial getting-started roadmap when a newsroom has no articles yet */
@@ -327,18 +227,7 @@
   margin-left: 0;
 }
 
-@media (max-width: 1000px) {
-  .newsroom-articles-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-}
-
 @media (max-width: 640px) {
-  .newsroom-brand-overview {
-    padding: 15px;
-  }
-
   .newsroom-articles-list .article-list-actions {
     flex-basis: auto;
   }

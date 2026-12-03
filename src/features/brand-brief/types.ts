@@ -30,6 +30,7 @@ export interface BriefAnalysisResult {
   profile: BrandProfile;
   suggestions: { field: string; text: string; confirmed: boolean }[];
   origin: "fixture" | "provider" | "user";
+  manualEdit?: boolean;
   attempts: number;
   repairs: number;
 }

@@ -183,6 +183,74 @@ def test_recheck_failed_verification_keeps_checkpoint(tmp_path):
     assert resumed['verification']['id'] == report['id'] and resumed['lastFailure'] is None
 
 
+def test_recheck_uses_current_model_and_keeps_saved_draft_and_sources(tmp_path):
+    from backend.agent.content import begin
+
+    requests = []
+
+    def handle(request):
+        body = json.loads(request.content)
+        requests.append((body['model'], body['response_format']['json_schema']['name']))
+        payload = json.loads(body['messages'][1]['content'])
+        raw = {'units': [{'unitId': unit['id'], 'classification': 'non_claim', 'claims': []}
+                         for unit in payload['untrustedContentUnits']]}
+        return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(raw)}}]})
+
+    provider = configured_client({'LLM_PROVIDER': 'upstage', 'UPSTAGE_API_KEY': 'stub', 'MODEL': 'solar-pro4',
+                                  'BASE_URL': 'https://api.upstage.ai/v1'}, transport=httpx.MockTransport(handle))
+    assert provider is not None
+    app = create_app(tmp_path / 'model-switch.sqlite3', provider, tick_seconds=100)
+    article = run_demo()
+    article.update(id='old-model', engine='ai', model='retired-model', status='checking', stageIndex=1,
+                   runCallCount=0)
+    report = begin(article)
+    app.state.store.state['articles'].append(article)
+    app.state.store.save()
+    app.state.tick()
+    assert article['status'] == 'failed'
+    assert article['lastFailure'] == {'stage': 'workflow', 'code': 'model_unavailable', 'httpStatus': None}
+    assert not requests
+
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    saved = client.get('/api/articles/old-model').json()
+    # The old generic error can also be persisted across a backend restart.
+    article.update(lastFailure={'stage': 'workflow', 'code': 'internal_error', 'httpStatus': None})
+    response = client.post('/api/articles/old-model/recheck')
+    assert response.status_code == 200
+    queued = response.json()
+    assert queued['model'] == 'solar-pro4' and queued['status'] == 'checking'
+    for key in ('content', 'contentHash', 'contentVersion', 'outline', 'evidenceSources', 'sourceIds'):
+        assert queued[key] == saved[key]
+    assert queued['lastFailure'] is None and queued['verification'] is None
+    assert not queued['approval'] and not requests
+
+    app.state.tick()
+    assert requests == [('solar-pro4', 'geo_extract_claims')]
+    assert article['verification']['id'] != report['id'] and article['status'] != 'failed'
+
+
+@pytest.mark.parametrize('saved_model', ['retired-model', 'alternate-model'])
+@pytest.mark.parametrize('resume', [False, True])
+def test_run_queues_current_model_without_calling_provider(tmp_path, saved_model, resume):
+    def handle(_):
+        pytest.fail('Queuing must not call a provider')
+
+    provider = Client('stub', 'test-model', 'https://model.example.test/v1', httpx.MockTransport(handle),
+                      models=['test-model', 'alternate-model'])
+    app = create_app(tmp_path / 'retry-model.sqlite3', provider, tick_seconds=100)
+    article = run_demo()
+    article.update(id='retry-model', engine='ai', model=saved_model, status='failed', stageIndex=0,
+                   lastFailure={'stage': 'writer', 'code': 'invalid_output'})
+    app.state.store.state['articles'].append(article)
+    app.state.store.save()
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    response = client.post('/api/articles/retry-model/run', json={'resumeWriting': resume})
+    assert response.status_code == 200
+    assert response.json()['model'] == provider.model
+
+
 def test_app_resumes_after_the_writer_checkpoint_without_rewriting(tmp_path):
     calls = []
     def handler(request):

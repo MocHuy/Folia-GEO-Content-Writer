@@ -21,10 +21,17 @@ import "./publication.css";
 type Submission = {
   revisionId: string;
   submissionId?: string;
+  approvalId?: string;
   contentApproved: boolean;
+  internalApprovalId?: string | null;
+  canApproveInternally?: boolean;
+  canSendDraftOnApproval: boolean;
+  approvedDraftSite: Config["site"];
+  draftError: string | null;
   contentGateReasons: string[];
+  contentWarnings: string[];
   gateReasons: string[];
-  decisions: { id: string; decision: string; reason: string; actor: string }[];
+  decisions: { id: string; decision: string; reason: string; actor: string; blockers?: string[] }[];
 };
 type Config = {
   site: { id: string; url: string } | null;
@@ -51,6 +58,7 @@ type Job = {
   payload: {
     action: string;
     revisionId: string;
+    contentApprovalId?: string;
     targetUrl: string;
     remoteId?: string;
     site: { id: string; url: string };
@@ -137,8 +145,19 @@ export default function PublicationPanel({
   const [author, setAuthor] = useState("");
   const [publisher, setPublisher] = useState("");
   const [reason, setReason] = useState("");
+  const [approvalConfirm, setApprovalConfirm] = useState<{
+    revisionId: string;
+    submissionId: string;
+    site: Config["site"];
+    reason: string;
+    warnings: string[];
+    blockers: string[];
+  } | null>(null);
+  const approveButton = useRef<HTMLButtonElement>(null);
+  const approvalHeading = useRef<HTMLHeadingElement>(null);
   const [action, setAction] = useState("draft");
-  const [remoteId, setRemoteId] = useState("");
+  const [remoteIdInput, setRemoteId] = useState<string>();
+
   const [slug, setSlug] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -193,9 +212,10 @@ export default function PublicationPanel({
       if (method === "PUT")
         await api(path, { method, body: JSON.stringify(body) });
       else await post(path, body);
-      setConfirm(null);
       requestKey.current = null;
       await load();
+      setApprovalConfirm(null);
+      setConfirm(null);
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -212,15 +232,37 @@ export default function PublicationPanel({
   }
   const disabled = busy || !connected || !!loadError || !submission;
   const reasonValid = reason.trim().length >= 5;
-  const decision = async (value: string) => {
+  const reject = () => {
     if (!submission) return;
-    await mutate(`${base}/decide`, {
+    return mutate(`${base}/decide`, {
       revisionId: submission.revisionId,
       submissionId: submission.submissionId,
-      decision: value,
+      decision: "reject",
       reason,
     });
   };
+  const approve = () => {
+    if (!approvalConfirm) return;
+    return mutate(`${base}/decide`, {
+      revisionId: approvalConfirm.revisionId,
+      submissionId: approvalConfirm.submissionId,
+      decision: approvalConfirm.blockers.length ? "approve_internal" : "approve",
+      reason: approvalConfirm.reason,
+      ...(approvalConfirm.blockers.length
+        ? { blockers: approvalConfirm.blockers }
+        : approvalConfirm.site ? { draftSite: approvalConfirm.site } : {}),
+    });
+  };
+  const draftJobs = jobs.filter((job) => job.payload.action === "draft").reverse();
+  const currentSiteDrafts = draftJobs.filter((job) =>
+    job.payload.site.id === config?.site?.id && job.payload.site.url === config?.site?.url,
+  );
+  const shownDraft = submission?.approvedDraftSite
+    ? draftJobs.find((job) => job.payload.contentApprovalId === submission.approvalId)
+    : currentSiteDrafts.find((job) => job.payload.revisionId === submission?.revisionId);
+  const unresolvedDraft = currentSiteDrafts.some((job) => ["running", "uncertain"].includes(job.state));
+  const sentDraft = currentSiteDrafts.find((job) => job.result?.status === "draft");
+  const remoteId = remoteIdInput ?? sentDraft?.result?.remoteId ?? "";
   const propose = async () => {
     if (!submission || !config?.site) return;
     requestKey.current ||= crypto.randomUUID();
@@ -236,6 +278,27 @@ export default function PublicationPanel({
   const currentSchema =
     schema?.valid && schema.revisionId === submission?.revisionId;
   const contentIssues = (submission?.contentGateReasons ?? []).filter(Boolean);
+  const draftSite = !contentIssues.length && submission?.canSendDraftOnApproval && config?.ready ? config.site : null;
+  const mayApproveInternally = submission?.canApproveInternally && !submission.internalApprovalId;
+  const internalConfirm = !!approvalConfirm?.blockers.length;
+  const approvalChanged = !!approvalConfirm && (
+    approvalConfirm.revisionId !== submission?.revisionId ||
+    approvalConfirm.submissionId !== submission?.submissionId ||
+    JSON.stringify(approvalConfirm.blockers) !== JSON.stringify(contentIssues) ||
+    (internalConfirm ? !mayApproveInternally : (
+      approvalConfirm.site?.id !== draftSite?.id ||
+      approvalConfirm.site?.url !== draftSite?.url ||
+      JSON.stringify(approvalConfirm.warnings) !== JSON.stringify(submission?.contentWarnings ?? [])
+    ))
+  );
+  const draftOutcome = !submission?.contentApproved ? null
+    : shownDraft?.state === "uncertain" ? "Chưa rõ kết quả gửi bản nháp. Đối soát trong lịch sử trước khi thử lại."
+    : shownDraft?.state === "running" ? "Đang gửi bản nháp WordPress…"
+    : shownDraft?.state === "succeeded" ? "Đã gửi bản nháp WordPress."
+    : submission.draftError ? `Chưa gửi bản nháp WordPress: ${submission.draftError}`
+    : shownDraft?.state === "queued" ? "Bản nháp chưa gửi. Xem yêu cầu trong lịch sử."
+    : submission.approvedDraftSite ? "Bản nháp chưa được xác nhận. Kiểm tra lịch sử trước khi gửi."
+    : null;
   const otherIssues = (submission?.gateReasons ?? []).filter(
     (issue) =>
       issue &&
@@ -246,9 +309,10 @@ export default function PublicationPanel({
   const mayRequest =
     mayPrepare &&
     config?.ready &&
+    !unresolvedDraft &&
     currentSchema &&
     !submission?.gateReasons.length &&
-    (action === "draft" || submission?.contentApproved);
+    submission?.contentApproved;
   const destination = config?.ready
     ? config.site?.url
     : connection?.publishSiteUrl;
@@ -275,22 +339,26 @@ export default function PublicationPanel({
     ? "Đã duyệt"
     : !submission
       ? "Chưa rõ"
-      : contentIssues.length
-        ? "Cần xử lý"
-        : submission.submissionId
-          ? "Chờ duyệt"
-          : "Chưa gửi";
+      : submission.internalApprovalId
+        ? "Đã duyệt nội bộ, còn mục cần xử lý"
+        : contentIssues.length
+          ? "Cần xử lý"
+          : submission.submissionId
+            ? "Chờ duyệt"
+            : "Chưa gửi";
   const requestHint = loadError
     ? "Tải lại trạng thái trước khi lập yêu cầu."
     : !connected
       ? "Mất kết nối máy chủ. Hãy thử lại khi có kết nối."
-      : !submission
+      : unresolvedDraft
+        ? "Kiểm tra kết quả gửi bản nháp trong lịch sử trước khi lập yêu cầu mới."
+        : !submission
         ? "Đang kiểm tra điều kiện xuất bản…"
         : !config?.ready
           ? "Thiết lập website đích trước khi lập yêu cầu."
           : contentIssues.length
             ? "Xử lý các mục còn thiếu trong phần Duyệt nội dung."
-            : !submission.contentApproved && action !== "draft"
+            : !submission.contentApproved
               ? "Nội dung cần được duyệt trước khi lập yêu cầu này."
               : !currentSchema
                 ? "Cần JSON-LD hợp lệ cho phiên bản hiện tại."
@@ -376,7 +444,7 @@ export default function PublicationPanel({
           <h2 id="publication-conditions-heading">Điều kiện xuất bản</h2>
           <div className="publication-condition">
             <div className="publication-section-heading">
-              <h3>Duyệt nội dung</h3>
+              <h3 ref={approvalHeading} tabIndex={-1}>Duyệt nội dung</h3>
               <PublicationStatus
                 tone={
                   submission?.contentApproved
@@ -393,18 +461,21 @@ export default function PublicationPanel({
               <p>
                 {submission.contentApproved
                   ? "Nội dung đã được duyệt cho bản hiện tại."
-                  : submission.submissionId
-                    ? "Bản hiện tại đã gửi người duyệt."
-                    : "Chưa gửi duyệt bản hiện tại."}
+                  : submission.internalApprovalId
+                    ? "Cần xử lý các mục chặn và duyệt lại trước khi gửi lên WordPress."
+                    : submission.submissionId
+                      ? "Bản hiện tại đã gửi người duyệt."
+                      : "Chưa gửi duyệt bản hiện tại."}
               </p>
             )}
+            {draftOutcome && <p className="publication-note" role="status">{draftOutcome}</p>}
             {!!contentIssues.length && (
               <>
-                <details>
+                <details className="publication-issue-details">
                   <summary>
                     {contentIssues.length} mục cần xử lý trước khi duyệt
                   </summary>
-                  <ul>
+                  <ul className="publication-issue-list" role="list">
                     {contentIssues.map((issue) => (
                       <li key={issue}>{issue}</li>
                     ))}
@@ -425,7 +496,12 @@ export default function PublicationPanel({
                 <ul>
                   {submission.decisions.map((d) => (
                     <li key={d.id}>
-                      {d.actor} · {d.decision}: {d.reason}
+                      {d.actor} · {d.decision === "approve_internal" ? "Duyệt nội bộ" : d.decision}: {d.reason}
+                      {!!d.blockers?.length && (
+                        <ul className="publication-issue-list" role="list">
+                          {d.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+                        </ul>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -462,6 +538,7 @@ export default function PublicationPanel({
             )}
             {(role === "reviewer" || role === "owner") &&
               submission?.submissionId &&
+              !submission.approvalId &&
               !submission.contentApproved && (
                 <>
                   <label>
@@ -474,20 +551,28 @@ export default function PublicationPanel({
                   </label>
                   <div className="publication-actions">
                     <button
+                      ref={approveButton}
                       className="button button-primary"
-                      disabled={
-                        disabled ||
-                        !reasonValid ||
-                        !!submission.contentGateReasons.length
-                      }
-                      onClick={() => void decision("approve")}
+                      disabled={disabled || !reasonValid || (!!contentIssues.length && !mayApproveInternally)}
+                      onClick={() => {
+                        if (!submission.submissionId) return;
+                        setError("");
+                        setApprovalConfirm({
+                          revisionId: submission.revisionId,
+                          submissionId: submission.submissionId,
+                          site: draftSite,
+                          reason: reason.trim(),
+                          warnings: submission.contentWarnings ?? [],
+                          blockers: contentIssues,
+                        });
+                      }}
                     >
                       Duyệt nội dung
                     </button>
                     <button
                       className="button button-secondary"
                       disabled={disabled || !reasonValid}
-                      onClick={() => void decision("reject")}
+                      onClick={() => void reject()}
                     >
                       Trả về sửa
                     </button>
@@ -510,11 +595,11 @@ export default function PublicationPanel({
             </div>
             {currentSchema && <p>JSON-LD hợp lệ cho bản hiện tại.</p>}
             {!currentSchema && schema?.errors.length ? (
-              <details>
+              <details className="publication-issue-details">
                 <summary>
                   {schema.errors.length} mục cần kiểm tra trong JSON-LD
                 </summary>
-                <ul>
+                <ul className="publication-issue-list" role="list">
                   {schema.errors.map((issue, index) => (
                     <li key={index}>{issue}</li>
                   ))}
@@ -604,14 +689,16 @@ export default function PublicationPanel({
             )}
           </div>
           {!!otherIssues.length && (
-            <details className="publication-condition">
-              <summary>{otherIssues.length} điều kiện khác cần xử lý</summary>
-              <ul>
-                {otherIssues.map((issue) => (
-                  <li key={issue}>{issue}</li>
-                ))}
-              </ul>
-            </details>
+            <div className="publication-condition">
+              <details className="publication-issue-details">
+                <summary>{otherIssues.length} điều kiện khác cần xử lý</summary>
+                <ul className="publication-issue-list" role="list">
+                  {otherIssues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              </details>
+            </div>
           )}
         </section>
         <section
@@ -778,6 +865,64 @@ export default function PublicationPanel({
           </div>
         ))}
       </section>
+      <Modal
+        open={!!approvalConfirm}
+        onOpenChange={(open) => {
+          if (!busy && !open) setApprovalConfirm(null);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          (approveButton.current ?? approvalHeading.current)?.focus();
+        }}
+        title={internalConfirm ? "Xác nhận duyệt nội bộ" : "Xác nhận duyệt nội dung"}
+        description={internalConfirm
+          ? "Chỉ lưu quyết định nội bộ. Không gửi WordPress. Cần xử lý các mục chặn và duyệt lại trước khi gửi nháp hoặc đăng."
+          : approvalConfirm?.site
+            ? "Folia sẽ kiểm tra JSON-LD và gửi bản nháp nếu hợp lệ. Bài không được đăng công khai."
+            : submission?.canSendDraftOnApproval
+              ? "Website đích chưa sẵn sàng. Chỉ lưu quyết định duyệt."
+              : "Tài khoản này không có quyền gửi bản nháp WordPress ở đây. Chỉ lưu quyết định duyệt."}
+      >
+        {approvalConfirm && (
+          <div className="form-stack publication-approval-confirm">
+            <p><strong>{article.title}</strong></p>
+            {approvalConfirm.site && <p>Website đích: {approvalConfirm.site.url}</p>}
+            <p>Nhận xét: {approvalConfirm.reason}</p>
+            {!!approvalConfirm.warnings.length && (
+              <div>
+                <p><strong>Góp ý không chặn duyệt</strong></p>
+                <ul className="publication-issue-list" role="list">
+                  {approvalConfirm.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                </ul>
+              </div>
+            )}
+            {internalConfirm && (
+              <div>
+                <p><strong>Mục chặn còn lại</strong></p>
+                <ul className="publication-issue-list" role="list">
+                  {approvalConfirm.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+                </ul>
+              </div>
+            )}
+            {error && <p role="alert">{error}</p>}
+            {!busy && !error && approvalChanged && (
+              <p role="alert">Điều kiện duyệt đã đổi. Đóng hộp thoại và kiểm tra lại.</p>
+            )}
+            <div className="publication-actions">
+              <button type="button" className="button button-secondary" disabled={busy}
+                onClick={() => setApprovalConfirm(null)}>
+                Quay lại
+              </button>
+              <button type="button" className="button button-primary"
+                disabled={disabled || approvalChanged || !!submission?.approvalId}
+                onClick={() => void approve()}>
+                {busy ? "Đang xử lý…" : internalConfirm ? "Vẫn duyệt nội bộ"
+                  : approvalConfirm.site ? "Xác nhận duyệt và gửi nháp" : "Xác nhận duyệt"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <Modal
         open={!!confirm}
         onOpenChange={(open) => {

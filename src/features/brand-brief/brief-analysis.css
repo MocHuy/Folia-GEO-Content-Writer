@@ -148,8 +148,9 @@
 .brief-fields > div { padding: .62rem 0; border-bottom: 1px solid var(--line); }
 .brief-fields > div:first-child { padding-top: 0; }
 .brief-fields > div:last-child { padding-bottom: 0; border: 0; }
-.brief-fields dt { color: var(--muted); font-size: .75rem; font-weight: 600; margin-bottom: .2rem; }
+.brief-fields dt { color: var(--muted); font-size: 12px; font-weight: 600; margin-bottom: .2rem; }
 .brief-fields dd { margin: 0; overflow-wrap: anywhere; }
+.brief-empty { color: var(--muted); }
 .brief-fields ul, .brief-suggestions ul { margin: 0; padding-left: 1.1rem; }
 .brief-side { display: grid; gap: .85rem; min-width: 0; }
 .brief-clarification-card h2 { font-size: 1rem; display: flex; align-items: center; gap: .4rem; }

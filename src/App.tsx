@@ -442,6 +442,7 @@ export default function App() {
           setupTotal={4}
           hasWorkspace={!!sidebarRoom || workspaceEnabled}
           canCreateArticle={canCreateInSidebar}
+          canManageBrand={sidebarRoom?.role === "owner"}
           articleControls={articleControls}
           onSelectHome={() => navigate("home")}
           onSelectRoom={(selected) => openNewsroom(selected)}
@@ -449,6 +450,10 @@ export default function App() {
           onSelectArticles={() => {
             if (room || workspaceEnabled) navigateDesk("articles");
             else if (sidebarRoom) openNewsroom(sidebarRoom);
+          }}
+          onSelectBrand={() => {
+            if (room || workspaceEnabled) navigateDesk("brand-workflow");
+            else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand-workflow"));
           }}
           onArticleDocument={() => articleActionsRef.current?.selectDocument()}
           onArticlePublish={() => articleActionsRef.current?.selectPublish()}
@@ -586,14 +591,9 @@ export default function App() {
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
-              {room && (user.role === "admin" || room.role === "owner") &&
-                (route.page === "brand-workflow" || (route.page === "articles" && !route.id)) &&
-                <nav className="brand-workflow-nav" aria-label="Công việc tòa soạn">
-                  <a href={`#${newsroomHash(room.id)}`} aria-current={route.page === "articles" ? "page" : undefined}>Bài viết</a>
-                  <a href={`#${newsroomHash(room.id, "brand-workflow")}`} aria-current={route.page === "brand-workflow" ? "page" : undefined}>Thương hiệu</a>
-                </nav>}
               {route.page === "brand-workflow" && (room && (user.role === "admin" || room.role === "owner")
-                ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id} onApplied={refresh} />
+                ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id}
+                    onApplied={refresh} onDirtyChange={onDirtyChange} />
                 : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
                 {route.page === "articles" &&
                   (route.id === "new" ? (
@@ -653,7 +653,6 @@ export default function App() {
                       openPrompts={() => navigateDesk("prompt-dedup")}
                       onOpenSources={() => setDeskTool("knowledge")}
                       onOpenCalendar={() => setCalendarOpen(true)}
-                      onOpenBrand={room?.role !== "reviewer" ? () => setDeskTool("brand") : undefined}
                       role={user.role}
                       articles={data.articles}
                       onCreate={() => navigateDesk("articles/new")}

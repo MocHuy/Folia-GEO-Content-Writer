@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Sparkles,
   X,
 } from "lucide-react";
 import BrandMark, { BrandName } from "../../BrandMark";
@@ -39,11 +40,13 @@ interface WorkspaceSidebarProps {
   setupTotal?: number;
   hasWorkspace?: boolean;
   canCreateArticle: boolean;
+  canManageBrand?: boolean;
   articleControls?: ArticleSidebarState | null;
   onSelectHome: () => void;
   onSelectRoom: (room: Newsroom) => void;
   onCreateNewsroom: () => void;
   onSelectArticles: () => void;
+  onSelectBrand?: () => void;
   onArticleDocument?: () => void;
   onArticlePublish?: () => void;
   onArticleToggleEdit?: () => void;
@@ -73,11 +76,13 @@ export default function WorkspaceSidebar({
   setupTotal = 4,
   hasWorkspace,
   canCreateArticle,
+  canManageBrand,
   articleControls,
   onSelectHome,
   onSelectRoom,
   onCreateNewsroom,
   onSelectArticles,
+  onSelectBrand,
   onArticleDocument,
   onArticlePublish,
   onArticleToggleEdit,
@@ -229,6 +234,18 @@ export default function WorkspaceSidebar({
                   <span className="ws-nav-badge">{reviewBadge}</span>
                 )}
               </button>
+
+              {canManageBrand && onSelectBrand && (
+                <button
+                  type="button"
+                  className={`ws-nav-item${activePage === "brand-workflow" ? " is-active" : ""}`}
+                  aria-current={activePage === "brand-workflow" ? "page" : undefined}
+                  onClick={navAction(onSelectBrand)}
+                >
+                  <Sparkles size={15} aria-hidden="true" />
+                  <span>Thương hiệu</span>
+                </button>
+              )}
 
               <button
                 type="button"

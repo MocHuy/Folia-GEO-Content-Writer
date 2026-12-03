@@ -21,7 +21,7 @@ from .domains.publishing import (
     calculate_report_binding as report_binding,
     evaluate_publication_gate as publication_reasons,
 )
-from .domains.publishing.publishing_service import content_binding, evaluate_content_gate
+from .domains.publishing.publishing_service import content_binding, content_warnings, evaluate_content_gate
 
 
 class N5API:
@@ -51,6 +51,24 @@ class N5API:
 
     def content_gate(self, article):
         return evaluate_content_gate(article, self.store.state['brand'], self.current(article))
+
+    @staticmethod
+    def can_send_draft_on_approval(user):
+        return bool(user and user.get('newsroomId') and user.get('canPublish')
+                    and user.get('role') in {'owner', 'reviewer'})
+
+    @staticmethod
+    def can_approve_internally(user, article):
+        # editor_in_chief can have effective role=owner for ordinary review, not here.
+        return bool(user and user.get('newsroomId') and user.get('newsroomRole') == 'owner'
+                    and article['status'] == 'review' and article.get('content'))
+
+    @staticmethod
+    def internal_approval(decisions, article, revision, binding, blockers):
+        return next((d for d in reversed(decisions) if d['decision'] == 'approve_internal'
+                     and d['submissionId'] == article.get('n5SubmissionId')
+                     and d['revisionId'] == revision and d['binding'] == binding
+                     and d['blockers'] == blockers), None)
 
     def expect_revision(self, article, body):
         if body.get('revisionId') != self.current(article):
@@ -111,15 +129,31 @@ class N5API:
             if action == 'audit' and method == 'GET':
                 return self.repo.audits(article_id)
             if action == 'publication' and method == 'GET':
+                self.repo.recover()
                 return {'items': self.repo.jobs('wordpress', article_id)}
             if action == 'submission' and method == 'GET':
                 records = self.repo.records('submission', article_id)
                 approvals = self.repo.records('content-decision', article_id)
+                revision = self.current(article)
+                binding = content_binding(article, self.store.state['brand'])
                 approved = next((a for a in approvals if a['id'] == article.get('n5ApprovalId')
-                                 and a['decision'] == 'approve' and a['binding'] == content_binding(article, self.store.state['brand'])), None)
-                return {'revisionId': self.current(article), 'submissionId': article.get('n5SubmissionId'),
+                                 and a['decision'] == 'approve' and a['binding'] == binding), None)
+                blockers = self.content_gate(article)
+                submitted = next((item for item in records if item['id'] == article.get('n5SubmissionId')), None)
+                current_submission = bool(submitted and submitted['revisionId'] == revision and submitted['binding'] == binding)
+                internal = (self.internal_approval(approvals, article, revision, binding, blockers)
+                            if article['status'] == 'review' and not article.get('n5ApprovalId') and blockers else None)
+                draft_reports = self.repo.records('approval-draft-error', article_id) if approved and approved.get('draftSite') else []
+                draft_error = next((r['error'] for r in reversed(draft_reports) if r['approvalId'] == approved['id']), None)
+                return {'revisionId': revision, 'submissionId': article.get('n5SubmissionId'),
                         'approvalId': article.get('n5ApprovalId'), 'contentApproved': bool(approved),
-                        'contentGateReasons': self.content_gate(article), 'gateReasons': self.gate(article),
+                        'internalApprovalId': internal['id'] if internal else None,
+                        'canApproveInternally': bool(current_submission and blockers and not article.get('n5ApprovalId')
+                                                     and self.can_approve_internally(user, article)),
+                        'approvedDraftSite': approved.get('draftSite') if approved else None, 'draftError': draft_error,
+                        'contentGateReasons': blockers, 'contentWarnings': [] if blockers else content_warnings(article),
+                        'gateReasons': self.gate(article),
+                        'canSendDraftOnApproval': self.can_send_draft_on_approval(user),
                         'submissions': records, 'decisions': approvals}
             if action == 'schema' and method == 'GET':
                 return article.get('schemaResult') or {'valid': False, 'errors': ['Chưa sinh JSON-LD.']}
@@ -140,6 +174,26 @@ class N5API:
                 self.expect_revision(article, body)
                 captured = copy.deepcopy(article)
                 brand = copy.deepcopy(self.store.state['brand'])
+            elif action == 'decide' and method == 'POST' and 'draftSite' in body:
+                require(user, 'reviewer')
+                if not self.can_send_draft_on_approval(user):
+                    raise ApiError(403, 'Tài khoản không có quyền gửi bản nháp WordPress trong tòa soạn này.')
+                if body.get('decision') != 'approve':
+                    raise ApiError(400, 'Chỉ gửi bản nháp cùng quyết định duyệt nội dung.')
+                if body['draftSite'] != self.posts.target():
+                    raise ApiError(409, 'Website đích đã đổi. Xem lại trước khi xác nhận.')
+                if article['status'] in {'researching', 'writing', 'checking'}:
+                    raise ApiError(409, 'Chờ bài xử lý xong trước khi duyệt.')
+                # Commit the human decision first. Schema or transport failure must not undo it.
+                decision = self.article_action(article, action, body, user)
+                schema = self.article_action(article, 'schema', {'revisionId': body['revisionId']}, user)
+                if not schema['valid']:
+                    return self.draft_failure(article_id, decision, 'JSON-LD chưa hợp lệ.')
+                captured = copy.deepcopy(article)
+                brand = copy.deepcopy(self.store.state['brand'])
+                previous_draft = next((j for j in reversed(self.repo.jobs('wordpress', article_id))
+                                       if j['state'] == 'succeeded' and j['payload']['site'] == body['draftSite']
+                                       and (j.get('result') or {}).get('status') == 'draft'), None)
             else:
                 if method != 'POST':
                     raise ApiError(405, 'Phương thức không hỗ trợ.')
@@ -163,7 +217,23 @@ class N5API:
                 self.store.save()
                 self.repo.record('schema', article_id, {'schemaResult': result})
                 return result
+        if action == 'decide':
+            job = None
+            try:
+                job = self.propose(captured, brand, {
+                    'action': 'draft', 'site': body['draftSite'],
+                    'requestId': 'approved-draft-' + decision['id'],
+                    **({'remoteId': previous_draft['result']['remoteId']} if previous_draft else {}),
+                }, user, draft_approval_id=decision['id'], previous_draft=previous_draft)
+                return {**decision, 'draft': {'job': self.execute(job, user)}}
+            except ApiError as error:
+                return self.draft_failure(article_id, decision, error.message, job)
         return self.propose(captured, brand, body, user)
+
+    def draft_failure(self, article_id, decision, message, job=None):
+        result = {'error': message, 'jobId': job['id'] if job else None}
+        self.repo.record('approval-draft-error', article_id, {'approvalId': decision['id'], **result})
+        return {**decision, 'draft': result}
 
     def article_action(self, article, action, body, user):
         self.expect_revision(article, body)
@@ -237,31 +307,51 @@ class N5API:
             submission = next(item for item in submissions if item['id'] == submission_id)
             if article.get('n5ApprovalId'):
                 raise ApiError(409, 'Phiên này đã có quyết định; gửi duyệt lại để thay đổi.')
-            if submission['binding'] != content_binding(article, self.store.state['brand']):
+            if (submission['revisionId'] != body['revisionId'] or
+                    submission['binding'] != content_binding(article, self.store.state['brand'])):
                 raise ApiError(409, 'Nội dung/báo cáo đã đổi sau khi gửi; cần gửi duyệt lại.')
             decision = body.get('decision')
-            if decision not in {'approve', 'reject'}:
-                raise ApiError(400, 'decision phải là approve/reject.')
+            if decision not in {'approve', 'approve_internal', 'reject'}:
+                raise ApiError(400, 'decision phải là approve/approve_internal/reject.')
             reason = text(body.get('reason'), 'Lý do', 5, 1000)
+            details = {}
+            if decision == 'approve_internal':
+                if user.get('newsroomRole') != 'owner' or not user.get('newsroomId'):
+                    raise ApiError(403, 'Chỉ chủ tòa soạn được duyệt nội bộ khi còn mục chặn.')
+                if not self.can_approve_internally(user, article):
+                    raise ApiError(409, 'Chỉ duyệt nội bộ bài có nội dung đang chờ duyệt.')
+                blockers = self.content_gate(article)
+                if not blockers or body.get('blockers') != blockers:
+                    raise ApiError(409, 'Danh sách mục chặn đã đổi hoặc chưa được xác nhận. Kiểm tra lại trước khi duyệt.')
+                decisions = self.repo.records('content-decision', article_id)
+                if self.internal_approval(decisions, article, body['revisionId'], submission['binding'], blockers):
+                    raise ApiError(409, 'Bản hiện tại đã được duyệt nội bộ với các mục chặn này.')
+                details = {'blockers': blockers}
             if decision == 'approve':
                 if user.get('role') != 'owner' and (account_matches(user, submission['actor']) or account_matches(user, article.get('createdBy'))):
                     raise ApiError(403, 'Không tự duyệt bài của chính mình.')
                 errors = self.content_gate(article)
                 if errors:
                     raise ApiError(409, ' '.join(errors))
-            record = self.repo.record('content-decision', article_id, {
-                'revisionId': self.current(article), 'submissionId': submission_id,
-                'binding': submission['binding'], 'actor': user['username'], 'decision': decision,
-                'reason': reason, 'reportIds': {
-                    'verification': (article.get('verification') or {}).get('id'),
-                    'editor': (article.get('editorReview') or {}).get('id'),
-                    'schema': (article.get('schemaResult') or {}).get('id')}})
-            article['n5ApprovalId'] = record['id']
-            if decision == 'reject':
-                article.update(status='rejected')
-            self.store.save()
-            self.repo.audit(user['username'], 'content-review', decision, articleId=article_id,
-                            revisionId=self.current(article), submissionId=submission_id, reason=reason)
+            with self.store.atomic_change() as db:
+                record = self.repo.record('content-decision', article_id, {
+                    'revisionId': self.current(article), 'submissionId': submission_id,
+                    'binding': submission['binding'], 'actor': user['username'], 'decision': decision,
+                    'reason': reason, 'reportIds': {
+                        'verification': (article.get('verification') or {}).get('id'),
+                        'editor': (article.get('editorReview') or {}).get('id'),
+                        'schema': (article.get('schemaResult') or {}).get('id')},
+                    **details,
+                    **({'draftSite': body['draftSite']} if 'draftSite' in body else {}),
+                }, db=db)
+                if decision != 'approve_internal':
+                    article['n5ApprovalId'] = record['id']
+                if decision == 'reject':
+                    article.update(status='rejected')
+                self.repo.audit(user['username'], 'content-review', decision, db, articleId=article_id,
+                                revisionId=self.current(article), submissionId=submission_id, reason=reason,
+                                **details,
+                                **({'site': body['draftSite'], 'actionType': 'draft'} if 'draftSite' in body else {}))
             return record
         raise ApiError(404, 'Không tìm thấy thao tác N5.')
 
@@ -273,7 +363,7 @@ class N5API:
             raise ApiError(409, 'Cần duyệt nội dung đúng snapshot/báo cáo trước khi xuất bản.')
         return approval
 
-    def propose(self, article, brand, body, user):
+    def propose(self, article, brand, body, user, *, draft_approval_id=None, previous_draft=None):
         action = body.get('action')
         if action not in {'draft', 'publish', 'update', 'delete', 'slug'}:
             raise ApiError(400, 'action phải là draft/publish/update/delete/slug.')
@@ -291,12 +381,17 @@ class N5API:
         errors = publication_reasons(article, brand, revision_data(article, brand)['revisionId'], self.connection.config.allow_fixture_publish)
         if errors:
             raise ApiError(409, ' '.join(errors))
-        approval = self.approved(article, brand) if action != 'draft' else None
+        requires_approval = action != 'draft' or bool(user.get('newsroomId'))
+        approval = self.approved(article, brand) if requires_approval else None
+        if draft_approval_id and approval['id'] != draft_approval_id:
+            raise ApiError(409, 'Quyết định nội dung đã đổi. Chưa gửi bản nháp.')
         remote = self.posts.read(target, post_id=remote_id) if remote_id else None
         if remote_id and not remote:
             raise ApiError(409, 'Không tìm thấy bài WordPress đích.')
         if action == 'draft' and remote and remote.get('status') != 'draft':
             raise ApiError(409, 'Không dùng draft để sửa bài đang công khai.')
+        if previous_draft and remote_fingerprint(remote) != previous_draft['result']['fingerprint']:
+            raise ApiError(409, 'Bản nháp WordPress đã đổi bên ngoài Folia; không tự ghi đè.')
         if action in {'update', 'slug'} and remote.get('status') != 'publish':
             raise ApiError(409, 'update/slug yêu cầu bài đích đang publish.')
         if action == 'delete' and remote.get('status') == 'trash':
@@ -312,7 +407,8 @@ class N5API:
         content = render(article, article['schemaResult']['jsonld']) + '\n' + marker
         payload = {'articleId': article['id'], 'revisionId': revision_data(article, brand)['revisionId'],
                    'publicationPolicy': PUBLICATION_POLICY,
-                   'binding': report_binding(article, brand), 'contentApprovalId': approval['id'] if approval else None,
+                   'binding': report_binding(article, brand),
+                   'contentApprovalId': approval['id'] if approval else None,
                    'reportIds': {'verification': (article.get('verification') or {}).get('id'),
                                  'editor': (article.get('editorReview') or {}).get('id'),
                                  'schema': (article.get('schemaResult') or {}).get('id')},
@@ -328,8 +424,8 @@ class N5API:
             current = self.article(article['id'])
             if report_binding(current, self.store.state['brand']) != payload['binding']:
                 raise ApiError(409, 'Bài đã đổi trong khi đọc WordPress; lập yêu cầu mới.')
-            if action != 'draft':
-                self.approved(current, self.store.state['brand'])
+            if approval and self.approved(current, self.store.state['brand'])['id'] != approval['id']:
+                raise ApiError(409, 'Quyết định nội dung đã đổi; lập yêu cầu mới.')
             # Conservative single-site serialization covers both create-by-slug and
             # later actions addressed by remote ID, including unresolved creates.
             scope = f"wordpress:{target['id']}"
@@ -369,6 +465,14 @@ class N5API:
                                 reportIds=job['payload']['reportIds'], payloadHash=job['payloadHash'], reason=reason)
                 return result
 
+    def check_current_draft(self, payload):
+        article = self.article(payload['articleId'])
+        brand = self.store.state['brand']
+        if (self.current(article) != payload['revisionId'] or
+                report_binding(article, brand) != payload['binding'] or
+                self.approved(article, brand)['id'] != payload.get('contentApprovalId') or self.gate(article)):
+            raise ApiError(409, 'Bài hoặc điều kiện đã đổi. Chưa gửi bản nháp cũ.')
+
     def execute(self, job, user):
         job = self.repo.job(job['id'])
         if job['state'] == 'succeeded':
@@ -380,7 +484,13 @@ class N5API:
             raise ApiError(409, 'Chưa có quyết định con người cho payload này.')
         if self.posts.target() != payload['site']:
             raise ApiError(409, 'Website không còn khớp quyết định.')
-        claimed = self.repo.claim(job['id'], user['username'], lease_seconds=120)
+        newsroom_draft = payload['action'] == 'draft' and bool(user.get('newsroomId'))
+        with self.store.lock:
+            if newsroom_draft:
+                if not user.get('canPublish'):
+                    raise ApiError(403, 'Tài khoản không có quyền gửi bản nháp WordPress.')
+                self.check_current_draft(payload)
+            claimed = self.repo.claim(job['id'], user['username'], lease_seconds=120)
         token = claimed['leaseToken']
         try:
             if payload['remoteId']:
@@ -395,6 +505,9 @@ class N5API:
                     if matched:
                         return self.repo.finish(job['id'], token, result=matched)
                     raise ApiError(409, 'Slug đã tồn tại với nội dung khác; không tạo trùng/ghi đè.')
+            if newsroom_draft:
+                with self.store.lock:
+                    self.check_current_draft(payload)
             response = self.posts.write(payload)
             remote_id = str(response.get('ID', ''))
             try:

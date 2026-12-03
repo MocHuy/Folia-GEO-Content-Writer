@@ -20,6 +20,12 @@ Agent gửi nội dung tới **WordPress thử nghiệm của nhóm qua REST API
 
 Đề không đặt tên JSON Schema bài xuất bản riêng. Đầu ra/hành vi cần có là WordPress draft/published ID hoặc URL, điểm chờ duyệt có thể tiếp tục, khả năng chống tạo trùng và audit các quyết định.
 
+### Duyệt nội bộ khi còn mục chặn
+
+Chủ tòa soạn có thể xác nhận **Vẫn duyệt nội bộ** sau khi xem danh sách mục chặn và nhập lý do. Backend kiểm lại quyền chủ tòa soạn, bản gửi duyệt, phiên bản, binding báo cáo và danh sách mục chặn. Lịch sử lưu người duyệt, thời điểm, lý do và các mục chặn đã xác nhận. Reviewer và tổng biên tập không được dùng thao tác này.
+
+**Đã duyệt nội bộ, còn mục cần xử lý** không phải phê duyệt xuất bản theo UC-10. Quyết định không cấp quyền tạo JSON-LD, gửi bản nháp hoặc đăng WordPress. Sau khi xử lý các mục chặn, phải duyệt lại nội dung theo luồng thường. Điều kiện khóa duyệt xuất bản trong bảng trên giữ nguyên.
+
 ## 2. Repo hiện có gì
 
 | Thành phần | Bằng chứng và giới hạn |

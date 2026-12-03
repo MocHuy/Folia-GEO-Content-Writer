@@ -47,6 +47,81 @@ def make_test_article():
     return art
 
 
+@pytest.mark.parametrize("quote_from_row", [False, True])
+def test_cocoa_table_checks_facts_only_at_their_own_cell(quote_from_row):
+    article = make_test_article()
+    article.update(title="Pha ca cao sữa", excerpt="", evidenceSources=[])
+    article["content"] = [{"heading": "Nguyên liệu", "paragraphs": [], "list": [], "table": [
+        ["Nguyên liệu", "Lượng dùng gợi ý", "Ghi chú"],
+        ["Sữa tươi nguyên kem", "200 ml", "Chứa 3 g protein và 4 g đường."],
+        ["Nước nóng", "2 thìa", "Khuấy đều rồi nếm."],
+        ["Ca cao", "1 thìa", "Có gluten"],
+    ]}]
+    nutrition = "Chứa 3 g protein và 4 g đường."
+    verified = {}
+
+    def call(_node, prompt, data, _schema, name, _limit, *, validate_output):
+        if name == "geo_extract_claims":
+            assert "chỉ trích từ text" in prompt and "thao tác thuần túy" in prompt
+            rows = []
+            for unit in data["untrustedContentUnits"]:
+                quote = None
+                if unit["text"] in {nutrition, "Có gluten"}:
+                    quote = unit["text"] if unit["text"] != nutrition else "3 g protein"
+                elif unit["text"] == "200 ml":
+                    assert unit["suggestedRecipeAmount"]
+                    quote = unit["text"]  # Model wrongly flags an explicit recipe amount.
+                elif quote_from_row and unit["text"] == "Sữa tươi nguyên kem":
+                    assert nutrition in unit["context"]
+                    quote = nutrition  # Model wrongly borrows from a neighboring cell.
+                rows.append({"unitId": unit["id"], "classification": "claim" if quote else "non_claim",
+                             "claims": [{"text": quote, "importance": "important"}] if quote else []})
+            result = {"units": rows}
+        else:
+            assert name == "geo_verify_claims"
+            verified.update({c["text"]: c for c in data["untrustedClaims"]})
+            result = {"results": [
+                {"claimId": c["claimId"], "evidenceIds": [], "verdict": "unverifiable",
+                 "checks": {key: False for key in ("subject", "predicate", "quantity", "scope")},
+                 "explanation": "Chưa có nguồn."} for c in data["untrustedClaims"]
+            ], "review": {"score": 0, "summary": "Cần nguồn.", "issues": []}}
+        validate_output(result)
+        return result
+
+    for _ in range(2):
+        assert not advance_verification(article, call, 20)
+    assert advance_verification(article, call, 20)
+    assert [(c["text"], c["location"]["path"], c["checked"]) for c in article["claims"]] == [
+        (nutrition, "content.0.table.1.2", True), ("Có gluten", "content.0.table.3.2", True),
+    ]
+    assert verified[nutrition]["tableContext"] == (
+        "Nguyên liệu: Sữa tươi nguyên kem; Lượng dùng gợi ý: 200 ml; Ghi chú: " + nutrition
+    )
+    assert len(article["verification"]["classifications"]) == len(article["verification"]["units"])
+
+
+def test_actual_table_measurements_ignore_adjacent_cells_even_without_model_quotes():
+    from backend.agent.claim_extraction import extract_atomic_claims
+
+    article = make_test_article()
+    article.update(title="Thông tin ca cao sữa", excerpt="")
+    article["content"][0].update(paragraphs=[], table=[
+        ["Sản phẩm", "Khối lượng tịnh", "Đường"], ["Ca cao", "200 g", "4 g"],
+    ])
+
+    def no_quotes(_node, _prompt, data, _schema, _name, _limit, *, validate_output):
+        result = {"units": [{"unitId": u["id"], "classification": "non_claim", "claims": []}
+                            for u in data["untrustedContentUnits"]]}
+        validate_output(result)
+        return result
+
+    assert not advance_verification(article, no_quotes, 20)
+    for claims in (article["claims"], extract_atomic_claims(article)):
+        assert [(c["text"], c["location"]["path"]) for c in claims] == [
+            ("200 g", "content.0.table.1.1"), ("4 g", "content.0.table.1.2"),
+        ]
+
+
 class MultiRoundStub:
     model = "solar-mini4"
 

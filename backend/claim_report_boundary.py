@@ -65,7 +65,8 @@ def normalize_claim_report(report, article):
     for claim in report['claims']:
         location = claim['location']['path']
         matches = [u for u in plan if (u['path'] == location or u['path'].startswith(location + '.')
-                   or location.startswith(u['path'] + '.')) and clean(claim['text']) in clean(u['context'])]
+                   or location.startswith(u['path'] + '.'))
+                   and clean(claim['text']) in clean(u['text'] if u['category'] == 'table' else u['context'])]
         if not matches:
             reject('Claim không xuất hiện nguyên văn tại vị trí báo cáo.')
         evidence = []

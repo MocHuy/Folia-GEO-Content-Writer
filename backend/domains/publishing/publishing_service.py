@@ -1,6 +1,6 @@
 from ...shared.crypto_utils import content_hash, digest, evidence_hash
 from ..editorial.approval_gate import reasons
-from ...n5_contracts import editor_gate_errors
+from ...n5_contracts import GROUPS, editor_gate_errors
 from ...n5_schema import validate as validate_schema_jsonld
 
 
@@ -39,6 +39,16 @@ def evaluate_content_gate(article: dict, brand: dict, revision_id: str) -> list[
     errors += editor_gate_errors(article.get("editorReview") or {}, article, revision_id,
                                  allow_fixture=article.get("engine") != "ai")
     return list(dict.fromkeys(errors))
+
+
+def content_warnings(article: dict) -> list[str]:
+    """Only non-compliance findings on a report that already passed the gate."""
+    review = article.get("editorReview") or {}
+    return list(dict.fromkeys(
+        f"{item['message']} {item['suggestion']}".strip()
+        for item in review.get("items", [])
+        if not item["passed"] and GROUPS[item["group"]] in {"seo", "geo", "brand"}
+    ))
 
 
 def evaluate_publication_gate(article: dict, brand: dict, revision_id: str, allow_fixture: bool = False) -> list[str]:

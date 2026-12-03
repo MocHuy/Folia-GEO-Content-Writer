@@ -114,6 +114,45 @@
 }
 .publication-panel summary:focus-visible { outline: 2px solid var(--accent); }
 .publication-panel ul { padding-left: 20px; margin: 6px 0 0; }
+.publication-issue-details { width: 100%; }
+.publication-issue-details > summary {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.publication-issue-details > summary:hover { color: var(--accent-strong); }
+.publication-approval-confirm { overflow-wrap: anywhere; }
+.publication-panel .publication-issue-list,
+.publication-approval-confirm .publication-issue-list {
+  margin: 8px 0 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  list-style: none;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.publication-issue-list > li {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+.publication-issue-list > li + li { border-block-start: 1px solid var(--line); }
+.publication-issue-list > li::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  margin-block-start: calc((1lh - 4px) / 2);
+  border-radius: 50%;
+  background: var(--amber);
+}
 .publication-condition form,
 .publication-request-fields {
   display: grid;

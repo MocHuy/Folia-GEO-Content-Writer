@@ -61,7 +61,8 @@ test('newsroom profile groups identity and fields, article keeps tools separate 
   } } })).json();
   await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${room.id}`);
   await page.goto(`/#newsrooms/${room.id}`);
-  await page.getByRole('complementary', { name: 'Hồ sơ thương hiệu' }).getByRole('button', { name: 'Chỉnh sửa' }).click();
+  await page.getByRole('button', { name: /mở menu tài khoản$/ }).click();
+  await page.getByRole('menuitem', { name: 'Cài đặt tòa soạn' }).click();
   const modal = page.getByRole('dialog', { name: 'Cài đặt tòa soạn' });
   await expect(modal.getByRole('complementary', { name: 'Thông tin tòa soạn' })).toContainText('@' + username);
   await expect(modal.getByLabel(/Giới thiệu thương hiệu/)).toBeVisible();
