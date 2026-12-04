@@ -25,8 +25,9 @@ import PublicationPanel from "./PublicationPanel";
 import "./writer.css";
 import EvidenceInspector from "../../EvidenceInspector";
 import SourceDetails from "../../SourceDetails";
+import SourceManager from "../research/SourceManager";
+import ArticleCategories from "../research/ArticleCategories";
 import {
-  Empty,
   Modal,
   StatusTag,
   dateLabel,
@@ -214,6 +215,7 @@ export default function ArticleDetail({
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [locationMessage, setLocationMessage] = useState("");
   const live = article.engine === "ai";
@@ -312,6 +314,7 @@ export default function ArticleDetail({
     article.status !== "published" &&
     !!article.content.length &&
     connected;
+  const canManageKnowledge = (role === 'writer' || role === 'owner') && connected && !busy && article.status !== 'published';
   const canRevise =
     (role === "writer" || role === "owner") &&
     live &&
@@ -599,6 +602,11 @@ export default function ArticleDetail({
         </p>
       )}
       {!live && <p className="article-attribution"><span className="engine-label">Dữ liệu mẫu</span></p>}
+      <ArticleCategories articleId={article.id} categories={article.categories} readOnly={!canManageKnowledge} refresh={refresh} />
+      {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
+      <details className="article-context-details" onToggle={e => setKnowledgeOpen(e.currentTarget.open)}><summary>Tri thức của bài</summary>
+        {knowledgeOpen && <SourceManager articleId={article.id} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
+      </details>
       <details className="article-context-details">
         <summary>Thông tin bài viết</summary>
         <dl>
@@ -754,7 +762,7 @@ export default function ArticleDetail({
                           Tìm nguồn mới trên web
                         </option>
                         <option value="library">
-                          Kho nguồn đã lưu ({librarySourceCount})
+                          Nguồn đã lưu ({librarySourceCount})
                         </option>
                       </select>
                     </label>
@@ -1060,26 +1068,7 @@ export default function ArticleDetail({
                     </div>
                   </div>
                   <div id="article-sources-panel" role="tabpanel" aria-labelledby="article-sources-tab" hidden={!sourcesOpen}>
-                    <div className="panel-section-heading">
-                      <h2>Nguồn đã dùng</h2>
-                      <p>Bé Tiêu đã tìm được {article.sourceIds.length} nguồn làm căn cứ cho bài viết.</p>
-                    </div>
-                    {article.sourceIds.map((id, index) => {
-                      const source = sources.find((item) => item.id === id);
-                      return source ? (
-                        <button key={id} className="article-source-row" onClick={() => setSourceOpen(source)}>
-                          <span className="source-index">[{index + 1}]</span>
-                          <span>
-                            <strong>{source.title}</strong>
-                            <small>{source.origin === "self-authored-fixture" ? "Nguồn mẫu tự biên soạn" : source.domain} · {source.collection}</small>
-                          </span>
-                          <ArrowRight size={16} />
-                        </button>
-                      ) : (
-                        <p key={id} className="source-security-note">Không tải được nguồn [{index + 1}]. Không coi citation này là đã xác minh.</p>
-                      );
-                    })}
-                    {!article.sourceIds.length && <Empty title="Chưa có nguồn">Nguồn xuất hiện sau bước nghiên cứu.</Empty>}
+                    {sourcesOpen && <SourceManager articleId={article.id} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
                   </div>
                 </div>
               )}

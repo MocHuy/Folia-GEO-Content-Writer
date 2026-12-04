@@ -292,7 +292,7 @@ export default function ArticleComposer({
               onClick={() => setResearchMode("library")}
             >
               <BookOpen size={13} aria-hidden="true" />
-              <span>Kho nguồn ({webSources.length})</span>
+              <span>Nguồn đã lưu ({webSources.length})</span>
             </button>
           </div>
 
@@ -337,11 +337,11 @@ export default function ArticleComposer({
             <div className="composer-notice">
               <span>
                 {researchMode === "web"
-                  ? "Tìm kiếm web chưa sẵn sàng. Bạn có thể chuyển sang Kho nguồn hoặc lưu nháp trước."
-                  : "Kho nguồn chưa có tài liệu web. Bạn có thể thêm nguồn ngay hoặc chọn Lưu nháp."}
+                  ? "Tìm kiếm web chưa sẵn sàng. Bạn có thể chọn nguồn đã lưu hoặc lưu nháp trước."
+                  : "Chưa có tài liệu web. Bạn có thể thêm nguồn trong Quản lý nguồn hoặc chọn Lưu nháp."}
               </span>
               <button type="button" className="text-link" onClick={onOpenSources}>
-                Mở kho nguồn <ArrowRight size={13} aria-hidden="true" />
+                Quản lý nguồn <ArrowRight size={13} aria-hidden="true" />
               </button>
             </div>
           )}

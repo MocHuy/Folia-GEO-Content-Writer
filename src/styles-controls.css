@@ -14,6 +14,7 @@ body select {
   cursor: pointer;
 }
 body select:disabled { cursor: not-allowed; opacity: .5; }
+.source-manager select { font-family: 'Inter Variable', Inter, sans-serif; height: 32px; min-height: 32px; font-size: 12px; width: 100%; }
 @supports not (appearance: base-select) {
   body select { appearance: none; padding-right: 30px; background: var(--surface) var(--icon-chevron-down-muted) right 10px center/14px no-repeat; color-scheme: light; }
 }

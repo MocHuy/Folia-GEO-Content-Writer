@@ -11,6 +11,7 @@ export type Status =
   | "rejected"
   | "failed";
 export type Page =
+  | "knowledge"
   | "brand-workflow"
   | "prompt-dedup"
   | "articles"
@@ -28,6 +29,10 @@ export interface SourceVersionSummary {
 }
 
 export interface ExtractionQuality {
+  status?: "extracted" | "incomplete";
+  reasons?: string[];
+  textScope?: string;
+  charset?: string;
   rawCounts?: {
     tables: number;
     headings: number;
@@ -48,9 +53,14 @@ export interface ExtractionQuality {
 }
 
 export interface SourceRawHtml {
-  hash: string;
-  path: string;
-  bytes: number;
+  hash?: string;
+  path?: string;
+  bytes?: number;
+  sha256?: string;
+  sidecarPath?: string;
+  byteSize?: number;
+  storage?: string;
+  kind?: string;
 }
 
 export interface SourceFetchStats {
@@ -75,6 +85,10 @@ export interface EvidenceChunk {
 export interface Source {
   id: string;
   title: string;
+  author?: string | null;
+  sourceUpdatedAt?: string | null;
+  categories?: string[];
+  sourceKind?: 'external_source' | 'brand_material';
   collection: string;
   domain: string;
   originalUrl: string | null;
@@ -89,6 +103,7 @@ export interface Source {
   snapshotId?: string;
   currentSnapshotId?: string;
   contentHash?: string;
+  textScope?: string;
   snapshotCount?: number;
   duplicateOf?: string | null;
   versions?: SourceVersionSummary[];
@@ -287,6 +302,8 @@ export interface RefreshProposal {
 
 export interface Article {
   id: string;
+  categories?: string[];
+  sourceWarnings?: { domain?: string; message: string; reason: string; at: string }[];
   title: string;
   topic?: string;
   keyword: string;
@@ -310,6 +327,16 @@ export interface Article {
   progress: number;
   stageIndex?: number;
   sourceIds: string[];
+  articleSources?: {
+    id: string; articleId: string; sourceId?: string; snapshotId?: string;
+    originalUrl: string | null; normalizedUrl: string; domain?: string;
+    sourceKind: 'external_source' | 'brand_material';
+    contentStatus: 'not_fetched' | 'ready' | 'fetch_failed';
+    tierMode: 'inherited' | 'override'; domainAssessmentId?: string | null;
+    versions: string[]; metadataOverrides?: Record<string, unknown>;
+  }[];
+  sourceUsage?: { articleId: string; sourceId: string; snapshotId: string; chunkId: string;
+    contentVersion: number; location: string; usedAt: string }[];
   keywords?: string[];
   primaryKeyword?: string;
   summary?: string;
@@ -549,6 +576,9 @@ export interface FetchFailureItem {
 }
 
 export interface ResearchStatus {
+  domainPolicy?: { domain: string; tier: string; topics: string[] }[];
+  policyVersion?: number;
+  excludedDomains?: string[];
   configured: boolean;
   provider: string;
   canFetch: boolean;

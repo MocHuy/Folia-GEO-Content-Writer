@@ -87,11 +87,30 @@ class Store:
             state["sources"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM sources ORDER BY position")]
         if state.get("schemaVersion") != 3:
             raise ValueError("Workspace không tương thích.")
-        return state
+        return self.source_repo.unpack(state)
 
     def save(self):
         with self.atomic_change():
             pass
+
+    def update_source_metadata(self, source, changes):
+        """Persist a source metadata edit without rewriting articles or verifying every blob."""
+        with self.lock:
+            with self.connect() as db:
+                db.execute('BEGIN IMMEDIATE')
+                current = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
+                if current != self.generation:
+                    raise ApiError(409, 'Workspace đã thay đổi. Tải lại trước khi thử lại.')
+                row = db.execute('SELECT data FROM sources WHERE id=?', (source['id'],)).fetchone()
+                if not row:
+                    raise ApiError(404, 'Không tìm thấy nguồn.')
+                packed = json.loads(row[0])
+                target = packed['metadata'] if '_sourceRef' in packed else packed
+                target.update(copy.deepcopy(changes))
+                db.execute('UPDATE sources SET data=? WHERE id=?', (json.dumps(packed, ensure_ascii=False), source['id']))
+                db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")
+            source.update(copy.deepcopy(changes))
+            self.generation += 1
 
     @contextmanager
     def atomic_change(self):
@@ -118,18 +137,24 @@ class Store:
                 raise
 
     def _write_state(self, db):
-        for key, value in self.state.items():
+        from ..domains.knowledge.article_sources import sync_usage
+        for article in self.state['articles']:
+            sync_usage(article)
+        for source in self.state['sources']:
+            self.source_repo.sync_source_snapshot(db, source)
+        persisted = self.source_repo.pack(self.state, db)
+        for key, value in persisted.items():
             if key not in ("articles", "sources"):
                 db.execute("INSERT INTO workspace_meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value=excluded.value", (key, json.dumps(value, ensure_ascii=False)))
         db.execute("DELETE FROM articles")
         db.executemany("INSERT INTO articles VALUES (?, ?, ?)", (
             (item["id"], index, json.dumps(item, ensure_ascii=False))
-            for index, item in enumerate(self.state["articles"])
+            for index, item in enumerate(persisted["articles"])
         ))
         db.execute("DELETE FROM sources")
         db.executemany("INSERT INTO sources VALUES (?, ?, ?)", (
-            (item["id"], index, json.dumps(item, ensure_ascii=False))
-            for index, item in enumerate(self.state["sources"])
+            (self.state['sources'][index]['id'], index, json.dumps(item, ensure_ascii=False))
+            for index, item in enumerate(persisted["sources"])
         ))
         for article in self.state['articles']:
             self.n5.capture(db, article, self.state['brand'])

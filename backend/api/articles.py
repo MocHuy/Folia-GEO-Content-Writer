@@ -77,7 +77,8 @@ class ArticleAPI:
                 raise ApiError(409, 'Bài đã thay đổi, hãy tải lại trước khi làm mới.')
             snapshot = copy.deepcopy(article)
             brand = copy.deepcopy(self.store.state['brand'])
-            research = retrieve(real_sources(self.store.state['sources']),
+            from ..domains.knowledge.article_sources import attached_sources
+            research = retrieve(real_sources(attached_sources(article, self.store.state['sources'])),
                                 article['title'] + ' ' + instruction, brand=brand, top_k=16)
             sources = {s['id']: copy.deepcopy(s) for s in article.get('evidenceSources', [])}
             for source in research['sources']:
@@ -132,7 +133,8 @@ class ArticleAPI:
         if type(max_age) is not int or not 1 <= max_age <= 120:
             raise ApiError(400, 'maxAgeMonths phải là số nguyên từ 1 đến 120.')
         state = self.store.state
-        library = real_sources(state.get('sources', []))
+        from ..domains.knowledge.article_sources import attached_sources
+        library = real_sources(attached_sources(article, state.get('sources', [])))
         query = f"{article.get('title', '')} {article.get('keyword', '')}".strip()
         research = retrieve(library, query, brand=state.get('brand'), top_k=16)
         source_map = {}
@@ -547,7 +549,8 @@ class ArticleAPI:
                     # Recheck the saved draft against its original sources, without mixing model verdicts.
                     a.pop('editorialRequest', None)
                 else:
-                    research = retrieve(real_sources(state['sources']), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
+                    from ..domains.knowledge.article_sources import attached_sources
+                    research = retrieve(real_sources(attached_sources(a, state['sources'])), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
                     a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
             invalidate(a)
             touch(a)

@@ -33,6 +33,15 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       PORT: "3001"
       HOST: 0.0.0.0
+      EMBEDDING_DEVICE: cuda
+      HF_HOME: /app/.local/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     ports:
       - "127.0.0.1:3001:3001"
     healthcheck:
