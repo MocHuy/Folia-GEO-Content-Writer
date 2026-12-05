@@ -38,6 +38,10 @@ def resolve_trust_tier(source: Dict[str, Any], env_tiers: Optional[Dict[str, str
     if not isinstance(meta, dict):
         meta = {}
 
+    effective = source.get('effectiveTrustTier', meta.get('effectiveTrustTier'))
+    if effective in {'A', 'B', 'C'}:
+        return effective, 'tenant_policy'
+
     # 1. Manual / Explicit tag in metadata or top-level
     if meta.get("trustTier") in {"A", "B", "C"}:
         return meta["trustTier"], "manual"
@@ -85,9 +89,6 @@ def verify_quote_offsets(chunk: Dict[str, Any], snapshot_content: str) -> Tuple[
 
     extracted = snapshot_content[start:end]
     if extracted != quote:
-        # Check whitespace-normalized fallback
-        if clean(extracted) == clean(quote):
-            return True, "Valid (whitespace normalized)"
         return False, f"Quote mismatch: offset content does not equal quote text"
 
     return True, "Valid"
@@ -207,7 +208,9 @@ def adjudicate_evidence(
     valid_chunks = []
     for c in safe_chunks:
         sid = c.get("snapshotId")
-        if snapshots and sid in snapshots:
+        if snapshots is not None:
+            if sid not in snapshots:
+                continue
             valid, msg = verify_quote_offsets(c, snapshots[sid])
             if not valid:
                 continue

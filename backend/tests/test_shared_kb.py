@@ -255,7 +255,7 @@ def test_dry_run_never_modifies_storage(tmp_path):
 
 
 def test_policy_missing_snapshot_and_nonliteral_quote_are_unverifiable():
-    from backend.domains.knowledge.evidence_policy import adjudicate_evidence, verify_quote_offsets
+    from backend.agent.evidence_policy import adjudicate_evidence, verify_quote_offsets
     source = snapshot(dict(id='a', title='A', originalUrl='https://www.fda.gov/a', origin='web',
                            trustTier='A', content='Coffee has a mass of 40 g.'))
     claim = dict(text=source['content'], claimType='numerical')

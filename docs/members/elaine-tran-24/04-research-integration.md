@@ -19,3 +19,5 @@ Cấu hình `GOOGLE_SAFE_BROWSING_API_KEY`, Tavily và LLM theo [task search](01
 Nhóm scope và kiểm chứng chạy offline đã đạt 75 test trước khi chia commit; web build thành công. Đây là kết quả working tree, không phải bằng chứng mọi commit trung gian đã pass độc lập. Full test/eval còn bị chặn do môi trường thiếu `mcp` và test Bé Mè import `_KEY_COOLDOWNS` không có trong client hiện tại. UI lint còn báo một raw hex trong CSS quản lý nguồn.
 
 Các lỗi thiếu snapshot/sai nguyên văn trích dẫn được sửa riêng trong commit UC04, không thay đổi cách tìm kiếm UC02. Khi cung cấp map snapshot, mọi chunk phải có snapshot tương ứng và quote phải khớp chính xác đoạn nội dung tại offsets. Test eval dùng snapshot giả lập tường minh, không gọi provider thật.
+
+Commit UC04 kèm các module `fact_checker.py`, `claim_extraction.py`, `claim_report.py`, `evidence_policy.py`, `factcheck_policy.py`, `checker_retrieval.py` trong domain knowledge vì test lưu trữ tham chiếu checker của domain. Checker dùng index tạm, không ghi embeddings vào kho dùng chung. Bộ đánh giá admin, dataset và các luồng UC04 thử nghiệm khác vẫn ngoài phạm vi.

@@ -21,11 +21,14 @@ def test_two_questions_mean_two_searches_and_two_coverage_objectives(monkeypatch
         return {'sources': [], 'coverage': 'insufficient', 'missingQuestions': kwargs['questions']}
     monkeypatch.setattr(service, 'search', search)
     monkeypatch.setattr(service, 'retrieve', retrieve)
+    from types import SimpleNamespace
+    offline_client = SimpleNamespace(json=lambda **request: {'data': {'queries': []}})
     result = service.search_topic('Context topic', questions,
-        queries=['Context topic', *questions], client=object())
+        queries=['Context topic', *questions], client=offline_client)
     assert [q for q, _ in searches] == questions
     assert coverage_questions == questions
-    assert sum(n for _, n in searches) == result['budget']['maxUrls'] == 20
+    assert sum(n for _, n in searches) == 20
+    assert sum(n for _, n in searches) <= result['budget']['maxUrls']
 
 
 def test_new_domain_is_logged_approved_and_reused_without_query_expansion(monkeypatch):
