@@ -4,7 +4,7 @@
 
 | UC | Chức năng hiện có | Kiểm chứng và giới hạn |
 | --- | --- | --- |
-| UC-01 | Phân tích brief có provenance, lưu hồ sơ, sinh câu hỏi B03 và lọc trùng B04 trong tòa soạn. | Có bộ 40 câu intent và năm tình huống. Lượt `1796186149520757593` đạt 40/40 intent, 3/5 tình huống; chưa ổn định và nhãn còn chờ kiểm chéo. |
+| UC-01 | Phân tích brief có provenance, lưu hồ sơ, sinh câu hỏi B03 và lọc trùng B04 trong tòa soạn. | Có bộ 40 câu intent và năm tình huống. Lượt `1796186149520757593` đạt 40/40 intent, 3/5 tình huống; năm lượt chạy lệnh ngày 05/12/2026 đạt 2/5 đến 4/5, chưa lượt nào 5/5. Chưa ổn định và nhãn còn chờ kiểm chéo. |
 | UC-07 | LLM và retrieval trên hai kho Trước/Sau cố định; 5 chỉ số, batch, cache, ledger và tiếp tục. | Bộ 50 câu mẫu có kết quả 50/50 nhắc, 50/50 trích dẫn, 49/50 sắc thái trong checkpoint được rà. Chưa có mini-web nghiệm thu. |
 
 [Báo cáo UC01](bao-cao-uc-01.md) · [Báo cáo UC07](bao-cao-uc-07.md) · [Bàn giao kỹ thuật](n61-handoff.md) · [Báo cáo cá nhân](../../members/donguit2006/README.md) · [Hướng dẫn eval](../../../evals/brand/README.md).

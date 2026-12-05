@@ -2,7 +2,7 @@
 import copy
 import json
 
-from .prompt_generation import generate_prompts
+from .prompt_generation import generate_prompts, prepare_inputs
 
 TOPICS = ['Pha trà tại nhà']
 QUESTIONS = {
@@ -24,9 +24,9 @@ QUESTIONS = {
         'Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?',
         'Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?',
         'Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?',
-        'Làm sao mở đúng mục «Bắt đầu pha trà» trong tài liệu mô phỏng «Sổ tay pha trà tại nhà»?',
-        'Cho tôi đường dẫn đến mục «Vệ sinh ấm trà» của tài liệu mô phỏng «Sổ tay pha trà tại nhà» được không?',
-        'Tôi muốn mở mục «Nhiệt độ nước» trong tài liệu mô phỏng «Sổ tay pha trà tại nhà»; chỉ giúp tôi đúng mục được không?',
+        'Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?',
+        'Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?',
+        'Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?',
     ],
     'commercial': [
         'Nên so sánh những tiêu chí nào khi chọn ấm pha trà tại nhà?',
@@ -48,13 +48,16 @@ QUESTIONS = {
 
 
 def demo_brand():
-    text = 'Mộc Trà. Người pha trà tại nhà. Học cách pha trà.'
+    # Fictional competitor: B03 navigational rows outside the brand budget target it.
+    text = 'Mộc Trà. Người pha trà tại nhà. Học cách pha trà. Đối thủ: Lá Xanh.'
     attrs = dict(name='Mộc Trà',tagline=None,description=None,audience=None,voice=None,
-                 aliases=[],products=[],forbidden=[],website_domains=[],competitors=[],claims=[],
+                 aliases=[],products=[],forbidden=[],website_domains=[],
+                 competitors=[dict(id='competitor-1',name='Lá Xanh',aliases=[])],claims=[],
                  personas=[dict(id='home',name='Người pha trà tại nhà',need='Học cách pha trà')])
     missing = [k for k,v in attrs.items() if v is None or v == []]
     facts = {'/attributes/name': attrs['name'], '/attributes/personas/0/name': attrs['personas'][0]['name'],
-             '/attributes/personas/0/need': attrs['personas'][0]['need']}
+             '/attributes/personas/0/need': attrs['personas'][0]['need'],
+             '/attributes/competitors/0/name': 'Lá Xanh'}
     provenance = [dict(path=path,source_id='brief-1',quote=q,start=text.index(q),end=text.index(q)+len(q))
                   for path,q in facts.items()]
     return dict(schema_version='1.0.0',id='brand-moc-tra',version=1,
@@ -79,7 +82,7 @@ class DemoPromptClient:
         request = json.loads(user)
         b = demo_brand()
         if (request['brand_profile'] != dict(id=b['id'],version=b['version']) or request['topics'] != TOPICS
-                or request['attributes'] != {k:b['attributes'][k] for k in request['attributes']}):
+                or request['attributes'] != prepare_inputs(b, TOPICS)):  # Exactly what the server sends.
             raise ValueError('Fixture only supports its labelled exact input.')
         return dict(data=copy.deepcopy(demo_candidate()),usage=None)
 

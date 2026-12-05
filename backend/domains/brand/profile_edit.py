@@ -6,7 +6,7 @@ from .brand_brief import LABELS, fact_leaves
 from .brand_service import BrandDomainError, REQUIRED_BRAND_FIELDS
 
 LIMITS = {**{field: high for field, (_, high) in REQUIRED_BRAND_FIELDS.items()}, 'tagline': 160}
-EDITABLE = {*LIMITS, 'forbidden', 'personas'}
+EDITABLE = {*LIMITS, 'forbidden', 'personas', 'competitors'}
 
 
 def _text(value, label, low, high):
@@ -40,6 +40,33 @@ def _personas(rows, previous):
     return result
 
 
+def _competitors(rows, previous):
+    """Declared competitors; B03 navigational rows outside the brand budget target them."""
+    if not isinstance(rows, list) or len(rows) > 20:
+        raise BrandDomainError('Tối đa 20 đối thủ.')
+    allowed = {row['id'] for row in previous}
+    seen, names, result = set(), set(), []
+    for row in rows:
+        if not isinstance(row, dict) or set(row) not in ({'name', 'aliases'}, {'id', 'name', 'aliases'}):
+            raise BrandDomainError('Mỗi đối thủ cần tên và danh sách bí danh.')
+        if 'id' in row:
+            identifier = row['id']
+            if not isinstance(identifier, str) or identifier not in allowed or identifier in seen:
+                raise BrandDomainError('Mã đối thủ không hợp lệ hoặc bị trùng.')
+            seen.add(identifier)
+        else:
+            identifier = 'competitor-' + uuid4().hex
+        name = _text(row['name'], 'Tên đối thủ', 1, 200)
+        if not isinstance(row['aliases'], list) or len(row['aliases']) > 10:
+            raise BrandDomainError('Mỗi đối thủ có tối đa 10 bí danh.')
+        aliases = [_text(alias, 'Bí danh đối thủ', 1, 200) for alias in row['aliases']]
+        if name.casefold() in names or len({a.casefold() for a in aliases} | {name.casefold()}) != len(aliases) + 1:
+            raise BrandDomainError('Tên và bí danh đối thủ không được trùng.')
+        names.add(name.casefold())
+        result.append(dict(id=identifier, name=name, aliases=aliases))
+    return result
+
+
 def edit_profile(previous, changes):
     if not isinstance(changes, dict) or not changes or set(changes) - EDITABLE:
         raise BrandDomainError('Cần ít nhất một trường hồ sơ có thể chỉnh sửa.')
@@ -57,6 +84,8 @@ def edit_profile(previous, changes):
             value = [_text(term, 'Từ cấm', 1, 500) for term in value]
             if len('\n'.join(value)) > 500 or len(value) != len(set(value)):
                 raise BrandDomainError('Danh sách từ cấm tối đa 500 ký tự và không được trùng.')
+        elif field == 'competitors':
+            value = _competitors(value, attrs[field])
         else:
             value = _personas(value, attrs[field])
         if value != attrs[field]:
@@ -77,6 +106,12 @@ def edit_profile(previous, changes):
                 for key in ('name', 'need'):
                     if row[key] == attrs[field][before][key]:
                         retained[f'{root}/{before}/{key}'] = f'{root}/{index}/{key}'
+        elif field == 'competitors':
+            old_index = {row['id']: index for index, row in enumerate(attrs[field])}
+            for index, row in enumerate(value):
+                before = old_index.get(row['id'])
+                if before is not None and row['name'] == attrs[field][before]['name']:
+                    retained[f'{root}/{before}/name'] = f'{root}/{index}/name'
         elif field == 'forbidden':
             old_index = {term: index for index, term in enumerate(attrs[field])}
             for index, term in enumerate(value):

@@ -8,7 +8,7 @@
         "id": "brief-1",
         "kind": "brief",
         "reference": "fixture:prompt-demo",
-        "text": "Mộc Trà. Người pha trà tại nhà. Học cách pha trà."
+        "text": "Mộc Trà. Người pha trà tại nhà. Học cách pha trà. Đối thủ: Lá Xanh."
       }
     ],
     "attributes": {
@@ -21,7 +21,13 @@
       "products": [],
       "forbidden": [],
       "website_domains": [],
-      "competitors": [],
+      "competitors": [
+        {
+          "id": "competitor-1",
+          "name": "Lá Xanh",
+          "aliases": []
+        }
+      ],
       "claims": [],
       "personas": [
         {
@@ -52,6 +58,13 @@
         "quote": "Học cách pha trà",
         "start": 32,
         "end": 48
+      },
+      {
+        "path": "/attributes/competitors/0/name",
+        "source_id": "brief-1",
+        "quote": "Lá Xanh",
+        "start": 59,
+        "end": 66
       }
     ],
     "missing_info": [
@@ -63,7 +76,6 @@
       "products",
       "forbidden",
       "website_domains",
-      "competitors",
       "claims"
     ],
     "confirmed_absent": [],
@@ -101,10 +113,6 @@
         "question": "Bạn có thể bổ sung website_domains không?"
       },
       {
-        "field": "competitors",
-        "question": "Bạn có thể bổ sung competitors không?"
-      },
-      {
         "field": "claims",
         "question": "Bạn có thể bổ sung claims không?"
       }
@@ -117,7 +125,7 @@
   "result": {
     "prompt_set": {
       "schema_version": "1.0.0",
-      "id": "prompts-973705687d6049c89341579e3fe399f5",
+      "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
       "version": 1,
       "errors": [],
       "brand_profile": {
@@ -295,7 +303,7 @@
         },
         {
           "id": "p16",
-          "text": "Làm sao mở đúng mục «Bắt đầu pha trà» trong tài liệu mô phỏng «Sổ tay pha trà tại nhà»?",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
           "intent": "navigational",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -306,7 +314,7 @@
         },
         {
           "id": "p17",
-          "text": "Cho tôi đường dẫn đến mục «Vệ sinh ấm trà» của tài liệu mô phỏng «Sổ tay pha trà tại nhà» được không?",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
           "intent": "navigational",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -317,7 +325,7 @@
         },
         {
           "id": "p18",
-          "text": "Tôi muốn mở mục «Nhiệt độ nước» trong tài liệu mô phỏng «Sổ tay pha trà tại nhà»; chỉ giúp tôi đúng mục được không?",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
           "intent": "navigational",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -639,7 +647,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "tiêu chí phù hợp với nhu cầu cụ thể",
-          "answer_goal": "Một câu trả lời riêng về tiêu chí phù hợp với nhu cầu cụ thể, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tiêu chí phù hợp với nhu cầu cụ thể, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 2,
@@ -647,7 +656,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm thông số trong thông tin sản phẩm đã nêu",
-          "answer_goal": "Một câu trả lời riêng về tìm thông số trong thông tin sản phẩm đã nêu, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm thông số trong thông tin sản phẩm đã nêu, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": true
         },
         {
           "slot": 3,
@@ -655,7 +665,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "so sánh mức độ phù hợp nhu cầu",
-          "answer_goal": "Một câu trả lời riêng về so sánh mức độ phù hợp nhu cầu, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về so sánh mức độ phù hợp nhu cầu, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 4,
@@ -663,7 +674,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "đặt một lựa chọn với yêu cầu cụ thể",
-          "answer_goal": "Một câu trả lời riêng về đặt một lựa chọn với yêu cầu cụ thể, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về đặt một lựa chọn với yêu cầu cụ thể, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 5,
@@ -671,7 +683,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "điều kiện và giới hạn sử dụng",
-          "answer_goal": "Một câu trả lời riêng về điều kiện và giới hạn sử dụng, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về điều kiện và giới hạn sử dụng, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 6,
@@ -679,7 +692,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm hướng dẫn thực hiện",
-          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn thực hiện, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn thực hiện, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": true
         },
         {
           "slot": 7,
@@ -687,7 +701,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "so sánh tổng chi phí",
-          "answer_goal": "Một câu trả lời riêng về so sánh tổng chi phí, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về so sánh tổng chi phí, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 8,
@@ -695,7 +710,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "chọn phương thức thanh toán",
-          "answer_goal": "Một câu trả lời riêng về chọn phương thức thanh toán, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về chọn phương thức thanh toán, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 9,
@@ -703,7 +719,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "các bước thực hiện",
-          "answer_goal": "Một câu trả lời riêng về các bước thực hiện, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về các bước thực hiện, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 10,
@@ -711,7 +728,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm phần giải đáp một vấn đề",
-          "answer_goal": "Một câu trả lời riêng về tìm phần giải đáp một vấn đề, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm phần giải đáp một vấn đề, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": true
         },
         {
           "slot": 11,
@@ -719,7 +737,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "so sánh chất liệu hoặc cấu tạo",
-          "answer_goal": "Một câu trả lời riêng về so sánh chất liệu hoặc cấu tạo, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về so sánh chất liệu hoặc cấu tạo, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 12,
@@ -727,7 +746,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "xác nhận điều kiện nhận hàng",
-          "answer_goal": "Một câu trả lời riêng về xác nhận điều kiện nhận hàng, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về xác nhận điều kiện nhận hàng, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 13,
@@ -735,7 +755,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "nguyên nhân một vấn đề thường gặp",
-          "answer_goal": "Một câu trả lời riêng về nguyên nhân một vấn đề thường gặp, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về nguyên nhân một vấn đề thường gặp, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 14,
@@ -743,7 +764,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm điều kiện giao dịch",
-          "answer_goal": "Một câu trả lời riêng về tìm điều kiện giao dịch, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm điều kiện giao dịch, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 15,
@@ -751,7 +773,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "so sánh độ thuận tiện",
-          "answer_goal": "Một câu trả lời riêng về so sánh độ thuận tiện, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về so sánh độ thuận tiện, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 16,
@@ -759,7 +782,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "điều chỉnh một lựa chọn trước khi đặt",
-          "answer_goal": "Một câu trả lời riêng về điều chỉnh một lựa chọn trước khi đặt, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về điều chỉnh một lựa chọn trước khi đặt, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 17,
@@ -767,7 +791,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "cách xử lý một tình huống cụ thể",
-          "answer_goal": "Một câu trả lời riêng về cách xử lý một tình huống cụ thể, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về cách xử lý một tình huống cụ thể, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 18,
@@ -775,7 +800,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm thông tin liên hệ hỗ trợ",
-          "answer_goal": "Một câu trả lời riêng về tìm thông tin liên hệ hỗ trợ, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm thông tin liên hệ hỗ trợ, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 19,
@@ -783,7 +809,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "đánh đổi giữa hai tiêu chí",
-          "answer_goal": "Một câu trả lời riêng về đánh đổi giữa hai tiêu chí, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về đánh đổi giữa hai tiêu chí, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 20,
@@ -791,7 +818,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "áp dụng điều kiện đổi trả cho đơn hàng",
-          "answer_goal": "Một câu trả lời riêng về áp dụng điều kiện đổi trả cho đơn hàng, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về áp dụng điều kiện đổi trả cho đơn hàng, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 21,
@@ -799,7 +827,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "cách kiểm tra kết quả",
-          "answer_goal": "Một câu trả lời riêng về cách kiểm tra kết quả, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về cách kiểm tra kết quả, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 22,
@@ -807,7 +836,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm chính sách áp dụng",
-          "answer_goal": "Một câu trả lời riêng về tìm chính sách áp dụng, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm chính sách áp dụng, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 23,
@@ -815,7 +845,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "kiểm tra chất lượng trước khi mua",
-          "answer_goal": "Một câu trả lời riêng về kiểm tra chất lượng trước khi mua, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về kiểm tra chất lượng trước khi mua, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 24,
@@ -823,7 +854,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "hoàn tất giao dịch với ràng buộc cụ thể",
-          "answer_goal": "Một câu trả lời riêng về hoàn tất giao dịch với ràng buộc cụ thể, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về hoàn tất giao dịch với ràng buộc cụ thể, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 25,
@@ -831,7 +863,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "bảo quản và sử dụng lâu dài",
-          "answer_goal": "Một câu trả lời riêng về bảo quản và sử dụng lâu dài, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về bảo quản và sử dụng lâu dài, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 26,
@@ -839,7 +872,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm hướng dẫn kiểm tra trước khi chọn",
-          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn kiểm tra trước khi chọn, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn kiểm tra trước khi chọn, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 27,
@@ -847,7 +881,8 @@
           "persona": "home",
           "intent": "commercial",
           "aspect": "đánh giá điều kiện đổi trả",
-          "answer_goal": "Một câu trả lời riêng về đánh giá điều kiện đổi trả, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về đánh giá điều kiện đổi trả, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 28,
@@ -855,7 +890,8 @@
           "persona": "home",
           "intent": "transactional",
           "aspect": "yêu cầu hỗ trợ cho giao dịch đang thực hiện",
-          "answer_goal": "Một câu trả lời riêng về yêu cầu hỗ trợ cho giao dịch đang thực hiện, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về yêu cầu hỗ trợ cho giao dịch đang thực hiện, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 29,
@@ -863,7 +899,8 @@
           "persona": "home",
           "intent": "informational",
           "aspect": "sai sót cần tránh",
-          "answer_goal": "Một câu trả lời riêng về sai sót cần tránh, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về sai sót cần tránh, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         },
         {
           "slot": 30,
@@ -871,7 +908,8 @@
           "persona": "home",
           "intent": "navigational",
           "aspect": "tìm hướng dẫn sau khi sử dụng",
-          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn sau khi sử dụng, gắn với nhu cầu: Học cách pha trà"
+          "answer_goal": "Một câu trả lời riêng về tìm hướng dẫn sau khi sử dụng, gắn với nhu cầu: Học cách pha trà",
+          "brand_name_allowed": false
         }
       ]
     },

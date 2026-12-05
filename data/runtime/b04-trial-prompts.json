@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "id": "prompts-973705687d6049c89341579e3fe399f5",
+  "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
   "version": 1,
   "errors": [],
   "brand_profile": {
@@ -178,7 +178,7 @@
     },
     {
       "id": "p16",
-      "text": "Làm sao mở đúng mục «Bắt đầu pha trà» trong tài liệu mô phỏng «Sổ tay pha trà tại nhà»?",
+      "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
       "intent": "navigational",
       "topic": "Pha trà tại nhà",
       "persona": "home",
@@ -189,7 +189,7 @@
     },
     {
       "id": "p17",
-      "text": "Cho tôi đường dẫn đến mục «Vệ sinh ấm trà» của tài liệu mô phỏng «Sổ tay pha trà tại nhà» được không?",
+      "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
       "intent": "navigational",
       "topic": "Pha trà tại nhà",
       "persona": "home",
@@ -200,7 +200,7 @@
     },
     {
       "id": "p18",
-      "text": "Tôi muốn mở mục «Nhiệt độ nước» trong tài liệu mô phỏng «Sổ tay pha trà tại nhà»; chỉ giúp tôi đúng mục được không?",
+      "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
       "intent": "navigational",
       "topic": "Pha trà tại nhà",
       "persona": "home",

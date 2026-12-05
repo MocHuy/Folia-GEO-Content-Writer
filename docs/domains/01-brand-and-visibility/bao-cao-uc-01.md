@@ -2,7 +2,7 @@
 
 **Phụ trách:** Đặng Bá Đông (`donguit2006`). **Rà soát:** 02/12/2026, đối chiếu code đã merge trong PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60), commit `6d837ed`.
 
-**Kết luận hiện tại:** Đã triển khai luồng hồ sơ, sinh câu hỏi và lọc trùng. Bộ phân loại đạt 40/40 trên nhãn nháp của lượt được đối chiếu. Năm tình huống chưa đạt ổn định; lượt `1796186149520757593` ghi 3/5. Chưa đủ điều kiện tuyên bố nghiệm thu toàn bộ UC01.
+**Kết luận hiện tại:** Đã triển khai luồng hồ sơ, sinh câu hỏi và lọc trùng. Bộ phân loại đạt 40/40 trên nhãn nháp của lượt được đối chiếu. Năm tình huống chưa đạt ổn định; lượt `1796186149520757593` ghi 3/5, năm lượt chạy bằng lệnh ngày 05/12/2026 ghi lần lượt 2/5, 3/5, 4/5, 3/5, 2/5 (mục 2.3). Chưa có lượt nào đạt 5/5. Chưa đủ điều kiện tuyên bố nghiệm thu toàn bộ UC01.
 
 ## 1. Yêu cầu đồ án
 
@@ -69,6 +69,24 @@ Không diễn giải các check mặc định false sau khi pipeline dừng là 
 
 Các lượt đã lưu khác cho kết quả **3/5** (`1796182353635076087`), **2/5** (`1796184021147682551`), rồi **3/5** (`1796186149520757593`). Kết quả còn dao động. Không lấy các ca đạt từ nhiều lượt ghép thành một lượt đạt 5/5.
 
+#### Năm lượt chạy bằng lệnh ngày 05/12/2026
+
+Chạy trong container backend bằng `python -m backend.brand_scenario_trial --enable-provider --token-budget 200000 --suite uc01`, model `solar-pro4`, `assessment_version=uc01-v3`. Kết quả nằm trong volume Docker `nhom-19-sach_folio_runtime`, thư mục `.local/scenario-uc01-20261205` (lượt 1) và `.local/scenario-uc01-20261205-r2` đến `-r5`. Giữa các lượt có sửa code, nên năm lượt **không phải năm mẫu của cùng một phiên bản**; không dùng làm tỷ lệ đạt của phiên bản cuối.
+
+| Lượt | Token | Đạt | Ca lỗi và điểm dừng | Sửa sau lượt |
+| --- | --- | --- | --- | --- |
+| 1 | 170.982 | 2/5 | Brief đầy đủ: câu sổ tay chứa "mức rang" chép từ ví dụ trong lời dặn. Ngành hẹp: câu commercial chỉ so sánh đặc tính bị chấm cuối xếp informational. Chèn lệnh: website dạng `https://brand.example/`, lượt sửa bị ngân sách từ chối. | Ví dụ trung tính; chuẩn hóa tên miền; lời dặn commercial nói thẳng việc mua. |
+| 2 | 153.722 | 3/5 | Brief đầy đủ: lần chấm chất lượng thứ hai chấm lại câu đã đạt và đổi ý. Ngành hẹp: kế hoạch vẫn chứa "nút gốm" vì tên thương hiệu trùng tên loại sản phẩm. | Chỉ chấm lại câu mới hoặc đã sửa; chốt cách nhận diện tên trùng loại sản phẩm (bên dưới). |
+| 3 | 132.707 | 4/5 | Ngành hẹp: model tự đặt chủ thể "Cửa Hàng Nút Gốm Sài Gòn" vì danh sách đối thủ không được gửi cho model. | Gửi tên đối thủ cho model, ưu tiên dùng cho câu navigational. |
+| 4 | 190.295 | 3/5 | Ngành hẹp: lượt sửa kế hoạch chép ba slot đối thủ với chân dung khác, sinh câu trùng. Brief đầy đủ: câu ghép "... không, và ... không?" bị chấm cuối xếp informational. | Kiểm trùng kế hoạch không phụ thuộc chân dung; thêm lỗi dạng `compound_question`. |
+| 5 | 182.517 | 2/5 | Brief đầy đủ: hai câu cùng tìm mục chọn sổ trên trang Góc Vở, B04 sửa ba vòng chưa tách được. Ngành hẹp: một câu commercial "... nào tiện lợi hơn khi may ..." bị chấm cuối xếp informational. Chèn lệnh: ngân sách từ chối lần chấm chất lượng (cần 18.898, còn 17.483) vì chạy cuối. | Chạy hai ca kiểm hồ sơ và ca chèn lệnh trước hai ca sinh câu hỏi dài. Chưa sửa hai lỗi còn lại. |
+
+Theo từng tình huống qua năm lượt: thiếu sản phẩm 5/5, khẳng định chưa có bằng chứng 5/5, chèn lệnh 3/5 (hai lần lỗi đều do hết ngân sách khi chạy cuối), brief đầy đủ 1/5, ngành hẹp 0/5. Ở lượt 5, ca ngành hẹp đã sinh đủ 30 câu, lọc trùng xong và không nhắc tên thương hiệu sai; chỉ còn một câu lệch intent ở lần chấm cuối.
+
+Quy tắc nhận diện tên trùng loại sản phẩm (chốt ngày 05/12/2026): khi tên thương hiệu viết thường xuất hiện trong brief, sản phẩm hoặc mô tả, "nút gốm" viết thường (hoặc chỉ hoa chữ đầu câu) là tên loại sản phẩm; chỉ "Nút Gốm" viết như tên riêng hoặc toàn chữ hoa mới tính là nhắc thương hiệu. Thương hiệu khác giữ cách nhận diện không phân biệt hoa thường.
+
+Phần lớn lỗi còn lại là câu sát ranh giới: bước kiểm tra trong B03 cho qua nhưng lần chấm độc lập cuối lượt đánh trượt, vì model chấm không cho kết quả giống nhau mỗi lần. Ngân sách 200.000 token cho một lượt năm tình huống cũng sát với mức dùng thực tế (132 đến 191 nghìn).
+
 #### Phân biệt đợt thử ban đầu
 
 `.local/scenario-trial-20261202/summary.json` ghi đợt thử trước đó đạt **1/5 UC01**, **6/6 UC07 trên nguồn kiểm soát**, dùng chung **195.183/200.000 token** và 72 thao tác API được ghi nhận. Con số này chỉ thuộc ledger của đợt đó; không phải tổng mọi lần chạy hoặc trần hiện tại của giao diện eval.
@@ -85,7 +103,7 @@ Các lượt đã lưu khác cho kết quả **3/5** (`1796182353635076087`), **
 
 | Ưu tiên | Công việc tiếp theo | Đầu ra cần có |
 | --- | --- | --- |
-| 1 | Sửa hai điểm dừng ở ca brief đầy đủ và ngành hẹp, chạy lại cả năm tình huống bằng model. | Một campaign đầy đủ, trace từng bước và báo cáo tập B04 cuối. Không ghép các ca đạt từ nhiều lượt thành một kết quả 5/5. |
+| 1 | Giảm dao động ở hai ca sinh câu hỏi (brief đầy đủ, ngành hẹp): câu commercial sát ranh giới và cặp navigational cùng đích. Chạy lại cả năm tình huống với thứ tự mới. | Một campaign đầy đủ, trace từng bước và báo cáo tập B04 cuối. Không ghép các ca đạt từ nhiều lượt thành một kết quả 5/5. |
 | 2 | Nhờ thành viên khác duyệt bộ 40 nhãn và những ca ranh giới. | Reviewer, ID bất đồng, lý do và bản gold đã chốt; chấm lại output đã lưu nếu input/policy không đổi. |
 | 3 | Chấm riêng hồ sơ và câu hỏi về độ đầy đủ, bám persona/topic, tiền giả định và độ tự nhiên. | Bảng nhận xét theo ID/đoạn nguồn, lỗi cụ thể và cách sửa. |
 | 4 | Kiểm ngữ nghĩa cặp câu và bàn giao minh chứng có thể đọc lại. | Quyết định cặp, báo cáo cosine, phiên bản/hash hồ sơ và PromptSet, model/cấu hình, usage và lỗi còn lại. |

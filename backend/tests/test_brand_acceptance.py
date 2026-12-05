@@ -480,3 +480,19 @@ def test_report_save_retries_transient_windows_lock_and_preserves_old_report(tmp
         manager._save('intent', {'new': True})
         assert json.loads(target.read_text(encoding='utf-8')) == {'new': True}
         assert len(attempts) == 3
+
+
+def test_uc01_runs_cheap_and_security_cases_before_prompt_generation(tmp_path,monkeypatch):
+    # Runs 1 and 5 (05/12/2026): injection ran last and the shared token budget refused its call.
+    import backend.brand_scenario_trial as trial
+    from backend.brand_acceptance import GOLD, read_json
+    ids=[c['id'] for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01']
+    order=[c['id'] for c in trial.uc01_run_order([dict(id=i) for i in ids])]
+    assert sorted(order)==sorted(ids)
+    assert order[:3]==['missing-products','unverified-claim','injection']
+    seen=[]
+    class Client: model='fixture'
+    monkeypatch.setattr(trial,'uc01_case',lambda case,*a:seen.append(case['id']) or dict(uc='uc01',case_id=case['id'],checks={}))
+    monkeypatch.setattr(trial,'save',lambda *a,**k:None)
+    trial.run_uc01(Client(),None,tmp_path)
+    assert seen==order
