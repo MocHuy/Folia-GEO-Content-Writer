@@ -201,7 +201,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
             <h2>Hồ sơ thương hiệu hiện tại</h2>
             <div className="brief-result-state">
               {result.saved && <CheckCircle2 size={15} aria-hidden="true" />}
-              {result.saved ? `Đã lưu · v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
+              {result.saved ? `Đã lưu · Hồ sơ v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
             </div>
           </div>
           <div className="brand-heading-actions">

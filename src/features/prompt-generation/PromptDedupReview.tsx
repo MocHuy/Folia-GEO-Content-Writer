@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { intentLabels } from "./types";
+import { formatScore } from "./issues";
 import type { SemanticDedupResult } from "./types";
 
 export type ReviewChoices = Record<string, string | null>;
@@ -49,23 +50,27 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
   }
 
   if (!visiblePairs.length) return null;
-  return <details open>
-    <summary>Cặp câu cần rà ({visiblePairs.length})</summary>
-    <p>Giữ cả hai nếu mỗi câu cần một câu trả lời khác nhau. Bạn có thể sửa nội dung hoặc chọn lại câu được giữ.</p>
+  // After the set passes, pairs are a record of what B04 already decided, not a to-do list.
+  const done = result.status === "passed";
+  const autoOnly = visiblePairs.every(pair => droppedPairs.has(`${pair.left_id}/${pair.right_id}`));
+  return <details open={!done}>
+    <summary>{done ? `${autoOnly ? "Cặp đã tự lọc" : "Cặp đã rà"} (${visiblePairs.length})` : `Cặp câu cần rà (${visiblePairs.length})`}</summary>
+    <p>{done ? "Bộ câu hỏi đã đạt. Các cặp dưới đây chỉ để xem lại câu nào được giữ, câu nào bị bỏ."
+      : "Giữ cả hai nếu mỗi câu cần một câu trả lời khác nhau. Bạn có thể sửa nội dung hoặc chọn lại câu được giữ."}</p>
     {!!result.report.final_pairs?.unreviewed_pair_count && <p>
       Vòng này còn {result.report.final_pairs.unreviewed_pair_count} cặp ngoài giới hạn rà tự động 36 cặp.
     </p>}
     {visiblePairs.map(pair => {
       const pairKey = `${pair.left_id}/${pair.right_id}`;
-      return <fieldset key={pairKey} className="b04-review-pair" disabled={busy}>
-        <legend>{pair.left_id} ↔ {pair.right_id} · cosine {pair.similarity.toFixed(4)}</legend>
+      return <fieldset key={pairKey} className="b04-review-pair" disabled={busy || done}>
+        <legend>{pair.left_id} ↔ {pair.right_id} · cosine {formatScore(pair.similarity)}</legend>
         <p className="b04-review-reason">{pair.note}</p>
-        {pair.similarity < 0.9 ? <button type="button" className="button button-secondary" aria-pressed={!!distinctPairs[pairKey]}
+        {done ? null : pair.similarity < 0.9 ? <button type="button" className="button button-secondary" aria-pressed={!!distinctPairs[pairKey]}
           onClick={() => {
             setDistinctPairs(previous => ({ ...previous, [pairKey]: [pair.left_id, pair.right_id] }));
             setChoices(previous => ({ ...previous, [pair.left_id]: rows.get(pair.left_id)!.text,
               [pair.right_id]: rows.get(pair.right_id)!.text }));
-          }}> {distinctPairs[pairKey] ? "Đã xác nhận giữ cả hai" : "Giữ cả hai, khác mục tiêu"}</button> : <p className="b04-review-reason">Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.</p>}
+          }}> {distinctPairs[pairKey] ? "Đã xác nhận giữ cả hai" : "Giữ cả hai, khác mục tiêu"}</button> : <p className="b04-review-reason">Cosine từ 0,90: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.</p>}
         <div className="b04-review-questions">
           {[pair.left_id, pair.right_id].map(id => {
             const row = rows.get(id);
@@ -79,7 +84,7 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
               </div>
               <p className="b04-review-text">{choices[id] ?? row.text}</p>
               <p className="b04-review-topic">{row.topic}</p>
-              <div className="b04-review-buttons">
+              {!done && <div className="b04-review-buttons">
                 <button type="button" className="button button-secondary" onClick={() => choose(id, keep ? null : row.text)}>
                   {keep ? `Bỏ ${id}` : `Giữ ${id}`}
                 </button>
@@ -87,7 +92,7 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
                   setDraft(choices[id] ?? row.text);
                   setEditing({ id, pair: pairKey });
                 }}>Sửa {id}</button>
-              </div>
+              </div>}
               {editing?.id === id && editing.pair === pairKey && <div className="b04-review-editor">
                 <label htmlFor={editorId}>Nội dung thay thế cho {id}</label>
                 <textarea id={editorId} rows={3} maxLength={1000} value={draft}
@@ -103,13 +108,13 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
         </div>
       </fieldset>;
     })}
-    <div className="b04-review-footer">
+    {!done && <div className="b04-review-footer">
       <div>
         <p role="status"><strong>Đang giữ {count} câu</strong>{count < 30 && ` · Cần thêm ít nhất ${30 - count} câu`}</p>
         {!consent && <small>Tích xác nhận gửi dữ liệu tới model ở phần lọc trùng phía trên.</small>}
       </div>
       <button type="button" className="button button-primary" disabled={busy || !consent || count === 0 ||
         !!editing || !Object.keys(choices).length} onClick={() => onCheck(choices, Object.values(distinctPairs))}>{count < 30 ? "Bổ sung câu còn thiếu và kiểm tra" : "Kiểm tra và lưu tập đã rà"}</button>
-    </div>
+    </div>}
   </details>;
 }

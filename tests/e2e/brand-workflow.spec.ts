@@ -78,7 +78,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(useProfile).toBeEnabled();
   await page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ }).click();
   await expect(page.getByLabel("Phiên bản hồ sơ thương hiệu")).toHaveCount(0);
-  await expect(page.getByText(`Mộc Trà · v${reference.version}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Mộc Trà · Hồ sơ v${reference.version}`, { exact: true })).toBeVisible();
   const dedupStep = page.getByRole("button", { name: /^Lọc trùng(?: Đã thực hiện)?$/ });
   await expect(dedupStep).toBeDisabled();
   await page.getByLabel("Chủ đề được chọn").fill("Pha trà tại nhà");
@@ -131,20 +131,21 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await dedupStep.click();
   await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await expect(page.getByText("Cần câu trả lời riêng · Một câu hỏi cách pha, một câu hỏi cách bảo quản.", { exact: true })).toHaveCount(0);
   await page.getByText("Chi tiết kiểm tra B04", { exact: true }).click();
   await expect(page.getByText("Bổ sung lượt 1 · 1 câu đạt · 1 câu bị loại · 0 câu chưa rõ.", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await expect(dedupStep).toHaveAttribute("aria-current", "step");
 
   await expect(page.getByLabel("Vòng bổ sung khi loại trùng")).toHaveCount(0);
   await page.route("**/api/b04/runs", route => route.request().method() === "POST"
     ? route.fulfill({ json: { status: "passed" } }) : route.fallback());
   const runRequest = page.waitForRequest(request => request.url().endsWith("/api/b04/runs") && request.method() === "POST");
+  await page.getByText("Chạy lại lọc trùng", { exact: true }).click();
   await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
-  await page.getByRole("button", { name: "Bắt đầu lọc trùng" }).click();
+  await page.getByRole("button", { name: "Lọc trùng lại" }).click();
   expect((await runRequest).postDataJSON()).toMatchObject({ input_key: input.key, max_refills: 3, confirm_provider: true, refill_policy: "automatic", workflow_revision: "uc01-intents-v2" });
 
 
@@ -189,7 +190,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
   await manualCheck.click();
   await expect(manualForm).toHaveCount(0);
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
@@ -215,7 +216,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(resumeButton).toBeDisabled();
   await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
   await resumeButton.click();
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
 
   // Human decisions below 0.9 are saved; high-cosine pairs cannot bypass acceptance.
   const left = filtered.prompts[0], right = filtered.prompts[1];
@@ -249,7 +250,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     return route.fulfill({ json: route.request().method() === "POST" ? finished : humanSaved ? [finished, humanRun, missingRun] : [showHighPair ? high : humanRun, missingRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Cosine từ 0,90: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Giữ cả hai, khác mục tiêu" })).toHaveCount(0);
   showHighPair = false;
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -259,7 +260,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(saveReview).toBeDisabled();
   await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
   await saveReview.click();
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
@@ -292,11 +293,11 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByRole("button", { name: "Giữ cả hai, khác mục tiêu" })).toHaveCount(0);
   await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
   await migrateButton.click();
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
 
   await page.getByRole("list", { name: "Tiến độ tạo bộ câu hỏi" }).getByRole("button", { name: /^Hồ sơ(?: Đã thực hiện)?$/ }).click();
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
-  await expect(page.getByText(/Đã lưu · v2/)).toBeVisible();
+  await expect(page.getByText(/Đã lưu · Hồ sơ v2/)).toBeVisible();
   await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveValue(updatedProfile.sources[0].text);
 });
@@ -458,7 +459,7 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
   expect(writes).toBe(0);
   await save.click();
   await confirm.getByRole("button", { name: "Xác nhận lưu", exact: true }).click();
-  await expect(page.getByText("Đã lưu · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu · Hồ sơ v2", { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   expect((await listVersions()).active).toEqual({ id: first.id, version: 1 });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -532,5 +533,5 @@ test("B02 automatically previews the homepage and only saves checked information
   await save.click();
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ }).click();
-  await expect(page.getByText(`Mộc Trà · v${replacement.version}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Mộc Trà · Hồ sơ v${replacement.version}`, { exact: true })).toBeVisible();
 });

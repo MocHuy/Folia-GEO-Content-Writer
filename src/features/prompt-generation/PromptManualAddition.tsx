@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { intentLabels } from "./types";
+import { formatScore } from "./issues";
 import type { Intent, SavedPromptInput, SemanticDedupResult } from "./types";
 
 export type ManualAddition = { text: string; topic: string; intent: Intent; persona: string };
@@ -47,7 +48,7 @@ export default function PromptManualAddition({ input, result, busy, consent, onC
           <li key={key}>{label} · {judgment[key] === "fail" ? "Chưa đạt" : "Cần làm rõ"}</li>)}
       </ul>)}
       {check.nearest.some(row => row.similarity >= 0.8) && <details><summary>Câu gần nghĩa cần đối chiếu</summary>
-        <ul>{check.nearest.filter(row => row.similarity >= 0.8).map(row => <li key={row.id}>{row.text} · cosine {row.similarity.toFixed(4)}</li>)}</ul>
+        <ul>{check.nearest.filter(row => row.similarity >= 0.8).map(row => <li key={row.id}>{row.text} · cosine {formatScore(row.similarity)}</li>)}</ul>
         <p>Điểm gần nghĩa là gợi ý đối chiếu. Xem kết luận và lý do của các cặp câu trong phần rà soát phía trên.</p>
       </details>}
     </div>}

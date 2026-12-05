@@ -84,6 +84,9 @@
 .prompt-tech { margin-top: .6rem; font-size: .78rem; color: var(--muted); }
 .prompt-report summary, .prompt-issues summary, .prompt-dedup-disclaimer summary { cursor: pointer; font-weight: 600; }
 .prompt-tech pre { max-height: 17rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-tech-raw { margin-top: .4rem; font-size: .78rem; color: var(--muted); }
+.prompt-tech-raw summary { cursor: pointer; font-weight: 600; }
+.prompt-tech-raw pre { max-height: 17rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prompt-next { margin-bottom: .4rem; }
 .prompt-filters { align-items: end; justify-content: flex-start; }
 
@@ -106,7 +109,7 @@
 .prompt-generation th { color: var(--muted); font-weight: 600; font-size: .75rem; background: var(--paper-warm); }
 .prompt-generation tbody tr:last-child td { border-bottom: 0; }
 .prompt-generation tbody tr:hover { background: var(--paper); }
-.prompt-row-id { font-variant-numeric: tabular-nums; color: var(--muted); }
+.prompt-row-id { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; overflow-wrap: normal; }
 .prompt-row-question { width: 39%; min-width: 235px; }
 .prompt-row-topic { min-width: 135px; max-width: 200px; color: var(--muted); font-size: .8rem; }
 .prompt-intent, .prompt-row-state {
@@ -257,6 +260,9 @@
   padding-top: 16px;
   border-top: 1px solid var(--line, var(--surface-cool));
 }
+
+.prompt-dedup-rerun { margin-top: 14px; font-size: 13px; }
+.prompt-dedup-rerun summary { cursor: pointer; color: var(--muted); }
 
 .prompt-dedup-action-left {
   display: flex;

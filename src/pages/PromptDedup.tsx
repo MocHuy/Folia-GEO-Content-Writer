@@ -21,6 +21,7 @@ import type {
 import PromptManualAddition from "../features/prompt-generation/PromptManualAddition";
 import PromptDedupReview from "../features/prompt-generation/PromptDedupReview";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
+import { issueSummary } from "../features/prompt-generation/issues";
 import trialBrand from "../../data/runtime/b04-trial-brand.json";
 import trialPrompts from "../../data/runtime/b04-trial-prompts.json";
 
@@ -52,7 +53,7 @@ const unused = async (): Promise<never> => {
 
 const states: Record<string, { label: string; class: string }> = {
   pending: { label: "Đang xử lý", class: "status-pending" },
-  passed: { label: "Đạt quy tắc", class: "status-passed" },
+  passed: { label: "Đạt lọc trùng", class: "status-passed" },
   needs_review: { label: "Cần người review", class: "status-needs_review" },
   not_passed: { label: "Không đạt", class: "status-not_passed" },
   failed: { label: "Lỗi xử lý", class: "status-failed" },
@@ -182,6 +183,9 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
   };
 
   const runStatus = run ? states[run.status] || { label: run.status, class: "status-idle" } : null;
+  // A passed run is final: keep the rerun controls folded away instead of beside the result.
+  const finished = !staleRun && run?.status === "passed";
+  const fixtureRun = run?.origin === "fixture" || run?.origin === "authored_fixture";
 
   return (
     <div className="prompt-dedup-page" aria-busy={busy}>
@@ -218,7 +222,8 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
         <div className="prompt-dedup-card-title">
           <h2><Layers size={20} aria-hidden="true" />Lọc trùng câu hỏi</h2>
           {input && <span className="prompt-mode">
-            {input.origin === "authored_fixture" || input.origin === "fixture" ? "Tập mẫu" : "Tập đã lưu"} · v{input.prompt_set.version}
+            {finished && run?.result?.prompt_set ? `Đã lưu bộ câu hỏi v${run.result.prompt_set.version}`
+              : `${input.origin === "authored_fixture" || input.origin === "fixture" ? "Tập mẫu" : "Bộ câu hỏi"} v${input.prompt_set.version}`}
           </span>}
         </div>
 
@@ -226,7 +231,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
           <div className="prompt-dedup-field">
             {inputKey ? <div>
               <strong>Tập câu hỏi đang lọc</strong>
-              <p>{input ? `${input.brand.attributes.name || "Hồ sơ chưa đặt tên"} · v${input.prompt_set.version} · ${input.prompt_set.prompts.length} câu · ${input.prompt_set.topics[0]}` : "Đang tải tập câu hỏi…"}</p>
+              <p>{input ? `${input.brand.attributes.name || "Hồ sơ chưa đặt tên"} · Hồ sơ v${input.brand.version} · Bộ câu hỏi v${input.prompt_set.version} · ${input.prompt_set.prompts.length} câu · ${input.prompt_set.topics.join(", ")}` : "Đang tải tập câu hỏi…"}</p>
             </div> : <><label htmlFor="b04-set-select">Tập prompt và phiên bản đã lưu</label>
             <select
               id="b04-set-select"
@@ -241,7 +246,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
               <option value="">-- Chọn tập prompt đã lưu --</option>
               {inputs.map((i) => (
                 <option key={i.key} value={i.key}>
-                  {i.brand.attributes.name || "Hồ sơ chưa đặt tên"} · v{i.prompt_set.version} · {i.prompt_set.prompts.length} câu · {i.prompt_set.topics[0]}
+                  {i.brand.attributes.name || "Hồ sơ chưa đặt tên"} · Bộ câu hỏi v{i.prompt_set.version} · {i.prompt_set.prompts.length} câu · {i.prompt_set.topics.join(", ")}
                 </option>
               ))}
             </select></>}
@@ -267,7 +272,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
         {inputKey && config?.configured && !config.chat_configured && (
           <p role="status">Backend cần cấu hình model sinh câu hỏi để tự động sinh bù khi lọc trùng.</p>
         )}
-        <div className="prompt-dedup-action-bar">
+        {(() => { const actionBar = <div className="prompt-dedup-action-bar">
           <div className="prompt-dedup-action-left">
             {!readOnly && (
               <label className="prompt-dedup-consent">
@@ -290,7 +295,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                 </span>
               ) : runStatus ? (
                 <span className={`prompt-dedup-status-badge ${runStatus.class}`}>
-                  {runStatus.label} · {run?.origin}
+                  {runStatus.label}{fixtureRun && " · Tập mẫu"}
                 </span>
               ) : input ? (
                 <span className="prompt-dedup-status-badge status-idle">
@@ -341,13 +346,16 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                   </>
                 ) : (
                   <>
-                    <Play size={15} /> {canResume ? "Tiếp tục xử lý" : !staleRun && run?.status === "needs_review" ? "Rà các cặp bên dưới" : "Bắt đầu lọc trùng"}
+                    <Play size={15} /> {canResume ? "Tiếp tục xử lý" : !staleRun && run?.status === "needs_review" ? "Rà các cặp bên dưới" : finished ? "Lọc trùng lại" : "Bắt đầu lọc trùng"}
                   </>
                 )}
               </button>
             )}
           </div>
-        </div>
+        </div>;
+          return finished && !readOnly ? <details className="prompt-dedup-rerun">
+            <summary>Chạy lại lọc trùng</summary>{actionBar}
+          </details> : actionBar; })()}
 
         {staleRun && <p role="status" className="prompt-policy-notice">Quy tắc lọc đã được cập nhật.
           Bấm “Bắt đầu lọc trùng” để kiểm tra bộ đã lưu; không cần sinh lại câu hỏi.</p>}
@@ -471,7 +479,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
                   setReviewedKey(saved.key);
                   if (checked.status !== "passed") {
                     await refresh();
-                    const codes = checked.result?.report.issues.map(issue => issue.code).join(", ");
+                    const codes = issueSummary(checked.result?.report.issues ?? []);
                     throw new Error(codes ? `Tập sau rà soát chưa đạt: ${codes}.` : "Chưa kiểm tra xong tập sau rà soát.");
                   }
                 })} />
@@ -539,7 +547,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
 
                   <details>
                     <summary style={{ fontSize: 12, color: "var(--accent)", cursor: "pointer", marginTop: 4 }}>
-                      Chi tiết chẩn đoán JSON
+                      Chi tiết kỹ thuật
                     </summary>
                     <pre className="prompt-dedup-json-preview">
                       {JSON.stringify(r, null, 2)}
