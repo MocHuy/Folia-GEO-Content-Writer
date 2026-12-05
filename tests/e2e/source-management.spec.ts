@@ -23,6 +23,15 @@ test('compact source page supports sorting, pagination and contextual panels at 
     tierMode: 'inherited', sourceKind: 'external_source', contentStatus: i % 6 === 0 ? 'not_fetched' : 'ready',
     snapshotId: 'snapshot1', sourceId: `s${i}`, cited: i % 3 !== 0, citations: Array.from({ length: i }, () => ({ location: 'body.1' })),
     token: 'fixture-token', fetchedAt: domain.assessedAt, publishedAt: '2026-11-26T08:00:00Z' }));
+  await page.route('**/api/workspace', async route => {
+    const response = await route.fetch();
+    const workspace = await response.json();
+    await route.fulfill({ json: { ...workspace, sourceMembershipCount: rows.length, sources: [
+      { id: 'brand-profile', title: 'Hồ sơ thương hiệu mẫu', origin: 'brand-profile', collection: 'Thương hiệu',
+        content: 'Đây là tài liệu nội bộ dùng kiểm thử bố cục đọc tài liệu thương hiệu.', updatedAt: '2026-12-04T08:00:00Z', originalUrl: null },
+      { id: 'old-external', title: 'Nguồn bên ngoài không gắn bài', origin: 'web', collection: 'Web', content: 'Legacy source', originalUrl: 'https://outside.example/orphan' },
+    ] } });
+  });
   await page.route('**/api/research/discovery', route => route.fulfill({ json: { discoveryCandidates: [], domainAssessments: [], sourceDomains: [] } }));
   await page.route('**/api/research/manage/**', async route => {
     const action = new URL(route.request().url()).pathname.split('/').at(-1);
@@ -32,13 +41,14 @@ test('compact source page supports sorting, pagination and contextual panels at 
       const records = [{ articleId: 'a0', articleTitle: articles[0].title }];
       const categories = topics.map((label, i) => ({ label, count: 12 - i * 2, records }));
       return route.fulfill({ json: { domains: domains.slice(0, 6).map((d, i) => ({ label: d.domain, count: 18 - i * 2, records })),
-        urls: rows.slice(0, 5).map((r, i) => ({ label: r.originalUrl, count: 12 - i, records })),
+        urls: rows.slice(0, 5).map((r, i) => ({ label: r.originalUrl + '&long=' + 'duong-dan-rat-dai-'.repeat(25), count: 12 - i, records })),
         domainCategories: categories, urlCategories: categories, articleCategories: categories } });
     }
     return route.fulfill({ status: 404, json: { error: 'Unexpected fixture request' } });
   });
   await page.goto(`/#newsrooms/${room.id}/knowledge`, { waitUntil: 'domcontentloaded' });
   const manager = page.getByRole('region', { name: 'Quản lý nguồn', exact: true });
+  await manager.getByRole('button', { name: /^Tên miền/ }).click();
   await expect(manager.locator('tbody tr')).toHaveCount(20);
   await expect(manager.locator('tbody tr').first()).toContainText('nguon-24.example');
   await manager.getByText('Sắp xếp và lọc', { exact: true }).click();
@@ -68,9 +78,18 @@ test('compact source page supports sorting, pagination and contextual panels at 
   await manager.getByRole('button', { name: 'Thống kê', exact: true }).click();
   await expect(manager.locator('.source-stat-card')).toHaveCount(5);
   await expect(manager.locator('.source-stat-rows button')).toHaveCount(17);
+  await expect(manager.locator('.source-stat-card').first()).toBeVisible();
+  const overflow = await manager.locator('.source-stat-card').evaluateAll(cards => cards.map(card => ({ width: card.clientWidth, scroll: card.scrollWidth })));
+  expect(overflow.every(card => card.scroll <= card.width + 1)).toBeTruthy();
   await page.screenshot({ path: '.local/source-management-redesign-stats.png', fullPage: true });
-  await manager.getByRole('button', { name: 'Tài liệu dùng chung', exact: true }).click();
+  await manager.getByRole('button', { name: 'Tài liệu thương hiệu', exact: true }).click();
   await expect(manager.locator('.source-shared-content')).toBeVisible();
+  await expect(manager.locator('.source-row')).toHaveCount(1);
+  await expect(manager.locator('.knowledge-detail-empty')).toContainText('Nội dung tài liệu');
+  const emptyPanel = await manager.locator('.knowledge-detail-empty').boundingBox();
+  expect(emptyPanel!.height).toBeGreaterThanOrEqual(280);
+  await expect(manager.getByText('Nguồn bên ngoài không gắn bài')).toHaveCount(0);
+  await page.screenshot({ path: '.local/article-scope-brand-documents.png', fullPage: true });
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await manager.getByRole('button', { name: 'Danh sách nguồn', exact: true }).click();
   await manager.getByRole('button', { name: 'Thêm nguồn', exact: true }).click();
@@ -135,6 +154,7 @@ test('source lists, internal citation drilldown, pinned update and archive impac
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: /Quản lý nguồn/ })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: 'Bài viết', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  await manager.getByRole('button', { name: /^Tên miền/ }).click();
   await expect(manager.getByRole('cell', { name: 'Được phép', exact: true })).toBeVisible();
   await manager.getByRole('button', { name: /^URL/ }).click();
   await expect(manager.getByRole('button', { name: 'Nguồn giáo dục', exact: true })).toBeVisible();
@@ -160,7 +180,7 @@ test('source lists, internal citation drilldown, pinned update and archive impac
   await manager.getByRole('button', { name: /^Tên miền/ }).click();
   await manager.getByRole('button', { name: 'example.com', exact: true }).click();
   const domainDetail = page.getByRole('complementary', { name: 'example.com', exact: true });
-  await domainDetail.getByText('Bài bị ảnh hưởng', { exact: true }).click();
+  await domainDetail.getByText('Bài có dùng nguồn', { exact: true }).click();
   await expect(domainDetail.getByRole('link', { name: 'Bài thử nghiệm' })).toBeVisible();
   await domainDetail.locator('summary[aria-label="Thao tác với tên miền"]').click();
   await domainDetail.getByRole('button', { name: 'Lưu trữ', exact: true }).click();

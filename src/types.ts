@@ -301,6 +301,8 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  stageBudgets?: Record<string, { limit: number; calls: number; retries: number; fallbacks: number }>;
+  categoryAssignment?: { mode: "auto" | "manual"; status: "applied" | "failed" | "deferred"; model?: string };
   id: string;
   categories?: string[];
   sourceWarnings?: { domain?: string; message: string; reason: string; at: string }[];

@@ -15,6 +15,48 @@ LEAD = {'username': 'lead', 'newsroomRole': 'owner', 'newsroomId': 'default'}
 TOPICS = ['công_nghệ', 'giáo_dục']
 
 
+def test_article_excerpts_use_selected_question_chunks_and_pinned_content(setup):
+    store, service = setup
+    page = source()
+    put(store, page, cite=False)
+    article = store.state['articles'][0]
+    chunk = {**page['chunks'][0], 'sourceId': page['id']}
+    article['researchResult'] = {
+        'questions': ['Câu hỏi nghiên cứu gốc?'], 'chunks': [chunk],
+        'relevanceTrace': [{'chunkId': chunk['id'], 'accepted': True, 'questionIndexes': [0]}],
+    }
+    row = next(r for r in service.rows() if r['articleId'] == 'a')
+    assert row['usedChunkCount'] == 1
+    assert row['researchExcerpts'] == [{'quote': chunk['quote'], 'questions': ['Câu hỏi nghiên cứu gốc?']}]
+    article['researchResult']['chunks'][0] = {**chunk, 'quote': 'Text not present in the pinned source.'}
+    assert next(r for r in service.rows() if r['articleId'] == 'a')['researchExcerpts'] == []
+
+
+def test_live_selected_chunks_are_visible_before_workflow_finishes(setup):
+    store, service = setup
+    page = source()
+    put(store, page, cite=False)
+    article = store.state['articles'][0]
+    chunk = {**page['chunks'][0], 'sourceId': page['id']}
+    before = copy.deepcopy(article)
+    store.live_activity = {article['id']: {'researchSnapshot': {'researchResult': {
+        'questions': ['Original question'], 'chunks': [chunk],
+        'relevanceTrace': [{'chunkId': chunk['id'], 'accepted': True, 'questionIndexes': [0]}],
+    }}}}
+    row = next(r for r in service.rows() if r['articleId'] == 'a')
+    assert row['usedChunkCount'] == 1
+    assert row['researchExcerpts'][0]['quote'] == chunk['quote']
+    assert article == before
+    live_article = copy.deepcopy(article)
+    extra = source(2)
+    attach(live_article, extra)
+    store.live_activity[article['id']]['researchSnapshot']['articleSources'] = live_article['articleSources']
+    member = next(m for m in live_article['articleSources'] if m['sourceId'] == extra['id'])
+    detail = service.detail({'articleId': article['id'], 'membershipId': member['id']})
+    assert detail['source']['id'] == extra['id']
+    assert article == before
+
+
 def source(number=1, content=None, kind='web'):
     return snapshot(dict(id=f's{number}', title=f'Page {number}', collection='Web', origin=kind,
         originalUrl=f'https://example.com/{number}' if kind == 'web' else None,
@@ -154,6 +196,7 @@ def test_article_categories_are_multiple_manual_or_suggested_without_autosave(se
     assert 'source' not in calls[0]['user'].lower()
     service.categories({'articleId': 'a', 'categories': TOPICS, 'expectedCategories': ['giáo_dục']}, LEAD)
     assert store.state['articles'][0]['categories'] == TOPICS
+    assert store.state['articles'][0]['categoryAssignment']['mode'] == 'manual'
     with pytest.raises(ApiError):
         service.categories({'articleId': 'a', 'categories': [], 'expectedCategories': ['giáo_dục']}, LEAD)
 

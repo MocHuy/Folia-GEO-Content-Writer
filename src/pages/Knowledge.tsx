@@ -3,11 +3,9 @@ import { useRef, useState } from "react";
 import { ArrowUpRight, FileText, Flag, Search, X } from "lucide-react";
 import { Empty, Modal, dateLabel } from "../components";
 import SourceDetails from "../SourceDetails";
-import ResearchPanel from "../features/research/ResearchPanel";
-import AttachSource from "../features/research/AttachSource";
 import SourceManager from "../features/research/SourceManager";
 import type { Source, ResearchStatus } from "../types";
-import { api, post, currentNewsroomId } from "../api";
+import { api, post } from "../api";
 
 export default function Knowledge(props: { sources: Source[]; research?: ResearchStatus | null; refresh: () => Promise<void>; readOnly?: boolean; canEditPolicy?: boolean }) {
   return <SourceManager readOnly={props.readOnly} canEditPolicy={props.canEditPolicy} refresh={props.refresh}
@@ -32,7 +30,6 @@ function getTierBadgeClass(tier?: string | null, origin?: string) {
 
 function SharedKnowledge({
   sources: allSources,
-  research,
   refresh,
   readOnly = false,
 }: {
@@ -42,7 +39,7 @@ function SharedKnowledge({
   readOnly?: boolean;
   canEditPolicy?: boolean;
 }) {
-  const sources = allSources.filter((source) => source.origin === "web" || source.origin === "brand-profile");
+  const sources = allSources.filter((source) => source.sourceKind === "brand_material" || source.origin === "brand-profile");
   const [filter, setFilter] = useState("Tất cả");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -78,18 +75,11 @@ function SharedKnowledge({
 
   const selected = list.find((source) => source.id === selectedId);
 
-  const webSources = sources.filter((s) => s.origin === "web");
-  const tierACount = webSources.filter((s) => s.trustTier === "A").length;
-  const tierBCount = webSources.filter((s) => s.trustTier === "B").length;
-  const tierCCount = webSources.filter(
-    (s) => s.trustTier === "C" || !s.trustTier,
-  ).length;
-  const duplicateCount = sources.filter((s) => Boolean(s.duplicateOf)).length;
 
   return (
     <>
       <Modal open={!!deletingSnapshot} onOpenChange={open => { if (!open && !snapshotBusy) setDeletingSnapshot(null); }} title="Xóa phiên bản snapshot?"
-        description={`Xóa phiên bản v${deletingSnapshot?.version} của “${deletingSnapshot?.title ?? ""}” khỏi lịch sử kho tri thức?`}>
+        description={`Xóa phiên bản v${deletingSnapshot?.version} của “${deletingSnapshot?.title ?? ""}” khỏi lịch sử tài liệu thương hiệu?`}>
         <p>Bản lưu đối chiếu vẫn được giữ cho các bài viết cũ. Nội dung phiên bản hiện tại không thay đổi.</p>
         {snapshotError && <p role="alert" className="error-inline">{snapshotError}</p>}
         <div className="knowledge-delete-actions">
@@ -106,7 +96,7 @@ function SharedKnowledge({
           }}>{snapshotBusy ? "Đang xóa…" : "Xóa phiên bản"}</button>
         </div>
       </Modal>
-      <Modal open={!!deleting} onOpenChange={open => { if (!open && !deleteBusy) setDeleting(null); }} title="Xóa tài liệu?" description={`Bạn có chắc chắn muốn xóa “${deleting?.title ?? ''}” khỏi kho tri thức?`}>
+      <Modal open={!!deleting} onOpenChange={open => { if (!open && !deleteBusy) setDeleting(null); }} title="Xóa tài liệu?" description={`Bạn có chắc chắn muốn xóa “${deleting?.title ?? ''}” khỏi tài liệu thương hiệu?`}>
         <p>Tài liệu sẽ được gỡ khỏi kho dùng cho truy xuất. Bản lưu đối chiếu của các phiên bản cũ vẫn được giữ.</p>
         {deleteError && <p role="alert" className="error-inline">{deleteError}</p>}
         <div className="knowledge-delete-actions">
@@ -121,29 +111,9 @@ function SharedKnowledge({
         </div>
       </Modal>
       {!readOnly && <WebsiteCollection refresh={refresh} />}
-      {!readOnly && <AttachSource refresh={refresh} />}
-      {!readOnly && (
-        <ResearchPanel
-          status={research}
-          refresh={refresh}
-          onCollected={(source) => {
-            setFilter(source.collection);
-            setQuery("");
-            setSelectedId(source.id);
-          }}
-        />
-      )}
-
       <div className="knowledge-notice">
-        <span className="outlined-label">KHO TRI THỨC</span>
-        <p>
-          Tòa soạn: {currentNewsroomId()} · {webSources.length} nguồn web (
-          {tierACount} Tier A · {tierBCount} Tier B · {tierCCount} Tier C
-          {duplicateCount > 0 ? ` · ${duplicateCount} trùng lặp` : ""}) · Nguồn
-          được thành viên chọn lưu hoặc UC-02 thu thập, dùng chung trong tòa
-          soạn. Kho nguồn eval được quản lý riêng ở phần đánh giá.
-          {sources.some((source) => source.origin === "brand-profile") && " Hồ sơ thương hiệu nội bộ được đồng bộ để cá nhân hóa bài viết."}
-        </p>
+        <span className="outlined-label">Tài liệu thương hiệu</span>
+        <p>Chỉ hồ sơ và các trang thuộc website thương hiệu được dùng chung. Nguồn tham khảo bên ngoài được chọn và lưu riêng trong từng bài viết.</p>
       </div>
 
       {sources.length > 0 && (
@@ -272,7 +242,7 @@ function SharedKnowledge({
             tabIndex={-1}
             ref={detailRef}
             className={
-              "knowledge-detail " + (selectedId ? "source-selected" : "")
+              "knowledge-detail " + (selected ? "source-selected" : "knowledge-detail-centered")
             }
             aria-label="Chi tiết nguồn"
           >
@@ -289,6 +259,7 @@ function SharedKnowledge({
                         await post("/research/fetch", {
                           url: selected.originalUrl,
                           refresh: true,
+                          sourceKind: "brand_material",
                         });
                         await refresh();
                       } catch (error) {
@@ -313,7 +284,7 @@ function SharedKnowledge({
                 } : undefined} />
               </>
             ) : (
-              <p>Chọn một tài liệu để xem nội dung và thông tin nguồn.</p>
+              <div className="knowledge-detail-empty"><FileText size={28} aria-hidden="true" /><strong>Nội dung tài liệu</strong><p>Chọn tài liệu ở danh sách bên cạnh để đọc nội dung và xem thông tin nguồn.</p></div>
             )}
           </aside>
         </div>
@@ -322,7 +293,7 @@ function SharedKnowledge({
           Đổi bộ lọc hoặc thử từ khóa khác.
         </Empty>
       ) : (
-        <Empty title="Tòa soạn chưa có tài liệu" />
+        <Empty title="Chưa có tài liệu thương hiệu" />
       )}
     </>
   );

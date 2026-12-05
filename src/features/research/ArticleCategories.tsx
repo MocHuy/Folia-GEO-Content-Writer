@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, post, currentNewsroomId } from '../../api';
+import type { Article } from '../../types';
 
 export function CategoryChoices({ topics, value, onChange, disabled = false }: {
   topics: string[]; value: string[]; onChange: (value: string[]) => void; disabled?: boolean;
@@ -10,8 +11,8 @@ export function CategoryChoices({ topics, value, onChange, disabled = false }: {
   </fieldset>;
 }
 
-export default function ArticleCategories({ articleId, categories = [], readOnly, refresh }: {
-  articleId: string; categories?: string[]; readOnly: boolean; refresh: () => Promise<void>;
+export default function ArticleCategories({ articleId, categories = [], assignment, readOnly, refresh }: {
+  articleId: string; categories?: string[]; assignment?: Article['categoryAssignment']; readOnly: boolean; refresh: () => Promise<void>;
 }) {
   const [topics, setTopics] = useState<string[]>([]);
   const [draft, setDraft] = useState(categories);
@@ -30,6 +31,9 @@ export default function ArticleCategories({ articleId, categories = [], readOnly
   }}>
     <summary>Chủ đề bài: {categories.length ? categories.map(c => c.replaceAll('_', ' ')).join(', ') : 'Chưa chọn'}</summary>
     <p>Chọn theo nội dung của bài. Một bài có thể có nhiều chủ đề.</p>
+    {assignment?.mode === 'auto' && <p role="status">{assignment.status === 'applied'
+      ? 'LLM đã tự phân loại theo tiêu đề và câu hỏi. Bạn có thể chỉnh và lưu lại.'
+      : 'Chưa tự phân loại được. Bạn có thể chọn nhãn hoặc nhờ LLM chọn lại.'}</p>}
     <CategoryChoices topics={topics} value={draft} onChange={setDraft} disabled={readOnly || busy} />
     {!readOnly && <div className="source-manager-actions">
       <button className="button button-secondary" disabled={busy} onClick={() => void run(async () => {

@@ -6,6 +6,7 @@ import SourceViewMenu from './SourceViewMenu';
 import AttachSource from './AttachSource';
 import SourceDiscovery from './SourceDiscovery';
 import { CategoryChoices } from './ArticleCategories';
+import QuickTopics from './QuickTopics';
 import DateTimeFilter from '../articles/DateTimeFilter';
 import './source-manager.css';
 
@@ -13,8 +14,8 @@ type Ref = { location: string; quote?: string; usedAt?: string };
 type Row = { id: string; articleId: string; articleTitle: string; originalUrl?: string; normalizedUrl: string; domain?: string;
   title: string; author?: string; categories: string[]; trustTier?: string; sourceKind: string; contentStatus: string; sourceId?: string;
   snapshotId?: string; candidateSnapshotId?: string; publishedAt?: string; sourceUpdatedAt?: string; fetchedAt?: string; removedAt?: string; cited: boolean;
-  lastFailure?: { message: string; at: string };
-  citations: Ref[]; token: string; tierMode?: string; metadataOverrides?: { tierEvidence?: { quote: string; reason: string } } };
+  lastFailure?: { message: string; at: string }; usedChunkCount?: number;
+  citations: Ref[]; researchExcerpts?: { quote: string; questions: string[] }[]; token: string; tierMode?: string; metadataOverrides?: { tierEvidence?: { quote: string; reason: string } } };
 type Domain = { domain: string; organization?: string; categories: string[]; trustTier?: string; policyStatus: string;
   urlCount: number; articleCount: number; citingArticleIds: string[]; assessedAt?: string; decidedAt?: string; archivedAt?: string; decisionReason?: string; assessmentId?: string };
 type Article = { id: string; title: string; categories?: string[]; sourceWarnings?: { message: string; reason: string }[] };
@@ -28,27 +29,28 @@ type Detail = { source?: { content: string; snapshotId: string }; candidate?: { 
 type Impact = { token: string; articles: Article[]; urls: Row[] };
 const stamp = (value?: string) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có';
 const label = (value: string) => value.replaceAll('_', ' ');
-const statuses: Record<string, string> = { ready: 'Có nội dung', not_fetched: 'Chưa tải', fetch_failed: 'Tải thất bại' };
+const statuses: Record<string, string> = { ready: 'Có nội dung', not_fetched: 'Chưa tải', fetch_failed: 'Tải thất bại', needs_refresh: 'Cần bóc tách lại' };
 const kinds: Record<string, string> = { external_source: 'Nguồn bên ngoài', brand_material: 'Tài liệu thương hiệu' };
 const statNames: Record<string, string> = { domains: 'Tên miền được trích dẫn nhiều nhất', urls: 'URL được trích dẫn nhiều nhất',
   domainCategories: 'Số tên miền theo chủ đề', urlCategories: 'Số URL theo chủ đề', articleCategories: 'Số bài theo chủ đề' };
 const articleLink = (id: string) => `#newsrooms/${currentNewsroomId()}/articles/${id}`;
 const shortDate = (value?: string) => value ? new Date(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Chưa có';
-const TopicTags = ({ values }: { values: string[] }) => <span className="source-topic-tags" title={values.map(label).join(', ')}>
-  {values.length ? <><span>{label(values[0])}</span>{values.length > 1 && <small>+{values.length - 1}</small>}</> : <span className="source-muted">Chưa gán</span>}
-</span>;
+const decisionText = (value?: string) => value?.startsWith('Chuyển domain từ nguồn URL')
+  ? 'Giữ quyền truy cập của tên miền có URL đã lưu từ phiên bản cũ. Chưa đánh giá lại; độ tin cậy kế thừa dữ liệu cũ.'
+  : value || 'Chưa có căn cứ xét duyệt.';
 const Tier = ({ value }: { value?: string }) => <span className="source-tier" title={value ? `Độ tin cậy ${value}` : 'Chưa xác định độ tin cậy'}>{value || '?'}</span>;
 
-export default function SourceManager({ articleId, readOnly = false, canEditPolicy = false, refresh, onRecheck, sharedContent }: {
-  articleId?: string; readOnly?: boolean; canEditPolicy?: boolean; refresh: () => Promise<void>; onRecheck?: () => void; sharedContent?: ReactNode;
+export default function SourceManager({ articleId, readOnly = false, canEditPolicy = false, refresh, onRecheck, sharedContent, researchVersion }: {
+  articleId?: string; readOnly?: boolean; canEditPolicy?: boolean; refresh: () => Promise<void>; onRecheck?: () => void; sharedContent?: ReactNode; researchVersion?: string;
 }) {
   const [data, setData] = useState<Listing>({ urls: [], domains: [], articles: [], topics: [] });
   const [page, setPage] = useState('list');
-  const [tab, setTab] = useState(articleId ? 'urls' : 'domains');
+  const [tab, setTab] = useState('urls');
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [stats, setStats] = useState<Stats>({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [classification, setClassification] = useState<{ done: number; total: number; applied: number; current: string; unit: string } | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [domain, setDomain] = useState<Domain | null>(null);
@@ -70,6 +72,9 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
   const [expandedStats, setExpandedStats] = useState<string[]>([]);
   const room = currentNewsroomId();
   const load = async () => { const next = await api<Listing>('/research/manage/list?includeRemoved=true'); setData(next); };
+  useEffect(() => {
+    if (researchVersion) void load().catch(e => setMessage(String(e)));
+  }, [researchVersion]);
   useEffect(() => {
     setData({ urls: [], domains: [], articles: [], topics: [] }); setSelected(null); setDomain(null); setDrill(null); setDiscovery(null); setAttach(null); setAdding(false); setFilters({}); setMessage('');
     void load().catch(e => setMessage(String(e)));
@@ -133,13 +138,51 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     if (sort === 'tier') return (a.tier || 'Z').localeCompare(b.tier || 'Z');
     return (Date.parse(b.date || '') || 0) - (Date.parse(a.date || '') || 0);
   };
-  rows.sort((a, b) => compare({ name: a.title, date: a.fetchedAt, citations: a.citations.length, tier: a.trustTier }, { name: b.title, date: b.fetchedAt, citations: b.citations.length, tier: b.trustTier }));
+  rows.sort((a, b) => (articleId ? (b.usedChunkCount ?? b.researchExcerpts?.length ?? 0) - (a.usedChunkCount ?? a.researchExcerpts?.length ?? 0) : 0)
+    || compare({ name: a.title, date: a.fetchedAt, citations: a.citations.length, tier: a.trustTier }, { name: b.title, date: b.fetchedAt, citations: b.citations.length, tier: b.trustTier }));
   domains.sort((a, b) => compare({ name: a.domain, date: a.assessedAt || a.decidedAt, citations: a.articleCount, tier: a.trustTier }, { name: b.domain, date: b.assessedAt || b.decidedAt, citations: b.articleCount, tier: b.trustTier }));
   const total = tab === 'domains' ? domains.length : rows.length;
   const lastPage = Math.max(0, Math.ceil(total / 20) - 1);
   const currentPage = Math.min(pageIndex, lastPage);
   const visibleRows = rows.slice(currentPage * 20, (currentPage + 1) * 20);
   const visibleDomains = domains.slice(currentPage * 20, (currentPage + 1) * 20);
+  const unlabeledRows = visibleRows.filter(row => !row.categories.length && !!row.originalUrl);
+  const unlabeledDomains = visibleDomains.filter(item => !item.categories.length);
+  async function saveRowTopics(row: Row, values: string[]) {
+    await post('/research/manage/member', { articleId: row.articleId, membershipId: row.id,
+      token: row.token, action: 'metadata', categories: values });
+    await changed();
+  }
+  async function saveDomainTopics(item: Domain, values: string[]) {
+    const current = await post<Impact>('/research/manage/impact', { domain: item.domain });
+    await post('/research/manage/domain', { domain: item.domain, token: current.token, action: 'metadata',
+      organization: item.organization, categories: values, reason: 'Cập nhật chủ đề từ danh sách nguồn.' });
+    await changed();
+  }
+  async function applySourceTopics() {
+    const domainMode = tab === 'domains';
+    const pending = domainMode ? unlabeledDomains.map(item => ({ title: item.domain, endpoint: 'domain-categories', body: { domain: item.domain } }))
+      : unlabeledRows.map(row => ({ title: row.title, endpoint: 'source-categories', body: { articleId: row.articleId, membershipId: row.id, token: row.token } }));
+    const unit = domainMode ? 'tên miền' : 'URL';
+    let applied = 0;
+    let done = 0;
+    const errors: string[] = [];
+    setClassification({ done, total: pending.length, applied, current: '', unit });
+    try {
+    for (const row of pending) {
+      setClassification({ done, total: pending.length, applied, current: row.title, unit });
+      try {
+        await post('/research/manage/' + row.endpoint, row.body);
+        applied += 1;
+      } catch (error) { errors.push(`${row.title}: ${error instanceof Error ? error.message : String(error)}`); }
+      done += 1;
+      setClassification({ done, total: pending.length, applied, current: '', unit });
+      setMessage(`AI đã gán chủ đề cho ${applied}/${pending.length} ${unit} · Đã xử lý ${done}/${pending.length}${errors.length ? ` · ${errors.length} lỗi` : ''}`);
+    }
+    await changed();
+    setMessage(`AI đã gán chủ đề cho ${applied}/${pending.length} ${unit} trong trang.${errors.length ? ' ' + errors.join(' · ') : ''}`);
+    } finally { setClassification(null); }
+  }
   const filterCount = Object.keys(filters).filter(k => k !== 'q').length;
   const activePanel = discovery !== null ? 'discovery' : attach || adding ? 'attach' : selected ? 'source' : domain ? 'domain' : drill ? 'drill' : '';
   return <section className={'source-manager' + (articleId ? ' source-manager-embedded' : '')} aria-label={articleId ? 'Tri thức của bài' : 'Quản lý nguồn'}>
@@ -149,13 +192,20 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     {!articleId && <nav className="source-page-tabs" aria-label="Quản lý nguồn">
       <button aria-current={page === 'list' ? 'page' : undefined} onClick={() => changePage('list')}><ListFilter size={15} />Danh sách nguồn</button>
       <button aria-current={page === 'stats' ? 'page' : undefined} onClick={() => changePage('stats')}><ChartNoAxesColumnIncreasing size={15} />Thống kê</button>
-      {sharedContent && <button aria-current={page === 'shared' ? 'page' : undefined} onClick={() => changePage('shared')}><BookOpen size={15} />Tài liệu dùng chung</button>}
+      {sharedContent && <button aria-current={page === 'shared' ? 'page' : undefined} onClick={() => changePage('shared')}><BookOpen size={15} />Tài liệu thương hiệu</button>}
     </nav>}
     {message && <p role="status" className="source-manager-message">{message}<button className="source-icon-button" aria-label="Ẩn thông báo" onClick={() => setMessage('')}><X size={14} /></button></p>}
+    {classification && <div className="source-classification-progress" role="status" aria-live="polite">
+      <div><RefreshCw size={14} className="spin" /><span>Đang gán chủ đề · Đã xử lý {classification.done}/{classification.total} {classification.unit} · Thành công {classification.applied}</span></div>
+      <progress max={classification.total || 1} value={classification.done} aria-label="Tiến độ gán chủ đề" />
+      {classification.current && <small>Đang đọc: {classification.current}</small>}
+    </div>}
     {articleId && data.articles.find(a => a.id === articleId)?.sourceWarnings?.map((w, i) => <p key={i} className="warning-banner">{w.message} {w.reason}</p>)}
     <div className={'source-manager-layout' + (activePanel ? ' has-panel' : '')}>
     <div className="source-manager-main">
-    {page !== 'shared' && <div className="source-toolbar">
+    {!articleId && page === 'list' && <p className="source-scope-note">URL là các nguồn đã chọn cho từng bài viết. Cùng một URL trong hai bài được tính là hai lượt gắn nguồn. Tên miền là danh sách quyền truy cập, có thể chưa có URL trong bài.</p>}
+    {articleId && !readOnly && <div className="article-source-actions"><button className="button button-primary" onClick={() => setAdding(true)}><Plus size={14} />Thêm nguồn</button></div>}
+    {!articleId && page !== 'shared' && <div className="source-toolbar">
       {page === 'list' && !articleId && <div className="source-kind-tabs" aria-label="Loại danh sách">
         <button aria-pressed={tab === 'domains'} onClick={() => { setTab('domains'); setFilters({}); }}><Globe2 size={14} />Tên miền<span>{data.domains.filter(d => !d.archivedAt).length}</span></button>
         <button aria-pressed={tab === 'urls'} onClick={() => { setTab('urls'); setFilters({}); }}><FileText size={14} />URL<span>{data.urls.filter(r => !r.removedAt).length}</span></button>
@@ -163,6 +213,10 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
       {page === 'list' && <label className="source-search"><Search size={15} /><input aria-label="Tìm nguồn" value={filters.q || ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm nguồn…" /></label>}
       {page === 'stats' && <span className="source-stats-scope">Trích dẫn nội bộ · {filters.history === 'true' ? 'Có lịch sử' : 'Bản hiện tại'}</span>}
       <div className="source-toolbar-end">
+      {page === 'list' && !readOnly && (tab === 'urls' || canEditPolicy) && <button className="button button-secondary"
+        disabled={busy || !(tab === 'domains' ? unlabeledDomains.length : unlabeledRows.length)} onClick={() => void run(applySourceTopics)}
+        title={`Đọc nội dung đã lưu và tự gán chủ đề cho ${tab === 'domains' ? 'tên miền' : 'URL'} chưa có nhãn trong trang này`}>
+        {classification ? `Đang gán ${classification.done}/${classification.total}…` : `AI apply ${tab === 'domains' ? 'domain' : 'source'} (${tab === 'domains' ? unlabeledDomains.length : unlabeledRows.length})`}</button>}
       <SourceViewMenu sort={sort} onSort={setSort} count={filterCount} onReset={() => setFilters(page === 'stats' ? { sourceKind: 'external_source' } : {})} sorting={page === 'list'}>
         {selectFilter('category', 'Chủ đề', data.topics.map(t => [t, label(t)]))}
         {selectFilter('tier', 'Độ tin cậy', ['A', 'B', 'C', 'unknown'].map(t => [t, t === 'unknown' ? 'Chưa xác định' : t]))}
@@ -191,20 +245,28 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     </button>)}</div>}
     {page === 'list' && tab === 'domains' && <div className="source-table-wrap"><table className="source-data-table"><thead><tr><th>Tên miền</th><th className="source-topic-cell">Chủ đề</th><th>Độ tin cậy</th><th>Truy cập</th><th className="source-number">URL</th><th className="source-number">Bài trích dẫn</th><th className="source-row-action"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>
       {visibleDomains.map(d => <tr key={d.domain} data-selected={domain?.domain === d.domain}><td><div className="source-name-cell"><span className="source-row-icon"><Globe2 size={16} /></span><div><button className="source-title-button" onClick={() => void run(() => openDomain(d))}>{d.domain}</button>{d.organization && <small>{d.organization}</small>}</div></div></td>
-        <td className="source-topic-cell"><TopicTags values={d.categories} /></td><td><Tier value={d.trustTier} /></td><td><span className={'source-status ' + (d.policyStatus === 'allowlist' ? 'is-allowed' : 'is-blocked')}><i />{d.policyStatus === 'allowlist' ? 'Được phép' : 'Bị chặn'}</span>{d.archivedAt && <small>Đã lưu trữ</small>}</td>
+        <td className="source-topic-cell"><QuickTopics values={d.categories} topics={data.topics} disabled={!canEditPolicy || busy} save={values => saveDomainTopics(d, values)} /></td><td><Tier value={d.trustTier} /></td><td><span className={'source-status ' + (d.policyStatus === 'allowlist' ? 'is-allowed' : 'is-blocked')}><i />{d.policyStatus === 'allowlist' ? 'Được phép' : 'Bị chặn'}</span>{d.archivedAt && <small>Đã lưu trữ</small>}</td>
         <td className="source-number"><button className="source-count-button" onClick={() => { setTab('urls'); setFilters({ domain: d.domain }); }}>{d.urlCount}</button></td>
         <td className="source-number"><button className="source-count-button" onClick={() => { setSelected(null); setDomain(null); setDrill({ label: d.domain, count: d.articleCount, records: data.articles.filter(a => d.citingArticleIds.includes(a.id)).map(a => ({ articleId: a.id, articleTitle: a.title })) }); }}>{d.articleCount}</button></td>
         <td className="source-row-action"><button className="source-icon-button" aria-label={'Chi tiết ' + d.domain} title="Chi tiết" onClick={() => void run(() => openDomain(d))}><ArrowUpRight size={15} /></button></td></tr>)}
       {!domains.length && <tr><td colSpan={7}><div className="source-empty"><Globe2 size={24} /><strong>{filterCount || filters.q ? 'Không có tên miền phù hợp' : 'Chưa có tên miền được quản lý'}</strong><span>{filterCount || filters.q ? 'Thử đổi tìm kiếm hoặc bộ lọc.' : 'Khám phá và xét duyệt nguồn để bắt đầu.'}</span>{!readOnly && !filterCount && !filters.q && <button className="button button-secondary" onClick={() => setDiscovery('')}>Khám phá nguồn</button>}</div></td></tr>}
     </tbody></table></div>}
-    {page === 'list' && tab === 'urls' && <div className="source-table-wrap"><table className="source-data-table"><thead><tr><th>Nguồn</th>{!articleId && <th>Bài viết</th>}<th className="source-topic-cell">Chủ đề</th><th>Độ tin cậy</th><th>Nội dung</th><th>Trích dẫn</th><th className="source-row-action"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>
+    {articleId && <div className="article-source-list">{rows.map(r => <article className="article-source-item" key={r.id}>
+      <h3><button className="source-text-button" onClick={() => void run(() => openRow(r))}>{r.title}</button></h3>
+      {r.originalUrl && <a className="source-muted" href={r.originalUrl} target="_blank" rel="noreferrer">{r.domain || r.originalUrl}</a>}
+      {r.researchExcerpts?.length ? r.researchExcerpts.map((excerpt, i) => <div className="article-source-excerpt" key={i}>
+        <small>Đoạn {i + 1}</small><blockquote>{excerpt.quote}</blockquote>
+      </div>) : <p className="source-muted">{r.contentStatus === 'fetch_failed' ? 'Chưa tải được nội dung nguồn.' : 'Chưa có đoạn trích trả lời câu hỏi nghiên cứu.'}</p>}
+      <small>{r.usedChunkCount ?? r.researchExcerpts?.length ?? 0} chunk được dùng</small>
+    </article>)}{!rows.length && <p className="source-muted">Chưa có nguồn cho bài viết.</p>}</div>}
+    {!articleId && page === 'list' && tab === 'urls' && <div className="source-table-wrap"><table className="source-data-table"><thead><tr><th>Nguồn</th>{!articleId && <th>Bài viết</th>}<th className="source-topic-cell">Chủ đề</th><th>Độ tin cậy</th><th>Nội dung</th><th>Trích dẫn</th><th className="source-row-action"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>
       {visibleRows.map(r => <tr key={r.articleId + ':' + r.id} data-selected={selected?.id === r.id && selected?.articleId === r.articleId}><td><div className="source-name-cell"><span className="source-row-icon" title={kinds[r.sourceKind]}>{r.sourceKind === 'brand_material' ? <BookOpen size={16} /> : <FileText size={16} />}</span><div><button className="source-title-button" onClick={() => void run(() => openRow(r))}>{r.title}</button>
         <small>{r.domain || 'Nội bộ'}{r.candidateSnapshotId && <span className="source-new-version">Bản mới</span>}</small></div></div></td>
-        {!articleId && <td><a className="source-article-link" href={articleLink(r.articleId)} title={r.articleTitle}>{r.articleTitle}</a></td>}<td className="source-topic-cell"><TopicTags values={r.categories} /></td><td><Tier value={r.trustTier} /></td><td><span className={'source-status ' + (r.contentStatus === 'fetch_failed' ? 'is-blocked' : '')}><i />{statuses[r.contentStatus]}</span></td>
+        {!articleId && <td><a className="source-article-link" href={articleLink(r.articleId)} title={r.articleTitle}>{r.articleTitle}</a></td>}<td className="source-topic-cell"><QuickTopics values={r.categories} topics={data.topics} disabled={readOnly || busy} save={values => saveRowTopics(r, values)} /></td><td><Tier value={r.trustTier} /></td><td><span className={'source-status ' + (r.contentStatus === 'fetch_failed' ? 'is-blocked' : '')}><i />{statuses[r.contentStatus]}</span></td>
         <td><span className={r.cited ? 'source-cited' : 'source-muted'}>{r.cited ? 'Đã trích dẫn' : 'Chưa dùng'}</span></td><td className="source-row-action"><button className="source-icon-button" aria-label={'Chi tiết ' + r.title} title="Chi tiết" onClick={() => void run(() => openRow(r))}><ArrowUpRight size={15} /></button></td></tr>)}
       {!rows.length && <tr><td colSpan={7}><div className="source-empty"><FileText size={24} /><strong>Chưa có nguồn phù hợp</strong><span>Thêm nguồn vào bài hoặc điều chỉnh bộ lọc.</span></div></td></tr>}
     </tbody></table></div>}
-    {page === 'list' && <footer className="source-pagination"><span>{total ? currentPage * 20 + 1 : 0}-{Math.min((currentPage + 1) * 20, total)} trên {total} {tab === 'domains' ? 'tên miền' : 'nguồn'}</span>
+    {!articleId && page === 'list' && <footer className="source-pagination"><span>{total ? currentPage * 20 + 1 : 0}-{Math.min((currentPage + 1) * 20, total)} trên {total} {tab === 'domains' ? 'tên miền' : 'nguồn'}</span>
       <div><button className="source-icon-button" aria-label="Trang trước" disabled={currentPage === 0} onClick={() => setPageIndex(currentPage - 1)}><ChevronLeft size={15} /></button><span>Trang {currentPage + 1}/{lastPage + 1}</span><button className="source-icon-button" aria-label="Trang sau" disabled={currentPage === lastPage} onClick={() => setPageIndex(currentPage + 1)}><ChevronRight size={15} /></button></div>
     </footer>}
     {page === 'stats' && <>
@@ -214,9 +276,11 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
         const shown = expandedStats.includes(key) ? values : values.slice(0, 5);
         return <section className="source-stat-card" key={key}><header><h2>{name}</h2><span>{unit}</span></header>
           {values.length > 0 ? <><div className="source-stat-leader"><span title={label(values[0].label)}>{key.includes('Categories') ? label(values[0].label) : values[0].label}</span><button aria-label={`${label(values[0].label)}: ${values[0].count} ${unit}`} onClick={() => { setSelected(null); setDomain(null); setDrill(values[0]); }}>{values[0].count}</button></div>
-          <div className="source-stat-rows">{shown.slice(1).map(s => <button key={s.label} title={label(s.label)} onClick={() => { setSelected(null); setDomain(null); setDrill(s); }}>
-            <span>{key.includes('Categories') ? label(s.label) : s.label}</span><strong>{s.count}</strong><i style={{ width: (s.count / Math.max(values[0].count, 1) * 100) + '%' }} />
-          </button>)}</div>{values.length > 5 && <button className="source-stat-more" onClick={() => setExpandedStats(keys => keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key])}>{expandedStats.includes(key) ? 'Thu gọn' : 'Xem tất cả (' + values.length + ')'}</button>}</> : <div className="source-stat-empty"><span>0</span>Chưa có dữ liệu phù hợp</div>}
+          <div className="source-stat-rows">{shown.slice(1).map(s => {
+            const barWidth = s.count / Math.max(values[0].count, 1) * 100;
+            return <button key={s.label} title={label(s.label)} onClick={() => { setSelected(null); setDomain(null); setDrill(s); }}>
+            <span className="source-stat-label" style={{ width: `${barWidth}%` }}><span>{key.includes('Categories') ? label(s.label) : s.label}</span></span><strong>{s.count}</strong><i style={{ width: `${barWidth}%` }} />
+          </button>; })}</div>{values.length > 5 && <button className="source-stat-more" onClick={() => setExpandedStats(keys => keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key])}>{expandedStats.includes(key) ? 'Thu gọn' : 'Xem tất cả (' + values.length + ')'}</button>}</> : <div className="source-stat-empty"><span>0</span>Chưa có dữ liệu phù hợp</div>}
         </section>;
       })}</div>
       <details className="source-method-note"><summary><Info size={14} />Cách tính thống kê</summary>
@@ -237,10 +301,12 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
           <div><dt>Cập nhật nguồn</dt><dd title={stamp(selected.sourceUpdatedAt)}>{shortDate(selected.sourceUpdatedAt)}</dd></div><div><dt>Tải gần nhất</dt><dd>{stamp(selected.fetchedAt)}</dd></div>
           <div><dt>Chủ đề</dt><dd>{selected.categories.map(label).join(', ') || 'Chưa gán'}</dd></div></dl>
         {selected.metadataOverrides?.tierEvidence && <blockquote>{selected.metadataOverrides.tierEvidence.quote}<p>{selected.metadataOverrides.tierEvidence.reason}</p></blockquote>}
-        {selected.tierMode !== 'override' && <details><summary>Căn cứ độ tin cậy của tên miền</summary><p>{detail?.domain?.decisionReason || 'Chưa có căn cứ xét duyệt.'}</p>
+        {selected.tierMode !== 'override' && <details><summary>Căn cứ độ tin cậy của tên miền</summary><p>{decisionText(detail?.domain?.decisionReason)}</p>
           {detail?.domain?.evidence?.map(e => <blockquote key={e.id}><a href={e.url} target="_blank" rel="noreferrer">{e.url}</a><p>{e.excerpt}</p></blockquote>)}</details>}
         {selected.removedAt && <p>Đã gỡ khỏi bài. Nội dung và bằng chứng cũ được giữ để đối chiếu.</p>}
+        {selected.contentStatus === 'needs_refresh' && <p className="warning-banner">Bản lưu cũ có dấu hiệu chỉ chứa đoạn giới thiệu hoặc bài liên quan. Bấm Kiểm tra cập nhật, đối chiếu rồi chọn phiên bản mới. Bản cũ không dùng cho lần truy xuất tiếp theo.</p>}
         {!readOnly && !selected.removedAt && <div className="source-panel-actions"><button className="button button-secondary" disabled={busy} onClick={() => void run(() => fetchRow(selected))}><RefreshCw size={14} />Kiểm tra cập nhật</button>
+          <button className="button button-secondary" disabled={busy} onClick={() => setEdit(!edit)}>Sửa thông tin và chủ đề</button>
           <details className="source-action-menu"><summary data-plain aria-label="Thao tác với URL"><MoreHorizontal size={17} /></summary><div onClick={e => e.currentTarget.parentElement?.removeAttribute('open')}>
             <button disabled={busy} onClick={() => void run(() => fetchRow(selected))}>Tải lại</button>
             <button onClick={() => setEdit(!edit)}>Sửa thông tin</button><button onClick={() => setAttach(selected)}>Thêm vào bài khác</button><button onClick={() => setAction('remove')}>Gỡ khỏi bài</button>
@@ -255,7 +321,9 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
           <button className="button button-primary" disabled={busy}>Lưu thông tin</button></form>}
         {detail?.candidate && <details className="source-update-notice"><summary>Phiên bản mới đang chờ chọn</summary><p>{detail.candidate.title} · {stamp(detail.candidate.fetchedAt)}</p><div className="source-readable">{detail.candidate.content}</div>
           {!readOnly && <><p>Dùng bản mới cho lần nghiên cứu tiếp theo. Trích dẫn hiện tại vẫn giữ bản bằng chứng đã dùng.</p><button className="button button-primary" disabled={busy} onClick={() => void run(() => memberAction('adopt'))}>Dùng phiên bản mới</button></>}</details>}
-        <details open className="source-content-section"><summary>Nội dung đang dùng</summary><div className="source-readable">{detail ? detail.source?.content || 'Chưa có nội dung để đọc.' : 'Đang tải nội dung…'}</div></details>
+        <details open className="source-content-section"><summary>Nội dung đang dùng{detail?.source && ` (${detail.source.content.length.toLocaleString('vi-VN')} ký tự)`}</summary><div className="source-readable">{detail ? detail.source?.content || 'Chưa có nội dung để đọc.' : 'Đang tải nội dung…'}</div></details>
+        <p>Để gắn trích dẫn: mở bài, bấm Gắn trích dẫn, chọn vị trí và đoạn nguồn rồi lưu. Người viết được giao bài hoặc người duyệt có thể sửa trích dẫn.</p>
+        <a className="button button-secondary" href={articleLink(selected.articleId)}>Mở bài để gắn trích dẫn<ArrowUpRight size={14} /></a>
         <details><summary>Trích đoạn đã dùng ({detail?.usedExcerpts.length || 0})</summary>{detail?.usedExcerpts.length ? detail.usedExcerpts.map((u, i) => <blockquote key={i}>{u.quote}<p>Vị trí: {u.location} · {stamp(u.usedAt)}</p></blockquote>) : <p>Chưa ghi nhận trích dẫn trong phiên bản bài hiện tại.</p>}</details>
         <details><summary>Lịch sử tải và phiên bản</summary>{selected.lastFailure && <p>Lần tải thất bại: {stamp(selected.lastFailure.at)}. {selected.lastFailure.message}</p>}{detail?.history.map((h, i) => <p key={h.snapshotId}>Bản {i + 1} · {stamp(h.capturedAt)}{h.snapshotId === selected.snapshotId ? ' · Đang chọn' : ''}</p>)}</details>
       </>}
@@ -265,9 +333,9 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
         <dl className="source-facts"><div><dt>Tổ chức</dt><dd>{domain.organization || 'Chưa có'}</dd></div><div><dt>Độ tin cậy</dt><dd><Tier value={domain.trustTier} /></dd></div>
           <div><dt>Truy cập</dt><dd>{domain.policyStatus === 'allowlist' ? 'Được phép' : 'Bị chặn'}{domain.archivedAt && ' · Đã lưu trữ'}</dd></div>
           <div><dt>Chủ đề</dt><dd>{domain.categories.map(label).join(', ') || 'Chưa gán'}</dd></div><div><dt>Đánh giá gần nhất</dt><dd>{stamp(domain.assessedAt || domain.decidedAt)}</dd></div>
-          <div><dt>Lý do quyết định</dt><dd>{domain.decisionReason || 'Chưa có'}</dd></div></dl>
+          <div><dt>Lý do quyết định</dt><dd>{decisionText(domain.decisionReason)}</dd></div></dl>
         <div className="source-impact-counts"><span><strong>{impact?.urls.length ?? '…'}</strong>Nguồn liên quan</span><span><strong>{impact?.articles.length ?? '…'}</strong>Bài liên quan</span></div>
-        <details open={!!action}><summary>Bài bị ảnh hưởng</summary><ul>{impact?.articles.map(a => <li key={a.id}><a href={articleLink(a.id)}>{a.title}</a></li>)}</ul>{!impact?.articles.length && <p>Chưa có bài liên quan.</p>}</details>
+        <details open={!!action}><summary>Bài có dùng nguồn</summary><ul>{impact?.articles.map(a => <li key={a.id}><a href={articleLink(a.id)}>{a.title}</a></li>)}</ul>{!impact?.articles.length && <p>Chưa có bài liên quan.</p>}</details>
         <details><summary>URL liên quan</summary>{impact?.urls.map(r => <p key={`${r.articleId}:${r.id}`}><button className="source-text-button" onClick={() => void run(() => openRow(r))}>{r.originalUrl || r.title}</button> · {r.articleTitle}</p>)}</details>
         <div className="source-panel-actions"><button className="button button-secondary" onClick={() => setDiscovery(`https://${domain.domain}/`)}><Compass size={14} />Xem đánh giá và căn cứ</button>
         {canEditPolicy && <details className="source-action-menu"><summary data-plain aria-label="Thao tác với tên miền"><MoreHorizontal size={17} /></summary><div onClick={e => e.currentTarget.parentElement?.removeAttribute('open')}>

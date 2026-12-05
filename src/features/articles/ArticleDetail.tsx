@@ -215,7 +215,6 @@ export default function ArticleDetail({
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [locationMessage, setLocationMessage] = useState("");
   const live = article.engine === "ai";
@@ -309,7 +308,6 @@ export default function ArticleDetail({
   const canEdit =
     (role === "writer" || role === "owner") &&
     live &&
-    aiConfigured &&
     !busy &&
     article.status !== "published" &&
     !!article.content.length &&
@@ -602,11 +600,13 @@ export default function ArticleDetail({
         </p>
       )}
       {!live && <p className="article-attribution"><span className="engine-label">Dữ liệu mẫu</span></p>}
-      <ArticleCategories articleId={article.id} categories={article.categories} readOnly={!canManageKnowledge} refresh={refresh} />
+      <ArticleCategories articleId={article.id} categories={article.categories} assignment={article.categoryAssignment} readOnly={!canManageKnowledge} refresh={refresh} />
+      {!editing && canEdit && article.outline && <button type="button" className="button button-secondary" disabled={running || !!pending} onClick={() => {
+        if (!switchTab('document')) return;
+        setEditorOpen(true);
+        requestAnimationFrame(() => document.getElementById('article-citations')?.scrollIntoView({ block: 'center' }));
+      }}>Gắn trích dẫn</button>}
       {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
-      <details className="article-context-details" onToggle={e => setKnowledgeOpen(e.currentTarget.open)}><summary>Tri thức của bài</summary>
-        {knowledgeOpen && <SourceManager articleId={article.id} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
-      </details>
       <details className="article-context-details">
         <summary>Thông tin bài viết</summary>
         <dl>
@@ -1068,7 +1068,7 @@ export default function ArticleDetail({
                     </div>
                   </div>
                   <div id="article-sources-panel" role="tabpanel" aria-labelledby="article-sources-tab" hidden={!sourcesOpen}>
-                    {sourcesOpen && <SourceManager articleId={article.id} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
+                    {sourcesOpen && <SourceManager articleId={article.id} researchVersion={(article.evidenceSources || []).map(s => `${s.id}:${s.snapshotId}:${s.chunks?.map(c => c.id).join(',')}`).join('|')} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
                   </div>
                 </div>
               )}
