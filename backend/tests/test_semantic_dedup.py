@@ -47,7 +47,7 @@ class Generator:
         for i,intent in enumerate(intents):
             row=copy.deepcopy(next(p for p in base if p['intent']==intent and not p['mentions_brand']))
             row['id']=f"r{len(self.calls)}-{i}"
-            row['text']+=f" (fixture-refill {len(self.calls)}-{i})"
+            row['text']=row['text'].rstrip('?')+f" (fixture-refill {len(self.calls)}-{i})?"
             rows.append(row)
         return dict(data=dict(prompts=rows),usage=None)
 
@@ -216,7 +216,7 @@ def test_refill_assigns_unique_id_when_model_reuses_dropped_id():
 
     class SameIds:
         def json(self, **kwargs):
-            row = dict(value['prompts'][13], text='Tìm mục tỷ lệ trà và nước trong sổ tay pha trà ở đâu?', mentions_brand=False)
+            row = dict(value['prompts'][13], text='Mục tỷ lệ trà và nước trên website của Lá Xanh nằm ở đâu?', mentions_brand=False)
             return {'data': {'prompts': [row]}}
 
     embedding = Vectors({value['prompts'][13]['text']: value['prompts'][12]['text']})
@@ -390,3 +390,31 @@ def test_third_refill_can_recover_without_a_fourth_call():
     assert result['status'] == 'passed'
     assert result['report']['generator_calls'] == 3
     assert result['report']['limits']['max_refills'] == 3
+
+
+def test_long_pair_reason_keeps_verdict_and_is_clipped():
+    """A verdict is not discarded because its explanation exceeds the stored length."""
+    from backend.domains.brand.prompt_pair_review import REASON_LIMIT, review_pairs
+    rows = [dict(id='p20', text='Câu trái?', intent='navigational'),
+            dict(id='p21', text='Câu phải?', intent='navigational')]
+    pairs = [dict(left_id='p20', right_id='p21', similarity=0.85)]
+
+    class LongReason:
+        model = 'stub'
+        def json(self, **kwargs):
+            assert 'tối đa 200 ký tự' in kwargs['system']
+            return dict(data={'judgments': [{'pair_id': '0', 'verdict': 'different_answers', 'reason': 'x' * 400}]},
+                        usage={'totalTokens': 10})
+
+    result = review_pairs(rows, pairs, LongReason(), {})
+    assert result['status'] == 'reviewed' and result['error'] is None and result['missing_pairs'] == []
+    judgment = result['judgments'][0]
+    assert judgment['verdict'] == 'different_answers' and judgment['reason_truncated'] is True
+    assert len(judgment['reason']) == REASON_LIMIT and judgment['reason'].endswith('…')
+
+    class ShortReason(LongReason):
+        def json(self, **kwargs):
+            return dict(data={'judgments': [{'pair_id': '0', 'verdict': 'uncertain', 'reason': ' Thiếu căn cứ. '}]})
+
+    judgment = review_pairs(rows, pairs, ShortReason(), {})['judgments'][0]
+    assert judgment['reason'] == 'Thiếu căn cứ.' and 'reason_truncated' not in judgment

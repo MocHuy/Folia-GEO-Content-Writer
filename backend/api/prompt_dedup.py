@@ -2,15 +2,18 @@
 import copy
 import hashlib
 import json
+import logging
 import re
 from uuid import uuid4
 from .errors import ApiError
 from ..contracts.brand_visibility import validate_contract
-from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set, detects_brand
+from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set, describe_rule_issues, detects_brand
 from ..domains.brand.semantic_dedup import deduplicate_prompt_set, MAX_REFILLS, cosine
 from ..domains.brand.prompt_review import review_candidates
 from ..domains.brand.prompt_refill import plan_refill
 from ..embedding_provider import MODEL
+
+LOGGER = logging.getLogger(__name__)
 
 
 def encode(value):
@@ -156,8 +159,7 @@ class PromptDedupAPI:
         prompts['prompts'] = revised
         report = check_prompt_set(prompts, brand, prompts['topics'])
         if not report['passed'] and (not revised or plan_refill(revised, report) is None):
-            codes = ', '.join(dict.fromkeys(issue['code'] for issue in report['issues']))
-            raise ApiError(400, 'Tập đang rà chưa đạt quy tắc B03: ' + codes)
+            raise ApiError(400, 'Tập đang rà chưa đạt quy tắc B03: ' + describe_rule_issues(report['issues']) + '.')
         excluded = [rows[key] for key in rows if key in choices and choices[key] is None]
         revision_key = hashlib.sha256(encode([run_id, revised, excluded, decisions]).encode()).hexdigest()[:32]
         prompts.update(id='prompts-' + revision_key, version=1)
@@ -333,8 +335,10 @@ class PromptDedupAPI:
             run.update(status=result['status'],result=result,
                        embedding_requests=copy.deepcopy(getattr(embedding,'requests',[])),
                        origin='fixture' if getattr(embedding,'origin',None)=='fixture' else 'provider')
-        except Exception:
-            run.update(status='failed',error={'code':'b04_execution_failed'})
+        except Exception as error:
+            # Keep the cause for diagnosis; the class name carries no provider text or secrets.
+            LOGGER.exception('B04 run %s failed', run.get('id'))
+            run.update(status='failed',error={'code':'b04_execution_failed','exception':type(error).__name__})
         finally:
             if embedding is not None and hasattr(embedding,'close'): embedding.close()
         with self.store.connect() as db:

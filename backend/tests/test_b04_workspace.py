@@ -181,7 +181,7 @@ def test_api_review_result_persisted_and_not_published(tmp_path,review_state,exp
             rows = []
             for index in range(request['count']):
                 row=copy.deepcopy(source['prompt_set']['prompts'][1])
-                row.update(id=f'new-{self.generate}-{index}',text=row['text']+f' (test {self.generate}-{index})')
+                row.update(id=f'new-{self.generate}-{index}',text=row['text'].rstrip('?')+f' (test {self.generate}-{index})?')
                 rows.append(row)
             return dict(data={'prompts':rows},usage=None)
     chat=Chat();vector=Vectors(collision=True)
@@ -432,3 +432,47 @@ def test_reviewing_does_not_reset_exhausted_automatic_refill_budget(tmp_path):
     assert revised['refills_used'] == 3
     again = b04.dispatch('b04/runs', 'POST', dict(body, input_key=revised['key'], request_id='exhausted-recheck'), user)
     assert again['max_refills'] == 0 and again['result']['report']['generator_calls'] == 0
+
+
+def test_unexpected_b04_failure_keeps_exception_class_without_message(tmp_path,monkeypatch):
+    import backend.api.prompt_dedup as boundary
+    def broken(*args,**kwargs): raise RuntimeError('private secret')
+    monkeypatch.setattr(boundary,'deduplicate_prompt_set',broken)
+    app=create_app(tmp_path/'w.sqlite3',embedding_factory=Vectors)
+    client=TestClient(app,base_url='http://localhost')
+    login(client,'writer')
+    key=client.post('/api/b04/inputs',json=data()).json()['key']
+    response=client.post('/api/b04/runs',json=dict(input_key=key,request_id='request-fail1',confirm_provider=True,max_refills=0))
+    result=response.json()
+    assert result['status']=='failed'
+    assert result['error']=={'code':'b04_execution_failed','exception':'RuntimeError'}
+    assert 'private secret' not in response.text
+
+
+def test_review_rule_failure_message_is_vietnamese_without_codes(tmp_path):
+    from backend.api.errors import ApiError
+    b04 = create_app(tmp_path/'message.sqlite3', embedding_factory=Vectors).state.b04
+    user = {'username': 'user', 'role': 'writer'}
+    source = b04.dispatch('b04/inputs', 'POST', data(), user)
+    original = b04.dispatch('b04/runs', 'POST', dict(input_key=source['key'], request_id='message-0001', confirm_provider=True), user)
+    first = original['result']['candidate_prompts'][0]
+    assert first['intent'] != 'navigational'
+    body = {'review_of': original['id'], 'choices': {first['id']: 'Mộc Trà bán ấm pha trà nào cho người mới?'}}
+    with pytest.raises(ApiError) as error:
+        b04.dispatch('b04/inputs', 'POST', body, user)
+    assert error.value.status == 400
+    assert error.value.message == ('Tập đang rà chưa đạt quy tắc B03: '
+                                   f"câu {first['id']}: nhắc tên thương hiệu ngoài câu điều hướng; "
+                                   'Quá 10% số câu nhắc tên thương hiệu.')
+    assert 'brand_outside_navigational' not in error.value.message
+
+
+def test_describe_rule_issues_deduplicates_and_limits():
+    from backend.domains.brand.prompt_generation import describe_rule_issues
+    issues = [dict(code='too_few_prompts', path='/prompts')] * 2 + [dict(code='future_code', path='/x')] + [
+        dict(code='unknown_topic', path=f'/prompts/{i}/topic', prompt_id=f'p{i}') for i in range(6)] + [
+        dict(code='b01.brand_intent', path='/prompts/0')]
+    text = describe_rule_issues(issues)
+    assert text.startswith('Chưa đủ 30 câu hỏi; Lỗi kiểm tra khác; câu p0: chủ đề không có')
+    assert text.endswith('; và 3 lỗi khác') and '_' not in text
+    assert describe_rule_issues([dict(code='b01.brand_intent', path='/prompts/0')]) == 'Bộ câu hỏi chưa khớp hợp đồng dữ liệu B01'

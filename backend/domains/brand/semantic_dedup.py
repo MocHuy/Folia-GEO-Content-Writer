@@ -16,6 +16,9 @@ from .prompt_review import review_candidates, CRITERIA
 from .prompt_pair_review import shortlist_pairs, review_pairs, MAX_CALLS_PER_ROUND, PAIR_THRESHOLD
 
 THRESHOLD = 0.9  # Acceptance invariant: every retained pair must be strictly below it.
+# Two review tiers below THRESHOLD: pairs from REVIEW_THRESHOLD (or the same purchase pattern)
+# are reported as suggested review pairs; the model pair review then shortlists every pair
+# from PAIR_THRESHOLD (0.8), suggested ones included. Neither tier waives THRESHOLD.
 REVIEW_THRESHOLD = 0.85
 MAX_REVIEW_PAIRS = 12
 MAX_REFILLS = 3
@@ -84,17 +87,6 @@ def cosine(a, b):
     return min(1.0, max(-1.0, math.fsum(x * y for x, y in zip(a, b)) / (norm_a * norm_b)))
 
 
-COMPARISON_ASPECT = re.compile(r'\bso sánh\s+(giá|chất liệu)\b')
-
-
-def distinct_comparison_aspects(left, right):
-    if left.get('intent') != 'commercial' or right.get('intent') != 'commercial':
-        return False
-    first = COMPARISON_ASPECT.search(normalized(left['text']))
-    second = COMPARISON_ASPECT.search(normalized(right['text']))
-    return bool(first and second and first[1] != second[1])
-
-
 def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
     """Greedy in immutable input order; first retained conflicting row wins.
 
@@ -112,7 +104,7 @@ def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
             kept.append(row)
             kept_vectors.append(vector)
     # Independently scan ALL retained pairs, rather than infer success from removals.
-    scores, review_pairs, protected_pairs = [], [], []
+    scores, review_pairs = [], []
     for i, left in enumerate(kept):
         for j in range(i + 1, len(kept)):
             score = cosine(kept_vectors[i], kept_vectors[j])
@@ -127,8 +119,6 @@ def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
     review_pairs.sort(key=lambda pair: (pair['reason'] != 'similar_purchase_request', -pair['similarity']))
     pair_report = dict(checked_pairs=len(scores), max_similarity=max(scores) if scores else None,
                        all_pairs_below_threshold=all(score < THRESHOLD for score in scores))
-    if protected_pairs:
-        pair_report['protected_pairs'] = protected_pairs
     if review_pairs:
         pair_report.update(review_pairs=review_pairs[:MAX_REVIEW_PAIRS], review_pair_count=len(review_pairs))
     return kept, removed, pair_report
@@ -312,36 +302,35 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 if reserve_ids:
                     report['reviews'][-1]['reserve_not_selected_ids'] = reserve_ids
             unresolved_pairs = False
-            if not pairs.get('protected_pairs'):
-                selected, total_pairs = shortlist_pairs(rows, [embedded[row['id']] for row in rows],
-                    cosine, pairs.get('review_pairs', []))
-                if selected:
-                    review = review_pairs(rows, selected, review_client, pair_cache,
-                                          personas=brand['attributes']['personas'])
-                    report['pair_reviews'].append(dict(round=round_index, shortlisted_count=total_pairs, **review))
-                    report['pair_review_calls'] += review['calls']
-                    report['semantic_quality'] = 'model_assisted_bounded_review'
-                    unresolved_pairs = review['status'] != 'reviewed' or any(
-                        judgment['verdict'] in ('same_answer', 'uncertain') for judgment in review['judgments'])
-                    # Only cosine >= 0.9 removes a row. Model judgments below that
-                    # threshold require a human choice and never mutate the candidate set.
-                    pairs['semantic_decisions'] = copy.deepcopy(review['judgments'])
-                    selected_keys = {frozenset((pair['left_id'], pair['right_id'])) for pair in selected}
-                    pending = []
-                    for i, left in enumerate(rows):
-                        for right in rows[i + 1:]:
-                            key = frozenset((left['id'], right['id']))
-                            score = cosine(embedded[left['id']], embedded[right['id']])
-                            if score >= PAIR_THRESHOLD and key not in selected_keys and key not in confirmed_distinct:
-                                pending.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
-                                                    verdict='uncertain', reason='Chưa rà tự động trong giới hạn lượt này; cần bạn xác nhận.'))
-                    pairs['semantic_decisions'].extend(pending)
-                    pairs['unreviewed_pair_count'] = len(pending)
-                    unresolved_pairs = unresolved_pairs or bool(pending)
-                    for pair in pairs.get('review_pairs', []):
-                        decision = pair_cache.get((pair['left_id'], pair['right_id']))
-                        if decision:
-                            pair.update(semantic_verdict=decision['verdict'], explanation=decision['reason'])
+            selected, total_pairs = shortlist_pairs(rows, [embedded[row['id']] for row in rows],
+                cosine, pairs.get('review_pairs', []))
+            if selected:
+                review = review_pairs(rows, selected, review_client, pair_cache,
+                                      personas=brand['attributes']['personas'])
+                report['pair_reviews'].append(dict(round=round_index, shortlisted_count=total_pairs, **review))
+                report['pair_review_calls'] += review['calls']
+                report['semantic_quality'] = 'model_assisted_bounded_review'
+                unresolved_pairs = review['status'] != 'reviewed' or any(
+                    judgment['verdict'] in ('same_answer', 'uncertain') for judgment in review['judgments'])
+                # Only cosine >= 0.9 removes a row. Model judgments below that
+                # threshold require a human choice and never mutate the candidate set.
+                pairs['semantic_decisions'] = copy.deepcopy(review['judgments'])
+                selected_keys = {frozenset((pair['left_id'], pair['right_id'])) for pair in selected}
+                pending = []
+                for i, left in enumerate(rows):
+                    for right in rows[i + 1:]:
+                        key = frozenset((left['id'], right['id']))
+                        score = cosine(embedded[left['id']], embedded[right['id']])
+                        if score >= PAIR_THRESHOLD and key not in selected_keys and key not in confirmed_distinct:
+                            pending.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
+                                                verdict='uncertain', reason='Chưa rà tự động trong giới hạn lượt này; cần bạn xác nhận.'))
+                pairs['semantic_decisions'].extend(pending)
+                pairs['unreviewed_pair_count'] = len(pending)
+                unresolved_pairs = unresolved_pairs or bool(pending)
+                for pair in pairs.get('review_pairs', []):
+                    decision = pair_cache.get((pair['left_id'], pair['right_id']))
+                    if decision:
+                        pair.update(semantic_verdict=decision['verdict'], explanation=decision['reason'])
             for pair in removed:
                 removed_by_id[pair['dropped_id']] = copy.deepcopy(compared[pair['dropped_id']])
                 excluded_texts.add(normalized(compared[pair['dropped_id']]['text']))
@@ -374,10 +363,6 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     report['resume_checkpoint'] = checkpoint
                 result['status'] = 'needs_review'
                 report['issues'].append(dict(code='semantic_pairs_need_review', path='/prompts'))
-                return result
-            if pairs.get('protected_pairs'):
-                result['status'] = 'needs_review'
-                report['issues'].append(dict(code='comparison_aspects_need_review', path='/prompts'))
                 return result
             if rules['passed'] and not pairs['all_pairs_below_threshold']:
                 result['status'] = 'needs_review'
