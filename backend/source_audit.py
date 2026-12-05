@@ -9,9 +9,9 @@ from __future__ import annotations
 import os
 from typing import Any, Iterable, Optional
 
-from backend.agent.retrieval import retrievable_sources, snapshot
-from backend.research_fetch import permitted_url
-from backend.source_repository import compute_snapshot_id, normalized_content_hash, verify_raw_html
+from backend.domains.knowledge.source_retrieval import retrievable_sources, snapshot
+from backend.domains.knowledge.research_fetch import permitted_url
+from backend.domains.knowledge.source_repository import compute_snapshot_id, normalized_content_hash, verify_raw_html
 
 
 class CorpusAuditReport:

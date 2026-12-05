@@ -1,0 +1,53 @@
+import { createRoot } from "react-dom/client";
+import { useState } from "react";
+import ArticleActivity from "../../../src/features/articles/ArticleActivity";
+import type { Article, ResearchEvent, Trace } from "../../../src/types";
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/600.css";
+import "../../../src/tokens.css";
+import "../../../src/styles.css";
+import "../../../src/styles-controls.css";
+import "../../../src/features/articles/editorial-desk.css";
+
+const events: ResearchEvent[] = [
+  { phase: "plan", status: "complete", message: "Bắt đầu nghiên cứu.", maxSearches: 8, timeBudgetSeconds: 300 },
+  { phase: "query", status: "complete", message: "Tìm được 3 URL.", query: "Sống xanh và giảm rác thải nhựa", scope: "free", candidates: [
+    { url: "https://new.example/page", title: "Hành động xanh từ mỗi gia đình", domain: "new.example" },
+    { url: "https://pending.example/page", title: "Lựa chọn sản phẩm thay thế nhựa", domain: "pending.example" },
+    { url: "https://blocked.example/page", title: "Một trang chưa được phép", domain: "blocked.example" }] },
+  { phase: "domain", status: "running", message: "Đang đánh giá domain mới.", domain: "new.example", url: "https://new.example/page" },
+  { phase: "check", status: "passed", check: "safety", message: "Google không ghi nhận URL nguy hiểm.", domain: "new.example", url: "https://new.example/page" },
+  { phase: "check", status: "passed", check: "robots", message: "Đã qua robots.txt và đọc được nội dung.", domain: "new.example", url: "https://new.example/page" },
+  { phase: "policy", status: "allowed", message: "Đã thêm domain vào allowlist.", domain: "new.example", url: "https://new.example/page", trustTier: "B", organization: "Đơn vị xuất bản thử nghiệm" },
+  { phase: "policy", status: "unavailable", message: "Trang phản hồi quá thời gian cho phép.", domain: "pending.example", url: "https://pending.example/page", code: "fetch_timeout" },
+  { phase: "policy", status: "blocked", message: "Giữ nguyên quyết định chặn domain.", domain: "blocked.example", url: "https://blocked.example/page" },
+  { phase: "fetch", status: "read", message: "Đã đọc bài từ domain được phép.", url: "https://new.example/page" },
+];
+events.forEach(event => { event.researchStage = event.phase === 'fetch' ? 'allowlist' : 'discovery'; });
+events.splice(events.length - 1, 0, {
+  researchStage: 'allowlist', phase: 'plan', status: 'complete', message: 'Nghiên cứu trong allowlist đã cập nhật.',
+  queries: ['Sống xanh và giảm rác thải nhựa', 'Các cách giảm rác thải nhựa trong gia đình'],
+});
+const traces: Trace[] = events.map((researchEvent, i) => ({ id: `research-${i}`, at: "2026-12-05T01:20:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent }));
+
+function Fixture() {
+  const [finished, setFinished] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const extra: ResearchEvent[] = expanded ? [
+    { phase: "expansion", status: "complete", message: "Đã tạo truy vấn bổ sung.", queries: ["Các cách giảm rác thải nhựa trong gia đình", "Giảm nhựa dùng một lần trong gia đình"] },
+    { phase: "query", status: "complete", message: "Tìm trong allowlist được 1 URL.", query: "Giảm nhựa dùng một lần trong gia đình", scope: "allowlist", domains: ["new.example", "existing.example"], candidates: [{ url: "https://existing.example/page", domain: "existing.example", title: "Tái sử dụng và giảm đồ nhựa" }] },
+    { phase: "fetch", status: "read", message: "Đã đọc nguồn đối chiếu.", url: "https://existing.example/page" },
+  ] : [];
+  const completed: ResearchEvent[] = finished ? [{ phase: "complete", status: "complete", message: "Đã chọn 2 nguồn; đã có nguồn từ nhiều domain.", selectedSources: 2, selectedDomains: 2, pendingUrls: 0 }] : [];
+  [...extra, ...completed].forEach(event => { event.researchStage = 'allowlist'; });
+  const live = [...traces, ...extra.concat(completed).map((researchEvent, i) => ({ id: `later-${i}`, at: "2026-12-05T01:21:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent }))];
+  const article = { id: "fixture", title: "Bài thử nghiệm log nghiên cứu", engine: "ai", activityId: "run", status: finished ? "review" : "researching",
+    stageIndex: -1, claims: [], content: [], trace: finished ? live : [], updatedAt: "2026-12-05T01:20:00Z",
+    activeActivity: finished ? undefined : { node: "web-search", at: "2026-12-05T01:20:00Z", message: "Đang tìm thêm nguồn đối chiếu.", researchEvents: live } } as Article;
+  return <main style={{ maxWidth: 440, margin: "24px auto", padding: 16, fontFamily: "Be Vietnam Pro, sans-serif" }}>
+    <button onClick={() => setExpanded(true)}>Thêm lượt tìm đối chiếu</button>
+    <button onClick={() => setFinished(true)}>Hoàn tất lượt chạy</button>
+    <ArticleActivity article={article} onLocate={() => undefined} />
+  </main>;
+}
+createRoot(document.getElementById("root")!).render(<Fixture />);

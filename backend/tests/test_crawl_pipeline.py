@@ -185,13 +185,13 @@ def test_retries_are_two_and_share_one_deadline(monkeypatch):
         make_fetcher(handler, logs).fetch(URL)
     assert len(calls) == len(logs) == 3
     assert [log['attempt'] for log in logs] == [1, 2, 3]
-    # A slow first attempt consumes the whole call's budget, not a fresh 15s per retry.
+    # A slow first attempt consumes the shared 45s crawl budget, not a new budget per retry.
     calls.clear()
     def slow(request):
         if request.url.path == '/robots.txt':
             return httpx.Response(404)
         calls.append(request.url.path)
-        clock[0] += 15
+        clock[0] += 45
         return httpx.Response(200, text=TEXT, headers={'content-type': 'text/plain'})
     with pytest.raises(ProviderError) as error:
         make_fetcher(slow).fetch(URL)

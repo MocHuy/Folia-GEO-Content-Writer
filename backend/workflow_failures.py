@@ -1,6 +1,8 @@
 """Safe user-facing messages for workflow transport failures."""
 
 STAGE_LABELS = {
+    'research-answer': 'Tổng hợp câu trả lời nghiên cứu',
+    'article-categories': 'Phân loại chủ đề bài',
     'outline': 'Lập dàn ý',
     'writer': 'Viết bài',
     'claim-extraction': 'Tách khẳng định',
@@ -10,6 +12,7 @@ STAGE_LABELS = {
     'web-search': 'Tìm nguồn web',
     'research': 'Nghiên cứu nguồn',
     'research-query': 'Mở rộng từ khóa nghiên cứu',
+    'research-relevance': 'Đánh giá độ liên quan của nguồn',
     'editor': 'Biên tập toàn bài',
 }
 

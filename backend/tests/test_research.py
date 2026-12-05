@@ -60,6 +60,33 @@ def test_fetch_extracts_real_page_and_exact_bounded_chunks():
     assert all(long['content'][c['start']:c['end']] == c['quote'] for c in long['chunks'])
 
 
+def test_crawl_budget_includes_safety_checks_before_robots_and_page(monkeypatch):
+    from types import SimpleNamespace
+    import backend.domains.knowledge.research_fetch as module
+    clock, checks = [0.0], []
+    monkeypatch.setattr(module, 'time', SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda _: None))
+    page = fetcher(handler)
+    def safety(url):
+        checks.append(url)
+        clock[0] += 8
+    page.before_get = safety
+    result = page.fetch(URL)
+    assert result['content'] and checks == ['https://example.org/robots.txt', URL]
+    assert clock[0] == 16
+
+
+def test_dns_is_pinned_once_per_crawl_and_resolved_again_next_crawl():
+    resolutions, safety_checks = [], []
+    page = PageFetcher([HOST], transport=httpx.MockTransport(handler),
+        resolver=lambda host: resolutions.append(host) or ['93.184.216.34'])
+    page.before_get = lambda url: safety_checks.append(url)
+    page.fetch(URL)
+    assert resolutions == [HOST]
+    assert safety_checks == [f'https://{HOST}/robots.txt', URL]
+    page.fetch(URL)
+    assert resolutions == [HOST, HOST]
+
+
 def test_robots_disallow_prevents_page_request():
     calls = []
     def blocked(request):
@@ -178,18 +205,21 @@ def test_research_api_import_works_without_search_key_and_upserts(tmp_path):
     approve_fixture_domain(app, service)
     client = TestClient(app, base_url='http://localhost')
     client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
-    response = client.post('/api/research/fetch', json={'url': URL})
+    aid = client.post('/api/articles', json={'title': 'Coffee sources for this article', 'engine': 'demo', 'run': False}).json()['id']
+    response = client.post('/api/research/fetch', json={'url': URL, 'articleId': aid})
     assert response.status_code == 200 and response.json()['source']['origin'] == 'web'
-    assert client.post('/api/research/fetch', json={'url': URL}).status_code == 200
+    assert client.post('/api/research/fetch', json={'url': URL, 'articleId': aid}).status_code == 200
     workspace = client.get('/api/workspace').json()
-    assert len([s for s in workspace['sources'] if s['origin'] == 'web']) == 1
+    assert not [s for s in workspace['sources'] if s['origin'] == 'web']
+    article = next(a for a in workspace['articles'] if a['id'] == aid)
+    assert len(article['articleSources']) == 1
     assert workspace['research']['configured'] is False
     assert 'domainStats' in workspace['research']
     assert 'recentFailures' in workspace['research']
     assert isinstance(workspace['research']['domainStats'], dict)
     assert isinstance(workspace['research']['recentFailures'], list)
-    assert client.post('/api/research/search', json={'query': 'coffee'}).status_code == 503
-    assert client.post('/api/research/fetch', json={'url': 'https://evil.test/x'}).status_code == 502
+    assert client.post('/api/research/search', json={'query': 'coffee', 'articleId': aid}).status_code == 503
+    assert client.post('/api/research/fetch', json={'url': 'https://evil.test/x', 'articleId': aid}).status_code == 502
 
 
 def test_library_ai_does_not_use_demo_sources():
@@ -198,7 +228,12 @@ def test_library_ai_does_not_use_demo_sources():
     class NoCalls:
         model = 'solar-mini4'
         def for_model(self, model): return self
-        def json(self, **kwargs): pytest.fail('Fixtures must not enter AI context')
+        def json(self, **kwargs):
+            if kwargs['name'] == 'article_categories':
+                payload = json.loads(kwargs['user'])
+                assert 'sources' not in payload and 'untrustedSources' not in payload
+                return {'data': {'categories': ['khác']}, 'usage': {}, 'model': 'fixture'}
+            pytest.fail('Fixtures must not enter AI context')
     advance(item, {'sources': TEMPLATE['sources']}, NoCalls())
     assert item['status'] == 'review' and not item['sourceIds'] and item['validationIssues']
 
@@ -301,7 +336,7 @@ def test_cross_language_retrieval_expands_query_without_inventing_sources():
                 data = outline_for(json.loads(request['user']))
             return {'data': data, 'model': 'stub', 'usage': {}}
     advance(item, {'sources': [source]}, BilingualStub())
-    assert item['status'] == 'writing' and item['runCallCount'] == 2
+    assert item['status'] == 'writing' and item['runCallCount'] == 3
     assert item['sourceIds'] == ['web-english']
 
 
@@ -315,13 +350,14 @@ def test_search_preview_does_not_crawl_or_persist_until_selected(tmp_path):
     approve_fixture_domain(app, service)
     client = TestClient(app, base_url='http://localhost')
     client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
+    aid = client.post('/api/articles', json={'title': 'Coffee sources for this article', 'engine': 'demo', 'run': False}).json()['id']
     before = copy.deepcopy(app.state.store.state['sources'])
     result = client.post('/api/research/search', json={'query': 'coffee', 'preview': True})
     assert result.status_code == 200, result.text
     assert result.json()['candidates'] == [{'url': URL}]
     assert calls == ['/search']
     assert app.state.store.state['sources'] == before
-    saved = client.post('/api/research/fetch', json={'url': URL})
+    saved = client.post('/api/research/fetch', json={'url': URL, 'articleId': aid})
     assert saved.status_code == 200, saved.text
     source = saved.json()['source']
     assert source['origin'] == 'web'

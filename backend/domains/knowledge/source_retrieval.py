@@ -44,11 +44,19 @@ def source_data(source):
         result['trustTier'] = source['trustTier']
     return result
 
-def retrievable_sources(sources):
+def requires_reextraction(source):
+    quality = source.get('extraction') or {}
+    ratio = quality.get('textRatio')
+    return source.get('origin') == 'web' and (
+        quality.get('status') == 'incomplete'
+        or (isinstance(ratio, (int, float)) and ratio < 0.05 and len(source.get('content', '')) < 400))
+
+
+def retrievable_sources(sources, *, include_incomplete=False):
     """Exclude duplicate sources from retrieval while preserving metadata."""
     unique, seen = [], set()
     for source in sources:
-        if source.get('duplicateOf'):
+        if source.get('duplicateOf') or (not include_incomplete and requires_reextraction(source)):
             continue
         content = re.sub(r'\s+', ' ', unicodedata.normalize('NFC', source.get('content', ''))).strip()
         key = (source.get('newsroomId', 'default'), content)
@@ -255,7 +263,7 @@ def snapshot(source):
 
 def corpus(inputs, brand=None):
     result = []
-    for item in retrievable_sources(inputs):
+    for item in retrievable_sources(inputs, include_incomplete=True):
         source = dict(item)
         if brand and source['id'] == 'brand-profile':
             for key in ('snapshotId', 'chunks', 'contentHash', 'blobId'):

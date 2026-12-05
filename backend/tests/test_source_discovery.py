@@ -34,6 +34,7 @@ class Store:
 def test_normalization_preserves_hosts_paths_queries():
     assert normalize_url('https://WWW.Example.com:443/a?b=2&a=1#x') == 'https://www.example.com/a?b=2&a=1'
     assert normalize_url('https://example.com/a') != normalize_url('https://www.example.com/a')
+    assert normalize_url(' www.Example.com/a?b=2#x ') == 'https://www.example.com/a?b=2'
 
 
 @pytest.mark.parametrize('url', ['http://example.com', 'https://u:p@example.com/', 'https://example.com:444/', 'https://example.com\\evil', 'https://example.com/\n'])
@@ -84,6 +85,29 @@ def test_root_threat_blocks_domain_without_llm(monkeypatch):
     decision = store.state['sourceDomains'][0]
     assert decision['policyStatus'] == 'blocklist'
     assert decision['trustTier'] is None and decision['categories'] == []
+
+
+def test_automatic_access_is_saved_before_optional_metadata(monkeypatch):
+    store = Store()
+    monkeypatch.setattr('backend.domains.knowledge.discovery.public_addresses', lambda h: ['93.184.216.34'])
+    class Fetcher:
+        save_raw_html = None
+        def __init__(self, *args, **kwargs): pass
+        def fetch(self, url): return {'originalUrl': url, 'content': 'Public page content'}
+        def discover_links(self, *args, **kwargs): return []
+    monkeypatch.setattr('backend.domains.knowledge.discovery.PageFetcher', Fetcher)
+    class Client:
+        def json(self, **kwargs):
+            assert kwargs['name'] == 'source_identity'
+            assert store.state['sourceDomains'][0]['policyStatus'] == 'allowlist'
+            raise ProviderError('connection', 'Metadata provider unavailable')
+    research = SimpleNamespace(safety=SimpleNamespace(check=lambda url: {'matches': []}),
+                               transport=None, fetcher=Fetcher())
+    result = DiscoveryService(store, research, Client()).assess('https://example.com/page', automatic=True)
+    record = store.state['sourceDomains'][0]
+    assert record['policyStatus'] == 'allowlist' and record['metadataStatus'] == 'failed'
+    assert record['organization'] is None and record['trustTier'] == 'C'
+    assert result['assessment']['errorCode'] == 'connection'
 
 
 def test_decision_requires_lead_and_exact_usage_evidence():
@@ -147,7 +171,7 @@ def test_assessment_collects_terms_and_separates_identity_topics(monkeypatch):
             return {'data': {'categories': ['công_nghệ'], 'evidenceIds': ['page']}}
     research = SimpleNamespace(safety=SimpleNamespace(check=lambda u: {'matches': []}), transport=None, fetcher=Fetcher())
     service = DiscoveryService(store, research, Client())
-    monkeypatch.setattr(service, 'search', lambda q: {'candidates': []})
+    monkeypatch.setattr(service, 'search', lambda q: pytest.fail('URL assessment must not search the web'))
     result = service.assess('https://example.com/')['assessment']
     assert result['outcome'] == 'review_required' and result['trustTier'] == 'B'
     assert calls == ['source_usage', 'source_identity', 'source_topics']

@@ -45,11 +45,13 @@ def permitted_url(url, domains):
         parts = urlsplit(url)
         host = (parts.hostname or '').lower().rstrip('.')
         if (parts.scheme != 'https' or parts.username or parts.password or parts.port not in (None, 443)
-                or host not in domains or '\\' in url or any(ord(c) < 32 for c in url)):
+                or '\\' in url or any(ord(c) < 32 for c in url)):
             raise ValueError()
+        if host not in domains:
+            raise failure('blocked_url', f'Domain {host} chưa thuộc allowlist hiện tại của newsroom. HTTPS hợp lệ nhưng chưa được phép tải nội dung.')
         return urlunsplit(('https', host, parts.path or '/', parts.query, ''))
     except (ValueError, TypeError):
-        raise failure('blocked_url', 'URL phải dùng HTTPS và thuộc danh sách domain nghiên cứu được cho phép.') from None
+        raise failure('blocked_url', 'URL không hợp lệ: cần HTTPS, không chứa tài khoản và chỉ dùng cổng 443.') from None
 
 
 def public_addresses(host):
@@ -57,7 +59,9 @@ def public_addresses(host):
         addresses = list(dict.fromkeys(row[4][0] for row in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)))
     except OSError:
         raise failure('fetch_dns', 'Không phân giải được địa chỉ trang nguồn.') from None
-    if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+    if not addresses:
+        raise failure('fetch_dns', 'Không phân giải được địa chỉ trang nguồn.')
+    if any(not ipaddress.ip_address(address).is_global for address in addresses):
         raise failure('blocked_address', 'Trang nguồn trỏ tới địa chỉ mạng nội bộ hoặc không công khai.')
     return addresses
 
@@ -139,6 +143,8 @@ class ArticleHTML(HTMLParser):
         # its actual article body, also supporting schema.org article bodies.
         abstract_root = self.is_ojs and 'abstract' in classes
         article_root = (abstract_root or 'mw-parser-output' in classes
+                        or attr_id.lower() == 'maincontent'
+                        or bool(classes & {'maincontent', 'article-content', 'article__body', 'detail-content'})
                         or 'articleBody' in (attrs.get('itemprop') or '').split())
         if article_root and not inherited and tag not in self.void:
             self.article_roots.append(len(self.stack))
@@ -146,6 +152,7 @@ class ArticleHTML(HTMLParser):
             if abstract_root:
                 self.article_scope = 'article-abstract'
         chrome = (attrs.get('role', '').lower() in {'navigation', 'menu', 'menubar', 'search', 'banner', 'contentinfo'}
+                  or attrs.get('data-vnnembedtype') == 'article'
                   or all(key in attrs for key in ('data-url', 'data-title', 'data-avatar'))
                   or bool(classes & {'mw-editsection', 'mw-jump-link', 'mw-portlet', 'mw-indicators',
                                      'vector-page-toolbar', 'vector-page-tools', 'vector-toc',
@@ -320,6 +327,8 @@ class ArticleHTML(HTMLParser):
         text_ratio = len(content) / max(self.raw_text_chars, 1)
         if text_ratio < 0.05 and self.raw_text_chars > 200:
             warnings.append('low_text_ratio')
+            if len(content) < 400:
+                self.incomplete_reasons.append('suspected_teaser')
 
         raw_counts = {
             'tables': self.raw_tables,
@@ -370,6 +379,9 @@ class PageFetcher:
         self.save_raw_html = save_raw_html
         self.pacing_lock = threading.Lock()
         self.next_request = {}
+        self.dns_lock = threading.Lock()
+        self.resolved_targets = {}
+        self.crawl_context = threading.local()
 
     def _get(self, url, deadline):
         url = permitted_url(url, self.domains)
@@ -379,9 +391,19 @@ class PageFetcher:
         if remaining <= 0:
             raise failure('fetch_timeout', 'Trang nguồn phản hồi quá thời gian cho phép.')
         host = urlsplit(url).hostname
-        addresses = self.resolver(host)
+        # Pin one validated DNS answer for this bounded crawl (robots, page and
+        # same-host redirects). Repeating slow VPN DNS for every request can
+        # exhaust the crawl budget before the page GET even starts.
+        key = (host, deadline, getattr(self.crawl_context, 'token', None))
+        with self.dns_lock:
+            addresses = self.resolved_targets.get(key)
+        if addresses is None:
+            addresses = self.resolver(host)
         if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
             raise failure('blocked_address', 'Trang nguồn trỏ tới địa chỉ mạng nội bộ hoặc không công khai.')
+        with self.dns_lock:
+            self.resolved_targets = {k: v for k, v in self.resolved_targets.items() if k[1] > time.monotonic()}
+            self.resolved_targets[key] = addresses
         target = httpx.URL(url).copy_with(host=addresses[0])
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -442,6 +464,7 @@ class PageFetcher:
 
     def discover_links(self, url, limit=20, *, sitemap=False):
         """Bounded same-host discovery using the same network and robots boundary."""
+        self.crawl_context.token = object()
         from html.parser import HTMLParser
         links = []
         class Links(HTMLParser):
@@ -450,7 +473,7 @@ class PageFetcher:
                     href = dict(attrs).get('href')
                     if href:
                         links.append(href)
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 45
         host = urlsplit(permitted_url(url, self.domains)).hostname
         for _ in range(4):
             url = permitted_url(url, (host,))
@@ -509,9 +532,12 @@ class PageFetcher:
         raise failure('fetch_redirect', 'Website chuyển hướng quá nhiều lần.')
 
     def fetch(self, url, fetch_call_id=None):
+        self.crawl_context.token = object()
         fetch_call_id = fetch_call_id or f"fetch:{uuid4()}"
         requested_url = url
-        deadline = time.monotonic() + 15
+        # Safe Browsing, robots and public DNS checks share this crawl budget.
+        # Each HTTP request remains limited to 15 seconds.
+        deadline = time.monotonic() + 45
         max_attempts = 3
         attempt = 0
 
