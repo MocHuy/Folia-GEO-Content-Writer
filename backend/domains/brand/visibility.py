@@ -91,7 +91,7 @@ SCHEMA = obj({"paragraphs": array(obj({
                              "label": enum("positive", "neutral", "negative")}), maxItems=12),
 }), minItems=1, maxItems=12)})
 SYSTEM_HASH = digest([POLICY, SYSTEM, SCHEMA], sort_keys=True)
-ANALYSIS_VERSION = 3
+ANALYSIS_VERSION = 4  # v4: sentiment falls back to accent-insensitive entity names.
 
 
 def normalized(text):
@@ -237,25 +237,57 @@ class AnswerEngine:
         return analyze(paragraphs, selected, brand), result.get("usage", {})
 
 
+SENTIMENT_SCORES = {"positive": 1, "neutral": 0, "negative": -1}
+
+
+def entity_metrics(mentions, brand):
+    """Mention-derived metrics shared by fresh analysis and saved-answer recounts."""
+    own = [item for item in mentions if item["entity"] == "brand"]
+    knows_competitors = bool(brand["attributes"]["competitors"] or "competitors" in brand["confirmed_absent"])
+    first = next((rank for rank, item in enumerate(mentions, 1) if item["entity"] == "brand"), None)
+    metrics = {
+        "brand_mentions": len(own),
+        "share_of_voice": 100 * len(own) / len(mentions) if knows_competitors and mentions else None,
+        "sentiment": mean(SENTIMENT_SCORES[item["sentiment"]] for item in own) if own else None,
+        "prominence": 1 / first if first else 0,
+    }
+    return metrics, len(mentions) - len(own) if knows_competitors else None
+
+
+def mention_sentiment(item, located, named):
+    """Prefer the evaluation span covering the mention; fall back to the evaluated entity.
+
+    The fallback resolves names without accents/case, so "Nep Giay" still labels "Nếp Giấy".
+    Returns (label, reason); reason is None when exactly one label applies.
+    """
+    labels = {label for label, start, end in located if start <= item["start"] and item["end"] <= end}
+    if not labels:
+        labels = {label for label, entities in named if item["entity"] in entities}
+    if len(labels) == 1:
+        return labels.pop(), None
+    return "neutral", "conflicting_labels" if labels else "no_evaluation"
+
+
 def analyze(paragraphs, selected, brand):
     attributes = brand["attributes"]
     sources = {source["id"]: source for source in selected}
     domains = {domain.removeprefix("www.").lower().rstrip(".") for domain in attributes["website_domains"]}
     domains.discard("")
-    mentions, citations, parts = [], [], []
+    mentions, citations, parts, defaulted = [], [], [], []
     offset = 0
-    scores = {"positive": 1, "neutral": 0, "negative": -1}
     for part in paragraphs:
         text = part["text"]
-        evaluations = [
+        located = [
             (entry["label"], match.start(), match.end())
             for entry in part["evaluations"]
             for match in re.finditer(re.escape(entry["entity"]), text, re.IGNORECASE)
         ]
+        named = [(entry["label"], {span["entity"] for span in mention_spans(entry["entity"], attributes)})
+                 for entry in part["evaluations"]]
         for item in mention_spans(text, attributes):
-            labels = {label for label, start, end in evaluations
-                      if start <= item["start"] and item["end"] <= end}
-            label = labels.pop() if len(labels) == 1 else "neutral"
+            label, reason = mention_sentiment(item, located, named)
+            if reason:
+                defaulted.append({"mention": len(mentions), "entity": item["entity"], "reason": reason})
             mentions.append({**item, "start": item["start"] + offset, "end": item["end"] + offset,
                              "sentiment": label})
         for key in dict.fromkeys(part["source_ids"]):
@@ -267,22 +299,15 @@ def analyze(paragraphs, selected, brand):
         parts.append(text)
         offset += len(text) + 2
     text = "\n\n".join(parts)
-    brand_mentions = [item for item in mentions if item["entity"] == "brand"]
-    competitor_count = len(mentions) - len(brand_mentions)
-    knows_competitors = bool(attributes["competitors"] or "competitors" in brand["confirmed_absent"])
-    first = next((rank for rank, item in enumerate(mentions, 1) if item["entity"] == "brand"), None)
-    denominator = len(mentions)
-    metrics = {
-        "brand_mentions": len(brand_mentions),
-        "citation": sum(item["brand_domain"] for item in citations) if domains else None,
-        "share_of_voice": 100 * len(brand_mentions) / denominator if knows_competitors and denominator else None,
-        "sentiment": mean(scores[item["sentiment"]] for item in brand_mentions) if brand_mentions else None,
-        "prominence": 1 / first if first else 0,
-    }
+    counted, competitor_count = entity_metrics(mentions, brand)
+    metrics = {"brand_mentions": counted["brand_mentions"],
+               "citation": sum(item["brand_domain"] for item in citations) if domains else None,
+               **{key: counted[key] for key in ("share_of_voice", "sentiment", "prominence")}}
     return {"response": {"text": text, "reference": None, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest()},
             "analysis": {"version": ANALYSIS_VERSION, "mentions": mentions, "citations": citations,
                          "retrieved": selected, "metrics": metrics,
-                         "competitor_mentions": competitor_count if knows_competitors else None}}
+                         "competitor_mentions": competitor_count,
+                         "sentiment_version": ANALYSIS_VERSION, "sentiment_defaulted": defaulted}}
 
 
 def recount_artifact(artifact, brand):
@@ -295,15 +320,11 @@ def recount_artifact(artifact, brand):
     mentions = mention_spans(updated['response']['text'], brand['attributes'])
     for item in mentions:
         item['sentiment'] = old.get((item['start'], item['end'], item['entity']), {}).get('sentiment', 'neutral')
-    own = [m for m in mentions if m['entity'] == 'brand']
-    knows = bool(brand['attributes']['competitors'] or 'competitors' in brand['confirmed_absent'])
-    first = next((i for i, m in enumerate(mentions, 1) if m['entity'] == 'brand'), None)
-    analysis.update(version=ANALYSIS_VERSION, mentions=mentions,
-                    competitor_mentions=len(mentions) - len(own) if knows else None)
-    analysis['metrics'].update(brand_mentions=len(own),
-        share_of_voice=100 * len(own) / len(mentions) if knows and mentions else None,
-        sentiment=mean({'positive': 1, 'neutral': 0, 'negative': -1}[m['sentiment']] for m in own) if own else None,
-        prominence=1 / first if first else 0)
+    metrics, competitor_count = entity_metrics(mentions, brand)
+    # Saved answers keep no model evaluations, so labels stay those of the original revision.
+    analysis.setdefault('sentiment_version', analysis.get('version'))
+    analysis.update(version=ANALYSIS_VERSION, mentions=mentions, competitor_mentions=competitor_count)
+    analysis['metrics'].update(metrics)
     return updated
 
 

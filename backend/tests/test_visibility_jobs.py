@@ -373,6 +373,8 @@ def test_common_words_are_not_fuzzy_competitor_mentions():
 def test_recount_saved_answer_keeps_evidence_and_does_not_mutate_original():
     artifact = analyze([{'text': 'Một chiếc túi mở.', 'source_ids': [], 'evaluations': []}], [], REGRESSION_BRAND)
     artifact['analysis']['version'] = 1
+    for key in ('sentiment_version', 'sentiment_defaulted'):  # Saved before analysis v4.
+        artifact['analysis'].pop(key)
     artifact['analysis']['mentions'] = [{'entity': 'competitor:tui-moc', 'quote': 'túi mở',
                                         'start': 10, 'end': 16, 'sentiment': 'neutral'}]
     artifact['analysis']['metrics']['share_of_voice'] = 0
@@ -382,6 +384,48 @@ def test_recount_saved_answer_keeps_evidence_and_does_not_mutate_original():
     assert fixed['analysis']['metrics']['share_of_voice'] is None
     assert fixed['response'] == artifact['response']
     assert artifact == original
+    assert fixed['analysis']['sentiment_version'] == 1
+
+
+SENTIMENT_BRAND = {'attributes': {'name': 'Nếp Giấy', 'aliases': [], 'website_domains': [],
+    'competitors': [{'id': 'la-hien', 'name': 'Lá Hiên', 'aliases': []}]}, 'confirmed_absent': []}
+
+
+def _sentiment(text, evaluations):
+    analysis = analyze([{'text': text, 'source_ids': [], 'evaluations': evaluations}], [], SENTIMENT_BRAND)['analysis']
+    return analysis['mentions'], analysis['sentiment_defaulted'], analysis['metrics']['sentiment']
+
+
+def test_sentiment_matches_entity_written_without_accents():
+    mentions, defaulted, score = _sentiment('Nếp Giấy giao hàng chậm.', [{'entity': 'Nep Giay', 'label': 'negative'}])
+    assert [m['sentiment'] for m in mentions] == ['negative']
+    assert defaulted == [] and score == -1
+
+
+def test_sentiment_span_match_is_preferred_and_scoped_to_its_entity():
+    mentions, defaulted, _ = _sentiment('Nếp Giấy tốt hơn Lá Hiên.',
+        [{'entity': 'Nếp Giấy', 'label': 'positive'}, {'entity': 'la hien', 'label': 'negative'}])
+    assert [(m['entity'], m['sentiment']) for m in mentions] == [('brand', 'positive'), ('competitor:la-hien', 'negative')]
+    assert defaulted == []
+    # A label on the exact span wins over a differently written name for the same entity.
+    mentions, defaulted, _ = _sentiment('Nếp Giấy có mẫu mới.',
+        [{'entity': 'NẾP GIẤY', 'label': 'negative'}, {'entity': 'Nep Giay', 'label': 'positive'}])
+    assert mentions[0]['sentiment'] == 'negative' and defaulted == []
+
+
+def test_unresolved_sentiment_stays_neutral_and_is_reported():
+    mentions, defaulted, score = _sentiment('Nếp Giấy có mẫu mới.', [])
+    assert mentions[0]['sentiment'] == 'neutral' and score == 0
+    assert defaulted == [{'mention': 0, 'entity': 'brand', 'reason': 'no_evaluation'}]
+    _, defaulted, score = _sentiment('Nếp Giấy có mẫu mới.',
+        [{'entity': 'Nep Giay', 'label': 'positive'}, {'entity': 'nep giay', 'label': 'negative'}])
+    assert defaulted == [{'mention': 0, 'entity': 'brand', 'reason': 'conflicting_labels'}] and score == 0
+
+
+def test_fresh_analysis_records_current_sentiment_version():
+    artifact = analyze([{'text': 'Nếp Giấy.', 'source_ids': [], 'evaluations': []}], [], SENTIMENT_BRAND)
+    assert artifact['analysis']['sentiment_version'] == artifact['analysis']['version']
+    assert recount_artifact(artifact, SENTIMENT_BRAND) == artifact
 
 
 def _explanation_brand(domains=None, competitors=None, absent=None):
