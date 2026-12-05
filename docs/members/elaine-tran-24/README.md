@@ -10,6 +10,21 @@
 
 ---
 
+## Cập nhật UC-02 ngày 05/12/2026
+
+Ba task được bàn giao theo thứ tự commit, đối chiếu với HEAD `5be876c` (`repair source workflow and add free search tool, fix uc2`):
+
+1. [Thêm giai đoạn tìm kiếm tự do trước nghiên cứu trong allowlist](01-search-tu-do.md): cấu hình Google Safe Browsing, quy trình hai giai đoạn, cách chạy và các file liên quan.
+2. [Phạm vi kho tri thức theo tòa soạn và bài viết](02-pham-vi-kho-tri-thuc.md): cách ly dữ liệu, tài liệu thương hiệu dùng chung và nguồn ngoài theo bài.
+3. [Quản lý nguồn và xem thống kê](03-quan-ly-nguon-thong-ke.md): danh sách URL/domain, chủ đề, phiên bản nguồn, trích dẫn và cách đọc thống kê.
+4. [Bổ sung nối luồng nghiên cứu](04-research-integration.md): workflow/API, hoạt động nghiên cứu và dừng/chạy tiếp. Phần sửa xác minh snapshot được giữ trong commit UC04 riêng.
+
+Mỗi tài liệu ghi thay đổi và lý do so với mốc trên. Ba task chính được chia theo thứ tự; phần nối research được bổ sung ở commit thứ tư. Các lỗi xác minh snapshot phát hiện trong quá trình kiểm tra được sửa bằng commit UC04 riêng. Các file dùng chung được chọn từng hunk; không dùng `git add .`.
+
+**Cấu hình cần bổ sung:** thêm `GOOGLE_SAFE_BROWSING_API_KEY=<key-cua-ban>` vào `.env` của backend để đánh giá domain mới. Có thể liên hệ **elainetran-24** để được hỗ trợ cấu hình. Chỉ commit tên biến/placeholder trong `.env.example`, không commit key thật.
+
+Các ghi chú Bé Mè trong [beme-413-local-changes.md](beme-413-local-changes.md) là ghi chú lịch sử; danh sách stage hiện tại cần đối chiếu diff thực tế, vì một số file dùng chung đã có thêm thay đổi UC-02.
+
 ## Giao diện phụ trách
 
 Trang giới thiệu và màn hình đăng nhập. [Trang giới thiệu](../../../src/features/public/Home.tsx) · [Đăng nhập](../../../src/features/public/Login.tsx)

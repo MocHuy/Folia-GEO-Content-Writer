@@ -65,6 +65,7 @@ export default function ArticleComposer({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
+  const [objectives, setObjectives] = useState("");
   const [intent, setIntent] = useState<IntentId>("informational");
   const [intentOpen, setIntentOpen] = useState(false);
   const [researchMode, setResearchMode] = useState<"web" | "library">(
@@ -85,7 +86,7 @@ export default function ArticleComposer({
   const brandName = data.brand.name?.trim() || "thương hiệu của bạn";
   const selectedIntent =
     INTENT_OPTIONS.find((item) => item.id === intent) ?? INTENT_OPTIONS[0];
-  const dirty = !!title.trim() || intent !== "informational";
+  const dirty = !!title.trim() || !!objectives.trim() || intent !== "informational";
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -150,6 +151,9 @@ export default function ArticleComposer({
         intent,
         engine: "ai",
         researchMode,
+        ...(objectives.trim() ? { targetPrompts: objectives.split(/\r?\n/)
+          .map((text) => text.trim()).filter(Boolean)
+          .map((text, index) => ({ id: `objective-${index + 1}`, text })) } : {}),
         run,
       });
       onDirtyChange?.(false);
@@ -269,6 +273,28 @@ export default function ArticleComposer({
           autoFocus
         />
 
+        <label
+          htmlFor="article-composer-objectives"
+          style={{ display: "block", marginLeft: 16 }}
+        >
+          Mục tiêu nghiên cứu
+        </label>
+        <textarea
+          id="article-composer-objectives"
+          className="composer-textarea"
+          rows={3}
+          value={objectives}
+          onChange={(event) => setObjectives(event.target.value)}
+          placeholder="Nhập mỗi câu hỏi mục tiêu trên một dòng…"
+          aria-describedby="article-composer-objectives-hint"
+          disabled={busy}
+        />
+        <small
+          id="article-composer-objectives-hint"
+          style={{ display: "block", marginLeft: 16 }}
+        >
+          Mỗi câu hỏi sinh một truy vấn nghiên cứu tương ứng.
+        </small>
         <div className="composer-toolbar">
           <div className="composer-sources" role="group" aria-label="Nguồn nghiên cứu">
             <button

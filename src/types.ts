@@ -9,6 +9,8 @@ export type Status =
   | "review"
   | "published"
   | "rejected"
+  | "paused_by_budget"
+  | "failed_budget"
   | "failed";
 export type Page =
   | "knowledge"
@@ -211,7 +213,44 @@ export interface Verification {
 export interface ActivityPage {
   url: string;
   title?: string;
-  status: "opening" | "read" | "unavailable";
+  status: "opening" | "read" | "unavailable" | "excluded";
+  code?: string;
+  reason?: string;
+}
+
+export interface ResearchEvent {
+  sourceType?: string | null;
+  researchStage?: "discovery" | "allowlist";
+  citations?: string;
+  missingQuestions?: string[];
+  phase: "answer" | "plan" | "query" | "domain" | "check" | "policy" | "fetch" | "coverage" | "expansion" | "complete";
+  status: string;
+  message: string;
+  at?: string;
+  query?: string;
+  queries?: string[];
+  scope?: "free" | "allowlist";
+  domains?: string[];
+  candidates?: { url: string; domain?: string; title?: string }[];
+  url?: string;
+  domain?: string;
+  title?: string;
+  check?: string;
+  code?: string;
+  reason?: string;
+  evidenceUrl?: string;
+  trustTier?: string | null;
+  organization?: string | null;
+  categories?: string[];
+  maxAssessments?: number;
+  maxSearches?: number;
+  timeBudgetSeconds?: number;
+  targetDomains?: number;
+  selectedDomains?: number;
+  selectedSources?: number;
+  pendingUrls?: number;
+  stopReason?: string;
+  coverage?: string;
 }
 
 export interface DraftPreview {
@@ -222,6 +261,7 @@ export interface DraftPreview {
 }
 
 export interface ActiveArticleActivity {
+  stopRequested?: boolean;
   node: string;
   at: string;
   message: string;
@@ -234,6 +274,7 @@ export interface ActiveArticleActivity {
   sectionIds?: string[];
   location?: string;
   revising?: boolean;
+  researchEvents?: Trace[];
 }
 
 export interface Trace {
@@ -256,6 +297,8 @@ export interface Trace {
   criterion?: string;
   batchCount?: number;
   location?: string;
+  researchEvent?: ResearchEvent;
+  researchQueries?: string[];
 }
 
 export interface ArticleAssignment {

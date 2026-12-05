@@ -2,6 +2,8 @@
 
 Ngày rà soát: 05/12/2026. Mốc so sánh: HEAD `5be876c`. Đây là tài liệu bàn giao mã đang có trong working tree; việc chia commit là đề xuất stage, chưa phải ba phiên bản đã được kiểm thử độc lập.
 
+Cập nhật bàn giao: phần module đã lên commit `cf669ee`; phần nối workflow/API và giao diện được hoàn tất trong [commit bổ sung research](04-research-integration.md). Không coi commit đầu là toàn bộ luồng đã nối xong.
+
 ## Mục đích và hành vi
 
 Tách tìm kiếm thành hai giai đoạn để giữ ranh giới yêu cầu UC-02 về nghiên cứu trong allowlist:

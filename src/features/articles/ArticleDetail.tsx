@@ -539,7 +539,7 @@ export default function ArticleDetail({
     setPending(name);
     setError("");
     try {
-      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode };
+      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode, ...payload };
       const refreshOptions = name.startsWith("refresh")
         ? {
             proposalId: article.refreshProposal?.id,
@@ -829,6 +829,18 @@ export default function ArticleDetail({
                   )}
                 </section>
               )}
+              {live && connected && (role === 'writer' || role === 'owner') && article.status === 'researching' && (article.stageIndex ?? -1) < 0 && <div className="workflow-note">
+                <button className="button button-secondary" disabled={!!pending || article.activeActivity?.stopRequested}
+                  onClick={() => void action('run', false, { stopResearch: true })}>
+                  {article.activeActivity?.stopRequested ? 'Đang dừng…' : 'Dừng nghiên cứu'}
+                </button>
+                {article.activeActivity?.stopRequested && <p role="status">Đang chờ thao tác hiện tại kết thúc để lưu tiến độ.</p>}
+              </div>}
+              {(['paused_by_budget', 'failed_budget'].includes(article.status) ||
+                (live && (article.stageIndex ?? -1) < 0 && ['failed', 'review'].includes(article.status))) && <div className="workflow-note">
+                <p>Đã lưu tiến độ. Chọn Chạy tiếp để tiếp tục phần đang dừng.</p>
+                <button className="button button-primary" disabled={!canRun || !!pending} onClick={() => void action('run', false, { resumeStage: true })}>Chạy tiếp</button>
+              </div>}
               <ArticleWorkflow article={article} onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
                 followControl={running && live && (
                   <button type="button" className="text-link follow-agent" aria-pressed={followAgent}
@@ -1033,6 +1045,8 @@ export default function ArticleDetail({
                   </div>
                   <div id="article-activity-panel" role="tabpanel" aria-labelledby="article-activity-tab" hidden={reviewOpen || sourcesOpen}>
                     <ArticleActivity
+                      onUpdated={refresh}
+                      onSources={() => { setEvidenceOpen(false); setReviewOpen(false); setSourcesOpen(true); }}
                       article={article}
                       onLocate={locateIssue}
                       canRestore={connected && !busy && (role === "writer" || role === "owner")}
