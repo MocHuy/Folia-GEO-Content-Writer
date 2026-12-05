@@ -520,6 +520,7 @@ export interface Measurement {
 }
 
 export interface Workspace {
+  sourceMembershipCount?: number;
   membership?: {
     id: string;
     role: NewsroomRole;

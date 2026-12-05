@@ -437,7 +437,7 @@ export default function App() {
           activeRoom={sidebarRoom}
           activeBrandName={room && sidebarRoom?.id === room.id ? data?.brand.name : undefined}
           activePage={page}
-          sourceCount={data ? data.sources.length : undefined}
+          sourceCount={data ? data.sourceMembershipCount ?? 0 : undefined}
           reviewBadge={reviewCount}
           setupCompleted={setupCompleted}
           setupTotal={4}
@@ -622,7 +622,7 @@ export default function App() {
                         connected={connected}
                         aiConfigured={!!data.ai?.configured}
                         researchConfigured={!!data.research?.configured}
-                        librarySourceCount={data.sources.filter((source) => source.origin === "web").length}
+                        librarySourceCount={new Set([...(article.evidenceSources || []), ...data.sources].filter(source => source.origin === 'web').map(source => source.id)).size}
                         onOpenSources={() => navigateDesk("knowledge")}
                         onOpenSettings={() => setDeskTool("wordpress")}
                         onDirtyChange={onDirtyChange}
@@ -823,7 +823,7 @@ export default function App() {
         >
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
-              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sources.length } : undefined}
+              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}
               showConnection={openTool === "wordpress"}

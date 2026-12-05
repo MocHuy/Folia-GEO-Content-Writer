@@ -498,6 +498,8 @@ class NewsroomServices:
         self.services = {}
 
     def get(self, newsroom_id, name):
+        from .newsroom_scope import newsroom_id as validate_newsroom_id
+        newsroom_id = validate_newsroom_id(newsroom_id)
         with self.lock:
             if newsroom_id in self.services:
                 return self.services[newsroom_id]

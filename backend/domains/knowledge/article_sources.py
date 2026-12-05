@@ -33,6 +33,13 @@ def attached_sources(article, library):
     return result
 
 
+def sources_for_article(article, state):
+    from .source_scope import shared_brand_sources
+    selected = attached_sources(article, state.get('sources', []))
+    ids = {s['id'] for s in selected}
+    return selected + [s for s in shared_brand_sources(state) if s['id'] not in ids]
+
+
 def attach(article, source, original_url=None, kind='external_source'):
     if not source.get('snapshotId'):
         from .source_retrieval import snapshot
@@ -69,8 +76,9 @@ def attach(article, source, original_url=None, kind='external_source'):
                contentStatus='ready', fetchedAt=source.get('fetchedAt'), checkedAt=now())
     row['domainAssessmentId'] = (source.get('tierProvenance') or {}).get('assessmentId')
     selected = article.setdefault('evidenceSources', [])
-    selected[:] = [s for s in selected if s['id'] != source['id']] + [copy.deepcopy(source)]
-    article['sourceIds'] = list(dict.fromkeys(s['id'] for s in selected))
+    # Never mutate a list shared with a retrieval result/checkpoint.
+    article['evidenceSources'] = [s for s in selected if s['id'] != source['id']] + [copy.deepcopy(source)]
+    article['sourceIds'] = list(dict.fromkeys(s['id'] for s in article['evidenceSources']))
     return row
 
 
@@ -113,6 +121,11 @@ def ingest(store, research, body, user):
                 raise ApiError(400, 'Phiên bản tài liệu không hợp lệ.')
             shared = {**shared, **snap, 'id': shared['id']}
     url = normalize_url(shared['originalUrl'] if shared and shared.get('originalUrl') else body.get('url')) if not shared or shared.get('originalUrl') else 'brand:' + shared['id']
+    if body.get('sourceKind') == 'brand_material':
+        from .source_scope import is_brand_material
+        candidate = shared or {'origin': 'web', 'originalUrl': url}
+        if not is_brand_material(candidate, store.state['brand']):
+            raise ApiError(400, 'Tài liệu dùng chung phải thuộc website trong hồ sơ thương hiệu. Nguồn khác chỉ được gắn riêng vào bài.')
     results = []
     fetched = None
     for aid in dict.fromkeys(ids):
@@ -150,6 +163,10 @@ def ingest(store, research, body, user):
                 if shared and shared.get('originalUrl'):
                     # Reusing a document still requires current URL permissions.
                     research.fetch(shared['originalUrl'], refresh=True)
+            if body.get('sourceKind') == 'brand_material':
+                from .source_scope import is_brand_material
+                if not is_brand_material(fetched, store.state['brand']):
+                    raise ApiError(400, 'Trang đích không thuộc website thương hiệu.')
             if 'trustTier' in overrides:
                 evidence = overrides['tierEvidence']
                 snap = store.source_repo.get_snapshot(evidence.get('snapshotId'))

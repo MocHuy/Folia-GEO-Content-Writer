@@ -76,7 +76,7 @@ export default function ArticleComposer({
   const intentRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const webSources = data.sources.filter((source) => source.origin === "web");
+  const webSources = data.sources.filter((source) => source.origin === "web" && source.sourceKind === "brand_material");
   const sourceReady =
     researchMode === "web"
       ? !!data.research?.configured
@@ -292,7 +292,7 @@ export default function ArticleComposer({
               onClick={() => setResearchMode("library")}
             >
               <BookOpen size={13} aria-hidden="true" />
-              <span>Nguồn đã lưu ({webSources.length})</span>
+              <span>Tài liệu thương hiệu ({webSources.length})</span>
             </button>
           </div>
 
@@ -337,8 +337,8 @@ export default function ArticleComposer({
             <div className="composer-notice">
               <span>
                 {researchMode === "web"
-                  ? "Tìm kiếm web chưa sẵn sàng. Bạn có thể chọn nguồn đã lưu hoặc lưu nháp trước."
-                  : "Chưa có tài liệu web. Bạn có thể thêm nguồn trong Quản lý nguồn hoặc chọn Lưu nháp."}
+                  ? "Tìm kiếm web chưa sẵn sàng. Bạn có thể chọn tài liệu thương hiệu hoặc lưu nháp trước."
+                  : "Lưu nháp trước để thêm nguồn riêng cho bài, hoặc thu thập tài liệu thương hiệu."}
               </span>
               <button type="button" className="text-link" onClick={onOpenSources}>
                 Quản lý nguồn <ArrowRight size={13} aria-hidden="true" />

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..demo import TEMPLATE
+from ..newsroom_corpus import remove_legacy_mislabeled_web_sources
 from .migration import migrate_workspace
 from ..n5_repository import N5Repository
 from ..source_repository import SourceRepository
@@ -45,6 +46,11 @@ class Store:
             self.generation = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
         if present:
             self.state = self._load()
+            # Older workspaces contained four authored fixtures mislabeled as
+            # live web sources. Remove them from the library on reopen so the
+            # authoring UI does not offer them for new research.
+            if remove_legacy_mislabeled_web_sources(self.state):
+                self.save()
             # Additive backfill: existing articles/users/sessions are never reset.
             with self.connect() as db:
                 for article in self.state['articles']:
@@ -62,6 +68,7 @@ class Store:
                     shutil.copyfile(legacy_path, backup)
             # The original JSON file remains untouched as a migration backup.
             self.state = migrate_workspace(state, existing)
+            remove_legacy_mislabeled_web_sources(self.state)
             with self.connect() as db:
                 for source in self.state['sources']:
                     self.source_repo.backfill_source(db, source)

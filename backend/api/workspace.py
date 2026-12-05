@@ -97,6 +97,20 @@ class WorkspaceAPI:
         if method == 'POST' and path in {'research/search', 'research/fetch', 'research/answers', 'research/query-and-answer'}:
             if not self.research_client:
                 raise ApiError(503, 'Chưa cấu hình công cụ nghiên cứu web.')
+            target_article = None
+            brand_only = b.get('sourceKind') == 'brand_material'
+            if not (path == 'research/search' and b.get('preview')):
+                if b.get('articleId'):
+                    from ..domains.knowledge.source_management import SourceManagement
+                    target_article = SourceManagement(store).article(b['articleId'], user, True)
+                    if target_article.get('status') == 'published':
+                        raise ApiError(409, 'Mở lại bài trước khi thay đổi nguồn.')
+                elif not (path == 'research/fetch' and brand_only):
+                    raise ApiError(400, 'Chọn bài viết trước khi đọc và lưu nguồn. Chỉ tài liệu thương hiệu được dùng chung.')
+                if brand_only:
+                    from ..domains.knowledge.source_scope import is_brand_material
+                    if not is_brand_material({'origin': 'web', 'originalUrl': b.get('url')}, state['brand']):
+                        raise ApiError(400, 'URL phải thuộc website trong hồ sơ thương hiệu để lưu dùng chung.')
             try:
                 if path == 'research/search':
                     from backend.domains.knowledge.research import ResearchService
@@ -110,7 +124,13 @@ class WorkspaceAPI:
                             raise ApiError(400, 'Độ chuyên sâu không hợp lệ.')
                         with store.lock:
                             brand = copy.deepcopy(state['brand'])
-                            library = copy.deepcopy(scoped_sources(state['sources'], getattr(store, 'newsroom_id', 'default')))
+                            from ..domains.knowledge.source_scope import shared_brand_sources
+                            from ..domains.knowledge.article_sources import attached_sources
+                            library = shared_brand_sources(state)
+                            if b.get('articleId'):
+                                from ..domains.knowledge.source_management import SourceManagement
+                                article = SourceManagement(store).article(b['articleId'])
+                                library += attached_sources(article, state['sources'])
                         library = [s for s in library if s.get('origin') in {'web', 'brand-profile'}]
                         library, _ = self.research_client.eligible_sources(library)
                         plan = plan_search(query, brand, library, ai_client, depth)
@@ -125,6 +145,11 @@ class WorkspaceAPI:
                         raise ApiError(400, 'refresh phải là boolean.')
                     result = self.research_client.fetch(text(b.get('url'), 'URL', 8, 2000), **({'refresh': True} if b.get('refresh') else {}))
                     sources = [result['source']]
+                    if brand_only:
+                        from ..domains.knowledge.source_scope import is_brand_material
+                        if not is_brand_material(sources[0], state['brand']):
+                            raise ApiError(400, 'Trang đích không thuộc website thương hiệu.')
+                        sources = [{**s, 'sourceKind': 'brand_material'} for s in sources]
                 else:
                     target_article = next((a for a in state['articles'] if a['id'] == b.get('articleId')), None)
                     if target_article is None:
@@ -161,16 +186,23 @@ class WorkspaceAPI:
             scope = newsroom_id(getattr(store, 'newsroom_id', b.get('newsroomId', 'default')))
             sources = [assign_source(source, scope) for source in sources]
             with store.lock:
-                ingested = [assign_source(source, scope) for source in result.get('allSources', sources)]
-                upsert_sources(state, ingested)
+                if target_article is not None:
+                    from ..domains.knowledge.article_sources import attach
+                    from ..runtime import ACTIVE
+                    if target_article.get('status') in ACTIVE or target_article.get('status') == 'published':
+                        raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
+                    if not any(a is target_article for a in state['articles']):
+                        raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
+                upsert_sources(state, sources)
+                if target_article is not None:
+                    for source in sources:
+                        attach(target_article, source, kind='brand_material' if brand_only else 'external_source')
+                    invalidate(target_article)
                 store.save()
                 persisted = {source['id']: source for source in state['sources']}
                 sources = [{**persisted[source['id']], **source} for source in sources]
             if path in {'research/answers', 'research/query-and-answer'}:
-                from ..domains.knowledge.article_sources import attach, attached_sources
-                with store.atomic_change():
-                    for source in sources:
-                        attach(target_article, source)
+                from ..domains.knowledge.article_sources import attached_sources
                 sources = attached_sources(target_article, state['sources'])
                 sources, _ = self.research_client.eligible_sources(sources)
                 if not ai_client:
@@ -212,8 +244,10 @@ class WorkspaceAPI:
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
+                from ..domains.knowledge.source_scope import shared_brand_sources, article_source_count
                 result = {key: value for key, value in state.items() if key not in {'contentCalendars', 'brandMemory'}}
                 result.update(articles=[view(a, store.live_activity.get(a['id'])) for a in state['articles']],
+                              sources=shared_brand_sources(state), sourceMembershipCount=article_source_count(state),
                               mode='ai-enabled' if ai_client else 'demo', ai=ai,
                               research=self.research_client.status() if self.research_client else None)
                 if user and user.get('newsroomId'):

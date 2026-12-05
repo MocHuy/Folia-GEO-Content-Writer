@@ -762,7 +762,7 @@ export default function ArticleDetail({
                           Tìm nguồn mới trên web
                         </option>
                         <option value="library">
-                          Nguồn đã lưu ({librarySourceCount})
+                          Nguồn của bài và thương hiệu ({librarySourceCount})
                         </option>
                       </select>
                     </label>
@@ -782,7 +782,7 @@ export default function ArticleDetail({
                         <div className="workflow-note">
                           <p>
                             {researchMode === "web"
-                              ? "Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu."
+                              ? "Tìm kiếm web chưa khả dụng. Hãy dùng nguồn của bài và tài liệu thương hiệu."
                               : "Thêm nguồn web để tạo bản thảo."}
                           </p>
                           <button className="text-link" onClick={onOpenSources}>

@@ -487,8 +487,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
 
 def comparison_sources(article, state):
     from ..research import real_sources
-    from ..domains.knowledge.article_sources import attached_sources
-    scoped = attached_sources(article, state.get('sources', []))
+    from ..domains.knowledge.article_sources import sources_for_article
+    scoped = sources_for_article(article, state)
     sources = real_sources(scoped) if article.get('engine') == 'ai' else scoped
     bank = {s['id']: s for s in sources + article.get('_ingestedSources', [])}
     for source in article.get('evidenceSources', []):

@@ -362,7 +362,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts }: {
         </div>}
         {!options.model && <p className="visibility-notice">Backend chưa cấu hình model trả lời.</p>}
         {!availableSources && <p className="visibility-notice" role="status">Backend hiện dùng toàn bộ nguồn nền đã lưu. Khởi động lại backend để chọn từng nguồn.</p>}
-        {!(availableSources?.length ?? options.source_count) && <p className="visibility-notice">Kho Trước đang trống. Hãy lưu nguồn trong kho tri thức của tòa soạn.</p>}
+        {!(availableSources?.length ?? options.source_count) && <p className="visibility-notice">Chưa có nguồn nền. Hãy thu thập tài liệu thương hiệu hoặc chọn nguồn riêng cho bài viết.</p>}
         {!!availableSources?.length && <details className="visibility-detail">
           <summary>Nguồn nền · Đã chọn {sourceIds.length}/{availableSources.length}{selectedSamples ? " · " + selectedSamples + " nguồn minh họa" : ""}</summary>
           <p>Cả hai kho dùng các nguồn đã chọn. Bài viết chỉ được thêm vào kho Sau.</p>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, post, currentNewsroomId } from '../../api';
+import { sourceUrl } from './source-url';
 
 export default function AttachSource({ articleId, refresh, initialUrl = '', initialSourceId = '', onNeedsApproval, expanded = false }: {
   articleId?: string; refresh: () => Promise<void>; initialUrl?: string; initialSourceId?: string; onNeedsApproval?: (url: string) => void; expanded?: boolean;
@@ -8,16 +9,16 @@ export default function AttachSource({ articleId, refresh, initialUrl = '', init
   const [selected, setSelected] = useState<string[]>(articleId ? [articleId] : []);
   const [url, setUrl] = useState('');
   const [brand, setBrand] = useState(false);
-  const [documents, setDocuments] = useState<{ id: string; title: string; origin: string }[]>([]);
-  const [sourceId, setSourceId] = useState('');
+  const [savedBrand, setSavedBrand] = useState(false);
+  const sourceId = initialSourceId;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const newsroom = currentNewsroomId();
   useEffect(() => {
-    setArticles([]); setSelected(articleId ? [articleId] : []); setUrl(initialUrl); setMessage('');
-    setDocuments([]); setSourceId(initialSourceId);
+    setArticles([]); setSelected(articleId ? [articleId] : []); setUrl(initialUrl); setMessage(''); setSavedBrand(false);
     void api<{ articles: { id: string; title: string }[]; sources: { id: string; title: string; origin: string }[] }>('/workspace').then(r => {
-      setArticles(r.articles); setDocuments(r.sources.filter(s => s.origin === 'web' || s.origin === 'brand-profile'));
+      setArticles(r.articles);
+      setSavedBrand(r.sources.some(s => s.id === initialSourceId && s.origin === 'brand-profile'));
     }).catch(e => setMessage(String(e)));
   }, [articleId, newsroom, initialUrl, initialSourceId]);
   const content = <>
@@ -25,8 +26,8 @@ export default function AttachSource({ articleId, refresh, initialUrl = '', init
       e.preventDefault(); setBusy(true); setMessage('');
       try {
         const result = await post<{ results: { articleId: string; outcome: string; code?: string; message?: string }[] }>('/research/ingest', {
-          url: url || undefined, sourceId: sourceId || undefined, articleIds: selected,
-          sourceKind: brand || documents.find(d => d.id === sourceId)?.origin === 'brand-profile' ? 'brand_material' : 'external_source',
+          url: url ? sourceUrl(url) : undefined, sourceId: sourceId || undefined, articleIds: selected,
+          sourceKind: brand || savedBrand ? 'brand_material' : 'external_source',
         });
         setMessage(result.results.map(r => `${articles.find(a => a.id === r.articleId)?.title || 'Bài viết'}: ${r.message || ({ existing: 'đã có nguồn', update_available: 'có bản mới chờ chọn', attached: 'đã gắn nguồn' }[r.outcome] || 'không gắn được nguồn')}`).join('; '));
         await refresh();
@@ -34,16 +35,15 @@ export default function AttachSource({ articleId, refresh, initialUrl = '', init
       } catch (error) { setMessage(error instanceof Error ? error.message : String(error)); }
       finally { setBusy(false); }
     }}>
-      <label>Tài liệu đã lưu<select value={sourceId} onChange={e => setSourceId(e.target.value)}><option value="">Nhập URL mới</option>
-        {documents.map(d => <option key={d.id} value={d.id}>{d.title}</option>)}
-      </select></label>
-      {!sourceId && <label>URL nguồn<input type="url" required value={url} onChange={e => setUrl(e.target.value)} /></label>}
+      {!sourceId && <label>URL nguồn<input type="text" inputMode="url" placeholder="example.org/bai-viet" required value={url} onChange={e => setUrl(e.target.value)} /></label>}
       {!sourceId && onNeedsApproval && <button type="button" className="button button-secondary" disabled={!url || busy} onClick={() => onNeedsApproval(url)}>Kiểm tra và xét duyệt tên miền</button>}
       <label><input type="checkbox" checked={brand} onChange={e => setBrand(e.target.checked)} />Tài liệu thương hiệu</label>
+      {brand && <p className="field-hint">Chỉ trang thuộc website trong hồ sơ thương hiệu được dùng chung.</p>}
       {!articleId && <fieldset><legend>Chọn bài trong tòa soạn</legend>{articles.map(a => <label key={a.id}>
         <input type="checkbox" checked={selected.includes(a.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, a.id] : ids.filter(id => id !== a.id))} />{a.title}
       </label>)}</fieldset>}
-      <button className="button button-primary" disabled={busy || !selected.length}>{busy ? 'Đang tải nguồn…' : 'Gắn nguồn'}</button>
+      {!selected.length && <p className="field-hint">Chọn bài viết nhận nguồn trước khi thêm URL. Nếu chưa có bài, hãy tạo bản nháp trước.</p>}
+      <button className="button button-primary" disabled={busy || !selected.length}>{busy ? 'Đang tải nguồn…' : 'Thêm nguồn'}</button>
     </form>{message && <p role="status">{message}</p>}
   </>;
   return expanded ? <div className="source-add-form">{content}</div> : <details className="research-settings" open={initialUrl || initialSourceId ? true : undefined}><summary>Thêm nguồn vào {articleId ? 'bài này' : 'các bài đã chọn'}</summary>{content}</details>;
