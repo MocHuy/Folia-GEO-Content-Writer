@@ -13,6 +13,7 @@ export type Status =
 export type Page =
   | "brand-workflow"
   | "prompt-dedup"
+  | "brand-visibility"
   | "articles"
   | "preview"
   | "profile";

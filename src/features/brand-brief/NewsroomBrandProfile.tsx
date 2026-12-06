@@ -19,7 +19,7 @@ export default function NewsroomBrandProfile({ workspace, onSaved, onBrief, onEd
   workspace: NewsroomBrand;
   onSaved: (result: BriefAnalysisResult) => Promise<void>;
   onBrief: () => void;
-  onEditChange: (editing: boolean) => void;
+  onEditChange?: (editing: boolean) => void;
   onUpdate: (fields: BrandFields, expectedBrandHash: string) => Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
 }) {
@@ -46,12 +46,12 @@ export default function NewsroomBrandProfile({ workspace, onSaved, onBrief, onEd
   function startEdit() {
     const initial = brandFieldsFrom(brand);
     setDraft({ initial, fields: initial, hash: workspace.brandHash });
-    onEditChange(true);
+    onEditChange?.(true);
   }
 
   function finishEdit() {
     setDraft(undefined);
-    onEditChange(false);
+    onEditChange?.(false);
     requestAnimationFrame(() => editButton.current?.focus());
   }
 

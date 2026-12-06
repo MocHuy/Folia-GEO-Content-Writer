@@ -5,14 +5,20 @@ body select {
   min-height: var(--control-h);
   min-width: 0;
   max-width: 100%;
-  padding: 0 10px;
+  padding: 0 10px 0 12px;
   border: 1px solid var(--control-line);
   border-radius: var(--control-r);
   background-color: var(--surface);
   color: var(--ink);
   font: 400 var(--control-fs)/1.4 'Be Vietnam Pro', sans-serif;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color .12s, box-shadow .12s, background-color .12s;
 }
+body select:hover:not(:disabled) { border-color: var(--muted); }
+body select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-pale); }
 body select:disabled { cursor: not-allowed; opacity: .5; }
 @supports not (appearance: base-select) {
   body select { appearance: none; padding-right: 30px; background: var(--surface) var(--icon-chevron-down-muted) right 10px center/14px no-repeat; color-scheme: light; }
@@ -21,13 +27,19 @@ body option { background: var(--surface); color: var(--ink); }
 @supports (appearance: base-select) {
   body select, body select::picker(select) { appearance: base-select; }
   body select { background-image: none; display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; }
+  body select:open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-pale); }
   body select::picker-icon { content: ''; width: 14px; height: 14px; flex: none; background: var(--muted); mask: var(--icon-chevron-down) center/contain no-repeat; transition: rotate .15s; }
-  body select:open::picker-icon { rotate: 180deg; }
+  body select:open::picker-icon { rotate: 180deg; background: var(--accent-ink); }
+  body select selectedcontent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   body select::picker(select) {
-    margin-block: 4px;
-    padding: 4px;
+    /* Always open below the field, like a native dropdown; a long list scrolls inside
+       the space left under it instead of jumping above the field. */
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline;
+    margin-block: 6px;
+    padding: 6px;
     min-width: anchor-size(width);
-    max-height: min(320px, 55dvh);
+    max-height: min(360px, calc(100% - 14px));
     border: 1px solid var(--line);
     border-radius: var(--menu-r);
     background: var(--surface);
@@ -35,11 +47,28 @@ body option { background: var(--surface); color: var(--ink); }
     box-shadow: var(--shadow-pop);
     scrollbar-width: thin;
   }
-  body select option { min-height: 34px; padding: 6px 10px; border-radius: 4px; gap: 10px; font-size: var(--control-fs); white-space: normal; line-height: 1.4; }
-  body select option:hover, body select option:focus-visible { background: var(--accent-pale); }
-  body select option:checked { background: var(--accent-pale); color: var(--accent-ink); }
-  body select option::checkmark { color: var(--accent-ink); }
+  /* Options: quiet rows, a warm hover, the chosen row tinted with its check on the right. */
+  body select option {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 7px 10px 7px 12px;
+    border-radius: var(--radius-sm);
+    gap: 12px;
+    font-size: var(--control-fs);
+    white-space: normal;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+  body select option + option { margin-top: 2px; }
+  body select option:hover { background: var(--paper-warm); }
+  body select option:focus-visible { outline: none; background: var(--paper-warm); box-shadow: inset 0 0 0 1px var(--control-line); }
+  body select option:checked { background: var(--accent-pale); color: var(--accent-ink); font-weight: 600; }
+  body select option:checked:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-border); }
+  body select option::checkmark { order: 1; margin-left: auto; color: var(--accent); }
+  body select option:disabled { color: var(--muted); cursor: not-allowed; }
 }
+@media (prefers-reduced-motion: reduce) { body select { transition: none; } }
 .article-sort { display: flex; align-items: center; gap: 6px; color: var(--muted); margin-left: auto; }
 .article-sort select { width: auto; }
 .article-date-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 14px; }

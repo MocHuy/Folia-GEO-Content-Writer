@@ -15,8 +15,8 @@ const criteria: Record<string, string> = {
   grounded_presuppositions: "Thông tin có căn cứ", distinct_meaning: "Khác ý nghĩa các câu đã có",
 };
 
-export default function PromptManualAddition({ input, result, busy, consent, onCheck }: {
-  input: SavedPromptInput; result: SemanticDedupResult; busy: boolean; consent: boolean;
+export default function PromptManualAddition({ input, result, busy, onCheck }: {
+  input: SavedPromptInput; result: SemanticDedupResult; busy: boolean;
   onCheck: (addition: ManualAddition) => void;
 }) {
   const id = useId();
@@ -76,9 +76,8 @@ export default function PromptManualAddition({ input, result, busy, consent, onC
       </details>
       <div className="b04-manual-footer"><div>
         <p>Câu mới sẽ được kiểm tra trước khi thêm vào bộ.</p>
-        {!consent && <small>Xác nhận gửi dữ liệu ở phần lọc trùng phía trên để tiếp tục.</small>}
       </div>
-      <button type="button" className="button button-primary" disabled={!consent || !text.trim() || !persona}
+      <button type="button" className="button button-primary" disabled={!text.trim() || !persona}
         onClick={() => onCheck({ text: text.trim(), topic, intent, persona })}>Kiểm tra câu vừa nhập</button></div>
     </fieldset>
   </section>;

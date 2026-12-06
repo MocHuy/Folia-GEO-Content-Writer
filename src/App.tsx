@@ -54,7 +54,8 @@ const pages: {
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
   { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
-  { id: "prompt-dedup", name: "Lọc trùng prompt", icon: FlaskConical, group: "Công cụ" },
+  { id: "prompt-dedup", name: "Câu hỏi khách hàng", icon: FlaskConical, group: "Công việc" },
+  { id: "brand-visibility", name: "Đo độ hiện diện", icon: FlaskConical, group: "Công việc" },
   {
     id: "preview",
     name: "Xem trước giao diện",
@@ -138,6 +139,7 @@ function savedList(key: string, role?: User["role"]) {
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
   const deskPage = route.page === "articles" || route.page === "brand-workflow" || route.page === "prompt-dedup" ||
+    route.page === "brand-visibility" ||
     route.page === "preview" || (route.page === "profile" && !!route.newsroomId);
   const viewingNewsrooms = route.page === "newsrooms";
   const [account, setUser] = useState<User | null>(null);
@@ -389,6 +391,7 @@ export default function App() {
     });
   };
   const article = data?.articles.find((item) => item.id === route.id);
+  const canManageRoomBrand = !!room && (user.role === "admin" || room.role === "owner");
   const availablePages = pages.filter((page) => page.id !== "preview" || import.meta.env.DEV);
   const allowedPage = availablePages.some((page) => page.id === route.page) &&
     !(route.page === "articles" && route.id === "new" && (user.role !== "writer" && user.role !== "owner"));
@@ -463,6 +466,10 @@ export default function App() {
           onSelectQuestions={() => {
             if (room || workspaceEnabled) navigateDesk("prompt-dedup");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "prompt-dedup"));
+          }}
+          onSelectVisibility={() => {
+            if (room || workspaceEnabled) navigateDesk("brand-visibility");
+            else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand-visibility"));
           }}
           onOpenSources={() => {
             if (room || workspaceEnabled) setDeskTool("knowledge");
@@ -591,9 +598,14 @@ export default function App() {
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
-              {route.page === "brand-workflow" && (room && (user.role === "admin" || room.role === "owner")
+              {/* One BrandWorkflow element for the three brand pages keeps its state across them. */}
+              {(route.page === "brand-workflow" || route.page === "brand-visibility" ||
+                (route.page === "prompt-dedup" && canManageRoomBrand)) && (room && canManageRoomBrand
                 ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id}
-                    onApplied={refresh} onDirtyChange={onDirtyChange} />
+                    view={route.page === "brand-visibility" ? "measure" : route.page === "prompt-dedup" ? "questions" : "profile"}
+                    onNavigate={view => navigateDesk(view === "measure" ? "brand-visibility" : view === "questions" ? "prompt-dedup" : "brand-workflow")}
+                    onApplied={refresh} onDirtyChange={onDirtyChange}
+                    onOpenSources={() => setDeskTool("knowledge")} onOpenArticles={() => navigateDesk("articles")} />
                 : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
                 {route.page === "articles" &&
                   (route.id === "new" ? (
@@ -667,7 +679,7 @@ export default function App() {
                       onSample={() => navigate("sample")}
                     />
                   ))}
-                {route.page === "prompt-dedup" && <PromptDedup readOnly={user.role === 'reviewer'} />}
+                {route.page === "prompt-dedup" && !canManageRoomBrand && <PromptDedup readOnly={user.role === 'reviewer'} />}
                 {route.page === "preview" && PreviewPage && user.role !== "member" && (
                   <Suspense fallback={<p role="status">Đang tải giao diện xem trước…</p>}>
                     <PreviewPage key={user.role} initialRole={user.role === "owner" ? "writer" : user.role} navigate={navigateDesk} />
