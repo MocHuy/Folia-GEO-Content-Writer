@@ -7,6 +7,32 @@ from .api.errors import ApiError
 from .shared.crypto_utils import clean, content_hash, evidence_hash
 
 
+def validate_persisted_evidence(store, article):
+    if article.get('engine') != 'ai':
+        return
+    try:
+        for source in article.get('evidenceSources', []):
+            research = getattr(store, 'research_client', None)
+            if source.get('origin') == 'web' and hasattr(research, 'eligible_sources'):
+                allowed, _ = research.eligible_sources([source])
+                if not allowed:
+                    raise ValueError('Evidence outside current domain policy.')
+                from urllib.parse import urlsplit
+                tier = research.get_trust_tier(urlsplit(source['originalUrl']).hostname)
+                if source.get('effectiveTrustTier', source.get('trustTier', 'C')) != tier:
+                    raise ValueError('Evidence tier policy changed; research again.')
+            ref = store.source_repo.evidence_ref(source)
+            resolved = store.source_repo.resolve_evidence(ref)
+            if ref['newsroomId'] != getattr(store, 'newsroom_id', article.get('newsroomId', 'default')):
+                raise ValueError('Wrong newsroom.')
+            bank = {c['id']: c for c in resolved['chunks']}
+            for chunk in source['chunks']:
+                if any(chunk.get(k) != bank[chunk['id']].get(k) for k in ('quote', 'sourceId', 'snapshotId', 'originalUrl')):
+                    raise ValueError('Changed evidence.')
+    except (ValueError, KeyError, TypeError):
+        raise ApiError(409, 'Bằng chứng thiếu snapshot đã lưu hoặc không khớp nguồn gốc.') from None
+
+
 def grounding_errors(article, claims):
     from .agent.evidence_policy import are_sources_independent, resolve_trust_tier
     bank = {c['id']: {**c, 'origin': s.get('origin'), 'domain': s.get('domain', c.get('domain'))}

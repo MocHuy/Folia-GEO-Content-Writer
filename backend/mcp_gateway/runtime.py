@@ -61,6 +61,11 @@ def demo_boundary(directory, scopes=frozenset({"read"}), agent="assistant"):
     app.state.store.research_client = ResearchService(store=app.state.store,
         fetcher=PageFetcher(domains=("en.wikipedia.org",), transport=httpx.MockTransport(fetch),
                             resolver=lambda host: ["93.184.216.34"]))
+    # Explicit offline fixture policy: no network or real safety-provider call.
+    from types import SimpleNamespace
+    app.state.store.state['sourceDomains'] = [{'domain': 'en.wikipedia.org',
+        'policyStatus': 'allowlist', 'trustTier': 'B', 'categories': ['khác']}]
+    app.state.store.research_client.safety = SimpleNamespace(check=lambda url: {'matches': []})
     principal = Principal("mcp-demo-owner", "offline-demo", "stdio-demo", scopes, agent)
     user = {"username": principal.actor, "newsroomId": principal.newsroom, "role": "owner", "canPublish": True}
     boundary = Boundary(app.state, principal, lambda: copy.deepcopy(user))

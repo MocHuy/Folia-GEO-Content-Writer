@@ -162,7 +162,7 @@ class Client:
             return "UIT LLM"
         return self.provider
 
-    def json(self, system, user, schema, name, maxTokens=5000, *, max_attempts=3, usage_unknown=False):
+    def json(self, system, user, schema, name, maxTokens=5000, *, max_attempts=3, usage_unknown=False, temperature=0.3):
         self.json_calls += 1
         json_attempt = self.json_calls
         start = time.monotonic()
@@ -172,6 +172,8 @@ class Client:
             + "\nChỉ trả JSON khớp schema, giữ nguyên tên key, không thêm Markdown.\n"
             + json.dumps(schema, ensure_ascii=False)
         )
+        if name.startswith('research_'):
+            full_system = system + '\nReturn only JSON matching the schema. Keep keys unchanged; no Markdown.\n' + json.dumps(schema)
 
         spec_max_tokens = getattr(self.spec, "max_tokens", 32768) if self.spec else 32768
         messages = [
@@ -197,7 +199,7 @@ class Client:
         body = {
             "model": self.model,
             "messages": messages,
-            "temperature": 0.3,
+            "temperature": temperature,
             "max_tokens": effective_max_tokens,
             "stream": False,
         }
@@ -236,6 +238,21 @@ class Client:
                         headers={"Authorization": "Bearer " + self.key},
                         json=body,
                     )
+                    # Gateways may canonicalize the endpoint with a redirect.
+                    # Preserve POST and credentials only on the same HTTPS origin.
+                    for _ in range(3):
+                        if response.status_code not in (301, 302, 307, 308):
+                            break
+                        location = response.headers.get('location')
+                        if not location:
+                            break
+                        target = response.url.join(location)
+                        origin = httpx.URL(self.base_url)
+                        if (target.scheme != 'https' or
+                                (target.host, target.port) != (origin.host, origin.port)):
+                            break
+                        response = http.post(target,
+                            headers={"Authorization": "Bearer " + self.key}, json=body)
                 except (
                     httpx.ConnectTimeout,
                     httpx.ReadTimeout,

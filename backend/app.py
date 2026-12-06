@@ -43,16 +43,26 @@ def _seed_b04_trial_if_empty(b04):
                 pass
 
 
-def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None, initial_state=None):
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None, initial_state=None, newsroom_id='default'):
     store = get_workspace_store(data_file, initial_state=initial_state)
+    store.newsroom_id = newsroom_id
     auth = Auth(store)
     store.research_client = research_client or ResearchService(store=store)
+    if isinstance(store.research_client, ResearchService):
+        if store.research_client.store is not None and store.research_client.store is not store:
+            raise ValueError('ResearchService is already bound to another workspace.')
+        store.research_client.client = ai_client
+        from .domains.knowledge.domain_registry_migration import migrate_saved_source_domains
+        migrate_saved_source_domains(store, store.research_client.base_policy)
     if not getattr(store.research_client, 'store', None):
         store.research_client.store = store
     if hasattr(store, 'source_repo') and hasattr(store.research_client, 'fetcher') and not getattr(store.research_client.fetcher, 'log_attempt', None):
         store.research_client.fetcher.log_attempt = store.source_repo.log_fetch_attempt
     if store.managed_schema and hasattr(store.research_client, 'fetcher'):
         store.research_client.fetcher.save_raw_html = store.save_raw_html
+    elif hasattr(store.research_client, 'fetcher'):
+        from .domains.knowledge.source_repository import save_raw_html
+        store.research_client.fetcher.save_raw_html = lambda sid, body: save_raw_html(sid, body, store.path.parent / (store.path.stem + '-raw'))
     wordpress = WordPressConnection(wordpress_config, wordpress_transport)
     n5 = N5API(store, wordpress, ai_client)
     store.n5.recover()

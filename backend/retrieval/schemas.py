@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 
 @dataclass
@@ -40,6 +40,7 @@ class RetrievalOptions:
     vector_weight: float = 1.0
     tokenizer_mode: str = "unigram+bigram"  # "unigram" | "unigram+bigram"
     abstain_policy: AbstainPolicy = field(default_factory=AbstainPolicy)
+    reranker: Optional[Callable] = None
 
 
 @dataclass
@@ -62,6 +63,7 @@ class RetrievalResultItem:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "id": self.chunk_id,
             "rank": self.rank,
             "score": self.score,
             "chunkId": self.chunk_id,

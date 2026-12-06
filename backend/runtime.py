@@ -1,6 +1,7 @@
 """One-process workflow ticking with an optimistic stale-result check."""
 
 import copy
+import logging
 from contextlib import nullcontext
 
 from .agent.content import invalidate
@@ -11,6 +12,7 @@ from .domains.editorial.content_calendar import checkpoint, model_constraints
 from .workflow_failures import STAGE_LABELS, workflow_failure_message
 
 ACTIVE = {"researching", "writing", "checking"}
+logger = logging.getLogger(__name__)
 
 
 def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None):
@@ -45,8 +47,17 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
         def observe(event):
             with store.lock:
                 previous = activities.get(article_id) or {}
+                if previous.get('stopRequested'):
+                    raise ProviderError('user_stopped', 'Đã dừng nghiên cứu theo yêu cầu. Có thể chạy tiếp hoặc chạy lại giai đoạn này.')
                 preview = {'preview': previous['preview']} if 'preview' in previous else {}
-                activities[article_id] = {**preview, **event}
+                if previous.get('researchSnapshot'):
+                    preview['researchSnapshot'] = previous['researchSnapshot']
+                research_events = previous.get('researchEvents', [])
+                if event.get('researchEventEntry'):
+                    research_events = [*research_events, copy.deepcopy(event['researchEventEntry'])]
+                activities[article_id] = {**preview,
+                    **({'researchEvents': research_events} if research_events else {}),
+                    **{k: v for k, v in event.items() if k != 'researchEventEntry'}}
         try:
             if candidate.get("engine") == "ai":
                 search = None
@@ -78,7 +89,14 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 'code': error.code if isinstance(error, ProviderError) else 'internal_error',
                 'httpStatus': error.http_status if isinstance(error, ProviderError) else None,
             }
-            candidate.update(status="failed", lastError=workflow_failure_message(failure, detail),
+            logger.exception(
+                "Workflow failed: article_id=%s newsroom_id=%s run_id=%s stage=%s code=%s http_status=%s",
+                article_id, newsroom_id or candidate.get('newsroomId'), candidate.get('runId'),
+                stage, failure['code'], failure['httpStatus'],
+            )
+            from .agent.run_budget import STAGE_LIMITS
+            scoped_budget = candidate.get('budgetStage') in STAGE_LIMITS
+            candidate.update(status="paused_by_budget" if failure["code"] == "run_budget" and scoped_budget else "failed", lastError=workflow_failure_message(failure, detail),
                              lastFailure=failure)
             if on_failure:
                 on_failure(candidate['lastFailure'])

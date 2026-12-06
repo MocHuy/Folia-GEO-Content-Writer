@@ -55,6 +55,10 @@ def projection(record):
 class BrandProfilesAPI:
     def __init__(self, store, client=None):
         self.store, self.repo, self.client = store, store.n5, client
+        if store.state.get('brandProfileRef'):
+            from .domains.knowledge.brand_knowledge import sync_brand_knowledge
+            with store.atomic_change():
+                sync_brand_knowledge(store.state, getattr(store, 'newsroom_id', 'default'))
 
     @staticmethod
     def handles(path):
@@ -131,7 +135,11 @@ class BrandProfilesAPI:
                         'canActivate': not blockers, 'blockers': blockers,
                         'baseBrandHash': digest(self.store.state['brand'])}
         if method == 'POST' and action == 'activate':
-            return self.activate(record, body, user)
+            result = self.activate(record, body, user)
+            if result.get('changed'):
+                from .domains.knowledge.website_collection import collect_after_save
+                result['websiteCrawl'] = collect_after_save(self.store, getattr(self.store, 'research_client', None))
+            return result
         if method == 'POST' and action == 'edit':
             return self.edit(record, body, user)
         raise ApiError(405, 'Phương thức không hỗ trợ.')
@@ -256,6 +264,8 @@ class BrandProfilesAPI:
             if state.get('brandProfileRef') == ref:
                 return {'active': ref, 'brand': copy.deepcopy(state['brand']), 'changed': False}
             state['brand'], state['brandProfileRef'] = candidate, copy.deepcopy(ref)
+            from .domains.knowledge.brand_knowledge import sync_brand_knowledge
+            sync_brand_knowledge(state, getattr(self.store, 'newsroom_id', 'default'))
             for article in state['articles']:
                 invalidate(article)
                 if article['status'] == 'published':

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.agent.retrieval import digest, snapshot
-from backend.source_repository import (
+from backend.domains.knowledge.source_retrieval import digest, snapshot
+from backend.domains.knowledge.source_repository import (
     SourceRepository,
     compute_snapshot_id,
     normalized_content_hash,
@@ -225,7 +225,7 @@ def test_workspace_backfill_and_restart_stability(tmp_path):
 
 
 def test_article_html_preserves_hierarchy_tables_captions_lists():
-    from backend.research_fetch import ArticleHTML
+    from backend.domains.knowledge.research_fetch import ArticleHTML
     html = """
     <html>
       <head><title>Trà thảo mộc</title></head>
@@ -296,8 +296,8 @@ def test_article_html_preserves_hierarchy_tables_captions_lists():
 
 
 def test_article_html_detects_structural_content_loss_and_warnings():
-    from backend.research_fetch import ArticleHTML
-    # HTML with table and list hidden inside script/hidden divs -> lost during extraction
+    from backend.domains.knowledge.research_fetch import ArticleHTML
+    # Intentionally hidden structures are excluded, not extraction loss.
     html = """
     <html>
       <head><title>Trang ẩn</title></head>
@@ -320,12 +320,12 @@ def test_article_html_detects_structural_content_loss_and_warnings():
     assert ext["rawCounts"]["lists"] == 1
     assert ext["extractedCounts"]["tables"] == 0
     assert ext["extractedCounts"]["lists"] == 0
-    assert "tables_lost" in ext["lossWarnings"]
-    assert "lists_lost" in ext["lossWarnings"]
+    assert "tables_lost" not in ext["lossWarnings"]
+    assert "lists_lost" not in ext["lossWarnings"]
 
 
 def test_snapshot_preserves_large_content_without_24k_limit():
-    from backend.research_fetch import ArticleHTML
+    from backend.domains.knowledge.research_fetch import ArticleHTML
     large_para = "Cà phê Robusta thơm ngon đậm đà và có vị đắng tự nhiên. " * 600  # ~33,000 chars
     html = f"<html><body><main><h1>Bài viết rất dài</h1><p>{large_para}</p></main></body></html>"
     parser = ArticleHTML()
@@ -335,7 +335,7 @@ def test_snapshot_preserves_large_content_without_24k_limit():
 
 
 def test_trust_tiers_parsing_defaults_and_validation():
-    from backend.research import DEFAULT_DOMAIN_TIERS, ResearchService, parse_domain_tiers
+    from backend.domains.knowledge.research import DEFAULT_DOMAIN_TIERS, ResearchService, parse_domain_tiers
 
     # Default mappings
     tiers = parse_domain_tiers(None)
@@ -358,7 +358,7 @@ def test_trust_tiers_parsing_defaults_and_validation():
 
 
 def test_duplicate_detection_and_retrieval_exclusion():
-    from backend.research import detect_duplicates, retrievable_sources
+    from backend.domains.knowledge.research import detect_duplicates, retrievable_sources
 
     content = "Đoạn văn này đủ dài hơn hai trăm ký tự để kích hoạt cơ chế phát hiện nội dung trùng lặp. " * 4
     s1 = {"id": "web:source-1", "content": content, "origin": "web"}
@@ -377,7 +377,7 @@ def test_duplicate_detection_and_retrieval_exclusion():
 
 def test_page_fetcher_retries_and_fetch_logging(tmp_path):
     import httpx
-    from backend.research_fetch import PageFetcher
+    from backend.domains.knowledge.research_fetch import PageFetcher
 
     host = "sca.coffee"
     url = "https://sca.coffee/test-retry"
@@ -443,7 +443,7 @@ def test_trust_tier_propagates_to_snapshots_and_chunks():
 
 
 def test_duplicate_sources_excluded_from_corpus_and_retrieval():
-    from backend.agent.retrieval import corpus, retrieve
+    from backend.domains.knowledge.source_retrieval import corpus, retrieve
     content = "Đoạn văn thử nghiệm kiểm tra loại trừ nguồn trùng lặp trong quá trình truy xuất văn bản BM25. " * 5
 
     s1 = {"id": "web:source-canonical", "title": "Nguồn gốc", "content": content, "origin": "web", "duplicateOf": None}
@@ -462,7 +462,7 @@ def test_duplicate_sources_excluded_from_corpus_and_retrieval():
 
 
 def test_domain_statistics_and_recent_failures_exposed_via_status(tmp_path):
-    from backend.research import ResearchService
+    from backend.domains.knowledge.research import ResearchService
 
     db_path = tmp_path / "stats.sqlite3"
     store = Store(db_path)

@@ -29,6 +29,7 @@ export function agentTask(agent: ArticleAgent, round: number) {
 }
 
 export const agentByNode: Record<string, ArticleAgent> = {
+  "article-categories": "research",
   "web-search": "research",
   "kb-search": "research",
   "research-query": "research",

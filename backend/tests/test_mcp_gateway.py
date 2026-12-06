@@ -32,6 +32,9 @@ def test_newsroom_worker_searches_through_mcp_and_correlates_audit(tmp_path):
             return self
 
         def json(self, **request):
+            if request['name'] == 'article_categories':
+                assert 'untrustedSources' not in json.loads(request['user'])
+                return {'data': {'categories': ['khác']}, 'model': 'offline', 'usage': {}}
             pytest.fail("Fixture sources must not enter the AI context")
 
     app = create_app(tmp_path / "room.sqlite3")
