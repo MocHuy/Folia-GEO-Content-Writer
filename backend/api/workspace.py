@@ -11,6 +11,7 @@ from ..agent.retrieval import corpus, digest
 from ..agent.workflow import log
 from ..provider import ProviderError
 from ..research import upsert_sources
+from ..newsroom_scope import newsroom_id, scoped_sources, scoped_source, assign_source
 
 def parse_brand_fields(brand):
     fields = {
@@ -36,6 +37,13 @@ class WorkspaceAPI:
         self.brand_profiles = brand_profiles
 
     def dispatch(self, path, method, b, user=None):
+        result = self._dispatch(path, method, b, user)
+        if path == 'brand' and method == 'PUT' and isinstance(result, dict):
+            from ..domains.knowledge.website_collection import collect_after_save
+            return {**result, 'websiteCrawl': collect_after_save(self.store, self.research_client)}
+        return result
+
+    def _dispatch(self, path, method, b, user=None):
         if self.brand_profiles and self.brand_profiles.handles(path):
             return self.brand_profiles.dispatch(path, method, b, user)
         if self.n5 and self.n5.handles(path):
@@ -44,24 +52,191 @@ class WorkspaceAPI:
         state = store.state
         ai_client = self.ai_client
         view = article_view
+        if path.startswith('research/manage/'):
+            from ..domains.knowledge.source_management import SourceManagement
+            action = path.rsplit('/', 1)[-1]
+            if method == 'GET' and action not in ('list', 'stats', 'detail', 'impact'):
+                raise ApiError(405, 'Thay đổi dữ liệu cần dùng POST.')
+            try:
+                return SourceManagement(store, self.research_client, ai_client).dispatch(action, b, user)
+            except ProviderError as error:
+                raise ApiError(502, str(error)) from None
+        if path.startswith('research/discovery'):
+            from ..domains.knowledge.discovery import DiscoveryService
+            service = DiscoveryService(store, self.research_client, ai_client)
+            try:
+                if path == 'research/discovery' and method == 'GET':
+                    return service.view()
+                if path == 'research/discovery/search' and method == 'POST':
+                    return service.search(b.get('query'))
+                if path == 'research/discovery/assess' and method == 'POST':
+                    return service.assess(b.get('url'), b.get('reassess') is True, b.get('termsUrl'))
+                if path == 'research/discovery/decide' and method == 'POST':
+                    return service.decide(b, user)
+            except ProviderError as error:
+                raise ApiError(502, str(error)) from None
+            raise ApiError(405, 'Thao tác khám phá nguồn không hợp lệ.')
+        if path == 'research/ingest' and method == 'POST':
+            from ..domains.knowledge.article_sources import ingest
+            try:
+                return ingest(store, self.research_client, b, user)
+            except ProviderError as error:
+                raise ApiError(400, str(error)) from None
+        if path == 'research/policy':
+            if not self.research_client:
+                raise ApiError(503, 'Chưa cấu hình nghiên cứu.')
+            if method == 'GET':
+                return self.research_client.status()
+            raise ApiError(409, 'Dùng Source Discovery để đánh giá và xét duyệt domain.')
         # Network requests must not hold the workspace lock or block polling.
         if method == 'POST' and re.fullmatch(r'articles/[^/]+/refresh', path) and b.get('mode') == 'ai':
             return self.articles.refresh_ai(path.split('/')[1], b, user)
-        if method == 'POST' and path in {'research/search', 'research/fetch'}:
+        if method == 'POST' and path == 'research/website':
+            from backend.domains.knowledge.website_collection import collect_website
+            return collect_website(store, self.research_client)
+        if method == 'POST' and path in {'research/search', 'research/fetch', 'research/answers', 'research/query-and-answer'}:
             if not self.research_client:
                 raise ApiError(503, 'Chưa cấu hình công cụ nghiên cứu web.')
+            target_article = None
+            brand_only = b.get('sourceKind') == 'brand_material'
+            if not (path == 'research/search' and b.get('preview')):
+                if b.get('articleId'):
+                    from ..domains.knowledge.source_management import SourceManagement
+                    target_article = SourceManagement(store).article(b['articleId'], user, True)
+                    if target_article.get('status') == 'published':
+                        raise ApiError(409, 'Mở lại bài trước khi thay đổi nguồn.')
+                elif not (path == 'research/fetch' and brand_only):
+                    raise ApiError(400, 'Chọn bài viết trước khi đọc và lưu nguồn. Chỉ tài liệu thương hiệu được dùng chung.')
+                if brand_only:
+                    from ..domains.knowledge.source_scope import is_brand_material
+                    if not is_brand_material({'origin': 'web', 'originalUrl': b.get('url')}, state['brand']):
+                        raise ApiError(400, 'URL phải thuộc website trong hồ sơ thương hiệu để lưu dùng chung.')
             try:
                 if path == 'research/search':
-                    result = self.research_client.search(text(b.get('query'), 'Từ khóa', 3, 300))
+                    from backend.domains.knowledge.research import ResearchService
+                    query = text(b.get('query'), 'Từ khóa', 3, 300)
+                    if 'preview' in b and type(b['preview']) is not bool:
+                        raise ApiError(400, 'preview phải là boolean.')
+                    if b.get('preview'):
+                        from backend.domains.knowledge.search_context import plan_search
+                        depth = b.get('depth', 'auto')
+                        if depth not in ('auto', 'overview', 'specialist'):
+                            raise ApiError(400, 'Độ chuyên sâu không hợp lệ.')
+                        with store.lock:
+                            brand = copy.deepcopy(state['brand'])
+                            from ..domains.knowledge.source_scope import shared_brand_sources
+                            from ..domains.knowledge.article_sources import attached_sources
+                            library = shared_brand_sources(state)
+                            if b.get('articleId'):
+                                from ..domains.knowledge.source_management import SourceManagement
+                                article = SourceManagement(store).article(b['articleId'])
+                                library += attached_sources(article, state['sources'])
+                        library = [s for s in library if s.get('origin') in {'web', 'brand-profile'}]
+                        library, _ = self.research_client.eligible_sources(library)
+                        plan = plan_search(query, brand, library, ai_client, depth)
+                        if not self.research_client.status()['configured']:
+                            return {**plan, 'candidates': [], 'webUnavailable': True}
+                        return {**self.research_client.search(plan['query'], fetch_pages=False), **plan}
+                    result = (self.research_client.search_topic(query) if isinstance(self.research_client, ResearchService)
+                              else self.research_client.search(query))
                     sources = result['sources']
-                else:
-                    result = self.research_client.fetch(text(b.get('url'), 'URL', 8, 2000))
+                elif path == 'research/fetch':
+                    if 'refresh' in b and type(b['refresh']) is not bool:
+                        raise ApiError(400, 'refresh phải là boolean.')
+                    result = self.research_client.fetch(text(b.get('url'), 'URL', 8, 2000), **({'refresh': True} if b.get('refresh') else {}))
                     sources = [result['source']]
+                    if brand_only:
+                        from ..domains.knowledge.source_scope import is_brand_material
+                        if not is_brand_material(sources[0], state['brand']):
+                            raise ApiError(400, 'Trang đích không thuộc website thương hiệu.')
+                        sources = [{**s, 'sourceKind': 'brand_material'} for s in sources]
+                else:
+                    target_article = next((a for a in state['articles'] if a['id'] == b.get('articleId')), None)
+                    if target_article is None:
+                        raise ApiError(400, 'Chọn bài để lưu phạm vi tri thức và câu trả lời nghiên cứu.')
+                    from ..runtime import ACTIVE
+                    if target_article.get('status') in ACTIVE or target_article.get('status') == 'published':
+                        raise ApiError(409, 'Bài đang xử lý hoặc đã xuất bản; chưa thể thay đổi nguồn.')
+                    writer = target_article.get('assignment', {}).get('writer')
+                    if writer and writer != (user or {}).get('username') and (user or {}).get('newsroomRole', (user or {}).get('role')) not in ('owner', 'editor_in_chief'):
+                        raise ApiError(403, 'Bạn không được giao sửa bài này.')
+                    topic = str(b.get('topic') or '').strip()
+                    prompts = b.get('prompts') or b.get('targetPrompts') or ()
+                    questions = b.get('questions') or []
+                    if isinstance(questions, str):
+                        questions = [questions]
+                    if not questions and topic:
+                        questions = [topic]
+                    if not questions:
+                        raise ApiError(400, 'Cần ít nhất một câu hỏi nghiên cứu.')
+                    urls = b.get('urls') or []
+                    if urls:
+                        sources = []
+                        for u in urls:
+                            fetched = self.research_client.fetch(u)['source']
+                            sources.append(fetched)
+                        result = {'sources': sources, 'discoveryMode': 'direct-url-fetch'}
+                    elif topic:
+                        result = self.research_client.search_topic(topic, [*prompts, *questions])
+                        sources = result['sources']
+                    else:
+                        raise ApiError(400, 'Cần chủ đề (topic) hoặc danh sách URLs.')
             except ProviderError as error:
                 raise ApiError(503 if error.code == 'search_unconfigured' else 502, str(error)) from None
+            scope = newsroom_id(getattr(store, 'newsroom_id', b.get('newsroomId', 'default')))
+            sources = [assign_source(source, scope) for source in sources]
             with store.lock:
+                if target_article is not None:
+                    from ..domains.knowledge.article_sources import attach
+                    from ..runtime import ACTIVE
+                    if target_article.get('status') in ACTIVE or target_article.get('status') == 'published':
+                        raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
+                    if not any(a is target_article for a in state['articles']):
+                        raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
                 upsert_sources(state, sources)
+                if target_article is not None:
+                    for source in sources:
+                        attach(target_article, source, kind='brand_material' if brand_only else 'external_source')
+                    invalidate(target_article)
                 store.save()
+                persisted = {source['id']: source for source in state['sources']}
+                sources = [{**persisted[source['id']], **source} for source in sources]
+            if path in {'research/answers', 'research/query-and-answer'}:
+                from ..domains.knowledge.article_sources import attached_sources
+                sources = attached_sources(target_article, state['sources'])
+                sources, _ = self.research_client.eligible_sources(sources)
+                if not ai_client:
+                    raise ApiError(503, 'Chưa cấu hình AI client để trả lời câu hỏi trích dẫn.')
+                from backend.domains.knowledge.research_answers import answer_question
+                from backend.domains.knowledge.source_audit import validate_web_corpus
+                audit = validate_web_corpus(sources, allowed_domains=self.research_client.domains)
+                if not audit.valid:
+                    raise ApiError(400, f'Kho nguồn không vượt qua validator ({"; ".join(audit.errors[:3])}).')
+                answers = []
+                for q in questions:
+                    try:
+                        ans = answer_question(q, sources, self.research_client.domains, ai_client,
+                                              retriever=getattr(self.research_client, 'retrieve', None), source_repo=store.source_repo)
+                    except ProviderError as error:
+                        raise ApiError(502, str(error)) from None
+                    answers.append({'question': q, **ans})
+                return {
+                    'ok': True,
+                    'topic': topic,
+                    'questions': questions,
+                    'answers': answers,
+                    'sources': sources,
+                    'audit': audit.to_dict(),
+                    'retrievalMethod': answers[0].get('retrievalMethod') if answers else None,
+                    'searchTrace': result.get('trace', []),
+                    'coverage': result.get('coverage', 'unassessed'),
+                    'missingQuestions': result.get('missingQuestions', []),
+                    'discoveryStatus': result.get('discoveryStatus', 'complete'),
+                }
+            if path == 'research/search':
+                result['sources'] = sources
+            else:
+                result['source'] = sources[0]
             return result
         with store.lock:
             ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None),
@@ -69,14 +244,15 @@ class WorkspaceAPI:
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
+                from ..domains.knowledge.source_scope import shared_brand_sources, article_source_count
                 result = {key: value for key, value in state.items() if key not in {'contentCalendars', 'brandMemory'}}
                 result.update(articles=[view(a, store.live_activity.get(a['id'])) for a in state['articles']],
+                              sources=shared_brand_sources(state), sourceMembershipCount=article_source_count(state),
                               mode='ai-enabled' if ai_client else 'demo', ai=ai,
                               research=self.research_client.status() if self.research_client else None)
                 if user and user.get('newsroomId'):
                     result['membership'] = {'id': user['newsroomId'], 'role': user.get('newsroomRole', user['role']),
                                             'canPublish': user.get('canPublish', False)}
-                store.save()
                 return result
             if path == 'ai/test' and method == 'POST':
                 if not ai_client:
@@ -105,10 +281,15 @@ class WorkspaceAPI:
                     raise ApiError(409, 'Hồ sơ tòa soạn đã đổi. Hãy tải lại trước khi lưu.')
                 brand = copy.deepcopy(current)
                 brand.update(parse_brand_fields(b))
+                if 'website' in b:
+                    from ..newsrooms import newsroom_website
+                    brand['website'] = newsroom_website(b['website'])
                 if brand['forbidden'] != current.get('forbidden', ''):
                     brand.pop('forbiddenTerms', None)
                 state['brand'] = brand
                 state['sources'] = corpus(state['sources'], brand)
+                from ..domains.knowledge.brand_knowledge import sync_brand_knowledge
+                sync_brand_knowledge(state, getattr(store, 'newsroom_id', 'default'))
                 for a in state['articles']:
                     invalidate(a)
                     if a['status'] == 'published':
@@ -125,11 +306,69 @@ class WorkspaceAPI:
             match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-approve|refresh-reject|refresh-restore|passage-note|recheck))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
-            if path.startswith('sources/') and method == 'GET':
-                s = next((s for s in state['sources'] if s['id'] == path[8:]), None)
+            match = re.fullmatch(r'sources/([^/]+)/snapshots/([^/]+)', path)
+            if match and method == 'DELETE':
+                source = scoped_source(state['sources'], getattr(store, 'newsroom_id', 'default'), match[1])
+                snapshot_id = match[2]
+                with store.connect() as db:
+                    snap = db.execute('SELECT source_id FROM source_snapshots WHERE id=?', (snapshot_id,)).fetchone() if source else None
+                if not source or not snap or snap[0] != source['id'] or snapshot_id in source.get('deletedSnapshotIds', []):
+                    raise ApiError(404, 'Không tìm thấy phiên bản snapshot.')
+                if source.get('origin') != 'web':
+                    raise ApiError(403, 'Chỉ quản lý snapshot của nguồn web tại kho tri thức.')
+                if source.get('snapshotId') == snapshot_id:
+                    raise ApiError(409, 'Đây là phiên bản hiện tại. Dùng Xóa tài liệu để gỡ nguồn khỏi kho.')
+                removed = [*source.get('deletedSnapshotIds', []), snapshot_id]
+                with store.connect() as db:
+                    history = db.execute('SELECT version, id, captured_at FROM source_snapshots WHERE source_id=? ORDER BY version', (source['id'],)).fetchall()
+                versions = [dict(version=v[0], snapshotId=v[1], capturedAt=v[2].isoformat() if hasattr(v[2], 'isoformat') else v[2])
+                            for v in history if v[1] not in removed]
+                store.update_source_metadata(source, dict(deletedSnapshotIds=removed, versions=versions, snapshotCount=len(versions)))
+                return {'ok': True}
+            if path.startswith('sources/') and method in {'GET', 'DELETE'}:
+                s = scoped_source(state['sources'], getattr(store, 'newsroom_id', b.get('newsroomId', 'default')), path[8:])
                 if not s:
                     raise ApiError(404, 'Không tìm thấy nguồn.')
+                if method == 'DELETE':
+                    if s.get('origin') != 'web':
+                        raise ApiError(403, 'Hồ sơ thương hiệu được quản lý tại phần Thương hiệu.')
+                    state['sources'].remove(s)
+                    for article in state['articles']:
+                        invalidate(article)
+                    store.save()
+                    return {'ok': True}
                 return s
+            match = re.fullmatch(r'newsrooms/([^/]+)/sources(?:/([^/]+))?', path)
+            if match and method == 'GET':
+                scope = newsroom_id(match[1])
+                if match[2]:
+                    source = scoped_source(state['sources'], scope, match[2])
+                    if not source:
+                        raise ApiError(404, 'Không tìm thấy nguồn.')
+                    return source
+                return scoped_sources(state['sources'], scope)
+            match = re.fullmatch(r'newsrooms/([^/]+)/snapshots/([^/]+)', path)
+            if match and method == 'GET':
+                scope = newsroom_id(match[1])
+                target_snap_id = match[2]
+                snap = store.source_repo.get_snapshot(target_snap_id) if hasattr(store, 'source_repo') else None
+                source = scoped_source(state['sources'], scope, snap['sourceId']) if snap else None
+                if not source or target_snap_id in source.get('deletedSnapshotIds', []):
+                    raise ApiError(404, 'Không tìm thấy snapshot.')
+                return snap
+            match = re.fullmatch(r'newsrooms/([^/]+)/chunks/([^/]+)', path)
+            if match and method == 'GET':
+                scope = newsroom_id(match[1])
+                target_chunk_id = match[2]
+                snap_id, sep, suffix = target_chunk_id.rpartition(':c')
+                if sep and suffix.isdigit():
+                    snap = store.source_repo.get_snapshot(snap_id)
+                    source = scoped_source(state['sources'], scope, snap['sourceId']) if snap else None
+                    if source and snap_id not in source.get('deletedSnapshotIds', []):
+                        chunk = next((c for c in snap.get('chunks', []) if c['id'] == target_chunk_id), None)
+                        if chunk:
+                            return chunk
+                raise ApiError(404, 'Không tìm thấy chunk.')
             if path == 'visibility' and method == 'POST':
                 result = measure_keywords(state)
                 store.save()

@@ -10,6 +10,8 @@ from .research_fetch import DEFAULT_DOMAINS
 
 def main():
     load_dotenv()
+    from .domains.knowledge.retrieval.provider import warmup_local_embeddings
+    warmup_local_embeddings()
     database_url = os.environ.get('DATABASE_URL', '').strip()
     if not database_url.startswith(('postgresql://', 'postgres://')):
         raise SystemExit('Thiết lập DATABASE_URL trỏ đến PostgreSQL trước khi chạy backend.')
@@ -22,9 +24,9 @@ def main():
         publish_site_url=os.environ.get('WORDPRESS_PUBLISH_SITE_URL', '').strip(),
         allow_fixture_publish=os.environ.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').strip().lower() == 'true',
     )
-    research = ResearchService(os.environ.get('TAVILY_API_KEY', ''),
-        domains=os.environ.get('RESEARCH_ALLOWED_DOMAINS', ','.join(DEFAULT_DOMAINS)).split(','),
-        tiers=os.environ.get('RESEARCH_DOMAIN_TIERS'))
+    research = ResearchService(os.environ.get('TAVILY_API_KEY', ''))
+    from .domains.knowledge.discovery import SafeBrowsing
+    research.safety = SafeBrowsing(os.environ.get('GOOGLE_SAFE_BROWSING_API_KEY', ''))
     from .embedding_provider import UpstageEmbeddings
     upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
     app = create_app(database_url, client, wordpress_config=wordpress, research_client=research,

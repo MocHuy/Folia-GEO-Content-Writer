@@ -1,71 +1,265 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import type { FormEvent } from "react";
 import { ExternalLink, Globe2, Link2, Loader2, Search } from "lucide-react";
 import { post } from "../../api";
 import type { ResearchStatus, Source } from "../../types";
+import { sourceUrl } from "./source-url";
 
-export default function ResearchPanel({ status, refresh, onCollected }: {
+function displayPath(url: string) {
+  const path = new URL(url).pathname.replace(/\/$/, "") || url;
+  try { return decodeURI(path); } catch { return path; }
+}
+
+export default function ResearchPanel({
+  articleId,
+  status,
+  refresh,
+  onCollected,
+}: {
+  articleId: string;
   status?: ResearchStatus | null;
   refresh: () => Promise<void>;
   onCollected: (source: Source) => void;
 }) {
-  const [mode, setMode] = useState<"search" | "url">("search");
-  const [query, setQuery] = useState("");
-  const [url, setUrl] = useState("");
+  const [mode, setMode] = useState<"search" | "url">("url");
+  const [input, setInput] = useState("");
+  const [candidates, setCandidates] = useState<{ url: string }[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [skipped, setSkipped] = useState<{ url: string; message: string }[]>([]);
+  const [internalSources, setInternalSources] = useState<Source[]>([]);
+  const [plannedQuery, setPlannedQuery] = useState("");
+
+  async function save(urls: string[]) {
+    const failures: string[] = [];
+    let saved = 0;
+    let first: Source | undefined;
+    for (const url of urls) {
+      try {
+        const result = await post<{ source: Source }>("/research/fetch", {
+          url,
+          articleId,
+        });
+        first ??= result.source;
+        saved++;
+        setSelected((items) => items.filter((item) => item !== url));
+      } catch (err) {
+        failures.push(`${url}: ${(err as Error).message}`);
+      }
+    }
+    setMessage(
+      `Đã lưu ${saved}/${urls.length} nguồn vào tri thức của bài viết.`,
+    );
+    setError(failures.join("\n"));
+    if (saved) {
+      await refresh();
+      if (first) onCollected(first);
+    }
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    setBusy(true); setError(""); setMessage(""); setSkipped([]);
+    setBusy(true);
+    setError("");
+    setMessage("");
     try {
-      let collected: Source | undefined;
-      if (mode === "search") {
-        const result = await post<{ sources: Source[]; skipped: { url: string; message: string }[] }>("/research/search", { query });
-        setMessage(result.sources.length ? `Đã lưu ${result.sources.length} trang vào kho nguồn web.` : "Chưa tải được trang phù hợp trong danh sách domain cho phép. Thử từ khóa khác hoặc nhập URL.");
-        setSkipped(result.skipped);
-        collected = result.sources[0];
+      if (mode === "url" || /^(?:https?:\/\/|(?:[a-z\d-]+\.)+[a-z]{2,}(?:[/:?#]|$))/i.test(input.trim())) {
+        setCandidates([]); setSelected([]); setInternalSources([]); setPlannedQuery('');
+        await save([sourceUrl(input)]);
       } else {
-        const result = await post<{ source: Source; cached: boolean }>("/research/fetch", { url });
-        setMessage(`${result.cached ? "Đã có bản lưu" : "Đã tải và lưu"}: ${result.source.title}`);
-        collected = result.source;
+        setCandidates([]);
+        setSelected([]);
+        setInternalSources([]);
+        setPlannedQuery("");
+        const result = await post<{ candidates: { url: string }[]; internalSources?: Source[]; query: string; webUnavailable?: boolean }>(
+          "/research/search",
+          { query: input.trim(), preview: true, articleId },
+        );
+        setCandidates(result.candidates);
+        setInternalSources(result.internalSources ?? []);
+        if (result.query !== input.trim()) setPlannedQuery(result.query);
+        setMessage(
+          result.candidates.length
+            ? "Chọn trang cần đọc và lưu riêng cho bài viết."
+            : result.webUnavailable ? "Đã tìm trong nguồn của bài và tài liệu thương hiệu. Tìm trên web chưa được cấu hình." : "Không tìm thấy URL trong domain cho phép. Thử từ khóa khác hoặc nhập URL.",
+        );
       }
-      await refresh();
-      if (collected) onCollected(collected);
-    } catch (err) { setError((err as Error).message); }
-    finally { setBusy(false); }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
-  return <section className="research-panel" aria-label="Thu thập nguồn web">
-    <div className="research-heading">
-      <span><Globe2 size={18} /> Nghiên cứu trên web</span>
-      <span className="muted">{status?.configured ? "Tavily đã cấu hình" : "Chưa có khóa Tavily · Có thể nhập URL"}</span>
-    </div>
-    <div className="filter-tabs" role="group" aria-label="Cách thu thập nguồn">
-      <button className={mode === "search" ? "active" : ""} aria-pressed={mode === "search"} onClick={() => setMode("search")}><Search size={14} /> Tìm trên web</button>
-      <button className={mode === "url" ? "active" : ""} aria-pressed={mode === "url"} onClick={() => setMode("url")}><Link2 size={14} /> Nhập đường dẫn</button>
-    </div>
-    <form className="research-form" onSubmit={submit}>
-      <label>
-        <span className="sr-only">{mode === "search" ? "Từ khóa tìm trên web" : "URL trang nguồn"}</span>
-        {mode === "search" ? <input value={query} onChange={e => setQuery(e.target.value)} minLength={3} maxLength={300} required disabled={busy} placeholder="Ví dụ: cách pha cà phê phin, tỷ lệ nước và cà phê" />
-          : <input type="url" value={url} onChange={e => setUrl(e.target.value)} required maxLength={2000} disabled={busy} placeholder="https://vi.wikipedia.org/wiki/Cà_phê" />}
-      </label>
-      <button className="button button-primary" disabled={busy || !status?.canFetch || (mode === "search" && !status?.configured)}>
-        {busy ? <Loader2 size={16} className="spin" /> : mode === "search" ? <Search size={16} /> : <Link2 size={16} />}
-        {busy ? "Đang đọc nguồn…" : mode === "search" ? "Tìm và lưu nguồn" : "Đọc và lưu trang"}
-      </button>
-    </form>
-    <p className="research-note">Chỉ đọc trang công khai trong danh sách domain cho phép. Không dùng đoạn mô tả tìm kiếm làm bằng chứng thay cho nội dung trang.</p>
-    <details className="research-settings">
-      <summary>Domain cho phép và thiết lập Tavily</summary>
-      <p>{status?.allowedDomains.join(" · ") || "Đang tải cấu hình nghiên cứu."}</p>
-      <p>Thêm <code>TAVILY_API_KEY</code> vào <code>.env</code> rồi khởi động lại backend. Điều chỉnh <code>RESEARCH_ALLOWED_DOMAINS</code> khi cần thêm website; dùng đúng hostname, ví dụ <code>www.ncausa.org</code>.</p>
-      <a className="text-link" href="https://app.tavily.com/" target="_blank" rel="noreferrer">Lấy khóa Tavily <ExternalLink size={13} /></a>
-    </details>
-    {error && <p role="alert" className="error-inline">{error}</p>}
-    {message && <p role="status" className="research-result">{message}</p>}
-    {skipped.length > 0 && <details className="research-settings"><summary>{skipped.length} trang chưa tải được</summary>{skipped.map(item => <p key={item.url}><strong>{item.url}</strong><br />{item.message}</p>)}</details>}
-  </section>;
+
+  return (
+    <section
+      className="research-panel"
+      aria-label="Thêm nguồn vào bài viết"
+    >
+      <div className="research-heading">
+        <span>
+          <Globe2 size={18} /> Thêm nguồn vào bài viết
+        </span>
+      </div>
+      <div
+        className="filter-tabs"
+        role="group"
+        aria-label="Cách thu thập nguồn"
+      >
+        {(
+          [
+            ["search", "Tìm trên web"],
+            ["url", "Nhập đường dẫn"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            disabled={busy}
+            aria-pressed={mode === value}
+            className={mode === value ? "active" : ""}
+            onClick={() => {
+              setMode(value);
+              setInput("");
+              setError("");
+              setMessage("");
+              setCandidates([]);
+              setSelected([]);
+              setInternalSources([]);
+              setPlannedQuery("");
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <form className="research-form" onSubmit={submit}>
+        <label style={{ flex: 1 }}>
+          <span className="sr-only">
+            {mode === "search" ? "Từ khóa tìm trên web" : "URL trang nguồn"}
+          </span>
+          <input
+            type="text"
+            inputMode={mode === "url" ? "url" : "text"}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            required
+            minLength={mode === "url" ? 8 : 3}
+            maxLength={mode === "url" ? 2000 : 300}
+            disabled={busy}
+            placeholder={
+              mode === "url" ? "https://…" : "Nhập chủ đề cần tìm nguồn"
+            }
+          />
+        </label>
+        <button
+          className="button button-primary"
+          disabled={
+            busy || !status?.canFetch
+          }
+        >
+          {busy ? (
+            <Loader2 size={16} className="spin" />
+          ) : mode === "search" ? (
+            <Search size={16} />
+          ) : (
+            <Link2 size={16} />
+          )}
+          {busy
+            ? "Đang xử lý…"
+            : mode === "search"
+              ? "Tìm nguồn"
+              : "Đọc và lưu trang"}
+        </button>
+      </form>
+      {!status?.configured && (
+        <p className="research-note">
+          Tìm trên web chưa sẵn sàng. Bạn vẫn có thể tìm tài liệu trong kho,
+          thu thập website hoặc nhập đường dẫn trong domain cho phép.
+        </p>
+      )}
+      {plannedQuery && <p className="research-note">Truy vấn theo hồ sơ: {plannedQuery}</p>}
+      {mode === "search" && internalSources.length > 0 && <div className="research-internal">
+        <strong>Nguồn của bài và tài liệu thương hiệu · {internalSources.length}</strong>
+        {internalSources.map(source => <button type="button" key={source.id} className="research-internal-row"
+          onClick={() => onCollected(source)}>
+          <span>{source.title}</span><small>{source.origin === "brand-profile" ? "Hồ sơ nội bộ" : source.domain}</small>
+        </button>)}
+      </div>}
+      {mode === "search" && candidates.length > 0 && (
+        <div className="research-results">
+          <div className="research-results-heading"><strong>Kết quả trên web · {candidates.length}</strong><span>{selected.length} đã chọn</span></div>
+          {candidates.map(({ url }) => (
+            <div
+              key={url}
+              className="research-candidate"
+            >
+              <input
+                type="checkbox"
+                aria-label={`Chọn ${url}`}
+                disabled={busy}
+                checked={selected.includes(url)}
+                onChange={(event) =>
+                  setSelected((items) =>
+                    event.target.checked
+                      ? [...items, url]
+                      : items.filter((item) => item !== url),
+                  )
+                }
+              />
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="research-candidate-link"
+              >
+                <strong>{new URL(url).hostname} <ExternalLink size={12} /></strong>
+                <span>{displayPath(url)}</span>
+              </a>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy || !selected.length}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              setMessage("");
+              try {
+                await save(selected);
+              } catch (err) {
+                setError((err as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy
+              ? "Đang đọc và lưu…"
+              : `Đọc và lưu ${selected.length} nguồn đã chọn`}
+          </button>
+        </div>
+      )}
+      <p className="research-note">
+        Nguồn tham khảo được lưu riêng cho bài này. Chỉ đọc trang công khai trong tên miền cho phép; mô tả tìm kiếm không dùng làm bằng chứng.
+      </p>
+      {error && (
+        <p
+          role="alert"
+          className="error-inline"
+          style={{ whiteSpace: "pre-wrap" }}
+        >
+          {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="research-result">
+          {message}
+        </p>
+      )}
+    </section>
+  );
 }

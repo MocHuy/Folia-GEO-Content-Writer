@@ -42,8 +42,9 @@ export default function CitationFields({
   });
   const selected = choices.find((item) => item.chunk.id === chunkId);
   return (
-    <details>
-      <summary>Citation ({citations.length})</summary>
+    <details id="article-citations" open>
+      <summary>Trích dẫn ({citations.length})</summary>
+      <p>Chọn vị trí trong bài và đoạn nguồn, bấm Gắn trích dẫn rồi Lưu thay đổi. Người viết hoặc người duyệt được quyền sửa bài có thể thực hiện.</p>
       <div className="form-stack">
         <label>
           Vị trí{" "}
@@ -86,7 +87,7 @@ export default function CitationFields({
               });
           }}
         >
-          Gắn citation
+          Gắn trích dẫn
         </button>
         {citations.map((citation, index) => (
           <div

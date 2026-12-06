@@ -498,6 +498,8 @@ class NewsroomServices:
         self.services = {}
 
     def get(self, newsroom_id, name):
+        from .newsroom_scope import newsroom_id as validate_newsroom_id
+        newsroom_id = validate_newsroom_id(newsroom_id)
         with self.lock:
             if newsroom_id in self.services:
                 return self.services[newsroom_id]
@@ -530,15 +532,15 @@ class NewsroomServices:
             if isinstance(self.research_client, ResearchService):
                 research = ResearchService(
                     key=self.research_client.key,
-                    domains=self.research_client.domains,
-                    tiers=self.research_client.tiers,
+                    policy=copy.deepcopy(self.research_client.base_policy),
                     transport=self.research_client.transport,
                 )
+                research.safety = getattr(self.research_client, 'safety', None)
             app = create_app(
                 target, self.ai_client, brief_client=self.brief_client,
                 embedding_factory=self.embedding_factory, initial_state=initial,
                 wordpress_config=self.wordpress_config, wordpress_transport=self.wordpress_transport,
-                research_client=research,
+                research_client=research, newsroom_id=newsroom_id,
             )
             self.services[newsroom_id] = app.state
             return app.state

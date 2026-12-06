@@ -77,7 +77,8 @@ class ArticleAPI:
                 raise ApiError(409, 'Bài đã thay đổi, hãy tải lại trước khi làm mới.')
             snapshot = copy.deepcopy(article)
             brand = copy.deepcopy(self.store.state['brand'])
-            research = retrieve(real_sources(self.store.state['sources']),
+            from ..domains.knowledge.article_sources import sources_for_article
+            research = retrieve(real_sources(sources_for_article(article, self.store.state)),
                                 article['title'] + ' ' + instruction, brand=brand, top_k=16)
             sources = {s['id']: copy.deepcopy(s) for s in article.get('evidenceSources', [])}
             for source in research['sources']:
@@ -132,7 +133,8 @@ class ArticleAPI:
         if type(max_age) is not int or not 1 <= max_age <= 120:
             raise ApiError(400, 'maxAgeMonths phải là số nguyên từ 1 đến 120.')
         state = self.store.state
-        library = real_sources(state.get('sources', []))
+        from ..domains.knowledge.article_sources import sources_for_article
+        library = real_sources(sources_for_article(article, state))
         query = f"{article.get('title', '')} {article.get('keyword', '')}".strip()
         research = retrieve(library, query, brand=state.get('brand'), top_k=16)
         source_map = {}
@@ -246,6 +248,8 @@ class ArticleAPI:
         a = {'id': article_id or str(uuid4()), 'title': title, 'requestedTopic': title, 'keyword': keyword, 'intent': intent, 'engine': engine, 'model': model, 'status': 'draft', 'score': None, 'content': [], 'excerpt': '', 'wordCount': 0, 'createdAt': now(), 'updatedAt': now(), 'author': 'Bạn', 'aiDisclosure': True, 'progress': 0, 'sourceIds': [], 'claims': [], 'trace': [], 'contentVersion': 0}
         try:
             a['targetPrompts'] = prompt_set(b.get('targetPrompts', [{'id': 'topic', 'text': title}]))
+            for prompt in a['targetPrompts']:
+                prompt['text'] = text(prompt['text'], 'Câu hỏi mục tiêu', 3, 300)
         except ProviderError as error:
             raise ApiError(400, str(error)) from None
         a['targetPromptsOrigin'] = 'selected' if 'targetPrompts' in b else 'topic'
@@ -414,10 +418,105 @@ class ArticleAPI:
             a.pop('n5ApprovalId', None)
             log(a, 'review', 'Yêu cầu sửa: ' + reason, 'warning')
         elif action == 'run':
+            if b.get('stopResearch') is True:
+                if a['status'] != 'researching' or a.get('stageIndex', -1) >= 0:
+                    raise ApiError(409, 'Chỉ dừng nghiên cứu đang chạy.')
+                if a['id'] in store.live_activity:
+                    live = store.live_activity.get(a['id']) or {}
+                    store.live_activity[a['id']] = {**live, 'stopRequested': True,
+                        'message': 'Đang dừng nghiên cứu sau thao tác hiện tại.'}
+                    return view(a, store.live_activity[a['id']])
+                a.update(status='failed', lastError='Đã dừng nghiên cứu theo yêu cầu.',
+                         lastFailure={'stage': 'research', 'code': 'user_stopped'})
+                store.save()
+                return view(a)
             if a['status'] in ACTIVE or a['status'] == 'published':
                 raise ApiError(409, 'Không thể chạy bài đang xử lý hoặc đã đăng.')
             if a.get('engine') == 'ai' and (not ai_client):
                 raise ApiError(503, 'Chưa cấu hình AI.')
+            if b.get('retryDomain'):
+                if a['status'] in {'paused_by_budget', 'failed_budget'} and not a.get('domainRetryCheckpoint'):
+                    raise ApiError(409, 'Bấm Chạy tiếp để hoàn thành giai đoạn đã tạm dừng trước.')
+                url = text(b['retryDomain'], 'URL', 8, 2048)
+                candidates = [entry['researchEvent'] for entry in a.get('trace', [])
+                              if entry.get('researchEvent', {}).get('phase') == 'policy'
+                              and entry['researchEvent'].get('url') == url]
+                if not candidates or candidates[-1]['status'] not in {'pending', 'unavailable'}:
+                    raise ApiError(409, 'Chỉ thử lại URL đã gặp lỗi tạm thời trong bài này.')
+                from backend.domains.knowledge.discovery import DiscoveryService
+                service = getattr(store, 'research_client', None)
+                if service is None:
+                    raise ApiError(503, 'Tìm kiếm web chưa khả dụng.')
+                from backend.agent.run_budget import reserve, budget_stage
+                class RetryClient:
+                    def json(self, **request):
+                        def reserve_attempt():
+                            reserve(a, budget_stage('research', request.get('name', '')))
+                        if callable(getattr(ai_client, 'with_budget', None)):
+                            return ai_client.with_budget(reserve_attempt).json(**request)
+                        reserve_attempt()
+                        return ai_client.json(**request)
+                a.setdefault('domainRetryCheckpoint', {'url': url, 'returnStatus': a['status']})
+                try:
+                    discovery = DiscoveryService(service.store, service, RetryClient())
+                    result = discovery.assess(url, automatic=True)
+                    decision = result.get('decision', {})
+                    if result.get('reused') and decision.get('policyStatus') == 'allowlist' and decision.get('metadataStatus') in {'running', 'failed'}:
+                        discovery.resume_metadata(decision)
+                        result['decision'] = next(d for d in service.store.state['sourceDomains'] if d['domain'] == decision['domain'])
+                except ProviderError as error:
+                    if error.code != 'run_budget':
+                        raise
+                    a.update(status='paused_by_budget', lastError=str(error),
+                             lastFailure={'stage': 'research', 'code': error.code})
+                    store.save()
+                    return view(a)
+                attempt = result.get('assessment') or result['decision']
+                approved = any(d['domain'] == attempt['domain'] and d['policyStatus'] == 'allowlist'
+                               and not d.get('archivedAt') for d in service.store.state.get('sourceDomains', []))
+                status = ('reused' if approved and result.get('reused') else 'allowed' if approved
+                          else 'blocked' if attempt.get('outcome') == 'unsafe_url' or attempt.get('policyStatus') == 'blocklist'
+                          else 'excluded' if attempt.get('outcome') == 'prohibited' or attempt.get('archivedAt') else 'unavailable')
+                event = {**candidates[-1], 'status': status,
+                         'message': attempt.get('reason') or 'Đã kiểm tra lại quyền truy cập.',
+                         **{key: attempt.get(key) for key in ('organization', 'trustTier', 'categories')}}
+                log(a, 'web-search', event['message'], 'research-step', researchEvent=event)
+                a['status'] = a.pop('domainRetryCheckpoint')['returnStatus']
+                store.save()
+                return view(a)
+            if b.get('resumeStage') is True or b.get('restartStage') is True:
+                research_stopped = (a.get('engine') == 'ai' and a.get('stageIndex', -1) < 0
+                                    and a['status'] in {'failed', 'review'})
+                if a['status'] not in {'paused_by_budget', 'failed_budget'} and not research_stopped:
+                    raise ApiError(409, 'Chỉ tiếp tục giai đoạn đã dừng.')
+                self.use_current_model(a)
+                stage = a.get('budgetStage', 'research')
+                ledger = a.setdefault('stageBudgets', {}).get(stage)
+                if ledger and (a.get('stageIndex', -1) < 0 or a.get('stageIndex') == 1):
+                    from backend.agent.run_budget import STAGE_LIMITS
+                    if stage in STAGE_LIMITS:
+                        ledger['limit'] += STAGE_LIMITS[stage]
+                if a.get('domainRetryCheckpoint'):
+                    retry = a['domainRetryCheckpoint']
+                    a.update(status=retry['returnStatus'], lastError=None, lastFailure=None)
+                    return self.action(match, method, {'retryDomain': retry['url']}, user)
+                if b.get('restartStage') is True:
+                    if a.get('stageIndex', -1) < 0:
+                        checkpoint = a.get('researchCheckpoint', {})
+                        a['researchCheckpoint'] = ({key: checkpoint[key] for key in ('discovery', 'freeSearch') if key in checkpoint}
+                                                   if stage == 'research' else {})
+                        a.pop('researchAnswers', None)
+                    elif a.get('stageIndex') == 0:
+                        a.pop('writerCheckpoint', None)
+                    elif a.get('stageIndex') == 1:
+                        a.pop('verification', None)
+                    elif a.get('stageIndex') == 2:
+                        a.pop('editorReview', None)
+                index = a.get('stageIndex', -1)
+                a.update(status='researching' if index < 0 else 'writing' if index == 0 else 'checking',
+                         lastError=None, lastFailure=None, updatedAt=now())
+                store.save()
+                return view(a)
             if b.get('resumeWriting') is True:
                 if (a.get('engine') != 'ai' or a['status'] != 'failed' or a.get('stageIndex') != 0
                         or (a.get('lastFailure') or {}).get('stage') != 'writer'
@@ -547,7 +646,8 @@ class ArticleAPI:
                     # Recheck the saved draft against its original sources, without mixing model verdicts.
                     a.pop('editorialRequest', None)
                 else:
-                    research = retrieve(real_sources(state['sources']), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
+                    from ..domains.knowledge.article_sources import sources_for_article
+                    research = retrieve(real_sources(sources_for_article(a, state)), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
                     a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
             invalidate(a)
             touch(a)

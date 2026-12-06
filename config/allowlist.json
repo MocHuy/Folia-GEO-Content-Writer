@@ -1,0 +1,578 @@
+{
+  "version": 1,
+  "domains": [
+    {
+      "domain": "www.fda.gov",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "www.who.int",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "www.nhs.uk",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "www.cdc.gov",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "www.nccih.nih.gov",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "fdc.nal.usda.gov",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "moh.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "vncdc.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "kcb.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "vfa.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "dav.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "hcdc.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "pasteurhcm.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "pasteurhanoi.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "bachmai.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "benhvien108.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "benhvienhanoi.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "choray.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "benhviennhietdoi.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "benhvienphusantrunguong.org.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "benhvienk.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "vinmec.com",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "www.vinmec.com",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "hmu.edu.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "ump.edu.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "yds.edu.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "medvnu.edu.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "vnu.edu.vn",
+      "tier": "A",
+      "topics": [
+        "health",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "vjol.info.vn",
+      "tier": "B",
+      "topics": [
+        "general"
+      ]
+    },
+    {
+      "domain": "sj.sgu.edu.vn",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "business",
+        "culture"
+      ]
+    },
+    {
+      "domain": "jst.iuh.edu.vn",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "tea",
+        "technology",
+        "nutrition"
+      ]
+    },
+    {
+      "domain": "tuoitre.vn",
+      "tier": "B",
+      "topics": [
+        "general"
+      ]
+    },
+    {
+      "domain": "thanhnien.vn",
+      "tier": "B",
+      "topics": [
+        "general"
+      ]
+    },
+    {
+      "domain": "sca.coffee",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "www.ncausa.org",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "www.aboutcoffee.org",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "coffeeassoc.com",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "vi.wikipedia.org",
+      "tier": "C",
+      "topics": [
+        "general"
+      ]
+    },
+    {
+      "domain": "en.wikipedia.org",
+      "tier": "C",
+      "topics": [
+        "general"
+      ]
+    },
+    {
+      "domain": "hientrablog.wordpress.com",
+      "tier": "C",
+      "topics": [
+        "general"
+      ]
+    },
+    {
+      "domain": "vnexpress.net",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "vietnamnet.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "dantri.com.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "nld.com.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "plo.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "tienphong.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "laodong.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "vietnamplus.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "www.vietnamplus.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "vov.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "vtv.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "nhandan.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "vneconomy.vn",
+      "tier": "B",
+      "topics": [
+        "business",
+        "consumer",
+        "trade",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "baodautu.vn",
+      "tier": "B",
+      "topics": [
+        "business",
+        "consumer",
+        "trade",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "congthuong.vn",
+      "tier": "B",
+      "topics": [
+        "business",
+        "consumer",
+        "trade",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "chinhphu.vn",
+      "tier": "A",
+      "topics": [
+        "general",
+        "policy",
+        "business",
+        "consumer",
+        "education",
+        "technology"
+      ]
+    },
+    {
+      "domain": "baochinhphu.vn",
+      "tier": "A",
+      "topics": [
+        "general",
+        "policy",
+        "business",
+        "consumer",
+        "trade",
+        "health",
+        "education",
+        "technology"
+      ]
+    },
+    {
+      "domain": "moit.gov.vn",
+      "tier": "A",
+      "topics": [
+        "business",
+        "trade",
+        "consumer",
+        "agriculture",
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "www.moit.gov.vn",
+      "tier": "A",
+      "topics": [
+        "business",
+        "trade",
+        "consumer",
+        "agriculture",
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "nso.gov.vn",
+      "tier": "A",
+      "topics": [
+        "statistics",
+        "business",
+        "consumer",
+        "trade",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "www.nso.gov.vn",
+      "tier": "A",
+      "topics": [
+        "statistics",
+        "business",
+        "consumer",
+        "trade",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "thongkeketnoi.nso.gov.vn",
+      "tier": "A",
+      "topics": [
+        "statistics",
+        "business",
+        "consumer",
+        "trade"
+      ]
+    }
+  ]
+}

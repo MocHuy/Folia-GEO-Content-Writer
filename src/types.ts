@@ -9,8 +9,11 @@ export type Status =
   | "review"
   | "published"
   | "rejected"
+  | "paused_by_budget"
+  | "failed_budget"
   | "failed";
 export type Page =
+  | "knowledge"
   | "brand-workflow"
   | "prompt-dedup"
   | "brand-visibility"
@@ -29,6 +32,10 @@ export interface SourceVersionSummary {
 }
 
 export interface ExtractionQuality {
+  status?: "extracted" | "incomplete";
+  reasons?: string[];
+  textScope?: string;
+  charset?: string;
   rawCounts?: {
     tables: number;
     headings: number;
@@ -49,9 +56,14 @@ export interface ExtractionQuality {
 }
 
 export interface SourceRawHtml {
-  hash: string;
-  path: string;
-  bytes: number;
+  hash?: string;
+  path?: string;
+  bytes?: number;
+  sha256?: string;
+  sidecarPath?: string;
+  byteSize?: number;
+  storage?: string;
+  kind?: string;
 }
 
 export interface SourceFetchStats {
@@ -76,6 +88,10 @@ export interface EvidenceChunk {
 export interface Source {
   id: string;
   title: string;
+  author?: string | null;
+  sourceUpdatedAt?: string | null;
+  categories?: string[];
+  sourceKind?: 'external_source' | 'brand_material';
   collection: string;
   domain: string;
   originalUrl: string | null;
@@ -90,6 +106,7 @@ export interface Source {
   snapshotId?: string;
   currentSnapshotId?: string;
   contentHash?: string;
+  textScope?: string;
   snapshotCount?: number;
   duplicateOf?: string | null;
   versions?: SourceVersionSummary[];
@@ -197,7 +214,44 @@ export interface Verification {
 export interface ActivityPage {
   url: string;
   title?: string;
-  status: "opening" | "read" | "unavailable";
+  status: "opening" | "read" | "unavailable" | "excluded";
+  code?: string;
+  reason?: string;
+}
+
+export interface ResearchEvent {
+  sourceType?: string | null;
+  researchStage?: "discovery" | "allowlist";
+  citations?: string;
+  missingQuestions?: string[];
+  phase: "answer" | "plan" | "query" | "domain" | "check" | "policy" | "fetch" | "coverage" | "expansion" | "complete";
+  status: string;
+  message: string;
+  at?: string;
+  query?: string;
+  queries?: string[];
+  scope?: "free" | "allowlist";
+  domains?: string[];
+  candidates?: { url: string; domain?: string; title?: string }[];
+  url?: string;
+  domain?: string;
+  title?: string;
+  check?: string;
+  code?: string;
+  reason?: string;
+  evidenceUrl?: string;
+  trustTier?: string | null;
+  organization?: string | null;
+  categories?: string[];
+  maxAssessments?: number;
+  maxSearches?: number;
+  timeBudgetSeconds?: number;
+  targetDomains?: number;
+  selectedDomains?: number;
+  selectedSources?: number;
+  pendingUrls?: number;
+  stopReason?: string;
+  coverage?: string;
 }
 
 export interface DraftPreview {
@@ -208,6 +262,7 @@ export interface DraftPreview {
 }
 
 export interface ActiveArticleActivity {
+  stopRequested?: boolean;
   node: string;
   at: string;
   message: string;
@@ -220,6 +275,7 @@ export interface ActiveArticleActivity {
   sectionIds?: string[];
   location?: string;
   revising?: boolean;
+  researchEvents?: Trace[];
 }
 
 export interface Trace {
@@ -242,6 +298,8 @@ export interface Trace {
   criterion?: string;
   batchCount?: number;
   location?: string;
+  researchEvent?: ResearchEvent;
+  researchQueries?: string[];
 }
 
 export interface ArticleAssignment {
@@ -287,7 +345,11 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  stageBudgets?: Record<string, { limit: number; calls: number; retries: number; fallbacks: number }>;
+  categoryAssignment?: { mode: "auto" | "manual"; status: "applied" | "failed" | "deferred"; model?: string };
   id: string;
+  categories?: string[];
+  sourceWarnings?: { domain?: string; message: string; reason: string; at: string }[];
   title: string;
   topic?: string;
   keyword: string;
@@ -311,6 +373,16 @@ export interface Article {
   progress: number;
   stageIndex?: number;
   sourceIds: string[];
+  articleSources?: {
+    id: string; articleId: string; sourceId?: string; snapshotId?: string;
+    originalUrl: string | null; normalizedUrl: string; domain?: string;
+    sourceKind: 'external_source' | 'brand_material';
+    contentStatus: 'not_fetched' | 'ready' | 'fetch_failed';
+    tierMode: 'inherited' | 'override'; domainAssessmentId?: string | null;
+    versions: string[]; metadataOverrides?: Record<string, unknown>;
+  }[];
+  sourceUsage?: { articleId: string; sourceId: string; snapshotId: string; chunkId: string;
+    contentVersion: number; location: string; usedAt: string }[];
   keywords?: string[];
   primaryKeyword?: string;
   summary?: string;
@@ -494,6 +566,7 @@ export interface Measurement {
 }
 
 export interface Workspace {
+  sourceMembershipCount?: number;
   membership?: {
     id: string;
     role: NewsroomRole;
@@ -550,6 +623,9 @@ export interface FetchFailureItem {
 }
 
 export interface ResearchStatus {
+  domainPolicy?: { domain: string; tier: string; topics: string[] }[];
+  policyVersion?: number;
+  excludedDomains?: string[];
   configured: boolean;
   provider: string;
   canFetch: boolean;

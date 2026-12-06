@@ -27,6 +27,8 @@
       "description": "Last successful fetch time. Null for fixtures."
     },
     "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+    "sourceUpdatedAt": { "type": ["string", "null"] },
+    "author": { "type": ["string", "null"], "maxLength": 300 },
     "license": { "type": ["string", "null"] },
     "usageBasis": { "type": ["string", "null"] },
     "content": {
@@ -55,7 +57,7 @@
     "trustTier": {
       "type": ["string", "null"],
       "enum": ["A", "B", "C", null],
-      "description": "A = government/international organizations; B = reputable media/technical publications; C = wikis/blogs/forums/UGC. Null only for self-authored fixtures."
+      "description": "A = government/industry organizations; B = news media/technical documentation; C = blogs/forums. Null means insufficient evidence or an unassessed source; never silently default to C."
     },
     "snapshotCount": {
       "type": "integer",

@@ -59,6 +59,8 @@ class FixtureClient:
     def json(self, **request):
         if request['name'] == 'geo_outline':
             data = self.data['outline']
+        elif request['name'] == 'article_categories':
+            data = {'categories': ['lối_sống']}  # Offline fixture, not model classification.
         elif request['name'] == 'geo_draft':
             data = draft_output(self.data['draft']) if request.get('schema', {}).get('properties', {}).get('sections', {}).get('type') == 'object' else self.data['draft']
         else:

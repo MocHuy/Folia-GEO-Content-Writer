@@ -53,6 +53,7 @@ const pages: {
   description?: string;
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
+  { id: "knowledge", name: "Quản lý nguồn", icon: BookOpen, group: "Công việc" },
   { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
   { id: "prompt-dedup", name: "Câu hỏi khách hàng", icon: FlaskConical, group: "Công việc" },
   { id: "brand-visibility", name: "Đo độ hiện diện", icon: FlaskConical, group: "Công việc" },
@@ -71,7 +72,7 @@ const pages: {
     description: "Tài khoản và không gian làm việc",
   },
 ];
-type DeskTool = "brand" | "knowledge" | "wordpress";
+type DeskTool = "brand" | "wordpress";
 type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string };
 
 function isAdminPage(page: string): page is AdminPage {
@@ -101,7 +102,7 @@ function routeFromHash(): Route {
     return { page: requested };
   const section = newsroomId ? segments[2] : requested;
   if (section === "activity") return { page: "home" };
-  if (section === "brand" || section === "knowledge") return { page: "articles", newsroomId, panel: section };
+  if (section === "brand") return { page: "articles", newsroomId, panel: section };
   const page = section === "desk" ? "articles" : section;
   return {
     page: (pages.some((item) => item.id === page) ? page : "articles") as Page,
@@ -138,7 +139,7 @@ function savedList(key: string, role?: User["role"]) {
 
 export default function App() {
   const [route, setRoute] = useState(routeFromHash);
-  const deskPage = route.page === "articles" || route.page === "brand-workflow" || route.page === "prompt-dedup" ||
+  const deskPage = route.page === "articles" || route.page === "knowledge" || route.page === "brand-workflow" || route.page === "prompt-dedup" ||
     route.page === "brand-visibility" ||
     route.page === "preview" || (route.page === "profile" && !!route.newsroomId);
   const viewingNewsrooms = route.page === "newsrooms";
@@ -439,7 +440,7 @@ export default function App() {
           activeRoom={sidebarRoom}
           activeBrandName={room && sidebarRoom?.id === room.id ? data?.brand.name : undefined}
           activePage={page}
-          sourceCount={data ? data.sources.length : undefined}
+          sourceCount={data ? data.sourceMembershipCount ?? 0 : undefined}
           reviewBadge={reviewCount}
           setupCompleted={setupCompleted}
           setupTotal={4}
@@ -472,7 +473,7 @@ export default function App() {
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand-visibility"));
           }}
           onOpenSources={() => {
-            if (room || workspaceEnabled) setDeskTool("knowledge");
+            if (room || workspaceEnabled) navigateDesk("knowledge");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "knowledge"));
           }}
           onOpenCalendar={() => {
@@ -598,6 +599,7 @@ export default function App() {
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
               </div> : <>
+                {route.page === "knowledge" && <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} canEditPolicy={['owner', 'editor_in_chief'].includes(room?.role || '')} />}
               {/* One BrandWorkflow element for the three brand pages keeps its state across them. */}
               {(route.page === "brand-workflow" || route.page === "brand-visibility" ||
                 (route.page === "prompt-dedup" && canManageRoomBrand)) && (room && canManageRoomBrand
@@ -605,7 +607,7 @@ export default function App() {
                     view={route.page === "brand-visibility" ? "measure" : route.page === "prompt-dedup" ? "questions" : "profile"}
                     onNavigate={view => navigateDesk(view === "measure" ? "brand-visibility" : view === "questions" ? "prompt-dedup" : "brand-workflow")}
                     onApplied={refresh} onDirtyChange={onDirtyChange}
-                    onOpenSources={() => setDeskTool("knowledge")} onOpenArticles={() => navigateDesk("articles")} />
+                    onOpenSources={() => navigateDesk("knowledge")} onOpenArticles={() => navigateDesk("articles")} />
                 : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
                 {route.page === "articles" &&
                   (route.id === "new" ? (
@@ -614,7 +616,7 @@ export default function App() {
                       connected={connected}
                       onCreated={onCreated}
                       navigate={navigateDesk}
-                      onOpenSources={() => setDeskTool("knowledge")}
+                      onOpenSources={() => navigateDesk("knowledge")}
                       onOpenQuestions={() => navigateDesk("prompt-dedup")}
                       onDirtyChange={onDirtyChange}
                     />
@@ -632,8 +634,8 @@ export default function App() {
                         connected={connected}
                         aiConfigured={!!data.ai?.configured}
                         researchConfigured={!!data.research?.configured}
-                        librarySourceCount={data.sources.filter((source) => source.origin === "web").length}
-                        onOpenSources={() => setDeskTool("knowledge")}
+                        librarySourceCount={new Set([...(article.evidenceSources || []), ...data.sources].filter(source => source.origin === 'web').map(source => source.id)).size}
+                        onOpenSources={() => navigateDesk("knowledge")}
                         onOpenSettings={() => setDeskTool("wordpress")}
                         onDirtyChange={onDirtyChange}
                         onSidebarStateChange={setArticleControls}
@@ -663,7 +665,7 @@ export default function App() {
                       onArticleCreated={onCreated}
                       aiConfigured={data.mode === "ai-enabled"}
                       openPrompts={() => navigateDesk("prompt-dedup")}
-                      onOpenSources={() => setDeskTool("knowledge")}
+                      onOpenSources={() => navigateDesk("knowledge")}
                       onOpenCalendar={() => setCalendarOpen(true)}
                       role={user.role}
                       articles={data.articles}
@@ -736,11 +738,11 @@ export default function App() {
                   className="button button-secondary"
                   onClick={() => {
                     setSetupOpen(false);
-                    if (room) setDeskTool("knowledge");
+                    if (room) navigateDesk("knowledge");
                     else navigate(newsroomHash(sidebarRoom.id, "knowledge"));
                   }}
                 >
-                  <BookOpen size={14} aria-hidden="true" /> Kho nguồn
+                  <BookOpen size={14} aria-hidden="true" /> Quản lý nguồn
                 </button>
               </div>
             </li>
@@ -819,11 +821,11 @@ export default function App() {
         <Modal
           open
           wide
-          title={openTool === "knowledge" ? "Nguồn tài liệu" : "Cài đặt tòa soạn"}
+          title="Cài đặt tòa soạn"
           description={workspaceName || data.brand.name}
           onOpenChange={(open) => {
             if (open) return;
-            if (openTool !== "knowledge" && dirtyRef.current) {
+            if (dirtyRef.current) {
               if (!window.confirm("Bỏ thay đổi hồ sơ chưa lưu?")) return;
               dirtyRef.current = false;
             }
@@ -831,12 +833,9 @@ export default function App() {
             if (route.panel) navigateDesk("articles");
           }}
         >
-          {openTool === "knowledge" ? (
-            <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} />
-          ) : (
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
-              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sources.length } : undefined}
+              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}
               showConnection={openTool === "wordpress"}
@@ -844,7 +843,6 @@ export default function App() {
               notify={setToast}
               onDirtyChange={onDirtyChange}
             />
-          )}
         </Modal>
       )}
       <Modal

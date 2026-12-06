@@ -20,12 +20,14 @@ export function readyToReview(article: Article) {
 export function needsAttention(article: Article) {
   return (
     (article.status === "review" && !readyToReview(article)) ||
-    ["rejected", "failed"].includes(article.status) ||
+    ["rejected", "failed", "paused_by_budget", "failed_budget"].includes(article.status) ||
     (article.status === "published" && !article.approvalCurrent)
   );
 }
 
 export function articleStateLabel(article: Article) {
+  if (article.status === 'failed' && article.lastFailure?.code === 'user_stopped')
+    return 'Đã dừng nghiên cứu';
   if (article.status === 'failed' && article.lastFailure &&
       (article.lastFailure.code === 'connection' || article.lastFailure.code.startsWith('timeout')))
     return 'Tạm dừng, chờ thử lại';

@@ -33,6 +33,20 @@ def authorize(user, path, method):
         return
     if path == "auth/logout":
         return
+    if path == 'research/policy':
+        if method == 'GET' or (method == 'PUT' and user.get('newsroomId') and user.get('newsroomRole', role) in {'owner', 'editor_in_chief'}):
+            return
+        raise ApiError(403, 'Chỉ chủ tòa soạn và biên tập trưởng được sửa nguồn.')
+    if path.startswith('research/discovery') or path.startswith('research/manage/') or path == 'research/ingest':
+        if not user.get('newsroomId'):
+            raise ApiError(400, 'Chọn tòa soạn trước khi quản lý nguồn.')
+        if path.endswith('/decide') or path.endswith('/domain'):
+            allowed = user.get('newsroomRole', role) in {'owner', 'editor_in_chief'}
+        else:
+            allowed = method == 'GET' or path in {'research/manage/list', 'research/manage/stats', 'research/manage/detail', 'research/manage/impact'} or role in {'owner', 'writer', 'admin'} or user.get('newsroomRole') == 'editor_in_chief'
+        if not allowed:
+            raise ApiError(403, 'Bạn không có quyền quản lý nguồn.')
+        return
     if path.split('/', 1)[0] in {'content-calendars', 'brand-memory'}:
         if not user.get('newsroomId'):
             raise ApiError(400, 'Chọn tòa soạn trước khi dùng lịch nội dung.')
@@ -78,7 +92,9 @@ def authorize(user, path, method):
         allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "revise", "recheck", "refresh", "refresh-restore", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
-    elif path in {"research/search", "research/fetch"} and method == "POST":
+    elif path.startswith('sources/') and method == 'DELETE':
+        allowed = role in {'writer', 'admin'}
+    elif path in {"research/search", "research/fetch", "research/website", "research/answers", "research/query-and-answer"} and method == "POST":
         allowed = role in {"writer", "admin"}
     elif path == "visibility" and method == "POST":
         allowed = role in {"writer", "reviewer"}

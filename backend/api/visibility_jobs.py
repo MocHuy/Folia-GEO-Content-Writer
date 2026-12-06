@@ -141,7 +141,21 @@ class VisibilityJobs:
             ]
 
     def base_corpus(self, db, article_revision=None):
-        # Only saved newsroom sources belong to the baseline; use their registered snapshot.
+        # Brand material is shared; external evidence must be selected by this article.
+        from ..domains.knowledge.source_scope import is_brand_material
+        selected_ids = set((article_revision or {}).get('sourceIds', []))
+        selected_ids.update(s['id'] for s in (article_revision or {}).get('evidenceSources', []))
+        selected_snapshots = {s['id']: s['snapshotId'] for s in (article_revision or {}).get('evidenceSources', []) if s.get('snapshotId')}
+        if article_revision:
+            from ..domains.knowledge.source_management import source_bank
+            current = next((a for a in self.store.state['articles'] if a['id'] == article_revision.get('id')), {})
+            bank = source_bank(current, self.store.state['sources'])
+            for citation in article_revision.get('citations', []):
+                source = next((s for s in bank.values() if s['id'] == citation.get('sourceId')
+                    and any(c['id'] == citation.get('chunkId') for c in s.get('chunks', []))), None)
+                if source:
+                    selected_ids.add(source['id'])
+                    selected_snapshots[source['id']] = source['snapshotId']
         sources = db.execute("SELECT data FROM sources ORDER BY position")
         entries = {}
         workspace_articles = [json.loads(raw) for (raw,) in db.execute("SELECT data FROM n5_revisions")]
@@ -152,15 +166,26 @@ class VisibilityJobs:
         article_urls = {url_identity(item["result"].get("url")) for item in self.publication_jobs(db)}
         article_urls.discard(None)
         for (raw,) in sources:
-            source = json.loads(raw)
+            source = self.store.source_repo.unpack(json.loads(raw))
+            if source['id'] not in selected_ids and not is_brand_material(source, self.store.state.get('brand', {})):
+                continue
             if source.get("duplicateOf") or not source.get("title") or not (source.get("content") or "").strip():
                 continue
-            snapshot_row = db.execute(
-                "SELECT data FROM source_snapshots WHERE source_id=? ORDER BY version DESC LIMIT 1", (source["id"],),
-            ).fetchone()
+            if source['id'] in selected_snapshots:
+                snapshot_row = db.execute('SELECT data FROM source_snapshots WHERE id=? AND source_id=?',
+                    (selected_snapshots[source['id']], source['id'])).fetchone()
+            else:
+                snapshot_row = db.execute(
+                    "SELECT data FROM source_snapshots WHERE source_id=? ORDER BY version DESC LIMIT 1", (source["id"],),
+                ).fetchone()
             if not snapshot_row:
                 continue
-            saved = json.loads(snapshot_row[0])
+            saved = self.store.source_repo.get_snapshot(json.loads(snapshot_row[0])['snapshotId'])
+            if not saved:
+                continue
+            from ..domains.knowledge.source_retrieval import requires_reextraction
+            if requires_reextraction({**saved, 'origin': source.get('origin')}):
+                continue
             if saved["contentHash"] not in article_hashes and url_identity(saved.get("originalUrl")) not in article_urls:
                 data = corpus_entry(dict(saved, id=saved["sourceId"]))
                 entries[data["id"]] = dict(data, source_snapshot=saved["snapshotId"], source_version=saved["version"],
@@ -188,7 +213,13 @@ class VisibilityJobs:
                 ).fetchone()
                 if current:
                     profile_id, profile_version = current
-            corpora = self.base_corpus(db)
+            # Offer sources attached to measurable articles as well as shared
+            # brand material. create() still enforces the chosen article scope.
+            offered = {item['id']: item for item in self.base_corpus(db)}
+            for _, revision in self.articles():
+                for item in self.base_corpus(db, revision):
+                    offered[item['id']] = item
+            corpora = list(offered.values())
             runs = {run["id"]: run for (raw,) in db.execute(
                 "SELECT data FROM b04_runs ORDER BY rowid DESC"
             ) for run in (json.loads(raw),)}
@@ -281,7 +312,7 @@ class VisibilityJobs:
             article_url = self.article_url(db, revision_id)
             baseline = self.base_corpus(db, article)
             if not baseline:
-                raise ApiError(409, "Kho Trước chưa có nguồn. Hãy lưu tài liệu vào kho nguồn của tòa soạn.")
+                raise ApiError(409, "Chưa có nguồn nền. Hãy chọn nguồn riêng cho bài hoặc thu thập tài liệu thương hiệu.")
             if "source_snapshot_ids" in body:
                 requested = body["source_snapshot_ids"]
                 if (not isinstance(requested, list) or not requested

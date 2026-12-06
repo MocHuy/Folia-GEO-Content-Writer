@@ -286,6 +286,19 @@ export default function WorkspaceSidebar({
                 <span>Câu hỏi khách hàng</span>
               </button>
 
+              <button
+                type="button"
+                className={`ws-nav-item${activePage === 'knowledge' ? ' is-active' : ''}`}
+                aria-current={activePage === 'knowledge' ? 'page' : undefined}
+                onClick={navAction(onOpenSources)}
+              >
+                <BookOpen size={15} aria-hidden="true" />
+                <span>Quản lý nguồn</span>
+                {sourceCount !== undefined && (
+                  <span className="ws-nav-count">{sourceCount}</span>
+                )}
+              </button>
+
               {canManageBrand && onSelectVisibility && (
                 <button
                   type="button"
