@@ -28,8 +28,9 @@ import PublicationPanel from "./PublicationPanel";
 import "./writer.css";
 import EvidenceInspector from "../../EvidenceInspector";
 import SourceDetails from "../../SourceDetails";
+import SourceManager from "../research/SourceManager";
+import ArticleCategories from "../research/ArticleCategories";
 import {
-  Empty,
   Modal,
   StatusTag,
   dateLabel,
@@ -186,11 +187,11 @@ export default function ArticleDetail({
   const canEdit =
     (role === "writer" || role === "owner") &&
     live &&
-    aiConfigured &&
     !busy &&
     article.status !== "published" &&
     !!article.content.length &&
     connected;
+  const canManageKnowledge = (role === 'writer' || role === 'owner') && connected && !busy && article.status !== 'published';
   const canRevise =
     (role === "writer" || role === "owner") &&
     live &&
@@ -425,7 +426,7 @@ export default function ArticleDetail({
     setPending(name);
     setError("");
     try {
-      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode };
+      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode, ...payload };
       const refreshOptions = name.startsWith("refresh")
         ? {
             proposalId: article.refreshProposal?.id,
@@ -486,6 +487,16 @@ export default function ArticleDetail({
           {(article.lastEditedBy || article.createdBy) && ` · ${article.lastEditedBy || article.createdBy}`}
         </span>
       </div>
+      <ArticleCategories articleId={article.id} categories={article.categories}
+        assignment={article.categoryAssignment} readOnly={!canManageKnowledge} refresh={refresh} />
+      {!editing && canEdit && article.outline && (
+        <button type="button" className="button button-secondary" disabled={running || !!pending} onClick={() => {
+          if (!switchTab("document")) return;
+          setEditorOpen(true);
+          requestAnimationFrame(() => document.getElementById("article-citations")?.scrollIntoView({ block: "center" }));
+        }}>Gắn trích dẫn</button>
+      )}
+      {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
       <details className="article-context-details">
         <summary>Thông tin bài viết</summary>
         <dl>
@@ -635,6 +646,18 @@ export default function ArticleDetail({
         {showWorkflow && (
           <div className="article-desk-rail">
             <aside className="article-workbench-rail" aria-label="Tạo bản thảo">
+              {live && connected && (role === 'writer' || role === 'owner') && article.status === 'researching' && (article.stageIndex ?? -1) < 0 && <div className="workflow-note">
+                <button className="button button-secondary" disabled={!!pending || article.activeActivity?.stopRequested}
+                  onClick={() => void action('run', false, { stopResearch: true })}>
+                  {article.activeActivity?.stopRequested ? 'Đang dừng…' : 'Dừng nghiên cứu'}
+                </button>
+                {article.activeActivity?.stopRequested && <p role="status">Đang chờ thao tác hiện tại kết thúc để lưu tiến độ.</p>}
+              </div>}
+              {(['paused_by_budget', 'failed_budget'].includes(article.status) ||
+                (live && (article.stageIndex ?? -1) < 0 && ['failed', 'review'].includes(article.status))) && <div className="workflow-note">
+                <p>Đã lưu tiến độ. Chọn Chạy tiếp để tiếp tục phần đang dừng.</p>
+                <button className="button button-primary" disabled={!canRun || !!pending} onClick={() => void action('run', false, { resumeStage: true })}>Chạy tiếp</button>
+              </div>}
               <ArticleWorkflow
                 article={article}
                 onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
@@ -732,7 +755,7 @@ export default function ArticleDetail({
                             Tìm nguồn mới trên web
                           </option>
                           <option value="library">
-                            Kho nguồn đã lưu ({librarySourceCount})
+                            Nguồn của bài và thương hiệu ({librarySourceCount})
                           </option>
                         </select>
                       </label>
@@ -752,7 +775,7 @@ export default function ArticleDetail({
                           <div className="workflow-note">
                             <p>
                               {researchMode === "web"
-                                ? "Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu."
+                                ? "Tìm kiếm web chưa khả dụng. Hãy dùng nguồn của bài và tài liệu thương hiệu."
                                 : "Thêm nguồn web để tạo bản thảo."}
                             </p>
                             <button className="text-link" onClick={onOpenSources}>
@@ -925,6 +948,8 @@ export default function ArticleDetail({
                   </div>
                   <div id="article-activity-panel" role="tabpanel" aria-labelledby="article-activity-tab" hidden={sideTab !== "activity"}>
                     <ArticleActivity
+                      onUpdated={refresh}
+                      onSources={() => { setEvidenceOpen(false); setSideTab("sources"); }}
                       article={article}
                       onLocate={locateIssue}
                       canRestore={connected && !busy && (role === "writer" || role === "owner")}
@@ -972,31 +997,36 @@ export default function ArticleDetail({
                               : `Bài viết dùng ${article.sourceIds.length} nguồn.`}
                       </p>}
                     </div>
-                    {article.sourceIds.map((id, index) => {
-                      const source = sources.find((item) => item.id === id);
-                      const citations = article.claims.filter((claim) =>
-                        claim.sourceId === id || claim.evidence?.some((item) => item.sourceId === id),
-                      ).length;
-                      return source ? (
-                        <button key={id} type="button" className="article-source-row" onClick={() => setSourceOpen(source)}>
-                          <span className="source-index">[{index + 1}]</span>
-                          <span className="article-source-copy">
-                            <strong>{source.title}</strong>
-                            <span className="article-source-meta">
-                              <span>{source.origin === "self-authored-fixture"
-                                ? "Nguồn mẫu tự biên soạn"
-                                : source.domain || source.collection || "Nguồn nội bộ"}</span>
-                              {source.trustTier && <span className="article-source-tier">Tier {source.trustTier}</span>}
-                            </span>
-                            {citations > 0 && <small>Được trích ở {citations} câu</small>}
-                          </span>
-                          <ChevronRight size={16} aria-hidden="true" />
-                        </button>
-                      ) : (
-                        <p key={id} className="source-security-note">Không tải được nguồn [{index + 1}]. Trích dẫn này chưa được xác minh.</p>
-                      );
-                    })}
-                    {!article.sourceIds.length && <Empty title="Chưa có nguồn">Nguồn xuất hiện sau bước nghiên cứu.</Empty>}
+                    {article.sourceIds.length > 0 && (
+                      <details className="article-saved-sources">
+                        <summary>Nguồn đã trích trong bài</summary>
+                          {article.sourceIds.map((id, index) => {
+                            const source = sources.find((item) => item.id === id);
+                            const citations = article.claims.filter((claim) =>
+                              claim.sourceId === id || claim.evidence?.some((item) => item.sourceId === id),
+                            ).length;
+                            return source ? (
+                              <button key={id} type="button" className="article-source-row" onClick={() => setSourceOpen(source)}>
+                                <span className="source-index">[{index + 1}]</span>
+                                <span className="article-source-copy">
+                                  <strong>{source.title}</strong>
+                                  <span className="article-source-meta">
+                                    <span>{source.origin === "self-authored-fixture"
+                                      ? "Nguồn mẫu tự biên soạn"
+                                      : source.domain || source.collection || "Nguồn nội bộ"}</span>
+                                    {source.trustTier && <span className="article-source-tier">Tier {source.trustTier}</span>}
+                                  </span>
+                                  {citations > 0 && <small>Được trích ở {citations} câu</small>}
+                                </span>
+                                <ChevronRight size={16} aria-hidden="true" />
+                              </button>
+                            ) : (
+                              <p key={id} className="source-security-note">Không tải được nguồn [{index + 1}]. Trích dẫn này chưa được xác minh.</p>
+                            );
+                          })}
+                      </details>
+                    )}
+                    {sideTab === "sources" && <SourceManager articleId={article.id} researchVersion={(article.evidenceSources || []).map(s => `${s.id}:${s.snapshotId}:${s.chunks?.map(c => c.id).join(',')}`).join('|')} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
                   </div>
                 </div>
               )}

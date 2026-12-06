@@ -189,7 +189,7 @@ export function ContentCalendar({ aiConfigured, openPrompts }: {
       </div>
     </form> : !error && <>
       <p className="role-context">Tòa soạn chưa có bộ prompt UC-01. Hãy nhập một bộ prompt trước khi lập lịch.</p>
-      <button type="button" className="button button-secondary" onClick={openPrompts}>Mở Lọc trùng prompt</button>
+      <button type="button" className="button button-secondary" onClick={openPrompts}>Mở Câu hỏi khách hàng</button>
     </>)}
   </div>;
 }

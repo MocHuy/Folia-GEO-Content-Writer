@@ -18,17 +18,29 @@ tài liệu đã xác định là navigational: mục tiêu là tìm vị trí t
 thích nội dung bảng hay cách sử dụng thông số mới là informational.
 commercial: đánh giá lựa chọn TRƯỚC KHI MUA, so sánh sản phẩm/nhà bán, giá,
 chất lượng hoặc đánh đổi để quyết định mua loại nào. Có từ 'so sánh' chưa đủ.
+Không cần nêu thương hiệu hay nhà bán: chọn giữa các loại, dòng, chất liệu hoặc
+mức rang để quyết định nên mua loại nào là commercial; câu lấy giá, chênh lệch
+giá, ngân sách hoặc "có đáng mua" làm tiêu chí chọn là commercial. So sánh đặc
+tính chỉ để hiểu hoặc để pha, dùng đồ đã có (không chọn mua) vẫn là informational.
+Hỏi thẳng nên mua loại nào cho một nhu cầu là commercial dù chưa liệt kê các lựa
+chọn; commercial không cần đặt hàng (đặt hàng là transactional). Ví dụ commercial:
+"Người mới nên mua phin loại nào?", "Hạt rang nhẹ hay rang trung đáng mua hơn nếu
+ngân sách hạn chế?". Ví dụ informational: "Rang nhẹ và rang đậm khác nhau thế nào về vị?".
 transactional: thực hiện hoặc hoàn tất giao dịch cụ thể, đặt hàng, thanh toán,
 sửa/hủy đơn, theo dõi đơn hoặc GỬI yêu cầu đổi trả cho sản phẩm đã mua.
 Tìm hiểu chất liệu, đọc chính sách hoặc hỏi thông tin trước khi mua chưa phải
-transactional. Không đổi nhãn để đủ số lượng. Dùng ambiguous nếu chưa rõ mục tiêu.'''
+transactional: hỏi có những phương thức thanh toán nào, giao hàng mất bao lâu hay
+chính sách đổi trả là gì là informational; muốn thanh toán, đặt giao hay gửi yêu
+cầu đổi trả cho đơn của mình mới là transactional.
+navigational cần một chủ thể có tên (thương hiệu, tổ chức, nền tảng); hỏi mục X
+nằm đâu "trong website" mà không nói website nào là ambiguous. Không đổi nhãn để đủ số lượng. Dùng ambiguous nếu chưa rõ mục tiêu.'''
 
 
 WRITING_GUIDANCE = {
     'informational': 'Hỏi kiến thức hoặc cách sử dụng; câu trả lời cần giải thích hay hướng dẫn, không yêu cầu lựa chọn mua.',
-    'navigational': 'Hỏi nơi mở trang web, tài liệu hoặc kênh cụ thể có căn cứ trong đầu vào; không hỏi vị trí ô/cột trong sổ giấy, không chỉ hỏi chung nơi bán.',
-    'commercial': 'Nêu rõ quyết định chọn mua cần cân nhắc: các lựa chọn sản phẩm/loại/nhà bán và tiêu chí đánh đổi để chọn loại nên mua. Chỉ hỏi đặc tính hay cách dùng vẫn là tìm hiểu; thêm cụm trước khi mua vào câu cách dùng không sửa được ý định.',
-    'transactional': 'Hỏi bước thực hiện một giao dịch cụ thể: đặt mua, thanh toán, đổi hoặc hủy đơn; không chỉ đọc thông tin trước khi mua.',
+    'navigational': 'Hỏi nơi mở trang web, tài liệu hoặc kênh cụ thể của một chủ thể có tên (thương hiệu, tổ chức, nền tảng công khai); không viết "trong website" mà không nói của ai, không hỏi vị trí ô/cột trong sổ giấy, không chỉ hỏi chung nơi bán.',
+    'commercial': 'Nêu rõ quyết định chọn mua cần cân nhắc: các lựa chọn sản phẩm/loại/nhà bán và tiêu chí đánh đổi để chọn loại nên mua, nói thẳng việc mua ("nên mua loại nào", "đáng mua hơn") hoặc lấy giá, ngân sách, nơi bán làm tiêu chí. Chỉ hỏi đặc tính hay cách dùng vẫn là tìm hiểu; thêm cụm trước khi mua vào câu cách dùng không sửa được ý định.',
+    'transactional': 'Hỏi bước thực hiện một giao dịch cụ thể của chính người hỏi: đặt mua, thanh toán, đổi hoặc hủy đơn; hỏi có những phương thức, thời gian giao hay chính sách nào vẫn là tìm hiểu.',
 }
 
 

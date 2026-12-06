@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
+  ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
   FileText,
@@ -53,6 +54,7 @@ interface WorkspaceSidebarProps {
   onArticleRecheck?: () => void;
   onArticleRefresh?: () => void;
   onSelectQuestions: () => void;
+  onSelectVisibility?: () => void;
   onOpenSources: () => void;
   onOpenCalendar: () => void;
   onOpenBrand: () => void;
@@ -89,6 +91,7 @@ export default function WorkspaceSidebar({
   onArticleRecheck,
   onArticleRefresh,
   onSelectQuestions,
+  onSelectVisibility,
   onOpenSources,
   onOpenCalendar,
   onOpenBrand,
@@ -235,6 +238,32 @@ export default function WorkspaceSidebar({
                 )}
               </button>
 
+              <button
+                type="button"
+                className="ws-nav-item"
+                onClick={navAction(onOpenSources)}
+              >
+                <BookOpen size={15} aria-hidden="true" />
+                <span>Kho nguồn</span>
+                {sourceCount !== undefined && (
+                  <span className="ws-nav-count">{sourceCount}</span>
+                )}
+              </button>
+
+              {canCreateArticle && (
+                <button
+                  type="button"
+                  className="ws-nav-item"
+                  onClick={navAction(onOpenCalendar)}
+                >
+                  <CalendarDays size={15} aria-hidden="true" />
+                  <span>Lịch nội dung</span>
+                </button>
+              )}
+            </div>
+
+            <div className="ws-nav-section ws-nav-section-divided">
+              <span className="ws-nav-label">Thương hiệu và AI</span>
               {canManageBrand && onSelectBrand && (
                 <button
                   type="button"
@@ -259,24 +288,26 @@ export default function WorkspaceSidebar({
 
               <button
                 type="button"
-                className="ws-nav-item"
+                className={`ws-nav-item${activePage === 'knowledge' ? ' is-active' : ''}`}
+                aria-current={activePage === 'knowledge' ? 'page' : undefined}
                 onClick={navAction(onOpenSources)}
               >
                 <BookOpen size={15} aria-hidden="true" />
-                <span>Kho nguồn</span>
+                <span>Quản lý nguồn</span>
                 {sourceCount !== undefined && (
                   <span className="ws-nav-count">{sourceCount}</span>
                 )}
               </button>
 
-              {canCreateArticle && (
+              {canManageBrand && onSelectVisibility && (
                 <button
                   type="button"
-                  className="ws-nav-item"
-                  onClick={navAction(onOpenCalendar)}
+                  className={`ws-nav-item${activePage === "brand-visibility" ? " is-active" : ""}`}
+                  aria-current={activePage === "brand-visibility" ? "page" : undefined}
+                  onClick={navAction(onSelectVisibility)}
                 >
-                  <CalendarDays size={15} aria-hidden="true" />
-                  <span>Lịch nội dung</span>
+                  <ChartNoAxesColumnIncreasing size={15} aria-hidden="true" />
+                  <span>Đo độ hiện diện</span>
                 </button>
               )}
             </div>

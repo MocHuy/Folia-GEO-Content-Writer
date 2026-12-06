@@ -52,6 +52,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.goto(`/#newsrooms/${room.id}`, { waitUntil: "domcontentloaded" });
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   await expect(page.getByRole("navigation", { name: "Công việc tòa soạn" })).toHaveCount(0);
+  const dedupPanel = page.getByRole("region", { name: "Cấu hình phiên bản và thực thi" });
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).not.toHaveAttribute("aria-current", "page");
   await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
@@ -76,11 +77,16 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(useProfile).toBeDisabled();
   await save.click();
   await expect(useProfile).toBeEnabled();
-  await page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ }).click();
+  await useProfile.click();
+  await expect(page).toHaveURL(/\/prompt-dedup$/);
+  await expect(navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Phiên bản hồ sơ thương hiệu")).toHaveCount(0);
-  await expect(page.getByText(`Mộc Trà · v${reference.version}`, { exact: true })).toBeVisible();
-  const dedupStep = page.getByRole("button", { name: /^Lọc trùng(?: Đã thực hiện)?$/ });
-  await expect(dedupStep).toBeDisabled();
+  await expect(page.getByText(`Mộc Trà · Hồ sơ v${reference.version}`, { exact: true })).toBeVisible();
+  const progress = page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" });
+  const savedStep = progress.getByRole("listitem").filter({ hasText: "Đã lưu" });
+  await expect(progress.getByRole("listitem")).toHaveCount(4);
+  await expect(savedStep).toHaveAttribute("data-state", "todo");
+  await expect(dedupPanel).toHaveCount(0);
   await page.getByLabel("Chủ đề được chọn").fill("Pha trà tại nhà");
   await page.route("**/api/b04/config", route => route.fulfill({ json: { configured: true, chat_configured: true, workflow_revision: "uc01-intents-v2" } }));
   await page.route("**/api/b04/runs", route => route.fulfill({ json: route.request().method() === "POST" ? { status: "needs_review" } : [] }));
@@ -90,10 +96,12 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   expect(response.ok()).toBeTruthy();
   const input = await response.json();
   expect(response.request().postDataJSON()).toMatchObject({ brand: updatedProfile, prompt_set: updatedPromptSet });
-  await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
-  await expect(dedupStep).toBeEnabled();
+  await expect(dedupPanel).toBeVisible();
   await expect(page.getByRole("button", { name: "Chuyển sang lọc trùng" })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ }).click();
+  await expect(page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ })).toHaveCount(0);
+  // The saved set folds the topic form to one line; the pre-dedup table moves into a closed fold.
+  await expect(page.getByLabel("Chủ đề được chọn")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(["Pha trà tại nhà"]);
 
   await page.route("**/api/brand-profiles", route => {
     expect(route.request().headers()["x-folio-newsroom"]).toBe(room.id);
@@ -124,28 +132,54 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     },
   }] }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByLabel("Chủ đề được chọn")).toHaveValue(updatedPromptSet.topics.join("\n"));
+  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(updatedPromptSet.topics);
   await expect(page.getByRole("cell", { name: updatedPromptSet.prompts[0].text, exact: true })).toBeVisible();
-  await expect(dedupStep).toBeEnabled();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(page.getByRole("region", { name: "Câu hỏi khách hàng" }).getByRole("button", { name: "Đo độ hiện diện" })).toBeVisible();
+  await expect(page.getByText("1 bộ đã lưu", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tạo bộ câu hỏi mới" }).click();
+  await expect(page.getByLabel("Chủ đề được chọn")).toHaveValue("");
+  await page.getByRole("button", { name: "Hủy tạo bộ mới" }).click();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  const setPicker = page.getByRole("combobox", { name: "Bộ câu hỏi", exact: true });
+  await page.getByRole("button", { name: /^Đổi tên bộ / }).click();
+  await page.getByRole("textbox", { name: "Tên bộ câu hỏi" }).fill("  Bộ   mùa hè ");
+  await page.getByRole("button", { name: "Lưu tên" }).click();
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè · \d+ câu · Đã lưu$/);
+  await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Xác nhận xóa bộ câu hỏi" })).toContainText("Kết quả các lần đo đã dùng bộ này vẫn được giữ.");
+  await page.getByRole("button", { name: "Giữ lại" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  await dedupStep.click();
-  await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
+  await expect(dedupPanel).toBeVisible();
+  await expect(dedupPanel).not.toContainText("fixture-embedding");
+  await expect(dedupPanel).not.toContainText("fixture-chat");
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await expect(page.getByText("Cần câu trả lời riêng · Một câu hỏi cách pha, một câu hỏi cách bảo quản.", { exact: true })).toHaveCount(0);
   await page.getByText("Chi tiết kiểm tra B04", { exact: true }).click();
   await expect(page.getByText("Bổ sung lượt 1 · 1 câu đạt · 1 câu bị loại · 0 câu chưa rõ.", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
-  await expect(dedupStep).toHaveAttribute("aria-current", "step");
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè · /);
 
   await expect(page.getByLabel("Vòng bổ sung khi loại trùng")).toHaveCount(0);
   await page.route("**/api/b04/runs", route => route.request().method() === "POST"
     ? route.fulfill({ json: { status: "passed" } }) : route.fallback());
   const runRequest = page.waitForRequest(request => request.url().endsWith("/api/b04/runs") && request.method() === "POST");
-  await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
-  await page.getByRole("button", { name: "Bắt đầu lọc trùng" }).click();
+  await page.getByText("Chạy lại lọc trùng", { exact: true }).click();
+  await page.getByRole("button", { name: "Lọc trùng lại" }).click();
   expect((await runRequest).postDataJSON()).toMatchObject({ input_key: input.key, max_refills: 3, confirm_provider: true, refill_policy: "automatic", workflow_revision: "uc01-intents-v2" });
+
+  // Deleting the only set returns the page to the first-run generator, also after a reload.
+  await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Xóa bộ", exact: true }).click();
+  await expect(setPicker).toHaveCount(0);
+  await expect(page.getByLabel("Chủ đề được chọn")).toBeEditable();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(setPicker).toHaveCount(0);
+  await expect(page.getByLabel("Chủ đề được chọn")).toBeEditable();
 
 
   // A 29-row result with no review pairs must still allow a manual addition.
@@ -185,13 +219,11 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await manualForm.getByLabel("Câu hỏi mới", { exact: true }).fill("Làm sao đo lượng trà khi chỉ có thìa cà phê?");
   await manualForm.getByLabel("Chủ đề", { exact: true }).selectOption(filtered.topics[0]);
   const manualCheck = manualForm.getByRole("button", { name: "Kiểm tra câu vừa nhập" });
-  await expect(manualCheck).toBeDisabled();
-  await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
   await manualCheck.click();
   await expect(manualForm).toHaveCount(0);
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
+  await expect(dedupPanel).toBeVisible();
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
 
   let resumed = false;
@@ -212,10 +244,9 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   const resumeButton = page.getByRole("button", { name: "Tiếp tục xử lý" });
-  await expect(resumeButton).toBeDisabled();
-  await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
+  await expect(resumeButton).toBeEnabled();
   await resumeButton.click();
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
 
   // Human decisions below 0.9 are saved; high-cosine pairs cannot bypass acceptance.
   const left = filtered.prompts[0], right = filtered.prompts[1];
@@ -249,19 +280,21 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     return route.fulfill({ json: route.request().method() === "POST" ? finished : humanSaved ? [finished, humanRun, missingRun] : [showHighPair ? high : humanRun, missingRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Giữ cả hai, khác mục tiêu" })).toHaveCount(0);
+  await expect(page.getByText("Giống từ 90%: chỉ giữ một câu, hoặc sửa một câu cho khác đi.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Giữ cả hai" })).toBeDisabled();
+  await expect(page.getByText("Trùng theo ngưỡng cosine", { exact: false })).toBeVisible();
   showHighPair = false;
   await page.reload({ waitUntil: "domcontentloaded" });
   const saveReview = page.getByRole("button", { name: "Kiểm tra và lưu tập đã rà" });
-  await page.getByRole("button", { name: "Giữ cả hai, khác mục tiêu" }).click();
+  await expect(page.getByText("Xem toàn bộ", { exact: false })).toBeVisible();
+  await page.getByRole("radio", { name: "Giữ cả hai" }).check();
+  await expect(page.getByText("Đã quyết định 1/1 cặp", { exact: true })).toBeVisible();
   await expect(page.getByText("Đang giữ 30 câu", { exact: true })).toBeVisible();
-  await expect(saveReview).toBeDisabled();
-  await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
+  await expect(saveReview).toBeEnabled();
   await saveReview.click();
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Tập câu hỏi đang lọc", { exact: true })).toBeVisible();
+  await expect(dedupPanel).toBeVisible();
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
 
   const legacyRun = { ...humanRun, id: "legacy-policy", input_key: input.key, input,
@@ -288,15 +321,15 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   const migrateButton = page.getByRole("button", { name: "Bắt đầu lọc trùng" });
-  await expect(migrateButton).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Giữ cả hai, khác mục tiêu" })).toHaveCount(0);
-  await page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ }).check();
+  await expect(migrateButton).toBeEnabled();
+  await expect(page.getByRole("radio", { name: "Giữ cả hai" })).toHaveCount(0);
   await migrateButton.click();
-  await expect(page.getByText("Đạt kiểm tra lọc trùng · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
 
-  await page.getByRole("list", { name: "Tiến độ tạo bộ câu hỏi" }).getByRole("button", { name: /^Hồ sơ(?: Đã thực hiện)?$/ }).click();
+  await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
+  await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
-  await expect(page.getByText(/Đã lưu · v2/)).toBeVisible();
+  await expect(page.getByText(/Đã lưu · Hồ sơ v2/)).toBeVisible();
   await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveValue(updatedProfile.sources[0].text);
 });
@@ -318,10 +351,10 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Thông tin hồ sơ", exact: true }).getByText(existing.description, { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Phân mục thương hiệu" })
-    .getByRole("button", { name: "Hồ sơ và câu hỏi", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("complementary", { name: "Tiến độ tạo bộ câu hỏi" })
-    .getByText(existing.name, { exact: true })).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
+  await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Thanh điều hướng chính" })
     .getByRole("button", { name: "Folia, về trang chủ" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Thông tin hồ sơ", exact: true })
@@ -381,14 +414,15 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   const saveResponse = await saved;
   expect(saveResponse.ok()).toBeTruthy();
   expect(saveResponse.request().postDataJSON()).toEqual({ personas, expectedBrandHash: afterEdit.brandHash });
-  await expect(page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ })).toHaveAttribute("aria-current", "step");
+  await expect(page).toHaveURL(/\/prompt-dedup$/);
+  await expect(page.getByLabel("Chủ đề được chọn")).toBeVisible();
   const workspace = await (await page.request.get("/api/workspace", { headers })).json();
   expect(workspace.brand).toMatchObject({ ...existing, voice: updatedVoice });
   expect(workspace.brand.personas).toEqual(personas.map((row, index) => ({ ...row, id: `persona-${index + 1}` })));
   expect(workspace.brandProfileRef).toEqual(workspace.brand.profileRef);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ })).toHaveAttribute("aria-current", "step");
-  await page.getByRole("list", { name: "Tiến độ tạo bộ câu hỏi" }).getByRole("button", { name: /^Hồ sơ(?: Đã thực hiện)?$/ }).click();
+  await expect(page.getByLabel("Chủ đề được chọn")).toBeVisible();
+  await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   const profile = page.getByRole("region", { name: "Thông tin hồ sơ", exact: true });
   await expect(profile.getByText("Lan: Chọn sổ nhẹ, đủ chỗ ghi bài.", { exact: true })).toBeVisible();
   await expect(profile.getByText(existing.description, { exact: true })).toBeVisible();
@@ -452,21 +486,25 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.screenshot({ path: testInfo.outputPath("brand-edit-390.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await save.click();
   await confirm.getByRole("button", { name: "Quay lại", exact: true }).click();
   await expect(save).toBeFocused();
   expect(writes).toBe(0);
   await save.click();
   await confirm.getByRole("button", { name: "Xác nhận lưu", exact: true }).click();
-  await expect(page.getByText("Đã lưu · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu · Hồ sơ v2", { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   expect((await listVersions()).active).toEqual({ id: first.id, version: 1 });
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("Phiên bản này có thông tin chỉnh sửa thủ công.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tạo câu hỏi", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeDisabled();
+  // A manual version not yet applied cannot feed question generation.
+  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  await expect(page.getByText("Cần một hồ sơ thương hiệu đã xác nhận trước khi sinh câu hỏi.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Chủ đề được chọn")).toHaveCount(0);
+  await page.getByRole("button", { name: "Mở hồ sơ thương hiệu", exact: true }).click();
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
-  await expect(page.getByRole("button", { name: "Tạo câu hỏi", exact: true })).toHaveAttribute("aria-current", "step");
+  await expect(page.getByLabel("Chủ đề được chọn")).toBeVisible();
   const current = await (await page.request.get("/api/workspace", { headers })).json();
   expect(current.brand).toMatchObject({ tagline: "Ghi lại mỗi ngày", profileRef: { id: first.id, version: 2 } });
 });
@@ -531,6 +569,6 @@ test("B02 automatically previews the homepage and only saves checked information
   await page.getByRole("checkbox", { name: new RegExp(text) }).check();
   await save.click();
   await expect(page.getByText(text, { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^Tạo câu hỏi(?: Đã thực hiện)?$/ }).click();
-  await expect(page.getByText(`Mộc Trà · v${replacement.version}`, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
+  await expect(page.getByText(`Mộc Trà · Hồ sơ v${replacement.version}`, { exact: true })).toBeVisible();
 });

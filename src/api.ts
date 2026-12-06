@@ -1,4 +1,7 @@
 let activeNewsroom = "";
+export function currentNewsroomId(): string {
+  return activeNewsroom || "default";
+}
 let newsroomEpoch = 0;
 let sessionEpoch = 0;
 

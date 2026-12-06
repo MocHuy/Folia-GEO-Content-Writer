@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS source_snapshots (
     data JSONB NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS source_blobs (id VARCHAR(128) PRIMARY KEY, content TEXT NOT NULL);
+
 CREATE TABLE IF NOT EXISTS source_fetch_log (
     id BIGSERIAL PRIMARY KEY,
     fetch_call_id VARCHAR(128) NOT NULL,
@@ -119,6 +121,12 @@ CREATE TABLE IF NOT EXISTS b04_runs (
     status VARCHAR(64) NOT NULL,
     data JSONB NOT NULL,
     UNIQUE(owner, token)
+);
+
+CREATE TABLE IF NOT EXISTS b04_set_meta (
+    set_id VARCHAR(128) PRIMARY KEY,
+    name VARCHAR(200),
+    deleted INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS raw_source_html (
@@ -161,6 +169,10 @@ CREATE TRIGGER n5_audit_no_mod BEFORE UPDATE OR DELETE ON n5_audit
 
 DROP TRIGGER IF EXISTS source_snapshots_no_mod ON source_snapshots;
 CREATE TRIGGER source_snapshots_no_mod BEFORE UPDATE OR DELETE ON source_snapshots
+    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+
+DROP TRIGGER IF EXISTS source_blobs_no_mod ON source_blobs;
+CREATE TRIGGER source_blobs_no_mod BEFORE UPDATE OR DELETE ON source_blobs
     FOR EACH ROW EXECUTE FUNCTION prevent_modification();
 
 DROP TRIGGER IF EXISTS source_fetch_log_no_mod ON source_fetch_log;

@@ -21,6 +21,8 @@ export const statusLabels: Record<Status, string> = {
   published: "Đã duyệt",
   rejected: "Cần chỉnh sửa",
   failed: "Lỗi xử lý",
+  paused_by_budget: "Tạm dừng vì ngân sách",
+  failed_budget: "Hết ngân sách",
 };
 export const isRunning = (status: Status) =>
   ["researching", "writing", "checking"].includes(status);

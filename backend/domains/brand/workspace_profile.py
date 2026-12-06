@@ -1,9 +1,18 @@
 """Build a sourced B01 snapshot from the user's existing newsroom fields."""
 import copy
+import re
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .brand_brief import FIELDS, LABELS, SCALAR_FIELDS, fact_leaves
+
+
+def forbidden_terms(brand):
+    """Old newsroom forms stored all forbidden terms in one string; keep each term separate."""
+    if brand.get('forbiddenTerms'):
+        return copy.deepcopy(brand['forbiddenTerms'])
+    terms = (term.strip() for term in re.split(r'[,;\n]', brand.get('forbidden') or ''))
+    return list(dict.fromkeys(term for term in terms if term))
 
 
 def workspace_profile(brand):
@@ -11,7 +20,7 @@ def workspace_profile(brand):
     attrs.update(
         aliases=copy.deepcopy(brand.get('aliases', [])),
         products=list(dict.fromkeys(item['name'] for item in brand.get('products', []) if item.get('name'))),
-        forbidden=copy.deepcopy(brand.get('forbiddenTerms') or ([brand['forbidden']] if brand.get('forbidden') else [])),
+        forbidden=forbidden_terms(brand),
         website_domains=copy.deepcopy(brand.get('websiteDomains', [])),
         personas=[dict(id=f'persona-{index + 1}', name=row['name'], need=row['need'])
                   for index, row in enumerate(brand.get('personas', []))],
@@ -31,7 +40,7 @@ def workspace_profile(brand):
         line = LABELS[field] + ': '
         for index, (path, value) in enumerate(leaves):
             if index:
-                line += ' — '
+                line += '; '
             start = offset + len(line)
             evidence.append(dict(path=path, source_id='newsroom-brand', quote=value, start=start, end=start + len(value)))
             line += value

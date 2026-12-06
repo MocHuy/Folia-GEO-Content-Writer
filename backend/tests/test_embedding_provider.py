@@ -191,7 +191,7 @@ def test_cli_refill_flow(tmp_path,monkeypatch,scenario,budget,status,calls,embed
         data=json.loads(payload['messages'][1]['content'])
         if payload['response_format']['json_schema']['name']=='prompt_quality_review':
             from backend.prompt_review import CRITERIA
-            judgments=[dict(id=p['id'],observed_intent=p['intent'],**{k:'pass' for k in CRITERIA}) for p in data['candidates']]
+            judgments=[dict(id=p['id'],observed_intent=p['intent'],reason='',**{k:'pass' for k in CRITERIA}) for p in data['candidates']]
             return httpx.Response(200,json={'choices':[{'message':{'content':json.dumps({'judgments':judgments})}}]})
         generated.append(data)
         assert data['count']==1 and len(data['retained_prompts'])==29
@@ -199,7 +199,7 @@ def test_cli_refill_flow(tmp_path,monkeypatch,scenario,budget,status,calls,embed
         assert payload['max_tokens']==1200
         if scenario=='error': return httpx.Response(400,text='secret private body')
         row=copy.deepcopy(initial['prompts'][1])
-        row.update(id=f'new-{len(generated)}',text=f"{row['text']} (offline {len(generated)})")
+        row.update(id=f'new-{len(generated)}',text=f"{row['text'].rstrip('?')} (offline {len(generated)})?")
         return httpx.Response(200,json={'choices':[{'message':{'content':json.dumps({'prompts':[row]})},
             'finish_reason':'stop'}],'usage':{'prompt_tokens':10,'completion_tokens':20,'total_tokens':30}})
     ef=lambda key,**kw:UpstageEmbeddings(key,transport=httpx.MockTransport(embedding),**kw)

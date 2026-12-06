@@ -604,7 +604,16 @@ def test_gold_40_offline_eval_cases():
             )
 
         claim_obj = {"text": c["text"], "claimType": c["claimType"]}
-        adj = adjudicate_evidence(claim_obj, candidates, snapshots={"sha256:tamp": "short text"})
+        # Authored offline fixtures supply their source snapshots explicitly.
+        # The tampered case deliberately retains content too short for its offsets.
+        if c.get('scenario') != 'tampered_quote_offset':
+            for chunk in candidates:
+                chunk['startOffset'] = 0
+                chunk['endOffset'] = len(chunk['quote'])
+        snapshots = {chunk['snapshotId']: chunk['quote'] for chunk in candidates}
+        if c.get('scenario') == 'tampered_quote_offset':
+            snapshots['sha256:tamp'] = 'short text'
+        adj = adjudicate_evidence(claim_obj, candidates, snapshots=snapshots)
 
         if adj["verdict"] == c["expectedVerdict"]:
             correct_predictions += 1

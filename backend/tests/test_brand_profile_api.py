@@ -486,3 +486,31 @@ def test_website_discovery_uses_domain_search_when_local_links_are_unavailable(m
     preview = website.discover_website(profile, root, object(), lookup=lookup)
     assert seen == [root, product]
     assert preview['suggestions'][0]['url'] == product
+
+
+def test_manual_edit_adds_and_renames_competitors(tmp_path):
+    # B03 navigational rows outside the brand budget may only target declared competitors,
+    # so a workspace profile without them (About Coffee, 05/12/2026) needs a way to add them.
+    _, client = make_client(tmp_path)
+    first = complete_profile()
+    save(client, first)
+    endpoint = path(first) + '/edit'
+    for invalid in ([dict(name='', aliases=[])], [dict(name='Lá Xanh')], [dict(name='Lá Xanh', aliases=['lá xanh'])],
+                    [dict(name='Lá Xanh', aliases=[]), dict(name='lá xanh', aliases=[])],
+                    [dict(id='competitor-unknown', name='Lá Xanh', aliases=[])]):
+        assert client.post(endpoint, json={'attributes': {'competitors': invalid}}).status_code == 400
+    response = client.post(endpoint, json={'attributes': {'competitors': [dict(name='Lá Xanh', aliases=['LX'])]}})
+    assert response.status_code == 200, response.text
+    edited = response.json()['profile']
+    validate_contract('BrandProfile', edited)
+    competitor = edited['attributes']['competitors'][0]
+    assert competitor['name'] == 'Lá Xanh' and competitor['aliases'] == ['LX'] and competitor['id'].startswith('competitor-')
+    cited = {p['path'] for p in edited['provenance']}
+    assert {'/attributes/competitors/0/name', '/attributes/competitors/0/aliases/0'} <= cited
+    renamed = client.post(path(edited) + '/edit', json={'attributes': {'competitors': [
+        dict(id=competitor['id'], name='Lá Xanh', aliases=[]), dict(name='Trà Mây', aliases=[])]}})
+    assert renamed.status_code == 200, renamed.text
+    third = renamed.json()['profile']
+    validate_contract('BrandProfile', third)
+    assert [row['name'] for row in third['attributes']['competitors']] == ['Lá Xanh', 'Trà Mây']
+    assert third['attributes']['competitors'][0]['id'] == competitor['id']

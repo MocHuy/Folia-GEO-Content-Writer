@@ -18,6 +18,7 @@ import {
 import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
 import type { ActivityPage, Article, Trace } from "../../types";
 import ArticleRevisions from "./ArticleRevisions";
+import ResearchDisclosure from "./ResearchDisclosure";
 
 function eventSummary(event: Trace) {
   const message = event.message ?? "";
@@ -73,9 +74,11 @@ function PageRow({ page }: { page: ActivityPage }) {
             ? "Đang đọc"
             : page.status === "read"
               ? "Đã đọc"
+              : page.status === "excluded" ? "Không chọn"
               : "Chưa đọc được"}{" "}
           · {address.hostname}
         </small>
+        {page.reason && <small>{page.reason}</small>}
       </span>
       <ExternalLink size={13} />
     </a>
@@ -90,6 +93,8 @@ export default function ArticleActivity({
   onSend,
   canRestore,
   onRestored,
+  onUpdated,
+  onSources,
   mode = "chat",
 }: {
   article: Article;
@@ -99,6 +104,8 @@ export default function ArticleActivity({
   onSend?: (note: string, recipient: ArticleAgent) => Promise<void>;
   canRestore?: boolean;
   onRestored?: () => Promise<void>;
+  onUpdated?: () => Promise<void>;
+  onSources?: () => void;
   mode?: "chat" | "notes";
 }) {
   const [historyView, setHistoryView] = useState<"chat" | "versions">("chat");
@@ -113,8 +120,9 @@ export default function ArticleActivity({
   const [readingHistory, setReadingHistory] = useState(false);
   const latest = article.activityId ?? "";
   const running = isRunning(article.status);
-  const events = article.trace;
   const current = running ? article.activeActivity : null;
+  const persistedIds = new Set(article.trace.map(event => event.id));
+  const events = [...article.trace, ...(current?.researchEvents || []).filter(event => !persistedIds.has(event.id))];
   const latestEvents = events.filter((event) => (event.activityId || "") === latest);
   const failure = latestEvents
     .slice()
@@ -177,6 +185,13 @@ export default function ArticleActivity({
       action: item.suggestion,
     })),
   ] : [];
+  const researchByRun = new Map<string, Trace[]>();
+  const researchKey = (event: Trace) => `${event.activityId ?? ""}:${event.researchEvent?.researchStage ?? "legacy"}`;
+  for (const event of events) {
+    if (!event.researchEvent) continue;
+    const key = researchKey(event);
+    researchByRun.set(key, [...(researchByRun.get(key) || []), event]);
+  }
   const pagesByRun = new Map<string, { firstId: string; pages: Map<string, ActivityPage> }>();
   for (const event of events) {
     if (!event.page) continue;
@@ -189,10 +204,17 @@ export default function ArticleActivity({
     const agent = agentByNode[event.node ?? ""];
     if ((!agent && event.node !== "editorial-chat" && event.node !== "calendar-recovery") || event.kind === "started" ||
         (event.kind === "completed" && event.node !== "outline")) return [];
+    if (!event.researchEvent && agent === 'research' && event.kind !== 'chat-reply' &&
+        events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
     const body = eventSummary(event);
+    const research = researchByRun.get(researchKey(event)) || [];
+    if (event.researchEvent) return research[0]?.id === event.id
+      ? [{ event, agent, body: "", pages: [] as ActivityPage[], research }]
+      : [];
+    if (event.researchQueries && events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
     const sourceGroup = event.page ? pagesByRun.get(event.activityId ?? "") : undefined;
     const pages = sourceGroup?.firstId === event.id ? [...sourceGroup.pages.values()] : [];
-    return body && !event.page || pages.length ? [{ event, agent, body, pages }] : [];
+    return body && !event.page || pages.length ? [{ event, agent, body, pages, research: [] as Trace[] }] : [];
   });
   const runStarts = new Map(events.filter((event) => event.node === "start")
     .map((event) => [event.activityId ?? "", event]));
@@ -331,7 +353,7 @@ export default function ArticleActivity({
       )}
       {hasMessages && (
         <ol ref={chatList} className="activity-chat" aria-label="Trao đổi trong tòa soạn">
-          {messages.map(({ event, agent, body, pages }) => {
+          {messages.map(({ event, agent, body, pages, research }) => {
             const speaker = agent ? articleAgents[agent] : undefined;
             const recovery = event.node === "calendar-recovery";
             const run = event.activityId ?? "";
@@ -352,10 +374,14 @@ export default function ArticleActivity({
                         {articleAgents.outline.name}
                       </button>
                     ) : <strong>{recovery ? "Hệ thống" : speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
+                    {event.researchEvent?.researchStage && <span>· {event.researchEvent.researchStage === "allowlist" ? "Nghiên cứu trong allowlist" : "Khám phá nguồn"}</span>}
                     <time dateTime={event.at}>{timeLabel(event.at)}</time>
                     {event.kind === "passage-note" && <span>Ghi chú</span>}
                   </div>
                   <div className="activity-chat-body">
+                    {!!research.length && <ResearchDisclosure entries={research} articleId={article.id} busy={running} onUpdated={onUpdated} sources={article.evidenceSources || []} onSources={onSources}
+                      running={running && activeRole === "research" && run === latest &&
+                        [...events].reverse().find(item => item.researchEvent)?.researchEvent?.researchStage === event.researchEvent?.researchStage} />}
                     {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
                     {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
                     {body && !event.page && <p>{body}</p>}
@@ -382,7 +408,7 @@ export default function ArticleActivity({
               </li>
             );
           })}
-          {activeRole && (
+          {activeRole && !(activeRole === "research" && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
             <li className="activity-chat-message" data-agent={activeRole}>
               <span className="activity-role-icon"><Loader2 className="spin" size={15} /></span>
               <div>

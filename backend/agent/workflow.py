@@ -4,7 +4,8 @@ import json
 from ..provider import ProviderError, repair_data, validate
 from .content import now, begin, clean, content_hash, evidence_hash
 from .events import log
-from .retrieval import POLICY, retrieve, tokens
+from .retrieval import POLICY, tokens
+from ..domains.knowledge.hybrid import retrieve
 from .schemas import SCHEMAS, obj
 from .writing import materialize, word_count, draft_issues, writer_schema
 from .content import touch
@@ -33,7 +34,11 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     client = base_client.for_model(model)
     a['engine'] = 'ai'
     a['model'] = client.model
-    limit = a.get('maxRunCalls', 24)
+    from .run_budget import reserve, budget_stage
+    # Only UC2/UC4 use stage budgets. Other stages retain main's shared ceiling.
+    legacy_limit = a.get('maxRunCalls', 24)
+    knowledge_stage = a.get('stageIndex', -1) in {-1, 1} or a.get('stageIndex', -1) < -2
+    limit = float('inf') if knowledge_stage else legacy_limit
     if a.get('runCallCount', 0) >= limit:
         if a.get('stageIndex') == 2 and a.get('writerContractVersion'):
             a.update(status='review', progress=100, lastError='Hết ngân sách trước khi hoàn tất Editor toàn bài.')
@@ -43,15 +48,13 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         r.update(complete=False, phase='incomplete', uncheckedReason='Đã chạm giới hạn lời gọi; còn nội dung chưa kiểm.')
         a.update(status='review', progress=100)
         return
-
+    current_budget = 'research'
     def progress(node, message, **details):
         if observe:
             observe({'node': node, 'message': message, 'at': now(), **details})
 
     def reserve_call():
-        if a.get('runCallCount', 0) >= limit:
-            raise ProviderError('run_budget', 'Đã chạm giới hạn lời gọi AI của lần chạy này.')
-        a['runCallCount'] = a.get('runCallCount', 0) + 1
+        reserve(a, current_budget)
 
     request_budget = callable(getattr(client, 'with_budget', None))
     if request_budget:
@@ -60,7 +63,11 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     def publish_preview(snapshot):
         progress('writer', 'Đã điền nội dung vào bản thảo.', model=client.model, preview=snapshot)
 
-    def call(node, system, data, schema, name, max_tokens, validate_output=None):
+    def call(node, system, data, schema, name, max_tokens, validate_output=None, *, temperature=None):
+        nonlocal current_budget, limit
+        current_budget = budget_stage(node, name)
+        from .run_budget import STAGE_LIMITS
+        limit = float('inf') if current_budget in STAGE_LIMITS else legacy_limit
         h, e = (content_hash(a), evidence_hash(a))
         if editorial_context and node in ('outline', 'writer', 'editor'):
             system += ('\nÁp dụng quy tắc biên tập trong newsroom_context nếu phù hợp với hồ sơ thương hiệu và '
@@ -75,6 +82,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             retryable.add('token_limit')
         draft_to_repair = None
         for attempt in range(attempts):
+            if attempt and current_budget in STAGE_LIMITS:
+                a['stageBudgets'][current_budget]['retries'] += 1
             repairing_meta = draft_to_repair is not None
             request_schema = META_DESCRIPTION_REPAIR if repairing_meta else schema
             request_name = 'geo_draft_meta_repair' if repairing_meta else name
@@ -83,6 +92,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             if not request_budget:
                 reserve_call()
             task = {
+                'research-answer': 'Đang tổng hợp câu trả lời từ nguồn đã chọn.',
                 'outline': 'Đang sắp xếp đề mục và câu hỏi của độc giả.',
                 'writer': ('Đang chỉnh đoạn được chọn theo nhận xét.' if name == 'geo_editorial_passage'
                            else 'Đang viết theo dàn ý và các nguồn đã chọn.'),
@@ -90,6 +100,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 'claim-extraction': 'Đang đọc bản thảo để tìm các khẳng định cần xác minh.',
                 'fact-check': 'Đang so khớp khẳng định với các đoạn nguồn.',
                 'research-query': 'Đang mở rộng cụm từ tìm kiếm.',
+                'article-categories': 'Đang tự phân loại chủ đề theo tiêu đề và câu hỏi nghiên cứu.',
             }.get(node, 'Đang xử lý.')
             if name == 'geo_editorial_chat':
                 task = 'Đang xem nội dung bài để trả lời tin nhắn.'
@@ -147,10 +158,17 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             merged_draft = None
             try:
                 response = client.json(system=POLICY + '\n' + instruction, user=json.dumps(request_data, ensure_ascii=False),
-                                       schema=request_schema, name=request_name, maxTokens=512 if repairing_meta else max_tokens)
+                                       schema=request_schema, name=request_name, maxTokens=512 if repairing_meta else max_tokens,
+                                       **({'temperature': temperature} if temperature is not None else {}))
                 if h != content_hash(a) or e != evidence_hash(a):
                     raise ValueError('Nội dung/nguồn đổi trong khi model chạy.')
-                a.setdefault('llmCalls', []).append({'node': node, 'model': response['model'], **response['usage']})
+                a.setdefault('llmCalls', []).append({'node': node, 'model': response['model'], **response['usage'],
+                    **({'provider': response['provider'], 'providerFallbacks': response.get('providerFallbacks', [])}
+                       if response.get('provider') else {})})
+                fallbacks = len(response.get('providerFallbacks', []))
+                if current_budget in STAGE_LIMITS:
+                    a['stageBudgets'][current_budget]['fallbacks'] += fallbacks
+                    a['stageBudgets'][current_budget]['retries'] += max(0, response.get('usage', {}).get('requestCount', 1) - 1 - fallbacks)
                 result = validate(request_schema, response['data'], node)
                 if repairing_meta:
                     merged_draft = {**draft_to_repair, 'meta_description': result['meta_description']}
@@ -171,6 +189,12 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         'output': copy.deepcopy(response['data'] if repairing_meta else result), 'usage': response['usage']})
                 return result
             except ProviderError as error:
+                if response is None:
+                    fallbacks = len(getattr(error, 'provider_fallbacks', []))
+                    ledger = a.get('stageBudgets', {}).get(current_budget) if current_budget in STAGE_LIMITS else None
+                    if ledger:
+                        ledger['fallbacks'] += fallbacks
+                        ledger['retries'] += max(0, getattr(error, 'request_count', 1) - 1 - fallbacks)
                 rejected = response['data'] if response else error.output
                 if node in {'outline', 'writer', 'editor'}:
                     a.setdefault('writerTrace', []).append({'runId': a.get('runId'), 'node': node,
@@ -250,74 +274,187 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         return
     stage = a.get('stageIndex', -1)
     if stage < 0:
+        from ..domains.knowledge.article_categories import classify_article_topic
+        classify_article_topic(a, call, remaining_calls=limit - a.get('runCallCount', 0))
+    if stage == -2:
+        outline_article(a, call, topic=research_topic(a))
+        a.update(stageIndex=0, status='writing', progress=30)
+    elif stage < 0:
         # Import here to keep the research service and content modules acyclic.
-        from ..research import ResearchService, real_sources
+        from backend.domains.knowledge.research import ResearchService, real_sources
         topic = research_topic(a)
         keyword = a.get('keyword') or topic
         brand = a['brandSnapshot']
+        from backend.domains.knowledge.brand_knowledge import brand_source
+        a['brandContextSources'] = [brand_source(brand, a.get('newsroomId', 'default'))]
         brand_name = brand.get('name', '')
-        query = ' '.join(dict.fromkeys(filter(None, (brand_name, topic, keyword))))[:300]
+        # Brand participates only when the subject itself explicitly names it.
+        query = topic[:300]
         brand_words = set(tokens(brand_name))
         # A short label can name a product or something entirely unrelated.
-        needs_brand_match = bool(brand_words) and len(set(tokens(topic + ' ' + keyword))) <= 3
-        inputs = real_sources(state['sources'])
+        needs_brand_match = bool(brand_words) and brand_words <= set(tokens(topic))
+        class BudgetedResearchClient:
+            def json(self, **request):
+                payload = json.loads(request['user'])
+                system = request['system']
+                if request['name'] in {'research_relevance', 'research_candidate_relevance', 'research_answer'}:
+                    from .context_manager import compact_brand_summary
+                    payload['brandContext'] = compact_brand_summary(brand)
+                    system += ('\nbrandContext is internal context for interpreting the field, audience, '
+                               'brand and competitors. It is not evidence that a chunk answers a question. '
+                               'Do not reject a source merely for mentioning a competitor. '
+                               'Write user-facing explanations in Vietnamese; keep JSON keys unchanged.')
+                node = 'research-relevance' if request['name'] in {'research_relevance', 'research_candidate_relevance'} else 'research-answer' if request['name'] == 'research_answer' else 'research-query'
+                data = call(node, system, payload,
+                            request['schema'], request['name'], request['maxTokens'],
+                            temperature=request.get('temperature'))
+                return {'data': data}
+        from backend.domains.knowledge.article_sources import sources_for_article, attach
+        inputs = real_sources(sources_for_article(a, state))
+        if isinstance(research_client, ResearchService):
+            from backend.newsroom_scope import scoped_sources
+            inputs = scoped_sources(inputs, getattr(research_client.store, 'newsroom_id', 'default'))
+            inputs, policy_rejections = research_client.eligible_sources(inputs)
+            a['researchPolicyRejections'] = policy_rejections
         progress('kb-search', 'Đang đối chiếu chủ đề với kho nguồn.')
         if a.get('researchMode', 'library') == 'web':
             progress('web-search', 'Đang tìm tài liệu công khai theo chủ đề.')
-            log(a, 'web-search', 'Tìm trang công khai trong danh sách domain nghiên cứu.')
+            log(a, 'web-search', 'Khám phá web tự do, đánh giá domain rồi tải nguồn được phép.')
             if not research_client:
                 raise ProviderError('search_unconfigured', 'Tìm kiếm web chưa khả dụng.')
-            def read_page(url, state, title=None):
-                page = {'url': url, 'status': state, **({'title': title} if title else {})}
+            def research_event(event):
+                event = {'researchStage': 'allowlist', **event}
+                log(a, 'web-search', event['message'], 'research-step', researchEvent=event)
+                progress('web-search', event['message'], researchEventEntry=a['trace'][-1])
+            def read_page(url, state, title=None, code=None, reason=None):
+                page = {'url': url, 'status': state, **({'title': title} if title else {}),
+                        **({'code': code, 'reason': reason} if reason else {})}
                 if state == 'opening':
+                    research_event({'phase': 'fetch', 'status': state, 'url': url,
+                        'title': title, 'message': 'Đang đọc bài từ domain được phép.'})
                     progress('web-search', 'Đang đọc trang nguồn.', page=page)
                 else:
-                    message = 'Đã đọc trang nguồn.' if state == 'read' else 'Chưa đọc được trang nguồn.'
-                    log(a, 'web-search', message, 'source', page=page)
+                    message = ('Đã đọc trang nguồn.' if state == 'read' else
+                               'Không chọn trang làm bằng chứng.' if state == 'excluded' else 'Chưa đọc được trang nguồn.')
+                    if reason:
+                        message += ' ' + reason
+                    research_event({'phase': 'fetch', 'status': state, 'url': url, 'title': title,
+                                    'code': code, 'reason': reason, 'message': message})
                     progress('web-search', message, page=page)
 
-            web = (research_client.search(query, on_page=read_page)
-                   if isinstance(research_client, ResearchService) else research_client.search(query))
-            inputs = web['sources']
-            progress('kb-search', 'Đang chọn tài liệu phù hợp từ các trang đã đọc.')
-            a['_ingestedSources'] = inputs
-            a['webResearch'] = {k: v for k, v in web.items() if k != 'sources'}
-            log(a, 'web-search', f'Tải được {len(inputs)} trang; bỏ qua {len(web["skipped"])} trang không tải được.', 'info' if inputs else 'warning')
+            if isinstance(research_client, ResearchService):
+                prompts = a.get('targetPrompts') or ()
+                from backend.domains.knowledge.research_answers import build_queries
+                checkpoint = a.setdefault('researchCheckpoint', {})
+                if checkpoint.get('domains') is not None and checkpoint['domains'] != list(research_client.domains):
+                    checkpoint.pop('web', None)
+                    a.pop('researchAnswers', None)
+                queries = checkpoint.get('queries')
+                if queries is None:
+                    queries = build_queries(topic, prompts, client=BudgetedResearchClient())
+                    checkpoint['queries'] = queries
+                a['researchQueries'] = queries
+                log(a, 'web-search', 'Truy vấn nghiên cứu', 'info', researchQueries=queries, points=queries)
+                def selected_sources(result, discovered):
+                    for source in result['sources']:
+                        attach(a, source)
+                    a['_ingestedSources'] = discovered
+                    a.update(researchResult=copy.deepcopy(result), evidenceSources=copy.deepcopy(result['sources']),
+                             sourceIds=[s['id'] for s in result['sources']])
+                    progress('web-search', 'Đã cập nhật nguồn và các đoạn bằng chứng đã chọn.',
+                             researchSnapshot={key: copy.deepcopy(a[key]) for key in
+                                               ('articleSources', 'researchResult', 'evidenceSources', 'sourceIds')})
+                web = checkpoint.get('web') or research_client.search_topic(topic, prompts, on_page=read_page, queries=queries,
+                                                   client=BudgetedResearchClient(), library_sources=inputs,
+                                                   on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources)
+                checkpoint['web'] = web
+                checkpoint['domains'] = list(research_client.domains)
+            else:
+                web = research_client.search(query)
+            discovered = web.get('allSources', web['sources'])
+            # A fetched update is only a candidate until the writer explicitly adopts it.
+            inputs = real_sources(sources_for_article(a, state) + discovered)
+            if isinstance(research_client, ResearchService):
+                inputs, _ = research_client.eligible_sources(inputs)
+            progress('kb-search', 'Đang chọn tài liệu phù hợp từ kho nguồn và các trang web đã đọc.')
+            a['_ingestedSources'] = discovered
+            a['webResearch'] = {k: v for k, v in web.items() if k not in {'sources', 'allSources', 'retrieval'}}
+            a['researchQueries'] = web.get('queries', [query])
+            log(a, 'web-search', f'Tải được {len(discovered)} trang; xét chung với kho nguồn; bỏ qua {len(web["skipped"])} trang không tải được.', 'info' if inputs else 'warning')
         if needs_brand_match:
             inputs = [source for source in inputs
                       if brand_words <= set(tokens(source['title'] + ' ' + source['content']))]
         def search(query):
             if library_search is None or a.get('researchMode') == 'web':
+                if isinstance(research_client, ResearchService):
+                    return research_client.retrieve(inputs, query, brand=brand, top_k=16, max_sources=4,
+                                                    questions=[topic], client=BudgetedResearchClient())
                 return retrieve(inputs, query, brand=brand, top_k=16, max_sources=4)
             result, request_id, run_id = library_search(inputs, query, brand)
             log(a, 'kb-search', 'Đã gọi kb_search qua MCP.', tool='kb_search',
                 mcpRequestId=request_id, mcpRunId=run_id)
+            if isinstance(research_client, ResearchService):
+                from backend.domains.knowledge.relevance import accept_evidence
+                research_client.project_policy(result)
+                return accept_evidence(result, [topic], BudgetedResearchClient())
             return result
 
-        research = search(query)
+        research = web.get('retrieval') if a.get('researchMode') == 'web' and isinstance(research_client, ResearchService) else None
+        if research is not None:
+            selected_versions = {s.get('snapshotId') for s in inputs}
+            if any(s.get('snapshotId') not in selected_versions for s in web.get('allSources', web['sources'])):
+                research = None
+        research = research if research is not None else search(query)
         # A Vietnamese topic can legitimately use an English page. Expand the
         # retrieval query only when exact-language BM25 found no evidence.
-        if inputs and not research['sources'] and a.get('runCallCount', 0) + 1 < limit:
-            variants = call('research-query', 'Dịch chủ đề thành hai cụm từ tìm kiếm cùng nghĩa. englishQuery BẮT BUỘC là tiếng Anh, ví dụ "coffee brewing at home"; vietnameseQuery là tiếng Việt. Chỉ dịch từ khóa, không trả thông tin thực tế, không đổi chủ đề.',
+        if a.get('researchMode') != 'web' and inputs and not research['sources'] and a.get('runCallCount', 0) + 1 < limit:
+            variants = call('research-query', 'Translate the topic into two equivalent search phrases. englishQuery must be English; vietnameseQuery must be Vietnamese. Translate only, preserving scope and subject. Add no factual claims.',
                 {'topic': topic, 'keyword': keyword},
                 obj({'englishQuery': {'type': 'string', 'minLength': 3, 'maxLength': 180, 'pattern': '^[ -~]+$'},
                      'vietnameseQuery': {'type': 'string', 'minLength': 3, 'maxLength': 180}}),
                 'geo_research_queries', 350)
             a['researchQueries'] = [variants['vietnameseQuery'], variants['englishQuery']]
             research = search(query + ' ' + ' '.join(a['researchQueries']))
-        a.update(researchResult=research, evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']])
-        log(a, 'kb-search', f"BM25: {len(research['sources'])} nguồn, {research['excludedChunks']} chunk bị loại.")
-        if not a['sourceIds']:
+        for source in research['sources']:
+            attach(a, source, kind=source.get('sourceKind', 'external_source'))
+        chosen = {(s['id'], s.get('snapshotId')) for s in research['sources']}
+        a['articleSources'] = [row for row in a.get('articleSources', [])
+                               if (row.get('sourceId'), row.get('snapshotId')) in chosen]
+        a.update(researchResult=copy.deepcopy(research), evidenceSources=copy.deepcopy(research['sources']), sourceIds=[s['id'] for s in research['sources']])
+        method_label = 'Hybrid RRF (BM25 + F2LLM Vector)' if research.get('method') in ('hybrid-rrf', 'hybrid') else 'BM25'
+        stored_ids = {source['id'] for source in state['sources']}
+        log(a, 'kb-search', f"{method_label}: Chọn {len(research['sources'])} nguồn phù hợp nhất từ {len(inputs)} trang đã đọc ({research.get('excludedChunks', 0)} chunk bị loại).",
+            researchExcerpts=[{'sourceId': source['id'], 'title': source['title'],
+                               'url': source.get('originalUrl'),
+                               'quotes': [chunk['quote'] for chunk in source.get('chunks', [])
+                                          if chunk.get('quote') and not chunk.get('security', {}).get('suspicious')]}
+                              for source in research['sources']],
+            points=[f"{source['title']} · {'Đã có trong kho nguồn' if source['id'] in stored_ids else 'Nguồn web mới'} · {source.get('originalUrl', '')}"
+                    for source in research['sources']])
+        if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
             message = ('Chưa tìm thấy nguồn nhắc đến thương hiệu cho chủ đề ngắn này. Hãy dùng tên sản phẩm đầy đủ hoặc bổ sung nguồn.'
                        if needs_brand_match else 'Không đủ nguồn liên quan; không bịa nguồn.')
+            if research.get('missingQuestions'):
+                message += ' Còn thiếu bằng chứng cho: ' + '; '.join(research['missingQuestions'])
+            if a.get('researchMode') == 'web':
+                discovery = a.get('webResearch', {})
+                budget = discovery.get('budget', {})
+                reason = {'time_budget_exhausted': 'hết thời gian tìm kiếm',
+                          'search_budget_exhausted': 'hết lượt tìm kiếm',
+                          'url_budget_exhausted': 'đã xét hết số URL cho lần chạy này',
+                          'search_plan_exhausted': 'đã thử hết truy vấn trong kế hoạch'}.get(discovery.get('stopReason'))
+                if reason:
+                    message += f". Dừng nghiên cứu: {reason} ({budget.get('searches', 0)}/{budget.get('maxSearches', 0)} lượt)."
+                if discovery.get('discoveryStatus') == 'incomplete_fetch':
+                    message += ' Một số trang không tải được; xem nhật ký nguồn để biết lỗi cụ thể.'
             a.update(status='review', progress=100, validationIssues=[message], lastError=message)
             return
-        if a.get('runCallCount', 0) >= limit:
-            report = a.get('verification') or begin(a)
-            report.update(complete=False, phase='incomplete', uncheckedReason='Đã chạm giới hạn lời gọi trước khi lập dàn ý.')
-            a.update(status='review', progress=100)
-            return
         a['targetPrompts'] = prompt_set(a.get('targetPrompts') or [{'id': 'topic', 'text': a['title']}])
+        a.update(stageIndex=-2, progress=25)
+        if a.get('runCallCount', 0) >= limit:
+            a.update(status='failed', lastError='Đã hết lượt gọi AI trước khi lập dàn ý. Bấm “Viết tiếp” để tiếp tục.',
+                     lastFailure={'stage': 'outline', 'code': 'run_budget', 'httpStatus': None})
+            return
         outline_article(a, call, topic=topic)
         a.update(stageIndex=0, status='writing', progress=30)
     elif stage == 0:
@@ -407,7 +544,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
 
 def comparison_sources(article, state):
     from ..research import real_sources
-    sources = real_sources(state.get('sources', [])) if article.get('engine') == 'ai' else state.get('sources', [])
+    from ..domains.knowledge.article_sources import sources_for_article
+    scoped = sources_for_article(article, state)
+    sources = real_sources(scoped) if article.get('engine') == 'ai' else scoped
     bank = {s['id']: s for s in sources + article.get('_ingestedSources', [])}
     for source in article.get('evidenceSources', []):
         bank.setdefault(source['id'], source)

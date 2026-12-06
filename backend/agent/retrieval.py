@@ -169,3 +169,9 @@ def assess_evidence(claim, evidence):
     if len(query) >= 2 and clean(claim) in clean(best['quote']) and numeric:
         return {'verdict': 'supported', 'eligible': True, 'reason': 'Khẳng định xuất hiện trong bằng chứng.'}
     return {'verdict': 'unverifiable', 'eligible': bool(lexical and numeric and (neg(claim) == neg(best['quote']))), 'reason': 'Cần kiểm tra ngữ nghĩa và phạm vi bằng chứng.'}
+
+# Legacy imports share UC2's canonical source/snapshot boundary.
+from ..domains.knowledge.source_retrieval import (
+    POLICY, FIELDS, source_data, snapshot, corpus, retrievable_sources,
+    retrieve, tokens, normalize, inspect_text, digest,
+)

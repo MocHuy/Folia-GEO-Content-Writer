@@ -15,6 +15,7 @@ from ..domains.brand.visibility import (
     corpus_entry, host, summarize, recount_artifact, metric_explanations,
 )
 from ..n5_repository import encode, revision_data
+from .prompt_dedup import set_meta
 from ..runtime import ACTIVE
 from ..shared.crypto_utils import digest, now
 from ..source_repository import normalized_content_hash
@@ -140,7 +141,21 @@ class VisibilityJobs:
             ]
 
     def base_corpus(self, db, article_revision=None):
-        # Only saved newsroom sources belong to the baseline; use their registered snapshot.
+        # Brand material is shared; external evidence must be selected by this article.
+        from ..domains.knowledge.source_scope import is_brand_material
+        selected_ids = set((article_revision or {}).get('sourceIds', []))
+        selected_ids.update(s['id'] for s in (article_revision or {}).get('evidenceSources', []))
+        selected_snapshots = {s['id']: s['snapshotId'] for s in (article_revision or {}).get('evidenceSources', []) if s.get('snapshotId')}
+        if article_revision:
+            from ..domains.knowledge.source_management import source_bank
+            current = next((a for a in self.store.state['articles'] if a['id'] == article_revision.get('id')), {})
+            bank = source_bank(current, self.store.state['sources'])
+            for citation in article_revision.get('citations', []):
+                source = next((s for s in bank.values() if s['id'] == citation.get('sourceId')
+                    and any(c['id'] == citation.get('chunkId') for c in s.get('chunks', []))), None)
+                if source:
+                    selected_ids.add(source['id'])
+                    selected_snapshots[source['id']] = source['snapshotId']
         sources = db.execute("SELECT data FROM sources ORDER BY position")
         entries = {}
         workspace_articles = [json.loads(raw) for (raw,) in db.execute("SELECT data FROM n5_revisions")]
@@ -151,15 +166,26 @@ class VisibilityJobs:
         article_urls = {url_identity(item["result"].get("url")) for item in self.publication_jobs(db)}
         article_urls.discard(None)
         for (raw,) in sources:
-            source = json.loads(raw)
+            source = self.store.source_repo.unpack(json.loads(raw))
+            if source['id'] not in selected_ids and not is_brand_material(source, self.store.state.get('brand', {})):
+                continue
             if source.get("duplicateOf") or not source.get("title") or not (source.get("content") or "").strip():
                 continue
-            snapshot_row = db.execute(
-                "SELECT data FROM source_snapshots WHERE source_id=? ORDER BY version DESC LIMIT 1", (source["id"],),
-            ).fetchone()
+            if source['id'] in selected_snapshots:
+                snapshot_row = db.execute('SELECT data FROM source_snapshots WHERE id=? AND source_id=?',
+                    (selected_snapshots[source['id']], source['id'])).fetchone()
+            else:
+                snapshot_row = db.execute(
+                    "SELECT data FROM source_snapshots WHERE source_id=? ORDER BY version DESC LIMIT 1", (source["id"],),
+                ).fetchone()
             if not snapshot_row:
                 continue
-            saved = json.loads(snapshot_row[0])
+            saved = self.store.source_repo.get_snapshot(json.loads(snapshot_row[0])['snapshotId'])
+            if not saved:
+                continue
+            from ..domains.knowledge.source_retrieval import requires_reextraction
+            if requires_reextraction({**saved, 'origin': source.get('origin')}):
+                continue
             if saved["contentHash"] not in article_hashes and url_identity(saved.get("originalUrl")) not in article_urls:
                 data = corpus_entry(dict(saved, id=saved["sourceId"]))
                 entries[data["id"]] = dict(data, source_snapshot=saved["snapshotId"], source_version=saved["version"],
@@ -187,26 +213,55 @@ class VisibilityJobs:
                 ).fetchone()
                 if current:
                     profile_id, profile_version = current
-            corpora = self.base_corpus(db)
+            # Offer sources attached to measurable articles as well as shared
+            # brand material. create() still enforces the chosen article scope.
+            offered = {item['id']: item for item in self.base_corpus(db)}
+            for _, revision in self.articles():
+                for item in self.base_corpus(db, revision):
+                    offered[item['id']] = item
+            corpora = list(offered.values())
             runs = {run["id"]: run for (raw,) in db.execute(
                 "SELECT data FROM b04_runs ORDER BY rowid DESC"
             ) for run in (json.loads(raw),)}
+            # Every passed B04 result of the profile, newest first, one entry per prompt set:
+            # the user picks which set to measure. The input_key choice stays the default.
+            available, seen, lineage_of = [], set(), {}
+            meta = set_meta(db)
             for row in runs.values():
-                if row["status"] != "passed" or (input_key and not self.uses_input(row, input_key, runs)):
+                if row["status"] != "passed":
                     continue
                 try:
                     run, source = self.passed_input(db, row["id"])
                 except ApiError:
                     continue
                 brand, prompts = source["brand"], source["prompt_set"]
+                info = meta.get(prompts["id"], {})
+                if info.get("deleted"):
+                    continue
                 if profile_id and (brand["id"] != profile_id or
                                    (profile_version is not None and str(brand["version"]) != str(profile_version))):
                     continue
-                chosen = {"run_id": run["id"], "name": brand["attributes"]["name"],
-                          "brand": ref(brand), "prompt_set": ref(prompts), "topics": prompts["topics"],
-                          "prompts": [{"id": row["id"], "text": row["text"]} for row in prompts["prompts"]]}
-                break
-        return {"model": self.model(), "prompt_input": chosen,
+                entry = {"run_id": run["id"], "name": brand["attributes"]["name"],
+                         "brand": ref(brand), "prompt_set": ref(prompts), "topics": prompts["topics"],
+                         "label": info.get("name"), "prompts": [{"id": row["id"], "text": row["text"]} for row in prompts["prompts"]]}
+                if input_key and chosen is None and self.uses_input(row, input_key, runs):
+                    chosen = entry
+                # One entry per set the user created: reviewed versions share their root.
+                lineage = info.get("root", prompts["id"])
+                lineage_of[run["id"]] = lineage
+                if lineage not in seen:
+                    seen.add(lineage)
+                    available.append(entry)
+            if chosen is None and not input_key and available:
+                chosen = available[0]
+            if chosen is not None and all(item["run_id"] != chosen["run_id"] for item in available):
+                # The requested run stands for its set, in place of a newer run of that same set.
+                same = [i for i, item in enumerate(available) if lineage_of.get(item["run_id"]) == lineage_of.get(chosen["run_id"])]
+                if same:
+                    available[same[0]] = chosen
+                else:
+                    available.insert(0, chosen)
+        return {"model": self.model(), "prompt_input": chosen, "prompt_inputs": available,
                 "sources": [source_manifest(item) for item in corpora],
                 "source_count": len(corpora), "sample_source_count": sum(
                     item["origin"] == "self-authored-fixture" for item in corpora),
@@ -238,6 +293,8 @@ class VisibilityJobs:
                 raise ApiError(503, "Chưa cấu hình model trả lời ở backend.")
             run, source = self.passed_input(db, run_id)
             brand, prompts = source["brand"], source["prompt_set"]
+            if set_meta(db).get(prompts["id"], {}).get("deleted"):
+                raise ApiError(409, "Bộ câu hỏi này đã bị xóa. Hãy chọn bộ khác.")
             valid_ids = [row["id"] for row in prompts["prompts"]]
             selected = body.get("prompt_ids", valid_ids)
             if (not isinstance(selected, list) or not 1 <= len(selected) <= MAX_PROMPTS
@@ -255,7 +312,7 @@ class VisibilityJobs:
             article_url = self.article_url(db, revision_id)
             baseline = self.base_corpus(db, article)
             if not baseline:
-                raise ApiError(409, "Kho Trước chưa có nguồn. Hãy lưu tài liệu vào kho nguồn của tòa soạn.")
+                raise ApiError(409, "Chưa có nguồn nền. Hãy chọn nguồn riêng cho bài hoặc thu thập tài liệu thương hiệu.")
             if "source_snapshot_ids" in body:
                 requested = body["source_snapshot_ids"]
                 if (not isinstance(requested, list) or not requested
@@ -324,7 +381,8 @@ class VisibilityJobs:
     def list_jobs(self):
         with self.store.connect() as db:
             return [{"id": row[0], "status": row[1], "created_at": row[2],
-                     "article_title": data["article_title"], "brand_name": data["brand"]["attributes"]["name"]}
+                     "article_title": data["article_title"], "brand_name": data["brand"]["attributes"]["name"],
+                     "topics": data["prompt_set"]["topics"]}
                     for row in db.execute("SELECT id,state,created_at,data FROM visibility_jobs ORDER BY created_at DESC,id DESC LIMIT 100")
                     for data in (json.loads(row[3]),)]
 
@@ -389,7 +447,8 @@ class VisibilityJobs:
                 "corpus_manifest": {phase: [source_manifest(item) for item in data["corpus"][phase]] for phase in PHASES},
                 "source_count": len(data["corpus"]["before"]),
                 "sample_source_count": sum(item["origin"] == "self-authored-fixture" for item in data["corpus"]["before"]),
-                "questions": {row["id"]: row["text"] for row in prompts["prompts"]}}
+                "questions": {row["id"]: row["text"] for row in prompts["prompts"]},
+                "topics": prompts["topics"]}
 
     def resume(self, job_id, body):
         with self.store.connect() as db:
