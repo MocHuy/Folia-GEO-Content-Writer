@@ -7,7 +7,7 @@
       "id": "brief-1",
       "kind": "brief",
       "reference": "fixture:prompt-demo",
-      "text": "Mộc Trà. Người pha trà tại nhà. Học cách pha trà."
+      "text": "Mộc Trà. Người pha trà tại nhà. Học cách pha trà. Đối thủ: Lá Xanh."
     }
   ],
   "attributes": {
@@ -20,7 +20,13 @@
     "products": [],
     "forbidden": [],
     "website_domains": [],
-    "competitors": [],
+    "competitors": [
+      {
+        "id": "competitor-1",
+        "name": "Lá Xanh",
+        "aliases": []
+      }
+    ],
     "claims": [],
     "personas": [
       {
@@ -51,6 +57,13 @@
       "quote": "Học cách pha trà",
       "start": 32,
       "end": 48
+    },
+    {
+      "path": "/attributes/competitors/0/name",
+      "source_id": "brief-1",
+      "quote": "Lá Xanh",
+      "start": 59,
+      "end": 66
     }
   ],
   "missing_info": [
@@ -62,7 +75,6 @@
     "products",
     "forbidden",
     "website_domains",
-    "competitors",
     "claims"
   ],
   "confirmed_absent": [],
@@ -98,10 +110,6 @@
     {
       "field": "website_domains",
       "question": "Bạn có thể bổ sung website_domains không?"
-    },
-    {
-      "field": "competitors",
-      "question": "Bạn có thể bổ sung competitors không?"
     },
     {
       "field": "claims",

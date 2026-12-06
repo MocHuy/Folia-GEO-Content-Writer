@@ -1,32 +1,40 @@
 import { useId, useState } from "react";
+import { Pencil } from "lucide-react";
 import { intentLabels } from "./types";
 import type { SemanticDedupResult } from "./types";
 
 export type ReviewChoices = Record<string, string | null>;
+type Decision = "both" | "left" | "right";
 
-export default function PromptDedupReview({ result, busy, consent, onCheck }: {
+/** Model reasons are shown only when they read as a sentence, never as an internal code. */
+const sentence = (text?: string | null) => text && !/^[\w.:-]+$/.test(text.trim()) ? text.trim() : "";
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+export default function PromptDedupReview({ result, busy, onCheck }: {
   result: SemanticDedupResult;
   busy: boolean;
-  consent: boolean;
   onCheck: (choices: ReviewChoices, distinctPairs: string[][]) => void;
 }) {
   const [distinctPairs, setDistinctPairs] = useState<Record<string, string[]>>({});
   const [choices, setChoices] = useState<ReviewChoices>({});
   const editorId = useId();
+  const groupId = useId();
   const [editing, setEditing] = useState<{ id: string; pair: string }>();
   const [draft, setDraft] = useState("");
   const rows = new Map((result.comparison_prompts ?? result.candidate_prompts).map(row => [row.id, row]));
   const kept = new Set(result.candidate_prompts.map(row => row.id));
   const pairs = [
-    ...(result.report.final_pairs?.protected_pairs ?? []).map(pair => ({ ...pair, note: "Vượt ngưỡng nhưng khác tiêu chí so sánh" })),
-    ...(result.report.final_pairs?.review_pairs ?? []).map(pair => ({ ...pair, note: pair.reason === "similar_purchase_request" ? "Nhu cầu mua tương tự" : "Sát ngưỡng lọc" })),
+    ...(result.report.final_pairs?.protected_pairs ?? []).map(pair => ({ ...pair, note: "Gần giống nhưng hỏi theo tiêu chí khác nhau." })),
+    ...(result.report.final_pairs?.review_pairs ?? []).map(pair => ({ ...pair,
+      note: pair.reason === "similar_purchase_request" ? "Cùng một nhu cầu mua." : "Gần tới ngưỡng bị coi là trùng." })),
     ...result.report.rounds.flatMap(round => round.removed.map(pair => ({
       left_id: pair.kept_id, right_id: pair.dropped_id, similarity: pair.similarity,
-      note: pair.reason === "same_answer" ? "Cùng nội dung trả lời · " + pair.explanation : "Đã lọc tự động",
+      note: [`Hệ thống đã tự bỏ ${pair.dropped_id} vì trùng ý.`, sentence(pair.explanation)].filter(Boolean).join(" "),
     }))),
     ...(result.report.final_pairs?.semantic_decisions ?? []).map(pair => ({
-      ...pair, note: (pair.verdict === "same_answer" ? "Cùng nội dung trả lời" :
-        pair.verdict === "different_answers" ? "Cần câu trả lời riêng" : "Cần xác nhận thêm") + " · " + pair.reason,
+      ...pair, note: [pair.verdict === "same_answer" ? "AI đánh giá hai câu có cùng câu trả lời." :
+        pair.verdict === "different_answers" ? "AI đánh giá mỗi câu cần câu trả lời riêng." : "AI chưa chắc chắn, cần bạn xác nhận.",
+      sentence(pair.reason)].filter(Boolean).join(" "),
     })),
   ];
   const decisions = new Map((result.report.final_pairs?.semantic_decisions ?? []).map(pair =>
@@ -48,68 +56,111 @@ export default function PromptDedupReview({ result, busy, consent, onCheck }: {
     });
   }
 
+  // The selected option always mirrors what will be saved, including earlier automatic removals.
+  function decisionOf(pairKey: string, left: string, right: string): Decision | undefined {
+    const keepLeft = included(left), keepRight = included(right);
+    if (keepLeft && keepRight) return distinctPairs[pairKey] ? "both" : undefined;
+    if (keepLeft) return "left";
+    if (keepRight) return "right";
+    return undefined;
+  }
+
+  function decide(pairKey: string, left: string, right: string, decision: Decision) {
+    setEditing(undefined);
+    if (decision === "both") {
+      setDistinctPairs(previous => ({ ...previous, [pairKey]: [left, right] }));
+      setChoices(previous => ({ ...previous, [left]: previous[left] ?? rows.get(left)!.text,
+        [right]: previous[right] ?? rows.get(right)!.text }));
+      return;
+    }
+    const [keep, drop] = decision === "left" ? [left, right] : [right, left];
+    if (!included(keep)) choose(keep, rows.get(keep)!.text);
+    choose(drop, null);
+  }
+
   if (!visiblePairs.length) return null;
-  return <details open>
-    <summary>Cặp câu cần rà ({visiblePairs.length})</summary>
-    <p>Giữ cả hai nếu mỗi câu cần một câu trả lời khác nhau. Bạn có thể sửa nội dung hoặc chọn lại câu được giữ.</p>
-    {!!result.report.final_pairs?.unreviewed_pair_count && <p>
-      Vòng này còn {result.report.final_pairs.unreviewed_pair_count} cặp ngoài giới hạn rà tự động 36 cặp.
-    </p>}
-    {visiblePairs.map(pair => {
+  // After the set passes, pairs are a record of what B04 already decided, not a to-do list.
+  const done = result.status === "passed";
+  const autoOnly = visiblePairs.every(pair => droppedPairs.has(`${pair.left_id}/${pair.right_id}`));
+  const decided = visiblePairs.filter(pair => decisionOf(`${pair.left_id}/${pair.right_id}`, pair.left_id, pair.right_id)).length;
+
+  const list = <ol className="b04-pairs">
+    {visiblePairs.map((pair, index) => {
       const pairKey = `${pair.left_id}/${pair.right_id}`;
-      return <fieldset key={pairKey} className="b04-review-pair" disabled={busy}>
-        <legend>{pair.left_id} ↔ {pair.right_id} · cosine {pair.similarity.toFixed(4)}</legend>
-        <p className="b04-review-reason">{pair.note}</p>
-        {pair.similarity < 0.9 ? <button type="button" className="button button-secondary" aria-pressed={!!distinctPairs[pairKey]}
-          onClick={() => {
-            setDistinctPairs(previous => ({ ...previous, [pairKey]: [pair.left_id, pair.right_id] }));
-            setChoices(previous => ({ ...previous, [pair.left_id]: rows.get(pair.left_id)!.text,
-              [pair.right_id]: rows.get(pair.right_id)!.text }));
-          }}> {distinctPairs[pairKey] ? "Đã xác nhận giữ cả hai" : "Giữ cả hai, khác mục tiêu"}</button> : <p className="b04-review-reason">Cosine từ 0,9: bỏ một câu hoặc sửa nội dung rồi kiểm tra lại.</p>}
-        <div className="b04-review-questions">
+      const decision = decisionOf(pairKey, pair.left_id, pair.right_id);
+      const strict = pair.similarity >= 0.9;
+      const name = `${groupId}-${index}`;
+      return <li key={pairKey} className="b04-pair" data-decided={decision ? "yes" : "no"}>
+        <div className="b04-pair-head">
+          <strong>Cặp {index + 1}</strong>
+          <span className="b04-pair-score" title={`Cosine ${pair.similarity.toFixed(3)}`}>Giống {percent(pair.similarity)}</span>
+          <span className="b04-pair-note">{pair.note}</span>
+        </div>
+        <div className="b04-pair-questions">
           {[pair.left_id, pair.right_id].map(id => {
             const row = rows.get(id);
             if (!row) return null;
             const keep = included(id);
-            return <section key={id} className="b04-review-question" data-kept={keep} aria-label={`Câu ${id}`}>
-              <div className="b04-review-meta">
-                <strong>{id}</strong>
-                <span className={`prompt-row-state ${keep ? "is-kept" : "is-dropped"}`}>{keep ? "Giữ" : "Bỏ"}</span>
+            const open = editing?.id === id && editing.pair === pairKey;
+            return <section key={id} className="b04-pair-question" data-kept={keep} aria-label={`Câu ${id}`}>
+              <div className="b04-pair-meta">
+                <span className="b04-pair-id">{id}</span>
                 <span className={`prompt-intent intent-${row.intent}`}>{intentLabels[row.intent]}</span>
+                <span className={`prompt-row-state ${keep ? "is-kept" : "is-dropped"}`}>{keep ? "Giữ" : "Bỏ"}</span>
               </div>
-              <p className="b04-review-text">{choices[id] ?? row.text}</p>
-              <p className="b04-review-topic">{row.topic}</p>
-              <div className="b04-review-buttons">
-                <button type="button" className="button button-secondary" onClick={() => choose(id, keep ? null : row.text)}>
-                  {keep ? `Bỏ ${id}` : `Giữ ${id}`}
-                </button>
-                <button type="button" className="button button-secondary" onClick={() => {
-                  setDraft(choices[id] ?? row.text);
-                  setEditing({ id, pair: pairKey });
-                }}>Sửa {id}</button>
-              </div>
-              {editing?.id === id && editing.pair === pairKey && <div className="b04-review-editor">
+              <p className="b04-pair-text">{choices[id] ?? row.text}</p>
+              {!done && !open && <button type="button" className="b04-pair-edit" disabled={busy}
+                aria-label={`Sửa ${id}`} onClick={() => { setDraft(choices[id] ?? row.text); setEditing({ id, pair: pairKey }); }}>
+                <Pencil size={12} aria-hidden="true" /> Sửa câu</button>}
+              {open && <div className="b04-pair-editor">
                 <label htmlFor={editorId}>Nội dung thay thế cho {id}</label>
-                <textarea id={editorId} rows={3} maxLength={1000} value={draft}
+                <textarea id={editorId} rows={3} maxLength={1000} value={draft} autoFocus
                   onChange={event => setDraft(event.target.value)} />
-                <div className="b04-review-buttons">
-                  <button type="button" className="button button-primary" disabled={!draft.trim()}
-                    onClick={() => { choose(id, draft.trim()); setEditing(undefined); }}>Áp dụng nội dung</button>
-                  <button type="button" className="button button-secondary" onClick={() => setEditing(undefined)}>Hủy sửa</button>
+                <div className="b04-pair-editor-actions">
+                  <button type="button" className="button button-primary button-small" disabled={!draft.trim()}
+                    onClick={() => { choose(id, draft.trim()); setEditing(undefined); }}>Áp dụng</button>
+                  <button type="button" className="button button-secondary button-small" onClick={() => setEditing(undefined)}>Hủy</button>
                 </div>
               </div>}
             </section>;
           })}
         </div>
-      </fieldset>;
+        {!done && <div className="b04-pair-choice" role="radiogroup" aria-label={`Quyết định cho cặp ${index + 1}`}>
+          {([["both", "Giữ cả hai"], ["left", `Chỉ giữ ${pair.left_id}`], ["right", `Chỉ giữ ${pair.right_id}`]] as const).map(([value, label]) =>
+            <label key={value} className="b04-pair-option" data-disabled={value === "both" && strict ? "yes" : "no"}>
+              <input type="radio" name={name} value={value} checked={decision === value}
+                disabled={busy || (value === "both" && strict)}
+                onChange={() => decide(pairKey, pair.left_id, pair.right_id, value)} />
+              <span>{label}</span>
+            </label>)}
+          {strict && <small>Giống từ 90%: chỉ giữ một câu, hoặc sửa một câu cho khác đi.</small>}
+        </div>}
+      </li>;
     })}
-    <div className="b04-review-footer">
-      <div>
-        <p role="status"><strong>Đang giữ {count} câu</strong>{count < 30 && ` · Cần thêm ít nhất ${30 - count} câu`}</p>
-        {!consent && <small>Tích xác nhận gửi dữ liệu tới model ở phần lọc trùng phía trên.</small>}
-      </div>
-      <button type="button" className="button button-primary" disabled={busy || !consent || count === 0 ||
-        !!editing || !Object.keys(choices).length} onClick={() => onCheck(choices, Object.values(distinctPairs))}>{count < 30 ? "Bổ sung câu còn thiếu và kiểm tra" : "Kiểm tra và lưu tập đã rà"}</button>
-    </div>
+  </ol>;
+
+  if (done) return <details className="b04-review is-done">
+    <summary>{autoOnly ? "Cặp đã tự lọc" : "Cặp đã rà"} ({visiblePairs.length})</summary>
+    {list}
   </details>;
+
+  return <section className="b04-review" aria-label="Rà soát cặp câu gần giống">
+    <div className="b04-review-intro">
+      <h3>Cặp câu gần giống nhau</h3>
+      <p>Với mỗi cặp, chọn giữ cả hai nếu mỗi câu cần một câu trả lời riêng, hoặc chỉ giữ một câu. Có thể sửa câu cho khác đi.</p>
+      {!!result.report.final_pairs?.unreviewed_pair_count && <p>
+        Còn {result.report.final_pairs.unreviewed_pair_count} cặp ngoài giới hạn rà tự động 36 cặp.
+      </p>}
+    </div>
+    {list}
+    <div className="b04-review-footer">
+      <p role="status">
+        <strong>Đã quyết định {decided}/{visiblePairs.length} cặp</strong>
+        <span>Đang giữ {count} câu{count < 30 ? `, còn thiếu ${30 - count} câu: hệ thống sẽ sinh bổ sung khi kiểm tra` : ""}</span>
+      </p>
+      <button type="button" className="button button-primary" disabled={busy || count === 0 ||
+        !!editing || !Object.keys(choices).length} onClick={() => onCheck(choices, Object.values(distinctPairs))}>
+        {count < 30 ? "Bổ sung câu thiếu và kiểm tra" : "Kiểm tra và lưu tập đã rà"}</button>
+    </div>
+  </section>;
 }

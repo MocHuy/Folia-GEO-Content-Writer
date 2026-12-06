@@ -1,4 +1,3 @@
-import { ListChecks } from "lucide-react";
 import { ApiError, post } from "../../api";
 import type { BrandProfile } from "../brand-brief/types";
 import PromptGenerationPanel from "./PromptGenerationPanel";
@@ -41,7 +40,7 @@ export default function BrandPromptGeneration({ profile, handoff, initialResult 
   initialResult?: PromptResult;
 }) {
   return <section className="prompt-generation brand-prompt-generation" aria-labelledby="brand-prompt-title">
-    <h2 id="brand-prompt-title"><ListChecks size={20} aria-hidden="true" />Sinh tập câu hỏi</h2>
+    <h2 id="brand-prompt-title" className="sr-only">Sinh bộ câu hỏi</h2>
     <PromptGenerationPanel brand={profile} generate={generate} mode="provider" handoff={handoff} initialResult={initialResult} />
   </section>;
 }

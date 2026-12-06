@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Request } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 const brandDetails = {
   description: "Thương hiệu trà thảo mộc của nhóm",
@@ -83,14 +84,20 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   await page.keyboard.press("Escape");
   await expect(schedule).toBeFocused();
   await schedule.click();
-  await calendar.getByRole("button", { name: "Mở Lọc trùng prompt" }).click();
+  await calendar.getByRole("button", { name: "Mở Câu hỏi khách hàng" }).click();
   await expect(page).toHaveURL(new RegExp(`#newsrooms/${room.id}/prompt-dedup$`));
-  await page.getByText("Nhập JSON B01/B03 mới và kiểm tra phía server").click();
-  await page.getByRole("button", { name: "Điền mẫu B01/B03 viết sẵn" }).click();
-  const savedPrompt = page.waitForResponse((response) =>
-    response.url().endsWith("/api/b04/inputs") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Kiểm tra và lưu phiên bản" }).click();
-  expect((await savedPrompt).ok()).toBeTruthy();
+  await expect(page.getByRole("navigation", { name: "Điều hướng tòa soạn" })
+    .getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toHaveAttribute("aria-current", "page");
+  // The owner's page is the guided flow; the authored sample set is saved directly for the calendar.
+  const savedPrompt = await page.request.post("/api/b04/inputs", {
+    headers: { "X-Folio-Newsroom": room.id },
+    data: {
+      brand: JSON.parse(readFileSync("data/runtime/b04-trial-brand.json", "utf8")),
+      prompt_set: JSON.parse(readFileSync("data/runtime/b04-trial-prompts.json", "utf8")),
+      origin: "authored_fixture",
+    },
+  });
+  expect(savedPrompt.ok(), await savedPrompt.text()).toBeTruthy();
 
   await page.goto(`/#newsrooms/${room.id}`);
   await schedule.click();
@@ -150,10 +157,11 @@ test("navigation keeps the main tools and the account shortcut", async ({ page }
   await expect(navigation.getByRole("button", { name: "Nhật ký hoạt động" })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Tài liệu", exact: true })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveCount(0);
+  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Xem trước giao diện" })).toHaveCount(0);
   await page.goto("/#prompt-dedup");
   await expect(page).toHaveURL(/#prompt-dedup$/);
-  await expect(page.getByLabel("Tập prompt và phiên bản đã lưu")).toBeVisible();
+  await expect(page.getByLabel("Bộ câu hỏi đã lưu")).toBeVisible();
   await page.getByRole("button", { name: /Tài khoản User/ }).click();
   await page.getByRole("menuitem", { name: "Hồ sơ cá nhân" }).click();
   await expect(page).toHaveURL(/#profile$/);

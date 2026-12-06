@@ -4,6 +4,7 @@ import copy
 from pathlib import Path
 
 from .semantic_dedup import deduplicate_prompt_set
+from .prompt_generation import prepare_inputs
 
 MODEL = dict(provider='fixture', name='synthetic-orthogonal-fixture', revision='mechanism-only-v1')
 
@@ -54,7 +55,7 @@ class DemoRefillClient:
         data = json.loads(user)
         context = data
         if (data['brand_profile'] != self.initial['brand_profile'] or data['topics'] != self.initial['topics']
-                or data['attributes'] != {k:self.brand['attributes'][k] for k in data['attributes']}
+                or data['attributes'] != prepare_inputs(self.brand, data['topics'])
                 or data.get('count') != 1 or context.get('retained_prompts') != self.kept
                 or context.get('reserved_prompt_ids') != sorted(p['id'] for p in self.initial['prompts'])):
             raise ValueError('Refill fixture supports only its exact labelled input.')

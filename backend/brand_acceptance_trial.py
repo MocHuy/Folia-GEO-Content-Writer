@@ -267,7 +267,8 @@ class BrandModelEvaluation:
         if not self.embedding_factory:
             raise ApiError(503, 'Chưa cấu hình embedding để kiểm tra năm tình huống.')
         from .brand_acceptance import GOLD, read_json
-        cases = [c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01']
+        from .brand_scenario_trial import uc01_run_order
+        cases = uc01_run_order([c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01'])
         arguments = self.reserve('intent', confirmed, new_run=True)
         campaign = dict(id=str(time.time_ns()), state='running', phase='intent', intent_completed=0,
             scenarios_completed=0, scenarios_passed=0, token_budget=token_budget, charged_tokens=0,
@@ -283,7 +284,7 @@ class BrandModelEvaluation:
 
     def run_full(self, arguments, campaign):
         from .brand_acceptance import GOLD, read_json
-        from .brand_scenario_trial import TokenLedger, BudgetClient, BudgetEmbeddings, uc01_case, publish_evidence, save
+        from .brand_scenario_trial import TokenLedger, BudgetClient, BudgetEmbeddings, uc01_case, uc01_run_order, publish_evidence, save
         directory=self.directory/'uc01-runs'/campaign['id']
         ledger=None
         embedding=None
@@ -306,7 +307,7 @@ class BrandModelEvaluation:
                 return
             campaign['phase']='scenarios'
             embedding=self.embedding_factory()
-            for case in [c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01']:
+            for case in uc01_run_order([c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01']):
                 item=next(row for row in campaign['scenarios'] if row['id']==case['id'])
                 item['status']='running'
                 with self.lock:

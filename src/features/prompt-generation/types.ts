@@ -37,6 +37,10 @@ export interface SavedPromptInput {
   brand: BrandProfile;
   prompt_set: PromptSet;
   origin: string;
+  /** Name the user gave the whole set; absent means the topics label it. */
+  set_name?: string;
+  /** Set id the user created, when this input is a reviewed copy of it. */
+  set_root?: string;
   review_of?: string;
   manual_ids?: string[];
   review_issues?: RuleIssue[];
@@ -44,6 +48,8 @@ export interface SavedPromptInput {
 
 export interface PromptHandoff {
   integrated?: boolean;
+  /** A set is saved and shown by Lọc trùng below: fold the topic form to one line, hide the pre-dedup table. */
+  collapsed?: boolean;
   onGenerated?: (result: PromptResult) => Promise<void>;
   onProgress?: (phase: string) => void;
   onResultChange: (result: PromptResult | undefined) => void;

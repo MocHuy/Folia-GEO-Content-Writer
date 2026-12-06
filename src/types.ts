@@ -16,6 +16,7 @@ export type Page =
   | "knowledge"
   | "brand-workflow"
   | "prompt-dedup"
+  | "brand-visibility"
   | "articles"
   | "preview"
   | "profile";

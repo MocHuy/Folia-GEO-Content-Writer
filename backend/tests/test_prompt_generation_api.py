@@ -21,10 +21,14 @@ class RecordingClient(DemoPromptClient):
                 for row in json.loads(kwargs['user'])['items']]})
         if kwargs['name'] == 'brand_prompt_plan':
             return dict(data={'groups': {intent: [
-                dict(topic=row['topic'], persona=row['persona'], aspect='Khía cạnh cụ thể ' + str(index+1),
+                dict(topic=row['topic'], persona=row['persona'], aspect='Khía cạnh cụ thể của Lá Xanh ' + str(index+1),
                      answer_goal='Mục tiêu trả lời riêng ' + str(index+1))
                 for index,row in enumerate(demo_candidate()['prompts']) if row['intent'] == intent]
                 for intent in ('informational', 'navigational', 'commercial', 'transactional')}}, usage=None)
+        if kwargs['name'] == 'prompt_quality_review':
+            from backend.prompt_review import CRITERIA
+            return dict(data={'judgments': [dict(id=row['id'], observed_intent=row['intent'],
+                **{key: 'pass' for key in CRITERIA}) for row in json.loads(kwargs['user'])['candidates']]}, usage=None)
         return super().json(**kwargs)
 
 
@@ -47,19 +51,23 @@ def test_prompt_api_loads_pinned_profile_and_validates_before_calling(tmp_path):
     assert result['prompt_set']['brand_profile'] == {'id': profile['id'], 'version': 1}
     assert result['report']['passed'] and result['report']['total'] == 30
     assert set(stub.requests[0]) == {'attributes', 'topics', 'target_total', 'minimum_per_intent',
-                                     'observed_intent_counts', 'repair_issues', 'required_counts'}
+                                     'observed_intent_counts', 'repair_issues', 'required_counts',
+                                     'navigational_brand_slots', 'minimum_per_group'}
     assert stub.requests[0]['target_total'] == 30
     assert stub.requests[0]['minimum_per_intent'] == 5
+    assert stub.requests[0]['navigational_brand_slots'] == 3
     assert stub.requests[0]['repair_issues'] == []
     assert set(stub.requests[2]) == {'brand_profile', 'attributes', 'topics', 'repair_issues', 'coverage_plan'}
     assert len(stub.requests[2]['coverage_plan']) == 30
     assert result['planning']['calls'] == 1
     assert result['planning']['review_calls'] == result['intent_review']['calls'] == 1
+    assert result['quality_review']['status'] == 'accepted' and result['quality_review']['origin'] == 'fixture'
     assert client.get('/api/brand-profiles').json()['active'] is None
 
     login(client, 'writer')
     assert client.post(endpoint, json={'topics': TOPICS}).status_code == 403
-    assert len(stub.requests) == 4
+    # Plan, intent review of plan, generation, intent review, quality review; writer adds none.
+    assert len(stub.requests) == 5
 
 
 def test_admin_exposes_offline_b03_manual_review(tmp_path, monkeypatch):

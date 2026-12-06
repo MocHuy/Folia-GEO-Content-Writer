@@ -123,6 +123,12 @@ CREATE TABLE IF NOT EXISTS b04_runs (
     UNIQUE(owner, token)
 );
 
+CREATE TABLE IF NOT EXISTS b04_set_meta (
+    set_id VARCHAR(128) PRIMARY KEY,
+    name VARCHAR(200),
+    deleted INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS raw_source_html (
     sha256 TEXT PRIMARY KEY,
     body BYTEA NOT NULL

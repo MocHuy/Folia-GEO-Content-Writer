@@ -101,6 +101,21 @@
   margin: 0 0 8px;
   font-size: 12px;
 }
+.brand-profile-competitors {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.brand-profile-competitors h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.brand-profile-competitors .brand-profile-note {
+  margin: 0;
+}
 .brand-persona-row {
   display: grid;
   gap: 10px;

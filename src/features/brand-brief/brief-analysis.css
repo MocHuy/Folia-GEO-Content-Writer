@@ -133,7 +133,7 @@
 .brief-notice { margin: .8rem 0; font-size: .8rem; }
 .brief-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
   gap: 1rem;
   align-items: start;
 }
@@ -144,6 +144,9 @@
   background: var(--surface);
   padding: .95rem 1rem;
 }
+.brief-field-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 1.5rem; align-items: start; }
+.brief-field-group { min-width: 0; }
+.brief-field-group h3 { margin: 0 0 .5rem; padding-bottom: .4rem; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
 .brief-fields { margin: 0; }
 .brief-fields > div { padding: .62rem 0; border-bottom: 1px solid var(--line); }
 .brief-fields > div:first-child { padding-top: 0; }
@@ -208,7 +211,11 @@
 .brief-evidence table { border-collapse: collapse; width: 100%; text-align: left; font-size: .75rem; }
 .brief-evidence th, .brief-evidence td { padding: .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 .brief-evidence caption { text-align: left; color: var(--muted); padding: .6rem; }
+@media (max-width: 1100px) {
+  .brief-field-groups { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) {
   .brief-columns { grid-template-columns: 1fr; }
+  .brief-field-groups { grid-template-columns: 1fr; }
   .brief-side { grid-row: 1; }
 }

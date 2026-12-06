@@ -39,7 +39,9 @@ const args =
       ? ["-m", "backend.eval"]
       : ["-m", "backend"];
 if (mode === "test") mkdirSync(".local", { recursive: true });
-const child = spawn(python, args, { stdio: "inherit" });
+// Windows consoles default to a legacy code page that cannot print Vietnamese JSON.
+const env = { ...process.env, PYTHONIOENCODING: process.env.PYTHONIOENCODING || "utf-8" };
+const child = spawn(python, args, { stdio: "inherit", env });
 child.on("error", () => {
   console.error("Không chạy được Python. Kiểm tra .venv.");
   process.exitCode = 1;
