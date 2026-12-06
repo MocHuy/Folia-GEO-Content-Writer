@@ -25,13 +25,14 @@ Người dùng cung cấp brand brief/brand kit và 1-3 chủ đề. Agent chu�
 
 | Bước | Hành vi hiện có | Giới hạn cần nói rõ |
 | --- | --- | --- |
-| B02: hồ sơ | Nhập theo mẫu hoặc dán brief; phân loại đoạn nguồn rồi trích xuất. Lưu phiên bản, nguồn, đoạn trích, vị trí và thông tin còn thiếu. Có thể dùng lại hồ sơ tòa soạn. | Đoạn trích khớp nguồn không tự chứng minh đã trích đủ hoặc đúng mọi dữ kiện. |
+| B02: hồ sơ | Hai đường vào. Đường chính dùng brand kit nhập lúc tạo tòa soạn, chuyển thẳng thành hồ sơ không qua AI. Đường agent nhận brief tự do (chỉ dán văn bản), phân loại đoạn nguồn rồi trích xuất. Cả hai lưu phiên bản, nguồn, đoạn trích, vị trí và thông tin còn thiếu. | Đoạn trích khớp nguồn không tự chứng minh đã trích đủ hoặc đúng mọi dữ kiện. Năm ca kiểm thử chỉ đo đường brief tự do. |
+| Làm rõ thông tin thiếu | Hồ sơ có brief: câu trả lời được ghép vào brief và AI phân tích lại. Hồ sơ không có brief (lấy từ tòa soạn): câu trả lời ghi thẳng vào hồ sơ qua API chỉnh sửa, nguồn ghi `user:clarification`, tuyên bố mới mang trạng thái chưa xác minh. | Câu trả lời ghi thẳng không được AI hay ai khác kiểm lại; chỉ là thông tin người dùng nhập. |
 | Bổ sung website | Với tên miền công khai hợp lệ, đọc tối đa 5 trang cùng phạm vi tên miền. Người dùng xem đoạn trích và chọn thông tin muốn lưu. | Nội dung website là dữ liệu không tin cậy; không được dùng làm lệnh thay quy tắc. |
 | B03: câu hỏi | Nhận 1-3 chủ đề và đúng phiên bản hồ sơ. Lập kế hoạch, sinh câu hỏi, kiểm hợp đồng và rà ý định theo nội dung. Sửa vị trí vi phạm trong giới hạn hữu hạn. | Kiểm luật và phân loại intent không thay đánh giá bám hồ sơ, độ tự nhiên hoặc khả năng khử trùng. |
 | B04: lọc trùng | Sau **Tạo bộ câu hỏi**, tập vừa sinh được lưu và chuyển tự động sang B04. Rà embedding/cosine, sinh bù tối đa 3 lượt; khi cần thì dừng để người dùng rà cặp. | Không còn yêu cầu bấm nút “Chuyển sang lọc trùng” như hướng dẫn cũ. |
 | Lưu và bàn giao | Giữ phiên bản hồ sơ, bộ câu hỏi, báo cáo và lịch sử. Chỉ tập hoàn tất kiểm tra mới được dùng cho phép đo UC07. | Tập đang đề xuất hoặc cần rà không được gọi là tập cuối đã đạt. |
 
-Điều kiện đầu vào để tạo câu hỏi gồm tên thương hiệu và chân dung khách hàng hợp lệ. Giao diện dùng lại hồ sơ của tòa soạn, không yêu cầu nhập lại toàn bộ brief. Phản hồi của thao tác cũ không được tự tiếp tục lưu sang tòa soạn khác sau khi chuyển ngữ cảnh.
+Điều kiện đầu vào để tạo câu hỏi gồm tên thương hiệu và chân dung khách hàng hợp lệ. Giao diện dùng lại hồ sơ của tòa soạn, không yêu cầu nhập lại toàn bộ brief. Từ ngày 06/12/2026 bỏ chế độ "Điền theo mẫu" trong phần brief vì trùng form thương hiệu của tòa soạn, và chỉ hiện "Xem hoặc sửa brief" khi hồ sơ thật sự đến từ brief; hồ sơ lấy từ tòa soạn hiện "Phân tích từ brief khác". Phản hồi của thao tác cũ không được tự tiếp tục lưu sang tòa soạn khác sau khi chuyển ngữ cảnh.
 
 ### 2.2. Quy tắc và xử lý lỗi
 
@@ -119,7 +120,7 @@ Theo từng tình huống qua năm lượt: thiếu sản phẩm 5/5, khẳng đ
 | --- | --- | --- |
 | 1 | Đã có một campaign đạt 5/5 (lượt 5 ngày 06/12/2026). Nếu cần chứng minh độ ổn định, chạy thêm lượt trên cùng bản code, mỗi lượt khoảng 200 đến 260 nghìn token. | Ghi tỷ lệ đạt theo số lượt, không chỉ lượt tốt nhất. Không ghép các ca đạt từ nhiều lượt. |
 | 2 | Nhờ thành viên khác duyệt bộ 40 nhãn và những ca ranh giới. | Reviewer, ID bất đồng, lý do và bản gold đã chốt; chấm lại output đã lưu nếu input/policy không đổi. |
-| 3 | Chấm riêng hồ sơ và câu hỏi về độ đầy đủ, bám persona/topic, tiền giả định và độ tự nhiên. | Bảng nhận xét theo ID/đoạn nguồn, lỗi cụ thể và cách sửa. |
+| 3 | Chấm riêng hồ sơ và câu hỏi về độ đầy đủ, bám persona/topic, tiền giả định và độ tự nhiên. Phiếu chấm đã soạn ngày 06/12/2026: [cham-chat-luong-uc01.md](cham-chat-luong-uc01.md) (hồ sơ About Coffee bản 2, bộ 30 câu cold brew), chờ thành viên khác chấm. | Bảng nhận xét theo ID/đoạn nguồn, lỗi cụ thể và cách sửa. |
 | 4 | Kiểm ngữ nghĩa cặp câu và bàn giao minh chứng có thể đọc lại. | Quyết định cặp, báo cáo cosine, phiên bản/hash hồ sơ và PromptSet, model/cấu hình, usage và lỗi còn lại. |
 
 
