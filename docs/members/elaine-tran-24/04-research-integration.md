@@ -12,6 +12,20 @@ Commit đầu `cf669ee` đã đưa các module tìm kiếm vào repo. Commit b�
 
 ## Sử dụng
 
+### Fallback dịch vụ AI
+
+`backend/provider.py` tạo chuỗi provider chính, OpenAI tùy chọn rồi Upstage tùy chọn; `backend/llm/fallback.py` chuyển sang provider kế tiếp khi lỗi mạng, timeout, HTTP chuyển hướng (bao gồm 302), giới hạn dịch vụ hoặc output không hợp lệ. Lỗi request 400 và hết ngân sách workflow không kích hoạt fallback. Provider vừa lỗi được tạm bỏ qua 60 giây; các lần thử vẫn tính chung ngân sách và báo provider/model thực tế.
+
+Để bật Upstage fallback, thêm key và tên model chat bạn được cấp vào `.env` backend:
+
+```dotenv
+UPSTAGE_API_KEY=<upstage-api-key>
+UPSTAGE_BASE_URL=https://api.upstage.ai/v1
+UPSTAGE_MODEL=<upstage-chat-model>
+```
+
+Thiếu key hoặc model thì Upstage không được thêm vào chuỗi. Không dùng lại UIT key cho Upstage. Key riêng chỉ gửi tới endpoint chính thức của provider, không theo redirect sang trang đăng nhập. `OPENAI_API_KEY` và `OPENAI_MODEL` là tùy chọn; để trống nếu muốn bỏ qua OpenAI. Sau khi sửa env, chạy `docker compose up -d --force-recreate backend` trong bản clone để container nhận cấu hình mới. Test fallback dùng `httpx.MockTransport`, không đọc `.env` hoặc gọi model thật.
+
 Cấu hình `GOOGLE_SAFE_BROWSING_API_KEY`, Tavily và LLM theo [task search](01-search-tu-do.md). Chọn tòa soạn, mở bài, nhập câu hỏi mục tiêu rồi chạy tìm nguồn web. Xem hoạt động Khám phá nguồn và Nghiên cứu trong allowlist. Có thể dừng và chạy tiếp từ checkpoint; domain lỗi tạm thời chỉ thử lại khi có thao tác tương ứng.
 
 ## Kiểm tra và giới hạn
