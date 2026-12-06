@@ -1,14 +1,14 @@
 services:
   postgres:
     image: postgres:16
-    container_name: folio-postgres
+    container_name: folio-test-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: folio
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: folio_db
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - folio_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +21,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: folio-backend
+    container_name: folio-test-backend
     restart: unless-stopped
     depends_on:
       postgres:
@@ -43,7 +43,7 @@ services:
               count: 1
               capabilities: [gpu]
     ports:
-      - "127.0.0.1:3001:3001"
+      - "127.0.0.1:3002:3001"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3001/api/health"]
       interval: 5s
@@ -59,7 +59,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.frontend
-    container_name: folio-frontend
+    container_name: folio-test-frontend
     restart: unless-stopped
     depends_on:
       backend:
@@ -69,7 +69,7 @@ services:
       - BACKEND_HOST=backend
       - PORT=3001
     ports:
-      - "127.0.0.1:5173:5173"
+      - "127.0.0.1:5174:5173"
     volumes:
       - ./src:/app/src:z
       - ./public:/app/public:z

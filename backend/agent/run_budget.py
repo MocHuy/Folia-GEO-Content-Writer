@@ -1,9 +1,9 @@
 """Server-owned call limits for an article run."""
 
-DEFAULT_RUN_CALLS = 50
+DEFAULT_RUN_CALLS = 24
 LEGACY_RUN_CALLS = 24
 
-STAGE_LIMITS = {'discovery': 30, 'metadata': 90, 'research': 120, 'writing': 50, 'verification': 60}
+STAGE_LIMITS = {'discovery': 30, 'metadata': 90, 'research': 120, 'verification': 60}
 
 
 def budget_stage(node, name=''):
@@ -20,6 +20,12 @@ def budget_stage(node, name=''):
 
 def reserve(article, stage):
     from backend.provider import ProviderError
+    if stage not in STAGE_LIMITS:
+        article['budgetStage'] = stage
+        if article.get('runCallCount', 0) >= article.get('maxRunCalls', 24):
+            raise ProviderError('run_budget', 'Đã chạm giới hạn lời gọi AI của lần chạy này.')
+        article['runCallCount'] = article.get('runCallCount', 0) + 1
+        return
     ledger = article.setdefault('stageBudgets', {}).setdefault(stage, {
         'limit': STAGE_LIMITS[stage], 'calls': 0, 'retries': 0, 'fallbacks': 0})
     article['budgetStage'] = stage

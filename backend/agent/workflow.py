@@ -35,9 +35,19 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     a['engine'] = 'ai'
     a['model'] = client.model
     from .run_budget import reserve, budget_stage
-    # Legacy helpers accept a global ceiling; reserve() enforces independent
-    # stage ceilings, including every provider retry and fallback request.
-    limit = float('inf')
+    # Only UC2/UC4 use stage budgets. Other stages retain main's shared ceiling.
+    legacy_limit = a.get('maxRunCalls', 24)
+    knowledge_stage = a.get('stageIndex', -1) in {-1, 1} or a.get('stageIndex', -1) < -2
+    limit = float('inf') if knowledge_stage else legacy_limit
+    if a.get('runCallCount', 0) >= limit:
+        if a.get('stageIndex') == 2 and a.get('writerContractVersion'):
+            a.update(status='review', progress=100, lastError='Hết ngân sách trước khi hoàn tất Editor toàn bài.')
+            log(a, 'editor', a['lastError'], 'warning')
+            return
+        r = a.get('verification') or begin(a)
+        r.update(complete=False, phase='incomplete', uncheckedReason='Đã chạm giới hạn lời gọi; còn nội dung chưa kiểm.')
+        a.update(status='review', progress=100)
+        return
     current_budget = 'research'
     def progress(node, message, **details):
         if observe:
@@ -54,8 +64,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         progress('writer', 'Đã điền nội dung vào bản thảo.', model=client.model, preview=snapshot)
 
     def call(node, system, data, schema, name, max_tokens, validate_output=None, *, temperature=None):
-        nonlocal current_budget
+        nonlocal current_budget, limit
         current_budget = budget_stage(node, name)
+        from .run_budget import STAGE_LIMITS
+        limit = float('inf') if current_budget in STAGE_LIMITS else legacy_limit
         h, e = (content_hash(a), evidence_hash(a))
         if editorial_context and node in ('outline', 'writer', 'editor'):
             system += ('\nÁp dụng quy tắc biên tập trong newsroom_context nếu phù hợp với hồ sơ thương hiệu và '
@@ -70,7 +82,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             retryable.add('token_limit')
         draft_to_repair = None
         for attempt in range(attempts):
-            if attempt:
+            if attempt and current_budget in STAGE_LIMITS:
                 a['stageBudgets'][current_budget]['retries'] += 1
             repairing_meta = draft_to_repair is not None
             request_schema = META_DESCRIPTION_REPAIR if repairing_meta else schema
@@ -154,8 +166,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     **({'provider': response['provider'], 'providerFallbacks': response.get('providerFallbacks', [])}
                        if response.get('provider') else {})})
                 fallbacks = len(response.get('providerFallbacks', []))
-                a['stageBudgets'][current_budget]['fallbacks'] += fallbacks
-                a['stageBudgets'][current_budget]['retries'] += max(0, response.get('usage', {}).get('requestCount', 1) - 1 - fallbacks)
+                if current_budget in STAGE_LIMITS:
+                    a['stageBudgets'][current_budget]['fallbacks'] += fallbacks
+                    a['stageBudgets'][current_budget]['retries'] += max(0, response.get('usage', {}).get('requestCount', 1) - 1 - fallbacks)
                 result = validate(request_schema, response['data'], node)
                 if repairing_meta:
                     merged_draft = {**draft_to_repair, 'meta_description': result['meta_description']}
@@ -178,7 +191,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             except ProviderError as error:
                 if response is None:
                     fallbacks = len(getattr(error, 'provider_fallbacks', []))
-                    ledger = a.get('stageBudgets', {}).get(current_budget)
+                    ledger = a.get('stageBudgets', {}).get(current_budget) if current_budget in STAGE_LIMITS else None
                     if ledger:
                         ledger['fallbacks'] += fallbacks
                         ledger['retries'] += max(0, getattr(error, 'request_count', 1) - 1 - fallbacks)

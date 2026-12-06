@@ -10,6 +10,56 @@
 
 ---
 
+
+## Phạm vi ngân sách gọi AI
+
+`main` chưa có `backend/agent/run_budget.py`; workflow dùng trần tổng `maxRunCalls` (mặc định 24) và bộ đếm `runCallCount`.
+
+Ngân sách riêng chỉ áp dụng UC2 (discovery 30, metadata 90, research 120) và UC4 (verification 60). Writer/Editor dùng lại trần tổng trên main, không còn trần writing riêng 50. Retry/fallback vẫn tính mỗi request thật; lượt UC2/UC4 vẫn tăng bộ đếm tổng như trước, nên có thể làm Writer/Editor chạm trần. Không tự nâng trần của các UC khác.
+
+File sửa cho phần này: `backend/agent/run_budget.py` bỏ ngân sách writing; `backend/agent/workflow.py` khôi phục kiểm tra trần và hành vi review của main cho Writer/Editor; `backend/runtime.py` chỉ tạm dừng theo ngân sách riêng UC2/UC4; `backend/api/articles.py` chỉ tăng ngân sách giai đoạn thuộc UC2/UC4 khi tiếp tục. Test regression nằm trong `backend/tests/test_budget_scope.py`.
+
+Kiểm tra offline: 105 passed, 3 failed trong nhóm ngân sách, research controls, fallback, provider workflow và Writer. Ba lỗi Writer thuộc `test_outline_repairs_at_most_twice_and_records_trace`, đã tái hiện với workflow HEAD trước sửa ngân sách; chưa được sửa trong lần này.
+
+## Lưu ý khi chạy Docker
+
+Chạy các lệnh dưới đây tại thư mục gốc repo, nơi có `docker-compose.yml`.
+
+- Compose hiện yêu cầu GPU NVIDIA và đặt `EMBEDDING_DEVICE: cuda`. Máy cần driver NVIDIA và Docker có quyền sử dụng GPU; có thể kiểm tra bằng `docker compose exec -T backend nvidia-smi` khi backend đã chạy.
+- Máy chỉ có CPU cần chỉnh cấu hình Compose cục bộ: bỏ khối `backend.deploy.resources.reservations.devices` yêu cầu NVIDIA và đổi `backend.environment.EMBEDDING_DEVICE` thành `cpu`. Chỉ đổi `.env` là chưa đủ vì giá trị trong Compose được ưu tiên. Image hiện vẫn cài PyTorch bản CUDA nên tải nặng dù chạy CPU; không đổi sang wheel CPU khi còn assertion `torch.version.cuda` trong Dockerfile.
+- F2LLM cần tải model/tokenizer từ Hugging Face lần đầu. Cài xong Torch chưa có nghĩa model đã được tải. Lỗi `Failed to resolve huggingface.co` là lỗi DNS/mạng của container; kiểm tra kết nối trước khi thử lại. Cache nằm trong volume runtime qua `HF_HOME`; không xóa volume để sửa lỗi tải model.
+- Điền mật khẩu PostgreSQL và các key/model cần dùng trong `.env`. Để bật chat fallback, phải điền cả key lẫn chat model theo [hướng dẫn fallback](05-model-fallback.md). Không commit `.env` hoặc key thật.
+- Khi đổi `.env` hoặc cấu hình Compose, tạo lại backend bằng `docker compose up -d --no-deps --force-recreate backend`. Khi đổi `requirements.txt` hoặc Dockerfile, cần build lại image.
+- Nếu chạy hai bản clone cùng lúc, tên project khác nhau chưa đủ tránh trùng `container_name` và cổng host. Bản test cục bộ dùng tên `folio-test-*`, cổng PostgreSQL `5433`, backend `3002`, frontend `5174`; đây là cấu hình test riêng, không phải cổng mặc định của repo. Không đưa các thay đổi riêng này vào commit tính năng.
+- Không chạy `docker compose down -v` nếu muốn giữ dữ liệu PostgreSQL và cache model, vì tùy chọn `-v` xóa các volume do Compose quản lý.
+
+### Kiểm tra dependency MCP và chạy test
+
+`requirements.txt` đã có `mcp==1.30.0`. Image backend dùng Python 3.11; MCP cần Python từ 3.10. Thiếu `mcp` trong venv trên máy không đồng nghĩa container cũng thiếu.
+
+```powershell
+docker compose exec -T backend python -c "from importlib.metadata import version; print(version('mcp'))"
+```
+
+Nếu container chưa có dependency sau khi pull code:
+
+```powershell
+docker compose build backend
+docker compose up -d --no-deps --force-recreate backend
+```
+
+Để chạy test offline với dependency của image, mount repo vào container tạm để nạp cả `conftest.py` ở thư mục gốc. Không truyền `.env` hoặc các key thật vào container test:
+
+```powershell
+docker run --rm --network none --entrypoint python --mount "type=bind,source=$($PWD.Path),target=/app,readonly" --workdir /app nhom-19-test-backend -m pytest backend/tests/test_auth_storage.py -q --tb=short -p no:cacheprovider --basetemp=/tmp/folio-auth-tests
+```
+
+Lệnh trên dùng tên image của bản clone test. Nếu tên image khác, xem cột IMAGE trong `docker compose images` và thay `nhom-19-test-backend` tương ứng. Có thể thay đường dẫn test bằng bộ test cần kiểm tra. Cài đủ MCP chỉ giải quyết lỗi import; không tự sửa các assertion đang thất bại ở test hồ sơ thương hiệu hoặc visibility.
+
+### Phạm vi ghi chú lần này
+
+Chỉ bổ sung README này để người nhận biết điều kiện chạy Docker, tránh xung đột giữa hai clone và kiểm tra dependency trước khi test. Không thay đổi Dockerfile, Compose, dependency hay hành vi UC trong lần cập nhật tài liệu này.
+
 ## Cập nhật UC-02 ngày 05/12/2026
 
 Ba task được bàn giao theo thứ tự commit, đối chiếu với HEAD `5be876c` (`repair source workflow and add free search tool, fix uc2`):

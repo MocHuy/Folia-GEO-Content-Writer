@@ -94,7 +94,9 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 article_id, newsroom_id or candidate.get('newsroomId'), candidate.get('runId'),
                 stage, failure['code'], failure['httpStatus'],
             )
-            candidate.update(status="paused_by_budget" if failure["code"] == "run_budget" else "failed", lastError=workflow_failure_message(failure, detail),
+            from .agent.run_budget import STAGE_LIMITS
+            scoped_budget = candidate.get('budgetStage') in STAGE_LIMITS
+            candidate.update(status="paused_by_budget" if failure["code"] == "run_budget" and scoped_budget else "failed", lastError=workflow_failure_message(failure, detail),
                              lastFailure=failure)
             if on_failure:
                 on_failure(candidate['lastFailure'])
