@@ -224,7 +224,7 @@ export default function WorkspaceSidebar({
               <span className="ws-nav-label">Biên tập</span>
               <button
                 type="button"
-                className={`ws-nav-item${articlesActive ? " is-active" : ""}`}
+                className={`ws-nav-item${articlesActive ? " is-active" : articleControls ? " is-parent" : ""}`}
                 aria-current={articlesActive ? "page" : undefined}
                 onClick={navAction(onSelectArticles)}
               >
@@ -284,7 +284,7 @@ export default function WorkspaceSidebar({
             {articleControls && (
               <div className="ws-nav-section ws-nav-section-divided">
                 <div className="ws-nav-label-row">
-                  <span className="ws-nav-label">Bài viết</span>
+                  <span className="ws-nav-label">Bài đang mở</span>
                   {articleControls.running && (
                     <span className="ws-nav-status" role="status">
                       <Loader2 size={11} className="spin" aria-hidden="true" />
@@ -292,6 +292,8 @@ export default function WorkspaceSidebar({
                     </span>
                   )}
                 </div>
+
+                <p className="ws-article-title" title={articleControls.title}>{articleControls.title}</p>
 
                 {onArticleDocument && (
                   <button
@@ -318,11 +320,15 @@ export default function WorkspaceSidebar({
                   </button>
                 )}
 
+                {(articleControls.showEdit || articleControls.showRecheck || articleControls.showRefresh) && (
+                  <span className="ws-nav-label ws-actions-label">Thao tác</span>
+                )}
                 {articleControls.showEdit && onArticleToggleEdit && (
                   <button
                     type="button"
                     className={`ws-nav-item${articleControls.editing ? " is-active" : ""}`}
                     disabled={articleControls.editDisabled}
+                    aria-describedby={articleControls.editDisabled ? "ws-article-action-hint" : undefined}
                     onClick={navAction(onArticleToggleEdit)}
                   >
                     <PencilLine size={15} aria-hidden="true" />
@@ -335,6 +341,7 @@ export default function WorkspaceSidebar({
                     type="button"
                     className="ws-nav-item"
                     disabled={articleControls.recheckDisabled}
+                    aria-describedby={articleControls.recheckDisabled ? "ws-article-action-hint" : undefined}
                     onClick={navAction(onArticleRecheck)}
                   >
                     <ShieldCheck size={15} aria-hidden="true" />
@@ -352,6 +359,9 @@ export default function WorkspaceSidebar({
                     <RefreshCw size={15} aria-hidden="true" />
                     <span>Làm mới bài</span>
                   </button>
+                )}
+                {articleControls.actionHint && (
+                  <p id="ws-article-action-hint" className="ws-article-action-hint">{articleControls.actionHint}</p>
                 )}
               </div>
             )}

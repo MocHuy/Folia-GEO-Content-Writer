@@ -18,6 +18,8 @@ export default function ArticleDocument({
   running = false,
   activity,
   preview = false,
+  status,
+  approvalCurrent,
   pendingSections,
   reviewItems = [],
 }: {
@@ -39,6 +41,8 @@ export default function ArticleDocument({
   running?: boolean;
   activity?: ActiveArticleActivity | null;
   preview?: boolean;
+  status?: Article["status"];
+  approvalCurrent?: boolean;
   pendingSections?: Set<string>;
   reviewItems?: EditorItem[];
 }) {
@@ -116,14 +120,16 @@ export default function ArticleDocument({
     );
   }
 
+  const documentLabel = preview
+    ? "Bản thảo đang soạn"
+    : saved ? "Bản đã lưu"
+      : status === "published" ? (approvalCurrent ? "Bản đã duyệt" : "Bản cần kiểm tra lại")
+        : status === "review" ? "Bản chờ duyệt"
+          : "Bản thảo";
   return (
     <>
       <div className="document-topline">
-        <span>
-          {preview
-            ? "Bản thảo đang soạn"
-            : `${saved ? "Bản đã lưu" : "Bản thảo"}`}
-        </span>
+        <span>{documentLabel}</span>
       </div>
       <article className="prose">
         {article.excerpt && (
@@ -140,11 +146,11 @@ export default function ArticleDocument({
           />
         )}
         {!preview && (article.outline || article.metaDescription) && (
-          <details>
-            <summary>Meta description</summary>
+          <details className="article-seo-details">
+            <summary>Mô tả SEO</summary>
             <p data-location="metaDescription">
               {block(
-                article.metaDescription || "Chưa có meta description.",
+                article.metaDescription || "Chưa có mô tả SEO.",
                 "metaDescription",
               )}
             </p>

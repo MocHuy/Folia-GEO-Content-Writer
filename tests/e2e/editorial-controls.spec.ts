@@ -9,11 +9,13 @@ test('date range, time dropdown and sort filter actual articles and close predic
   await page.goto('/#articles');
   const sort = page.getByLabel('Sắp xếp bài viết', { exact: true });
   expect(await sort.evaluate(element => ({ height: getComputedStyle(element).height, font: getComputedStyle(element).fontSize }))).toEqual({ height: '36px', font: '13px' });
-  await expect(page.getByText('Từ ngày', { exact: true })).toBeVisible();
   await page.getByLabel('Sắp xếp bài viết', { exact: true }).selectOption('oldest');
   await page.getByLabel('Sắp xếp bài viết', { exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('sort-dropdown.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
+  const filters = page.getByLabel(/^Bộ lọc(?: \(\d+\))?$/, { exact: true });
+  await filters.click();
+  await expect(page.getByText('Từ ngày', { exact: true })).toBeVisible();
   const after = page.getByLabel('Từ thời điểm cập nhật', { exact: true }).first();
   await after.click();
   const calendar = page.getByRole('group', { name: 'Từ thời điểm cập nhật' });
@@ -26,8 +28,9 @@ test('date range, time dropdown and sort filter actual articles and close predic
   await calendar.getByRole('button', { name: 'Áp dụng' }).click();
   await expect(calendar).not.toBeVisible();
   await expect(page.getByText('Không tìm thấy bài phù hợp', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Xóa khoảng thời gian' }).click();
+  await page.getByRole('button', { name: 'Xóa ngày bắt đầu' }).click();
   await expect(page.getByText('Không tìm thấy bài phù hợp', { exact: true })).toHaveCount(0);
+  await filters.click();
   await after.click();
   await page.keyboard.press('Escape');
   await expect(calendar).not.toBeVisible();
@@ -38,6 +41,7 @@ test('date range, time dropdown and sort filter actual articles and close predic
   await page.mouse.click(sidebarBox.x + sidebarBox.width - 8, sidebarBox.y + sidebarBox.height / 2);
   await expect(calendar).not.toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
+  await filters.click();
   await after.click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('calendar-mobile.png'), animations: 'disabled' });
@@ -61,6 +65,8 @@ test('newsroom profile groups identity and fields, article keeps tools separate 
   } } })).json();
   await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${room.id}`);
   await page.goto(`/#newsrooms/${room.id}`);
+  await expect(page.getByRole('table')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('newsroom-list.png'), animations: 'disabled' });
   await page.getByRole('button', { name: /mở menu tài khoản$/ }).click();
   await page.getByRole('menuitem', { name: 'Cài đặt tòa soạn' }).click();
   const modal = page.getByRole('dialog', { name: 'Cài đặt tòa soạn' });
@@ -76,5 +82,27 @@ test('newsroom profile groups identity and fields, article keeps tools separate 
   await modal.getByRole('button', { name: 'Đóng', exact: true }).click();
   await page.goto(`/#newsrooms/${room.id}/articles/a1`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('article-desktop.png'), animations: 'disabled' });
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 1440) {
+      const draft = await page.locator('.document-panel').boundingBox();
+      expect(draft?.width ?? 0).toBeGreaterThanOrEqual(680);
+    }
+    await page.screenshot({ path: testInfo.outputPath(`article-${width}.png`), animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('tab', { name: 'Kiểm tra', exact: true }).click();
+  await expect(page.getByText('0/0 khẳng định')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Tất cả \(\d+\)/, pressed: true })).toBeVisible();
+
+  await page.screenshot({ path: testInfo.outputPath('article-evidence.png'), animations: 'disabled' });
+  const sources = page.getByRole('tab', { name: 'Nguồn', exact: true });
+  await sources.click();
+  await expect(page.getByRole('tabpanel', { name: 'Nguồn' })).toContainText('nguồn giả lập');
+  await page.locator('.citation-ref').first().click();
+  await expect(sources).toHaveAttribute('aria-selected', 'false');
+  await expect(page.getByRole('tab', { name: 'Kiểm tra' })).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('button', { name: 'Về danh sách bài viết' }).click();
+  await expect(page.getByRole('table')).toBeVisible();
 });

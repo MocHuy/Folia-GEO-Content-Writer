@@ -18,7 +18,7 @@ export const statusLabels: Record<Status, string> = {
   writing: "Đang viết",
   checking: "Kiểm chứng",
   review: "Chờ duyệt",
-  published: "Đã đăng thử nghiệm",
+  published: "Đã duyệt",
   rejected: "Cần chỉnh sửa",
   failed: "Lỗi xử lý",
 };
@@ -103,6 +103,7 @@ export function Modal({
   description,
   children,
   wide = false,
+  className = "",
   onCloseAutoFocus,
 }: {
   open: boolean;
@@ -111,6 +112,7 @@ export function Modal({
   description?: string;
   children: ReactNode;
   wide?: boolean;
+  className?: string;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const wasOpen = useRef(false);
@@ -125,7 +127,8 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
         <Dialog.Content
-          className={`modal-content ${wide ? "modal-wide" : ""}`}
+          className={`modal-content ${wide ? "modal-wide" : ""} ${className}`}
+          {...(description === "" ? { "aria-describedby": undefined } : {})}
           onCloseAutoFocus={(event) => {
             if (onCloseAutoFocus) {
               onCloseAutoFocus(event);
@@ -140,9 +143,11 @@ export function Modal({
           <div className="modal-heading">
             <div>
               <Dialog.Title>{title}</Dialog.Title>
-              <Dialog.Description>
-                {description || "Thông tin trong không gian làm việc của bạn."}
-              </Dialog.Description>
+              {description !== "" && (
+                <Dialog.Description>
+                  {description || "Thông tin trong không gian làm việc của bạn."}
+                </Dialog.Description>
+              )}
             </div>
             <Dialog.Close className="icon-button" aria-label="Đóng">
               <X size={19} />
@@ -192,7 +197,7 @@ export function ArticleTable({
           <tr>
             <th>Bài viết</th>
             <th>Trạng thái</th>
-            <th>Việc cần làm/Kiểm chứng</th>
+            <th>Kiểm chứng</th>
             {!compact && <th>Cập nhật</th>}
             <th>
               <span className="sr-only">Mở bài</span>
@@ -201,6 +206,8 @@ export function ArticleTable({
         </thead>
         <tbody>
           {articles.map((article) => {
+            const showKeyword = article.keyword?.trim() &&
+              article.keyword.trim().toLocaleLowerCase("vi-VN").normalize() !== article.title.trim().toLocaleLowerCase("vi-VN").normalize();
             const isFailed = article.status === "failed";
             const unresolvedCount = article.claims.filter(
               (claim) => !claim.checked || claim.verdict !== "supported",
@@ -229,8 +236,7 @@ export function ArticleTable({
                             ? "Nội dung AI"
                             : "Dữ liệu mẫu"}
                         </span>
-                        <span className="metadata-dot">·</span>
-                        {article.keyword}
+                        {showKeyword && <><span className="metadata-dot">·</span>{article.keyword}</>}
                         <span className="metadata-dot">·</span>
                         {article.content.length
                           ? `${article.wordCount} từ`
@@ -251,8 +257,9 @@ export function ArticleTable({
                 </td>
                 {!compact && (
                   <td className="date-cell" data-label="Cập nhật">
-                    <span title={new Date(article.updatedAt).toLocaleString('vi-VN')}>{dateLabel(article.updatedAt)}</span>
-                    <small>{timeLabel(article.updatedAt)}</small>
+                    <time dateTime={article.updatedAt} title={new Date(article.updatedAt).toLocaleString("vi-VN")}>
+                      {dateLabel(article.updatedAt)}, {timeLabel(article.updatedAt)}
+                    </time>
                   </td>
                 )}
                 <td>

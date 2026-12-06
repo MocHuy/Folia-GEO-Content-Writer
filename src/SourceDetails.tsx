@@ -43,7 +43,34 @@ function getTierInfo(tier?: string | null, origin?: string) {
   }
 }
 
-export default function SourceDetails({ source }: { source: Source }) {
+function SourceText({ content }: { content: string }) {
+  const blocks: { kind: "heading" | "list" | "text"; lines: string[] }[] = [];
+  let current: (typeof blocks)[number] | undefined;
+  for (const line of content.split(/\r?\n/)) {
+    if (!line.trim()) {
+      current = undefined;
+      continue;
+    }
+    const heading = line.match(/^\s*#{1,6}\s+(.+)$/);
+    const bullet = line.match(/^\s*(?:•\s*|[-*]\s+)(\S.*)$/);
+    const kind = heading ? "heading" : bullet ? "list" : "text";
+    if (!current || current.kind !== kind || kind === "heading") {
+      current = { kind, lines: [] };
+      blocks.push(current);
+    }
+    current.lines.push(heading?.[1] ?? bullet?.[1] ?? line);
+  }
+
+  return blocks.map(({ kind, lines }, index) => {
+    if (kind === "heading") return <h5 key={index}>{lines[0]}</h5>;
+    if (kind === "list") {
+      return <ul key={index}>{lines.map((line, item) => <li key={item}>{line}</li>)}</ul>;
+    }
+    return <p key={index}>{lines.join("\n")}</p>;
+  });
+}
+
+export default function SourceDetails({ source, hideTitle = false }: { source: Source; hideTitle?: boolean }) {
   const external =
     source.originalUrl && /^https?:\/\//i.test(source.originalUrl);
   const tierInfo = getTierInfo(source.trustTier, source.origin);
@@ -56,7 +83,7 @@ export default function SourceDetails({ source }: { source: Source }) {
     <div className="source-details">
       <div className="source-detail-heading">
         <div className="source-badge-row">
-          <span className="source-collection">{source.collection}</span>
+          {source.collection && <span className="source-collection">{source.collection}</span>}
           <span className={tierInfo.badgeClass} title={tierInfo.desc}>
             {tierInfo.code}
           </span>
@@ -69,23 +96,19 @@ export default function SourceDetails({ source }: { source: Source }) {
             </span>
           )}
         </div>
-        <h3>{source.title}</h3>
+        {!hideTitle && <h3>{source.title}</h3>}
       </div>
 
-      <p className="source-origin">
-        {source.origin === "self-authored-fixture"
+      <div className="source-origin">
+        <span>{source.origin === "self-authored-fixture"
           ? "Tài liệu mẫu tự biên soạn"
-          : source.domain}
+          : source.domain || "Nguồn nội bộ"}</span>
         {external && (
-          <>
-            {" "}
-            ·{" "}
-            <a href={source.originalUrl!} target="_blank" rel="noreferrer">
-              Mở trang gốc <ExternalLink size={12} />
-            </a>
-          </>
+          <a href={source.originalUrl!} target="_blank" rel="noreferrer">
+            Mở trang gốc <ExternalLink size={12} aria-hidden="true" />
+          </a>
         )}
-      </p>
+      </div>
 
       {source.duplicateOf && (
         <div className="source-duplicate-notice" role="note">
@@ -133,10 +156,10 @@ export default function SourceDetails({ source }: { source: Source }) {
             {source.content.length.toLocaleString()} ký tự
           </span>
         </div>
-        <p>{source.content}</p>
+        {hideTitle ? <div className="source-reading-text"><SourceText content={source.content} /></div> : <p>{source.content}</p>}
       </div>
 
-      <details className="source-technical" open>
+      <details className="source-technical" open={hideTitle ? undefined : true}>
         <summary>Thông tin nguồn, phiên bản và bóc tách</summary>
         <dl className="source-metadata">
           <div>
@@ -144,14 +167,14 @@ export default function SourceDetails({ source }: { source: Source }) {
             <dd>
               {source.origin === "self-authored-fixture"
                 ? "Tài liệu mẫu tự biên soạn"
-                : source.origin}
+                : source.origin === "web" ? "Trang web" : source.origin || "Nguồn nội bộ"}
             </dd>
           </div>
           <div>
             <dt>Độ tin cậy</dt>
             <dd>
               <strong className={tierInfo.badgeClass}>{tierInfo.code}</strong>{" "}
-              , {tierInfo.desc}
+              {tierInfo.desc}
             </dd>
           </div>
           <div>

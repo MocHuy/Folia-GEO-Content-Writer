@@ -234,7 +234,7 @@ export default function ArticleActivity({
   return (
     <aside className={mode === "chat" ? "article-activity article-activity-chat" : "article-activity"} aria-label={mode === "chat" ? "Quá trình làm bài" : "Nhận xét"}>
       {mode === "chat" && <header className="article-activity-heading">
-        <h2>Trao đổi của các bé</h2>
+        <h2 className="sr-only">Trao đổi</h2>
         {article.engine !== "ai" && <small>Dữ liệu mẫu</small>}
         <button ref={historyButton} type="button" className="icon-button activity-history-toggle" aria-haspopup="dialog"
           onClick={() => { setHistoryView("chat"); setShowHistory(true); }}>
@@ -271,10 +271,6 @@ export default function ArticleActivity({
       )}
       {mode === "notes" && (claimIssues.length > 0 || editorItems.some((item) => !item.passed)) && (
         <div className="activity-review-summary">
-          <p>
-            {claimIssues.length > 0 && <span>{claimIssues.length} khẳng định cần xử lý</span>}
-            {editorItems.some((item) => !item.passed) && <span>{editorItems.filter((item) => !item.passed).length} góp ý biên tập</span>}
-          </p>
           {!running && onRevise && (
             <button type="button" className="button button-primary" onClick={onRevise}>
               <PenLine size={14} /> Giao Bé Gạo sửa
@@ -282,10 +278,15 @@ export default function ArticleActivity({
           )}
         </div>
       )}
-      {mode === "notes" && !notes.length && <p className="activity-request">Chưa có nhận xét trên bản thảo.</p>}
+      {mode === "notes" && !notes.length && (
+        <details className="activity-findings activity-findings-empty">
+          <summary>Nhận xét biên tập (0)</summary>
+          <p className="activity-request">Chưa có nhận xét trên bản thảo.</p>
+        </details>
+      )}
       {mode === "notes" && notes.length > 0 && (
         <section className="activity-findings" aria-label="Nhận xét trên bản thảo">
-          <h3>Nhận xét trên bản thảo</h3>
+          <h3>Nhận xét biên tập ({notes.length})</h3>
           {notes.map((note) => {
             const index = note.path?.match(/^content\.(\d+)\./)?.[1];
             const location = index !== undefined
@@ -295,12 +296,14 @@ export default function ArticleActivity({
             return (
               <details key={`${note.agent}-${note.id}`} className="activity-finding" data-agent={note.agent}>
                 <summary>
-                  <span className="activity-finding-meta">
-                    <strong>{articleAgents[note.agent].name}</strong>
-                    <span data-passed={note.passed}>{note.label}</span>
+                  <span className="activity-finding-summary">
+                    <span className="activity-finding-location">{location || "Toàn bài"}</span>
+                    <span className="activity-finding-meta">
+                      <strong>{articleAgents[note.agent].name}</strong>
+                      <span data-passed={note.passed}>{note.label}</span>
+                    </span>
+                    {note.quote && <q>{note.quote}</q>}
                   </span>
-                  <span className="activity-finding-location">{location}</span>
-                  {note.quote && <q>{note.quote}</q>}
                 </summary>
                 <div className="activity-finding-detail">
                   {note.reason && <p>{note.reason}</p>}
@@ -321,8 +324,10 @@ export default function ArticleActivity({
         const list = event.currentTarget;
         if (list.scrollHeight - list.scrollTop - list.clientHeight < 32) setReadingHistory(false);
       }}>
-      {!events.length && !running && (
-        <p className="activity-request">Chưa có bước xử lý nào.</p>
+      {!hasMessages && !running && (
+        <p className="activity-request">{article.engine === "ai"
+          ? "Chưa có trao đổi trong lượt làm bài."
+          : "Bài dữ liệu mẫu chưa có trao đổi để hiển thị."}</p>
       )}
       {hasMessages && (
         <ol ref={chatList} className="activity-chat" aria-label="Trao đổi trong tòa soạn">
