@@ -81,7 +81,10 @@ def test_profile_snapshot_versions_provenance_restart_and_immutability(tmp_path)
     assert loaded['profile'] == first
     assert loaded['profileHash'] == hashlib.sha256(encode(first).encode('utf-8')).hexdigest()
     assert other.get('/api/brand-profiles').json()['active'] == {'id': first['id'], 'version': 1}
-    assert restarted.state.store.state['sources'] == old_sources
+    # Activation adds the brand itself as a 'brand-context' knowledge source (UC02); every other source is untouched.
+    sources = restarted.state.store.state['sources']
+    assert [s for s in sources if s.get('id') != 'brand-context'] == old_sources
+    assert any(s.get('id') == 'brand-context' for s in sources)
     with pytest.raises(sqlite3.IntegrityError), restarted.state.store.connect() as db:
         db.execute('UPDATE n5_brand_profiles SET data=?', ('{}',))
     assert other.get('/api/admin/users').status_code == 200
@@ -176,9 +179,12 @@ def test_workspace_brand_edit_rejects_stale_hash_and_returns_new_snapshot(tmp_pa
     updated = response.json()
     assert updated['brand']['tagline'] == body['tagline']
     assert updated['brandHash'] != current['brandHash']
-    assert updated == client.get('/api/brand-profiles/from-workspace').json()
+    # Saving also reports the website read that follows it (UC02); the stored snapshot is otherwise the same.
+    assert 'websiteCrawl' in updated
+    snapshot = {k: v for k, v in updated.items() if k != 'websiteCrawl'}
+    assert snapshot == client.get('/api/brand-profiles/from-workspace').json()
     assert client.put('/api/brand', json=dict(body, tagline='Không được ghi đè')).status_code == 409
-    assert client.get('/api/brand-profiles/from-workspace').json() == updated
+    assert client.get('/api/brand-profiles/from-workspace').json() == snapshot
 
 
 def test_manual_edit_keeps_old_version_and_does_not_activate(tmp_path):
