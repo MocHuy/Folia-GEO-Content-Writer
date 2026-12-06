@@ -40,3 +40,18 @@ async def execute_b04_run(request: Request):
     b04 = getattr(request.state, "services", request.app.state).b04
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(b04.dispatch, "b04/runs", "POST", body, user)
+
+
+@router.patch("/sets/{set_id}")
+async def rename_b04_set(set_id: str, request: Request):
+    body = await parse_body(request)
+    b04 = getattr(request.state, "services", request.app.state).b04
+    user = getattr(request.state, "user", None)
+    return await asyncio.to_thread(b04.dispatch, "b04/sets/" + set_id, "PATCH", body, user)
+
+
+@router.delete("/sets/{set_id}")
+async def delete_b04_set(set_id: str, request: Request):
+    b04 = getattr(request.state, "services", request.app.state).b04
+    user = getattr(request.state, "user", None)
+    return await asyncio.to_thread(b04.dispatch, "b04/sets/" + set_id, "DELETE", {}, user)

@@ -14,6 +14,72 @@ from ..domains.brand.prompt_refill import plan_refill
 from ..embedding_provider import MODEL
 
 LOGGER = logging.getLogger(__name__)
+SET_ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
+SET_NAME_LIMIT = 80
+
+
+def topic_group(data):
+    """One saved set per brand profile version and topic combination."""
+    ps = data['prompt_set']
+    profile = ps.get('brand_profile') or data.get('brand') or {}
+    topics = sorted({' '.join(str(topic).split()).casefold() for topic in ps.get('topics', [])})
+    return profile.get('id'), profile.get('version'), tuple(topics)
+
+
+def set_meta(db):
+    """User names and hidden marks of prompt sets, keyed by prompt_set.id.
+
+    Inputs and runs stay immutable; deleting a set only hides it from lists so
+    saved measurements that used it keep their snapshots. A newer set with the
+    same topics replaces the older ones the same way (`replaced`), so each
+    topic combination shows a single set; an older name carries over.
+    """
+    try:
+        rows = list(db.execute('SELECT set_id,name,deleted FROM b04_set_meta'))
+    except Exception:  # Stores created before this table have no names yet.
+        rows = []
+    meta = {set_id: dict(name=name, deleted=bool(deleted), replaced=False) for set_id, name, deleted in rows}
+    # A review saves its result under a new set id that points back through review_of;
+    # every such set follows the set the user created (its root).
+    run_sets = {run_id: ((data.get('input') or {}).get('prompt_set') or {}).get('id')
+                for run_id, data in ((row[0], json.loads(row[1])) for row in db.execute('SELECT id,data FROM b04_runs'))}
+    parent, roots_newest_first = {}, []
+    for (raw,) in db.execute('SELECT data FROM b04_inputs ORDER BY rowid DESC'):
+        data = json.loads(raw)
+        set_id = data['prompt_set']['id']
+        if data['prompt_set'].get('version') != 1 or set_id in parent:
+            continue
+        source = run_sets.get(data.get('review_of')) if data.get('review_of') else None
+        parent[set_id] = source if source and source != set_id else None
+        if parent[set_id] is None:
+            roots_newest_first.append((set_id, data))
+
+    def root(set_id):
+        seen = set()
+        while parent.get(set_id) and set_id not in seen:
+            seen.add(set_id)
+            set_id = parent[set_id]
+        return set_id
+
+    blank = lambda: dict(name=None, deleted=False, replaced=False)
+    newest = {}
+    for set_id, data in roots_newest_first:
+        group = topic_group(data)
+        if group not in newest:
+            newest[group] = set_id
+            continue
+        info = meta.setdefault(set_id, blank())
+        info.update(deleted=True, replaced=True)
+        latest = meta.setdefault(newest[group], blank())
+        if not latest['name'] and info['name']:
+            latest['name'] = info['name']
+    for set_id in parent:
+        origin = root(set_id)
+        if origin != set_id:
+            meta[set_id] = dict(meta.get(origin, blank()), root=origin)
+    for set_id, info in meta.items():
+        info.setdefault('root', set_id)
+    return meta
 
 
 def encode(value):
@@ -34,6 +100,8 @@ class PromptDedupAPI:
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, token TEXT NOT NULL,
                     fingerprint TEXT NOT NULL UNIQUE, input_key TEXT NOT NULL,
                     status TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(owner,token));
+                CREATE TABLE IF NOT EXISTS b04_set_meta (
+                    set_id TEXT PRIMARY KEY, name TEXT, deleted INTEGER NOT NULL DEFAULT 0);
             ''')
 
     def config(self):
@@ -50,18 +118,60 @@ class PromptDedupAPI:
     def dispatch(self,path,method,b,user):
         if not user:
             raise ApiError(401,'Vui lòng đăng nhập.')
-        if method=='POST' and user['role'] not in ('writer','admin','owner'):
+        if method in ('POST','PATCH','DELETE') and user['role'] not in ('writer','admin','owner'):
             raise ApiError(403,'Chỉ writer/admin được nhập và chạy B04.')
         if path=='b04/config' and method=='GET': return self.config()
         if path=='b04/inputs' and method=='GET':
             with self.store.connect() as db:
-                return [dict(key=k,**json.loads(d)) for k,d in db.execute('SELECT key,data FROM b04_inputs ORDER BY rowid DESC')]
+                meta = set_meta(db)
+                rows = [dict(key=k,**json.loads(d)) for k,d in db.execute('SELECT key,data FROM b04_inputs ORDER BY rowid DESC')]
+            listed = []
+            for row in rows:
+                info = meta.get(row['prompt_set']['id'])
+                if info and info['deleted']:
+                    continue
+                if info and info['name']:
+                    row['set_name'] = info['name']
+                if info and info['root'] != row['prompt_set']['id']:
+                    row['set_root'] = info['root']
+                listed.append(row)
+            return listed
         if path=='b04/runs' and method=='GET':
             with self.store.connect() as db:
-                return [json.loads(d) for (d,) in db.execute('SELECT data FROM b04_runs ORDER BY rowid DESC')]
+                meta = set_meta(db)
+                rows = [json.loads(d) for (d,) in db.execute('SELECT data FROM b04_runs ORDER BY rowid DESC')]
+            return [row for row in rows
+                    if not meta.get(((row.get('input') or {}).get('prompt_set') or {}).get('id'), {}).get('deleted')]
+        if path.startswith('b04/sets/') and method in ('PATCH','DELETE'):
+            return self.update_set(path.removeprefix('b04/sets/'), method, b)
         if path=='b04/inputs' and method=='POST': return self.import_input(b)
         if path=='b04/runs' and method=='POST': return self.run(b,user)
         raise ApiError(404,'Không tìm thấy thao tác B04.')
+
+    def update_set(self, set_id, method, body):
+        """Rename a prompt set, or hide it from every list (its snapshots stay)."""
+        if not SET_ID.fullmatch(set_id):
+            raise ApiError(404, 'Không tìm thấy bộ câu hỏi.')
+        name = None
+        if method == 'PATCH':
+            name = (body or {}).get('name')
+            if name is not None and not isinstance(name, str):
+                raise ApiError(400, 'Tên bộ câu hỏi không hợp lệ.')
+            name = ' '.join((name or '').split()) or None
+            if name and len(name) > SET_NAME_LIMIT:
+                raise ApiError(400, f'Tên bộ câu hỏi tối đa {SET_NAME_LIMIT} ký tự.')
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            exists = db.execute('SELECT 1 FROM b04_inputs WHERE set_id=? LIMIT 1', (set_id,)).fetchone()
+            if not exists or set_meta(db).get(set_id, {}).get('deleted'):
+                raise ApiError(404, 'Không tìm thấy bộ câu hỏi.')
+            if method == 'DELETE':
+                db.execute('INSERT INTO b04_set_meta (set_id,name,deleted) VALUES (?,NULL,1) '
+                           'ON CONFLICT (set_id) DO UPDATE SET deleted=1', (set_id,))
+                return dict(id=set_id, deleted=True)
+            db.execute('INSERT INTO b04_set_meta (set_id,name,deleted) VALUES (?,?,0) '
+                       'ON CONFLICT (set_id) DO UPDATE SET name=excluded.name', (set_id, name))
+        return dict(id=set_id, name=name)
 
     def review_input(self, body):
         run_id, choices = body.get('review_of'), body.get('choices')

@@ -476,3 +476,87 @@ def test_describe_rule_issues_deduplicates_and_limits():
     assert text.startswith('Chưa đủ 30 câu hỏi; Lỗi kiểm tra khác; câu p0: chủ đề không có')
     assert text.endswith('; và 3 lỗi khác') and '_' not in text
     assert describe_rule_issues([dict(code='b01.brand_intent', path='/prompts/0')]) == 'Bộ câu hỏi chưa khớp hợp đồng dữ liệu B01'
+
+
+def test_prompt_sets_can_be_renamed_and_hidden_without_losing_snapshots(tmp_path):
+    vector = Vectors()
+    client = TestClient(create_app(tmp_path/'w.sqlite3', embedding_factory=lambda: vector), base_url='http://localhost')
+    login(client)
+    source = data()
+    key = client.post('/api/b04/inputs', json=source).json()['key']
+    run = client.post('/api/b04/runs', json=dict(input_key=key, request_id='rename-0001',
+                                                  confirm_provider=True, max_refills=0)).json()
+    set_id = source['prompt_set']['id']
+    path = '/api/b04/sets/' + set_id
+
+    renamed = client.patch(path, json=dict(name='  Bộ   mùa hè  '))
+    assert renamed.status_code == 200 and renamed.json() == dict(id=set_id, name='Bộ mùa hè')
+    assert {row.get('set_name') for row in client.get('/api/b04/inputs').json()} == {'Bộ mùa hè'}
+    assert client.patch(path, json=dict(name='x' * 81)).status_code == 400
+    assert client.patch(path, json=dict(name=3)).status_code == 400
+    assert client.patch(path, json=dict(name='')).json()['name'] is None
+    assert all('set_name' not in row for row in client.get('/api/b04/inputs').json())
+    assert client.patch('/api/b04/sets/prompts-missing', json=dict(name='A')).status_code == 404
+
+    reviewer = TestClient(client.app, base_url='http://localhost')
+    login(reviewer, 'reviewer')
+    assert reviewer.delete(path).status_code == 403
+
+    assert client.delete(path).json() == dict(id=set_id, deleted=True)
+    assert client.get('/api/b04/inputs').json() == [] and client.get('/api/b04/runs').json() == []
+    assert client.delete(path).status_code == 404
+    assert client.patch(path, json=dict(name='A')).status_code == 404
+    # The immutable run stays for measurements that already used it.
+    with client.app.state.b04.store.connect() as db:
+        assert db.execute('SELECT count(*) FROM b04_runs WHERE id=?', (run['id'],)).fetchone()[0] == 1
+
+
+def test_a_newer_set_with_the_same_topics_replaces_the_older_one(tmp_path):
+    client = TestClient(create_app(tmp_path/'w.sqlite3', embedding_factory=Vectors), base_url='http://localhost')
+    login(client)
+    first = data()
+    client.post('/api/b04/inputs', json=first)
+    client.patch('/api/b04/sets/' + first['prompt_set']['id'], json=dict(name='Bộ pha trà'))
+    second = data()
+    # Same topics in another order and case still count as the same combination.
+    second['prompt_set'] = {**second['prompt_set'], 'id': 'prompts-' + '2' * 32,
+                            'topics': [topic.upper() for topic in reversed(second['prompt_set']['topics'])]}
+    second['prompt_set']['prompts'] = [{**row, 'topic': row['topic'].upper()} for row in second['prompt_set']['prompts']]
+    assert client.post('/api/b04/inputs', json=second).status_code == 200
+    listed = client.get('/api/b04/inputs').json()
+    assert [row['prompt_set']['id'] for row in listed] == [second['prompt_set']['id']]
+    assert listed[0]['set_name'] == 'Bộ pha trà'  # The name follows the newer set.
+    assert client.patch('/api/b04/sets/' + first['prompt_set']['id'], json=dict(name='A')).status_code == 404
+    # Deleting the newest removes the topic group; the older set does not come back.
+    client.delete('/api/b04/sets/' + second['prompt_set']['id'])
+    assert client.get('/api/b04/inputs').json() == []
+
+
+def test_reviewed_sets_follow_their_root_set(tmp_path):
+    from backend.api.prompt_dedup import set_meta
+    client = TestClient(create_app(tmp_path/'w.sqlite3', embedding_factory=Vectors), base_url='http://localhost')
+    store = client.app.state.b04.store
+    brand = {'id': 'brand-x', 'version': 2}
+
+    def put(db, key, set_id, topics, review_of=None):
+        data = {'prompt_set': {'id': set_id, 'version': 1, 'topics': topics, 'brand_profile': brand}}
+        if review_of:
+            data['review_of'] = review_of
+        db.execute('INSERT INTO b04_inputs (key,set_id,version,data) VALUES (?,?,1,?)', (key, set_id, json.dumps(data)))
+
+    with store.connect() as db:
+        put(db, 'old', 'prompts-old', ['Pha cà phê'])
+        db.execute("INSERT INTO b04_runs (id,owner,token,fingerprint,input_key,status,data) VALUES ('run-old','u','t1','f1','old','needs_review',?)",
+                   (json.dumps({'input': {'prompt_set': {'id': 'prompts-old'}}}),))
+        put(db, 'old-reviewed', 'prompts-old-2', ['Pha cà phê'], review_of='run-old')
+        put(db, 'new', 'prompts-new', ['pha cà phê'])
+        db.execute("INSERT INTO b04_runs (id,owner,token,fingerprint,input_key,status,data) VALUES ('run-new','u','t2','f2','new','needs_review',?)",
+                   (json.dumps({'input': {'prompt_set': {'id': 'prompts-new'}}}),))
+        put(db, 'new-reviewed', 'prompts-new-2', ['pha cà phê'], review_of='run-new')
+        meta = set_meta(db)
+    # The reviewed copy of the replaced set is hidden with it; the newer set's copy stays and names its root.
+    assert meta['prompts-old']['replaced'] and meta['prompts-old-2']['deleted'] and meta['prompts-old-2']['root'] == 'prompts-old'
+    assert not meta['prompts-new-2']['deleted'] and meta['prompts-new-2']['root'] == 'prompts-new'
+    login(client)
+    listed = {row['key']: row for row in client.get('/api/b04/inputs').json()}
+    assert set(listed) == {'new', 'new-reviewed'} and listed['new-reviewed']['set_root'] == 'prompts-new'
