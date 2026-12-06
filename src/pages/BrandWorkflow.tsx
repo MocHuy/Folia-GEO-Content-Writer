@@ -495,7 +495,9 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
             <BriefAnalysisPanel key={restoredBrief ? `${restoredBrief.profile.id}/${restoredBrief.profile.version}` : "new"}
               analyze={analyze} mode="provider" initialResult={restoredBrief} onUseProfile={useProfile}
               usingProfile={usingProfile} onReadyProfileChange={setBriefProfile}
-              onEdit={result => setEditingVersion(result.profile)} editButtonRef={versionEditButton} />
+              onEdit={result => setEditingVersion(result.profile)} editButtonRef={versionEditButton}
+              clarify={(saved, attributes) => post<BriefAnalysisResult>(
+                `/brand-profiles/${encodeURIComponent(saved.id)}/versions/${saved.version}/edit`, { attributes, source: "clarification" })} />
           </div>
         </>}
     </div>

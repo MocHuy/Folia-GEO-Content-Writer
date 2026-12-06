@@ -1,12 +1,18 @@
 """Apply manual edits to a B01 candidate without reanalyzing its sources."""
 import copy
+import re
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .brand_brief import LABELS, fact_leaves
 from .brand_service import BrandDomainError, REQUIRED_BRAND_FIELDS
 
 LIMITS = {**{field: high for field, (_, high) in REQUIRED_BRAND_FIELDS.items()}, 'tagline': 160}
-EDITABLE = {*LIMITS, 'forbidden', 'personas', 'competitors'}
+STRING_LISTS = ('aliases', 'products', 'forbidden', 'website_domains', 'claims')
+EDITABLE = {*LIMITS, *STRING_LISTS, 'personas', 'competitors'}
+# Where typed values came from: the version editor or answers to the clarification questions.
+REFERENCES = {'edit': 'user:edit', 'clarification': 'user:clarification'}
+HOST = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}')
 
 
 def _text(value, label, low, high):
@@ -67,9 +73,37 @@ def _competitors(rows, previous):
     return result
 
 
-def edit_profile(previous, changes):
+def _host(term):
+    host = urlsplit(term if '//' in term else '//' + term).hostname or ''
+    if not HOST.fullmatch(host):
+        raise BrandDomainError('Tên miền không hợp lệ, ví dụ: thuonghieu.vn.')
+    return host
+
+
+def _string_list(field, value, previous):
+    label = LABELS[field].capitalize()
+    if not isinstance(value, list) or len(value) > 20:
+        raise BrandDomainError(f'{label} phải là danh sách tối đa 20 mục.')
+    terms = [_text(term, label, 1, 500) for term in value]
+    if field == 'forbidden' and len('\n'.join(terms)) > 500:
+        raise BrandDomainError('Danh sách từ cấm tối đa 500 ký tự.')
+    if field == 'website_domains':
+        terms = [_host(term) for term in terms]
+    if len({term.casefold() for term in terms}) != len(terms):
+        raise BrandDomainError(f'{label} không được trùng.')
+    if field != 'claims':
+        return terms
+    # Typed claims stay unverified; a kept claim keeps its existing status and evidence.
+    known = {row['text']: row for row in previous}
+    return [copy.deepcopy(known[term]) if term in known else dict(text=term, status='unverified', evidence_refs=[])
+            for term in terms]
+
+
+def edit_profile(previous, changes, source='edit'):
     if not isinstance(changes, dict) or not changes or set(changes) - EDITABLE:
         raise BrandDomainError('Cần ít nhất một trường hồ sơ có thể chỉnh sửa.')
+    if source not in REFERENCES:
+        raise BrandDomainError('Nguồn chỉnh sửa không hợp lệ.')
     document = copy.deepcopy(previous)
     attrs = document['attributes']
     changed = {}
@@ -78,12 +112,8 @@ def edit_profile(previous, changes):
             required_min = REQUIRED_BRAND_FIELDS.get(field, (0, 0))[0]
             low = required_min if field == 'name' or isinstance(value, str) and value.strip() else 0
             value = _text(value, LABELS[field].capitalize(), low, LIMITS[field]) or None
-        elif field == 'forbidden':
-            if not isinstance(value, list):
-                raise BrandDomainError('Từ cấm phải là danh sách.')
-            value = [_text(term, 'Từ cấm', 1, 500) for term in value]
-            if len('\n'.join(value)) > 500 or len(value) != len(set(value)):
-                raise BrandDomainError('Danh sách từ cấm tối đa 500 ký tự và không được trùng.')
+        elif field in STRING_LISTS:
+            value = _string_list(field, value, attrs[field])
         elif field == 'competitors':
             value = _competitors(value, attrs[field])
         else:
@@ -112,7 +142,12 @@ def edit_profile(previous, changes):
                 before = old_index.get(row['id'])
                 if before is not None and row['name'] == attrs[field][before]['name']:
                     retained[f'{root}/{before}/name'] = f'{root}/{index}/name'
-        elif field == 'forbidden':
+        elif field == 'claims':
+            old_index = {row['text']: index for index, row in enumerate(attrs[field])}
+            for index, row in enumerate(value):
+                if row['text'] in old_index:
+                    retained[f'{root}/{old_index[row["text"]]}/text'] = f'{root}/{index}/text'
+        elif field in STRING_LISTS:
             old_index = {term: index for index, term in enumerate(attrs[field])}
             for index, term in enumerate(value):
                 if term in old_index:
@@ -126,7 +161,7 @@ def edit_profile(previous, changes):
     document['confirmed_absent'] = [field for field in document['confirmed_absent'] if field not in changed]
     document['clarification_questions'] = [q for q in document['clarification_questions'] if q['field'] not in changed]
 
-    source_id = 'manual-edit-' + uuid4().hex
+    source_id = ('manual-edit-' if source == 'edit' else 'clarification-') + uuid4().hex
     parts, offset = [], 0
     covered = {p['path'] for p in document['provenance']}
     for field, value in changed.items():
@@ -144,5 +179,5 @@ def edit_profile(previous, changes):
             document['provenance'].append(dict(path=path, source_id=source_id, quote=quote, start=start, end=end))
             offset = end + 1
     if parts:
-        document['sources'].append(dict(id=source_id, kind='clarification', reference='user:edit', text=''.join(parts)))
+        document['sources'].append(dict(id=source_id, kind='clarification', reference=REFERENCES[source], text=''.join(parts)))
     return document

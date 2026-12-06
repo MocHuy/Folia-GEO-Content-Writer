@@ -182,10 +182,15 @@
   align-items: center;
   gap: 6px;
 }
+/* Save stays in reach while a long list of personas is filled in. */
 .brand-profile-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   margin-top: 14px;
-  padding-top: 14px;
+  padding-block: 14px;
   border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 .brand-profile-submit small {
   font-size: 12px;

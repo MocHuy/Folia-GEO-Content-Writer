@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ExternalLink, Globe2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Globe2 } from "lucide-react";
 import { post } from "../../api";
 import type { BriefAnalysisResult } from "./types";
 import { fieldLabels } from "./types";
@@ -64,7 +64,7 @@ export default function BrandWebsite({ result, autoUrl, disabled, onBusy, onSave
   }, [autoUrl, busy, disabled, request]);
 
   return <details className="brief-website" open={autoUrl ? true : undefined}>
-    <summary><Globe2 size={16} aria-hidden="true" />Đọc từ website</summary>
+    <summary><Globe2 size={16} aria-hidden="true" />Đọc từ website<ChevronDown size={16} aria-hidden="true" /></summary>
     <p>Bạn có thể nhập một trang HTTPS cụ thể trong tên miền đã lưu để tìm thêm thông tin.</p>
     <label htmlFor={id}>URL trang web</label>
     <div className="brief-website-url">

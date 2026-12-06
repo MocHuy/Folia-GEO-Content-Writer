@@ -137,14 +137,14 @@ class BrandProfilesAPI:
         raise ApiError(405, 'Phương thức không hỗ trợ.')
 
     def edit(self, record, body, user):
-        if set(body) != {'attributes'}:
+        if set(body) - {'source'} != {'attributes'}:
             raise ApiError(400, 'Chỉ nhận các trường hồ sơ cần sửa.')
         previous = record['profile']
         latest = self.repo.brand_versions(previous['id'])[-1]['profile']
         if latest['version'] != previous['version']:
             raise ApiError(409, 'Hồ sơ đã đổi phiên bản. Hãy mở bản mới nhất.')
         try:
-            document = checked_profile(edit_profile(previous, body['attributes']))
+            document = checked_profile(edit_profile(previous, body['attributes'], body.get('source', 'edit')))
         except BrandDomainError as error:
             raise ApiError(400, error.message) from None
         snapshot = (record.get('analysis') or {}).get('workspaceBrand')

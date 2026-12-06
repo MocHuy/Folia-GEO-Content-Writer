@@ -5,6 +5,9 @@ const brand = JSON.parse(readFileSync("data/runtime/b04-trial-brand.json", "utf8
 const promptSet = JSON.parse(readFileSync("data/runtime/b04-trial-prompts.json", "utf8"));
 
 test("the newsroom Brand page passes the exact saved profile and prompt set between steps", async ({ page }) => {
+  // One journey through profile, questions and dedup with about seven reloads: it passes in 42 to 48 s,
+  // so the shared 45 s budget failed it at whichever step was running. Each step keeps its own expect timeout.
+  test.setTimeout(90_000);
   const account = { username: `brand_${Date.now().toString(36)}`, password: "password123" };
   expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
@@ -59,7 +62,6 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByRole("button", { name: "Bài viết", exact: true })).not.toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: "Nhập brief mới", exact: true }).click();
-  await page.getByRole("button", { name: "Dán brief có sẵn" }).click();
   await page.getByRole("textbox", { name: "Brief thương hiệu" }).fill("Mộc Trà hướng dẫn người mới pha trà tại nhà.");
   await page.getByRole("button", { name: "Phân tích brief" }).click();
   const useProfile = page.getByRole("button", { name: "Dùng hồ sơ này" });
@@ -426,6 +428,19 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   const profile = page.getByRole("region", { name: "Thông tin hồ sơ", exact: true });
   await expect(profile.getByText("Lan: Chọn sổ nhẹ, đủ chỗ ghi bài.", { exact: true })).toBeVisible();
   await expect(profile.getByText(existing.description, { exact: true })).toBeVisible();
+
+  // A profile built from the newsroom has no brief: answers are written into it without AI.
+  await expect(page.getByText("Xem hoặc sửa brief", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Phân tích từ brief khác", { exact: true })).toBeVisible();
+  let analyzed = false;
+  await page.route("**/api/brand-profiles/analyze", route => { analyzed = true; return route.abort(); });
+  const state = await page.locator(".brief-state").textContent();
+  await page.getByText(/Thông tin có thể bổ sung sau/).click();
+  await page.getByRole("textbox", { name: "Tên gọi khác", exact: true }).fill("NG, Nep Giay");
+  await page.getByRole("button", { name: "Lưu vào hồ sơ", exact: true }).click();
+  await expect(profile.getByText("Nep Giay", { exact: true })).toBeVisible();
+  await expect(page.locator(".brief-state")).not.toHaveText(state!);
+  expect(analyzed).toBe(false);
   await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Bài viết", exact: true }).click();
   await expect(page.getByRole("complementary", { name: "Hồ sơ thương hiệu", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /mở menu tài khoản$/ }).click();
@@ -521,13 +536,11 @@ test("B02 automatically previews the homepage and only saves checked information
   const profile = { ...brand, attributes: { ...brand.attributes, website_domains: ["example.org"] } };
   const text = "Trà hoa cúc đóng gói 50 g";
   const url = "https://example.org/";
+  const typed = "Mộc Trà bán trà thảo mộc. Lan cần chọn trà dễ pha tại nhà. Website: https://example.org/";
   const replacement = { ...profile, version: profile.version + 1, attributes: { ...profile.attributes, products: [text] } };
   await page.route("**/api/brand-profiles/analyze", route => {
     const brief = route.request().postDataJSON().brief;
-    expect(brief).toContain("Tên thương hiệu: Mộc Trà\n");
-    expect(brief).toContain("Chân dung khách hàng: Lan: Chọn sổ dễ mang theo và đủ chỗ ghi bài trên lớp.");
-    expect(brief).toContain("Tên miền: https://example.org/");
-    expect(brief.split("\n").at(-1)).toBe("Từ cấm: Tuyệt đối an toàn.");
+    expect(brief).toBe(typed);
     return route.fulfill({
       json: { profile, saved: { id: profile.id, version: profile.version }, origin: "provider", attempts: 2, repairs: 0, suggestions: [] },
     });
@@ -545,23 +558,13 @@ test("B02 automatically previews the homepage and only saves checked information
   await page.getByRole("button", { name: "Nhập brief mới", exact: true }).click();
   await page.route("**/api/brand-profiles/*/versions/*/preview", route =>
     route.fulfill({ json: { canActivate: false } }));
-  const fields = page.getByRole("button", { name: "Điền theo mẫu", exact: true });
-  await expect(fields).toHaveAttribute("aria-pressed", "true");
-  const name = page.getByRole("textbox", { name: "Tên thương hiệu", exact: true });
-  await expect(name).toHaveValue("");
-  await name.fill("Thương hiệu thử");
-  await page.getByRole("textbox", { name: "Tên khách hàng", exact: true }).fill("Lan");
-  await expect(page.getByText("Điền cả tên và nhu cầu để đưa chân dung vào brief.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Phân tích brief" })).toBeEnabled();
-  await page.getByRole("button", { name: "Dán brief có sẵn" }).click();
-  await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveValue("Tên thương hiệu: Thương hiệu thử");
-  await fields.click();
-  await expect(name).toHaveValue("Thương hiệu thử");
+  // Only free text is accepted here; the structured form lives with the newsroom profile.
+  await expect(page.getByRole("button", { name: "Điền theo mẫu" })).toHaveCount(0);
+  const brief = page.getByRole("textbox", { name: "Brief thương hiệu", exact: true });
+  await expect(brief).toHaveValue("");
   await page.getByRole("button", { name: "Điền brief mẫu" }).click();
-  await expect(name).toHaveValue("Nếp Giấy");
-  await name.fill("Mộc Trà");
-  await page.getByRole("textbox", { name: "Website", exact: true }).fill("https://example.org/");
-  await page.getByRole("textbox", { name: "Khác (tùy chọn)", exact: true }).fill("Từ cấm: Tuyệt đối an toàn.");
+  await expect(brief).toHaveValue(/^Nếp Giấy cung cấp sổ tay giấy/);
+  await brief.fill(typed);
   await page.getByRole("button", { name: "Phân tích brief" }).click();
   await expect(page.getByRole("link", { name: url })).toBeVisible();
   const save = page.getByRole("button", { name: "Lưu thông tin đã chọn" });

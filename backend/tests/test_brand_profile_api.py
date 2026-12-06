@@ -187,7 +187,7 @@ def test_manual_edit_keeps_old_version_and_does_not_activate(tmp_path):
     save(client, first)
     assert activate(client, first).status_code == 200
     endpoint = path(first) + '/edit'
-    for invalid in ({'name': []}, {'products': []}, {'voice': 'a'},
+    for invalid in ({'name': []}, {'products': 'Trà'}, {'website_domains': ['không phải tên miền']}, {'voice': 'a'},
                     {'name': first['attributes']['name']}):
         assert client.post(endpoint, json={'attributes': invalid}).status_code == 400
     assert client.post(endpoint, content=b'{"attributes":{"tagline":"\\ud800"}}',
@@ -514,3 +514,34 @@ def test_manual_edit_adds_and_renames_competitors(tmp_path):
     validate_contract('BrandProfile', third)
     assert [row['name'] for row in third['attributes']['competitors']] == ['Lá Xanh', 'Trà Mây']
     assert third['attributes']['competitors'][0]['id'] == competitor['id']
+
+
+def test_clarification_answers_save_without_ai_and_are_labelled(tmp_path):
+    """Answers on a profile without a brief go through the edit route, not the analyzer."""
+    _, client = make_client(tmp_path)
+    first = complete_profile()
+    first['attributes']['claims'] = []
+    first['attributes']['aliases'] = []
+    save(client, first)
+    endpoint = path(first) + '/edit'
+    assert client.post(endpoint, json={'attributes': {'aliases': ['Trà X']}, 'source': 'other'}).status_code == 400
+    assert client.post(endpoint, json={'attributes': {'aliases': ['A', 'a']}, 'source': 'clarification'}).status_code == 400
+    response = client.post(endpoint, json={'source': 'clarification', 'attributes': {
+        'aliases': ['Trà X'], 'claims': ['Số 1 Việt Nam'],
+        'website_domains': [*first['attributes']['website_domains'], 'https://www.traxanh.vn/gioi-thieu']}})
+    assert response.status_code == 200, response.text
+    edited = response.json()['profile']
+    validate_contract('BrandProfile', edited)
+    attrs = edited['attributes']
+    assert attrs['aliases'] == ['Trà X']
+    assert attrs['claims'] == [dict(text='Số 1 Việt Nam', status='unverified', evidence_refs=[])]
+    assert attrs['website_domains'][-1] == 'www.traxanh.vn'
+    assert 'aliases' not in edited['missing_info'] and 'claims' not in edited['missing_info']
+    source = edited['sources'][-1]
+    assert source['kind'] == 'clarification' and source['reference'] == 'user:clarification'
+    assert source['id'].startswith('clarification-')
+    quotes = {p['path']: p['quote'] for p in edited['provenance'] if p['source_id'] == source['id']}
+    assert quotes['/attributes/claims/0/text'] == 'Số 1 Việt Nam'
+    assert all(source['text'][p['start']:p['end']] == p['quote'] for p in edited['provenance'] if p['source_id'] == source['id'])
+    # Earlier citations, including those of the website list that gained an item, stay as they were.
+    assert all(p in edited['provenance'] for p in first['provenance'])

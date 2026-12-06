@@ -16,13 +16,6 @@
   border-radius: var(--radius-lg);
   padding: clamp(0.9rem, 3vw, 1.75rem);
 }
-.brand-workflow .brief-analysis :is(.brief-editor, .brief-profile-card, .brief-clarification-card, .brief-website) {
-  padding: 12px 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-}
 
 /* Câu hỏi khách hàng: one page, a four-step progress line with status and the next action at the right. */
 .brand-questions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
