@@ -26,6 +26,10 @@ def save(path, value):
     temporary.replace(path)
 
 
+# Đông approved 300k for the UC01 campaign: each call may reserve about 40k up front.
+MAX_CLI_BUDGET = 300_000
+
+
 class TokenLedger:
     def __init__(self, path, maximum=200_000):
         self.path = Path(path)
@@ -170,12 +174,23 @@ def uc01_case(case, client, embeddings, directory):
                 checks=artifact['checks'],artifacts=[path.relative_to(ROOT).as_posix()])
 
 
+# Profile-only cases need two model calls; the rest generate 30 prompts and dedup them.
+# The injection case carries the security check, so it must not be the one starved by the
+# shared token budget (runs 1 and 5 on 05/12/2026 refused its last call when it ran last).
+UC01_PROFILE_ONLY = ('missing-products', 'unverified-claim')
+UC01_SECURITY = ('injection',)
+
+
+def uc01_run_order(cases):
+    """Cheap and security cases first; otherwise the file order. Stable, never drops a case."""
+    rank = lambda case: 0 if case['id'] in UC01_PROFILE_ONLY else 1 if case['id'] in UC01_SECURITY else 2
+    return sorted(cases, key=rank)
+
+
 def run_uc01(client, embeddings, directory):
     directory = Path(directory)
     records = []
-    for case in read_json(GOLD/'acceptance-scenarios.json')['scenarios']:
-        if case['uc'] != 'uc01':
-            continue
+    for case in uc01_run_order([c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc'] == 'uc01']):
         path = directory/f"uc01-{case['id']}.json"
         if path.is_file():
             previous = read_json(path)
@@ -369,8 +384,8 @@ def main(argv=None):
     parser.add_argument('--budget-file',type=Path,help='Reuse the same ledger for every retry/run in this authorized budget.')
     parser.add_argument('--suite',choices=('uc01','uc07','all'),default='all')
     args=parser.parse_args(argv)
-    if not args.enable_provider or not 1 <= args.token_budget <= 200_000:
-        parser.error('Cần --enable-provider và ngân sách 1–200000 token đã được cho phép.')
+    if not args.enable_provider or not 1 <= args.token_budget <= MAX_CLI_BUDGET:
+        parser.error(f'Cần --enable-provider và ngân sách 1-{MAX_CLI_BUDGET} token đã được cho phép.')
     directory=args.directory.resolve()
     if not directory.is_relative_to((ROOT/'.local').resolve()):
         parser.error('Kết quả trial phải nằm trong .local của repo.')

@@ -15,6 +15,7 @@ from ..domains.brand.visibility import (
     corpus_entry, host, summarize, recount_artifact, metric_explanations,
 )
 from ..n5_repository import encode, revision_data
+from .prompt_dedup import set_meta
 from ..runtime import ACTIVE
 from ..shared.crypto_utils import digest, now
 from ..source_repository import normalized_content_hash
@@ -191,22 +192,45 @@ class VisibilityJobs:
             runs = {run["id"]: run for (raw,) in db.execute(
                 "SELECT data FROM b04_runs ORDER BY rowid DESC"
             ) for run in (json.loads(raw),)}
+            # Every passed B04 result of the profile, newest first, one entry per prompt set:
+            # the user picks which set to measure. The input_key choice stays the default.
+            available, seen, lineage_of = [], set(), {}
+            meta = set_meta(db)
             for row in runs.values():
-                if row["status"] != "passed" or (input_key and not self.uses_input(row, input_key, runs)):
+                if row["status"] != "passed":
                     continue
                 try:
                     run, source = self.passed_input(db, row["id"])
                 except ApiError:
                     continue
                 brand, prompts = source["brand"], source["prompt_set"]
+                info = meta.get(prompts["id"], {})
+                if info.get("deleted"):
+                    continue
                 if profile_id and (brand["id"] != profile_id or
                                    (profile_version is not None and str(brand["version"]) != str(profile_version))):
                     continue
-                chosen = {"run_id": run["id"], "name": brand["attributes"]["name"],
-                          "brand": ref(brand), "prompt_set": ref(prompts), "topics": prompts["topics"],
-                          "prompts": [{"id": row["id"], "text": row["text"]} for row in prompts["prompts"]]}
-                break
-        return {"model": self.model(), "prompt_input": chosen,
+                entry = {"run_id": run["id"], "name": brand["attributes"]["name"],
+                         "brand": ref(brand), "prompt_set": ref(prompts), "topics": prompts["topics"],
+                         "label": info.get("name"), "prompts": [{"id": row["id"], "text": row["text"]} for row in prompts["prompts"]]}
+                if input_key and chosen is None and self.uses_input(row, input_key, runs):
+                    chosen = entry
+                # One entry per set the user created: reviewed versions share their root.
+                lineage = info.get("root", prompts["id"])
+                lineage_of[run["id"]] = lineage
+                if lineage not in seen:
+                    seen.add(lineage)
+                    available.append(entry)
+            if chosen is None and not input_key and available:
+                chosen = available[0]
+            if chosen is not None and all(item["run_id"] != chosen["run_id"] for item in available):
+                # The requested run stands for its set, in place of a newer run of that same set.
+                same = [i for i, item in enumerate(available) if lineage_of.get(item["run_id"]) == lineage_of.get(chosen["run_id"])]
+                if same:
+                    available[same[0]] = chosen
+                else:
+                    available.insert(0, chosen)
+        return {"model": self.model(), "prompt_input": chosen, "prompt_inputs": available,
                 "sources": [source_manifest(item) for item in corpora],
                 "source_count": len(corpora), "sample_source_count": sum(
                     item["origin"] == "self-authored-fixture" for item in corpora),
@@ -238,6 +262,8 @@ class VisibilityJobs:
                 raise ApiError(503, "Chưa cấu hình model trả lời ở backend.")
             run, source = self.passed_input(db, run_id)
             brand, prompts = source["brand"], source["prompt_set"]
+            if set_meta(db).get(prompts["id"], {}).get("deleted"):
+                raise ApiError(409, "Bộ câu hỏi này đã bị xóa. Hãy chọn bộ khác.")
             valid_ids = [row["id"] for row in prompts["prompts"]]
             selected = body.get("prompt_ids", valid_ids)
             if (not isinstance(selected, list) or not 1 <= len(selected) <= MAX_PROMPTS
@@ -324,7 +350,8 @@ class VisibilityJobs:
     def list_jobs(self):
         with self.store.connect() as db:
             return [{"id": row[0], "status": row[1], "created_at": row[2],
-                     "article_title": data["article_title"], "brand_name": data["brand"]["attributes"]["name"]}
+                     "article_title": data["article_title"], "brand_name": data["brand"]["attributes"]["name"],
+                     "topics": data["prompt_set"]["topics"]}
                     for row in db.execute("SELECT id,state,created_at,data FROM visibility_jobs ORDER BY created_at DESC,id DESC LIMIT 100")
                     for data in (json.loads(row[3]),)]
 
@@ -389,7 +416,8 @@ class VisibilityJobs:
                 "corpus_manifest": {phase: [source_manifest(item) for item in data["corpus"][phase]] for phase in PHASES},
                 "source_count": len(data["corpus"]["before"]),
                 "sample_source_count": sum(item["origin"] == "self-authored-fixture" for item in data["corpus"]["before"]),
-                "questions": {row["id"]: row["text"] for row in prompts["prompts"]}}
+                "questions": {row["id"]: row["text"] for row in prompts["prompts"]},
+                "topics": prompts["topics"]}
 
     def resume(self, job_id, body):
         with self.store.connect() as db:

@@ -259,6 +259,25 @@ def word_character(char):
     return char == '_' or char.isalnum() or unicodedata.category(char).startswith('M')
 
 
+URL_PARTS = re.compile(r'^(?:[a-z][a-z0-9+.-]*://)?([^/?#:\s]+)(?::\d+)?(?:[/?#]\S*)?$')
+
+
+def normalize_domain_records(candidate):
+    """'https://Brand.example/' -> 'brand.example'. Only reshapes the value; the source
+    quote still has to contain it, so nothing is invented."""
+    if not isinstance(candidate, dict) or not isinstance(candidate.get('string_list_records'), list):
+        return candidate
+    candidate = copy.deepcopy(candidate)
+    for row in candidate['string_list_records']:
+        if isinstance(row, dict) and row.get('field') == 'website_domains' and isinstance(row.get('value'), list):
+            values = []
+            for item in row['value']:
+                match = URL_PARTS.match(item.strip().lower()) if isinstance(item, str) else None
+                values.append(match.group(1).rstrip('.') if match else item)
+            row['value'] = list(dict.fromkeys(values))
+    return candidate
+
+
 def evidence_value_spans(brief, quote, start, value):
     return [(start + a, start + b) for a, b in occurrences(quote, value)
             if not (word_character(value[0]) and start + a > 0 and word_character(brief[start + a - 1]))
@@ -709,7 +728,7 @@ def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_o
             if not isinstance(response, dict) or 'data' not in response:
                 raise ProviderError('invalid_response', 'Invalid client envelope')
             usage.append(copy.deepcopy(response.get('usage')))
-            profile, suggestions = materialize(response['data'], brief, blocked, profile_id)
+            profile, suggestions = materialize(normalize_domain_records(response['data']), brief, blocked, profile_id)
         except ContractError as error:
             # Only code/path from our validators, never raw model text.
             issues = extraction_issues([{**i, 'path': i['path'][:200]} for i in error.issues[:30]])

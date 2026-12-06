@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { intentLabels } from "./types";
+import { formatScore } from "./issues";
 import type { Intent, SavedPromptInput, SemanticDedupResult } from "./types";
 
 export type ManualAddition = { text: string; topic: string; intent: Intent; persona: string };
@@ -14,8 +15,8 @@ const criteria: Record<string, string> = {
   grounded_presuppositions: "Thông tin có căn cứ", distinct_meaning: "Khác ý nghĩa các câu đã có",
 };
 
-export default function PromptManualAddition({ input, result, busy, consent, onCheck }: {
-  input: SavedPromptInput; result: SemanticDedupResult; busy: boolean; consent: boolean;
+export default function PromptManualAddition({ input, result, busy, onCheck }: {
+  input: SavedPromptInput; result: SemanticDedupResult; busy: boolean;
   onCheck: (addition: ManualAddition) => void;
 }) {
   const id = useId();
@@ -47,7 +48,7 @@ export default function PromptManualAddition({ input, result, busy, consent, onC
           <li key={key}>{label} · {judgment[key] === "fail" ? "Chưa đạt" : "Cần làm rõ"}</li>)}
       </ul>)}
       {check.nearest.some(row => row.similarity >= 0.8) && <details><summary>Câu gần nghĩa cần đối chiếu</summary>
-        <ul>{check.nearest.filter(row => row.similarity >= 0.8).map(row => <li key={row.id}>{row.text} · cosine {row.similarity.toFixed(4)}</li>)}</ul>
+        <ul>{check.nearest.filter(row => row.similarity >= 0.8).map(row => <li key={row.id}>{row.text} · cosine {formatScore(row.similarity)}</li>)}</ul>
         <p>Điểm gần nghĩa là gợi ý đối chiếu. Xem kết luận và lý do của các cặp câu trong phần rà soát phía trên.</p>
       </details>}
     </div>}
@@ -75,9 +76,8 @@ export default function PromptManualAddition({ input, result, busy, consent, onC
       </details>
       <div className="b04-manual-footer"><div>
         <p>Câu mới sẽ được kiểm tra trước khi thêm vào bộ.</p>
-        {!consent && <small>Xác nhận gửi dữ liệu ở phần lọc trùng phía trên để tiếp tục.</small>}
       </div>
-      <button type="button" className="button button-primary" disabled={!consent || !text.trim() || !persona}
+      <button type="button" className="button button-primary" disabled={!text.trim() || !persona}
         onClick={() => onCheck({ text: text.trim(), topic, intent, persona })}>Kiểm tra câu vừa nhập</button></div>
     </fieldset>
   </section>;

@@ -95,8 +95,9 @@ async def generate_brand_prompts(profile_id: str, version: int, request: Request
     record = await asyncio.to_thread(services.brand_profiles.dispatch,
                                      f"brand-profiles/{profile_id}/versions/{version}", "GET", {}, user)
     try:
+        # Same path as the UC01 acceptance trial: plan, intent review and quality review.
         return await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client,
-                                       plan_with_model=True)
+                                       plan_with_model=True, review_quality=True)
     except PromptGenerationError as error:
         status = 503 if error.code == "client_unavailable" else 502 if error.attempts else 400
         return JSONResponse(error.as_dict(), status_code=status)

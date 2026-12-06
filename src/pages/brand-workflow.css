@@ -3,166 +3,18 @@
   margin-inline: auto;
   min-width: 0;
 }
-.brand-workflow-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0;
-  margin: 0 0 1rem;
+.brand-workflow [hidden] {
+  display: none;
 }
-.brand-workflow-nav button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 0.85rem;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  text-decoration: none;
-}
-.brand-workflow-nav button {
-  cursor: pointer;
-}
-.brand-workflow-nav [aria-current],
-.brand-workflow-nav [aria-pressed="true"] {
-  background: var(--accent-pale);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-.brand-workflow > .brand-workflow-nav {
-  border-bottom: 1px solid var(--line);
-  gap: 1.2rem;
-  margin-block: 0 1.15rem;
-}
-.brand-workflow > .brand-workflow-nav button {
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  padding: 0.65rem 0.2rem;
-}
-.brand-workflow > .brand-workflow-nav [aria-pressed="true"] {
-  border-color: var(--accent);
-}
-
-.brand-workflow-steps {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.45rem;
-  list-style: none;
-  margin: 0;
-  padding: 0.4rem;
-  background: var(--surface);
-  border: 0;
-  scroll-margin-top: 7rem;
-}
-.brand-workflow-steps button {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
+/* One frame for all three brand pages: same width (the 1280px column), border, radius and padding. */
+.brand-workflow-panel,
+.brand-workflow :is(.visibility-card, .visibility-setup, .prompt-dedup-card, .prompt-dedup-panel-card, .brand-questions-empty) {
   width: 100%;
-  min-height: 60px;
-  padding: 0.55rem 0.72rem;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-weight: 600;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-.brand-workflow-steps button:hover:not(:disabled, [aria-current]) {
-  background: var(--paper);
-}
-.brand-workflow-steps button[aria-current="step"] {
-  background: var(--accent-pale);
-  color: var(--accent-ink);
-}
-.brand-workflow-steps button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.brand-step-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--surface);
-}
-.brand-workflow-steps [aria-current="step"] .brand-step-icon {
-  color: white;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.brand-step-arrow {
-  margin-left: auto;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-.brand-workflow-panel {
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   padding: clamp(0.9rem, 3vw, 1.75rem);
-}
-
-@media (max-width: 600px) {
-  .brand-workflow > .brand-workflow-nav {
-    gap: 0.7rem 1rem;
-  }
-}
-.brand-workflow-layout {
-  display: grid;
-  grid-template-columns: 235px minmax(0, 1fr);
-  gap: 1.2rem;
-  align-items: start;
-}
-.brand-workflow-layout[hidden] {
-  display: none;
-}
-.brand-workflow-sidebar {
-  position: sticky;
-  top: 5.8rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-.brand-progress-meta {
-  margin: 0;
-  padding: 12px 16px 4px;
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.brand-progress-status {
-  display: grid;
-  gap: 0.45rem;
-  padding: 1rem;
-  margin-top: 0.3rem;
-  border-top: 1px solid var(--line);
-  font-size: 13px;
-}
-.brand-progress-status strong {
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-.brand-progress-status p {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
-  margin: 0;
-}
-.brand-workflow-content {
-  min-width: 0;
-}
-.brand-workflow-content > [hidden] {
-  display: none;
 }
 .brand-workflow .brief-analysis :is(.brief-editor, .brief-profile-card, .brief-clarification-card, .brief-website) {
   padding: 12px 0;
@@ -171,25 +23,178 @@
   border-radius: 0;
   background: transparent;
 }
-@media (max-width: 850px) {
-  .brand-workflow-layout {
-    grid-template-columns: 1fr;
-  }
-  .brand-workflow-sidebar {
-    position: static;
-  }
-  .brand-workflow-sidebar .brand-workflow-steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .brand-progress-status {
-    padding: 0.75rem 1rem;
-  }
+
+/* Câu hỏi khách hàng: one page, a four-step progress line with status and the next action at the right. */
+.brand-questions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.brand-questions[hidden] { display: none; }
+/* Saved sets of the profile: picker, count and the new-set action on one row. */
+.brand-sets { display: flex; align-items: flex-end; gap: .6rem 1rem; flex-wrap: wrap; }
+.brand-sets-picker { display: grid; gap: .3rem; flex: 1 1 26rem; max-width: 44rem; min-width: 0; }
+.brand-sets-picker > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.brand-sets-count { margin-bottom: .55rem; color: var(--muted); font-size: 13px; }
+.brand-sets > .button { margin-left: auto; }
+.brand-sets-wrap { display: grid; gap: .6rem; min-width: 0; }
+.brand-sets-picker input {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--control-r);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--control-fs);
 }
-@media (max-width: 480px) {
-  .brand-workflow-sidebar .brand-workflow-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .brand-workflow-steps button {
-    min-height: 44px;
-  }
+.brand-sets-picker input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.brand-sets-tools { display: flex; gap: .15rem; margin-bottom: .15rem; }
+.brand-sets-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
+.brand-sets-tool:hover:not(:disabled) { border-color: var(--line); background: var(--paper-warm); color: var(--ink); }
+.brand-sets-tool:last-child:hover:not(:disabled) { color: var(--red); }
+.brand-sets-tool:disabled { opacity: .45; cursor: not-allowed; }
+.brand-sets-rename { display: flex; align-items: flex-end; gap: .6rem; flex: 1 1 100%; flex-wrap: wrap; }
+.brand-sets-confirm {
+  display: flex;
+  align-items: center;
+  gap: .6rem 1rem;
+  flex-wrap: wrap;
+  padding: .75rem .9rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius-md);
+  background: var(--red-pale);
+}
+.brand-sets-confirm p { flex: 1 1 24rem; margin: 0; color: var(--ink); font-size: 13.5px; line-height: 1.55; }
+.brand-sets-confirm .brand-sets-danger { border-color: transparent; background: var(--red); color: var(--white); }
+.brand-sets-confirm .brand-sets-danger:hover:not(:disabled) { filter: brightness(.94); }
+.brand-sets-error { margin: 0; color: var(--red); font-size: 13px; }
+.brand-sets-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.brand-questions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
+  flex-wrap: wrap;
+  padding-bottom: .9rem;
+  border-bottom: 1px solid var(--line);
+  scroll-margin-top: 7rem;
+}
+.brand-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brand-progress:focus { outline: none; }
+.brand-progress li {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.brand-progress li + li::before {
+  content: "";
+  width: 1.6rem;
+  height: 1px;
+  margin-right: .1rem;
+  background: var(--control-line);
+}
+.brand-progress-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 12px;
+}
+.brand-progress li[data-state="done"] { color: var(--ink); }
+.brand-progress li[data-state="done"] .brand-progress-mark { border-color: transparent; background: var(--green-pale); color: var(--green); }
+.brand-progress li[data-state="done"] + li::before { background: var(--green); }
+.brand-progress li[data-state="active"] { color: var(--accent-ink); }
+.brand-progress li[data-state="active"] .brand-progress-mark { border-color: var(--accent-border); background: var(--accent-pale); color: var(--accent); }
+.brand-progress li[data-state="attention"] { color: var(--amber); }
+.brand-progress li[data-state="attention"] .brand-progress-mark { border-color: transparent; background: var(--amber-pale); color: var(--amber); }
+.brand-questions-side { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
+.brand-questions-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.brand-questions-status.is-done {
+  color: var(--green);
+}
+/* Rerun controls of a finished set sit at the bottom without a frame of their own. */
+.brand-workflow .prompt-dedup-card.is-quiet { padding: 0; border: 0; background: transparent; }
+.brand-questions-origin { padding-top: .9rem; border-top: 1px solid var(--line); }
+.brand-questions-origin > summary { cursor: pointer; color: var(--accent-ink); font-size: 13px; font-weight: 600; }
+.brand-questions-origin > p { margin: .6rem 0; color: var(--muted); font-size: 13px; }
+.brand-questions-origin .prompt-generation { margin-top: .5rem; }
+.brand-questions-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.brand-questions-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Inside the brand pages a check report is a heading line and a stat row on thin rules, not boxes in a box. */
+.brand-workflow .prompt-report {
+  margin: 0 0 1rem;
+  padding: 0 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.brand-workflow .prompt-report-title strong { font-size: 15px; }
+.brand-workflow .prompt-metrics { display: flex; flex-wrap: wrap; gap: .4rem 0; margin-top: .6rem; }
+.brand-workflow .prompt-metrics > div {
+  display: flex;
+  align-items: baseline;
+  gap: .4rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.brand-workflow .prompt-metrics > div:first-child { padding-left: 0; border-left: 0; }
+.brand-workflow .prompt-metrics strong, .brand-workflow .prompt-metrics span { display: inline; }
+.brand-workflow .prompt-metrics strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.brand-workflow .prompt-metrics span { font-size: 13px; }
+.brand-workflow .prompt-tech { margin-top: .5rem; }
+.brand-workflow .prompt-tech > summary { color: var(--accent-ink); }
+/* Open set: brand, profile version and topics sit on one quiet line above the result card. */
+.brand-workflow .brand-workflow-panel.brand-topics.is-compact { padding: 0; border: 0; background: none; }
+.brand-topics.is-compact .prompt-generation { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; }
+.brand-topics.is-compact .prompt-toolbar { margin: 0; padding: 0; border: 0; }
+.brand-topics.is-compact .prompt-profile-name { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.brand-topics.is-compact .prompt-topic-summary { flex: 1 1 24rem; }
+.brand-topics.is-compact [role="status"]:empty { display: none; }

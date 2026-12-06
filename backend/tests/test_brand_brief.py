@@ -163,3 +163,20 @@ def test_demo_fixture_current_and_b01_valid():
     assert fixture['suggestions'] == actual['suggestions'] and fixture['origin'] == 'fixture'
     for key in ('attempts','repairs','usage','trace','limits','routing'):
         assert fixture[key] == actual[key]
+
+@pytest.mark.parametrize('value', ['https://brand.example/', 'HTTPS://Brand.Example/', 'brand.example'])
+def test_url_shaped_domain_is_normalized_without_a_repair(value):
+    # UC01 injection campaign (05/12/2026): "https://brand.example/" failed the domain pattern
+    # and the repair then exceeded the trial token budget.
+    brief = 'Tên thương hiệu: Mộc Trà.\nWebsite thử nghiệm của nhóm: https://brand.example/.'
+    c = candidate([record('name', 'Mộc Trà', 'Tên thương hiệu: Mộc Trà.'),
+                   record('website_domains', [value], 'Website thử nghiệm của nhóm: https://brand.example/.')])
+    client = Stub(c)
+    result = analyze_brief(brief, client)
+    assert result['profile']['attributes']['website_domains'] == ['brand.example']
+    assert len(client.calls) == 1 and result['repairs'] == 0
+
+def test_domain_normalization_keeps_unsupported_values_for_validation():
+    from backend.domains.brand.brand_brief import normalize_domain_records
+    c = candidate([record('website_domains', ['không có website'], 'Website: không có website')])
+    assert normalize_domain_records(c)['string_list_records'][0]['value'] == ['không có website']
