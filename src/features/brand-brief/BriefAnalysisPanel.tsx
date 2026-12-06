@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ArrowRight, CheckCircle2, FileText, Globe2, Pencil, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown, FileText, Globe2, Pencil, Sparkles } from "lucide-react";
 import type { BriefAnalyzer, BriefAnalysisResult } from "./types";
 import { fieldLabels } from "./types";
 import BrandWebsite from "./BrandWebsite";
-import StructuredBriefFields, { emptyBriefFields, sampleBriefFields, serializeBriefFields } from "./StructuredBriefFields";
-import type { BriefFields } from "./StructuredBriefFields";
+import { answerFormats, clarifiedAttributes } from "./clarificationAnswers";
 import "./brief-analysis.css";
 
 function sourceLink(reference: string, brandName: string | null) {
@@ -23,6 +22,10 @@ function sourceLink(reference: string, brandName: string | null) {
 
 const MAX_CHARS = 12_000;
 
+const SAMPLE_BRIEF = "Nếp Giấy cung cấp sổ tay giấy cho sinh viên. Sản phẩm gồm sổ tay A5 kẻ dòng, sổ tay A6 bỏ túi và sổ kế hoạch theo tuần. "
+  + "Khách hàng là sinh viên thường mang sổ lên lớp, ví dụ Lan cần chọn sổ dễ mang theo và đủ chỗ ghi bài trên lớp. "
+  + "Giọng văn gần gũi, rõ ràng, dùng ví dụ cụ thể. Website: nepgiay.example. Không dùng cụm \"Rẻ nhất thị trường\".";
+
 const PROFILE_GROUPS = [
   { title: "Nhận diện", keys: ["name", "aliases", "tagline", "website_domains", "description"] },
   { title: "Khách hàng", keys: ["audience", "personas"] },
@@ -38,9 +41,79 @@ function profileGroups(keys: string[]) {
   return [...groups, { title: "Thông tin khác", keys: other }].filter(group => group.keys.length);
 }
 
+type Profile = BriefAnalysisResult["profile"];
+type Value = Profile["attributes"][keyof Profile["attributes"]];
+
+function isEmpty(value: Value) {
+  return value === null || (typeof value === "string" ? !value.trim() : !value.length);
+}
+
+/** One field value: plain text, short items as chips, people and claims as a short list. */
+function FieldValue({ field, value, absent }: { field: string; value: Value; absent: boolean }) {
+  if (isEmpty(value)) return <span className="brief-empty">{absent ? "Đã xác nhận không có" : "Chưa có"}</span>;
+  if (typeof value === "string") return <>{value}</>;
+  const items = value as Exclude<Value, string | null>;
+  if (field === "personas") return <ul className="brief-people">{(items as Profile["attributes"]["personas"]).map(item =>
+    <li key={item.id}><strong>{item.name}<span className="sr-only">: </span></strong><span>{item.need}</span></li>)}</ul>;
+  if (field === "claims") return <ul className="brief-claims">{(items as Profile["attributes"]["claims"]).map((item, index) =>
+    <li key={index}>{item.text} <span className="brief-unverified">Chưa xác minh</span></li>)}</ul>;
+  if (field === "competitors") return <ul className="brief-chips">{(items as Profile["attributes"]["competitors"]).map(item =>
+    <li key={item.id} title={item.aliases.length ? `Tên khác: ${item.aliases.join(", ")}` : undefined}>
+      {item.name}{item.aliases.length > 0 && <small>{item.aliases.join(", ")}</small>}
+    </li>)}</ul>;
+  const texts = items as string[];
+  return texts.every(text => text.length <= 48)
+    ? <ul className="brief-chips">{texts.map((text, index) => <li key={index}>{text}</li>)}</ul>
+    : <ul className="brief-claims">{texts.map((text, index) => <li key={index}>{text}</li>)}</ul>;
+}
+
+function sourceName(source: Profile["sources"][number] | undefined, brandName: string | null) {
+  if (!source) return { label: "Nguồn không rõ" };
+  const link = sourceLink(source.reference, brandName);
+  if (link) return link;
+  if (source.kind === "brief") return { label: "Brief thương hiệu" };
+  if (source.kind === "brand_kit") return { label: "Hồ sơ tòa soạn" };
+  if (source.reference === "user:edit") return { label: "Chỉnh sửa thủ công" };
+  if (source.reference === "user:clarification") return { label: "Câu trả lời làm rõ" };
+  return { label: "Thông tin bổ sung" };
+}
+
+/** Excerpts grouped by source, then by field, so each field label appears once. */
+function SourceQuotes({ profile }: { profile: Profile }) {
+  const groups = new Map<string, Map<string, string[]>>();
+  for (const excerpt of profile.provenance) {
+    const fields = groups.get(excerpt.source_id) ?? new Map<string, string[]>();
+    const field = excerpt.path.split("/")[2];
+    fields.set(field, [...fields.get(field) ?? [], excerpt.quote]);
+    groups.set(excerpt.source_id, fields);
+  }
+  return <div className="brief-sources">
+    {[...groups].map(([sourceId, fields]) => {
+      const name = sourceName(profile.sources.find(item => item.id === sourceId), profile.attributes.name);
+      const count = [...fields.values()].reduce((total, quotes) => total + quotes.length, 0);
+      return <section key={sourceId} className="brief-source">
+        <header>
+          <span className="brief-source-mark" aria-hidden="true">{name.label.charAt(0)}</span>
+          <strong>{"href" in name
+            ? <a href={name.href} target="_blank" rel="noreferrer" title={name.href}>{name.label}</a> : name.label}</strong>
+          <span>{count} đoạn</span>
+        </header>
+        <dl>
+          {[...fields].map(([field, quotes]) => <div key={field}>
+            <dt>{fieldLabels[field] || field}</dt>
+            <dd>{quotes.length > 1 && quotes.every(quote => quote.length <= 60)
+              ? <ul className="brief-chips">{quotes.map((quote, index) => <li key={index}>{quote}</li>)}</ul>
+              : quotes.map((quote, index) => <p key={index}>{quote}</p>)}</dd>
+          </div>)}
+        </dl>
+      </section>;
+    })}
+  </div>;
+}
+
 /** Stateless integration boundary: no fetch, storage, or automatic profile save. */
 export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange,
-  onEdit, editButtonRef, usingProfile = false }: {
+  onEdit, editButtonRef, clarify, usingProfile = false }: {
   analyze: BriefAnalyzer;
   mode: "fixture" | "provider";
   sampleBrief?: string;
@@ -49,15 +122,14 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
   onReadyProfileChange?: (profile: BriefAnalysisResult["profile"] | null | undefined) => void;
   onEdit?: (result: BriefAnalysisResult) => void;
   editButtonRef?: React.Ref<HTMLButtonElement>;
+  /** Saves answers straight into a profile that has no brief, without AI. */
+  clarify?: (saved: NonNullable<BriefAnalysisResult["saved"]>, attributes: Record<string, unknown>) => Promise<BriefAnalysisResult>;
   usingProfile?: boolean;
 }) {
   const id = useId();
-  const [brief, setBrief] = useState(() => initialResult?.profile.sources.find(source => source.kind === "brief" || source.kind === "brand_kit")?.text ?? "");
-  const [pastedBrief, setPastedBrief] = useState<string | undefined>(() => initialResult ? brief : undefined);
-  const [entryMode, setEntryMode] = useState<"fields" | "paste">(mode === "fixture" || initialResult ? "paste" : "fields");
-  const [briefFields, setBriefFields] = useState(emptyBriefFields);
-  const structuredBrief = serializeBriefFields(briefFields);
-  const draft = entryMode === "fields" ? structuredBrief : (pastedBrief ?? structuredBrief);
+  // Only a brief the user wrote is shown for editing; a profile built from the newsroom fields has no brief.
+  const [brief, setBrief] = useState(() => initialResult?.profile.sources.find(source => source.kind === "brief")?.text ?? "");
+  const [draft, setDraft] = useState(brief);
   const [autoWebsite, setAutoWebsite] = useState("");
   const [websiteBusy, setWebsiteBusy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,19 +152,8 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
   }
 
   function editPaste(value: string) {
-    setPastedBrief(value);
+    setDraft(value);
     resetAnalysis();
-  }
-
-  function editFields(value: BriefFields) {
-    setBriefFields(value);
-    resetAnalysis();
-  }
-
-  function changeEntryMode(value: "fields" | "paste") {
-    if (value === entryMode) return;
-    setEntryMode(value);
-    setError("");
   }
 
   async function submit(event: FormEvent) {
@@ -121,8 +182,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
         throw new Error("Chưa xác nhận được phiên bản hồ sơ mới.");
       }
       setBrief(input);
-      if (entryMode === "paste" || previous) setPastedBrief(input);
-      if (previous) setEntryMode("paste");
+      setDraft(input);
       const domain = value.profile.attributes.website_domains.find(host => !/\.(?:example|test|invalid|localhost)$/i.test(host));
       setAutoWebsite(!previous && mode === "provider" && value.saved && domain ? `https://${domain}/` : "");
       setResult(value);
@@ -153,6 +213,8 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
   });
 
   const dirty = !!result?.saved && draft !== brief;
+  // Without a brief there is nothing for AI to reread: answers go straight into the profile.
+  const directAnswers = !brief && !!clarify;
   const readyProfile = canClarify && profile && !dirty && !busy && !websiteBusy && !required.length && !profile.errors.length && !additions.length
     ? profile : null;
   const nextProfile = busy || result ? readyProfile : undefined;
@@ -162,36 +224,55 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
     event.preventDefault();
     if (busy || websiteBusy || !result?.saved || !additions.length) return;
     if (dirty) return;
-    await analyzeInput(`${brief}\n${additions.join("\n")}`, result.saved, true);
+    if (!directAnswers) return analyzeInput(`${brief}\n${additions.join("\n")}`, result.saved, true);
+    const { attributes, error: unreadable } = clarifiedAttributes(result.profile.attributes,
+      Object.fromEntries(fields.map(field => [field, answers[field] ?? ""])));
+    if (unreadable) return setClarificationError(unreadable);
+    const previous = result.saved;
+    const ticket = ++request.current;
+    setBusy(true);
+    setClarificationError("");
+    try {
+      const value = await clarify!(previous, attributes);
+      if (ticket !== request.current) return;
+      if (!value.saved || value.saved.id !== previous.id || value.saved.version !== previous.version + 1) {
+        throw new Error("Chưa xác nhận được phiên bản hồ sơ mới.");
+      }
+      setResult(value);
+      savedVersion.current = value.saved;
+      setAnswers({});
+    } catch (cause) {
+      if (ticket === request.current) {
+        setClarificationError(cause instanceof Error ? cause.message : "Chưa lưu được câu trả lời. Vui lòng thử lại.");
+      }
+    } finally {
+      if (ticket === request.current) setBusy(false);
+    }
   }
   return (
     <section className="brief-analysis" aria-label="Phân tích brief thương hiệu" aria-busy={busy}>
       <details className="brief-editor" open={!profile}>
-        <summary><FileText size={18} aria-hidden="true" />{profile ? "Xem hoặc sửa brief" : "Nhập brief để tạo hồ sơ"}</summary>
+        <summary><FileText size={16} aria-hidden="true" />
+          {!profile ? "Nhập brief để tạo hồ sơ" : brief ? "Xem hoặc sửa brief" : "Phân tích từ brief khác"}
+          <ChevronDown size={16} aria-hidden="true" /></summary>
         {mode === "fixture" && <div className="brief-toolbar">
           <span className="brief-mode">Mẫu offline · Không gọi AI</span>
           {sampleBrief && <button type="button" className="button" disabled={busy}
             onClick={() => editPaste(sampleBrief)}>Điền brief mẫu</button>}
         </div>}
-        {mode === "provider" && <div className="brief-entry-toolbar">
-          <div className="brief-entry-modes" role="group" aria-label="Cách nhập brief">
-            <button type="button" aria-pressed={entryMode === "fields"} disabled={busy || websiteBusy}
-              onClick={() => changeEntryMode("fields")}>Điền theo mẫu</button>
-            <button type="button" aria-pressed={entryMode === "paste"} disabled={busy || websiteBusy}
-              onClick={() => changeEntryMode("paste")}>Dán brief có sẵn</button>
-          </div>
-          {entryMode === "fields" && <button type="button" className="button button-secondary"
-            disabled={busy || websiteBusy} onClick={() => editFields(sampleBriefFields)}>Điền brief mẫu</button>}
+        {mode === "provider" && !profile && <div className="brief-toolbar">
+          <span className="brief-side-note">Dán brief tự do. AI trích từng thông tin kèm đoạn nguồn và hỏi lại phần còn thiếu.</span>
+          <button type="button" className="button button-secondary" disabled={busy || websiteBusy}
+            onClick={() => editPaste(SAMPLE_BRIEF)}>Điền brief mẫu</button>
         </div>}
+        {profile && !brief && <p className="brief-side-note brief-editor-note">Hồ sơ hiện tại lấy từ thông tin tòa soạn, không có brief.
+          Phân tích brief khác sẽ tạo phiên bản mới chỉ dựa trên brief đó.</p>}
         <form onSubmit={submit} noValidate>
-          {entryMode === "fields" ? <StructuredBriefFields fields={briefFields} disabled={busy || websiteBusy}
-            onChange={editFields} /> : <>
-            <label htmlFor={id + "-brief"}>Brief thương hiệu</label>
-            <textarea id={id + "-brief"} rows={8} value={draft} disabled={busy || websiteBusy}
-              aria-describedby={id + "-hint"} aria-invalid={!!error}
-              onChange={(event) => editPaste(event.target.value)}
-              placeholder="Tên thương hiệu, sản phẩm, khách hàng mục tiêu và nhu cầu của họ…" />
-          </>}
+          <label htmlFor={id + "-brief"}>Brief thương hiệu</label>
+          <textarea id={id + "-brief"} rows={8} value={draft} disabled={busy || websiteBusy}
+            aria-describedby={id + "-hint"} aria-invalid={!!error}
+            onChange={(event) => editPaste(event.target.value)}
+            placeholder="Tên thương hiệu, sản phẩm, khách hàng mục tiêu và nhu cầu của họ…" />
           {mode === "provider" && onUseProfile && <p className="brief-form-note">
             <Globe2 size={15} aria-hidden="true" /> Có tên miền công khai thì Folia sẽ tự đọc tối đa 5 trang và gửi đoạn văn bản tới AI để đề xuất thông tin.
           </p>}
@@ -211,64 +292,49 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
       {error && <p className="error-inline" role="alert">{error}</p>}
       {dirty && <p className="brief-notice" role="status">Brief đang có thay đổi chưa được lưu. Hồ sơ bên dưới là phiên bản đã lưu trước đó.</p>}
       {profile && <>
-        <div className="brief-result-heading">
-          <div>
-            <h2>Hồ sơ thương hiệu hiện tại</h2>
-            <div className="brief-result-state">
-              {result.saved && <CheckCircle2 size={15} aria-hidden="true" />}
+        <header className="brief-head">
+          <div className="brief-head-text">
+            <span className="brief-state" data-tone={result.saved ? "saved" : "draft"}>
+              {result.saved && <CheckCircle2 size={14} aria-hidden="true" />}
               {result.saved ? `Đã lưu · Hồ sơ v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
+            </span>
+            <h2>Hồ sơ thương hiệu hiện tại</h2>
+            <p>{result.manualEdit
+              ? "Phiên bản này có thông tin chỉnh sửa thủ công. Nội dung chưa được kiểm chứng độc lập."
+              : "Thông tin trong hồ sơ được trích từ các nguồn bên dưới và chưa được kiểm chứng độc lập."}</p>
+          </div>
+          <div className="brief-head-actions">
+            <div className="brand-heading-actions">
+              {mode === "provider" && result.origin !== "fixture" && result.saved && onEdit && <button ref={editButtonRef} type="button"
+                className="button button-secondary" disabled={dirty || busy || websiteBusy || usingProfile || !!additions.length}
+                onClick={() => onEdit(result)}><Pencil size={14} aria-hidden="true" />Chỉnh sửa</button>}
+              {result.saved && onUseProfile && <button type="button" className="button button-primary"
+                disabled={!readyProfile || usingProfile} aria-describedby={`${id}-use-hint`}
+                onClick={() => onUseProfile(profile)}>Dùng hồ sơ này <ArrowRight size={16} aria-hidden="true" /></button>}
             </div>
+            {onUseProfile && <p id={`${id}-use-hint`}>Áp dụng cho bài viết, câu hỏi và đo độ hiện diện. Các bài liên quan sẽ cần kiểm tra lại khi hồ sơ thay đổi.</p>}
           </div>
-          <div className="brand-heading-actions">
-            {mode === "provider" && result.origin !== "fixture" && result.saved && onEdit && <button ref={editButtonRef} type="button"
-              className="button button-secondary" disabled={dirty || busy || websiteBusy || usingProfile || !!additions.length}
-              onClick={() => onEdit(result)}><Pencil size={14} aria-hidden="true" />Chỉnh sửa</button>}
-            {result.saved && onUseProfile && <button type="button" className="button button-primary"
-              disabled={!readyProfile || usingProfile}
-              onClick={() => onUseProfile(profile)}>Dùng hồ sơ này <ArrowRight size={16} aria-hidden="true" /></button>}
-          </div>
-        </div>
-        {onUseProfile && <p className="brief-notice">Dùng hồ sơ này để áp dụng cho bài viết, câu hỏi và đo độ hiện diện. Các bài liên quan sẽ cần kiểm tra lại khi hồ sơ thay đổi.</p>}
-        {required.length > 0 && <p className="brief-notice">Bổ sung {required.map(field => fieldLabels[field]).join(", ").toLocaleLowerCase("vi")} trước khi sinh câu hỏi.</p>}
-        {!required.length && profile.errors.length > 0 && <p className="brief-notice">Hồ sơ còn lỗi. Hãy kiểm tra brief trước khi tiếp tục.</p>}
-        <p className="brief-notice">{result.manualEdit
-          ? "Phiên bản này có thông tin chỉnh sửa thủ công. Nội dung chưa được kiểm chứng độc lập."
-          : "Thông tin trong hồ sơ được trích từ các nguồn bên dưới và chưa được kiểm chứng độc lập."}</p>
+        </header>
+        {required.length > 0 && <p className="brief-callout"><AlertCircle size={15} aria-hidden="true" />
+          Bổ sung {required.map(field => fieldLabels[field]).join(", ").toLocaleLowerCase("vi")} trước khi sinh câu hỏi.</p>}
+        {!required.length && profile.errors.length > 0 && <p className="brief-callout"><AlertCircle size={15} aria-hidden="true" />
+          Hồ sơ còn lỗi. Hãy kiểm tra brief trước khi tiếp tục.</p>}
         <div className="brief-columns">
           <section className="brief-profile-card" aria-label="Thông tin hồ sơ">
-            <div className="brief-field-groups">
-              {profileGroups(Object.keys(profile.attributes)).map(group => <div key={group.title} className="brief-field-group">
-                <h3>{group.title}</h3>
-                <dl className="brief-fields">
-                  {group.keys.map(key => {
-                    const value = profile.attributes[key as keyof typeof profile.attributes];
-                    return <div key={key}>
-                      <dt>{fieldLabels[key] || key}</dt>
-                      <dd>{value === null || (typeof value === "string" ? !value.trim() : !value.length)
-                        ? <span className="brief-empty">{profile.confirmed_absent.includes(key) ? "Đã xác nhận không có" : "Chưa có"}</span>
-                        : typeof value === "string" ? value
-                        : <ul>{value.map((item, index) => <li key={index}>
-                          {typeof item === "string" ? item
-                            : "text" in item ? <>{item.text} <span className="brief-unverified">Chưa xác minh</span></>
-                            : "need" in item ? <><strong>{item.name}</strong>: {item.need}</>
-                            : `${item.name}${item.aliases.length ? ` (${item.aliases.join(", ")})` : ""}`}
-                        </li>)}</ul>}
-                      </dd>
-                    </div>;
-                  })}
-                </dl>
-              </div>)}
-            </div>
+            {profileGroups(Object.keys(profile.attributes)).map(group => <section key={group.title} className="brief-field-group">
+              <h3>{group.title}</h3>
+              <dl className="brief-fields">
+                {group.keys.map(key => <div key={key}>
+                  <dt>{fieldLabels[key] || key}</dt>
+                  <dd><FieldValue field={key} value={profile.attributes[key as keyof typeof profile.attributes]}
+                    absent={profile.confirmed_absent.includes(key)} /></dd>
+                </div>)}
+              </dl>
+            </section>)}
           </section>
           <div className="brief-side">
-            {canClarify && profile.attributes.website_domains.some(domain => !domain.endsWith(".example")) &&
-              <BrandWebsite key={`${profile.id}/${profile.version}`} result={result} autoUrl={autoWebsite} disabled={dirty || busy || !!additions.length}
-                onBusy={setWebsiteBusy} onSaved={value => {
-                  setAutoWebsite("");
-                  setResult({ ...result, ...value });
-                }} />}
             <section className="brief-clarification-card" aria-label="Thông tin thiếu và câu hỏi làm rõ">
-              <h2>Cần làm rõ <span className="count">{canClarify ? fields.length : profile.missing_info.length}</span></h2>
+              <h2>Cần làm rõ <span className="brief-count">{canClarify ? fields.length : profile.missing_info.length}</span></h2>
               {canClarify ? (fields.length ? <form onSubmit={submitClarifications} className="brief-clarifications">
                 {([true, false] as const).map(mandatory => {
                   const group = fields.filter(field => required.some(key => key === field) === mandatory);
@@ -277,28 +343,31 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
                     <li key={field}>
                       <label htmlFor={`${id}-clarify-${field}`}>{fieldLabels[field]}</label>
                       <textarea id={`${id}-clarify-${field}`} rows={2} disabled={dirty || busy || websiteBusy} value={answers[field] ?? ""}
-                        placeholder={field === "personas" ? "Ví dụ: An làm việc tại nhà và cần giữ dây sạc gọn trên bàn nhỏ." : undefined}
+                        aria-describedby={directAnswers && answerFormats[field] ? `${id}-format-${field}` : undefined}
+                        placeholder={!directAnswers && field === "personas" ? "Ví dụ: An làm việc tại nhà và cần giữ dây sạc gọn trên bàn nhỏ." : undefined}
                         onChange={event => {
                           const value = event.target.value;
                           setAnswers(previous => ({ ...previous, [field]: value }));
                           setClarificationError("");
                         }} />
+                      {directAnswers && answerFormats[field] && <small id={`${id}-format-${field}`}>{answerFormats[field]}</small>}
                     </li>)}</ul>;
                   return mandatory
-                    ? <div key="required"><p>Cần bổ sung để tạo câu hỏi.</p>{items}</div>
+                    ? <div key="required"><p className="brief-side-note">Cần bổ sung để tạo câu hỏi.</p>{items}</div>
                     : <details key="optional" className="brief-optional">
-                      <summary>Thông tin có thể bổ sung sau ({group.length})</summary>{items}
+                      <summary>Thông tin có thể bổ sung sau ({group.length})<ChevronDown size={15} aria-hidden="true" /></summary>{items}
                     </details>;
                 })}
                 <div className="brief-clarification-actions">
                   <button className="button button-secondary" disabled={dirty || busy || websiteBusy || !additions.length}>
-                    {busy ? "Đang xử lý…" : "Phân tích và lưu bản mới"}
+                    {busy ? "Đang xử lý…" : directAnswers ? "Lưu vào hồ sơ" : "Phân tích và lưu bản mới"}
                   </button>
                   {additions.length > 0 && <button type="button" className="button button-secondary" disabled={busy || websiteBusy}
                     onClick={() => { setAnswers({}); setClarificationError(""); }}>Bỏ phần vừa nhập</button>}
                 </div>
                 {clarificationError && <p className="error-inline" role="alert">{clarificationError}</p>}
-              </form> : <p>Không còn mục cần làm rõ.</p>) : profile.clarification_questions.length === 0 ? <p>Không có trường thiếu được ghi nhận.</p>
+              </form> : <p className="brief-side-note">Không còn mục cần làm rõ.</p>) : profile.clarification_questions.length === 0
+                ? <p className="brief-side-note">Không có trường thiếu được ghi nhận.</p>
                 : <ul className="brief-questions">{profile.clarification_questions.map((q, index) => <li key={`${q.field}-${index}`}>
                   <strong>{fieldLabels[q.field] || q.field}</strong><p>{q.question}</p>
                 </li>)}</ul>}
@@ -308,26 +377,20 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
                 <ul>{result.suggestions.map((s, i) => <li key={i}>{s.text}</li>)}</ul>
               </aside>}
             </section>
+            {canClarify && profile.attributes.website_domains.some(domain => !domain.endsWith(".example")) &&
+              <BrandWebsite key={`${profile.id}/${profile.version}`} result={result} autoUrl={autoWebsite} disabled={dirty || busy || !!additions.length}
+                onBusy={setWebsiteBusy} onSaved={value => {
+                  setAutoWebsite("");
+                  setResult({ ...result, ...value });
+                }} />}
           </div>
         </div>
         <details className="brief-evidence">
-          <summary>Nguồn và đoạn trích ({profile.provenance.length})</summary>
-          <ul className="brief-source-quotes">
-            {profile.provenance.map((excerpt, index) => {
-              const source = profile.sources.find(item => item.id === excerpt.source_id);
-              const field = excerpt.path.split("/")[2];
-              const link = source && sourceLink(source.reference, profile.attributes.name);
-              return <li key={index}>
-                <strong>{fieldLabels[field] || field}</strong>
-                <blockquote>{excerpt.quote}</blockquote>
-                <small>Nguồn · {link
-                  ? <a href={link.href} target="_blank" rel="noreferrer">{link.label}<span>{link.href}</span></a>
-                  : source?.kind === "brief" ? "Brief thương hiệu" : "Thông tin bổ sung"}</small>
-              </li>;
-            })}
-          </ul>
-          <details>
-            <summary>Chi tiết kỹ thuật</summary>
+          <summary>Nguồn và đoạn trích <span className="brief-count">{profile.provenance.length}</span>
+            <ChevronDown size={16} aria-hidden="true" /></summary>
+          <SourceQuotes profile={profile} />
+          <details className="brief-technical">
+            <summary>Chi tiết kỹ thuật<ChevronDown size={15} aria-hidden="true" /></summary>
             <p>{result.attempts} lượt phân tích · {result.repairs} lượt sửa.</p>
             {profile.sources.map((source) => <div key={source.id}>
               <h3>{source.id} · {source.kind}</h3><pre>{source.text}</pre>

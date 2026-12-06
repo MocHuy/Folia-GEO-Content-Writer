@@ -18,16 +18,21 @@ PHASES = ("before", "after")
 METRICS = ("brand_mentions", "citation", "share_of_voice", "sentiment", "prominence")
 MAX_OUTPUT = 1400
 TOP_K = 5
-RETRIEVAL_VERSION = 2
+RETRIEVAL_VERSION = 3  # v3: rank a chunk with the headings above it; v2 kept for resumed jobs.
 QUERY_STOP = STOP | set('toi chung ta gi nhung nao duoc can giup hay khong nhat nhu the nao vi sao lam the please what how does is are the of to and in for'.split())
 
 
-def evidence_chunks(question, sources):
+def evidence_chunks(question, sources, *, version=RETRIEVAL_VERSION):
     """Rank content, never titles alone. Keep exact, bounded paragraph context.
 
     Lexical coverage is a relevance guard, not a claim-support verdict. Empty evidence
     is valid when the corpus cannot answer; never manufacture a fallback citation.
+    Version 3 also ranks a chunk by the headings above it, so a figure under
+    "Bảng gợi ý tỷ lệ" can outrank generic sentences that repeat the question words.
+    The quote sent to the model stays the exact source text.
     """
+    if version not in (2, 3):
+        raise ValueError('Unknown retrieval version')
     terms = {term for term in words(question) if term not in QUERY_STOP and not term.isdigit() and len(term) > 1}
     chunks = []
     for source in sources:
@@ -46,14 +51,16 @@ def evidence_chunks(question, sources):
                 groups.append((key, dict(chunk)))
         for _, chunk in groups:
             quote = raw[chunk['start']:chunk['end']]
-            content_terms = set(words(quote))
+            context = ' '.join(chunk['headingPath']) if version >= 3 else ''
+            content_terms = set(words(quote + ' ' + context))
             if not terms or len(terms & content_terms) < min(2, len(terms)):
                 continue
-            chunks.append({**chunk, 'id': f"{chunk['snapshotId']}:v2:{chunk['start']}:{chunk['end']}",
-                           'quote': quote, 'metadata': {}, 'title': source['title'],
+            chunks.append({**chunk, 'id': f"{chunk['snapshotId']}:v{version}:{chunk['start']}:{chunk['end']}",
+                           'quote': quote, 'context': context, 'metadata': {}, 'title': source['title'],
                            'url': source.get('originalUrl') if host(source.get('originalUrl')) else None})
     index = BM25Index()
-    index.index_chunks([{**chunk, 'quote': normalized(chunk['quote'])} for chunk in chunks])
+    index.index_chunks([{**chunk, 'quote': normalized(f"{chunk['context']} {chunk['quote']}".strip())}
+                        for chunk in chunks])
     indexed = {chunk['id']: chunk for chunk in chunks}
     selected, seen = [], set()
     for match in index.search(' '.join(sorted(terms)), top_k=len(chunks)):
@@ -202,9 +209,9 @@ class AnswerEngine:
         self.client = client
 
     def prepare(self, question, sources, *, retrieval_version=RETRIEVAL_VERSION):
-        if retrieval_version == RETRIEVAL_VERSION:
-            selected = [{"id": f"s{i}", "title": c['title'], "url": c['url'],
-                         "chunk_id": c['id'], "quote": c['quote']} for i, c in enumerate(evidence_chunks(question, sources), 1)]
+        if retrieval_version in (2, 3):
+            selected = [{"id": f"s{i}", "title": c['title'], "url": c['url'], "chunk_id": c['id'], "quote": c['quote']}
+                        for i, c in enumerate(evidence_chunks(question, sources, version=retrieval_version), 1)]
             user = json.dumps({"question": question, "sources": selected}, ensure_ascii=False)
             reserved_tokens = len(user.encode('utf-8')) + len(SYSTEM.encode('utf-8')) + 4096 + MAX_OUTPUT
             return selected, user, reserved_tokens

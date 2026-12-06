@@ -186,7 +186,6 @@ test("first analysis failure is visible without a saved profile", async ({
   page,
 }) => {
   await mount(page, true);
-  await page.getByRole("button", { name: "Dán brief có sẵn" }).click();
   await page
     .getByRole("textbox", { name: "Brief thương hiệu", exact: true })
     .fill("Tên thương hiệu: Mây Vải");

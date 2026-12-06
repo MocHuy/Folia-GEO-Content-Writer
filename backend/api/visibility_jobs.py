@@ -81,11 +81,42 @@ def article_body(article):
         return content.strip()
     if not isinstance(content, list):
         return ""
-    sections = [(path, value.strip()) for path, value in blocks(article)
-                if path.startswith("content.") and isinstance(value, str) and value.strip()]
+    sections, rows = [], {}
+    for path, value in blocks(article):
+        if not path.startswith("content.") or not isinstance(value, str) or not value.strip():
+            continue
+        parts = path.split(".")
+        if parts[2] == "table":
+            # Keep a table row on one line, labelled by its header cells: one cell per line
+            # is too short for evidence_chunks, so the figures would never reach the model.
+            # The header row is then only repeated labels, so it is not emitted on its own.
+            if parts[3] == "0" and len(article["content"][int(parts[1])].get("table") or []) > 1:
+                continue
+            row = rows.setdefault((parts[1], parts[3]), [])
+            if not row:
+                sections.append((path, row))
+            row.append((int(parts[4]), value.strip()))
+        elif parts[2] == "heading":
+            # Mark section headings like web snapshots: the evidence filter skips them as
+            # stand-alone quotes, and retrieval v3 ranks the paragraphs under them.
+            level = article["content"][int(parts[1])].get("level")
+            level = level if type(level) is int and 1 <= level <= 6 else 2
+            sections.append((path, "#" * level + " " + value.strip()))
+        else:
+            sections.append((path, value.strip()))
     if not any(not path.endswith(".heading") for path, _ in sections):
         return ""
-    return "\n".join(value for _, value in sections)
+    return "\n".join(value if isinstance(value, str) else table_row(article, path, value)
+                     for path, value in sections)
+
+
+def table_row(article, path, cells):
+    _, section, _, row, _ = path.split(".")
+    table = article["content"][int(section)].get("table") or []
+    header = table[0] if int(row) > 0 and table else []
+    return "; ".join(
+        f"{header[k].strip()}: {text}" if k < len(header) and isinstance(header[k], str) and header[k].strip() else text
+        for k, text in cells)
 
 
 def count_usage(value):
