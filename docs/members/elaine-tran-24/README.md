@@ -18,6 +18,7 @@ Ba task được bàn giao theo thứ tự commit, đối chiếu với HEAD `5b
 2. [Phạm vi kho tri thức theo tòa soạn và bài viết](02-pham-vi-kho-tri-thuc.md): cách ly dữ liệu, tài liệu thương hiệu dùng chung và nguồn ngoài theo bài.
 3. [Quản lý nguồn và xem thống kê](03-quan-ly-nguon-thong-ke.md): danh sách URL/domain, chủ đề, phiên bản nguồn, trích dẫn và cách đọc thống kê.
 4. [Bổ sung nối luồng nghiên cứu](04-research-integration.md): workflow/API, hoạt động nghiên cứu và dừng/chạy tiếp. Phần sửa xác minh snapshot được giữ trong commit UC04 riêng.
+5. [Fallback model khi dịch vụ AI chính lỗi](05-model-fallback.md): điền key/model, cơ chế chuyển provider, test và danh sách file thay đổi.
 
 Mỗi tài liệu ghi thay đổi và lý do so với mốc trên. Ba task chính được chia theo thứ tự; phần nối research được bổ sung ở commit thứ tư. Các lỗi xác minh snapshot phát hiện trong quá trình kiểm tra được sửa bằng commit UC04 riêng. Các file dùng chung được chọn từng hunk; không dùng `git add .`.
 
