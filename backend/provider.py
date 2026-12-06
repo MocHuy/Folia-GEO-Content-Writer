@@ -34,23 +34,4 @@ def configured_client(config, transport=None):
     resolved = resolve_llm_config(config)
     if not resolved:
         return None
-    primary = Client.from_resolved(resolved, transport=transport)
-    clients = [primary]
-    for name, official_url in (('OPENAI', 'https://api.openai.com/v1'),
-                               ('UPSTAGE', 'https://api.upstage.ai/v1')):
-        key = str(config.get(name + '_API_KEY') or '').strip()
-        model = str(config.get(name + '_MODEL') or '').strip()
-        base_url = str(config.get(name + '_BASE_URL') or official_url).strip().rstrip('/')
-        if not key or key.startswith('your_') or not model or model.startswith('your_'):
-            continue
-        # A provider-specific key must never inherit another provider's endpoint.
-        if base_url != official_url or primary.base_url == base_url:
-            continue
-        fallback = resolve_llm_config({'LLM_PROVIDER': name.lower(), 'BASE_URL': base_url,
-            'API_KEY': key, 'MODEL': model, 'TIMEOUT': config.get('TIMEOUT', 120)})
-        if fallback:
-            clients.append(Client.from_resolved(fallback, transport=transport))
-    if len(clients) == 1:
-        return primary
-    from .llm.fallback import FallbackClient
-    return FallbackClient(clients)
+    return Client.from_resolved(resolved, transport=transport)
