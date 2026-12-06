@@ -1,8 +1,8 @@
 # UC-07: Đo độ hiện diện AI
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). **Rà soát:** 02/12/2026, code đã merge qua PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60), commit `6d837ed`.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). **Rà soát:** 06/12/2026, code trên `main` tại commit `ad09359` (PR [#67](https://github.com/se373agenticengineering/nhom-19/pull/67) và [#69](https://github.com/se373agenticengineering/nhom-19/pull/69)); lần rà trước 02/12/2026, PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60).
 
-**Kết luận hiện tại:** Đã triển khai phép đo Trước/Sau bằng LLM và truy hồi trên kho cố định, có 5 chỉ số, lưu từng tác vụ, cache, ngân sách và tiếp tục. Bộ phân tích 50 câu đã có kết quả model. Chưa hoàn tất kiểm chéo nhãn và nghiệm thu trên mini-web UC02 gồm 40 trang thật, 10 trang bẫy.
+**Kết luận hiện tại:** Đã triển khai phép đo Trước/Sau bằng LLM và truy hồi trên kho cố định, có 5 chỉ số, lưu từng tác vụ, cache, ngân sách và tiếp tục. Ngày 06/12/2026: bộ phân tích 50 câu chấm lại theo chính sách sắc thái v4 đạt 50/50 lượt nhắc, 50/50 trích dẫn, 49/50 sắc thái; một lần đo chạy thử trên web (2 câu, 12 tác vụ) hoàn tất 12/12 với bộ nhận diện v4. Chưa hoàn tất kiểm chéo nhãn và nghiệm thu trên mini-web UC02 gồm 40 trang thật, 10 trang bẫy.
 
 ## 1. Yêu cầu đồ án
 
@@ -23,18 +23,18 @@ Sáu ca tối thiểu gồm nhắc thương hiệu, bí danh/không dấu/lỗi 
 
 ### 2.1. Luồng sử dụng
 
-1. Vào **Tòa soạn → Thương hiệu → Đo độ hiện diện**. Dùng bộ câu hỏi B04 đã hoàn tất, chọn bài có nội dung và nguồn nền.
+1. Trong tòa soạn, vào **Thương hiệu và AI → Đo độ hiện diện**. Lần đầu, trang là danh sách 4 bước: chọn bộ câu hỏi B04 đã lọc trùng xong (ô chọn liệt kê mỗi bộ một dòng), chọn nguồn nền, chọn bài có nội dung và chọn phạm vi (Chạy thử 2 câu đầu hoặc Toàn bộ).
 2. Hệ thống cố định hồ sơ, PromptSet, phiên bản bài và snapshot nguồn. Kho Trước dùng nguồn nền; kho Sau thêm phiên bản bài được chọn. Cả hai dùng cùng model và chính sách truy hồi/trả lời. Không bắt buộc xuất bản bài để dùng nội dung cục bộ.
 3. Chọn phạm vi, giới hạn của lần đo và xác nhận gửi câu hỏi/đoạn nguồn đến model. Mỗi câu chạy 3 lần cho mỗi kho: 2 câu tạo 12 tác vụ; 30 câu tạo 180 tác vụ trước cache và retry.
-4. Mở **Lịch sử đo**, xem từng câu/lần chạy, câu trả lời, nguồn truy hồi, nguồn được trích, lỗi và chỉ số. Có thể xem snapshot cố định hoặc tải JSON.
+4. Chọn lần đo ở ô **Lần đo** trên cùng trang, xem từng câu/lần chạy, câu trả lời, nguồn truy hồi, nguồn được trích, lỗi và chỉ số. Có thể xem snapshot cố định hoặc tải JSON.
 5. Khi hết ngân sách, tăng giới hạn rồi tiếp tục từ job đã lưu. Cache và trạng thái thành công giúp không gọi lại tác vụ đã hoàn tất. Nếu worker bị ngắt lúc chưa nhận kết quả, không thể khẳng định provider chưa nhận lời gọi; ledger giữ phần hạch toán dự phòng.
 
 Phép đo trong tòa soạn vẫn có ngân sách và xác nhận provider. Việc bỏ checkbox/trần tổng token ở trang **eval admin** không loại các kiểm soát của job đo này.
 
 ### 2.2. Engine và trạng thái
 
-- [Engine](../../../backend/domains/brand/visibility.py) dùng BM25 với snapshot đã chọn, lọc đoạn ít căn cứ, đoạn lặp, tiêu đề/câu hỏi đứng riêng và dòng tài liệu tham khảo. Truy hồi v2 ưu tiên mức trùng từ có nghĩa trong nội dung; đây vẫn là truy hồi từ vựng, chưa được chứng minh đủ chất lượng trên mini-web nghiệm thu.
-- `RETRIEVAL_VERSION=2`, `ANALYSIS_VERSION=3` tại lần rà soát. Job cũ giữ cấu hình truy hồi gốc khi tiếp tục. Đọc kết quả cũ có thể tính lại bộ nhận diện từ câu trả lời đã lưu, không gọi lại model; cần đối chiếu revision phân tích với cấu hình chạy gốc.
+- [Engine](../../../backend/domains/brand/visibility.py) dùng BM25 với snapshot đã chọn, lọc đoạn ít căn cứ, đoạn lặp, tiêu đề/câu hỏi đứng riêng và dòng tài liệu tham khảo. Truy hồi v3 (06/12/2026) xếp hạng mỗi đoạn cùng chuỗi tiêu đề phía trên nó, nên dòng số liệu nằm dưới tiêu đề khớp câu hỏi vẫn được chọn dù tự nó ít từ khóa; bài viết được chiếu thành văn bản có đánh dấu cấp tiêu đề, mỗi dòng bảng ghép tên cột (ví dụ `Mục đích sử dụng: ...; Tỷ lệ ...: 1:6 đến 1:8`). Job cũ tiếp tục vẫn dùng v2. Đây vẫn là truy hồi từ vựng, chưa được chứng minh đủ chất lượng trên mini-web nghiệm thu.
+- `RETRIEVAL_VERSION=3`, `ANALYSIS_VERSION=4` từ 06/12/2026. Bản 4 dùng chung `entity_metrics()` cho phân tích mới và đếm lại; sắc thái dự phòng so tên đã bỏ dấu, bỏ hoa/thường; lượt nhắc thiếu nhãn hoặc nhãn mâu thuẫn được ghi vào `analysis.sentiment_defaulted`; `sentiment_version` giữ phiên bản sắc thái gốc khi đếm lại job cũ. Job cũ giữ cấu hình truy hồi gốc khi tiếp tục. Đọc kết quả cũ có thể tính lại bộ nhận diện từ câu trả lời đã lưu, không gọi lại model; cần đối chiếu revision phân tích với cấu hình chạy gốc.
 - [Worker](../../../backend/api/visibility_jobs.py) lưu job, task, attempt, lease và cache trong store của tòa soạn. Lỗi 429/timeout có retry/backoff hữu hạn, tối đa 3 lần retry cho một tác vụ; hết lượt vẫn ghi lỗi để batch xử lý các tác vụ khác.
 - Đầu vào B04 được kiểm lại báo cáo cosine; một kết quả `passed` theo chính sách cũ có cặp từ 0,9 trở lên chưa đủ điều kiện dùng.
 - Phép so từ khóa tại `backend/api/measurements.py` được giữ để tương thích. Nó không phải answer engine UC07 và không dùng làm bằng chứng đo câu trả lời AI.
@@ -43,7 +43,7 @@ Phép đo trong tòa soạn vẫn có ngân sách và xác nhận provider. Vi�
 
 | Chỉ số | Cách tính hiện tại |
 | --- | --- |
-| Lượt nhắc | Đếm tên/bí danh thương hiệu nhận diện được trong câu trả lời. Có chuẩn hóa không dấu, ranh giới từ và quy tắc lỗi gõ; tránh tên đối thủ/ngữ cảnh giải nghĩa tên loại hàng. |
+| Lượt nhắc | Đếm tên/bí danh thương hiệu nhận diện được trong câu trả lời. Có chuẩn hóa không dấu, ranh giới từ và quy tắc lỗi gõ; tránh tên đối thủ/ngữ cảnh giải nghĩa tên loại hàng. Tên viết đúng được tính ở mọi kiểu chữ ("mây vải", "may vai"). Lỗi gõ một ký tự chỉ được tính khi mọi từ viết hoa chữ đầu ("Mâyy Vải", "MÂYY VẢI") và chữ cái đầu đúng; "mâyy vải" viết thường không được tính. Đây là lựa chọn có chủ đích (chốt 06/12/2026) để cụm từ thường không bị nhận nhầm thành tên thương hiệu, đổi lại bỏ sót lỗi gõ viết thường; test `test_lowercase_typos_are_not_fuzzy_brand_mentions_but_exact_lowercase_names_count` giữ hành vi này. |
 | Trích dẫn website thương hiệu | Đếm nguồn được trích có hostname bằng hoặc là tên miền con của website đã lưu. Một source được trích lặp trong cùng đoạn chỉ đếm một lần; trích ở các đoạn khác có thể tạo nhiều lượt. Danh sách URL duy nhất và số lượt trích không nhất thiết bằng nhau. |
 | Tỷ trọng lượt nhắc, SoV | `100 × lượt nhắc thương hiệu / (lượt nhắc thương hiệu + lượt nhắc đối thủ)`. Thiếu dữ liệu đối thủ hoặc mẫu số 0 thì chưa có dữ liệu, không tự ghi 0%. |
 | Sắc thái | Trung bình nhãn cho các lượt nhắc thương hiệu: tích cực +1, trung tính 0, tiêu cực -1. Không có lượt nhắc thì không áp dụng. |
@@ -55,7 +55,7 @@ Phân biệt **0 quan sát được** với **chưa đủ dữ liệu**. Có ngu
 
 ### 2.4. Kết quả phân tích 50 câu biên soạn
 
-Đọc đối chiếu `.local/brand-evaluation/visibility.json`, ghi nhận lúc **11:20:22 ngày 02/12/2026**, giờ Việt Nam; model `solar-pro4`, 5 lời gọi logic và **5.920 token**. Hash chính sách khớp code tại lần rà soát.
+Chấm lại theo chính sách sắc thái v4: `.local/brand-evaluation/visibility.json` (volume `folio_runtime` của backend), ghi lúc **14:52:27 ngày 06/12/2026**, giờ Việt Nam; model `solar-pro4`, 5 lời gọi logic, **6.018 token** (vào 4.033, ra 1.985), khoảng 11 giây, không lỗi. Hash chính sách `c976c427…` khớp code trên `main`. Bản sao và README nằm ở `.local/evidence-uc07-20261206/b2-eval-50/`. Checkpoint 02/12/2026 (5.920 token, cùng kết quả) theo chính sách cũ nên không còn được tính.
 
 | Nhãn | Khớp đáp án | Tỷ lệ |
 | --- | --- | --- |
@@ -63,13 +63,15 @@ Phân biệt **0 quan sát được** với **chưa đủ dữ liệu**. Có ngu
 | Trích dẫn, gồm số lượt và tập URL | 50/50 | 100% |
 | Sắc thái | 49/50 | 98% |
 
-Ca sắc thái lệch trong checkpoint này là `v12`. Đây là số đo trên [bộ trả lời hư cấu](../../../evals/brand/uc-07-responses.json), chưa phải câu trả lời thu từ mini-web trong phép đo Trước/Sau. Nhãn do AI hỗ trợ biên soạn còn `peer_review=pending`; không mô tả là 50 nhãn tay đã được xác nhận độc lập.
+Ca sắc thái lệch trong checkpoint này là `v12` ("MT có phần giải thích dễ hiểu cho người mới.": nhãn tích cực, model trung tính; tên viết tắt kèm lời khen nhẹ). Đây là số đo trên [bộ trả lời hư cấu](../../../evals/brand/uc-07-responses.json), chưa phải câu trả lời thu từ mini-web trong phép đo Trước/Sau. Nhãn do AI hỗ trợ biên soạn còn `peer_review=pending`; không mô tả là 50 nhãn tay đã được xác nhận độc lập.
 
 Bộ [mention cũ](../../../evals/brand/uc-07-mentions.json) hiện được kiểm offline **50/50**, không gọi model. Số 49/50 trước đây là kết quả của phiên bản nhận diện cũ. Hai bộ cùng có 50 ca nhưng là hai phép kiểm khác nhau; không dùng điểm bộ mention thay điểm sắc thái/trích dẫn của bộ mới.
 
 ### 2.5. Sáu tình huống và các lần chạy thử
 
-Đợt `.local/scenario-trial-20261202/summary.json` ghi **6/6 trên nguồn kiểm soát**, dùng phản hồi model thật có tái sử dụng cache. Admin phân biệt `controlled_pass` với `reported_pass`; hiện chưa tính sáu ca này là minh chứng đạt trên mini-web chính thức.
+**Chạy lại trên code hiện tại, 06/12/2026:** `python -m backend.brand_scenario_trial --enable-provider --suite uc07 --token-budget 80000` trong container backend, không dùng `--publish-evidence`. Kết quả **6/6 trên nguồn kiểm soát**, 36 lời gọi `solar-pro4`, **37.251 token** (vào 33.264, ra 3.987), không có cache cũ; mọi câu trả lời dùng bộ phân tích bản 4, `sentiment_defaulted` rỗng. Ca khởi động lại dừng ở 6/12, dựng lại app, store và worker rồi hoàn tất 12/12 với 12 lời gọi; ca 429 có backoff 1 giây rồi 2 giây, lỗi là lỗi tiêm. Bản sao và README ở `.local/evidence-uc07-20261206/scenarios-v4/`. Kết quả đã được publish vào `.local/scenario-evidence.json` (chỉ một lượt UC07 nên không ghép ca giữa các lượt; bản trước lưu ở `scenario-evidence-history/`), trang **Quản trị → Đánh giá UC → UC-07** hiện "6/6 tình huống đạt trên nguồn kiểm thử có kiểm soát".
+
+Bảng dưới là đợt cũ `.local/scenario-trial-20261202/summary.json` (02/12/2026, bộ phân tích bản 3; bản sao chỉ đọc ở `.local/evidence-uc07-20261206/legacy-scenarios/`), cũng **6/6 trên nguồn kiểm soát**, dùng phản hồi model thật có tái sử dụng cache. Admin phân biệt `controlled_pass` với `reported_pass`; chưa tính sáu ca này là minh chứng đạt trên mini-web chính thức.
 
 | Tình huống | Minh chứng của đợt kiểm soát | Giới hạn |
 | --- | --- | --- |
@@ -81,6 +83,10 @@ Bộ [mention cũ](../../../evals/brand/uc-07-mentions.json) hiện được ki�
 | 429/timeout | Hoàn tất 12/12, có backoff 1 giây rồi 2 giây. | Lỗi chủ động tiêm, 11 cache hit và 1 phản hồi model thật mới; không phải provider tự phát lỗi. |
 
 Lượt khởi động lại đầu tiên dừng ở 9/12 vì dự trù ngân sách; artifact thất bại vẫn giữ. Đầu vào kiểm trạng thái B04 của đợt này dùng vector cơ sở giả lập, không chứng minh chất lượng embedding.
+
+**Lần đo chạy thử trên web, 06/12/2026** (`.local/evidence-uc07-20261206/b1-visibility-job/`): tòa soạn About Coffee, bộ câu hỏi "Cà phê pha lạnh cold brew tại nhà", phạm vi Chạy thử p-01 và p-02; kho Trước 6 nguồn web đã lưu (Wikipedia tiếng Việt, tiếng Anh và một bài của Specialty Coffee Association), kho Sau thêm một bài do agent viết từ Kho nguồn, chưa xuất bản. Kết quả 12/12 tác vụ, 12 lời gọi, 23.032 token; mọi tác vụ có `analysis.version=4`, `sentiment_defaulted` rỗng. Lượt nhắc thương hiệu và đối thủ đều 0 ở cả hai kho: kho Sau có trích bài mới ở cả 6 tác vụ, nhưng bài không nêu tên thương hiệu và không có URL nên không tạo lượt nhắc hay citation website. Lần này chỉ xác minh luồng đo trên web; chưa kiểm được sắc thái thực tế và không phải minh chứng tăng hiện diện.
+
+**Đo lại với truy hồi v3, 06/12/2026** (job `62865f4a`, `.local/evidence-uc07-20261206/v3-rerun/`): cùng bài, bộ câu hỏi, phạm vi p-01/p-02 và 6 nguồn kho Trước; khác duy nhất là `retrieval.implementation.version=3`. Kết quả 12/12 tác vụ, 12 lời gọi `solar-pro4`, 23.823 token. Ở v2, cả 3 câu trả lời p-01 kho Sau đều nói nguồn không có tỷ lệ cụ thể dù bài có bảng tỷ lệ. Ở v3, cả 3 câu trả lời p-01 kho Sau nêu 1:6 cho người mới, 1:4 đến 1:5 cho bản đậm đặc và 1:6 đến 1:8 để uống trực tiếp, trích dẫn các dòng bảng và đoạn văn của bài. p-02 ở cả hai bản đều trả lời nguồn không có con số; bài cũng không nêu số giờ ngâm, nên đây là trả lời đúng theo nguồn. Kho Trước của p-01 vẫn trả lời không có dữ liệu. Chỉ số thương hiệu vẫn 0 ở mọi tác vụ vì bài không nêu tên About Coffee và chưa có URL. Lần đo này chứng minh truy hồi v3 đưa được số liệu của bài vào câu trả lời trên một bài và hai câu hỏi; chưa phải đánh giá truy hồi trên mini-web nghiệm thu.
 
 Các minh chứng khác cần tách riêng: một lần thử Triple Tree Aroma được người dùng ghi nhận 12/12 tác vụ, chỉ số nhắc/citation 0→0; đây là lịch sử chạy thử, không phải minh chứng tăng hiện diện. Test offline 30 câu × 3 × 2 kiểm 180/180 tác vụ bằng provider mô phỏng, có dừng sau 90 rồi tiếp tục; không gọi đó là 180 phản hồi model thật.
 
@@ -100,7 +106,7 @@ Các minh chứng khác cần tách riêng: một lần thử Triple Tree Aroma 
 
 Còn cần bàn giao nguồn UC02: hiện kiểm kê **0/40 trang thật, 0/10 trang bẫy**. Sau khi kiểm manifest và tách nhãn bẫy khỏi runtime, chạy bộ câu hỏi đã lọc, ít nhất 3 lần/câu/kho; xuất JSON, kiểm chéo câu trả lời và xác minh lại sáu tình huống. Đạt mention trên nhãn nháp hoặc hoàn thành code không đồng nghĩa đã nghiệm thu toàn bộ UC07.
 
-Đợt thử ban đầu dùng chung ledger 195.183/200.000 token với UC01. Các campaign eval sau có ledger riêng; không dùng số này làm tổng chi phí/tổng token mọi lượt. Không có lời gọi model mới trong lần rà báo cáo này.
+Đợt thử ban đầu dùng chung ledger 195.183/200.000 token với UC01. Các campaign eval sau có ledger riêng; không dùng số này làm tổng chi phí/tổng token mọi lượt. Lần rà ngày 06/12/2026 có ba lượt gọi model, đều được Đông duyệt trước: chấm 50 câu (6.018 token), lần đo chạy thử trên web (23.032 token, cộng chuỗi viết bài do agent tạo trong tòa soạn) và sáu tình huống (37.251 token, ledger riêng).
 
 ## Phụ lục: Tài liệu và mã nguồn
 

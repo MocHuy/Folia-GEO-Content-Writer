@@ -409,6 +409,58 @@ def test_common_words_are_not_fuzzy_competitor_mentions():
         assert mention_spans(text, REGRESSION_BRAND['attributes'])[0]['entity'] == 'competitor:tui-moc'
 
 
+def test_article_table_rows_keep_headers_and_reach_answer_evidence():
+    from backend.domains.brand.visibility import evidence_chunks
+    article = {"title": "Tỷ lệ cold brew", "content": [
+        {"id": "intro", "heading": "Tỷ lệ pha cold brew", "paragraphs": ["Tỷ lệ pha cold brew tùy mục đích uống."]},
+        {"id": "table", "heading": "Bảng gợi ý tỷ lệ cold brew", "format": "table", "paragraphs": [], "table": [
+            ["Mục đích sử dụng", "Tỷ lệ cà phê : nước dùng tham khảo"],
+            ["Cold brew concentrate", "1:4 đến 1:5"],
+            ["Cà phê uống trực tiếp", "1:6 đến 1:8"]]}]}
+    body = article_body(article)
+    lines = body.splitlines()
+    assert "Mục đích sử dụng: Cà phê uống trực tiếp; Tỷ lệ cà phê : nước dùng tham khảo: 1:6 đến 1:8" in lines
+    assert not any(line.startswith("Mục đích sử dụng;") for line in lines)  # Header row only labels rows.
+    assert "1:6 đến 1:8" not in lines  # No bare cell line that the evidence filter would drop.
+    chunks = evidence_chunks("Tỷ lệ cà phê và nước dùng cho cold brew là bao nhiêu?",
+                             [{"id": "a", "title": article["title"], "content": body, "originalUrl": None}])
+    assert any("1:6 đến 1:8" in chunk["quote"] for chunk in chunks)
+    plain = {"title": "T", "content": [{"id": "x", "heading": "H", "level": 3, "paragraphs": ["Một", "Hai"], "list": ["Ba"]},
+                                       {"id": "y", "heading": "K", "paragraphs": ["Bốn"]}]}
+    assert article_body(plain) == "### H\nMột\nHai\nBa\n## K\nBốn"
+    assert article_body({"title": "T", "content": [{"id": "x", "heading": "Chỉ tiêu đề", "paragraphs": []}]}) == ""
+
+
+def test_retrieval_v3_ranks_figures_under_matching_heading_and_v2_stays_for_old_jobs():
+    from backend.domains.brand.visibility import RETRIEVAL_VERSION, AnswerEngine, evidence_chunks
+    filler = [f"Tỷ lệ pha cold brew có thể điều chỉnh theo khẩu vị của người uống, ý {i}." for i in range(6)]
+    content = "\n".join(["## Cách hiểu tỷ lệ cold brew", *filler,
+                         "## Bảng gợi ý tỷ lệ cà phê và nước cho lần pha cold brew đầu tiên",
+                         "Uống trực tiếp: 1:6 đến 1:8; pha đậm đặc: 1:4 đến 1:5."])
+    sources = [{"id": "a", "title": "Bài cold brew", "content": content, "originalUrl": None}]
+    question = "Tỷ lệ cà phê và nước dùng chuẩn cho lần pha cold brew đầu tiên là bao nhiêu?"
+    assert RETRIEVAL_VERSION == 3
+    v3 = evidence_chunks(question, sources)
+    assert any("1:6 đến 1:8" in chunk["quote"] for chunk in v3) and all(":v3:" in chunk["id"] for chunk in v3)
+    assert not any(chunk["quote"].startswith("#") for chunk in v3)  # Headings rank, never quoted alone.
+    v2 = evidence_chunks(question, sources, version=2)
+    assert all("1:6" not in chunk["quote"] for chunk in v2) and all(":v2:" in chunk["id"] for chunk in v2)
+    old, _, _ = AnswerEngine(None).prepare(question, sources, retrieval_version=2)
+    assert [row["chunk_id"] for row in old] == [chunk["id"] for chunk in v2]
+    with pytest.raises(ValueError):
+        evidence_chunks(question, sources, version=4)
+
+
+def test_lowercase_typos_are_not_fuzzy_brand_mentions_but_exact_lowercase_names_count():
+    # Policy kept on 06/12/2026: a one-edit typo counts only when every word starts upper-case,
+    # so ordinary lower-case phrases are not read as the brand. Exact names count in any case.
+    attributes = REGRESSION_BRAND['attributes']
+    for text, expected in [('Mâyy Vải có bảng size.', 1), ('MÂYY VẢI có bảng size.', 1),
+                           ('mây vải có bảng size.', 1), ('may vai có bảng size.', 1),
+                           ('mâyy vải có bảng size.', 0), ('Mâyy vải có bảng size.', 0)]:
+        assert sum(m['entity'] == 'brand' for m in mention_spans(text, attributes)) == expected, text
+
+
 def test_recount_saved_answer_keeps_evidence_and_does_not_mutate_original():
     artifact = analyze([{'text': 'Một chiếc túi mở.', 'source_ids': [], 'evaluations': []}], [], REGRESSION_BRAND)
     artifact['analysis']['version'] = 1
