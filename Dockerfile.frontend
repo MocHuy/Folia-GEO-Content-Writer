@@ -11,6 +11,7 @@ COPY index.html vite.config.ts tsconfig.json ./
 COPY src ./src
 COPY public ./public
 COPY data/runtime ./data/runtime
+COPY contracts ./contracts
 
 # Mở cổng Vite dev server
 EXPOSE 5173

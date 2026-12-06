@@ -60,6 +60,16 @@ def seed(tenant):
                   "content": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch.",
                   "originalUrl": "https://example.org/guide"}
         same_article = {**source, "id": "uc07-duplicate", "content": article_body(article)}
+        from backend.domains.knowledge.source_retrieval import snapshot
+        from backend.domains.knowledge.article_sources import attach
+        source = snapshot(source)
+        same_article = snapshot(same_article)
+        article['articleSources'] = []
+        article['evidenceSources'] = []
+        for entry in (source, same_article):
+            attach(article, entry)
+        article['citations'] = [{'sourceId': entry['id'], 'chunkId': entry['chunks'][0]['id']}
+                               for entry in (source, same_article)]
         tenant.store.state["sources"] = [source, same_article]
     user = {"username": "uc07", "role": "owner"}
     saved = tenant.b04.import_input(data())
@@ -211,7 +221,7 @@ def test_full_batch_keeps_selected_corpus_and_resumes_without_duplicate_calls(tm
         })
     worker = VisibilityJobs(app.state.store, chat, clock=clock)
     options = worker.options()
-    assert len(options["sources"]) == 2
+    assert [source['id'] for source in options['sources']] == ['uc07-source']
     baseline = next(source for source in options["sources"] if source["id"] == "uc07-source")
     request.update(prompt_ids=[row["id"] for row in options["prompt_input"]["prompts"]],
                    source_snapshot_ids=[baseline["snapshot_id"]], max_calls=90, max_tokens=3_000_000)
@@ -385,9 +395,21 @@ def test_prepared_uc02_sources_flow_into_visibility_snapshots_without_labels(tmp
     app=create_app(tmp_path/'handoff.sqlite3', ai_client=Chat(), embedding_factory=Vectors)
     request,user,run=seed(app.state)
     with app.state.store.atomic_change():
-        app.state.store.state['sources']=prepare_runtime_sources(manifest,labels)
+        from backend.domains.knowledge.source_retrieval import snapshot
+        app.state.store.state['sources']=[snapshot(source) for source in prepare_runtime_sources(manifest,labels)]
+        from backend.domains.knowledge.article_sources import attach
+        article = app.state.store.state['articles'][0]
+        article['articleSources'] = []
+        article['evidenceSources'] = []
+        for source in app.state.store.state['sources']:
+            attach(article, source)
+        article['citations'] = [{'sourceId': source['id'], 'chunkId': source['chunks'][0]['id']}
+                                for source in app.state.store.state['sources']]
+        article['contentVersion'] = article.get('contentVersion', 0) + 1
     options=app.state.visibility_jobs.options()
     assert options['source_count']==50
+    request['revision_id'] = next(item['revision_id'] for item in options['articles']
+                                  if item['id'] == article['id'])
     job_id=app.state.visibility_jobs.create(request,user)['id']
     detail=app.state.visibility_jobs.detail(job_id)
     assert len(detail['corpus_manifest']['before'])==50

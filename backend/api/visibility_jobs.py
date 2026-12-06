@@ -213,7 +213,13 @@ class VisibilityJobs:
                 ).fetchone()
                 if current:
                     profile_id, profile_version = current
-            corpora = self.base_corpus(db)
+            # Offer sources attached to measurable articles as well as shared
+            # brand material. create() still enforces the chosen article scope.
+            offered = {item['id']: item for item in self.base_corpus(db)}
+            for _, revision in self.articles():
+                for item in self.base_corpus(db, revision):
+                    offered[item['id']] = item
+            corpora = list(offered.values())
             runs = {run["id"]: run for (raw,) in db.execute(
                 "SELECT data FROM b04_runs ORDER BY rowid DESC"
             ) for run in (json.loads(raw),)}

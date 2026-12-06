@@ -607,7 +607,7 @@ export default function App() {
                     view={route.page === "brand-visibility" ? "measure" : route.page === "prompt-dedup" ? "questions" : "profile"}
                     onNavigate={view => navigateDesk(view === "measure" ? "brand-visibility" : view === "questions" ? "prompt-dedup" : "brand-workflow")}
                     onApplied={refresh} onDirtyChange={onDirtyChange}
-                    onOpenSources={() => setDeskTool("knowledge")} onOpenArticles={() => navigateDesk("articles")} />
+                    onOpenSources={() => navigateDesk("knowledge")} onOpenArticles={() => navigateDesk("articles")} />
                 : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
                 {route.page === "articles" &&
                   (route.id === "new" ? (

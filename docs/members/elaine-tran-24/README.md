@@ -76,6 +76,23 @@ Mỗi tài liệu ghi thay đổi và lý do so với mốc trên. Ba task chín
 
 Các ghi chú Bé Mè trong [beme-413-local-changes.md](beme-413-local-changes.md) là ghi chú lịch sử; danh sách stage hiện tại cần đối chiếu diff thực tế, vì một số file dùng chung đã có thêm thay đổi UC-02.
 
+## Cập nhật sau khi đồng bộ main ngày 06/12/2026
+
+- `backend/api/visibility_jobs.py`: danh sách cấu hình đo hiển thị cả tài liệu thương hiệu dùng chung và nguồn được trích dẫn trong các bài có thể đo. Khi tạo phép đo, server vẫn lọc nguồn theo bài đã chọn, không tự dùng toàn bộ kho nguồn.
+- `backend/tests/test_visibility_jobs.py`: gắn nguồn mẫu với bài, tạo citation và snapshot hợp lệ; khi thay bộ nguồn, tăng phiên bản bài và đo trên revision mới. Nguồn không thuộc bài vẫn bị loại.
+- `backend/tests/test_uc2_pipeline.py`: bổ sung lại file kiểm thử offline bị thiếu để các test khác import được helper `doc` và `Judge`. File còn các test chưa đồng bộ với contract hiện tại, không coi việc khôi phục file là bộ test đã pass.
+- `src/App.tsx`: sửa nút mở nguồn trong BrandWorkflow sang điều hướng trang Knowledge; xử lý lỗi kiểu dữ liệu còn lại sau khi ghép conflict với main.
+- `Dockerfile.frontend`: sao chép `contracts/` vào image vì code preview import fixture từ thư mục này khi build.
+- Giữ nguyên ngân sách tìm nguồn: bước khám phá domain có trần 20 URL; bước nghiên cứu trong allowlist có trần riêng 100 URL, tối đa 10 kết quả mỗi truy vấn. Test đang kỳ vọng trần allowlist 20 cần được đồng bộ trong lần sửa test tiếp theo.
+
+### Kết quả kiểm tra và phần còn lại
+
+- Lượt kiểm thử tập trung có 26 test pass, gồm 23 test Visibility/phạm vi nguồn và 3 ca ngân sách URL. Sau lượt này đã trả ngân sách allowlist về 100 theo thiết kế; kết quả của 3 ca ngân sách không còn đại diện cho code hiện tại. Chưa chạy lại toàn bộ suite sau các chỉnh sửa.
+- TypeScript và Vite build pass trong container frontend khi mount `contracts/` theo đường dẫn đã bổ sung vào Dockerfile. Chưa rebuild image frontend để kiểm tra riêng bước COPY.
+- Offline eval trả exit code 1; có ca MCP `kb_search` không trả đoạn trích. Đây là eval fixture offline, không phải kết quả đo hiệu năng model AI.
+- `npm run lint:ui` còn lỗi màu hex có sẵn tại `src/features/research/source-manager.css:230`. `git diff --check` không báo lỗi.
+- Lượt chạy toàn bộ test trước các sửa đổi có 1.731 pass, 37 fail, 1 skip và bỏ qua 2 file do thiếu helper. Không dùng số liệu này để khẳng định trạng thái hiện tại đã sẵn sàng merge main.
+
 ## Giao diện phụ trách
 
 Trang giới thiệu và màn hình đăng nhập. [Trang giới thiệu](../../../src/features/public/Home.tsx) · [Đăng nhập](../../../src/features/public/Login.tsx)
