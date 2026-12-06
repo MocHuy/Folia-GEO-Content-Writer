@@ -124,6 +124,16 @@ def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
     return kept, removed, pair_report
 
 
+def remember_rejected(entry, rejected, removed_by_id, excluded_texts, reserved_ids):
+    if not isinstance(rejected, list) or not rejected:
+        return
+    entry['rejected_candidates'] = copy.deepcopy(rejected)
+    for row in rejected:
+        removed_by_id[row['id']] = copy.deepcopy(row)
+        excluded_texts.add(normalized(row['text']))
+        reserved_ids.add(row['id'])
+
+
 def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
                            generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None,
                            excluded_prompts=(), refill_reserve=0, resume_checkpoint=None, pair_cache_seed=(), pair_decisions=()):
@@ -218,6 +228,10 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 except PromptGenerationError as error:
                     report['generation'].append(dict(round=round_index, status='failed', code=error.code,
                         issues=[dict(code=i['code'], path=i['path']) for i in error.issues], usage=error.usage, plan=plan))
+                    # Rejected texts are kept for diagnosis and so the next round avoids them
+                    # (About Coffee web B04, 06/12/2026: only codes were stored).
+                    remember_rejected(report['generation'][-1], getattr(error, 'rejected', None),
+                                      removed_by_id, excluded_texts, reserved_ids)
                     report['issues'].extend(error.issues)
                     report['issues'].append(dict(code='refill_generation_failed', path='/generation'))
                     continue
@@ -228,6 +242,10 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                                                   attempts=generated['attempts'], usage=generated['usage'], origin=generated['origin'], plan=plan))
                 if generated['reassigned_ids']:
                     report['generation'][-1]['reassigned_ids'] = generated['reassigned_ids']
+                if generated.get('rejected'):
+                    report['generation'][-1]['status'] = 'partially_generated'
+                    remember_rejected(report['generation'][-1], generated['rejected'],
+                                      removed_by_id, excluded_texts, reserved_ids)
                 if collision:
                     report['issues'].append(dict(code='refill_id_collision', path='/generation/prompts'))
                     continue

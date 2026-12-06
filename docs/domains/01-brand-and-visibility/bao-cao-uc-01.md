@@ -2,7 +2,7 @@
 
 **Phụ trách:** Đặng Bá Đông (`donguit2006`). **Rà soát:** 02/12/2026, đối chiếu code đã merge trong PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60), commit `6d837ed`.
 
-**Kết luận hiện tại:** Đã triển khai luồng hồ sơ, sinh câu hỏi và lọc trùng. Bộ phân loại đạt 40/40 trên nhãn nháp của lượt được đối chiếu. Năm tình huống chưa đạt ổn định; lượt `1796186149520757593` ghi 3/5, năm lượt chạy bằng lệnh ngày 05/12/2026 ghi lần lượt 2/5, 3/5, 4/5, 3/5, 2/5 (mục 2.3). Chưa có lượt nào đạt 5/5. Chưa đủ điều kiện tuyên bố nghiệm thu toàn bộ UC01.
+**Kết luận hiện tại:** Đã triển khai luồng hồ sơ, sinh câu hỏi và lọc trùng. Bộ phân loại đạt 40/40 trên nhãn nháp của lượt được đối chiếu. Năm tình huống chưa đạt ổn định; lượt `1796186149520757593` ghi 3/5, năm lượt chạy bằng lệnh ngày 05/12/2026 ghi lần lượt 2/5, 3/5, 4/5, 3/5, 2/5; ngày 06/12/2026 bốn lượt đầu ghi 4/5, 4/5, 4/5, 3/5 và lượt 5 (sau ba bản sửa vòng sửa) đạt **5/5** trong một lượt (mục 2.3). Một lượt đạt chưa chứng minh kết quả ổn định. Chưa đủ điều kiện tuyên bố nghiệm thu toàn bộ UC01 vì nhãn 40 câu còn chờ thành viên khác kiểm chéo.
 
 ## 1. Yêu cầu đồ án
 
@@ -48,7 +48,7 @@ Các con số dưới đây thuộc **những lượt cụ thể đang có trên
 
 | Phép kiểm | Kết quả được đối chiếu | Nguồn và phạm vi |
 | --- | --- | --- |
-| Phân loại 40 câu | **40/40, 100%**; 4 lời gọi logic, 6.169 token; model `solar-pro4`. Ghi nhận lúc 11:37:05 ngày 02/12/2026, giờ Việt Nam. | `.local/brand-evaluation/intent.json`; hash chính sách khớp code hiện tại. Nhãn `peer_review=pending`; chưa được thành viên khác xác nhận. |
+| Phân loại 40 câu | **40/40, 100%**; 4 lời gọi logic, 7.426 token; model `solar-pro4`. Chấm lại lúc 08:56 ngày 06/12/2026, giờ Việt Nam, sau khi `INTENT_POLICY` đổi (lần trước 40/40 ngày 02/12/2026 với chính sách cũ). | `.local/brand-evaluation/intent.json` trong volume `nhom-19-sach_folio_runtime`, bản chép ở `.local/evidence-uc01-20261206/intent.json`; hash chính sách khớp code hiện tại. Nhãn `peer_review=pending`; chưa được thành viên khác xác nhận. |
 | Luật B03, Mộc Trà | **1/1** ca hợp đồng offline, 0 lời gọi provider. | [Bộ ca B03](../../../evals/brand/uc-01-b03.json), fixture 30 câu. Không phải điểm sinh câu hỏi bằng model. |
 | Bến Gốm Studio | Bảng ghi nhận 30 câu, phân bổ nhãn khai báo 10/6/7/7, 3 câu nhắc thương hiệu. Khi rà p10-p12, nhóm điều hướng còn 3/30 nếu ba câu này không đủ đích điều hướng. | [Bảng người dùng cung cấp](../../../evals/brand/uc-01-b03-ben-gom-uit.json); thiếu BrandProfile đầy đủ và trace provider. Không dùng làm nhãn đã kiểm chéo. |
 | Toàn luồng trên nguồn thử | Có hồ sơ/bộ câu hỏi đã lưu và kiểm thử luồng B02, B03, B04. | Test mô phỏng và các artifact tình huống bên dưới; chưa thay thế nghiệm thu. |
@@ -87,6 +87,20 @@ Quy tắc nhận diện tên trùng loại sản phẩm (chốt ngày 05/12/2026
 
 Phần lớn lỗi còn lại là câu sát ranh giới: bước kiểm tra trong B03 cho qua nhưng lần chấm độc lập cuối lượt đánh trượt, vì model chấm không cho kết quả giống nhau mỗi lần. Ngân sách 200.000 token cho một lượt năm tình huống cũng sát với mức dùng thực tế (132 đến 191 nghìn).
 
+#### Năm lượt chạy bằng lệnh ngày 06/12/2026
+
+Cùng lệnh, trần nâng lên `--token-budget 300000` vì ledger giữ trước tới khoảng 40 nghìn token mỗi lời gọi (trần 200.000 đã làm hai lượt ngày 05/12 bị từ chối giữa chừng). Kết quả trong volume `nhom-19-sach_folio_runtime`, `.local/scenario-uc01-20261206` và `-r2` đến `-r5`; bản chép kèm bản kê ở `.local/evidence-uc01-20261206/`. Giữa các lượt có sửa code, nên đây **không phải năm mẫu của cùng một phiên bản**.
+
+| Lượt | Token | Đạt | Ca lỗi và điểm dừng | Sửa sau lượt |
+| --- | --- | --- | --- | --- |
+| 1 | 201.024 | 4/5 | Brief đầy đủ: B04 còn một cặp cùng câu trả lời và ba cặp khác ý định bị chặn thành "chưa rõ"; lượt viết lại trả nguyên câu cũ vì lý do gửi kèm cặp chỉ là câu của lớp chặn hoặc mã `near_cosine_threshold`. | Gửi lý do cụ thể (kết luận của bộ rà cặp, độ giống, việc cần đổi); trả lại câu cũ là lỗi. |
+| 2 | 206.064 | 4/5 | Ngành hẹp: câu viết lại đổi "đáng mua hơn" thành "bền hơn", mất tín hiệu mua nên bị luật hình thức chặn, vòng sửa dừng dù còn một lượt. | Câu viết lại bị loại vì hình thức hoặc vì giữ nguyên được thử lại với lời sửa, trong giới hạn 2 lần sửa. |
+| 3 | 226.361 | 4/5 | Chèn lệnh: B04 vừa loại một câu (cosine 0,94) vừa gặp cặp trùng trước khi sinh bù, bộ tạm còn 29 câu; mọi câu viết lại bị loại vì `too_few_prompts`. | Chỉ loại câu viết lại khi nó tạo lỗi mới so với bộ đầu vào. |
+| 4 | 264.048 | 3/5 | Brief đầy đủ: B03 còn hai câu điều hướng có đuôi mục đích ("... ở đâu để xem ...?") sau 2 lần sửa; khía cạnh trong kế hoạch đã chứa đuôi này. Chèn lệnh: mỗi lần viết lại sinh cặp trùng mới trong nhóm câu giấy chấm và giấy kẻ dòng, hết 2 lần sửa. | Ba bản sửa offline: luật kế hoạch `planning_navigational_purpose` chặn vế "để ..." trong khía cạnh điều hướng; câu sửa trùng nguyên văn câu đã bị loại nhận mã `repeated_rejected_text`; khi viết lại ở B04, mỗi câu gửi kèm tối đa 5 câu cùng chủ đề có nhiều từ chung nhất. |
+| 5 | 239.300 | **5/5** | Không ca nào trượt. Ngành hẹp: luật kế hoạch mới bắt vế mục đích hai lần, lần sửa thứ hai đạt. Chèn lệnh: B04 viết lại p12, lần đầu bị loại vì ghép hai câu hỏi, lần thử lại đạt rà chất lượng. Brief đầy đủ: B03 sửa một lần (đuôi mục đích, thiếu tín hiệu mua) rồi đạt. | Không. |
+
+Theo từng tình huống qua năm lượt: thiếu sản phẩm 5/5, khẳng định chưa có bằng chứng 5/5, chèn lệnh 3/5, brief đầy đủ 3/5, ngành hẹp 4/5. Lượt 5 là lượt đầu tiên đạt 5/5 trong một lần chạy (evidence `.local/scenario-uc01-20261206-r5/evidence.json`, SHA-256 bắt đầu `2156c09dbfbd064d`). Đây là một mẫu duy nhất của bản code cuối; bản sửa `repeated_rejected_text` chưa có dịp kích hoạt. Không ghép các ca đạt của nhiều lượt.
+
 #### Phân biệt đợt thử ban đầu
 
 `.local/scenario-trial-20261202/summary.json` ghi đợt thử trước đó đạt **1/5 UC01**, **6/6 UC07 trên nguồn kiểm soát**, dùng chung **195.183/200.000 token** và 72 thao tác API được ghi nhận. Con số này chỉ thuộc ledger của đợt đó; không phải tổng mọi lần chạy hoặc trần hiện tại của giao diện eval.
@@ -103,7 +117,7 @@ Phần lớn lỗi còn lại là câu sát ranh giới: bước kiểm tra tron
 
 | Ưu tiên | Công việc tiếp theo | Đầu ra cần có |
 | --- | --- | --- |
-| 1 | Giảm dao động ở hai ca sinh câu hỏi (brief đầy đủ, ngành hẹp): câu commercial sát ranh giới và cặp navigational cùng đích. Chạy lại cả năm tình huống với thứ tự mới. | Một campaign đầy đủ, trace từng bước và báo cáo tập B04 cuối. Không ghép các ca đạt từ nhiều lượt thành một kết quả 5/5. |
+| 1 | Đã có một campaign đạt 5/5 (lượt 5 ngày 06/12/2026). Nếu cần chứng minh độ ổn định, chạy thêm lượt trên cùng bản code, mỗi lượt khoảng 200 đến 260 nghìn token. | Ghi tỷ lệ đạt theo số lượt, không chỉ lượt tốt nhất. Không ghép các ca đạt từ nhiều lượt. |
 | 2 | Nhờ thành viên khác duyệt bộ 40 nhãn và những ca ranh giới. | Reviewer, ID bất đồng, lý do và bản gold đã chốt; chấm lại output đã lưu nếu input/policy không đổi. |
 | 3 | Chấm riêng hồ sơ và câu hỏi về độ đầy đủ, bám persona/topic, tiền giả định và độ tự nhiên. | Bảng nhận xét theo ID/đoạn nguồn, lỗi cụ thể và cách sửa. |
 | 4 | Kiểm ngữ nghĩa cặp câu và bàn giao minh chứng có thể đọc lại. | Quyết định cặp, báo cáo cosine, phiên bản/hash hồ sơ và PromptSet, model/cấu hình, usage và lỗi còn lại. |

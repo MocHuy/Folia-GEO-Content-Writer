@@ -336,7 +336,7 @@
         },
         {
           "id": "p19",
-          "text": "Nên so sánh những tiêu chí nào khi chọn ấm pha trà tại nhà?",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
           "intent": "commercial",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -347,7 +347,7 @@
         },
         {
           "id": "p20",
-          "text": "Ấm thủy tinh và ấm gốm khác nhau thế nào cho người mới?",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
           "intent": "commercial",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -391,7 +391,7 @@
         },
         {
           "id": "p24",
-          "text": "Nên chọn gói trà nhỏ hay gói lớn khi mới thử cách pha?",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
           "intent": "commercial",
           "topic": "Pha trà tại nhà",
           "persona": "home",

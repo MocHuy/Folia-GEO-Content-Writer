@@ -496,3 +496,15 @@ def test_uc01_runs_cheap_and_security_cases_before_prompt_generation(tmp_path,mo
     monkeypatch.setattr(trial,'save',lambda *a,**k:None)
     trial.run_uc01(Client(),None,tmp_path)
     assert seen==order
+
+
+@pytest.mark.parametrize('budget,accepted',[('300000',True),('300001',False),('0',False)])
+def test_trial_cli_budget_cap_is_300k(monkeypatch,capsys,budget,accepted):
+    import backend.brand_scenario_trial as trial
+    import backend.provider as provider
+    monkeypatch.setattr(provider,'configured_client',lambda env:None)
+    with pytest.raises(SystemExit):
+        trial.main(['--enable-provider','--token-budget',budget,'--suite','uc01'])
+    error=capsys.readouterr().err
+    assert ('Chưa cấu hình client' in error)==accepted
+    assert ('ngân sách 1-300000' in error)==(not accepted)

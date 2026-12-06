@@ -29,6 +29,14 @@ PLAN_FIXES = {
     'planning_duplicate_goal': ('Mục tiêu này trùng nguyên văn vị trí {expected}. Đổi sang khía cạnh và mục tiêu '
                                 'trả lời khác hẳn retained_goals, không chỉ thay từ; nếu là navigational, chọn '
                                 'đối thủ khác hoặc trang khác với vị trí {expected}.'),
+    'planning_navigational_repeat': ('Vị trí {expected} đã tìm trang của cùng chủ thể trong cùng topic. Ghi trong '
+                                     'aspect nguyên văn tên "{owner}" làm chủ thể của trang cần tìm thay cho chủ thể '
+                                     'cũ, giữ topic; answer_goal khác vị trí {expected}.'),
+    'planning_navigational_purpose': ('Bỏ phần mục đích "để ..." khỏi aspect; aspect chỉ nêu trang hoặc mục cần '
+                                      'tìm và chủ thể, ví dụ "Tìm trang danh mục sổ ghi bài của Góc Vở". Đưa nội '
+                                      'dung cần xem vào tên trang, không thêm vế "để xem", "để hỏi", "để biết".'),
+    'planning_transactional_repeat': ('Vị trí {expected} đã là hành động "{used}". Đổi aspect sang hành động '
+                                      '"{action}", giữ topic; chỉ đổi sản phẩm hay persona không tạo câu hỏi khác.'),
     'planning_empty_goal': 'Viết aspect và answer_goal cụ thể.',
     'intent_semantic_mismatch': 'Viết lại mục tiêu cho đúng expected_intent theo instruction.',
 }
@@ -49,13 +57,16 @@ tử đầu của groups.navigational được có đích trên kênh của thư
 navigational còn lại không nhắc tên, alias hay domain thương hiệu trong aspect và
 answer_goal, và aspect bắt buộc ghi nguyên văn tên một đối thủ trong competitors (dạng "Tìm trang
 <nội dung thuộc đúng topic> của <tên đối thủ>"); không tự chọn tổ chức, hiệp hội hay
-nền tảng không có trong hồ sơ. Không lập slot
+nền tảng không có trong hồ sơ. Aspect navigational
+chỉ nêu trang và chủ thể, không thêm vế mục đích "để xem...", "để hỏi...". Không lập slot
 "tìm mục X trong website" mà không nói website của ai. Không tự khẳng
 định có sẵn một trang con hoặc chính sách chưa được cung cấp.
 Slot transactional là người hỏi muốn tự thực hiện giao dịch (đặt, thanh toán,
 hủy, theo dõi đơn, gửi đổi trả); tìm hiểu phương thức, thời gian giao hay chính
 sách là informational. Mỗi slot transactional là một hành động khác nhau; không lập
-hai slot cùng thanh toán hay cùng đổi trả chỉ khác sản phẩm hoặc persona.
+hai slot cùng thanh toán hay cùng đổi trả chỉ khác sản phẩm hoặc persona. Ngoài đặt mua,
+thanh toán, hủy đơn, theo dõi đơn và đổi trả, chọn thêm từ: đổi địa chỉ hoặc thời gian giao,
+áp mã giảm giá, sửa đơn đã đặt, đặt lại đơn đã mua.
 Slot commercial là quyết định chọn MUA: aspect và answer_goal nói thẳng việc mua
 ("nên mua loại nào", "đáng mua hơn", "chọn mua") giữa các lựa chọn cụ thể theo tiêu
 chí đánh đổi như giá, ngân sách, độ bền, nơi bán, khi chưa đặt hàng (đặt mua, thanh
@@ -149,7 +160,98 @@ def balance_issues(slots, key, values, code):
     return issues
 
 
-def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), competitor_names=(), personas=()):
+def navigational_repeat_issues(slots, navigational, topics, brand_terms, product_terms, groups):
+    """About Coffee web B03 (06/12/2026): two slots asked for Trung Nguyên Legend's brewing
+    guide in the same topic and B04 judged them one answer, although 4 competitors x 2 topics
+    give 8 distinct targets for 6 slots. Flag a repeated (owner, topic) only when enough exist."""
+    owners = []
+    for index in navigational:
+        aspect = slots[index]['aspect']
+        if plan_mentions(aspect, brand_terms, product_terms):
+            owners.append('brand')
+        else:
+            owners.append(next((g[0] for g in groups if plan_mentions(aspect, g)), None))
+    available = (len(groups) + ('brand' in owners)) * len(topics)
+    if available < len(navigational):
+        return []
+    seen, issues = {}, []
+    taken = {(owner, slots[index]['topic']) for index, owner in zip(navigational, owners) if owner}
+    usage = Counter(owner for owner in owners if owner)
+    for index, owner in zip(navigational, owners):
+        if owner is None:
+            continue
+        key = (owner, slots[index]['topic'])
+        if key in seen:
+            # Web run 06/12/2026: with only "another competitor" the model moved the clash to
+            # a neighbouring slot, then copied slot 14 verbatim. Name a free owner for this topic.
+            free = sorted((g[0] for g in groups if (g[0], key[1]) not in taken), key=lambda name: usage[name])
+            issue = dict(code='planning_navigational_repeat', path=f'/slots/{index}/aspect', expected=seen[key] + 1)
+            if free:
+                issue['owner'] = free[0]
+                taken.add((free[0], key[1]))
+                usage[free[0]] += 1
+            issues.append(issue)
+        seen.setdefault(key, index)
+    return issues
+
+
+# UC01 B2 run 4 (06/12/2026), full brief: aspect "Tìm trang chủ của Góc Vở để xem các loại
+# sổ ghi bài" was copied into the question, appended_purpose_clause survived both repairs and
+# the fresh rewrite. 9/66 stored navigational aspects of the four B2 runs had such a tail.
+# "cách để" is a method, not a purpose, and is left alone.
+NAVIGATIONAL_PURPOSE = re.compile(r'(?<!cách )(?<!\w)để(?!\w)')
+
+
+def navigational_purpose(aspect):
+    return bool(NAVIGATIONAL_PURPOSE.search(' '.join(unicodedata.normalize('NFC', aspect).casefold().split())))
+
+
+# About Coffee web B03 (06/12/2026): p-025/p-027 both asked where to order, p-026/p-028 both
+# how to pay, only the product differed. All 15 stored plans of the B2 runs used the five
+# basic actions for six slots, so the sixth always repeated one. Ordered by priority:
+# "Hủy đơn đặt sổ" is a cancellation, "Thanh toán đơn đặt mua" a payment.
+TRANSACTIONAL_ACTIONS = (
+    ('đổi trả', r'đổi trả|trả hàng|hoàn tiền|đổi hàng|đổi sản phẩm'),
+    ('hủy đơn', r'hủy|huỷ'),
+    ('theo dõi đơn', r'theo dõi|tra cứu|kiểm tra (tình trạng )?đơn|đơn .*đang giao'),
+    ('đổi địa chỉ hoặc thời gian giao', r'địa chỉ|thời gian giao|giờ giao|ngày giao|phương thức giao|cách nhận'),
+    ('áp mã giảm giá', r'mã giảm|voucher|mã ưu đãi|khuyến mãi'),
+    ('thanh toán', r'thanh toán|trả tiền|chuyển khoản'),
+    ('sửa đơn đã đặt', r'sửa đơn|thay đổi đơn|thêm .* vào đơn|đổi số lượng'),
+    ('đặt lại đơn đã mua', r'đặt lại|mua lại'),
+    ('đặt mua', r'đặt mua|đặt hàng|đặt trước|mua'),
+)
+_ACTION_PATTERNS = [(name, re.compile(r'(?<!\w)(' + pattern + r')(?!\w)')) for name, pattern in TRANSACTIONAL_ACTIONS]
+
+
+def transactional_action(aspect):
+    text = ' '.join(unicodedata.normalize('NFC', aspect).casefold().split())
+    return next((name for name, pattern in _ACTION_PATTERNS if pattern.search(text)), None)
+
+
+def transactional_repeat_issues(slots):
+    """Flag a transactional slot whose action an earlier slot already uses and name a free one."""
+    transactional = [index for index, row in enumerate(slots) if row['intent'] == 'transactional']
+    actions = {index: transactional_action(slots[index]['aspect']) for index in transactional}
+    used = {action for action in actions.values() if action}
+    free = [name for name, _ in TRANSACTIONAL_ACTIONS if name not in used]
+    seen, issues = {}, []
+    for index in transactional:
+        action = actions[index]
+        if action is None:
+            continue
+        if action in seen:
+            issue = dict(code='planning_transactional_repeat', path=f'/slots/{index}/aspect',
+                         expected=seen[action] + 1, used=action)
+            if free:
+                issue['action'] = free.pop(0)
+            issues.append(issue)
+        seen.setdefault(action, index)
+    return issues
+
+
+def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), competitor_names=(), personas=(),
+                         competitor_groups=None):
     issues = []
     navigational = [index for index, row in enumerate(slots) if row['intent'] == 'navigational']
     brand_slots = set(navigational[:BRAND_SLOTS])
@@ -165,6 +267,13 @@ def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), compet
             # Without a named owner the generator falls back to the brand; a model-chosen owner
             # was often an invented organisation (web trials, 05/12/2026). Only competitors count.
             issues.append(dict(code='planning_navigational_owner', path=f'/slots/{index}/aspect'))
+    for index in navigational:
+        if navigational_purpose(slots[index]['aspect']):
+            issues.append(dict(code='planning_navigational_purpose', path=f'/slots/{index}/aspect'))
+    issues += navigational_repeat_issues(slots, navigational, topics, brand_terms, product_terms,
+                                         competitor_groups if competitor_groups is not None
+                                         else [[name] for name in competitor_names])
+    issues += transactional_repeat_issues(slots)
     counts = Counter(row['intent'] for row in slots)
     for intent in ASPECTS:
         if counts[intent] < 5:
@@ -206,7 +315,9 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
     transport_retries = 0
     for attempt in range(1, max_repairs + 2):
         repairable = {'intent_semantic_mismatch', 'planning_duplicate_goal', 'planning_empty_goal', 'planning_brand_budget',
-                      'planning_navigational_owner', 'planning_persona_unbalanced', 'planning_topic_unbalanced'}
+                      'planning_navigational_owner', 'planning_persona_unbalanced', 'planning_topic_unbalanced',
+                      'planning_navigational_repeat', 'planning_navigational_purpose',
+                      'planning_transactional_repeat'}
         targets = sorted({int(issue['path'].split('/')[2]) for issue in issues}) if slots and issues and all(
             issue['code'] in repairable for issue in issues) else []
         request_schema = obj({'replacements': {'type': 'array', 'minItems': len(targets),
@@ -232,7 +343,10 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
                                reason=judgments.get(index, {}).get('reason', ''),
                                instruction=WRITING_GUIDANCE[slots[index]['intent']],
                                failed_checks=[i['code'] for i in issues if i['path'].startswith(f'/slots/{index}/')],
-                               fixes=[PLAN_FIXES[i['code']].format(brand=context['name'], expected=i.get('expected', ''))
+                               fixes=[PLAN_FIXES[i['code']].format(brand=context['name'], expected=i.get('expected', ''),
+                                                                   owner=i.get('owner', 'một đối thủ khác trong competitors'),
+                                                                   used=i.get('used', ''),
+                                                                   action=i.get('action', 'một hành động giao dịch khác'))
                                       for i in issues
                                       if i['path'].startswith(f'/slots/{index}/') and i['code'] in PLAN_FIXES],
                                rejected_goals=rejected_goals[index]) for index in targets])
@@ -284,7 +398,9 @@ tiêu chí đánh đổi (giá, nơi bán, quy cách), không phải giải thí
                                           context.get('product_type_terms', []),
                                           [term for row in context.get('competitors', [])
                                            for term in (row['name'], *row['aliases'])],
-                                          [row['id'] for row in context['personas']])
+                                          [row['id'] for row in context['personas']],
+                                          competitor_groups=[[row['name'], *row['aliases']]
+                                                             for row in context.get('competitors', [])])
             if not issues:
                 review = review_intents(slots, client, intent_cache)
                 review_calls += review['calls']
@@ -335,17 +451,22 @@ ASPECTS = {
 }
 
 
-def coverage_plan(context, topics, *, count=30, minimum_by_intent=None, kept=(), offset=0, avoid_intents=()):
+def coverage_plan(context, topics, *, count=30, minimum_by_intent=None, kept=(), offset=0, avoid_intents=(),
+                  target_counts=None):
     """Guidance, not a claim that a model has covered an aspect correctly. Balancing
-    slots skip avoid_intents; required minimums are still planned."""
+    slots skip avoid_intents; required minimums are still planned. With target_counts,
+    balancing fills the intent furthest below its share (B04 refill restores 12/6/6/6)."""
     topic_counts = Counter(row['topic'] for row in kept)
     persona_counts = Counter(row['persona'] for row in kept)
     intent_counts = Counter(row['intent'] for row in kept)
     intents = [intent for intent, minimum in (minimum_by_intent or {}).items() for _ in range(minimum)]
     intent_counts.update(intents)
     while len(intents) < count:
+        # About Coffee web B04 (06/12/2026): kept 10/5/5/6 after two informational rows were
+        # dropped; equal counts asked for 2 navigational + 2 commercial, the hardest slots.
+        share = (lambda key: intent_counts[key] / target_counts[key]) if target_counts else (lambda key: intent_counts[key])
         intent = min([key for key in ASPECTS if key not in avoid_intents] or ASPECTS,
-                     key=lambda key: (intent_counts[key], list(ASPECTS).index(key)))
+                     key=lambda key: (share(key), list(ASPECTS).index(key)))
         intents.append(intent)
         intent_counts[intent] += 1
     aspect_counts = Counter()

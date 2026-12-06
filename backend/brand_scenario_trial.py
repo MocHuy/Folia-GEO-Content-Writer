@@ -26,6 +26,10 @@ def save(path, value):
     temporary.replace(path)
 
 
+# Đông approved 300k for the UC01 campaign: each call may reserve about 40k up front.
+MAX_CLI_BUDGET = 300_000
+
+
 class TokenLedger:
     def __init__(self, path, maximum=200_000):
         self.path = Path(path)
@@ -380,8 +384,8 @@ def main(argv=None):
     parser.add_argument('--budget-file',type=Path,help='Reuse the same ledger for every retry/run in this authorized budget.')
     parser.add_argument('--suite',choices=('uc01','uc07','all'),default='all')
     args=parser.parse_args(argv)
-    if not args.enable_provider or not 1 <= args.token_budget <= 200_000:
-        parser.error('Cần --enable-provider và ngân sách 1–200000 token đã được cho phép.')
+    if not args.enable_provider or not 1 <= args.token_budget <= MAX_CLI_BUDGET:
+        parser.error(f'Cần --enable-provider và ngân sách 1-{MAX_CLI_BUDGET} token đã được cho phép.')
     directory=args.directory.resolve()
     if not directory.is_relative_to((ROOT/'.local').resolve()):
         parser.error('Kết quả trial phải nằm trong .local của repo.')
