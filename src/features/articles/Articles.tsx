@@ -1,6 +1,5 @@
 import {
   ArrowDownWideNarrow,
-  CalendarDays,
   Plus,
   Search,
   SlidersHorizontal,
@@ -9,16 +8,14 @@ import {
 import {
   ArticleTable,
   Empty,
-  Modal,
   PageHeading,
   isRunning,
 } from "../../components";
 import { needsAttention, readyToReview } from "./state";
-import { ContentCalendar } from "./ContentCalendar";
 import ArticleComposer from "./ArticleComposer";
 import type { Article, Brand, Workspace } from "../../types";
 import type { Role } from "../../auth";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import DateTimeFilter from './DateTimeFilter';
 
 export interface ArticleListState {
@@ -43,11 +40,8 @@ export default function Articles({
   workspace,
   connected = true,
   onArticleCreated,
-  tools,
-  aiConfigured,
   openPrompts,
   onOpenSources,
-  onOpenCalendar,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -61,16 +55,11 @@ export default function Articles({
   workspace?: Workspace;
   connected?: boolean;
   onArticleCreated?: (article: Article) => void;
-  tools?: ReactNode;
-  aiConfigured: boolean;
   openPrompts: () => void;
   onOpenSources?: () => void;
-  onOpenCalendar?: () => void;
 }) {
   const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
-  const scheduleTrigger = useRef<HTMLButtonElement>(null);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       if (
@@ -92,13 +81,6 @@ export default function Articles({
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, []);
-  const changeFilter = (value: Partial<ArticleListState>) => {
-    onStateChange(value);
-    if (filtersRef.current) {
-      filtersRef.current.open = false;
-      filtersRef.current.querySelector("summary")?.focus();
-    }
-  };
   const normalize = (v: string) =>
     v
       .normalize("NFD")
@@ -109,7 +91,7 @@ export default function Articles({
     { id: "review", label: "Chờ duyệt", count: articles.filter((a) => a.status === "review").length },
     { id: "ready", label: "Đủ điều kiện", count: articles.filter(readyToReview).length },
     { id: "rejected", label: "Đã trả sửa", count: articles.filter((a) => a.status === "rejected").length },
-    { id: "published", label: "Đã duyệt local", count: articles.filter((a) => a.status === "published").length },
+    { id: "published", label: "Đã duyệt", count: articles.filter((a) => a.status === "published").length },
     { id: "all", label: "Tất cả", count: articles.length },
   ] : [
     { id: "all", label: "Tất cả", count: articles.length },
@@ -153,9 +135,14 @@ export default function Articles({
         : b.updatedAt.localeCompare(a.updatedAt),
     );
   const reset = () => onStateChange({ query: "", filter: "all", mode: "all", updatedAfter: '', updatedBefore: '' });
-  const nextArticle =
-    role === "reviewer" ? articles.find((a) => a.status === "review") :
-    articles.find(needsAttention) || articles.find(readyToReview);
+  const nextArticle = role === "reviewer"
+    ? filtered.find((article) => article.status === "review")
+    : filtered.find(needsAttention) ?? filtered.find(readyToReview);
+  const showNextArticle = role !== "admin" && nextArticle &&
+    (!(filter === "attention" || filter === "review") || nextArticle !== filtered[0]);
+  const advancedCount = Number(filter !== "all") + Number(mode !== "all") +
+    Number(Boolean(updatedAfter)) + Number(Boolean(updatedBefore));
+  const advancedLabel = advancedCount ? `Bộ lọc (${advancedCount})` : "Bộ lọc";
 
   const getNextArticleReason = (art?: Article) => {
     if (!art) return "Tham khảo quy trình đọc và đối chiếu báo cáo";
@@ -168,17 +155,9 @@ export default function Articles({
     return "Cần xem lại báo cáo kiểm chứng";
   };
 
-  const openCalendar = () => {
-    if (onOpenCalendar) onOpenCalendar();
-    else setScheduleOpen(true);
-  };
-
   const canCreate = role === "writer" || role === "owner";
   const articleActions = canCreate && (
     <div className="article-list-actions">
-      {brand && <button ref={scheduleTrigger} type="button" className="button button-secondary" onClick={openCalendar}>
-        <CalendarDays size={16} /> Lập lịch nội dung
-      </button>}
       <button type="button" className="button button-primary" onClick={onCreate}>
         <Plus size={16} /> Tạo bài viết
       </button>
@@ -203,7 +182,7 @@ export default function Articles({
     )
   ) : (
     <>
-      {role !== "admin" && nextArticle && (
+      {showNextArticle && (
         <section className="next-article" aria-label="Bài viết tiếp theo">
           <div>
             <span>{role === "reviewer" ? "Bài cần duyệt" : "Bài cần xử lý"}</span>
@@ -232,7 +211,7 @@ export default function Articles({
                 aria-pressed={filter === item.id}
               >
                 {item.label}
-                <span className="filter-count">{item.count}</span>
+                <span className={`filter-count${item.count ? "" : " is-zero"}`}>{item.count}</span>
               </button>
             ))}
           </div>
@@ -262,8 +241,8 @@ export default function Articles({
               )}
             </div>
             <details ref={filtersRef} className="article-filter-disclosure">
-              <summary>
-                <SlidersHorizontal size={14} /> Bộ lọc nâng cao
+              <summary data-plain aria-label={advancedLabel}>
+                <SlidersHorizontal size={14} aria-hidden="true" /> <span>{advancedLabel}</span>
               </summary>
               <div className="list-advanced-filters">
                 <label>
@@ -271,7 +250,7 @@ export default function Articles({
                   <select
                     aria-label="Lọc tất cả trạng thái"
                     value={filter}
-                    onChange={(e) => changeFilter({ filter: e.target.value })}
+                    onChange={(e) => onStateChange({ filter: e.target.value })}
                   >
                     <option value="all">Tất cả</option>
                     <option value="attention">Cần xử lý</option>
@@ -279,7 +258,7 @@ export default function Articles({
                     <option value="running">Đang xử lý</option>
                     <option value="draft">Chưa chạy</option>
                     <option value="review">Tất cả bài chờ duyệt</option>
-                    <option value="published">Đã đăng thử nghiệm</option>
+                    <option value="published">Đã duyệt</option>
                     <option value="rejected">Được yêu cầu sửa</option>
                     <option value="failed">Lỗi xử lý</option>
                   </select>
@@ -289,13 +268,17 @@ export default function Articles({
                   <select
                     aria-label="Lọc chế độ"
                     value={mode}
-                    onChange={(e) => changeFilter({ mode: e.target.value })}
+                    onChange={(e) => onStateChange({ mode: e.target.value })}
                   >
                     <option value="all">Tất cả chế độ</option>
                     <option value="demo">Dữ liệu mẫu</option>
                     <option value="ai">Nội dung AI</option>
                   </select>
                 </label>
+                <div className="article-date-filters" aria-label="Lọc theo thời điểm cập nhật">
+                  <DateTimeFilter label="Từ" value={updatedAfter} onChange={value => onStateChange({ updatedAfter: value })} />
+                  <DateTimeFilter label="Đến" value={updatedBefore} onChange={value => onStateChange({ updatedBefore: value })} />
+                </div>
               </div>
             </details>
           </div>
@@ -309,12 +292,29 @@ export default function Articles({
             Hiển thị <strong>{filtered.length}</strong> bài viết
           </span>
         </div>
-        <div className="article-date-filters" aria-label="Lọc theo thời điểm cập nhật">
-          <DateTimeFilter label="Từ" value={updatedAfter} onChange={value => onStateChange({ updatedAfter: value })} />
-          <DateTimeFilter label="Đến" value={updatedBefore} onChange={value => onStateChange({ updatedBefore: value })} />
-          {(updatedAfter || updatedBefore) && <button className="text-link" onClick={() => onStateChange({ updatedAfter: '', updatedBefore: '' })}>Xóa khoảng thời gian</button>}
-          {updatedAfter && updatedBefore && updatedAfter > updatedBefore && <span role="alert">Thời điểm kết thúc cần sau thời điểm bắt đầu.</span>}
-        </div>
+        {(mode !== "all" || updatedAfter || updatedBefore) && (
+          <div className="article-filter-chips" aria-label="Bộ lọc đang dùng">
+            {mode !== "all" && (
+              <button type="button" onClick={() => onStateChange({ mode: "all" })} aria-label="Xóa lọc chế độ">
+                {mode === "ai" ? "Nội dung AI" : "Dữ liệu mẫu"} <X size={12} aria-hidden="true" />
+              </button>
+            )}
+            {updatedAfter && (
+              <button type="button" onClick={() => onStateChange({ updatedAfter: "" })} aria-label="Xóa ngày bắt đầu">
+                Từ {new Date(updatedAfter).toLocaleString("vi-VN")} <X size={12} aria-hidden="true" />
+              </button>
+            )}
+            {updatedBefore && (
+              <button type="button" onClick={() => onStateChange({ updatedBefore: "" })} aria-label="Xóa ngày kết thúc">
+                Đến {new Date(updatedBefore).toLocaleString("vi-VN")} <X size={12} aria-hidden="true" />
+              </button>
+            )}
+            <button className="text-link" type="button" onClick={reset}>Xóa tất cả</button>
+          </div>
+        )}
+        {updatedAfter && updatedBefore && updatedAfter > updatedBefore && (
+          <p role="alert" className="error-inline">Thời điểm kết thúc cần sau thời điểm bắt đầu.</p>
+        )}
         <section className="table-panel article-list-panel">
           {filtered.length ? (
             <ArticleTable articles={filtered} openArticle={openArticle} />
@@ -358,18 +358,7 @@ export default function Articles({
   return (
     <>
       <PageHeading title={newsroomName ? `Bài viết · ${newsroomName}` : "Danh sách bài viết"} />
-      {tools && <div className="newsroom-tools">{tools}</div>}
       {brand ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
-      {scheduleOpen && brand && canCreate && <Modal
-        open
-        title="Lập lịch nội dung"
-        description="Chọn bộ prompt để lập lịch 4 tuần. Khi bấm bắt đầu, hệ thống tạo từng bài và đưa sang chờ duyệt."
-        onOpenChange={setScheduleOpen}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          scheduleTrigger.current?.focus();
-        }}
-      ><ContentCalendar aiConfigured={aiConfigured} openPrompts={openPrompts} /></Modal>}
     </>
   );
 }

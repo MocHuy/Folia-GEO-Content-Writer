@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
-  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
   CheckCircle2,
   CircleAlert,
 } from "lucide-react";
+import "./features/articles/evidence.css";
 import SourceDetails from "./SourceDetails";
 import type { Article, Claim, Source } from "./types";
 
@@ -29,6 +30,21 @@ export function actionLabel(action?: string) {
       return null;
   }
 }
+function ClampText({ children, as: Tag = "p", className }: { children: string; as?: "p" | "blockquote"; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const long = children.length > 140;
+  return (
+    <>
+      <Tag className={(className ? className + " " : "") + "evidence-clamp"} data-open={open || !long}>{children}</Tag>
+      {long && (
+        <button type="button" className="text-link evidence-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Thu gọn" : "Xem thêm"}
+        </button>
+      )}
+    </>
+  );
+}
+
 export default function EvidenceInspector({
   article,
   sources,
@@ -48,6 +64,9 @@ export default function EvidenceInspector({
   onLocate: (id: string) => void;
   onEdit?: (id: string) => void;
 }) {
+  const [listOpen, setListOpen] = useState(false);
+  const listId = useId();
+  const listToggle = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState<"issues" | "all">("issues");
   const unresolved = article.claims.filter(
     (item) => item.checked !== true || item.verdict !== "supported",
@@ -61,19 +80,18 @@ export default function EvidenceInspector({
       setFilter("all");
     }
   }, [filter, selectedId, article.claims]);
+  const contradicted = unresolved.filter(item => item.checked === true && item.verdict === "contradicted").length;
   const showAll =
-    filter === "all" ||
+    !unresolved.length || filter === "all" ||
     (!!selectedId && !unresolved.some((item) => item.id === selectedId));
   const visibleClaims = showAll ? article.claims : unresolved;
   const claim =
-    article.claims.find((item) => item.id === selectedId) ||
-    article.claims.find(
-      (item) => item.checked !== true || item.verdict !== "supported",
-    ) ||
-    article.claims[0];
+    visibleClaims.find((item) => item.id === selectedId) || visibleClaims[0];
   const claimIndex = claim
     ? visibleClaims.findIndex((item) => item.id === claim.id)
     : -1;
+  const pageSize = 5;
+  const pageStart = Math.max(0, Math.floor(claimIndex / pageSize) * pageSize);
   const moveClaim = (offset: number) => {
     if (!visibleClaims.length) return;
     const next =
@@ -86,10 +104,7 @@ export default function EvidenceInspector({
       className="inspector-block evidence-inspector"
       aria-label="Đối chiếu bằng chứng"
     >
-      <div className="section-heading">
-        <h2>Đối chiếu bằng chứng</h2>
-        <span className="count">{article.claims.length}</span>
-      </div>
+      <h2 className="sr-only">Đối chiếu bằng chứng</h2>
       <p className="inspector-context">
         {article.engine === "ai"
           ? "AI đối chiếu với các tài liệu đã lưu."
@@ -106,8 +121,25 @@ export default function EvidenceInspector({
           </button>
           <SourceDetails source={source} />
         </>
-      ) : article.claims.length ? (
+      ) : claim ? (
         <>
+          <ul className="evidence-summary" aria-label="Kết quả đối chiếu">
+            <li className="supported"><strong>{article.claims.length - unresolved.length}</strong> Có bằng chứng</li>
+            <li className="unresolved"><strong>{unresolved.length - contradicted}</strong> Chưa đủ căn cứ</li>
+            <li className="contradicted"><strong>{contradicted}</strong> Mâu thuẫn</li>
+          </ul>
+          <div
+            className="evidence-summary-bar"
+            role="img"
+            aria-label={`${article.claims.length - unresolved.length} có bằng chứng, ${unresolved.length - contradicted} chưa đủ căn cứ, ${contradicted} mâu thuẫn, trên tổng ${article.claims.length} khẳng định`}
+          >
+            <span className="supported" style={{ flexGrow: article.claims.length - unresolved.length }} />
+            <span className="unresolved" style={{ flexGrow: unresolved.length - contradicted }} />
+            <span className="contradicted" style={{ flexGrow: contradicted }} />
+          </div>
+          {!unresolved.length && <p className="evidence-all-supported">
+            Mọi khẳng định trong báo cáo đều có bằng chứng hỗ trợ.
+          </p>}
           <div
             className="claim-filters"
             role="group"
@@ -115,6 +147,7 @@ export default function EvidenceInspector({
           >
             <button
               aria-pressed={!showAll}
+              disabled={!unresolved.length}
               onClick={() => {
                 setFilter("issues");
                 if (unresolved.length) onSelect(unresolved[0].id);
@@ -126,68 +159,71 @@ export default function EvidenceInspector({
               Tất cả ({article.claims.length})
             </button>
           </div>
-          <div className="claim-list" role="group" aria-label="Chọn khẳng định">
-            {visibleClaims.map((item) => (
-              <button
-                key={item.id}
-                aria-pressed={claim?.id === item.id}
-                onClick={() => onSelect(item.id)}
-              >
-                <span>{item.text}</span>
-                <small
-                  className={
-                    item.checked && item.verdict === "supported"
-                      ? "supported"
-                      : "unresolved"
-                  }
-                >
-                  {claimLabel(item)}
-                </small>
-              </button>
-            ))}
-            {!visibleClaims.length && (
-              <p className="inspector-context">
-                Không có câu cần xử lý trong báo cáo này. Chọn “Tất cả” để xem
-                bằng chứng.
-              </p>
-            )}
-          </div>
-          <div className="selected-claim" aria-live="polite">
-            <div
-              className="evidence-navigation"
-              aria-label="Điều hướng khẳng định"
+          <div className="evidence-claim-toolbar">
+            <button
+              className="text-link evidence-list-toggle"
+              type="button"
+              aria-expanded={listOpen}
+              aria-controls={listId}
+              ref={listToggle}
+              onClick={() => setListOpen(!listOpen)}
             >
-              <span>
-                {claimIndex + 1}/{visibleClaims.length} khẳng định
+              <ChevronRight size={14} aria-hidden="true" /> Danh sách
+            </button>
+            <div className="evidence-claim-pager" role="group" aria-label="Điều hướng khẳng định">
+              <button type="button" aria-label="Khẳng định trước" onClick={() => moveClaim(-1)} disabled={visibleClaims.length < 2}>
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <span aria-live="polite" aria-label={`Khẳng định ${claimIndex + 1} trên ${visibleClaims.length}`}>
+                {claimIndex + 1}/{visibleClaims.length}
               </span>
-              <div>
+              <button type="button" aria-label="Khẳng định tiếp theo" onClick={() => moveClaim(1)} disabled={visibleClaims.length < 2}>
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          <div id={listId} hidden={!listOpen}>
+            <div className="evidence-claim-options" role="group" aria-label="Chọn khẳng định">
+              {visibleClaims.slice(pageStart, pageStart + pageSize).map((item, index) => (
                 <button
-                  className="button button-secondary"
-                  onClick={() => moveClaim(-1)}
-                  disabled={visibleClaims.length < 2}
-                  aria-label="Khẳng định trước"
+                  key={item.id}
+                  type="button"
+                  aria-pressed={claim.id === item.id}
+                  onClick={() => {
+                    onSelect(item.id);
+                    setListOpen(false);
+                    listToggle.current?.focus({ preventScroll: true });
+                  }}
                 >
-                  Trước
+                  <span className="evidence-claim-number">{pageStart + index + 1}</span>
+                  <span className="evidence-claim-option-text">
+                    <span>{item.text}</span>
+                    <small>{claimLabel(item)}</small>
+                  </span>
                 </button>
-                <button
-                  className="button button-secondary"
-                  onClick={() => moveClaim(1)}
-                  disabled={visibleClaims.length < 2}
-                  aria-label="Khẳng định tiếp theo"
-                >
-                  Tiếp <ArrowRight size={14} />
+              ))}
+            </div>
+            {visibleClaims.length > pageSize && (
+              <div className="evidence-page-actions">
+                <button type="button" className="text-link" onClick={() => onSelect(visibleClaims[pageStart - pageSize].id)} disabled={!pageStart}>
+                  Nhóm trước
+                </button>
+                <button type="button" className="text-link" onClick={() => onSelect(visibleClaims[pageStart + pageSize].id)} disabled={pageStart + pageSize >= visibleClaims.length}>
+                  Nhóm sau
                 </button>
               </div>
-            </div>
+            )}
+          </div>
+          <div className="selected-claim">
             {claim.location && (
-              <div style={{ fontSize: "12px", color: "var(--muted)", marginBottom: "4px" }}>
-                <span>Mục: {claim.location.heading}</span>
+              <div className="evidence-location">
+                <span>{claim.location.heading}</span>
                 {claim.location.paragraphIndex !== undefined && (
                   <span> · Đoạn {claim.location.paragraphIndex + 1}</span>
                 )}
               </div>
             )}
-            <div style={{ display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap", margin: "6px 0" }}>
+            <div className="evidence-badges">
               <span
                 className={
                   "evidence-verdict " +
@@ -204,80 +240,22 @@ export default function EvidenceInspector({
                 {claimLabel(claim)}
               </span>
               {claim.action && (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    padding: "2px 8px",
-                    borderRadius: "4px",
-                    fontSize: "11px",
-                    fontWeight: 500,
-                    background:
-                      claim.action === "keep"
-                        ? "var(--accent-pale)"
-                        : claim.action === "rewrite"
-                          ? "#fef3c7"
-                          : "#fee2e2",
-                    color:
-                      claim.action === "keep"
-                        ? "var(--ink)"
-                        : claim.action === "rewrite"
-                          ? "#92400e"
-                          : "#991b1b",
-                    border: `1px solid ${
-                      claim.action === "keep"
-                        ? "var(--line)"
-                        : claim.action === "rewrite"
-                          ? "#fde68a"
-                          : "#fecaca"
-                    }`,
-                  }}
-                >
-                  Khuyến nghị: {actionLabel(claim.action)}
+                <span className="evidence-badge" data-action={claim.action}>
+                  {actionLabel(claim.action)}
                 </span>
               )}
               {claim.statusChange === "resolved" && (
-                <span
-                  style={{
-                    fontSize: "11px",
-                    padding: "2px 6px",
-                    borderRadius: "4px",
-                    background: "#dcfce7",
-                    color: "#166534",
-                  }}
-                >
+                <span className="evidence-badge evidence-resolved">
                   Đã sửa ở vòng 2
                 </span>
               )}
             </div>
-            <h3>{claim.text}</h3>
-            {claim.explanation && <p>{claim.explanation}</p>}
+            <h3 aria-live="polite">{claim.text}</h3>
+            {claim.explanation && <ClampText className="evidence-explanation">{claim.explanation}</ClampText>}
             {claim.suggestedCorrection && (
-              <div
-                style={{
-                  margin: "8px 0",
-                  padding: "8px 10px",
-                  borderRadius: "4px",
-                  background: "#faf5ff",
-                  border: "1px solid #e9d5ff",
-                  fontSize: "12px",
-                  lineHeight: "1.5",
-                  color: "var(--ink)",
-                }}
-              >
-                <strong
-                  style={{
-                    display: "block",
-                    color: "var(--muted)",
-                    fontSize: "11px",
-                    textTransform: "uppercase",
-                    letterSpacing: "0.5px",
-                    marginBottom: "2px",
-                  }}
-                >
-                  Gợi ý sửa đổi
-                </strong>
-                {claim.suggestedCorrection}
+              <div className="evidence-correction">
+                <strong>Gợi ý sửa</strong>
+                <ClampText>{claim.suggestedCorrection}</ClampText>
               </div>
             )}
             <div className="evidence-claim-actions">
@@ -285,11 +263,11 @@ export default function EvidenceInspector({
                 className="button button-secondary"
                 onClick={() => onLocate(claim.id)}
               >
-                Đi tới câu trong bài
+                Xem trong bài
               </button>
               {onEdit && (
                 <button
-                  className="button button-primary"
+                  className="button button-secondary"
                   onClick={() => onEdit(claim.id)}
                 >
                   Sửa câu này
@@ -299,58 +277,29 @@ export default function EvidenceInspector({
             {claim.evidence && claim.evidence.length > 0 ? (
               <>
                 <span className="evidence-caption">
-                  Đoạn bằng chứng đối chiếu ({claim.evidence.length})
+                  Bằng chứng ({claim.evidence.length})
                 </span>
                 {claim.evidence.map((ev, idx) => {
                   const src =
                     sources.find((s) => s.id === ev.sourceId) ||
                     (evidenceSource?.id === ev.sourceId ? evidenceSource : null);
                   return (
-                    <div key={ev.chunkId || idx} style={{ margin: "8px 0 12px" }}>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "6px",
-                          marginBottom: "4px",
-                        }}
-                      >
+                    <div key={ev.chunkId || idx} className="evidence-excerpt">
+                      <div className="evidence-badges">
                         {ev.trustTier && (
-                          <span
-                            style={{
-                              display: "inline-block",
-                              padding: "1px 6px",
-                              borderRadius: "3px",
-                              fontSize: "10px",
-                              fontWeight: 600,
-                              background:
-                                ev.trustTier === "A"
-                                  ? "#ede9fe"
-                                  : ev.trustTier === "B"
-                                    ? "#e0e7ff"
-                                    : "#f3f4f6",
-                              color:
-                                ev.trustTier === "A"
-                                  ? "#5b21b6"
-                                  : ev.trustTier === "B"
-                                    ? "#3730a3"
-                                    : "#4b5563",
-                              border: "1px solid rgba(0,0,0,0.08)",
-                            }}
-                          >
+                          <span className="evidence-badge">
                             Tier {ev.trustTier}
                           </span>
                         )}
-                        <span style={{ fontSize: "11px", color: "var(--muted)" }}>
-                          {ev.domain || src?.domain || "Nguồn nội bộ"}
-                        </span>
+                        {!src && (
+                          <span className="evidence-location">{ev.domain || "Nguồn nội bộ"}</span>
+                        )}
                       </div>
-                      <blockquote>{ev.quote}</blockquote>
+                      <ClampText as="blockquote">{ev.quote}</ClampText>
                       {src && (
                         <button
                           className="evidence-source-link"
                           onClick={() => onSource(src)}
-                          style={{ marginTop: "4px" }}
                         >
                           <span>
                             {src.title}
@@ -360,7 +309,7 @@ export default function EvidenceInspector({
                                 : src.domain}
                             </small>
                           </span>
-                          <ArrowUpRight size={14} />
+                          <ChevronRight size={14} aria-hidden="true" />
                         </button>
                       )}
                     </div>
@@ -369,7 +318,7 @@ export default function EvidenceInspector({
               </>
             ) : claim.quote ? (
               <>
-                <span className="evidence-caption">Đoạn bằng chứng</span>
+                <span className="evidence-caption">Bằng chứng</span>
                 <blockquote>{claim.quote}</blockquote>
                 {evidenceSource && (
                   <button
@@ -384,7 +333,7 @@ export default function EvidenceInspector({
                           : evidenceSource.domain}
                       </small>
                     </span>
-                    <ArrowUpRight size={16} />
+                    <ChevronRight size={16} aria-hidden="true" />
                   </button>
                 )}
               </>
@@ -396,9 +345,7 @@ export default function EvidenceInspector({
           </div>
         </>
       ) : (
-        <p className="inspector-context">
-          Báo cáo xuất hiện sau bước kiểm chứng.
-        </p>
+        <p className="inspector-context">Báo cáo xuất hiện sau bước kiểm chứng.</p>
       )}
     </section>
   );

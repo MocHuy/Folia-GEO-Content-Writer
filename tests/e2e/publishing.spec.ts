@@ -230,7 +230,7 @@ test("article activity shows the saved calendar recovery event", async ({ page }
   });
   await login(page, "user");
   await page.goto("/#articles/a1");
-  await page.getByRole("tab", { name: "Quá trình" }).click();
+  await page.getByRole("tab", { name: "Trao đổi" }).click();
   const event = page.getByRole("list", { name: "Trao đổi trong tòa soạn" }).getByRole("listitem")
     .filter({ hasText: message });
   await expect(event.getByText("Hệ thống", { exact: true })).toBeVisible();

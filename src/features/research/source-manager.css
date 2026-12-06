@@ -227,7 +227,7 @@
 .source-topic-trigger { border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; padding: 5px; border-radius: 5px; font: inherit; font-size: 12px; }
 .source-topic-trigger:hover:not(:disabled) { background: var(--line); }
 .source-topic-trigger:disabled { cursor: default; }
-.source-quick-topics { position: fixed; z-index: 1000; width: 280px; max-height: 300px; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface, #fffdf8); color: var(--text, #302b27); box-shadow: 0 8px 30px #0002; }
+.source-quick-topics { position: fixed; z-index: 1000; width: 280px; max-height: 300px; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); }
 .source-quick-topic-options { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
 .source-quick-topic-options button { border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; padding: 6px 9px; font: inherit; font-size: 12px; cursor: pointer; }
 .source-quick-topic-options button[aria-pressed='true'] { background: var(--accent); color: white; border-color: var(--accent); }

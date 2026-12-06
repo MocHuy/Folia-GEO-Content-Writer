@@ -109,7 +109,7 @@ function getTierInfo(tier?: string | null, origin?: string) {
   }
 }
 
-export default function SourceDetails({ source, onDeleteSnapshot }: { source: Source; onDeleteSnapshot?: (snapshotId: string, version: number) => void }) {
+export default function SourceDetails({ source, hideTitle = false, onDeleteSnapshot }: { source: Source; hideTitle?: boolean; onDeleteSnapshot?: (snapshotId: string, version: number) => void }) {
   const external =
     source.originalUrl && /^https?:\/\//i.test(source.originalUrl);
   const tierInfo = getTierInfo(source.trustTier, source.origin);
@@ -122,7 +122,7 @@ export default function SourceDetails({ source, onDeleteSnapshot }: { source: So
     <div className="source-details">
       <div className="source-detail-heading">
         <div className="source-badge-row">
-          <span className="source-collection">{source.collection}</span>
+          {source.collection && <span className="source-collection">{source.collection}</span>}
           <span className={tierInfo.badgeClass} title={tierInfo.desc}>
             {tierInfo.code}
           </span>
@@ -135,24 +135,20 @@ export default function SourceDetails({ source, onDeleteSnapshot }: { source: So
             </span>
           )}
         </div>
-        <h3>{source.title}</h3>
+        {!hideTitle && <h3>{source.title}</h3>}
       </div>
 
-      <p className="source-origin">
-        {source.origin === "self-authored-fixture"
+      <div className="source-origin">
+        <span>{source.origin === "self-authored-fixture"
           ? "Tài liệu mẫu tự biên soạn"
           : source.origin === "brand-profile" ? "Hồ sơ thương hiệu đang hoạt động"
-          : source.domain}
+          : source.domain || "Nguồn nội bộ"}</span>
         {external && (
-          <>
-            {" "}
-            ·{" "}
-            <a href={source.originalUrl!} target="_blank" rel="noreferrer">
-              Mở trang gốc <ExternalLink size={12} />
-            </a>
-          </>
+          <a href={source.originalUrl!} target="_blank" rel="noreferrer">
+            Mở trang gốc <ExternalLink size={12} aria-hidden="true" />
+          </a>
         )}
-      </p>
+      </div>
 
       {source.duplicateOf && (
         <div className="source-duplicate-notice" role="note">
@@ -226,7 +222,7 @@ export default function SourceDetails({ source, onDeleteSnapshot }: { source: So
         </details>
       )}
 
-      <details className="source-technical" open>
+      <details className="source-technical" open={hideTitle ? undefined : true}>
           <summary>Thông tin nguồn, phiên bản và bóc tách</summary>
         <dl className="source-metadata">
           <div>
@@ -234,13 +230,13 @@ export default function SourceDetails({ source, onDeleteSnapshot }: { source: So
             <dd>
               {source.origin === "self-authored-fixture"
                 ? "Tài liệu mẫu tự biên soạn"
-                : source.origin}
+                : source.origin === "web" ? "Trang web" : source.origin || "Nguồn nội bộ"}
             </dd>
           </div>
           <div>
             <dt>Độ tin cậy</dt>
             <dd>
-            <strong className={tierInfo.badgeClass}>{tierInfo.code}</strong>,{" "}
+              <strong className={tierInfo.badgeClass}>{tierInfo.code}</strong>{" "}
               {tierInfo.desc}
             </dd>
           </div>

@@ -637,6 +637,7 @@ export default function App() {
                         librarySourceCount={new Set([...(article.evidenceSources || []), ...data.sources].filter(source => source.origin === 'web').map(source => source.id)).size}
                         onOpenSources={() => navigateDesk("knowledge")}
                         onOpenSettings={() => setDeskTool("wordpress")}
+                        onBack={() => navigateDesk("articles")}
                         onDirtyChange={onDirtyChange}
                         onSidebarStateChange={setArticleControls}
                         sidebarActionsRef={articleActionsRef}
@@ -663,10 +664,8 @@ export default function App() {
                       workspace={data}
                       connected={connected}
                       onArticleCreated={onCreated}
-                      aiConfigured={data.mode === "ai-enabled"}
                       openPrompts={() => navigateDesk("prompt-dedup")}
                       onOpenSources={() => navigateDesk("knowledge")}
-                      onOpenCalendar={() => setCalendarOpen(true)}
                       role={user.role}
                       articles={data.articles}
                       onCreate={() => navigateDesk("articles/new")}

@@ -77,7 +77,7 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: testInfo.outputPath("articles-1440.png"), animations: "disabled" });
 
-  const schedule = page.getByRole("button", { name: "Lập lịch nội dung" });
+  const schedule = page.getByRole("button", { name: "Lịch nội dung", exact: true });
   await schedule.click();
   const calendar = page.getByRole("dialog", { name: "Lập lịch nội dung" });
   await expect(calendar).toContainText("Tòa soạn chưa có bộ prompt UC-01");
@@ -123,6 +123,7 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole("button", { name: "Mở thanh điều hướng", exact: true }).click();
   await expect(schedule).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("articles-390.png"), animations: "disabled" });
   await page.setViewportSize({ width: 1440, height: 1000 });

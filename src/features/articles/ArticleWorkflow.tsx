@@ -18,12 +18,10 @@ const steps: ArticleAgent[] = [
 
 export default function ArticleWorkflow({
   article,
-  children,
   onOutline,
   followControl,
 }: {
   article?: Article;
-  children?: React.ReactNode;
   onOutline?: () => void;
   followControl?: React.ReactNode;
 }) {
@@ -131,7 +129,6 @@ export default function ArticleWorkflow({
           </span>
         </p>
       )}
-      {children}
     </section>
   );
 }

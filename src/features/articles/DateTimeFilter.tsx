@@ -61,7 +61,9 @@ export default function DateTimeFilter({ label, value = '', onChange, dateOnly =
       onClick={event => { if (disabled) event.preventDefault(); }}>
       <CalendarDays size={14} /><span>{value ? `${dateOnly ? '' : label + ' '}${dateOnly ? new Date(value + 'T12:00').toLocaleDateString('vi-VN') : display(value)}` : dateOnly ? 'Chọn ngày' : `${label} ngày`}</span>
     </summary>
-    <div ref={popup} className="date-time-popover" style={position} role="group" aria-label={dateOnly ? label : `${label} thời điểm cập nhật`}>
+    <div ref={popup} className="date-time-popover"
+      style={{ top: position.top, left: `min(${position.left}px, max(12px, 100vw - 292px))` }}
+      role="group" aria-label={dateOnly ? label : `${label} thời điểm cập nhật`}>
       <div className="calendar-month">
         <button type="button" aria-label="Tháng trước" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
         <strong aria-live="polite">{month.toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' })}</strong>

@@ -1,0 +1,231 @@
+.evidence-inspector .inspector-context {
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.evidence-inspector .evidence-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.evidence-inspector .evidence-summary li {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.evidence-inspector .evidence-summary li + li { border-left: 1px solid var(--line); }
+.evidence-inspector .evidence-summary-bar {
+  display: flex;
+  gap: 2px;
+  height: 4px;
+  margin: 0 0 16px;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.evidence-summary-bar span { flex-basis: 0; min-width: 0; }
+.evidence-summary-bar .supported { background: var(--green); }
+.evidence-summary-bar .unresolved { background: var(--amber); }
+.evidence-summary-bar .contradicted { background: var(--red); }
+.evidence-summary strong {
+  font-size: 20px;
+  font-weight: 600;
+}
+.evidence-summary .supported strong,
+.evidence-inspector .evidence-all-supported { color: var(--green); }
+.evidence-summary .unresolved strong { color: var(--amber); }
+.evidence-summary .contradicted strong { color: var(--red); }
+.evidence-inspector .evidence-all-supported {
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+
+.evidence-inspector .evidence-location {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.evidence-inspector .evidence-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 8px 0;
+}
+
+.evidence-inspector .evidence-badge {
+  padding: 2px 8px;
+  color: var(--ink);
+  background: var(--surface-cool);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.evidence-inspector .evidence-badge[data-action="rewrite"] {
+  background: var(--amber-pale);
+}
+
+.evidence-inspector .evidence-badge[data-action="remove"] {
+  background: var(--red-pale);
+}
+
+.evidence-inspector .evidence-resolved {
+  color: var(--green);
+  background: var(--green-pale);
+}
+
+.evidence-inspector .evidence-correction {
+  margin-block: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  font-size: 12px;
+}
+
+.evidence-inspector .evidence-correction strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.evidence-inspector .evidence-excerpt {
+  margin-block: 8px 12px;
+}
+
+.evidence-inspector .selected-claim blockquote {
+  padding: 8px 12px;
+  border-left: 2px solid var(--control-line);
+  background: var(--surface);
+  font: 400 14px/1.55 var(--article-font);
+}
+
+.evidence-inspector .evidence-caption,
+.evidence-inspector .evidence-source-link small { font-size: 12px; }
+
+.evidence-inspector .claim-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.evidence-inspector .claim-filters button {
+  padding: 4px 8px;
+  min-height: 30px;
+  min-width: 0;
+  border-color: transparent;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.evidence-inspector .claim-filters button[aria-pressed="true"] {
+  border-color: var(--accent-border);
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+}
+.evidence-inspector button:disabled { opacity: .5; }
+
+.evidence-claim-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding-block: 8px;
+  border-block: 1px solid var(--line);
+}
+.evidence-list-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  font-size: 12px;
+}
+.evidence-list-toggle[aria-expanded="true"] svg { rotate: 90deg; }
+.evidence-claim-pager { display: flex; align-items: center; gap: 8px; }
+.evidence-claim-pager span { min-width: 40px; text-align: center; color: var(--muted); font-size: 12px; }
+.evidence-claim-pager button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.evidence-claim-pager button:hover:not(:disabled) { background: var(--paper-warm); }
+
+.evidence-claim-options { display: grid; margin-block: 8px; }
+.evidence-claim-options button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  border-radius: 4px;
+  text-align: left;
+  font-size: 12px;
+}
+.evidence-claim-options button:hover { background: var(--paper); }
+.evidence-claim-options button[aria-pressed="true"] { background: var(--accent-pale); }
+.evidence-claim-number { color: var(--muted); }
+.evidence-claim-option-text > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.evidence-claim-option-text small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.evidence-page-actions { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.evidence-page-actions button { font-size: 12px; }
+
+.evidence-inspector .selected-claim { padding-top: 16px; border-top: 0; }
+.evidence-inspector .selected-claim > h3 { margin: 8px 0; font-size: 15px; line-height: 1.5; }
+.evidence-inspector .evidence-claim-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-block: 12px 16px; }
+.evidence-inspector .evidence-claim-actions .button { min-width: 0; justify-content: center; }
+.evidence-inspector .evidence-source-link { overflow-wrap: anywhere; }
+
+/* Giữ mọi thứ trong bề ngang panel */
+.evidence-inspector,
+.evidence-inspector .selected-claim { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.evidence-inspector .selected-claim > h3 { overflow-wrap: anywhere; }
+.evidence-inspector .evidence-caption { display: block; margin-bottom: 8px; color: var(--muted); font-weight: 600; }
+.evidence-inspector .evidence-excerpt {
+  margin-block: 0 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.evidence-inspector .evidence-excerpt .evidence-badges { margin-top: 0; }
+.evidence-inspector .evidence-excerpt blockquote { margin: 0 0 8px; }
+.evidence-inspector .evidence-excerpt .evidence-source-link {
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.evidence-inspector .selected-claim blockquote { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Bớt chữ: câu dài gọn 3 dòng, bấm để xem hết */
+.evidence-inspector .evidence-clamp[data-open="false"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.evidence-inspector .evidence-more { min-height: 30px; font-size: 12px; }
+.evidence-inspector .evidence-explanation { margin: 0; color: var(--muted); font-size: 12px; }
+.evidence-inspector .evidence-correction { display: grid; gap: 2px; }
+.evidence-inspector .evidence-correction p { margin: 0; }
+.evidence-inspector .evidence-correction strong { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; }
+.evidence-inspector .evidence-location { font-size: 11px; }
+.evidence-inspector .evidence-excerpt .evidence-more { margin-bottom: 8px; }
