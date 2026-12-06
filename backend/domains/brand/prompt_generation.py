@@ -123,6 +123,9 @@ Không lặp câu hoặc tự thêm dữ kiện. Mỗi câu thay thế kết th�
 ngôi thứ nhất hoặc không chủ ngữ; không gọi người hỏi bằng tên hay vai trò.
 Vị trí có brand_name_allowed=false trong repair_goals không được chứa tên, alias hay
 domain brand, kể cả khi previous_text hay aspect đang chứa.
+Vị trí có rewrite_from_scratch=true đã sửa một lần mà vẫn lỗi: bỏ hẳn câu cũ (nằm trong
+rejected_texts), viết câu mới từ repair_goals, một ý, dưới 25 từ; không ghép thêm ý
+để đáp ứng nhận xét.
 Không gắn đuôi mục đích sau từ hỏi như "là gì để...". Với navigational_without_target,
 nêu nguyên văn tên một đối thủ trong attributes.competitors làm chủ thể của đích (không
 phải brand, không phải domain của brand, không tự chọn tổ chức khác); không viết
@@ -154,7 +157,14 @@ def detects_brand(text, brand):
 
 FORM_ISSUE_CODES = frozenset({'persona_name_in_text', 'persona_role_in_text', 'not_a_question', 'question_too_long',
                               'double_question_word', 'heading_style_question', 'compound_question',
-                              'appended_purpose_clause', 'navigational_without_target', 'brand_domain_in_text'})
+                              'appended_purpose_clause', 'navigational_without_target', 'brand_domain_in_text',
+                              'commercial_without_purchase_signal', 'repeated_rejected_text'})
+# The B03 instruction already requires commercial rows to state buying, price, budget or seller.
+# UC01 narrow-industry run 5 (05/12/2026): refill p-31 "... nào tiện lợi hơn khi may ...?" had
+# none and the final intent check read it as informational. The 10 commercial cases of the
+# 40-case intent set all match; older generated rows without a signal compare features only.
+PURCHASE_SIGNAL = re.compile(r'(?<!\w)(mua|giá|ngân sách|chi phí|tiền|bán|rẻ|đắt|khuyến mãi|ưu đãi'
+                             r'|đáng (đầu tư|bỏ))(?!\w)')
 FIRST_PERSON = re.compile(r'(tôi|mình|em|tớ)\s+(là|đang là|vốn là)\s+(một\s+)?$')
 # A question word followed by a justification ("là gì để biết...") reads as a template tail.
 # "là bao lâu để cà phê đủ đậm" is natural (result, not purpose), so durations are left to review.
@@ -185,6 +195,11 @@ REPAIR_FIXES = {
     'navigational_without_target': ('Ghi nguyên văn tên một đối thủ trong competitors làm chủ thể của trang cần '
                                     'tìm; không dùng tổ chức, hiệp hội hay nền tảng không có trong hồ sơ.'),
     'brand_domain_in_text': 'Xóa domain của thương hiệu khỏi câu.',
+    'repeated_rejected_text': ('Câu này trùng nguyên văn một câu đã bị loại ở lượt trước. Viết câu mới hoàn toàn '
+                               'từ repair_goals, không chép lại câu nào trong rejected_texts.'),
+    'commercial_without_purchase_signal': ('Câu Cân nhắc mua phải nói thẳng việc mua ("nên mua loại nào", '
+                                           '"đáng mua hơn") hoặc lấy giá, ngân sách, nơi bán làm tiêu chí; '
+                                           'không chỉ so sánh đặc tính hay cách dùng.'),
     'duplicate_text': 'Câu trùng nguyên văn một câu trong retained_questions; viết câu khác hẳn theo repair_goals.',
     'brand_mention_not_allowed': ('Xóa tên riêng "{brand}" khỏi câu. Nếu tên này có trong product_type_terms '
                                   'thì được viết thường như tên loại sản phẩm; nếu không, gọi sản phẩm bằng tên cụ '
@@ -326,6 +341,26 @@ def has_listed_target(text, brand):
     return detects_brand(text, brand) or any(term_mentioned(text, term) for term in competitor_terms(brand))
 
 
+def declared_owners_in(text, brand):
+    """Declared navigational owners named in a question: the brand, then competitors."""
+    names = [brand['attributes']['name']] if detects_brand(text, brand) else []
+    for row in brand['attributes'].get('competitors') or []:
+        terms = [row.get('name') or '', *(row.get('aliases') or [])]
+        if row.get('name') and any(term_mentioned(text, t) for t in terms if t.strip()):
+            names.append(row['name'])
+    return names
+
+
+def least_used_owners(rows, brand, *, exclude=(), brand_allowed=True):
+    """Declared owners ordered by how few navigational rows already target them."""
+    candidates = ([brand['attributes']['name']] if brand_allowed else []) + [
+        c['name'] for c in brand['attributes'].get('competitors') or [] if c.get('name')]
+    usage = {o: sum(o in declared_owners_in(r['text'], brand) for r in rows if r['intent'] == 'navigational')
+             for o in candidates}
+    ordered = sorted((o for o in candidates if o not in exclude), key=lambda o: (usage[o], candidates.index(o)))
+    return ordered, usage
+
+
 COMPETITORS_REQUIRED = ('Hồ sơ chưa có đối thủ. B03 cần ít nhất 15% câu điều hướng nhưng chỉ tối đa 10% câu '
                         'nhắc thương hiệu, nên một số câu điều hướng phải tìm trang của đối thủ. Thêm ít nhất '
                         'một đối thủ có thật vào hồ sơ thương hiệu rồi tạo lại.')
@@ -416,6 +451,8 @@ def prompt_form_issues(rows, brand, start=0):
             issues.append(issue('brand_domain_in_text', path, row['id']))
         elif row['intent'] == 'navigational' and not has_listed_target(row['text'], brand):
             issues.append(issue('navigational_without_target', path, row['id']))
+        if row['intent'] == 'commercial' and not PURCHASE_SIGNAL.search(folded):
+            issues.append(issue('commercial_without_purchase_signal', path, row['id']))
     return issues
 
 
@@ -663,6 +700,15 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
     value = None
     intent_cache, intent_review_calls, latest_intent_review = {}, 0, None
     rejected_intent_texts = {}
+    # Positions already sent to one repair. About Coffee web B03 (06/12/2026, twice in a row):
+    # the second repair of the same row kept growing the old text ("..., và người mới có thể
+    # thử nhỏ thế nào...?", 34 words) instead of writing a new question for the slot.
+    repaired_once = set()
+    # Every text a repair replaced, per position. UC01 B2 run 4 (06/12/2026): the fresh rewrite
+    # of p13 returned the exact text rejected one repair earlier, which was only caught by the
+    # same form rule again with no repair left. Name the repetition itself so the next repair
+    # gets a specific fix, and so it shows in the trace.
+    replaced_texts = {}
     latest_quality_review = None
     # Texts the quality review already accepted. Re-judging unchanged rows made the review
     # flag a different, previously accepted row on each pass (UC01 full, 05/12/2026), so a
@@ -723,10 +769,17 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 {field: diversity_plan[index][field] for field in ('aspect', 'answer_goal', 'brand_name_allowed') if field in diversity_plan[index]}
                 if index < len(diversity_plan) else {} for index in targets
             ]
+            fresh = {index for index in targets if index in repaired_once}
+            for index in fresh:
+                rejected = rejected_intent_texts.setdefault(index, [])
+                if value['prompts'][index]['text'] not in rejected:
+                    rejected.append(value['prompts'][index]['text'])
+            repaired_once.update(targets)
             judgments = {row['index']: row for row in (latest_intent_review or {}).get('judgments', [])}
             quality_by_id = {row['id']:row for row in (latest_quality_review or {}).get('judgments',[])}
             payload['repair_feedback'] = [dict(
-                position=index + 1, previous_text=value['prompts'][index]['text'],
+                position=index + 1, previous_text=None if index in fresh else value['prompts'][index]['text'],
+                rewrite_from_scratch=index in fresh,
                 expected_intent=expected_bindings[index]['intent'],
                 observed_intent=judgments.get(index, {}).get('observed_intent'),
                 reason=judgments.get(index, {}).get('reason', ''),
@@ -759,6 +812,19 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 validate(request_schema, candidate)
                 unchanged_targets = all(normalized(replacement['text']) == normalized(value['prompts'][index]['text'])
                                         for index, replacement in zip(targets, candidate['replacements']))
+                repeated = []
+                # A row sent back for its plan binding may keep its text: the server fixes the labels,
+                # and form issues such as a missing purchase signal can come from the wrong label.
+                text_targets = set(invalid + excess + semantic_targets + quality_targets + form_targets
+                                   + duplicate_targets) - set(binding_targets)
+                for index, replacement in zip(targets, candidate['replacements']):
+                    if index not in text_targets:
+                        continue
+                    seen = replaced_texts.setdefault(index, set())
+                    seen.add(normalized(value['prompts'][index]['text']))
+                    earlier = seen | {normalized(text) for text in rejected_intent_texts.get(index, [])}
+                    if normalized(replacement['text']) in earlier:
+                        repeated.append(index)
                 for index, replacement in zip(targets, candidate['replacements']):
                     value['prompts'][index].update(copy.deepcopy(replacement))
                     if index in binding_targets:
@@ -773,6 +839,9 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
             report = check_prompt_set(value, brand, topics)
             if 'total' in report and report['total'] is not None:
                 report['issues'].extend(prompt_form_issues(value['prompts'], brand))
+                if targets:
+                    report['issues'].extend(issue('repeated_rejected_text', f'/prompts/{index}/text',
+                                                  value['prompts'][index]['id']) for index in repeated)
                 report['passed'] = not report['issues']
             if plan_with_model:
                 for index, row in enumerate(value['prompts']):
@@ -874,7 +943,8 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
         issues = [dict(code=i['code'], path=i['path'], **({'keyword': i['keyword']} if 'keyword' in i else {}),
                        **{key: i[key] for key in ('expected', 'actual') if key in i}) for i in issues]
         trace.append(dict(event='validation_failed', attempt=attempt, issues=issues))
-        if unchanged_targets and issues and all(i['code'] == 'intent_semantic_mismatch' for i in issues):
+        if unchanged_targets and issues and all(i['code'] in ('intent_semantic_mismatch', 'repeated_rejected_text')
+                                                for i in issues):
             report['stopped_reason'] = 'unchanged_intent_repair'
             trace.append(dict(event='repair_no_change', attempt=attempt))
             break

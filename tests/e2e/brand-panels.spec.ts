@@ -164,14 +164,14 @@ test("saved profile remains visible during edit, pending request, failure and re
   await expect(page.getByRole("alert")).toContainText("Trích xuất thất bại");
   await expect(heading).toBeVisible();
   await expect(brief).toHaveValue(text);
-  await expect(page.getByText("Đã lưu · v1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu · Hồ sơ v1", { exact: true })).toBeVisible();
   await page.evaluate(() => {
     (window as any).briefMode = "success";
   });
   await page
     .getByRole("button", { name: "Phân tích brief", exact: true })
     .click();
-  await expect(page.getByText("Đã lưu · v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu · Hồ sơ v2", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Dùng hồ sơ này" }),
@@ -224,9 +224,14 @@ test("one action generates, saves and starts dedup exactly once", async ({
     refill_policy: "automatic",
   });
   expect(calls.filter((c: any) => c.path.endsWith("/analyze"))).toHaveLength(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-review-1440.png", fullPage: true });
+  // While the pairs wait for review the progress line says so; a disabled run card would only repeat it.
   await expect(
-    page.getByText("Tập câu hỏi đang lọc", { exact: true }),
-  ).toBeVisible();
+    page.getByRole("region", { name: "Cấu hình phiên bản và thực thi" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" }).getByRole("listitem").nth(2),
+  ).toHaveAttribute("data-state", "attention");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect
     .poll(() =>
@@ -242,7 +247,7 @@ test("opening a saved workflow never starts provider calls automatically", async
   await expect(
     page.getByRole("button", { name: "Dùng hồ sơ này" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Lọc trùng", exact: true }).click();
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await expect(
     page.getByText("Cần bạn rà soát các cặp câu", { exact: true }),
   ).toBeVisible();
@@ -383,4 +388,67 @@ test('a pending response can continue within the same newsroom',async({page})=>{
   return calls;
  });
  expect(result).toEqual(['/api/brand-profiles/source/prompts','/api/b04/inputs']);
+});
+
+async function mountVisibility(page: Page, mode: "setup" | "results") {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent('<html><body><div id="root"></div></body></html>');
+  await page.evaluate(value => {
+    Object.assign(window, { visibility: value });
+    // The inline harness is not a secure context; the app runs on localhost where randomUUID exists.
+    if (!crypto.randomUUID) Object.assign(crypto, { randomUUID: () => "00000000-0000-4000-8000-000000000000" });
+  }, mode);
+  await page.addScriptTag({ content: bundle });
+  await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") });
+  await page.addStyleTag({ content: fontCss });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+test("UC07 first run is a checklist that names what is missing", async ({ page }) => {
+  await mountVisibility(page, "setup");
+  const setup = page.getByRole("region", { name: "Cấu hình phép đo" });
+  await expect(setup.getByText("Kho nguồn đang trống.", { exact: false })).toBeVisible();
+  await expect(setup.getByRole("status")).toHaveText("Cần ít nhất một nguồn trong Kho nguồn.");
+  await expect(setup.getByRole("button", { name: "Bắt đầu đo" })).toBeDisabled();
+  await expect(setup.getByRole("checkbox")).toHaveCount(0);
+  await expect(setup.getByText("Bài viết của bạn có giúp AI nhắc đến thương hiệu nhiều hơn không?")).toBeVisible();
+  await expect(setup.getByText("Tùy chọn nâng cao")).toHaveCount(0);
+  await expect(page.getByText("Offline test stub")).toHaveCount(0);
+  await setup.getByRole("button", { name: "Mở Kho nguồn" }).click();
+  await setup.getByRole("button", { name: "Mở Bài viết" }).click();
+  expect(await page.evaluate(() => (window as any).visibilityNav)).toEqual(["sources", "articles"]);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-setup-1440.png", fullPage: true });
+});
+
+test("UC07 results lead with a plain summary and a new run reuses the checklist", async ({ page }) => {
+  await mountVisibility(page, "results");
+  await expect(page.getByText("Sau khi thêm bài viết, lượt nhắc thương hiệu", { exact: false })).toBeVisible();
+  await expect(page.getByText("Dữ liệu mô phỏng dùng để thử luồng", { exact: false })).toBeVisible();
+  const table = page.getByRole("region", { name: "So sánh trước và sau" });
+  await expect(table.locator('.visibility-delta[data-direction="up"]')).toHaveCount(4);
+  await expect(page.getByRole("region", { name: "Sau", exact: true }).getByText("Có nhắc thương hiệu")).toBeVisible();
+  await expect(page.getByText("Offline test stub")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Cấu hình phép đo" })).toHaveCount(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-results-1440.png", fullPage: true });
+
+  await expect(page.getByText("Bộ câu hỏi: Cách pha, Chọn hạt")).toBeVisible();
+
+  await page.getByRole("button", { name: "Lần đo mới" }).click();
+  const setup = page.getByRole("region", { name: "Cấu hình phép đo" });
+  const sets = setup.getByLabel("Bộ câu hỏi dùng để đo");
+  await expect(sets.locator("option")).toHaveText(["Cách pha, Chọn hạt · 2 câu", "Quà tặng · 3 câu"]);
+  await expect(sets).toHaveValue("run-1");
+  await sets.selectOption("run-0");
+  await expect(setup.getByText("18 lượt hỏi AI", { exact: false })).toBeVisible();
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-sets-1440.png", fullPage: true });
+  await sets.selectOption("run-1");
+  await setup.getByText("Chạy thử", { exact: true }).click();
+  await expect(setup.getByText("12 lượt hỏi AI", { exact: false })).toBeVisible();
+  await setup.getByRole("button", { name: "Bắt đầu đo" }).click();
+  await expect(setup).toHaveCount(0);
+  const calls = await page.evaluate(() => (window as any).workflowCalls as { path: string; body: any }[]);
+  const run = calls.find(call => call.path === "/api/visibility/jobs" && call.body);
+  expect(run?.body).toMatchObject({ run_id: "run-1", confirm_provider: true, revision_id: "rev-1", prompt_ids: ["p1", "p2"], source_snapshot_ids: ["snap-1"], max_calls: 16, max_tokens: 168000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

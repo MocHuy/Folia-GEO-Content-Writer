@@ -29,12 +29,12 @@ QUESTIONS = {
         'Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?',
     ],
     'commercial': [
-        'Nên so sánh những tiêu chí nào khi chọn ấm pha trà tại nhà?',
-        'Ấm thủy tinh và ấm gốm khác nhau thế nào cho người mới?',
+        'Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?',
+        'Người mới nên mua ấm thủy tinh hay ấm gốm?',
         'Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?',
         'Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?',
         'Làm sao so sánh chi phí sử dụng các loại bình lọc trà?',
-        'Nên chọn gói trà nhỏ hay gói lớn khi mới thử cách pha?',
+        'Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?',
     ],
     'transactional': [
         'Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?',

@@ -77,6 +77,45 @@ def seed(tenant):
     return request, user, run
 
 
+def test_options_list_every_passed_prompt_set_and_keep_the_requested_one(tmp_path):
+    app = create_app(tmp_path / "sets.sqlite3", ai_client=Chat(), embedding_factory=Vectors)
+    request, user, first = seed(app.state)
+    second_input = data()
+    # Other topics make a second set; the same topics would replace the first one.
+    retopic = {topic: topic + " mùa hè" for topic in second_input["prompt_set"]["topics"]}
+    second_input["prompt_set"] = {**second_input["prompt_set"], "id": "prompts-" + "1" * 32,
+                                  "topics": [retopic[topic] for topic in second_input["prompt_set"]["topics"]],
+                                  "prompts": [{**row, "topic": retopic[row["topic"]]}
+                                              for row in second_input["prompt_set"]["prompts"]]}
+    saved = app.state.b04.import_input(second_input)
+    second = app.state.b04.run({"input_key": saved["key"], "request_id": "offline-b04-2",
+                                "confirm_provider": True, "max_refills": 0}, user)
+    assert second["status"] == "passed"
+    options = app.state.visibility_jobs.options()
+    assert [item["run_id"] for item in options["prompt_inputs"]] == [second["id"], first["id"]]
+    assert options["prompt_input"]["run_id"] == second["id"]
+    assert options["prompt_inputs"][0]["prompt_set"]["id"] == "prompts-" + "1" * 32
+    chosen = app.state.visibility_jobs.options(input_key=first["input_key"])
+    assert chosen["prompt_input"]["run_id"] == first["id"]
+    assert len(chosen["prompt_inputs"]) == 2
+    job_id = app.state.visibility_jobs.create({**request, "request_id": "uc07-older-set"}, user)["id"]
+    assert app.state.visibility_jobs.list_jobs()[0]["topics"] == data()["prompt_set"]["topics"]
+    assert app.state.visibility_jobs.detail(job_id)["topics"] == data()["prompt_set"]["topics"]
+
+    # A named set shows its name; a deleted set leaves the picker and cannot start a run,
+    # while the measurement that already used it stays readable.
+    app.state.b04.update_set("prompts-" + "1" * 32, "PATCH", {"name": "Bộ quà tặng"})
+    assert app.state.visibility_jobs.options()["prompt_inputs"][0]["label"] == "Bộ quà tặng"
+    app.state.b04.update_set(data()["prompt_set"]["id"], "DELETE", {})
+    remaining = app.state.visibility_jobs.options()
+    assert [item["run_id"] for item in remaining["prompt_inputs"]] == [second["id"]]
+    assert app.state.visibility_jobs.options(input_key=first["input_key"])["prompt_inputs"][0]["run_id"] == second["id"]
+    with pytest.raises(ApiError) as blocked:
+        app.state.visibility_jobs.create({**request, "request_id": "uc07-deleted-set"}, user)
+    assert blocked.value.status == 409
+    assert app.state.visibility_jobs.detail(job_id)["topics"] == data()["prompt_set"]["topics"]
+
+
 def test_retrieval_uses_content_coverage_not_shared_title_or_dates():
     from backend.domains.brand.visibility import AnswerEngine
     engine = AnswerEngine(None)

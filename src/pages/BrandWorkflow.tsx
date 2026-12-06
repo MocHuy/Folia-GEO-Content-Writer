@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChartNoAxesColumnIncreasing, FileText, Layers, ListChecks, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, post } from "../api";
 import { PageHeading } from "../components";
 import BriefAnalysisPanel from "../features/brand-brief/BriefAnalysisPanel";
@@ -9,16 +9,31 @@ import type { BrandFields } from "../features/brand-brief/BrandFieldsEditor";
 import type { NewsroomBrand } from "../features/brand-brief/NewsroomBrandProfile";
 import type { BrandProfile, BriefAnalysisResult, BriefAnalyzer } from "../features/brand-brief/types";
 import BrandPromptGeneration, { savePromptInput } from "../features/prompt-generation/BrandPromptGeneration";
+import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
 import type { PromptResult, PromptSet, SavedPromptInput } from "../features/prompt-generation/types";
 import PromptDedup from "./PromptDedup";
 import VisibilityPanel from "../features/visibility/VisibilityPanel";
 import "./brand-workflow.css";
 
-const steps = [
-  { label: "Hồ sơ", Icon: FileText },
-  { label: "Tạo câu hỏi", Icon: ListChecks },
-  { label: "Lọc trùng", Icon: Layers },
-];
+export type BrandView = "profile" | "questions" | "measure";
+
+type StepState = "todo" | "active" | "done" | "attention";
+const stepStateText: Record<StepState, string> = {
+  todo: "chưa bắt đầu", active: "đang chạy", done: "đã xong", attention: "cần xử lý",
+};
+type SavedSet = { key: string; promptSet: PromptSet; status: string; name?: string };
+const SET_NAME_LIMIT = 80;
+const setLabel = (item: SavedSet) => item.name || item.promptSet.topics.join(", ");
+// The server keeps one set per topic combination; this mirrors its grouping.
+const topicKey = (topics: string[]) => [...new Set(topics.map(topic => topic.split(/\s+/).filter(Boolean).join(" ").toLowerCase()))].sort().join("|");
+const setStatusLabels: Record<string, string> = {
+  passed: "Đã lưu", needs_review: "Cần rà soát", not_passed: "Cần xử lý", failed: "Cần xử lý",
+  pending: "Đang lọc trùng", filtering: "Đang lọc trùng", idle: "Chưa lọc trùng",
+};
+const viewOnly = async (): Promise<never> => { throw new Error("Chỉ xem bộ câu hỏi đã lưu."); };
+const viewTitles: Record<BrandView, string> = {
+  profile: "Thương hiệu", questions: "Câu hỏi khách hàng", measure: "Đo độ hiện diện",
+};
 const analyze: BriefAnalyzer = (brief, previous) => post<BriefAnalysisResult>(
   "/brand-profiles/analyze",
   previous ? { brief, profileId: previous.id, expectedVersion: previous.version } : { brief },
@@ -30,12 +45,15 @@ function isReady(brand: BrandProfile) {
 }
 
 function restorePrompt(input: SavedPromptInput): PromptResult {
-  const { prompt_set: prompts } = input;
+  return resultFromSet(input.prompt_set, input.key);
+}
+
+function resultFromSet(prompts: PromptSet, key: string): PromptResult {
   const counts: Record<string, number> = {};
   for (const prompt of prompts.prompts) counts[prompt.intent] = (counts[prompt.intent] ?? 0) + 1;
   const mentions = prompts.prompts.filter(prompt => prompt.mentions_brand).length;
   return {
-    prompt_set: prompts, savedInputKey: input.key, origin: "provider", attempts: 0, repairs: 0,
+    prompt_set: prompts, savedInputKey: key, origin: "provider", attempts: 0, repairs: 0,
     report: {
       passed: true, issues: [], total: prompts.prompts.length, intent_counts: counts,
       brand_mention_count: mentions, brand_mention_ratio: mentions / prompts.prompts.length,
@@ -44,26 +62,45 @@ function restorePrompt(input: SavedPromptInput): PromptResult {
   };
 }
 
-export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
+export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, onDirtyChange, onOpenSources, onOpenArticles }: {
   resumeKey: string;
+  view: BrandView;
+  onNavigate: (view: BrandView) => void;
   onApplied: () => Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
+  onOpenSources?: () => void;
+  onOpenArticles?: () => void;
 }) {
-  const [step, setStep] = useState(0);
+  // Câu hỏi khách hàng is one page: generation (genPhase) then dedup (phase) of the saved set.
+  const [genPhase, setGenPhase] = useState("idle");
   const [phase, setPhase] = useState("idle");
-  const onDedupState = useCallback((state: string) => setPhase(state), []);
-  const stepNavigation = useRef<HTMLOListElement>(null);
+  const [measureKey, setMeasureKey] = useState("");
+  const onDedupState = useCallback((state: string, key?: string) => {
+    setPhase(state);
+    setMeasureKey(key ?? "");
+  }, []);
+  const progressList = useRef<HTMLOListElement>(null);
 
   const [profile, setProfile] = useState<BrandProfile>();
   const [briefProfile, setBriefProfile] = useState<BrandProfile | null>();
   const [candidate, setCandidate] = useState<PromptResult>();
   const [restoredPrompt, setRestoredPrompt] = useState<PromptResult>();
   const [input, setInput] = useState<{ key: string; promptSet: PromptSet }>();
+  // Every generated set of the active profile is kept; one is shown at a time, or none while creating.
+  const [sets, setSets] = useState<SavedSet[]>([]);
+  const [creating, setCreating] = useState(false);
+  const [panelKey, setPanelKey] = useState(0);
+  const [previousKey, setPreviousKey] = useState("");
+  // Rename and delete act on the open set, inline in the set row.
+  const [setEdit, setSetEdit] = useState<{ kind: "rename"; value: string } | { kind: "delete" }>();
+  const [setSaving, setSetSaving] = useState(false);
+  const [setError, setSetError] = useState("");
+  const [replacedNote, setReplacedNote] = useState("");
+  const setRow = useRef<HTMLDivElement>(null);
   const [handoffPending, setHandoffPending] = useState(false);
   const [handoffError, setHandoffError] = useState("");
   const transferLock = useRef(false);
   const inputKey = input?.key ?? "";
-  const [measurement, setMeasurement] = useState(false);
   const [measurementInput, setMeasurementInput] = useState("");
 
   const [restoredBrief, setRestoredBrief] = useState<BriefAnalysisResult>();
@@ -73,10 +110,8 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [workspace, setWorkspace] = useState<NewsroomBrand>();
   const [newBrief, setNewBrief] = useState(false);
-  const [editingWorkspace, setEditingWorkspace] = useState(false);
   const [editingVersion, setEditingVersion] = useState<BrandProfile>();
   const versionEditButton = useRef<HTMLButtonElement>(null);
-  const editing = editingWorkspace || !!editingVersion;
   const [usingProfile, setUsingProfile] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
@@ -116,22 +151,28 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
         // A manual candidate not yet in use must reopen on Hồ sơ, not resume prompts for it.
         if (record.analysis?.manualEdit && (active?.id !== brand.id || active.version !== brand.version)) return;
 
-        let view: string | null = null;
-        try { view = sessionStorage.getItem(resumeKey); } catch { /* Storage may be disabled. */ }
-        if (view === "measure") setMeasurement(true);
         if (!isReady(brand)) return;
         setProfile(brand);
-        if (view === "1") setStep(1);
 
-        const inputs = await api<SavedPromptInput[]>("/b04/inputs", { signal });
+        const [inputs, runs] = await Promise.all([
+          api<SavedPromptInput[]>("/b04/inputs", { signal }),
+          api<{ status: string; input?: { prompt_set?: { id: string } } }[]>("/b04/runs", { signal }),
+        ]);
         if (signal.aborted) return;
-        const saved = inputs.find(item => item.origin === "user_supplied" && !item.review_of &&
+        const mine = inputs.filter(item => item.origin === "user_supplied" && !item.review_of &&
           item.prompt_set.version === 1 && item.prompt_set.brand_profile.id === brand.id &&
           item.prompt_set.brand_profile.version === brand.version);
+        // Reviews save under new set ids that point back to the set the user created.
+        const rootOf = new Map(inputs.map(item => [item.prompt_set.id, item.set_root ?? item.prompt_set.id]));
+        const setOf = (id?: string) => id ? rootOf.get(id) ?? id : undefined;
+        setSets(mine.map(item => ({ key: item.key, promptSet: item.prompt_set, name: item.set_name,
+          status: runs.find(run => setOf(run.input?.prompt_set?.id) === item.prompt_set.id)?.status ?? "idle" })));
+        let remembered: string | null = null;
+        try { remembered = sessionStorage.getItem(resumeKey + ".set"); } catch { /* Storage may be disabled. */ }
+        const saved = mine.find(item => item.key === remembered) ?? mine[0];
         if (saved) {
           setInput({ key: saved.key, promptSet: saved.prompt_set });
           setRestoredPrompt(restorePrompt(saved));
-          if (view === "2") setStep(2);
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -145,28 +186,121 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
     return () => controller.abort();
   }, [loadAttempt, resumeKey]);
 
-  useEffect(() => {
-    if (restoring || loadError) return;
-    try { sessionStorage.setItem(resumeKey, measurement ? "measure" : String(step)); }
-    catch { /* Storage may be disabled. */ }
-  }, [loadError, measurement, restoring, resumeKey, step]);
-
   const readyProfile = briefProfile ?? (briefProfile === undefined && savedProfile && isReady(savedProfile)
     ? savedProfile : undefined);
 
   const awaitingUse = !!(restoredBrief?.manualEdit &&
     (profile?.id !== restoredBrief.profile.id || profile.version !== restoredBrief.profile.version));
-  const current = step === 0 ? briefProfile ?? savedProfile ?? profile : profile ?? savedProfile;
-  const brandName = current?.attributes.name || workspace?.brand.name;
 
+  function rememberSet(key: string) {
+    try { sessionStorage.setItem(resumeKey + ".set", key); } catch { /* Storage may be disabled. */ }
+  }
 
-  const canOpenDedup = (step === 1 && !!candidate) || Boolean(inputKey && (step !== 0 ||
-    (readyProfile && readyProfile.id === profile?.id && readyProfile.version === profile.version)));
+  function chooseSet(key: string, list = sets) {
+    const chosen = list.find(item => item.key === key);
+    if (!chosen) return;
+    setReplacedNote("");
+    setSetEdit(undefined);
+    setSetError("");
+    setInput({ key: chosen.key, promptSet: chosen.promptSet });
+    setRestoredPrompt(resultFromSet(chosen.promptSet, chosen.key));
+    setCandidate(undefined);
+    setCreating(false);
+    setGenPhase("idle");
+    setPhase(chosen.status);
+    setMeasureKey("");
+    setMeasurementInput("");
+    setHandoffError("");
+    setPanelKey(value => value + 1);
+    rememberSet(chosen.key);
+  }
 
-  function goToStep(next: number) {
-    setStep(next);
-    stepNavigation.current?.scrollIntoView({ block: "nearest" });
-    stepNavigation.current?.focus({ preventScroll: true });
+  function startNewSet() {
+    setSetEdit(undefined);
+    setSetError("");
+    setReplacedNote("");
+    setPreviousKey(inputKey);
+    setCreating(true);
+    setInput(undefined);
+    setRestoredPrompt(undefined);
+    setCandidate(undefined);
+    setGenPhase("idle");
+    setPhase("idle");
+    setMeasureKey("");
+    setHandoffError("");
+    setPanelKey(value => value + 1);
+  }
+
+  const openSet = sets.find(item => item.key === inputKey);
+
+  function focusSetRow() {
+    requestAnimationFrame(() => setRow.current?.querySelector<HTMLElement>("select, input")?.focus());
+  }
+
+  async function renameSet(value: string) {
+    if (!openSet || setSaving) return;
+    const name = value.trim().replace(/\s+/g, " ");
+    if (name.length > SET_NAME_LIMIT) return setSetError(`Tên tối đa ${SET_NAME_LIMIT} ký tự.`);
+    setSetSaving(true);
+    setSetError("");
+    try {
+      const saved = await api<{ name: string | null }>("/b04/sets/" + encodeURIComponent(openSet.promptSet.id), {
+        method: "PATCH", body: JSON.stringify({ name }),
+      });
+      setSets(current => current.map(item => item.promptSet.id === openSet.promptSet.id
+        ? { ...item, name: saved.name ?? undefined } : item));
+      setSetEdit(undefined);
+      focusSetRow();
+    } catch (cause) {
+      setSetError(cause instanceof Error ? cause.message : "Chưa đổi được tên bộ câu hỏi.");
+    } finally {
+      setSetSaving(false);
+    }
+  }
+
+  async function deleteSet() {
+    if (!openSet || setSaving) return;
+    setSetSaving(true);
+    setSetError("");
+    try {
+      await api("/b04/sets/" + encodeURIComponent(openSet.promptSet.id), { method: "DELETE" });
+      const rest = sets.filter(item => item.promptSet.id !== openSet.promptSet.id);
+      setSets(rest);
+      setSetEdit(undefined);
+      if (rest.length) chooseSet(rest[0].key, rest);
+      else {
+        // No set left: the page returns to the first-run generator.
+        setInput(undefined);
+        setRestoredPrompt(undefined);
+        setCandidate(undefined);
+        setCreating(false);
+        setGenPhase("idle");
+        setPhase("idle");
+        setMeasureKey("");
+        setMeasurementInput("");
+        setPanelKey(value => value + 1);
+        try { sessionStorage.removeItem(resumeKey + ".set"); } catch { /* Storage may be disabled. */ }
+      }
+      focusSetRow();
+    } catch (cause) {
+      setSetError(cause instanceof Error ? cause.message : "Chưa xóa được bộ câu hỏi.");
+    } finally {
+      setSetSaving(false);
+    }
+  }
+
+  // The list shows each set's latest dedup state; the open set follows the live phase.
+  useEffect(() => {
+    if (!inputKey || !(phase in setStatusLabels)) return;
+    setSets(current => current.map(item => item.key === inputKey && item.status !== phase ? { ...item, status: phase } : item));
+  }, [inputKey, phase]);
+
+  function showQuestions() {
+    if (view !== "questions") onNavigate("questions");
+    requestAnimationFrame(() => {
+      progressList.current?.scrollIntoView({ block: "nearest" });
+      progressList.current?.focus({ preventScroll: true });
+    });
   }
 
   async function updateWorkspaceBrand(fields: BrandFields, expectedBrandHash: string) {
@@ -224,14 +358,18 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
   function selectProfile(value: BrandProfile) {
     if (profile?.id !== value.id || profile.version !== value.version) {
       setPhase("idle");
+      setGenPhase("idle");
+      setMeasureKey("");
       setProfile(value);
       setCandidate(undefined);
       setRestoredPrompt(undefined);
       setInput(undefined);
+      setSets([]);
+      setCreating(false);
       setHandoffError("");
       setMeasurementInput("");
     }
-    goToStep(1);
+    showQuestions();
   }
 
   const onResultChange = useCallback((result: PromptResult | undefined) => {
@@ -246,7 +384,7 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
   async function openDedup() {
     if (transferLock.current || !profile || !candidate) return;
     if (input?.promptSet === candidate.prompt_set) {
-      goToStep(2);
+      showQuestions();
       return;
     }
     transferLock.current = true;
@@ -256,7 +394,7 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
       const saved = await savePromptInput(profile, candidate.prompt_set);
       setInput({ key: saved.key, promptSet: candidate.prompt_set });
       setMeasurementInput("");
-      goToStep(2);
+      showQuestions();
     } catch (cause) {
       setHandoffError(cause instanceof Error ? cause.message : "Không lưu được bộ câu hỏi.");
     } finally {
@@ -270,12 +408,22 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
     transferLock.current = true;
     setHandoffPending(true);
     setHandoffError("");
+    setGenPhase("done");
     setPhase("filtering");
+    setMeasureKey("");
     try {
       const key = result.savedInputKey || (await savePromptInput(profile, result.prompt_set)).key;
       setInput({ key, promptSet: result.prompt_set });
+      setSets(current => {
+        const group = topicKey(result.prompt_set.topics);
+        const replaced = current.find(item => item.key !== key && topicKey(item.promptSet.topics) === group);
+        setReplacedNote(replaced ? `Đã thay bộ cũ “${setLabel(replaced)}” vì cùng chủ đề.` : "");
+        return [{ key, promptSet: result.prompt_set, status: "filtering", name: replaced?.name },
+          ...current.filter(item => item.key !== key && topicKey(item.promptSet.topics) !== group)];
+      });
+      setCreating(false);
+      rememberSet(key);
       setMeasurementInput("");
-      goToStep(2);
       const config = await api<{ workflow_revision: string }>("/b04/config");
       const run = await post<{ status: string }>("/b04/runs", { input_key: key,
         request_id: "integrated-" + key.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 60), max_refills: 3, refill_policy: "automatic",
@@ -292,8 +440,29 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
 
   if (restoring) return <p role="status">Đang tải tiến độ thương hiệu đã lưu…</p>;
 
-  return <section className="brand-workflow" aria-label="Thương hiệu">
-    <PageHeading title="Thương hiệu" />
+  const generating = genPhase === "generating";
+  const generationFailed = genPhase === "failed";
+  const filtering = !generating && (handoffPending || phase === "filtering" || phase === "pending");
+  const hasSet = !!inputKey && !generating;
+  const dedupAttention = ["needs_review", "not_passed", "failed"].includes(phase);
+  const passed = hasSet && !filtering && phase === "passed";
+  const steps: { label: string; state: StepState }[] = [
+    { label: "Sinh câu hỏi", state: generating ? "active" : hasSet || candidate || generationFailed ? "done" : "todo" },
+    { label: "Kiểm tra quy tắc", state: generationFailed ? "attention" : !generating && (hasSet || candidate) ? "done" : "todo" },
+    { label: "Lọc trùng", state: !hasSet ? "todo" : filtering ? "active" : passed ? "done" : dedupAttention ? "attention" : "todo" },
+    { label: "Đã lưu", state: passed ? "done" : "todo" },
+  ];
+  const busyPhase = generating || filtering;
+  const status = generating ? "Đang sinh và kiểm tra câu hỏi…"
+    : generationFailed ? "Cần xử lý trước khi lưu"
+    : filtering ? "Đang lọc trùng và bổ sung nếu thiếu…"
+    : passed ? "Bộ câu hỏi đã được lưu"
+    : hasSet && phase === "needs_review" ? "Cần bạn rà soát các cặp câu"
+    : hasSet && dedupAttention ? "Cần xử lý trước khi lưu" : "";
+  const original = input && (candidate?.prompt_set === input.promptSet ? candidate : resultFromSet(input.promptSet, input.key));
+
+  return <section className="brand-workflow" aria-label={viewTitles[view]}>
+    <PageHeading title={viewTitles[view]} />
     {loadError && <div>
       <p role="alert">{loadError}</p>
       <button type="button" className="button button-secondary" onClick={() => {
@@ -304,82 +473,139 @@ export default function BrandWorkflow({ resumeKey, onApplied, onDirtyChange }: {
     </div>}
     {usingProfile && <p role="status">Đang áp dụng hồ sơ cho tòa soạn…</p>}
     {profileError && <p role="alert" className="error-inline">{profileError}</p>}
-    {profileNotice && <p role="status" className="brief-notice">{profileNotice}</p>}
-    <nav className="brand-workflow-nav" aria-label="Phân mục thương hiệu">
-      <button type="button" aria-pressed={!measurement} onClick={() => setMeasurement(false)}><FileText size={16} aria-hidden="true" />Hồ sơ và câu hỏi</button>
-      <button type="button" aria-pressed={measurement} disabled={editing || awaitingUse || handoffPending || phase === "generating"} onClick={() => setMeasurement(true)}><ChartNoAxesColumnIncreasing size={16} aria-hidden="true" />Đo độ hiện diện</button>
-    </nav>
-    {measurement && <VisibilityPanel inputKey={measurementInput || inputKey}
-      profile={briefProfile ?? profile ?? savedProfile} onPrompts={() => setMeasurement(false)} />}
-    <div hidden={measurement} className="brand-workflow-layout">
-      <aside className="brand-workflow-sidebar" aria-label="Tiến độ tạo bộ câu hỏi">
-      {brandName && <p className="brand-progress-meta">
-        <strong>{brandName}</strong>
-      </p>}
-      <ol ref={stepNavigation} tabIndex={-1} className="brand-workflow-steps" aria-label="Tiến độ tạo bộ câu hỏi">
-        {steps.map(({ label, Icon }, index) => {
-          const available = index === 0 || (!awaitingUse && (
-            (index === 1 && (step === 2 || !!readyProfile)) || (index === 2 && canOpenDedup)
-          ));
-          return <li key={label}>
-            <button type="button" aria-current={index === step ? "step" : undefined}
-              disabled={usingProfile || phase === "generating" || handoffPending || (index !== step && (editing || !available))} onClick={() => {
-                if (index === step) return;
-                if (index === 1 && step === 0 && readyProfile) void useProfile(readyProfile);
-                else if (index === 2 && step === 1 && candidate) void openDedup();
-                else goToStep(index);
+    {profileNotice && view === "profile" && <p role="status" className="brief-notice">{profileNotice}</p>}
+    {view === "measure" && <VisibilityPanel inputKey={measurementInput || inputKey}
+      profile={briefProfile ?? profile ?? savedProfile} onPrompts={() => onNavigate("questions")}
+      onSources={onOpenSources} onArticles={onOpenArticles} />}
+
+    <div className="brand-workflow-panel" hidden={view !== "profile"}>
+      {workspace && !restoredBrief && !newBrief
+        ? <NewsroomBrandProfile workspace={workspace} onBrief={() => setNewBrief(true)}
+            onDirtyChange={onDirtyChange} onUpdate={updateWorkspaceBrand}
+            onSaved={async result => {
+              setRestoredBrief(result);
+              await useProfile(result.profile);
+            }} />
+        : <>
+          {editingVersion && <BrandProfileEdit profile={editingVersion} onCancel={finishVersionEdit}
+            onSaved={saveEditedVersion} onDirtyChange={onDirtyChange} />}
+          <div hidden={!!editingVersion}>
+            {workspace && !restoredBrief && <button type="button" className="button button-secondary"
+              onClick={() => setNewBrief(false)}>Về hồ sơ tòa soạn</button>}
+            <BriefAnalysisPanel key={restoredBrief ? `${restoredBrief.profile.id}/${restoredBrief.profile.version}` : "new"}
+              analyze={analyze} mode="provider" initialResult={restoredBrief} onUseProfile={useProfile}
+              usingProfile={usingProfile} onReadyProfileChange={setBriefProfile}
+              onEdit={result => setEditingVersion(result.profile)} editButtonRef={versionEditButton} />
+          </div>
+        </>}
+    </div>
+
+    <div className="brand-questions" hidden={view !== "questions"}>
+      {!profile || awaitingUse ? <div className="brand-questions-empty">
+        <p>{readyProfile && !awaitingUse
+          ? "Hồ sơ thương hiệu đã sẵn sàng. Dùng hồ sơ này để sinh bộ câu hỏi khách hàng."
+          : "Cần một hồ sơ thương hiệu đã xác nhận trước khi sinh câu hỏi."}</p>
+        {readyProfile && !awaitingUse
+          ? <button type="button" className="button button-primary" disabled={usingProfile}
+              onClick={() => void useProfile(readyProfile)}>Dùng hồ sơ này</button>
+          : <button type="button" className="button button-secondary" onClick={() => onNavigate("profile")}>Mở hồ sơ thương hiệu</button>}
+      </div> : <>
+        {sets.length > 0 && <div className="brand-sets-wrap">
+          <div className="brand-sets" ref={setRow}>
+            {setEdit?.kind === "rename" ? <form className="brand-sets-rename" onSubmit={event => {
+                event.preventDefault();
+                void renameSet(setEdit.value);
               }}>
-              <span className="brand-step-icon"><Icon size={19} aria-hidden="true" /></span>
-              <span>{label}</span>
-              {index < step && <CheckCircle2 size={16} className="brand-step-arrow" aria-label="Đã thực hiện" />}
-            </button>
-          </li>;
-        })}
-      </ol>
-      <div className="brand-progress-status" role="status" aria-live="polite">
-        {(["generating", "filtering", "pending"].includes(phase) || handoffPending) && <Loader2 size={17} className="spin" aria-hidden="true" />}
-        <strong>{phase === "generating" ? "Đang sinh và kiểm tra câu hỏi" : phase === "filtering" || phase === "pending" ? "Đang lọc trùng và bổ sung nếu thiếu" : phase === "passed" ? "Bộ câu hỏi đã được lưu" : phase === "needs_review" ? "Cần bạn rà soát các cặp câu" : phase === "failed" || phase === "not_passed" ? "Cần xử lý trước khi lưu" : step === 0 ? "Xác nhận hồ sơ để bắt đầu" : "Nhập chủ đề để tạo bộ câu hỏi"}</strong>
-        <p>{phase === "passed" ? "Đã đạt kiểm tra quy tắc và lọc trùng. Có thể chuyển sang đo độ hiện diện." : "Kiểm tra quy tắc và lọc trùng tự chạy sau khi tạo câu hỏi."}</p>
-      </div>
-      </aside>
-      <div className="brand-workflow-content">
-      {handoffError && <p role="alert" className="error-inline">{handoffError}</p>}
-      <div className="brand-workflow-panel" hidden={step !== 0}>
-        {workspace && !restoredBrief && !newBrief
-          ? <NewsroomBrandProfile workspace={workspace} onBrief={() => setNewBrief(true)}
-              onEditChange={setEditingWorkspace} onDirtyChange={onDirtyChange} onUpdate={updateWorkspaceBrand}
-              onSaved={async result => {
-                setRestoredBrief(result);
-                await useProfile(result.profile);
-              }} />
-          : <>
-            {editingVersion && <BrandProfileEdit profile={editingVersion} onCancel={finishVersionEdit}
-              onSaved={saveEditedVersion} onDirtyChange={onDirtyChange} />}
-            <div hidden={!!editingVersion}>
-              {workspace && !restoredBrief && <button type="button" className="button button-secondary"
-                onClick={() => setNewBrief(false)}>Về hồ sơ tòa soạn</button>}
-              <BriefAnalysisPanel key={restoredBrief ? `${restoredBrief.profile.id}/${restoredBrief.profile.version}` : "new"}
-                analyze={analyze} mode="provider" initialResult={restoredBrief} onUseProfile={useProfile}
-                usingProfile={usingProfile} onReadyProfileChange={setBriefProfile}
-                onEdit={result => setEditingVersion(result.profile)} editButtonRef={versionEditButton} />
-            </div>
-          </>}
-      </div>
-      {profile && <div className="brand-workflow-panel" hidden={step !== 1}>
-        <BrandPromptGeneration key={`${profile.id}/${profile.version}`} profile={profile}
-          initialResult={restoredPrompt}
-          handoff={{ integrated: true, onGenerated: generateAndFilter, onProgress: setPhase,
-            onResultChange, open: openDedup, pending: handoffPending, error: handoffError,
-            savedSet: input?.promptSet }} />
-      </div>}
-      {inputKey && <div className="brand-workflow-filter" hidden={step !== 2}>
-        <PromptDedup key={inputKey + "/" + String(handoffPending)} readOnly={false} inputKey={inputKey} onState={onDedupState} onMeasure={key => {
-          setMeasurementInput(key);
-          setMeasurement(true);
-          stepNavigation.current?.scrollIntoView({ block: "nearest" });
-        }} />
-      </div>}
-      </div>
+              <label className="brand-sets-picker">
+                <span>Tên bộ câu hỏi</span>
+                <input autoFocus value={setEdit.value} maxLength={SET_NAME_LIMIT} disabled={setSaving}
+                  placeholder={openSet?.promptSet.topics.join(", ")}
+                  onChange={event => setSetEdit({ kind: "rename", value: event.target.value })}
+                  onKeyDown={event => { if (event.key === "Escape") { setSetEdit(undefined); focusSetRow(); } }} />
+              </label>
+              <button type="submit" className="button button-primary" disabled={setSaving}>Lưu tên</button>
+              <button type="button" className="button button-secondary" disabled={setSaving}
+                onClick={() => { setSetEdit(undefined); setSetError(""); focusSetRow(); }}>Hủy</button>
+            </form> : <>
+              <label className="brand-sets-picker">
+                <span>Bộ câu hỏi</span>
+                <select value={creating ? "" : inputKey} disabled={busyPhase || setSaving} onChange={event => chooseSet(event.target.value)}>
+                  {creating && <option value="">Bộ mới, chưa tạo</option>}
+                  {sets.map(item => <option key={item.key} value={item.key}>
+                    {setLabel(item)} · {item.promptSet.prompts.length} câu · {setStatusLabels[item.status] ?? item.status}
+                  </option>)}
+                </select>
+              </label>
+              {openSet && !creating && <div className="brand-sets-tools">
+                <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
+                  aria-label={`Đổi tên bộ ${setLabel(openSet)}`} title="Đổi tên"
+                  onClick={() => { setSetError(""); setSetEdit({ kind: "rename", value: openSet.name ?? "" }); }}>
+                  <Pencil size={15} aria-hidden="true" /></button>
+                <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
+                  aria-label={`Xóa bộ ${setLabel(openSet)}`} title="Xóa"
+                  onClick={() => { setSetError(""); setSetEdit({ kind: "delete" }); }}>
+                  <Trash2 size={15} aria-hidden="true" /></button>
+              </div>}
+              <span className="brand-sets-count">{sets.length} bộ đã lưu</span>
+              {creating
+                ? <button type="button" className="button button-secondary" disabled={busyPhase}
+                    onClick={() => chooseSet(sets.some(item => item.key === previousKey) ? previousKey : sets[0].key)}>Hủy tạo bộ mới</button>
+                : <button type="button" className="button button-secondary" disabled={busyPhase || setSaving} onClick={startNewSet}>
+                    <Plus size={15} aria-hidden="true" /> Tạo bộ câu hỏi mới</button>}
+            </>}
+          </div>
+          {setEdit?.kind === "delete" && openSet && <div className="brand-sets-confirm" role="alertdialog"
+              aria-label="Xác nhận xóa bộ câu hỏi" aria-describedby="brand-sets-confirm-text">
+            <p id="brand-sets-confirm-text"><strong>Xóa bộ “{setLabel(openSet)}”?</strong> Bộ sẽ không còn trong danh sách
+              và không chọn được để đo nữa. Kết quả các lần đo đã dùng bộ này vẫn được giữ.</p>
+            <button type="button" className="button brand-sets-danger" disabled={setSaving} autoFocus
+              onClick={() => void deleteSet()}>{setSaving ? "Đang xóa…" : "Xóa bộ"}</button>
+            <button type="button" className="button button-secondary" disabled={setSaving}
+              onClick={() => { setSetEdit(undefined); focusSetRow(); }}>Giữ lại</button>
+          </div>}
+          {setError && <p className="brand-sets-error" role="alert">{setError}</p>}
+          {creating && <p className="brand-sets-note">Mỗi tổ hợp chủ đề chỉ giữ một bộ. Nếu bộ mới trùng chủ đề với bộ đã lưu, bộ mới sẽ thay bộ cũ; kết quả các lần đo cũ vẫn được giữ.</p>}
+          {!creating && replacedNote && <p className="brand-sets-note" role="status">{replacedNote}</p>}
+        </div>}
+        <div className="brand-questions-bar">
+          <ol ref={progressList} tabIndex={-1} className="brand-progress" aria-label="Tiến trình tạo bộ câu hỏi">
+            {steps.map(({ label, state }, index) => <li key={label} data-state={state}>
+              <span className="brand-progress-mark" aria-hidden="true">
+                {state === "done" ? <Check size={13} /> : state === "active" ? <Loader2 size={13} className="spin" />
+                  : state === "attention" ? <CircleAlert size={13} /> : index + 1}
+              </span>
+              <span className="brand-progress-label">{label}</span>
+              <span className="sr-only">: {stepStateText[state]}</span>
+            </li>)}
+          </ol>
+          <div className="brand-questions-side">
+            {status && <p className={`brand-questions-status${passed ? " is-done" : ""}`} role="status" aria-live="polite">
+              {busyPhase && <Loader2 size={14} className="spin" aria-hidden="true" />}{status}
+            </p>}
+            {passed && measureKey && <button type="button" className="button button-primary" onClick={() => {
+              setMeasurementInput(measureKey);
+              onNavigate("measure");
+            }}>Đo độ hiện diện <ArrowRight size={15} aria-hidden="true" /></button>}
+          </div>
+        </div>
+        {handoffError && <p role="alert" className="error-inline">{handoffError}</p>}
+        {/* With a set open, profile and topics read as one line of the header, not a third frame. */}
+        <div className={`brand-workflow-panel brand-topics${inputKey && !generating && !handoffError ? " is-compact" : ""}`}>
+          <BrandPromptGeneration key={`${profile.id}/${profile.version}/${panelKey}`} profile={profile}
+            initialResult={restoredPrompt}
+            handoff={{ integrated: true, collapsed: !!inputKey, onGenerated: generateAndFilter, onProgress: setGenPhase,
+              onResultChange, open: openDedup, pending: handoffPending, error: handoffError,
+              savedSet: input?.promptSet }} />
+        </div>
+        {inputKey && !generating && <div className="brand-workflow-filter">
+          <PromptDedup key={inputKey + "/" + String(handoffPending)} readOnly={false} inputKey={inputKey} onState={onDedupState} />
+        </div>}
+        {original && !generating && <details className="brand-questions-origin">
+          <summary>Bản trước lọc trùng · Bộ câu hỏi v{original.prompt_set.version} · {original.prompt_set.prompts.length} câu</summary>
+          <p>Bộ câu hỏi vừa sinh, đã đạt kiểm tra quy tắc, trước khi loại câu trùng nghĩa. Dùng để đối chiếu; bộ dùng để đo là bảng ở trên.</p>
+          <PromptGenerationPanel brand={profile} generate={viewOnly} mode="provider" suppliedResult={original} />
+        </details>}
+      </>}
     </div>
   </section>;
 }

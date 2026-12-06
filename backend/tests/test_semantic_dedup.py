@@ -418,3 +418,21 @@ def test_long_pair_reason_keeps_verdict_and_is_clipped():
 
     judgment = review_pairs(rows, pairs, ShortReason(), {})['judgments'][0]
     assert judgment['reason'] == 'Thiếu căn cứ.' and 'reason_truncated' not in judgment
+
+
+def test_rejected_refill_texts_are_kept_in_report_and_sent_back_as_removed():
+    # About Coffee web B04 (06/12/2026): only issue codes were stored, the texts were lost.
+    value=prompt_set()
+    embedding=Vectors({value['prompts'][1]['text']:value['prompts'][0]['text']})
+    class Statement(Generator):
+        def json(self,**kwargs):
+            result=super().json(**kwargs)
+            for p in result['data']['prompts']: p['text']=p['text'].rstrip('?')+'.'
+            return result
+    generator=Statement()
+    result=run(value,embedding,generation_client=generator,max_refills=2)
+    first=result['report']['generation'][0]
+    assert first['status']=='failed'
+    assert first['rejected_candidates'][0]['codes']==['not_a_question']
+    removed=json.loads(generator.calls[1]['user'])['removed_prompts']
+    assert first['rejected_candidates'][0]['text'] in [r['text'] for r in removed]

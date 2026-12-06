@@ -44,7 +44,8 @@ def sized(counts,mentions=0):
     for intent,count in zip(INTENTS,counts):
         for i in range(count):
             # Navigational probes name an owner so the B03 target rule is not the subject here.
-            owner = ' của Lá Xanh' if intent == 'navigational' else ''
+            # Commercial probes state buying (commercial_without_purchase_signal).
+            owner = {'navigational': ' của Lá Xanh', 'commercial': ' khi mua'}.get(intent, '')
             text = f'Câu kiểm luật {intent} thứ {i} về pha trà{owner}?'
             mention = intent == 'navigational' and i < mentions
             if mention: text = text[:-1] + ' Mộc Trà?'
@@ -248,7 +249,8 @@ def test_brand_ratio_repair_is_rechecked_and_cannot_exceed_attempt_limit():
 
     assert error.value.attempts == len(client.calls) == 3
     assert error.value.report['brand_mention_count'] == 4
-    assert {item['code'] for item in error.value.issues} == {'brand_ratio_exceeded'}
+    # The second repair returns the text the first repair already wrote over the limit.
+    assert {item['code'] for item in error.value.issues} == {'brand_ratio_exceeded', 'repeated_rejected_text'}
     assert json.loads(client.calls[2]['user'])['brand_ratio_repair']['mention_positions'] == [12, 13, 14, 15]
 
 
@@ -1032,3 +1034,152 @@ def test_intent_review_policy_treats_unbranded_purchase_choice_as_commercial():
     assert 'commercial không cần đặt hàng' in system and '"Người mới nên mua phin loại nào?"' in system
     assert 'commercial' not in client.kwargs['user']  # label-blind: proposed intent is never sent
     assert review['judgments'][0]['observed_intent'] == 'commercial'
+
+
+@pytest.mark.parametrize('text,flagged', [
+    # UC01 narrow-industry run 5, refill p-31: feature comparison only.
+    ('Nút gốm tròn 2 lỗ và nút dẹt nào tiện lợi hơn khi may áo có lỗ khuy nhỏ?', True),
+    ('Ấm thủy tinh và ấm gốm khác nhau thế nào cho người mới?', True),
+    ('Nút gốm 2 lỗ và 4 lỗ nào đáng mua hơn trước khi quyết định?', False),
+    ('Với ngân sách 200 nghìn, nên chọn túi ít ngăn hay nhiều ngăn để đi học?', False),
+    ('Trước khi chọn nhà bán, nên ưu tiên giá thấp hay thời hạn đổi trả dài hơn?', False),
+    ('Có đáng trả thêm tiền mua ngăn đệm laptop thay vì dùng bao chống sốc riêng không?', False),
+])
+def test_commercial_rows_must_state_buying_price_or_budget(text, flagged):
+    from backend.domains.brand.prompt_generation import prompt_form_issues
+    row = dict(id='p1', text=text, intent='commercial')
+    codes = [i['code'] for i in prompt_form_issues([row], demo_brand())]
+    assert ('commercial_without_purchase_signal' in codes) is flagged
+    # Only the commercial label is checked; the same text as informational is fine.
+    assert 'commercial_without_purchase_signal' not in [
+        i['code'] for i in prompt_form_issues([dict(row, intent='informational')], demo_brand())]
+
+
+def test_refill_rejects_commercial_candidate_without_purchase_signal():
+    import json as _json
+    from backend.domains.brand.prompt_refill import generate_refill_candidates
+    value = sized([12, 6, 6, 6])
+    index = next(i for i, p in enumerate(value['prompts']) if p['intent'] == 'commercial')
+    kept = value['prompts'][:index] + value['prompts'][index + 1:]
+    row = dict(copy.deepcopy(value['prompts'][index]), id='new-1',
+               text='Ấm gốm và ấm thủy tinh nào tiện lợi hơn khi pha trà mỗi sáng?')
+    client = Stub({'prompts': [row]})
+    deficits = dict(minimum_by_intent={intent: 0 for intent in INTENTS}, max_new_brand_mentions=0)
+    with pytest.raises(PromptGenerationError) as error:
+        generate_refill_candidates(demo_brand(), TOPICS, kept, client, count=1, deficits=deficits,
+                                   reserved_ids=[p['id'] for p in value['prompts']])
+    assert error.value.issues == [dict(code='commercial_without_purchase_signal', path='/prompts/29/text')]
+    assert 'đáng mua hơn' in client.calls[0]['system']
+
+
+def refill_call(batch, kept, brand=None, deficits=None):
+    from backend.domains.brand.prompt_refill import generate_refill_candidates
+    client = Stub({'prompts': batch})
+    deficits = deficits or dict(minimum_by_intent={intent: 0 for intent in INTENTS}, max_new_brand_mentions=0)
+    result = generate_refill_candidates(brand or demo_brand(), TOPICS, kept, client, count=len(batch),
+                                        deficits=deficits, reserved_ids=[p['id'] for p in kept] + ['gone'])
+    return result, json.loads(client.calls[0]['user'])
+
+
+def test_refill_keeps_valid_candidates_when_one_fails():
+    # About Coffee web B04 (06/12/2026): one bad row per batch discarded every valid one, 3 rounds.
+    value = sized([12, 6, 6, 6]); kept = value['prompts'][:28]
+    good = dict(copy.deepcopy(value['prompts'][28]), id='new-1', text='Giao trà tới nhà thì đổi địa chỉ nhận thế nào?')
+    bad = dict(copy.deepcopy(value['prompts'][29]), id='new-2', text='Hướng dẫn đặt trà online.')
+    result, _ = refill_call([good, bad], kept)
+    assert [r['id'] for r in result['prompts']] == ['new-1']
+    assert result['rejected'] == [dict(id='new-2', text='Hướng dẫn đặt trà online.', intent='transactional',
+                                       codes=['not_a_question'])]
+
+
+def test_refill_all_invalid_still_fails_and_carries_texts():
+    value = sized([12, 6, 6, 6]); kept = value['prompts'][:29]
+    bad = dict(copy.deepcopy(value['prompts'][29]), id='new-1', text='Hướng dẫn đặt trà online.')
+    with pytest.raises(PromptGenerationError) as error:
+        refill_call([bad], kept)
+    assert error.value.rejected[0]['text'] == 'Hướng dẫn đặt trà online.'
+
+
+def test_refill_flag_follows_text_instead_of_rejecting():
+    value = sized([12, 6, 6, 6]); kept = value['prompts'][:29]
+    row = dict(copy.deepcopy(value['prompts'][29]), id='new-1', mentions_brand=True)
+    result, _ = refill_call([row], kept)
+    assert result['prompts'][0]['mentions_brand'] is False and not result['rejected']
+
+
+def test_refill_navigational_slots_name_least_used_competitor():
+    from backend.tests.test_prompt_conflict_repair import two_competitor_brand
+    value = sized([12, 6, 6, 6])
+    kept = [r for r in value['prompts'] if r['intent'] != 'navigational'] + \
+           [r for r in value['prompts'] if r['intent'] == 'navigational'][:4]  # 4 rows name Lá Xanh
+    row = dict(copy.deepcopy(value['prompts'][14]), id='new-1', text='Trang chọn ấm của Đồi Mây nằm ở đâu?')
+    row2 = dict(copy.deepcopy(value['prompts'][15]), id='new-2', text='Trang giao hàng của Lá Xanh nằm ở đâu?')
+    deficits = dict(minimum_by_intent={'informational': 0, 'navigational': 2, 'commercial': 0, 'transactional': 0},
+                    max_new_brand_mentions=3)
+    result, request = refill_call([row, row2], kept, brand=two_competitor_brand(), deficits=deficits)
+    owners = [t.get('target_owner') for t in request['coverage_targets']]
+    assert owners == ['Đồi Mây', 'Lá Xanh']
+    assert len(result['prompts']) == 2
+
+
+def test_refill_balancing_restores_planned_intent_shares():
+    from collections import Counter
+    from backend.domains.brand.prompt_diversity import PLAN_COUNTS, coverage_plan
+    counts = dict(informational=10, navigational=5, commercial=5, transactional=6)
+    kept = [dict(topic=TOPICS[0], persona='home', intent=k) for k, n in counts.items() for _ in range(n)]
+    plan = coverage_plan(demo_brand()['attributes'], TOPICS, count=4, kept=kept, minimum_by_intent={},
+                         target_counts=PLAN_COUNTS)
+    assert Counter(r['intent'] for r in plan) == Counter(informational=2, navigational=1, commercial=1)
+
+
+def test_second_repair_of_same_row_is_a_fresh_rewrite():
+    # About Coffee web B03 (06/12/2026, two runs): the second repair grew the same row into a
+    # 34-word compound question. A row still failing after one repair is rewritten from the slot.
+    first = demo_candidate()
+    first['prompts'][5]['text'] = 'Hướng dẫn ủ trà xanh đúng nhiệt độ.'
+    still_bad = {'replacements': [{'text': 'Hướng dẫn ủ trà xanh đúng nhiệt độ cho người mới.', 'keywords': ['ủ trà']}]}
+    good = {'replacements': [{'text': 'Ủ trà xanh ở nhiệt độ nào thì không bị đắng?', 'keywords': ['nhiệt độ ủ']}]}
+    client = Stub(first, still_bad, good)
+
+    result = generate_prompts(demo_brand(), TOPICS, client, max_repairs=2)
+
+    assert result['report']['passed'] and result['attempts'] == 3
+    first_repair = json.loads(client.calls[1]['user'])['repair_feedback'][0]
+    second_repair = json.loads(client.calls[2]['user'])['repair_feedback'][0]
+    assert first_repair['rewrite_from_scratch'] is False
+    assert first_repair['previous_text'] == 'Hướng dẫn ủ trà xanh đúng nhiệt độ.'
+    assert second_repair['rewrite_from_scratch'] is True and second_repair['previous_text'] is None
+    assert 'Hướng dẫn ủ trà xanh đúng nhiệt độ cho người mới.' in second_repair['rejected_texts']
+    assert 'rewrite_from_scratch=true' in client.calls[2]['system']
+
+
+def test_repair_returning_a_rejected_text_is_named_in_the_next_repair():
+    # UC01 B2 run 4, full brief: the fresh rewrite of p13 returned the exact text rejected one
+    # repair earlier. The repetition is its own issue with a plain fix for the next repair.
+    first = demo_candidate()
+    first['prompts'][5]['text'] = 'Hướng dẫn ủ trà xanh đúng nhiệt độ.'
+    same = {'replacements': [{'text': 'Hướng dẫn ủ trà xanh đúng nhiệt độ.', 'keywords': ['ủ trà']}]}
+    good = {'replacements': [{'text': 'Ủ trà xanh ở nhiệt độ nào thì không bị đắng?', 'keywords': ['nhiệt độ ủ']}]}
+    client = Stub(first, same, good)
+
+    result = generate_prompts(demo_brand(), TOPICS, client, max_repairs=2)
+
+    assert result['report']['passed'] and result['attempts'] == 3
+    failed = next(row for row in result['trace'] if row['event'] == 'validation_failed' and row['attempt'] == 2)['issues']
+    assert {'code': 'repeated_rejected_text', 'path': '/prompts/5/text'} in failed
+    feedback = json.loads(client.calls[2]['user'])['repair_feedback'][0]
+    assert 'repeated_rejected_text' in feedback['failed_checks']
+    assert any('trùng nguyên văn một câu đã bị loại' in fix for fix in feedback['fixes'])
+
+
+def test_fresh_rewrite_repeating_an_earlier_text_fails_with_the_repetition_named():
+    first = demo_candidate()
+    first['prompts'][5]['text'] = 'Hướng dẫn ủ trà xanh đúng nhiệt độ.'
+    still_bad = {'replacements': [{'text': 'Hướng dẫn ủ trà xanh đúng nhiệt độ cho người mới.', 'keywords': ['ủ trà']}]}
+    client = Stub(first, still_bad, still_bad)
+
+    with pytest.raises(PromptGenerationError) as caught:
+        generate_prompts(demo_brand(), TOPICS, client, max_repairs=2)
+
+    codes = {i['code'] for i in caught.value.issues if i['path'] == '/prompts/5/text'}
+    assert 'repeated_rejected_text' in codes

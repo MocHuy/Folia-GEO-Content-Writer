@@ -25,7 +25,7 @@ function Demo() {
   }, [scenario]);
   return <main style={{ maxWidth: 1280, margin: "32px auto", padding: "0 24px" }}>
     <nav aria-label="Breadcrumb">Folia/Mẫu B03-B04</nav>
-    <h1 className="sr-only">Sinh và kiểm tra tập prompt</h1>
+    <h1 className="sr-only">Sinh và kiểm tra bộ câu hỏi</h1>
     <p>{dedupFixture.label}</p>
     <label>Ca cơ chế B04 <select value={scenario} onChange={e => setScenario(e.target.value as typeof scenario)}>
       <option value="forced_pair">Ép hai vector trùng · còn 29, chưa đạt</option>

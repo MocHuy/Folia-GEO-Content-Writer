@@ -23,6 +23,21 @@ function sourceLink(reference: string, brandName: string | null) {
 
 const MAX_CHARS = 12_000;
 
+const PROFILE_GROUPS = [
+  { title: "Nhận diện", keys: ["name", "aliases", "tagline", "website_domains", "description"] },
+  { title: "Khách hàng", keys: ["audience", "personas"] },
+  { title: "Giọng văn", keys: ["voice", "forbidden", "claims"] },
+  { title: "Sản phẩm và đối thủ", keys: ["products", "competitors"] },
+];
+
+/** Batch 3: 13 fields in one column left the side column mostly empty. Unknown keys go last. */
+function profileGroups(keys: string[]) {
+  const known = new Set(PROFILE_GROUPS.flatMap(group => group.keys));
+  const groups = PROFILE_GROUPS.map(group => ({ ...group, keys: group.keys.filter(key => keys.includes(key)) }));
+  const other = keys.filter(key => !known.has(key));
+  return [...groups, { title: "Thông tin khác", keys: other }].filter(group => group.keys.length);
+}
+
 /** Stateless integration boundary: no fetch, storage, or automatic profile save. */
 export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange,
   onEdit, editButtonRef, usingProfile = false }: {
@@ -221,23 +236,29 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
           : "Thông tin trong hồ sơ được trích từ các nguồn bên dưới và chưa được kiểm chứng độc lập."}</p>
         <div className="brief-columns">
           <section className="brief-profile-card" aria-label="Thông tin hồ sơ">
-            <dl className="brief-fields">
-              {Object.entries(profile.attributes).map(([key, value]) => (
-                <div key={key}>
-                  <dt>{fieldLabels[key] || key}</dt>
-                  <dd>{value === null || (typeof value === "string" ? !value.trim() : !value.length)
-                    ? <span className="brief-empty">{profile.confirmed_absent.includes(key) ? "Đã xác nhận không có" : "Chưa có"}</span>
-                    : typeof value === "string" ? value
-                    : <ul>{value.map((item, index) => <li key={index}>
-                      {typeof item === "string" ? item
-                        : "text" in item ? <>{item.text} <span className="brief-unverified">Chưa xác minh</span></>
-                        : "need" in item ? `${item.name}: ${item.need}`
-                        : `${item.name}${item.aliases.length ? ` (${item.aliases.join(", ")})` : ""}`}
-                    </li>)}</ul>}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <div className="brief-field-groups">
+              {profileGroups(Object.keys(profile.attributes)).map(group => <div key={group.title} className="brief-field-group">
+                <h3>{group.title}</h3>
+                <dl className="brief-fields">
+                  {group.keys.map(key => {
+                    const value = profile.attributes[key as keyof typeof profile.attributes];
+                    return <div key={key}>
+                      <dt>{fieldLabels[key] || key}</dt>
+                      <dd>{value === null || (typeof value === "string" ? !value.trim() : !value.length)
+                        ? <span className="brief-empty">{profile.confirmed_absent.includes(key) ? "Đã xác nhận không có" : "Chưa có"}</span>
+                        : typeof value === "string" ? value
+                        : <ul>{value.map((item, index) => <li key={index}>
+                          {typeof item === "string" ? item
+                            : "text" in item ? <>{item.text} <span className="brief-unverified">Chưa xác minh</span></>
+                            : "need" in item ? <><strong>{item.name}</strong>: {item.need}</>
+                            : `${item.name}${item.aliases.length ? ` (${item.aliases.join(", ")})` : ""}`}
+                        </li>)}</ul>}
+                      </dd>
+                    </div>;
+                  })}
+                </dl>
+              </div>)}
+            </div>
           </section>
           <div className="brief-side">
             {canClarify && profile.attributes.website_domains.some(domain => !domain.endsWith(".example")) &&
