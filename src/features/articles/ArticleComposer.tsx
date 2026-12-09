@@ -3,16 +3,24 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
+  BookOpen,
+  CalendarDays,
   Check,
   ChevronDown,
   Loader2,
+  Lock,
   MessageSquareText,
   Search,
+  Settings2,
   Sparkles,
   Tag,
   X,
 } from "lucide-react";
 import { api, currentNewsroomId } from "../../api";
+import {
+  MIN_PROMPTS_TO_WRITE,
+  useNewsroomSetup,
+} from "../dashboard/useNewsroomSetup";
 import {
   isBackgroundPromptRunning,
   useBackgroundPromptJob,
@@ -62,6 +70,8 @@ export default function ArticleComposer({
   onCreated,
   onOpenSources,
   onOpenQuestions,
+  onOpenCalendar,
+  onOpenWordPress,
   onDirtyChange,
 }: {
   data: Workspace;
@@ -71,6 +81,8 @@ export default function ArticleComposer({
   onCreated: (article: Article) => void;
   onOpenSources: () => void;
   onOpenQuestions: () => void;
+  onOpenCalendar?: () => void;
+  onOpenWordPress?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
@@ -138,6 +150,7 @@ export default function ArticleComposer({
   const bgPromptJob = useBackgroundPromptJob(activeRoomId);
   const bgPromptRunning = isBackgroundPromptRunning(bgPromptJob);
   const [promptReload, setPromptReload] = useState(0);
+  const setup = useNewsroomSetup(activeRoomId, data);
 
   useEffect(() => {
     const onUpdated = (event: Event) => {
@@ -288,6 +301,10 @@ export default function ArticleComposer({
 
   async function submitArticle(run: boolean) {
     if (busy || !connected) return;
+    if (!promptReady) {
+      setError(`Cần hoàn tất tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng trước khi tạo bài viết.`);
+      return;
+    }
     const cleaned = title.trim();
     if (cleaned.length < 8) {
       setError("Nhập chủ đề bài viết ít nhất 8 ký tự.");
@@ -331,7 +348,9 @@ export default function ArticleComposer({
     void submitArticle(true);
   }
 
-  const canRunNow = !busy && connected && aiReady && sourceReady && title.trim().length >= 8;
+  const promptReady = allPrompts.length >= MIN_PROMPTS_TO_WRITE;
+  const composerLocked = !promptReady;
+  const canRunNow = !busy && connected && aiReady && sourceReady && promptReady && title.trim().length >= 8;
   const displayedPrompts = browseOpen ? filteredPrompts : filteredPrompts.slice(0, 3);
 
   return (
@@ -343,7 +362,7 @@ export default function ArticleComposer({
         </p>
       </header>
 
-      <form className="composer-box" onSubmit={handleFormSubmit}>
+      <form className={`composer-box${composerLocked ? " is-locked" : ""}`} onSubmit={handleFormSubmit}>
         <div className="composer-sentence-row">
           <span className="composer-sentence-text">Viết bài</span>
 
@@ -353,7 +372,7 @@ export default function ArticleComposer({
               className={`composer-intent-btn${intentOpen ? " is-open" : ""}`}
               aria-haspopup="menu"
               aria-expanded={intentOpen}
-              disabled={busy}
+              disabled={busy || composerLocked}
               onClick={() => {
                 setTopicOpen(false);
                 setIntentOpen((open) => !open);
@@ -410,18 +429,38 @@ export default function ArticleComposer({
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              if (aiReady && sourceReady) void submitArticle(true);
+              if (aiReady && sourceReady && promptReady) void submitArticle(true);
             }
           }}
-          placeholder="Nhập chủ đề hoặc câu hỏi khách hàng muốn giải đáp…"
+          placeholder={
+            composerLocked
+              ? bgPromptRunning
+                ? `Đang sinh bộ câu hỏi khách hàng… Khung tạo bài sẽ mở ngay khi đủ ${MIN_PROMPTS_TO_WRITE} câu.`
+                : `Cần hoàn tất tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng trước khi tạo bài viết…`
+              : "Nhập chủ đề hoặc câu hỏi khách hàng muốn giải đáp…"
+          }
           maxLength={180}
-          disabled={busy}
-          autoFocus
+          disabled={busy || composerLocked}
+          autoFocus={!composerLocked}
         />
 
         <div className="composer-toolbar">
           <div className="composer-toolbar-left">
-            {availableTopics.length > 0 && (
+            {composerLocked && (
+              <span className="composer-lock-pill" role="status">
+                {bgPromptRunning ? (
+                  <Loader2 size={12} className="spin" aria-hidden="true" />
+                ) : (
+                  <Lock size={12} aria-hidden="true" />
+                )}
+                <span>
+                  {bgPromptRunning
+                    ? `Đang tạo câu hỏi (${bgPromptJob?.progress ?? 0}%) · Mở khóa khi đủ ${MIN_PROMPTS_TO_WRITE} câu`
+                    : `Cần đủ ${MIN_PROMPTS_TO_WRITE} câu hỏi để tạo bài (${allPrompts.length}/${MIN_PROMPTS_TO_WRITE})`}
+                </span>
+              </span>
+            )}
+            {!composerLocked && availableTopics.length > 0 && (
               <div className="composer-topic-picker" ref={topicRef}>
                 <button
                   type="button"
@@ -530,12 +569,16 @@ export default function ArticleComposer({
           </div>
 
           <div className="composer-actions">
-            <span className="composer-kbd-hint">Enter để tạo</span>
+            {!composerLocked && <span className="composer-kbd-hint">Enter để tạo</span>}
             <button
               type="submit"
               className="button button-primary composer-send-btn"
               disabled={!canRunNow}
-              title="Tạo bản thảo bằng AI"
+              title={
+                composerLocked
+                  ? `Cần tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng trước khi tạo bài viết`
+                  : "Tạo bản thảo bằng AI"
+              }
             >
               {busy ? (
                 <Loader2 size={15} className="spin" aria-hidden="true" />
@@ -579,17 +622,17 @@ export default function ArticleComposer({
           <div className="composer-suggestions-head">
             <Sparkles size={13} aria-hidden="true" />
             <span>
-              {allPrompts.length > 0
+              {promptReady
                 ? browseOpen
                   ? `Bộ câu hỏi khách hàng (${filteredPrompts.length}/${allPrompts.length})`
                   : selectedTopic
                     ? `Gợi ý trong chủ đề (${filteredPrompts.length} câu)`
                     : "Gợi ý từ bộ câu hỏi khách hàng"
-                : "Gợi ý chủ đề"}
+                : "Chuẩn bị trước khi tạo bài viết"}
             </span>
           </div>
 
-          {allPrompts.length > 0 && (
+          {promptReady && (
             <div className="composer-suggestions-tools">
               {browseOpen && selectedTopic && (
                 <button
@@ -631,7 +674,7 @@ export default function ArticleComposer({
           )}
         </div>
 
-        {allPrompts.length > 0 ? (
+        {promptReady ? (
           displayedPrompts.length > 0 ? (
             <ul className={`composer-suggestion-list${browseOpen ? " is-scrollable" : " is-quiet"}`}>
               {displayedPrompts.map((item) => {
@@ -681,34 +724,106 @@ export default function ArticleComposer({
             </div>
           )
         ) : (
-          <div className="composer-suggestion-empty">
-            <span className="composer-suggestion-icon" aria-hidden="true">
-              {bgPromptRunning ? (
-                <Loader2 size={16} className="spin" />
-              ) : (
-                <MessageSquareText size={16} />
-              )}
-            </span>
-            <div className="composer-suggestion-empty-copy">
-              <strong>
-                {bgPromptRunning
-                  ? `Đang sinh câu hỏi khách hàng cho ${brandName} ở nền…`
-                  : `Chưa có danh sách câu hỏi khách hàng cho ${brandName}`}
-              </strong>
-              <p>
-                {bgPromptRunning
-                  ? `${bgPromptJob?.label || "Đang xử lý…"} Gợi ý chủ đề sẽ tự hiện ngay khi hoàn tất.`
-                  : "Tạo bộ câu hỏi khách hàng thường hỏi AI để Folia gợi ý đúng chủ đề bài viết ngay tại đây."}
-              </p>
+          <div className="composer-waiting-stack">
+            <div className="composer-suggestion-empty">
+              <span className="composer-suggestion-icon" aria-hidden="true">
+                {bgPromptRunning ? (
+                  <Loader2 size={16} className="spin" />
+                ) : (
+                  <MessageSquareText size={16} />
+                )}
+              </span>
+              <div className="composer-suggestion-empty-copy">
+                <strong>
+                  {bgPromptRunning
+                    ? `Đang sinh bộ câu hỏi khách hàng cho ${brandName} ở nền…`
+                    : `Cần tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng (${allPrompts.length}/${MIN_PROMPTS_TO_WRITE})`}
+                </strong>
+                <p>
+                  {bgPromptRunning
+                    ? `${bgPromptJob?.label || "Đang xử lý…"} Khung tạo bài viết sẽ tự mở khóa ngay khi đủ ${MIN_PROMPTS_TO_WRITE} câu.`
+                    : `Hoàn tất tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng để mở khóa tính năng tạo bài viết và chọn chủ đề chuẩn GEO.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={onOpenQuestions}
+              >
+                {bgPromptRunning ? "Xem tiến độ" : "Tạo câu hỏi"}{" "}
+                <ArrowRight size={14} aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={onOpenQuestions}
-            >
-              {bgPromptRunning ? "Xem tiến độ" : "Tạo câu hỏi"}{" "}
-              <ArrowRight size={14} aria-hidden="true" />
-            </button>
+
+            {!setup.allDone && (
+              <div className="composer-setup-card" aria-label="Hoàn thiện 4 bước khởi đầu">
+                <div className="composer-setup-head">
+                  <div>
+                    <strong>Trong lúc chờ, hoàn thiện 4 bước khởi đầu</strong>
+                    <span>Tòa soạn sẵn sàng viết bài chuẩn GEO và xuất bản ngay khi đủ câu hỏi.</span>
+                  </div>
+                  <span className="composer-setup-progress">{setup.completed}/{setup.total}</span>
+                </div>
+                <ol className="composer-setup-grid">
+                  <li className={setup.questionsDone ? "is-done" : undefined}>
+                    <span className="composer-setup-step-num" aria-hidden="true">
+                      {setup.questionsDone ? <Check size={12} strokeWidth={2.5} /> : "1"}
+                    </span>
+                    <div className="composer-setup-step-body">
+                      <strong>Bộ câu hỏi khách hàng</strong>
+                      <small>{allPrompts.length}/{MIN_PROMPTS_TO_WRITE} câu</small>
+                    </div>
+                    <button type="button" className="composer-setup-action" onClick={onOpenQuestions}>
+                      <MessageSquareText size={12} aria-hidden="true" />
+                      <span>{bgPromptRunning ? "Tiến độ" : "Mở"}</span>
+                    </button>
+                  </li>
+                  <li className={setup.knowledgeDone ? "is-done" : undefined}>
+                    <span className="composer-setup-step-num" aria-hidden="true">
+                      {setup.knowledgeDone ? <Check size={12} strokeWidth={2.5} /> : "2"}
+                    </span>
+                    <div className="composer-setup-step-body">
+                      <strong>Kho tri thức trích dẫn</strong>
+                      <small>{setup.knowledgeDone ? "Đã có tài liệu" : "Thêm tài liệu chuẩn"}</small>
+                    </div>
+                    <button type="button" className="composer-setup-action" onClick={onOpenSources}>
+                      <BookOpen size={12} aria-hidden="true" />
+                      <span>Mở</span>
+                    </button>
+                  </li>
+                  <li className={setup.calendarDone ? "is-done" : undefined}>
+                    <span className="composer-setup-step-num" aria-hidden="true">
+                      {setup.calendarDone ? <Check size={12} strokeWidth={2.5} /> : "3"}
+                    </span>
+                    <div className="composer-setup-step-body">
+                      <strong>Lịch nội dung 4 tuần</strong>
+                      <small>{setup.calendarDone ? "Đã thiết lập" : "Lập kế hoạch bài"}</small>
+                    </div>
+                    {onOpenCalendar && (
+                      <button type="button" className="composer-setup-action" onClick={onOpenCalendar}>
+                        <CalendarDays size={12} aria-hidden="true" />
+                        <span>Lập lịch</span>
+                      </button>
+                    )}
+                  </li>
+                  <li className={setup.wordpressDone ? "is-done" : undefined}>
+                    <span className="composer-setup-step-num" aria-hidden="true">
+                      {setup.wordpressDone ? <Check size={12} strokeWidth={2.5} /> : "4"}
+                    </span>
+                    <div className="composer-setup-step-body">
+                      <strong>Kết nối WordPress</strong>
+                      <small>{setup.wordpressDone ? "Đã kết nối" : "Cấu hình xuất bản"}</small>
+                    </div>
+                    {onOpenWordPress && (
+                      <button type="button" className="composer-setup-action" onClick={onOpenWordPress}>
+                        <Settings2 size={12} aria-hidden="true" />
+                        <span>Cài đặt</span>
+                      </button>
+                    )}
+                  </li>
+                </ol>
+              </div>
+            )}
           </div>
         )}
       </section>

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
-  ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
   FileText,
@@ -11,11 +10,8 @@ import {
   Loader2,
   Menu,
   MessageSquareText,
-  PencilLine,
   Plus,
-  RefreshCw,
   Send,
-  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -54,11 +50,7 @@ interface WorkspaceSidebarProps {
   onSelectBrand?: () => void;
   onArticleDocument?: () => void;
   onArticlePublish?: () => void;
-  onArticleToggleEdit?: () => void;
-  onArticleRecheck?: () => void;
-  onArticleRefresh?: () => void;
   onSelectQuestions: () => void;
-  onSelectVisibility?: () => void;
   onOpenSources: () => void;
   onOpenCalendar: () => void;
   onOpenBrand: () => void;
@@ -91,11 +83,7 @@ export default function WorkspaceSidebar({
   onSelectBrand,
   onArticleDocument,
   onArticlePublish,
-  onArticleToggleEdit,
-  onArticleRecheck,
-  onArticleRefresh,
   onSelectQuestions,
-  onSelectVisibility,
   onOpenSources,
   onOpenCalendar,
   onOpenBrand,
@@ -267,10 +255,7 @@ export default function WorkspaceSidebar({
                   <span>Lịch nội dung</span>
                 </button>
               )}
-            </div>
 
-            <div className="ws-nav-section ws-nav-section-divided">
-              <span className="ws-nav-label">Thương hiệu và AI</span>
               {canManageBrand && onSelectBrand && (
                 <button
                   type="button"
@@ -286,8 +271,8 @@ export default function WorkspaceSidebar({
               <div className="ws-nav-job-group">
                 <button
                   type="button"
-                  className={`ws-nav-item${activePage === "prompt-dedup" ? " is-active" : ""}`}
-                  aria-current={activePage === "prompt-dedup" ? "page" : undefined}
+                  className={`ws-nav-item${activePage === "prompt-dedup" || activePage === "brand-visibility" ? " is-active" : ""}`}
+                  aria-current={activePage === "prompt-dedup" || activePage === "brand-visibility" ? "page" : undefined}
                   onClick={navAction(onSelectQuestions)}
                 >
                   <MessageSquareText size={15} aria-hidden="true" />
@@ -319,18 +304,6 @@ export default function WorkspaceSidebar({
                   </button>
                 )}
               </div>
-
-              {canManageBrand && onSelectVisibility && (
-                <button
-                  type="button"
-                  className={`ws-nav-item${activePage === "brand-visibility" ? " is-active" : ""}`}
-                  aria-current={activePage === "brand-visibility" ? "page" : undefined}
-                  onClick={navAction(onSelectVisibility)}
-                >
-                  <ChartNoAxesColumnIncreasing size={15} aria-hidden="true" />
-                  <span>Đo độ hiện diện</span>
-                </button>
-              )}
             </div>
 
             {articleControls && (
@@ -370,50 +343,6 @@ export default function WorkspaceSidebar({
                     <Send size={15} aria-hidden="true" />
                     <span>Đăng WordPress</span>
                   </button>
-                )}
-
-                {(articleControls.showEdit || articleControls.showRecheck || articleControls.showRefresh) && (
-                  <span className="ws-nav-label ws-actions-label">Thao tác</span>
-                )}
-                {articleControls.showEdit && onArticleToggleEdit && (
-                  <button
-                    type="button"
-                    className={`ws-nav-item${articleControls.editing ? " is-active" : ""}`}
-                    disabled={articleControls.editDisabled}
-                    aria-describedby={articleControls.editDisabled ? "ws-article-action-hint" : undefined}
-                    onClick={navAction(onArticleToggleEdit)}
-                  >
-                    <PencilLine size={15} aria-hidden="true" />
-                    <span>{articleControls.editing ? "Thoát chỉnh sửa" : "Chỉnh sửa"}</span>
-                  </button>
-                )}
-
-                {articleControls.showRecheck && onArticleRecheck && (
-                  <button
-                    type="button"
-                    className="ws-nav-item"
-                    disabled={articleControls.recheckDisabled}
-                    aria-describedby={articleControls.recheckDisabled ? "ws-article-action-hint" : undefined}
-                    onClick={navAction(onArticleRecheck)}
-                  >
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    <span>{articleControls.recheckLabel}</span>
-                  </button>
-                )}
-
-                {articleControls.showRefresh && onArticleRefresh && (
-                  <button
-                    type="button"
-                    className="ws-nav-item"
-                    disabled={articleControls.refreshDisabled}
-                    onClick={navAction(onArticleRefresh)}
-                  >
-                    <RefreshCw size={15} aria-hidden="true" />
-                    <span>Làm mới bài</span>
-                  </button>
-                )}
-                {articleControls.actionHint && (
-                  <p id="ws-article-action-hint" className="ws-article-action-hint">{articleControls.actionHint}</p>
                 )}
               </div>
             )}

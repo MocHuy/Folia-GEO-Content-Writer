@@ -758,8 +758,166 @@
   line-height: 1.5;
 }
 
+.composer-box.is-locked {
+  background: var(--paper);
+  border-color: var(--line);
+}
+
+.composer-box.is-locked .composer-textarea {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.composer-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.composer-waiting-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.composer-setup-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  display: grid;
+  gap: 12px;
+}
+
+.composer-setup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.composer-setup-head strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.composer-setup-head span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.composer-setup-progress {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.composer-setup-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.composer-setup-grid li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+}
+
+.composer-setup-grid li.is-done {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.composer-setup-step-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.composer-setup-grid li.is-done .composer-setup-step-num {
+  border-color: var(--green);
+  background: var(--green-pale);
+  color: var(--green);
+}
+
+.composer-setup-step-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.composer-setup-step-body strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer-setup-step-body small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.composer-setup-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.composer-setup-action:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+}
+
 @media (max-width: 640px) {
   .composer-kbd-hint {
     display: none;
+  }
+
+  .composer-setup-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

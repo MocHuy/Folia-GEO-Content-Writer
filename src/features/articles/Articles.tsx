@@ -42,6 +42,8 @@ export default function Articles({
   onArticleCreated,
   openPrompts,
   onOpenSources,
+  onOpenCalendar,
+  onOpenWordPress,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -57,6 +59,8 @@ export default function Articles({
   onArticleCreated?: (article: Article) => void;
   openPrompts: () => void;
   onOpenSources?: () => void;
+  onOpenCalendar?: () => void;
+  onOpenWordPress?: () => void;
 }) {
   const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
@@ -172,6 +176,8 @@ export default function Articles({
         onCreated={onArticleCreated}
         onOpenSources={onOpenSources ?? (() => {})}
         onOpenQuestions={openPrompts}
+        onOpenCalendar={onOpenCalendar}
+        onOpenWordPress={onOpenWordPress}
       />
     ) : (
       <section className="table-panel newsroom-empty-card">

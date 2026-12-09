@@ -46,6 +46,7 @@ export default function WorkspaceHome({
   creating = false,
   onCreatingChange,
   onChoose,
+  onOpenCalendar,
   onOpenWordPress,
   onRetry,
   navigate,
@@ -57,6 +58,7 @@ export default function WorkspaceHome({
   creating?: boolean;
   onCreatingChange?: (creating: boolean) => void;
   onChoose?: (room: Newsroom) => void;
+  onOpenCalendar?: (room: Newsroom) => void;
   onOpenWordPress?: (room: Newsroom) => void;
   onRetry: () => void;
   navigate: (hash: string) => void;
@@ -162,6 +164,8 @@ export default function WorkspaceHome({
                     onCreated={(article) => navigate(`newsrooms/${room.id}/articles/${article.id}`)}
                     onOpenSources={() => navigate(`newsrooms/${room.id}/knowledge`)}
                     onOpenQuestions={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
+                    onOpenCalendar={onOpenCalendar ? () => onOpenCalendar(room) : undefined}
+                    onOpenWordPress={onOpenWordPress ? () => onOpenWordPress(room) : undefined}
                   />
                 ) : (
                   <div className="workspace-home-composer-loading" role="status">

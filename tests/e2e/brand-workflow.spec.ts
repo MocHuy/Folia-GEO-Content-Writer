@@ -412,7 +412,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveCount(0);
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Thanh điều hướng chính" })
     .getByRole("button", { name: "Folia, về trang chủ" })).toBeVisible();
