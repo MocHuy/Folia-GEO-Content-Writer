@@ -52,18 +52,18 @@ export default function SourceDiscovery({ canEdit, refresh, initialUrl = '', emb
     <form className="research-form" onSubmit={assess}>
       <label>URL cần đánh giá<input required type="text" inputMode="url" placeholder="example.org/bai-viet" value={url}
         disabled={busy} onChange={event => { setUrl(event.target.value); setAssessment(null); setDecision(null); setMessage(''); }} /></label>
-      <button className="button button-primary" disabled={busy || !url.trim()}>{busy ? 'Đang đánh giá…' : 'Đánh giá nguồn'}</button>
+      <button className="button button-primary" disabled={busy || !url.trim()}>{busy ? 'Đang đánh giá…' : 'Đánh giá tài liệu'}</button>
     </form>
-    {busy && <p role="status">Đang đọc website và đánh giá nguồn…</p>}
-    {assessment && <section className="source-assessment-result" aria-label="Kết quả đánh giá nguồn" role="status">
+    {busy && <p role="status">Đang đọc website và đánh giá tài liệu…</p>}
+    {assessment && <section className="source-assessment-result" aria-label="Kết quả đánh giá tài liệu" role="status">
       <strong>{assessment.domain}</strong>
       <p>{decision ? decision.policyStatus === 'allowlist' ? 'Đã thêm vào allowlist' : 'Đã thêm vào blocklist'
         : 'Chưa thêm vào allowlist/blocklist'}</p>
-      <p>{decision?.decisionReason || assessment.reason || (canEdit ? 'Chưa đủ căn cứ để quyết định cho toàn bộ tên miền.' : 'Cần người có quyền duyệt nguồn xác nhận.')}</p>
+      <p>{decision?.decisionReason || assessment.reason || (canEdit ? 'Chưa đủ căn cứ để quyết định cho toàn bộ tên miền.' : 'Cần người có quyền duyệt tài liệu xác nhận.')}</p>
       {assessment.organization && <small>{assessment.organization}{assessment.trustTier && ` · Độ tin cậy ${assessment.trustTier}`}</small>}
     </section>}
     {message && <p role="alert" className="error-inline">{message}</p>}
   </>;
   return embedded ? <div className="source-discovery-panel">{content}</div>
-    : <details className="research-settings" open><summary>Xét duyệt nguồn</summary>{content}</details>;
+    : <details className="research-settings" open><summary>Xét duyệt tài liệu</summary>{content}</details>;
 }

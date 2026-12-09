@@ -406,14 +406,14 @@ async function mountVisibility(page: Page, mode: "setup" | "results") {
 test("UC07 first run is a checklist that names what is missing", async ({ page }) => {
   await mountVisibility(page, "setup");
   const setup = page.getByRole("region", { name: "Cấu hình phép đo" });
-  await expect(setup.getByText("Kho nguồn đang trống.", { exact: false })).toBeVisible();
-  await expect(setup.getByRole("status")).toHaveText("Cần ít nhất một nguồn trong Kho nguồn.");
+  await expect(setup.getByText("Kho tri thức đang trống.", { exact: false })).toBeVisible();
+  await expect(setup.getByRole("status")).toHaveText("Cần ít nhất một tài liệu trong Kho tri thức.");
   await expect(setup.getByRole("button", { name: "Bắt đầu đo" })).toBeDisabled();
   await expect(setup.getByRole("checkbox")).toHaveCount(0);
   await expect(setup.getByText("Bài viết của bạn có giúp AI nhắc đến thương hiệu nhiều hơn không?")).toBeVisible();
   await expect(setup.getByText("Tùy chọn nâng cao")).toHaveCount(0);
   await expect(page.getByText("Offline test stub")).toHaveCount(0);
-  await setup.getByRole("button", { name: "Mở Kho nguồn" }).click();
+  await setup.getByRole("button", { name: "Mở Kho tri thức" }).click();
   await setup.getByRole("button", { name: "Mở Bài viết" }).click();
   expect(await page.evaluate(() => (window as any).visibilityNav)).toEqual(["sources", "articles"]);
   await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-setup-1440.png", fullPage: true });

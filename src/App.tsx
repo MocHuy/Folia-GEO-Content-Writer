@@ -53,7 +53,7 @@ const pages: {
   description?: string;
 }[] = [
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
-  { id: "knowledge", name: "Quản lý nguồn", icon: BookOpen, group: "Công việc" },
+  { id: "knowledge", name: "Kho tri thức", icon: BookOpen, group: "Công việc" },
   { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
   { id: "prompt-dedup", name: "Câu hỏi khách hàng", icon: FlaskConical, group: "Công việc" },
   { id: "brand-visibility", name: "Đo độ hiện diện", icon: FlaskConical, group: "Công việc" },
@@ -340,12 +340,13 @@ export default function App() {
         !document.querySelector('[role="dialog"]')
       ) {
         event.preventDefault();
-        navigateDesk("articles/new");
+        if (room) navigate("home");
+        else navigateDesk("articles/new");
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [workspaceEnabled, isAdmin, helpOpen, navigateDesk, openArticleSearch, route.page, user]);
+  }, [workspaceEnabled, isAdmin, helpOpen, navigate, navigateDesk, openArticleSearch, room, route.page, user]);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 5000);
@@ -604,6 +605,7 @@ export default function App() {
               {(route.page === "brand-workflow" || route.page === "brand-visibility" ||
                 (route.page === "prompt-dedup" && canManageRoomBrand)) && (room && canManageRoomBrand
                 ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id}
+                    isAdmin={user.role === "admin"}
                     view={route.page === "brand-visibility" ? "measure" : route.page === "prompt-dedup" ? "questions" : "profile"}
                     onNavigate={view => navigateDesk(view === "measure" ? "brand-visibility" : view === "questions" ? "prompt-dedup" : "brand-workflow")}
                     onApplied={refresh} onDirtyChange={onDirtyChange}
@@ -668,7 +670,7 @@ export default function App() {
                       onOpenSources={() => navigateDesk("knowledge")}
                       role={user.role}
                       articles={data.articles}
-                      onCreate={() => navigateDesk("articles/new")}
+                      onCreate={() => (room ? navigate("home") : navigateDesk("articles/new"))}
                       openArticle={(id) => navigateDesk(`articles/${id}`)}
                       state={list}
                       onStateChange={(value) => {
@@ -741,7 +743,7 @@ export default function App() {
                     else navigate(newsroomHash(sidebarRoom.id, "knowledge"));
                   }}
                 >
-                  <BookOpen size={14} aria-hidden="true" /> Quản lý nguồn
+                  <BookOpen size={14} aria-hidden="true" /> Kho tri thức
                 </button>
               </div>
             </li>
@@ -884,7 +886,8 @@ export default function App() {
             className="button button-primary full-width"
             onClick={() => {
               setHelpOpen(false);
-              navigateDesk("articles/new");
+              if (room) navigate("home");
+              else navigateDesk("articles/new");
             }}
           >
             Tạo bài viết <ArrowRight size={16} />

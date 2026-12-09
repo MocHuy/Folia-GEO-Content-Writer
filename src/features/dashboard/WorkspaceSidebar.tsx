@@ -25,6 +25,10 @@ import { newsroomDisplayName } from "../../app/newsroomIdentity";
 import type { Newsroom } from "../newsrooms/types";
 import type { ArticleSidebarState } from "../articles/ArticleDetail";
 import { InvitationNotifications } from "../newsrooms/members/InvitationNotifications";
+import {
+  isBackgroundPromptRunning,
+  useBackgroundPromptJob,
+} from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
 import "./sidebar.css";
 
@@ -106,6 +110,8 @@ export default function WorkspaceSidebar({
   const switcherRef = useRef<HTMLDivElement>(null);
 
   const currentRoom = activeRoom ?? rooms[0];
+  const promptJob = useBackgroundPromptJob(activeRoom?.id);
+  const promptJobRunning = isBackgroundPromptRunning(promptJob);
   const switcherTitle = currentRoom
     ? newsroomDisplayName(
         currentRoom.name,
@@ -240,11 +246,12 @@ export default function WorkspaceSidebar({
 
               <button
                 type="button"
-                className="ws-nav-item"
+                className={`ws-nav-item${activePage === "knowledge" ? " is-active" : ""}`}
+                aria-current={activePage === "knowledge" ? "page" : undefined}
                 onClick={navAction(onOpenSources)}
               >
                 <BookOpen size={15} aria-hidden="true" />
-                <span>Kho nguồn</span>
+                <span>Kho tri thức</span>
                 {sourceCount !== undefined && (
                   <span className="ws-nav-count">{sourceCount}</span>
                 )}
@@ -276,28 +283,42 @@ export default function WorkspaceSidebar({
                 </button>
               )}
 
-              <button
-                type="button"
-                className={`ws-nav-item${activePage === "prompt-dedup" ? " is-active" : ""}`}
-                aria-current={activePage === "prompt-dedup" ? "page" : undefined}
-                onClick={navAction(onSelectQuestions)}
-              >
-                <MessageSquareText size={15} aria-hidden="true" />
-                <span>Câu hỏi khách hàng</span>
-              </button>
-
-              <button
-                type="button"
-                className={`ws-nav-item${activePage === 'knowledge' ? ' is-active' : ''}`}
-                aria-current={activePage === 'knowledge' ? 'page' : undefined}
-                onClick={navAction(onOpenSources)}
-              >
-                <BookOpen size={15} aria-hidden="true" />
-                <span>Quản lý nguồn</span>
-                {sourceCount !== undefined && (
-                  <span className="ws-nav-count">{sourceCount}</span>
+              <div className="ws-nav-job-group">
+                <button
+                  type="button"
+                  className={`ws-nav-item${activePage === "prompt-dedup" ? " is-active" : ""}`}
+                  aria-current={activePage === "prompt-dedup" ? "page" : undefined}
+                  onClick={navAction(onSelectQuestions)}
+                >
+                  <MessageSquareText size={15} aria-hidden="true" />
+                  <span>Câu hỏi khách hàng</span>
+                </button>
+                {promptJob && (
+                  <button
+                    type="button"
+                    className={`ws-nav-job-progress is-${promptJob.phase}`}
+                    onClick={navAction(onSelectQuestions)}
+                    aria-label={`Tiến độ sinh câu hỏi khách hàng: ${promptJob.label}`}
+                  >
+                    <span className="ws-nav-job-row">
+                      {promptJobRunning ? (
+                        <Loader2 size={11} className="ws-nav-spin" aria-hidden="true" />
+                      ) : promptJob.phase === "done" ? (
+                        <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                      ) : null}
+                      <span className="ws-nav-job-label">{promptJob.label}</span>
+                      {promptJobRunning && (
+                        <span className="ws-nav-job-pct">{promptJob.progress}%</span>
+                      )}
+                    </span>
+                    {promptJobRunning && (
+                      <span className="ws-nav-job-bar" aria-hidden="true">
+                        <span style={{ width: `${promptJob.progress}%` }} />
+                      </span>
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
 
               {canManageBrand && onSelectVisibility && (
                 <button

@@ -35,7 +35,7 @@ export default function QuickTopics({ values, topics, disabled, save }: {
         setDraft(values); setError('');
         setPosition({ left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 292)), top: Math.max(8, Math.min(rect.top, window.innerHeight - 320)) });
       }}>{values.length ? values.map(v => v.replaceAll('_', ' ')).join(', ') : 'Chưa gán'}</button>
-    {position && createPortal(<div ref={panel} role="dialog" aria-label="Chọn chủ đề nguồn" className="source-quick-topics"
+    {position && createPortal(<div ref={panel} role="dialog" aria-label="Chọn chủ đề tài liệu" className="source-quick-topics"
       style={position} onKeyDown={e => {
         if (e.key === 'Enter') { e.preventDefault(); void commit(); }
         if (e.key === 'Escape') { e.preventDefault(); setPosition(null); trigger.current?.focus(); }

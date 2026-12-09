@@ -21,7 +21,7 @@ export default function CreateArticlePage({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   return (
-    <>
+    <div className="create-article-page">
       <button className="back-link" onClick={() => navigate("articles")}>
         <ArrowLeft size={15} /> Về bài viết
       </button>
@@ -34,6 +34,6 @@ export default function CreateArticlePage({
         onOpenQuestions={onOpenQuestions ?? (() => navigate("prompt-dedup"))}
         onDirtyChange={onDirtyChange}
       />
-    </>
+    </div>
   );
 }

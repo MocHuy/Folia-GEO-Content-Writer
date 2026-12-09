@@ -113,7 +113,7 @@ function SharedKnowledge({
       {!readOnly && <WebsiteCollection refresh={refresh} />}
       <div className="knowledge-notice">
         <span className="outlined-label">Tài liệu thương hiệu</span>
-        <p>Chỉ hồ sơ và các trang thuộc website thương hiệu được dùng chung. Nguồn tham khảo bên ngoài được chọn và lưu riêng trong từng bài viết.</p>
+        <p>Chỉ hồ sơ và các trang thuộc website thương hiệu được dùng chung. Tài liệu tham khảo bên ngoài được chọn và lưu riêng trong từng bài viết.</p>
       </div>
 
       {sources.length > 0 && (
@@ -151,7 +151,7 @@ function SharedKnowledge({
             <Search size={16} />
             <input
               aria-label="Tìm tài liệu"
-              placeholder="Tìm trong nguồn…"
+              placeholder="Tìm tài liệu…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -244,7 +244,7 @@ function SharedKnowledge({
             className={
               "knowledge-detail " + (selected ? "source-selected" : "knowledge-detail-centered")
             }
-            aria-label="Chi tiết nguồn"
+            aria-label="Chi tiết tài liệu"
           >
             {selected ? (
               <>
@@ -284,7 +284,7 @@ function SharedKnowledge({
                 } : undefined} />
               </>
             ) : (
-              <div className="knowledge-detail-empty"><FileText size={28} aria-hidden="true" /><strong>Nội dung tài liệu</strong><p>Chọn tài liệu ở danh sách bên cạnh để đọc nội dung và xem thông tin nguồn.</p></div>
+              <div className="knowledge-detail-empty"><FileText size={28} aria-hidden="true" /><strong>Nội dung tài liệu</strong><p>Chọn tài liệu ở danh sách bên cạnh để đọc nội dung và xem thông tin chi tiết.</p></div>
             )}
           </aside>
         </div>

@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   ArrowUp,
   ArrowUpRight,
-  BookOpen,
   Check,
   ChevronDown,
-  FileText,
-  Globe2,
   Loader2,
   MessageSquareText,
-  SlidersHorizontal,
+  Search,
   Sparkles,
+  Tag,
+  X,
 } from "lucide-react";
-import { api, post } from "../../api";
+import { api, currentNewsroomId } from "../../api";
+import {
+  isBackgroundPromptRunning,
+  useBackgroundPromptJob,
+} from "../prompt-generation/backgroundPromptJob";
 import type { Article, Workspace } from "../../types";
 import "./article-composer.css";
 
@@ -36,9 +39,11 @@ type SavedPrompt = {
 type SavedPromptInput = {
   key: string;
   origin: string;
-  brand?: { name?: string };
-  prompt_set?: { topics?: string[]; prompts?: SavedPrompt[] };
+  brand?: { name?: string; attributes?: { name?: string } };
+  prompt_set?: { id?: string; topics?: string[]; prompts?: SavedPrompt[] };
 };
+
+const MAX_AUTO_TARGET_PROMPTS = 4;
 
 function isValidIntent(value?: string): value is IntentId {
   return (
@@ -52,6 +57,8 @@ function isValidIntent(value?: string): value is IntentId {
 export default function ArticleComposer({
   data,
   connected,
+  newsroomId,
+  embedded = false,
   onCreated,
   onOpenSources,
   onOpenQuestions,
@@ -59,34 +66,39 @@ export default function ArticleComposer({
 }: {
   data: Workspace;
   connected: boolean;
+  newsroomId?: string;
+  embedded?: boolean;
   onCreated: (article: Article) => void;
   onOpenSources: () => void;
   onOpenQuestions: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
-  const [objectives, setObjectives] = useState("");
   const [intent, setIntent] = useState<IntentId>("informational");
   const [intentOpen, setIntentOpen] = useState(false);
-  const [researchMode, setResearchMode] = useState<"web" | "library">(
-    data.research?.configured ? "web" : "library",
-  );
+  const [selectedTopic, setSelectedTopic] = useState("");
+  const [topicOpen, setTopicOpen] = useState(false);
+  const [pickedPromptId, setPickedPromptId] = useState("");
+  const [showTargetPreview, setShowTargetPreview] = useState(false);
+  const [promptSearch, setPromptSearch] = useState("");
+  const [showAllPrompts, setShowAllPrompts] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const researchMode: "web" | "library" = data.research?.configured ? "web" : "library";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [suggestions, setSuggestions] = useState<SavedPrompt[]>([]);
+  const [allPrompts, setAllPrompts] = useState<SavedPrompt[]>([]);
+  const [availableTopics, setAvailableTopics] = useState<string[]>([]);
   const intentRef = useRef<HTMLDivElement>(null);
+  const topicRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const webSources = data.sources.filter((source) => source.origin === "web" && source.sourceKind === "brand_material");
-  const sourceReady =
-    researchMode === "web"
-      ? !!data.research?.configured
-      : webSources.length > 0;
+  const sourceReady = !!data.research?.configured;
   const aiReady = !!data.ai?.configured;
   const brandName = data.brand.name?.trim() || "thương hiệu của bạn";
   const selectedIntent =
     INTENT_OPTIONS.find((item) => item.id === intent) ?? INTENT_OPTIONS[0];
-  const dirty = !!title.trim() || !!objectives.trim() || intent !== "informational";
+  const dirty = !!title.trim() || !!selectedTopic || intent !== "informational";
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -94,14 +106,24 @@ export default function ArticleComposer({
   }, [dirty, onDirtyChange]);
 
   useEffect(() => {
-    if (!intentOpen) return;
+    if (!intentOpen && !topicOpen && !showTargetPreview) return;
     const onPointerDown = (event: PointerEvent) => {
-      if (intentRef.current && !intentRef.current.contains(event.target as Node)) {
+      if (intentOpen && intentRef.current && !intentRef.current.contains(event.target as Node)) {
         setIntentOpen(false);
+      }
+      if (topicOpen && topicRef.current && !topicRef.current.contains(event.target as Node)) {
+        setTopicOpen(false);
+      }
+      if (showTargetPreview && targetRef.current && !targetRef.current.contains(event.target as Node)) {
+        setShowTargetPreview(false);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIntentOpen(false);
+      if (event.key === "Escape") {
+        setIntentOpen(false);
+        setTopicOpen(false);
+        setShowTargetPreview(false);
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -109,30 +131,160 @@ export default function ArticleComposer({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [intentOpen]);
+  }, [intentOpen, topicOpen, showTargetPreview]);
+
+  const activeRoomId = newsroomId || currentNewsroomId();
+  const roomHeaders = newsroomId ? { "X-Folio-Newsroom": newsroomId } : undefined;
+  const bgPromptJob = useBackgroundPromptJob(activeRoomId);
+  const bgPromptRunning = isBackgroundPromptRunning(bgPromptJob);
+  const [promptReload, setPromptReload] = useState(0);
+
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ roomId?: string }>).detail;
+      if (!detail?.roomId || detail.roomId === activeRoomId) {
+        setPromptReload((n) => n + 1);
+      }
+    };
+    window.addEventListener("folio:prompts-updated", onUpdated);
+    return () => window.removeEventListener("folio:prompts-updated", onUpdated);
+  }, [activeRoomId]);
 
   useEffect(() => {
     const controller = new AbortController();
-    api<SavedPromptInput[]>("/b04/inputs", { signal: controller.signal })
+    api<SavedPromptInput[]>("/b04/inputs", {
+      signal: controller.signal,
+      ...(roomHeaders ? { headers: roomHeaders } : {}),
+    })
       .then((items) => {
         if (controller.signal.aborted) return;
         const normalizedBrand = (data.brand.name || "").trim().toLowerCase();
         const matching = items.filter((item) => {
           if (item.origin === "fixture") return false;
-          const itemBrand = (item.brand?.name || "").trim().toLowerCase();
+          const itemBrand = (item.brand?.attributes?.name || item.brand?.name || "")
+            .trim()
+            .toLowerCase();
           return !normalizedBrand || !itemBrand || itemBrand === normalizedBrand;
         });
-        const prompts = matching
-          .flatMap((item) => item.prompt_set?.prompts ?? [])
-          .filter((item) => !!item?.text?.trim())
-          .slice(0, 4);
-        setSuggestions(prompts);
+
+        const topics: string[] = [];
+        const seenTopics = new Set<string>();
+        const prompts: SavedPrompt[] = [];
+        const seenTexts = new Set<string>();
+
+        for (const item of matching) {
+          for (const rawTopic of item.prompt_set?.topics ?? []) {
+            const cleanTopic = rawTopic.trim();
+            if (!cleanTopic) continue;
+            const key = cleanTopic.toLowerCase();
+            if (!seenTopics.has(key)) {
+              seenTopics.add(key);
+              topics.push(cleanTopic);
+            }
+          }
+          for (const prompt of item.prompt_set?.prompts ?? []) {
+            const cleanText = prompt?.text?.trim();
+            if (!cleanText) continue;
+            const textKey = cleanText.toLowerCase();
+            if (seenTexts.has(textKey)) continue;
+            seenTexts.add(textKey);
+            const cleanTopic = prompt.topic?.trim();
+            if (cleanTopic && !seenTopics.has(cleanTopic.toLowerCase())) {
+              seenTopics.add(cleanTopic.toLowerCase());
+              topics.push(cleanTopic);
+            }
+            prompts.push({
+              id: prompt.id || `prompt-${prompts.length + 1}`,
+              text: cleanText,
+              intent: prompt.intent,
+              topic: cleanTopic,
+            });
+          }
+        }
+        setAvailableTopics(topics);
+        setAllPrompts(prompts);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setSuggestions([]);
+        if (!controller.signal.aborted) {
+          setAvailableTopics([]);
+          setAllPrompts([]);
+        }
       });
     return () => controller.abort();
-  }, [data.brand.name]);
+  }, [data.brand.name, activeRoomId, promptReload]);
+
+  const topicCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const prompt of allPrompts) {
+      if (!prompt.topic) continue;
+      counts.set(prompt.topic, (counts.get(prompt.topic) ?? 0) + 1);
+    }
+    return counts;
+  }, [allPrompts]);
+
+  const linkedTargetPrompts = useMemo(() => {
+    if (!selectedTopic && !pickedPromptId) return [];
+    const picked = pickedPromptId
+      ? allPrompts.find((item) => item.id === pickedPromptId)
+      : undefined;
+    const pool = selectedTopic
+      ? allPrompts.filter((item) => item.topic === selectedTopic)
+      : picked?.topic
+        ? allPrompts.filter((item) => item.topic === picked.topic)
+        : [];
+    const sameIntent = pool.filter((item) => item.intent === intent);
+    const otherIntent = pool.filter((item) => item.intent !== intent);
+    const ordered = [
+      ...(picked ? [picked] : []),
+      ...sameIntent,
+      ...otherIntent,
+    ];
+    const unique: SavedPrompt[] = [];
+    const seen = new Set<string>();
+    for (const item of ordered) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      unique.push(item);
+      if (unique.length >= MAX_AUTO_TARGET_PROMPTS) break;
+    }
+    return unique;
+  }, [allPrompts, intent, pickedPromptId, selectedTopic]);
+
+  const filteredPrompts = useMemo(() => {
+    const query = promptSearch.trim().toLowerCase();
+    return allPrompts.filter((item) => {
+      if (!showAllPrompts && selectedTopic && item.topic !== selectedTopic) return false;
+      if (query) {
+        const hay = `${item.text} ${item.topic || ""}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [allPrompts, promptSearch, selectedTopic, showAllPrompts]);
+
+  function selectTopicFromDropdown(nextTopic: string) {
+    const previousTopic = selectedTopic;
+    setSelectedTopic(nextTopic);
+    setPickedPromptId("");
+    setShowAllPrompts(false);
+    setTopicOpen(false);
+    setError("");
+    if (nextTopic && (!title.trim() || title.trim() === previousTopic)) {
+      setTitle(nextTopic);
+    } else if (!nextTopic && title.trim() === previousTopic) {
+      setTitle("");
+    }
+    inputRef.current?.focus();
+  }
+
+  function pickPromptQuestion(item: SavedPrompt) {
+    setTitle(item.text);
+    setPickedPromptId(item.id);
+    if (item.topic) setSelectedTopic(item.topic);
+    if (isValidIntent(item.intent)) setIntent(item.intent);
+    setError("");
+    inputRef.current?.focus();
+  }
 
   async function submitArticle(run: boolean) {
     if (busy || !connected) return;
@@ -146,15 +298,24 @@ export default function ArticleComposer({
     setBusy(true);
     setError("");
     try {
-      const article = await post<Article>("/articles", {
-        title: cleaned,
-        intent,
-        engine: "ai",
-        researchMode,
-        ...(objectives.trim() ? { targetPrompts: objectives.split(/\r?\n/)
-          .map((text) => text.trim()).filter(Boolean)
-          .map((text, index) => ({ id: `objective-${index + 1}`, text })) } : {}),
-        run,
+      const targetPrompts =
+        linkedTargetPrompts.length > 0
+          ? linkedTargetPrompts.map((item, index) => ({
+              id: item.id || `target-${index + 1}`,
+              text: item.text,
+            }))
+          : undefined;
+      const article = await api<Article>("/articles", {
+        method: "POST",
+        ...(roomHeaders ? { headers: roomHeaders } : {}),
+        body: JSON.stringify({
+          title: cleaned,
+          intent,
+          engine: "ai",
+          researchMode,
+          ...(targetPrompts ? { targetPrompts } : {}),
+          run,
+        }),
       });
       onDirtyChange?.(false);
       onCreated(article);
@@ -167,33 +328,14 @@ export default function ArticleComposer({
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const submitter = (event.nativeEvent as SubmitEvent)
-      .submitter as HTMLButtonElement | null;
-    const run = submitter?.value !== "draft";
-    void submitArticle(run);
+    void submitArticle(true);
   }
 
   const canRunNow = !busy && connected && aiReady && sourceReady && title.trim().length >= 8;
+  const displayedPrompts = browseOpen ? filteredPrompts : filteredPrompts.slice(0, 3);
 
   return (
-    <div className="composer-shell">
-      <ol className="composer-stepper" aria-label="Quy trình tạo bài viết">
-        <li className="is-active">
-          <Sparkles size={13} aria-hidden="true" />
-          <span>Chủ đề</span>
-        </li>
-        <li className="composer-stepper-line" aria-hidden="true" />
-        <li>
-          <SlidersHorizontal size={13} aria-hidden="true" />
-          <span>Dàn ý và nguồn</span>
-        </li>
-        <li className="composer-stepper-line" aria-hidden="true" />
-        <li>
-          <FileText size={13} aria-hidden="true" />
-          <span>Soạn thảo</span>
-        </li>
-      </ol>
-
+    <div className={`composer-shell${embedded ? " is-embedded" : ""}${browseOpen ? " is-browsing" : ""}`}>
       <header className="composer-head">
         <h2>Bạn muốn viết về chủ đề gì?</h2>
         <p>
@@ -212,7 +354,10 @@ export default function ArticleComposer({
               aria-haspopup="menu"
               aria-expanded={intentOpen}
               disabled={busy}
-              onClick={() => setIntentOpen((open) => !open)}
+              onClick={() => {
+                setTopicOpen(false);
+                setIntentOpen((open) => !open);
+              }}
             >
               <span>{selectedIntent.label}</span>
               <ChevronDown size={13} className="composer-intent-caret" aria-hidden="true" />
@@ -259,12 +404,13 @@ export default function ArticleComposer({
           value={title}
           onChange={(event) => {
             setTitle(event.target.value);
+            if (pickedPromptId) setPickedPromptId("");
             if (error) setError("");
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              void submitArticle(aiReady && sourceReady);
+              if (aiReady && sourceReady) void submitArticle(true);
             }
           }}
           placeholder="Nhập chủ đề hoặc câu hỏi khách hàng muốn giải đáp…"
@@ -273,70 +419,120 @@ export default function ArticleComposer({
           autoFocus
         />
 
-        <label
-          htmlFor="article-composer-objectives"
-          style={{ display: "block", marginLeft: 16 }}
-        >
-          Mục tiêu nghiên cứu
-        </label>
-        <textarea
-          id="article-composer-objectives"
-          className="composer-textarea"
-          rows={3}
-          value={objectives}
-          onChange={(event) => setObjectives(event.target.value)}
-          placeholder="Nhập mỗi câu hỏi mục tiêu trên một dòng…"
-          aria-describedby="article-composer-objectives-hint"
-          disabled={busy}
-        />
-        <small
-          id="article-composer-objectives-hint"
-          style={{ display: "block", marginLeft: 16 }}
-        >
-          Mỗi câu hỏi sinh một truy vấn nghiên cứu tương ứng.
-        </small>
         <div className="composer-toolbar">
-          <div className="composer-sources" role="group" aria-label="Nguồn nghiên cứu">
-            <button
-              type="button"
-              className={`composer-source-chip${researchMode === "web" ? " is-active" : ""}`}
-              disabled={busy || !data.research?.configured}
-              onClick={() => setResearchMode("web")}
-              title={
-                data.research?.configured
-                  ? "Tự động tìm thêm nguồn mới trên web"
-                  : "Tìm kiếm web chưa được cấu hình"
-              }
-            >
-              <Globe2 size={13} aria-hidden="true" />
-              <span>Tìm trên web</span>
-            </button>
-            <button
-              type="button"
-              className={`composer-source-chip${researchMode === "library" ? " is-active" : ""}`}
-              disabled={busy}
-              onClick={() => setResearchMode("library")}
-            >
-              <BookOpen size={13} aria-hidden="true" />
-              <span>Tài liệu thương hiệu ({webSources.length})</span>
-            </button>
+          <div className="composer-toolbar-left">
+            {availableTopics.length > 0 && (
+              <div className="composer-topic-picker" ref={topicRef}>
+                <button
+                  type="button"
+                  className={`composer-topic-btn${selectedTopic ? " is-selected" : ""}${topicOpen ? " is-open" : ""}`}
+                  aria-haspopup="menu"
+                  aria-expanded={topicOpen}
+                  aria-label="Chọn chủ đề trọng tâm"
+                  disabled={busy}
+                  onClick={() => {
+                    setIntentOpen(false);
+                    setShowTargetPreview(false);
+                    setTopicOpen((open) => !open);
+                  }}
+                >
+                  <Tag size={12} aria-hidden="true" />
+                  <span className="composer-topic-btn-label">
+                    {selectedTopic || "Tất cả chủ đề"}
+                  </span>
+                  <ChevronDown size={13} className="composer-intent-caret" aria-hidden="true" />
+                </button>
+                {topicOpen && (
+                  <div className="composer-topic-menu" role="menu" aria-label="Chọn chủ đề từ bộ câu hỏi">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={`composer-intent-option${!selectedTopic ? " is-active" : ""}`}
+                      onClick={() => selectTopicFromDropdown("")}
+                    >
+                      <span>
+                        <strong>Chủ đề tự nhập</strong>
+                        <small>Tự gõ chủ đề hoặc chọn bất kỳ câu hỏi nào bên dưới</small>
+                      </span>
+                      {!selectedTopic && <Check size={14} aria-hidden="true" />}
+                    </button>
+                    {availableTopics.map((topic) => {
+                      const active = topic === selectedTopic;
+                      const count = topicCounts.get(topic) ?? 0;
+                      return (
+                        <button
+                          key={topic}
+                          type="button"
+                          role="menuitem"
+                          className={`composer-intent-option${active ? " is-active" : ""}`}
+                          onClick={() => selectTopicFromDropdown(topic)}
+                        >
+                          <span>
+                            <strong>{topic}</strong>
+                            {count > 0 && <small>{count} câu hỏi khách hàng</small>}
+                          </span>
+                          {active && <Check size={14} aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {linkedTargetPrompts.length > 0 && (
+              <div className="composer-target-wrap" ref={targetRef}>
+                <button
+                  type="button"
+                  className={`composer-target-pill${showTargetPreview ? " is-open" : ""}`}
+                  aria-expanded={showTargetPreview}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setIntentOpen(false);
+                    setTopicOpen(false);
+                    setShowTargetPreview((open) => !open);
+                  }}
+                  title="Xem nhóm câu hỏi mục tiêu tự động gắn cho bài viết"
+                >
+                  <Sparkles size={12} aria-hidden="true" />
+                  <span>{linkedTargetPrompts.length} câu mục tiêu</span>
+                </button>
+                {showTargetPreview && (
+                  <div className="composer-target-popover" role="dialog" aria-label="Nhóm câu hỏi mục tiêu">
+                    <div className="composer-target-popover-head">
+                      <strong>{linkedTargetPrompts.length} câu hỏi mục tiêu</strong>
+                      <button
+                        type="button"
+                        className="composer-target-clear"
+                        title="Bỏ chọn chủ đề và câu hỏi mục tiêu"
+                        aria-label="Bỏ chọn chủ đề và câu hỏi mục tiêu"
+                        onClick={() => {
+                          setSelectedTopic("");
+                          setPickedPromptId("");
+                          setShowTargetPreview(false);
+                        }}
+                      >
+                        <X size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="composer-target-popover-hint">
+                      Folia dùng nhóm câu này để nghiên cứu nguồn và trả lời trực tiếp trong bài.
+                    </p>
+                    <ul className="composer-target-list">
+                      {linkedTargetPrompts.map((item) => (
+                        <li key={item.id}>{item.text}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="composer-actions">
             <span className="composer-kbd-hint">Enter để tạo</span>
             <button
               type="submit"
-              name="action"
-              value="draft"
-              className="button button-secondary composer-draft-btn"
-              disabled={busy || !connected || title.trim().length < 8}
-            >
-              Lưu nháp
-            </button>
-            <button
-              type="submit"
-              name="action"
-              value="run"
               className="button button-primary composer-send-btn"
               disabled={!canRunNow}
               title="Tạo bản thảo bằng AI"
@@ -361,69 +557,148 @@ export default function ArticleComposer({
           )}
           {!sourceReady && (
             <div className="composer-notice">
-              <span>
-                {researchMode === "web"
-                  ? "Tìm kiếm web chưa sẵn sàng. Bạn có thể chọn tài liệu thương hiệu hoặc lưu nháp trước."
-                  : "Lưu nháp trước để thêm nguồn riêng cho bài, hoặc thu thập tài liệu thương hiệu."}
-              </span>
+              <span>Tìm kiếm web chưa sẵn sàng. Kiểm tra cấu hình nguồn tìm kiếm để bắt đầu tạo bản thảo.</span>
               <button type="button" className="text-link" onClick={onOpenSources}>
-                Quản lý nguồn <ArrowRight size={13} aria-hidden="true" />
+                Kho tri thức <ArrowRight size={13} aria-hidden="true" />
               </button>
             </div>
           )}
           {!aiReady && (
             <div className="composer-notice">
-              <span>Tạo bài bằng AI chưa sẵn sàng. Bạn vẫn có thể bấm Lưu nháp để chạy sau.</span>
+              <span>Tạo bài bằng AI chưa sẵn sàng. Kiểm tra cấu hình AI trước khi tạo bản thảo.</span>
             </div>
           )}
         </div>
       )}
 
-      <section className="composer-suggestions" aria-label="Gợi ý chủ đề bài viết">
-        <div className="composer-suggestions-head">
-          <Sparkles size={13} aria-hidden="true" />
-          <span>Gợi ý chủ đề</span>
+      <section
+        className={`composer-suggestions${browseOpen ? " is-expanded" : " is-compact"}`}
+        aria-label="Chọn từ bộ câu hỏi khách hàng"
+      >
+        <div className="composer-suggestions-bar">
+          <div className="composer-suggestions-head">
+            <Sparkles size={13} aria-hidden="true" />
+            <span>
+              {allPrompts.length > 0
+                ? browseOpen
+                  ? `Bộ câu hỏi khách hàng (${filteredPrompts.length}/${allPrompts.length})`
+                  : selectedTopic
+                    ? `Gợi ý trong chủ đề (${filteredPrompts.length} câu)`
+                    : "Gợi ý từ bộ câu hỏi khách hàng"
+                : "Gợi ý chủ đề"}
+            </span>
+          </div>
+
+          {allPrompts.length > 0 && (
+            <div className="composer-suggestions-tools">
+              {browseOpen && selectedTopic && (
+                <button
+                  type="button"
+                  className={`composer-filter-toggle${showAllPrompts ? " is-active" : ""}`}
+                  onClick={() => setShowAllPrompts((value) => !value)}
+                >
+                  {showAllPrompts ? "Đang xem tất cả" : `Xem cả ${allPrompts.length} câu`}
+                </button>
+              )}
+              {browseOpen && (
+                <label className="composer-search-box">
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={promptSearch}
+                    onChange={(event) => setPromptSearch(event.target.value)}
+                    placeholder="Lọc câu hỏi…"
+                    aria-label="Lọc câu hỏi khách hàng"
+                  />
+                </label>
+              )}
+              {allPrompts.length > 3 && (
+                <button
+                  type="button"
+                  className="composer-browse-toggle"
+                  aria-expanded={browseOpen}
+                  onClick={() => {
+                    setBrowseOpen((open) => {
+                      if (open) setPromptSearch("");
+                      return !open;
+                    });
+                  }}
+                >
+                  {browseOpen ? "Thu gọn" : `Xem tất cả (${allPrompts.length})`}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {suggestions.length > 0 ? (
-          <ul className="composer-suggestion-list">
-            {suggestions.map((item) => {
-              const intentInfo = INTENT_OPTIONS.find((opt) => opt.id === item.intent);
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    className="composer-suggestion-item"
-                    onClick={() => {
-                      setTitle(item.text);
-                      if (isValidIntent(item.intent)) setIntent(item.intent);
-                      setError("");
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    <span className="composer-suggestion-copy">
-                      <strong>{item.text}</strong>
-                      {(item.topic || intentInfo) && (
-                        <small>
-                          {[item.topic, intentInfo?.label].filter(Boolean).join(" · ")}
-                        </small>
+        {allPrompts.length > 0 ? (
+          displayedPrompts.length > 0 ? (
+            <ul className={`composer-suggestion-list${browseOpen ? " is-scrollable" : " is-quiet"}`}>
+              {displayedPrompts.map((item) => {
+                const intentInfo = INTENT_OPTIONS.find((opt) => opt.id === item.intent);
+                const active = pickedPromptId === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`composer-suggestion-item${active ? " is-selected" : ""}`}
+                      onClick={() => pickPromptQuestion(item)}
+                    >
+                      <span className="composer-suggestion-copy">
+                        <strong>{item.text}</strong>
+                        {browseOpen && (item.topic || intentInfo) && (
+                          <small>
+                            {[item.topic, intentInfo?.label].filter(Boolean).join(" · ")}
+                          </small>
+                        )}
+                      </span>
+                      {active ? (
+                        <Check size={14} aria-hidden="true" />
+                      ) : (
+                        <ArrowUpRight size={14} aria-hidden="true" />
                       )}
-                    </span>
-                    <ArrowUpRight size={15} aria-hidden="true" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <div className="composer-suggestion-empty">
+              <div className="composer-suggestion-empty-copy">
+                <strong>Không có câu hỏi khớp bộ lọc hiện tại</strong>
+                <p>Xóa từ khóa tìm kiếm hoặc xem toàn bộ {allPrompts.length} câu hỏi đã tạo.</p>
+              </div>
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => {
+                  setPromptSearch("");
+                  setShowAllPrompts(true);
+                }}
+              >
+                Xem tất cả ({allPrompts.length})
+              </button>
+            </div>
+          )
         ) : (
           <div className="composer-suggestion-empty">
             <span className="composer-suggestion-icon" aria-hidden="true">
-              <MessageSquareText size={16} />
+              {bgPromptRunning ? (
+                <Loader2 size={16} className="spin" />
+              ) : (
+                <MessageSquareText size={16} />
+              )}
             </span>
             <div className="composer-suggestion-empty-copy">
-              <strong>Chưa có danh sách câu hỏi khách hàng cho {brandName}</strong>
+              <strong>
+                {bgPromptRunning
+                  ? `Đang sinh câu hỏi khách hàng cho ${brandName} ở nền…`
+                  : `Chưa có danh sách câu hỏi khách hàng cho ${brandName}`}
+              </strong>
               <p>
-                Tạo bộ câu hỏi khách hàng thường hỏi AI để Folia gợi ý đúng chủ đề bài viết ngay tại đây.
+                {bgPromptRunning
+                  ? `${bgPromptJob?.label || "Đang xử lý…"} Gợi ý chủ đề sẽ tự hiện ngay khi hoàn tất.`
+                  : "Tạo bộ câu hỏi khách hàng thường hỏi AI để Folia gợi ý đúng chủ đề bài viết ngay tại đây."}
               </p>
             </div>
             <button
@@ -431,7 +706,8 @@ export default function ArticleComposer({
               className="button button-secondary"
               onClick={onOpenQuestions}
             >
-              Tạo câu hỏi <ArrowRight size={14} aria-hidden="true" />
+              {bgPromptRunning ? "Xem tiến độ" : "Tạo câu hỏi"}{" "}
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           </div>
         )}

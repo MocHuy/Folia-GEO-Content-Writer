@@ -568,7 +568,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   const storedSources = availableSources?.length ?? options?.source_count ?? 0;
   const running = active(job?.result.status);
   const blocker = !options ? "" : !promptInput ? "Cần một bộ câu hỏi đã lọc trùng."
-    : !storedSources ? "Cần ít nhất một nguồn trong Kho nguồn."
+    : !storedSources ? "Cần ít nhất một tài liệu trong Kho tri thức."
     : !sourceCount ? "Chọn ít nhất một nguồn nền."
     : !article ? "Chọn bài viết cần đo."
     : !options.model ? "Backend chưa cấu hình model trả lời."
@@ -596,7 +596,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
         <li>
           <span className="visibility-flow-tag">Trước</span>
           <strong>Hỏi AI với nguồn nền</strong>
-          <small>AI trả lời {promptCount || "các"} câu hỏi khách hàng, chỉ dựa trên nguồn đã có trong Kho nguồn.</small>
+          <small>AI trả lời {promptCount || "các"} câu hỏi khách hàng, chỉ dựa trên tài liệu đã có trong Kho tri thức.</small>
         </li>
         <li aria-hidden="true" className="visibility-flow-arrow"><ArrowRight size={16} /></li>
         <li>
@@ -611,7 +611,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
           <small>Lượt nhắc thương hiệu, trích dẫn website, tỷ trọng so với đối thủ, sắc thái và độ nổi bật.</small>
         </li>
       </ol>
-      <p className="visibility-explainer-note">Mỗi câu được hỏi {repeats} lượt ở mỗi bên để giảm yếu tố ngẫu nhiên. Đây là phép đo mô phỏng trên kho nguồn của tòa soạn, không phải số liệu đo trực tiếp trên ChatGPT, Gemini hay Google.</p>
+      <p className="visibility-explainer-note">Mỗi câu được hỏi {repeats} lượt ở mỗi bên để giảm yếu tố ngẫu nhiên. Đây là phép đo mô phỏng trên kho tri thức của tòa soạn, không phải số liệu đo trực tiếp trên ChatGPT, Gemini hay Google.</p>
     </div>
     <ol className="visibility-steps">
       <Step index={1} done={!!promptInput} title="Bộ câu hỏi khách hàng"
@@ -631,8 +631,8 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
       </Step>
       <Step index={2} done={sourceCount > 0} title="Nguồn nền"
         action={!storedSources && onSources && <button type="button" className="button button-secondary button-small" onClick={onSources}>
-          Mở Kho nguồn <ArrowRight size={14} aria-hidden="true" /></button>}>
-        {!storedSources ? <span>Kho nguồn đang trống. Thêm vài nguồn về thương hiệu và đối thủ để AI có thông tin nền.</span>
+          Mở Kho tri thức <ArrowRight size={14} aria-hidden="true" /></button>}>
+        {!storedSources ? <span>Kho tri thức đang trống. Thêm vài tài liệu về thương hiệu và đối thủ để AI có thông tin nền.</span>
           : availableSources ? <>
             <span>Dùng {sourceIds.length}/{availableSources.length} nguồn cho cả hai kho{selectedSamples ? ` · ${selectedSamples} nguồn minh họa` : ""}</span>
             <details className="visibility-detail">
