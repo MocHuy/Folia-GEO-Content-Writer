@@ -57,7 +57,8 @@ const states: Record<string, { label: string; class: string }> = {
   failed: { label: "Lỗi xử lý", class: "status-failed" },
 };
 
-export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: { readOnly: boolean; inputKey?: string; onMeasure?: (key: string) => void; onState?: (state: string, measureKey?: string) => void }) {
+export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasure, onState }: { readOnly: boolean; inputKey?: string; showTechnical?: boolean; onMeasure?: (key: string) => void; onState?: (state: string, measureKey?: string) => void }) {
+  const technicalView = showTechnical ?? !inputKey;
   const [inputs, setInputs] = useState<Input[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [config, setConfig] = useState<Config | null>(null);
@@ -189,7 +190,8 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
   // In the merged page the progress line shows waiting states, so a disabled run button is left out.
   const waiting = run?.status === "pending" || (!staleRun && run?.status === "needs_review" && !canResume);
   const actionable = !readOnly && !waiting;
-  const showCard = !inputKey || actionable || staleRun || !!error ||
+  const hasAction = actionable && !(finished && inputKey && !technicalView);
+  const showCard = !inputKey || hasAction || staleRun || !!error ||
     !!(config?.configured && !config.chat_configured);
   const controlCard = showCard && (
       <section className={`prompt-dedup-card${inputKey && finished ? " is-quiet" : ""}`} aria-label="Cấu hình phiên bản và thực thi">
@@ -304,6 +306,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
           </div>
         </div>;
           if (inputKey && !actionable) return null;
+          if (finished && inputKey && !technicalView) return null;
           return finished && !readOnly ? <details className="prompt-dedup-rerun">
             <summary>Chạy lại lọc trùng</summary>{actionBar}
           </details> : actionBar; })()}
@@ -418,6 +421,7 @@ export default function PromptDedup({ readOnly, inputKey, onMeasure, onState }: 
             brand={input.brand}
             generate={unused}
             mode={display.origin}
+            showTechnical={technicalView}
             suppliedResult={display}
             suppliedDedup={staleRun ? undefined : run?.result}
             pairReview={!readOnly && !staleRun && run?.result && (

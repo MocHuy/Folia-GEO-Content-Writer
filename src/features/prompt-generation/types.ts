@@ -56,6 +56,7 @@ export interface PromptHandoff {
   savedSet?: PromptSet;
   open: () => void;
   pending: boolean;
+  backgroundBusy?: boolean;
   error: string;
 }
 
@@ -67,6 +68,7 @@ export interface PromptResult {
   intent_review?: { calls: number };
   savedInputKey?: string;
   saveError?: string;
+  suggestedSetName?: string;
 }
 export interface PromptFailure {
   error: { code: string; message: string; issues: RuleIssue[];

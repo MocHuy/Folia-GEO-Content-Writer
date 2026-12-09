@@ -292,6 +292,14 @@ class PromptDedupAPI:
             if b.get('origin') not in ('authored_fixture','user_supplied'): raise ValueError()
         except Exception:
             raise ApiError(400,'JSON không hợp lệ B01/B03 hoặc thiếu nhãn nguồn dữ liệu.') from None
+        raw_set_name = b.get('set_name')
+        initial_name = None
+        if raw_set_name is not None:
+            if not isinstance(raw_set_name, str):
+                raise ApiError(400, 'Tên bộ câu hỏi không hợp lệ.')
+            initial_name = ' '.join(raw_set_name.split()) or None
+            if initial_name and len(initial_name) > SET_NAME_LIMIT:
+                initial_name = initial_name[:SET_NAME_LIMIT].rstrip()
         data=dict(brand=brand,prompt_set=ps,origin=b['origin'])
         if review_of:
             data['review_of'] = review_of
@@ -313,7 +321,14 @@ class PromptDedupAPI:
             old=db.execute('SELECT key,data FROM b04_inputs WHERE set_id=? AND version=?',(ps['id'],ps['version'])).fetchone()
             if old:
                 if json.loads(old[1])!=data: raise ApiError(409,'ID/version đã có dữ liệu khác; không ghi đè.')
-                return dict(key=old[0],**data)
+                if initial_name:
+                    db.execute('INSERT INTO b04_set_meta (set_id,name,deleted) VALUES (?,?,0) '
+                               'ON CONFLICT (set_id) DO UPDATE SET name=COALESCE(b04_set_meta.name, excluded.name)',
+                               (ps['id'], initial_name))
+                out = dict(key=old[0],**data)
+                if initial_name:
+                    out['set_name'] = initial_name
+                return out
             # A BrandProfile version cannot silently acquire different content either.
             for (raw,) in db.execute('SELECT data FROM b04_inputs'):
                 other=json.loads(raw)['brand']
@@ -325,7 +340,14 @@ class PromptDedupAPI:
             )
             if not inserted.rowcount:
                 raise ApiError(409, 'Phiên bản đã được lưu; tải lại danh sách.')
-        return dict(key=key,**data)
+            if initial_name:
+                db.execute('INSERT INTO b04_set_meta (set_id,name,deleted) VALUES (?,?,0) '
+                           'ON CONFLICT (set_id) DO UPDATE SET name=COALESCE(b04_set_meta.name, excluded.name)',
+                           (ps['id'], initial_name))
+        out = dict(key=key,**data)
+        if initial_name:
+            out['set_name'] = initial_name
+        return out
 
     def run(self,b,user):
         budget=b.get('max_refills',0)

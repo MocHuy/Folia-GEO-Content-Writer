@@ -80,7 +80,7 @@ class BrandProfilesAPI:
                     return {'brand': brand, 'brandHash': brand_hash}
                 if method != 'POST':
                     raise ApiError(405, 'Phương thức không hỗ trợ.')
-                if set(body) != {'expectedBrandHash', 'personas'}:
+                if not {'expectedBrandHash', 'personas'} <= set(body) or set(body) - {'expectedBrandHash', 'personas', 'competitors', 'topics'}:
                     raise ApiError(400, 'Cần expectedBrandHash và danh sách chân dung.')
                 if body['expectedBrandHash'] != brand_hash or self.repo.brand_versions():
                     raise ApiError(409, 'Hồ sơ tòa soạn đã đổi. Hãy tải lại trước khi lưu.')
@@ -92,9 +92,43 @@ class BrandProfilesAPI:
                     raise ApiError(400, 'Mỗi chân dung cần tên hoặc nhãn và nhu cầu.')
                 brand['personas'] = [dict(name=text(row['name'], 'Tên hoặc nhãn chân dung', 1, 200),
                                            need=text(row['need'], 'Nhu cầu', 1, 2000)) for row in personas]
+                if 'competitors' in body:
+                    raw_competitors = body['competitors']
+                    if not isinstance(raw_competitors, list) or len(raw_competitors) > 20:
+                        raise ApiError(400, 'Danh sách đối thủ cần từ 0 đến 20 mục.')
+                    parsed_competitors = []
+                    for row in raw_competitors:
+                        if isinstance(row, str):
+                            c_name = text(row, 'Tên đối thủ', 1, 120)
+                            c_aliases = []
+                        elif isinstance(row, dict) and 'name' in row and set(row) <= {'name', 'aliases'}:
+                            c_name = text(row['name'], 'Tên đối thủ', 1, 120)
+                            raw_aliases = row.get('aliases') or []
+                            if not isinstance(raw_aliases, list) or len(raw_aliases) > 10:
+                                raise ApiError(400, 'Tên gọi khác của đối thủ không hợp lệ.')
+                            c_aliases = [text(a, 'Tên gọi khác', 1, 120) for a in raw_aliases]
+                        else:
+                            raise ApiError(400, 'Mỗi đối thủ cần có tên hợp lệ.')
+                        parsed_competitors.append(dict(name=c_name, aliases=c_aliases))
+                    brand['competitors'] = parsed_competitors
+                onboarding_topics = []
+                if 'topics' in body:
+                    raw_topics = body['topics']
+                    if not isinstance(raw_topics, list) or len(raw_topics) > 3:
+                        raise ApiError(400, 'Danh sách chủ đề cần từ 0 đến 3 mục.')
+                    seen_topics = set()
+                    for item in raw_topics:
+                        topic_value = text(item, 'Chủ đề trọng tâm', 1, 160)
+                        key = topic_value.lower()
+                        if key not in seen_topics:
+                            seen_topics.add(key)
+                            onboarding_topics.append(topic_value)
                 document = checked_profile(workspace_profile(brand))
+                analysis = {'workspaceBrand': brand}
+                if onboarding_topics:
+                    analysis['onboardingTopics'] = onboarding_topics
                 record = self.repo.save_brand_profile(document, expected_version=0, actor=user['username'],
-                    origin='user', analysis={'workspaceBrand': brand})
+                    origin='user', analysis=analysis)
                 return {'profile': document, 'saved': {'id': document['id'], 'version': 1,
                         'profileHash': record['profileHash']}, 'origin': 'user',
                         'attempts': 0, 'repairs': 0, 'suggestions': []}

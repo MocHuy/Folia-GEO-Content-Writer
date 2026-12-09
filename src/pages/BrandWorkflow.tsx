@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, CircleAlert, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
-import { api, post } from "../api";
+import { ArrowRight, Check, CircleAlert, Loader2, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { api, currentNewsroomId, post } from "../api";
 import { PageHeading } from "../components";
 import BriefAnalysisPanel from "../features/brand-brief/BriefAnalysisPanel";
 import NewsroomBrandProfile from "../features/brand-brief/NewsroomBrandProfile";
@@ -9,6 +9,12 @@ import type { BrandFields } from "../features/brand-brief/BrandFieldsEditor";
 import type { NewsroomBrand } from "../features/brand-brief/NewsroomBrandProfile";
 import type { BrandProfile, BriefAnalysisResult, BriefAnalyzer } from "../features/brand-brief/types";
 import BrandPromptGeneration, { savePromptInput } from "../features/prompt-generation/BrandPromptGeneration";
+import {
+  dismissBackgroundPromptJob,
+  isBackgroundPromptRunning,
+  retryBackgroundPromptJob,
+  useBackgroundPromptJob,
+} from "../features/prompt-generation/backgroundPromptJob";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
 import type { PromptResult, PromptSet, SavedPromptInput } from "../features/prompt-generation/types";
 import PromptDedup from "./PromptDedup";
@@ -23,7 +29,24 @@ const stepStateText: Record<StepState, string> = {
 };
 type SavedSet = { key: string; promptSet: PromptSet; status: string; name?: string };
 const SET_NAME_LIMIT = 80;
-const setLabel = (item: SavedSet) => item.name || item.promptSet.topics.join(", ");
+const CLAUSE_SPLIT_RE = /\s+(?:và|cho|để|với)\s+|[,;:]\s*/i;
+function shortTopicSetLabel(topics: string[], fallbackNumber?: number) {
+  const cleaned = topics.map(t => t.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const fallback = fallbackNumber ? `Bộ câu hỏi ${fallbackNumber}` : "Bộ câu hỏi trọng tâm";
+  if (!cleaned.length) return fallback;
+  const [first, ...rest] = cleaned;
+  if (!rest.length && first.length <= 38) return first;
+  const clause = first.split(CLAUSE_SPLIT_RE)[0]?.replace(/[,;:-]+$/, "").trim() || "";
+  if (clause.length >= 6 && clause.length <= 28) {
+    return rest.length > 0 ? `${clause} (+${rest.length} chủ đề)` : clause;
+  }
+  return fallback;
+}
+const setLabel = (item: SavedSet) => item.name || shortTopicSetLabel(item.promptSet.topics);
+function compactSetLabel(item: SavedSet, index: number, total: number) {
+  if (item.name) return item.name;
+  return shortTopicSetLabel(item.promptSet.topics, Math.max(1, total - index));
+}
 // The server keeps one set per topic combination; this mirrors its grouping.
 const topicKey = (topics: string[]) => [...new Set(topics.map(topic => topic.split(/\s+/).filter(Boolean).join(" ").toLowerCase()))].sort().join("|");
 const setStatusLabels: Record<string, string> = {
@@ -62,7 +85,7 @@ function resultFromSet(prompts: PromptSet, key: string): PromptResult {
   };
 }
 
-export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, onDirtyChange, onOpenSources, onOpenArticles }: {
+export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, onDirtyChange, onOpenSources, onOpenArticles, isAdmin = false }: {
   resumeKey: string;
   view: BrandView;
   onNavigate: (view: BrandView) => void;
@@ -70,6 +93,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   onDirtyChange: (dirty: boolean) => void;
   onOpenSources?: () => void;
   onOpenArticles?: () => void;
+  isAdmin?: boolean;
 }) {
   // Câu hỏi khách hàng is one page: generation (genPhase) then dedup (phase) of the saved set.
   const [genPhase, setGenPhase] = useState("idle");
@@ -94,6 +118,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   // Rename and delete act on the open set, inline in the set row.
   const [setEdit, setSetEdit] = useState<{ kind: "rename"; value: string } | { kind: "delete" }>();
   const [setSaving, setSetSaving] = useState(false);
+  const [setSuggesting, setSetSuggesting] = useState(false);
   const [setError, setSetError] = useState("");
   const [replacedNote, setReplacedNote] = useState("");
   const setRow = useRef<HTMLDivElement>(null);
@@ -115,6 +140,29 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const [usingProfile, setUsingProfile] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
+  const [onboardingTopics, setOnboardingTopics] = useState<string[]>([]);
+
+  const activeRoomId = currentNewsroomId();
+  const bgPromptJob = useBackgroundPromptJob(activeRoomId);
+  const bgPromptRunning = isBackgroundPromptRunning(bgPromptJob);
+
+  useEffect(() => {
+    const onUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ roomId?: string }>).detail;
+      if (!detail?.roomId || detail.roomId === activeRoomId) {
+        setLoadAttempt(value => value + 1);
+        void onApplied().catch(() => {});
+      }
+    };
+    window.addEventListener("folio:prompts-updated", onUpdated);
+    return () => window.removeEventListener("folio:prompts-updated", onUpdated);
+  }, [activeRoomId, onApplied]);
+
+  useEffect(() => {
+    if (view === "questions" && bgPromptJob?.phase === "done" && sets.length > 0) {
+      dismissBackgroundPromptJob(activeRoomId);
+    }
+  }, [activeRoomId, bgPromptJob?.phase, sets.length, view]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,10 +184,14 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
         }
         const record = await api<{
           profile: BrandProfile; profileHash: string; origin: string;
-          analysis?: Partial<Pick<BriefAnalysisResult, "suggestions" | "attempts" | "repairs" | "manualEdit">> | null;
+          analysis?: (Partial<Pick<BriefAnalysisResult, "suggestions" | "attempts" | "repairs" | "manualEdit">> & { onboardingTopics?: string[] }) | null; // ui-lint-ignore: TypeScript intersection, not display text.
         }>(`/brand-profiles/${encodeURIComponent(latest.id)}/versions/${latest.version}`, { signal });
         if (signal.aborted) return;
         const brand = record.profile;
+        const savedTopics = Array.isArray(record.analysis?.onboardingTopics)
+          ? record.analysis.onboardingTopics.map(t => String(t).trim()).filter(Boolean).slice(0, 3)
+          : [];
+        setOnboardingTopics(savedTopics);
         setRestoredBrief({
           origin: record.origin === "fixture" ? "fixture" : record.origin === "user" ? "user" : "provider",
           manualEdit: record.analysis?.manualEdit,
@@ -235,6 +287,25 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
   function focusSetRow() {
     requestAnimationFrame(() => setRow.current?.querySelector<HTMLElement>("select, input")?.focus());
+  }
+
+  async function suggestSetName() {
+    if (!openSet || setSaving || setSuggesting) return;
+    setSetSuggesting(true);
+    setSetError("");
+    try {
+      const res = await post<{ name?: string }>("/newsrooms/suggest-set-name", {
+        brandName: profile?.attributes.name || "",
+        topics: openSet.promptSet.topics,
+      });
+      if (res.name) {
+        setSetEdit({ kind: "rename", value: res.name });
+      }
+    } catch (cause) {
+      setSetError(cause instanceof Error ? cause.message : "AI chưa gợi ý được tên bộ câu hỏi.");
+    } finally {
+      setSetSuggesting(false);
+    }
   }
 
   async function renameSet(value: string) {
@@ -440,23 +511,24 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
   if (restoring) return <p role="status">Đang tải tiến độ thương hiệu đã lưu…</p>;
 
-  const generating = genPhase === "generating";
+  const bgGenerating = bgPromptRunning && bgPromptJob?.phase !== "deduping";
+  const bgDeduping = bgPromptRunning && bgPromptJob?.phase === "deduping";
+  const generating = genPhase === "generating" || bgGenerating;
   const generationFailed = genPhase === "failed";
-  const filtering = !generating && (handoffPending || phase === "filtering" || phase === "pending");
+  const filtering = !generating && (handoffPending || bgDeduping || phase === "filtering" || phase === "pending");
   const hasSet = !!inputKey && !generating;
   const dedupAttention = ["needs_review", "not_passed", "failed"].includes(phase);
   const passed = hasSet && !filtering && phase === "passed";
   const steps: { label: string; state: StepState }[] = [
-    { label: "Sinh câu hỏi", state: generating ? "active" : hasSet || candidate || generationFailed ? "done" : "todo" },
-    { label: "Kiểm tra quy tắc", state: generationFailed ? "attention" : !generating && (hasSet || candidate) ? "done" : "todo" },
-    { label: "Lọc trùng", state: !hasSet ? "todo" : filtering ? "active" : passed ? "done" : dedupAttention ? "attention" : "todo" },
+    { label: "Sinh câu hỏi", state: generating ? "active" : hasSet || candidate || bgDeduping || generationFailed ? "done" : "todo" },
+    { label: "Kiểm tra quy tắc", state: generationFailed ? "attention" : !generating && (hasSet || candidate || bgDeduping) ? "done" : "todo" },
+    { label: "Lọc trùng", state: bgDeduping ? "active" : !hasSet ? "todo" : filtering ? "active" : passed ? "done" : dedupAttention ? "attention" : "todo" },
     { label: "Đã lưu", state: passed ? "done" : "todo" },
   ];
   const busyPhase = generating || filtering;
   const status = generating ? "Đang sinh và kiểm tra câu hỏi…"
     : generationFailed ? "Cần xử lý trước khi lưu"
     : filtering ? "Đang lọc trùng và bổ sung nếu thiếu…"
-    : passed ? "Bộ câu hỏi đã được lưu"
     : hasSet && phase === "needs_review" ? "Cần bạn rà soát các cặp câu"
     : hasSet && dedupAttention ? "Cần xử lý trước khi lưu" : "";
   const original = input && (candidate?.prompt_set === input.promptSet ? candidate : resultFromSet(input.promptSet, input.key));
@@ -503,6 +575,54 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
     </div>
 
     <div className="brand-questions" hidden={view !== "questions"}>
+      {bgPromptJob && (bgPromptRunning || bgPromptJob.phase === "error") && (
+        <div
+          className={`brand-bg-job-banner${bgPromptJob.phase === "error" ? " is-error" : ""}`}
+          role={bgPromptJob.phase === "error" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          <div className="brand-bg-job-head">
+            <div className="brand-bg-job-copy">
+              <strong>
+                {bgPromptRunning && <Loader2 size={14} className="spin" aria-hidden="true" />}
+                {bgPromptRunning
+                  ? bgPromptJob.label
+                  : "Sinh bộ câu hỏi ở nền gặp gián đoạn"}
+              </strong>
+              <p>
+                {bgPromptRunning
+                  ? `Chủ đề: ${bgPromptJob.topics.join(", ")}. Bạn vẫn có thể làm việc ở mục khác, thanh tiến độ sẽ cập nhật trên thanh bên.`
+                  : bgPromptJob.error || "Chưa hoàn tất sinh bộ câu hỏi."}
+              </p>
+            </div>
+            {bgPromptRunning ? (
+              <span className="brand-bg-job-pct">{bgPromptJob.progress}%</span>
+            ) : (
+              <div className="brand-bg-job-actions">
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => retryBackgroundPromptJob(activeRoomId)}
+                >
+                  Thử lại
+                </button>
+                <button
+                  type="button"
+                  className="button button-secondary"
+                  onClick={() => dismissBackgroundPromptJob(activeRoomId)}
+                >
+                  Đóng
+                </button>
+              </div>
+            )}
+          </div>
+          {bgPromptRunning && (
+            <div className="brand-bg-job-bar" aria-hidden="true">
+              <span style={{ width: `${bgPromptJob.progress}%` }} />
+            </div>
+          )}
+        </div>
+      )}
       {!profile || awaitingUse ? <div className="brand-questions-empty">
         <p>{readyProfile && !awaitingUse
           ? "Hồ sơ thương hiệu đã sẵn sàng. Dùng hồ sơ này để sinh bộ câu hỏi khách hàng."
@@ -511,103 +631,150 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
           ? <button type="button" className="button button-primary" disabled={usingProfile}
               onClick={() => void useProfile(readyProfile)}>Dùng hồ sơ này</button>
           : <button type="button" className="button button-secondary" onClick={() => onNavigate("profile")}>Mở hồ sơ thương hiệu</button>}
-      </div> : <>
-        {sets.length > 0 && <div className="brand-sets-wrap">
-          <div className="brand-sets" ref={setRow}>
-            {setEdit?.kind === "rename" ? <form className="brand-sets-rename" onSubmit={event => {
-                event.preventDefault();
-                void renameSet(setEdit.value);
-              }}>
-              <label className="brand-sets-picker">
-                <span>Tên bộ câu hỏi</span>
-                <input autoFocus value={setEdit.value} maxLength={SET_NAME_LIMIT} disabled={setSaving}
-                  placeholder={openSet?.promptSet.topics.join(", ")}
-                  onChange={event => setSetEdit({ kind: "rename", value: event.target.value })}
-                  onKeyDown={event => { if (event.key === "Escape") { setSetEdit(undefined); focusSetRow(); } }} />
-              </label>
-              <button type="submit" className="button button-primary" disabled={setSaving}>Lưu tên</button>
-              <button type="button" className="button button-secondary" disabled={setSaving}
-                onClick={() => { setSetEdit(undefined); setSetError(""); focusSetRow(); }}>Hủy</button>
-            </form> : <>
-              <label className="brand-sets-picker">
-                <span>Bộ câu hỏi</span>
-                <select value={creating ? "" : inputKey} disabled={busyPhase || setSaving} onChange={event => chooseSet(event.target.value)}>
-                  {creating && <option value="">Bộ mới, chưa tạo</option>}
-                  {sets.map(item => <option key={item.key} value={item.key}>
-                    {setLabel(item)} · {item.promptSet.prompts.length} câu · {setStatusLabels[item.status] ?? item.status}
-                  </option>)}
-                </select>
-              </label>
-              {openSet && !creating && <div className="brand-sets-tools">
-                <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
-                  aria-label={`Đổi tên bộ ${setLabel(openSet)}`} title="Đổi tên"
-                  onClick={() => { setSetError(""); setSetEdit({ kind: "rename", value: openSet.name ?? "" }); }}>
-                  <Pencil size={15} aria-hidden="true" /></button>
-                <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
-                  aria-label={`Xóa bộ ${setLabel(openSet)}`} title="Xóa"
-                  onClick={() => { setSetError(""); setSetEdit({ kind: "delete" }); }}>
-                  <Trash2 size={15} aria-hidden="true" /></button>
-              </div>}
-              <span className="brand-sets-count">{sets.length} bộ đã lưu</span>
-              {creating
-                ? <button type="button" className="button button-secondary" disabled={busyPhase}
-                    onClick={() => chooseSet(sets.some(item => item.key === previousKey) ? previousKey : sets[0].key)}>Hủy tạo bộ mới</button>
-                : <button type="button" className="button button-secondary" disabled={busyPhase || setSaving} onClick={startNewSet}>
-                    <Plus size={15} aria-hidden="true" /> Tạo bộ câu hỏi mới</button>}
-            </>}
-          </div>
-          {setEdit?.kind === "delete" && openSet && <div className="brand-sets-confirm" role="alertdialog"
-              aria-label="Xác nhận xóa bộ câu hỏi" aria-describedby="brand-sets-confirm-text">
-            <p id="brand-sets-confirm-text"><strong>Xóa bộ “{setLabel(openSet)}”?</strong> Bộ sẽ không còn trong danh sách
-              và không chọn được để đo nữa. Kết quả các lần đo đã dùng bộ này vẫn được giữ.</p>
-            <button type="button" className="button brand-sets-danger" disabled={setSaving} autoFocus
-              onClick={() => void deleteSet()}>{setSaving ? "Đang xóa…" : "Xóa bộ"}</button>
-            <button type="button" className="button button-secondary" disabled={setSaving}
-              onClick={() => { setSetEdit(undefined); focusSetRow(); }}>Giữ lại</button>
-          </div>}
-          {setError && <p className="brand-sets-error" role="alert">{setError}</p>}
-          {creating && <p className="brand-sets-note">Mỗi tổ hợp chủ đề chỉ giữ một bộ. Nếu bộ mới trùng chủ đề với bộ đã lưu, bộ mới sẽ thay bộ cũ; kết quả các lần đo cũ vẫn được giữ.</p>}
-          {!creating && replacedNote && <p className="brand-sets-note" role="status">{replacedNote}</p>}
-        </div>}
-        <div className="brand-questions-bar">
-          <ol ref={progressList} tabIndex={-1} className="brand-progress" aria-label="Tiến trình tạo bộ câu hỏi">
+      </div> : (() => {
+        const compactContext = !!inputKey && !generating && !handoffError;
+        const unifiedSheet = compactContext && !creating;
+        const progressAndStatus = <>
+          <ol ref={progressList} tabIndex={-1} className={`brand-progress${passed ? " is-quiet" : ""}`} aria-label="Tiến trình tạo bộ câu hỏi">
             {steps.map(({ label, state }, index) => <li key={label} data-state={state}>
               <span className="brand-progress-mark" aria-hidden="true">
-                {state === "done" ? <Check size={13} /> : state === "active" ? <Loader2 size={13} className="spin" />
-                  : state === "attention" ? <CircleAlert size={13} /> : index + 1}
+                {state === "done" ? <Check size={12} /> : state === "active" ? <Loader2 size={12} className="spin" />
+                  : state === "attention" ? <CircleAlert size={12} /> : index + 1}
               </span>
               <span className="brand-progress-label">{label}</span>
               <span className="sr-only">: {stepStateText[state]}</span>
             </li>)}
           </ol>
-          <div className="brand-questions-side">
-            {status && <p className={`brand-questions-status${passed ? " is-done" : ""}`} role="status" aria-live="polite">
-              {busyPhase && <Loader2 size={14} className="spin" aria-hidden="true" />}{status}
-            </p>}
-            {passed && measureKey && <button type="button" className="button button-primary" onClick={() => {
-              setMeasurementInput(measureKey);
-              onNavigate("measure");
-            }}>Đo độ hiện diện <ArrowRight size={15} aria-hidden="true" /></button>}
+          {(status || (sets.length === 0 && passed && measureKey)) && (
+            <div className="brand-questions-side">
+              {status && <p className={`brand-questions-status${passed ? " is-done" : ""}`} role="status" aria-live="polite">
+                {busyPhase && <Loader2 size={14} className="spin" aria-hidden="true" />}{status}
+              </p>}
+              {sets.length === 0 && passed && measureKey && <button type="button" className="button button-primary" onClick={() => {
+                setMeasurementInput(measureKey);
+                onNavigate("measure");
+              }}>Đo độ hiện diện <ArrowRight size={15} aria-hidden="true" /></button>}
+            </div>
+          )}
+        </>;
+        return <>
+          <div className={unifiedSheet ? "brand-questions-sheet" : "brand-questions-flow"}>
+            {sets.length > 0 && <div className="brand-sets-wrap">
+              {creating ? (
+                <div className="brand-sets-creating-bar">
+                  <div className="brand-sets-creating-copy">
+                    <strong>Tạo bộ câu hỏi mới</strong>
+                    <span>Mỗi tổ hợp chủ đề giữ một bộ câu hỏi; kết quả các lần đo cũ vẫn được giữ nguyên.</span>
+                  </div>
+                  <button type="button" className="button button-secondary" disabled={busyPhase}
+                    onClick={() => chooseSet(sets.some(item => item.key === previousKey) ? previousKey : sets[0].key)}>
+                    Hủy tạo bộ mới
+                  </button>
+                </div>
+              ) : (
+                <div className="brand-sets" ref={setRow}>
+                  {setEdit?.kind === "rename" ? <form className="brand-sets-rename" onSubmit={event => {
+                      event.preventDefault();
+                      void renameSet(setEdit.value);
+                    }}>
+                    <label className="brand-sets-picker is-inline">
+                      <span>Tên bộ câu hỏi</span>
+                      <input autoFocus value={setEdit.value} maxLength={SET_NAME_LIMIT} disabled={setSaving || setSuggesting}
+                        placeholder={openSet ? shortTopicSetLabel(openSet.promptSet.topics) : "Ví dụ: Camera 200MP và sạc nhanh"}
+                        onChange={event => setSetEdit({ kind: "rename", value: event.target.value })}
+                        onKeyDown={event => { if (event.key === "Escape") { setSetEdit(undefined); focusSetRow(); } }} />
+                    </label>
+                    <button type="button" className="button button-secondary" disabled={setSaving || setSuggesting}
+                      onClick={() => void suggestSetName()} title="Dùng AI tóm tắt chủ đề thành tên ngắn gọn">
+                      {setSuggesting ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+                      {setSuggesting ? "Đang gợi ý…" : "Gợi ý AI"}
+                    </button>
+                    <button type="submit" className="button button-primary" disabled={setSaving || setSuggesting}>Lưu tên</button>
+                    <button type="button" className="button button-secondary" disabled={setSaving || setSuggesting}
+                      onClick={() => { setSetEdit(undefined); setSetError(""); focusSetRow(); }}>Hủy</button>
+                  </form> : <>
+                    <div className="brand-sets-left">
+                      <label className="brand-sets-picker is-inline">
+                        <span>Bộ câu hỏi</span>
+                        <select value={inputKey} disabled={busyPhase || setSaving} onChange={event => chooseSet(event.target.value)}>
+                          {sets.map((item, idx) => <option key={item.key} value={item.key}>
+                            {compactSetLabel(item, idx, sets.length)} · {item.promptSet.prompts.length} câu · {setStatusLabels[item.status] ?? item.status}
+                          </option>)}
+                        </select>
+                      </label>
+                      {openSet && <div className="brand-sets-tools">
+                        <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
+                          aria-label={`Đổi tên bộ ${setLabel(openSet)}`} title="Đổi tên bộ câu hỏi"
+                          onClick={() => { setSetError(""); setSetEdit({ kind: "rename", value: openSet.name ?? "" }); }}>
+                          <Pencil size={14} aria-hidden="true" /></button>
+                        <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
+                          aria-label={`Xóa bộ ${setLabel(openSet)}`} title="Xóa bộ câu hỏi"
+                          onClick={() => { setSetError(""); setSetEdit({ kind: "delete" }); }}>
+                          <Trash2 size={14} aria-hidden="true" /></button>
+                      </div>}
+                      <span className="brand-sets-count">{sets.length} bộ đã lưu</span>
+                    </div>
+                    <div className="brand-sets-actions">
+                      <button type="button" className="button button-secondary" disabled={busyPhase || setSaving} onClick={startNewSet}>
+                        <Plus size={15} aria-hidden="true" /> Tạo bộ câu hỏi mới
+                      </button>
+                      {passed && measureKey && <button type="button" className="button button-primary" onClick={() => {
+                        setMeasurementInput(measureKey);
+                        onNavigate("measure");
+                      }}>Đo độ hiện diện <ArrowRight size={15} aria-hidden="true" /></button>}
+                    </div>
+                  </>}
+                </div>
+              )}
+              {setEdit?.kind === "delete" && openSet && <div className="brand-sets-confirm" role="alertdialog"
+                  aria-label="Xác nhận xóa bộ câu hỏi" aria-describedby="brand-sets-confirm-text">
+                <p id="brand-sets-confirm-text"><strong>Xóa bộ “{setLabel(openSet)}”?</strong> Bộ sẽ không còn trong danh sách
+                  và không chọn được để đo nữa. Kết quả các lần đo đã dùng bộ này vẫn được giữ.</p>
+                <button type="button" className="button brand-sets-danger" disabled={setSaving} autoFocus
+                  onClick={() => void deleteSet()}>{setSaving ? "Đang xóa…" : "Xóa bộ"}</button>
+                <button type="button" className="button button-secondary" disabled={setSaving}
+                  onClick={() => { setSetEdit(undefined); focusSetRow(); }}>Giữ lại</button>
+              </div>}
+              {setError && <p className="brand-sets-error" role="alert">{setError}</p>}
+              {!creating && replacedNote && <p className="brand-sets-note" role="status">{replacedNote}</p>}
+            </div>}
+            <div className={`brand-questions-bar${compactContext ? " is-compact-context" : ""}`}>
+              {compactContext ? (
+                <div className="brand-workflow-panel brand-topics is-compact">
+                  <BrandPromptGeneration key={`${profile.id}/${profile.version}/${panelKey}`} profile={profile}
+                    initialResult={restoredPrompt}
+                    initialTopics={input?.promptSet.topics ?? []}
+                    showTechnical={isAdmin}
+                    compactHeaderRight={<div className="brand-compact-meta-right">{progressAndStatus}</div>}
+                    handoff={{ integrated: true, collapsed: true, onGenerated: generateAndFilter, onProgress: setGenPhase,
+                      onResultChange, open: openDedup, pending: handoffPending, error: handoffError,
+                      savedSet: input?.promptSet }} />
+                </div>
+              ) : progressAndStatus}
+            </div>
+            {handoffError && <p role="alert" className="error-inline">{handoffError}</p>}
+            {(!inputKey || generating || !!handoffError) && (
+              <div className="brand-workflow-panel brand-topics">
+                <BrandPromptGeneration key={`${profile.id}/${profile.version}/${panelKey}`} profile={profile}
+                  initialResult={restoredPrompt}
+                  initialTopics={!creating && sets.length === 0 ? (onboardingTopics.length > 0 ? onboardingTopics : (bgPromptJob?.topics ?? [])) : []}
+                  showTechnical={isAdmin}
+                  handoff={{ integrated: true, collapsed: !!inputKey, onGenerated: generateAndFilter, onProgress: setGenPhase,
+                    onResultChange, open: openDedup, pending: handoffPending, backgroundBusy: bgPromptRunning, error: handoffError,
+                    savedSet: input?.promptSet }} />
+              </div>
+            )}
+            {inputKey && !generating && <div className="brand-workflow-filter">
+              <PromptDedup key={inputKey + "/" + String(handoffPending)} readOnly={false} inputKey={inputKey} onState={onDedupState} showTechnical={isAdmin} />
+            </div>}
           </div>
-        </div>
-        {handoffError && <p role="alert" className="error-inline">{handoffError}</p>}
-        {/* With a set open, profile and topics read as one line of the header, not a third frame. */}
-        <div className={`brand-workflow-panel brand-topics${inputKey && !generating && !handoffError ? " is-compact" : ""}`}>
-          <BrandPromptGeneration key={`${profile.id}/${profile.version}/${panelKey}`} profile={profile}
-            initialResult={restoredPrompt}
-            handoff={{ integrated: true, collapsed: !!inputKey, onGenerated: generateAndFilter, onProgress: setGenPhase,
-              onResultChange, open: openDedup, pending: handoffPending, error: handoffError,
-              savedSet: input?.promptSet }} />
-        </div>
-        {inputKey && !generating && <div className="brand-workflow-filter">
-          <PromptDedup key={inputKey + "/" + String(handoffPending)} readOnly={false} inputKey={inputKey} onState={onDedupState} />
-        </div>}
-        {original && !generating && <details className="brand-questions-origin">
-          <summary>Bản trước lọc trùng · Bộ câu hỏi v{original.prompt_set.version} · {original.prompt_set.prompts.length} câu</summary>
-          <p>Bộ câu hỏi vừa sinh, đã đạt kiểm tra quy tắc, trước khi loại câu trùng nghĩa. Dùng để đối chiếu; bộ dùng để đo là bảng ở trên.</p>
-          <PromptGenerationPanel brand={profile} generate={viewOnly} mode="provider" suppliedResult={original} />
-        </details>}
-      </>}
+          {original && !generating && !passed && <details className="brand-questions-origin">
+            <summary>Bản trước lọc trùng · Bộ câu hỏi v{original.prompt_set.version} · {original.prompt_set.prompts.length} câu</summary>
+            <p>Bộ câu hỏi vừa sinh, đã đạt kiểm tra quy tắc, trước khi loại câu trùng nghĩa. Dùng để đối chiếu; bộ dùng để đo là bảng ở trên.</p>
+            <PromptGenerationPanel brand={profile} generate={viewOnly} mode="provider" suppliedResult={original} />
+          </details>}
+        </>;
+      })()}
     </div>
   </section>;
 }
