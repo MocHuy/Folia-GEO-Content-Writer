@@ -309,7 +309,7 @@ class ArticleAPI:
             if not article.get('outline') or not article.get('writerContractVersion') or not article.get('content'):
                 raise ApiError(409, 'Cần có bản thảo trước khi nhắn Bé Gạo sửa bài.')
             recipient = body.get('recipient', 'writer')
-            if recipient not in ('research', 'outline', 'writer', 'check', 'editor'):
+            if recipient not in ('research', 'curator', 'outline', 'writer', 'check', 'editor'):
                 raise ApiError(400, 'Chọn một bé trong tòa soạn.')
             request = {'kind': kind, 'recipient': recipient, 'note': text(body.get('note'), 'Tin nhắn', 3, 1000)}
         elif kind == 'outline':
@@ -418,16 +418,20 @@ class ArticleAPI:
             a.pop('n5ApprovalId', None)
             log(a, 'review', 'Yêu cầu sửa: ' + reason, 'warning')
         elif action == 'run':
-            if b.get('stopResearch') is True:
-                if a['status'] != 'researching' or a.get('stageIndex', -1) >= 0:
+            if b.get('stop') is True or b.get('stopResearch') is True:
+                if b.get('stopResearch') is True and not b.get('stop') and (a['status'] != 'researching' or a.get('stageIndex', -1) >= 0):
                     raise ApiError(409, 'Chỉ dừng nghiên cứu đang chạy.')
+                if a['status'] not in ACTIVE:
+                    raise ApiError(409, 'Chỉ dừng bài đang xử lý.')
+                stage = ('research' if a['status'] == 'researching'
+                         else {0: 'writer', 1: 'fact-check', 2: 'editor'}.get(a.get('stageIndex', 0), 'workflow'))
                 if a['id'] in store.live_activity:
                     live = store.live_activity.get(a['id']) or {}
                     store.live_activity[a['id']] = {**live, 'stopRequested': True,
-                        'message': 'Đang dừng nghiên cứu sau thao tác hiện tại.'}
+                        'message': 'Đang dừng theo yêu cầu sau thao tác hiện tại.'}
                     return view(a, store.live_activity[a['id']])
-                a.update(status='failed', lastError='Đã dừng nghiên cứu theo yêu cầu.',
-                         lastFailure={'stage': 'research', 'code': 'user_stopped'})
+                a.update(status='failed', lastError='Đã dừng theo yêu cầu. Bạn có thể chọn Viết tiếp hoặc Viết lại.',
+                         lastFailure={'stage': stage, 'code': 'user_stopped'}, updatedAt=now())
                 store.save()
                 return view(a)
             if a['status'] in ACTIVE or a['status'] == 'published':
@@ -487,7 +491,9 @@ class ArticleAPI:
             if b.get('resumeStage') is True or b.get('restartStage') is True:
                 research_stopped = (a.get('engine') == 'ai' and a.get('stageIndex', -1) < 0
                                     and a['status'] in {'failed', 'review'})
-                if a['status'] not in {'paused_by_budget', 'failed_budget'} and not research_stopped:
+                user_stopped = (a.get('engine') == 'ai' and a['status'] == 'failed'
+                                and (a.get('lastFailure') or {}).get('code') == 'user_stopped')
+                if a['status'] not in {'paused_by_budget', 'failed_budget'} and not research_stopped and not user_stopped:
                     raise ApiError(409, 'Chỉ tiếp tục giai đoạn đã dừng.')
                 self.use_current_model(a)
                 stage = a.get('budgetStage', 'research')
@@ -517,6 +523,7 @@ class ArticleAPI:
                 index = a.get('stageIndex', -1)
                 a.update(status='researching' if index < 0 else 'writing' if index == 0 else 'checking',
                          lastError=None, lastFailure=None, updatedAt=now())
+                log(a, 'resume', 'Tiếp tục xử lý từ điểm đã dừng.')
                 store.save()
                 return view(a)
             if b.get('resumeWriting') is True:

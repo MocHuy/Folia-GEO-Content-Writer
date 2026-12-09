@@ -71,3 +71,29 @@ def test_live_evidence_view_does_not_mutate_persisted_article(tmp_path):
     assert view['sourceIds'] == ['selected']
     assert view['status'] == 'researching'
     assert article == before
+
+
+def test_stop_and_resume_works_during_writing_and_checking(tmp_path):
+    app, article, client = setup_article(tmp_path)
+    endpoint = f"/api/articles/{article['id']}/run"
+    # Stop during writing stage (stageIndex=0)
+    article.update(status='writing', stageIndex=0)
+    app.state.store.save()
+    stopped = client.post(endpoint, json={'stop': True})
+    assert stopped.status_code == 200
+    assert stopped.json()['status'] == 'failed'
+    assert article['lastFailure'] == {'stage': 'writer', 'code': 'user_stopped'}
+    resumed = client.post(endpoint, json={'resumeStage': True})
+    assert resumed.status_code == 200
+    assert resumed.json()['status'] == 'writing'
+
+    # Stop during checking stage (stageIndex=1)
+    article.update(status='checking', stageIndex=1)
+    app.state.store.save()
+    stopped_check = client.post(endpoint, json={'stop': True})
+    assert stopped_check.status_code == 200
+    assert article['lastFailure'] == {'stage': 'fact-check', 'code': 'user_stopped'}
+    resumed_check = client.post(endpoint, json={'resumeStage': True})
+    assert resumed_check.status_code == 200
+    assert resumed_check.json()['status'] == 'checking'
+

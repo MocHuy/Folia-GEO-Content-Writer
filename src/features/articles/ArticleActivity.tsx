@@ -9,7 +9,7 @@ import {
   RotateCcw,
   Send,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   agentByNode,
   articleAgents,
@@ -91,6 +91,7 @@ export default function ArticleActivity({
   onRevise,
   onOutline,
   onSend,
+  draftMessage,
   canRestore,
   onRestored,
   onUpdated,
@@ -102,6 +103,7 @@ export default function ArticleActivity({
   onRevise?: () => void;
   onOutline?: () => void;
   onSend?: (note: string, recipient: ArticleAgent) => Promise<void>;
+  draftMessage?: { id: number; recipient: ArticleAgent; note: string } | null;
   canRestore?: boolean;
   onRestored?: () => Promise<void>;
   onUpdated?: () => Promise<void>;
@@ -114,20 +116,51 @@ export default function ArticleActivity({
   const [recipient, setRecipient] = useState<ArticleAgent>("writer");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [draftFlash, setDraftFlash] = useState(false);
   const chat = useRef<HTMLDivElement>(null);
   const chatList = useRef<HTMLOListElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const historyButton = useRef<HTMLButtonElement>(null);
   const [readingHistory, setReadingHistory] = useState(false);
+
+  useEffect(() => {
+    if (!draftMessage) return;
+    setRecipient(draftMessage.recipient);
+    setNote(draftMessage.note);
+    setSendError("");
+    setDraftFlash(true);
+    const frame = requestAnimationFrame(() => {
+      const input = composerInputRef.current;
+      if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+        input.scrollIntoView({ block: "nearest" });
+      }
+    });
+    const timer = setTimeout(() => setDraftFlash(false), 1200);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [draftMessage]);
   const latest = article.activityId ?? "";
   const running = isRunning(article.status);
   const current = running ? article.activeActivity : null;
   const persistedIds = new Set(article.trace.map(event => event.id));
   const events = [...article.trace, ...(current?.researchEvents || []).filter(event => !persistedIds.has(event.id))];
   const latestEvents = events.filter((event) => (event.activityId || "") === latest);
-  const failure = latestEvents
-    .slice()
-    .reverse()
-    .find((event) => event.node === "error" || event.node === "stale-result");
+  const hasActiveFailure =
+    !running &&
+    (!!article.lastError ||
+      article.status === "failed" ||
+      article.status === "paused_by_budget" ||
+      article.status === "failed_budget");
+  const failure = hasActiveFailure
+    ? latestEvents
+        .slice()
+        .reverse()
+        .find((event) => event.node === "error" || event.node === "stale-result")
+    : undefined;
   const finished = latestEvents
     .slice()
     .reverse()
@@ -374,13 +407,13 @@ export default function ArticleActivity({
                         {articleAgents.outline.name}
                       </button>
                     ) : <strong>{recovery ? "Hệ thống" : speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
-                    {event.researchEvent?.researchStage && <span>· {event.researchEvent.researchStage === "allowlist" ? "Nghiên cứu trong allowlist" : "Khám phá nguồn"}</span>}
+                    {event.researchEvent?.researchStage && <span>· {event.researchEvent.researchStage === "allowlist" ? "Cắt lọc từ Nguồn tin cậy" : "Tìm kiếm và kiểm duyệt nguồn"}</span>}
                     <time dateTime={event.at}>{timeLabel(event.at)}</time>
                     {event.kind === "passage-note" && <span>Ghi chú</span>}
                   </div>
                   <div className="activity-chat-body">
                     {!!research.length && <ResearchDisclosure entries={research} articleId={article.id} busy={running} onUpdated={onUpdated} sources={article.evidenceSources || []} onSources={onSources}
-                      running={running && activeRole === "research" && run === latest &&
+                      running={running && (activeRole === "research" || activeRole === "curator") && run === latest &&
                         [...events].reverse().find(item => item.researchEvent)?.researchEvent?.researchStage === event.researchEvent?.researchStage} />}
                     {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
                     {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
@@ -408,7 +441,7 @@ export default function ArticleActivity({
               </li>
             );
           })}
-          {activeRole && !(activeRole === "research" && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
+          {activeRole && !((activeRole === "research" || activeRole === "curator") && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
             <li className="activity-chat-message" data-agent={activeRole}>
               <span className="activity-role-icon"><Loader2 className="spin" size={15} /></span>
               <div>
@@ -464,7 +497,7 @@ export default function ArticleActivity({
         </button>
       )}
       {onSend && (
-        <form className="activity-composer" onSubmit={async (event) => {
+        <form className={`activity-composer${draftFlash ? " is-prefilled" : ""}`} onSubmit={async (event) => {
           event.preventDefault();
           if (running || sending || note.trim().length < 3) return;
           setSending(true);
@@ -489,7 +522,7 @@ export default function ArticleActivity({
             </select>
           </label>
           <div className="activity-composer-input">
-            <textarea aria-label="Tin nhắn" rows={2} maxLength={1000} value={note}
+            <textarea ref={composerInputRef} aria-label="Tin nhắn" rows={2} maxLength={1000} value={note}
               placeholder={running ? "Soạn tin nhắn trong khi các bé làm việc…" : recipient === "writer"
                 ? "Ví dụ: Rút gọn mở bài còn hai câu." : `Nhắn ${articleAgents[recipient].name}…`}
               onChange={(event) => setNote(event.target.value)} />

@@ -48,7 +48,7 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
             with store.lock:
                 previous = activities.get(article_id) or {}
                 if previous.get('stopRequested'):
-                    raise ProviderError('user_stopped', 'Đã dừng nghiên cứu theo yêu cầu. Có thể chạy tiếp hoặc chạy lại giai đoạn này.')
+                    raise ProviderError('user_stopped', 'Đã dừng theo yêu cầu. Bạn có thể chọn Viết tiếp hoặc Viết lại.')
                 preview = {'preview': previous['preview']} if 'preview' in previous else {}
                 if previous.get('researchSnapshot'):
                     preview['researchSnapshot'] = previous['researchSnapshot']
@@ -102,7 +102,16 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 on_failure(candidate['lastFailure'])
             log(candidate, "error", candidate["lastError"], "warning")
         with store.lock:
-            activities.pop(article_id, None)
+            live_before_pop = activities.pop(article_id, None) or {}
+            if live_before_pop.get('stopRequested') and candidate.get('status') in ACTIVE:
+                stage = ('research' if candidate['status'] == 'researching'
+                         else {0: 'writer', 1: 'fact-check', 2: 'editor'}.get(candidate.get('stageIndex', 0), 'workflow'))
+                candidate.update(
+                    status='failed',
+                    lastError='Đã dừng theo yêu cầu. Bạn có thể chọn Viết tiếp hoặc Viết lại.',
+                    lastFailure={'stage': stage, 'code': 'user_stopped'},
+                )
+                log(candidate, 'error', candidate['lastError'], 'warning')
             scheduled = bool(before.get('calendarId'))
             with store.atomic_change() if scheduled else nullcontext():
                 ingested = candidate.pop('_ingestedSources', [])

@@ -1,5 +1,7 @@
-import { Check, CircleAlert, FileText, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, CircleAlert, Clock, FileText, Loader2 } from "lucide-react";
 import type { Article } from "../../types";
+import { isRunning } from "../../components";
 import {
   agentByNode,
   agentTask,
@@ -10,11 +12,68 @@ import {
 
 const steps: ArticleAgent[] = [
   "research",
+  "curator",
   "outline",
   "writer",
   "check",
   "editor",
 ];
+
+function computeElapsedMs(article: Article | undefined, running: boolean, nowMs: number): number | null {
+  if (!article) return null;
+  const scoped = article.activityId
+    ? article.trace.filter((event) => event.activityId === article.activityId && event.at)
+    : article.trace.filter((event) => event.at);
+  const timed = scoped
+    .map((event) => ({ event, ms: Date.parse(event.at) }))
+    .filter((item) => Number.isFinite(item.ms))
+    .sort((a, b) => a.ms - b.ms);
+
+  if (!timed.length) {
+    if (!running) return null;
+    const fallback = Date.parse(article.activeActivity?.at || article.updatedAt || article.createdAt);
+    return Number.isFinite(fallback) ? Math.max(0, nowMs - fallback) : 0;
+  }
+
+  let total = 0;
+  let segStart: number | null = timed[0].ms;
+  let lastMs = timed[0].ms;
+
+  for (let i = 1; i < timed.length; i += 1) {
+    const { event, ms } = timed[i];
+    if (segStart === null) {
+      segStart = ms;
+    } else if (event.node === "error") {
+      total += Math.max(0, ms - segStart);
+      segStart = null;
+    }
+    lastMs = ms;
+  }
+
+  if (running) {
+    const activeSince = segStart ?? lastMs;
+    total += Math.max(0, nowMs - activeSince);
+  } else if (segStart !== null) {
+    const updatedMs = Date.parse(article.updatedAt);
+    const endMs =
+      Number.isFinite(updatedMs) && updatedMs >= lastMs && updatedMs - lastMs < 60_000
+        ? updatedMs
+        : lastMs;
+    total += Math.max(0, endMs - segStart);
+  }
+
+  return total;
+}
+
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`;
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
 
 export default function ArticleWorkflow({
   article,
@@ -26,6 +85,15 @@ export default function ArticleWorkflow({
   followControl?: React.ReactNode;
 }) {
   const activity = article?.activeActivity;
+  const running = !!article && isRunning(article.status);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [running, article?.id, article?.activityId]);
+  const elapsedMs = computeElapsedMs(article, running, nowMs);
   const progress = article?.progress ?? 0;
   const current = activity
     ? agentByNode[activity.node]
@@ -42,12 +110,12 @@ export default function ArticleWorkflow({
   const isAI = article?.engine !== "demo";
   const visibleSteps = isAI
     ? steps
-    : steps.filter((step) => step !== "outline" && step !== "editor");
+    : steps.filter((step) => step !== "curator" && step !== "outline" && step !== "editor");
   const rounds = editorialRounds(
     article?.trace.filter((event) => event.activityId === article.activityId) ?? [],
   );
   const latestRound = rounds.length - 1;
-  const currentSteps = latestRound ? steps.slice(2) : visibleSteps;
+  const currentSteps = latestRound ? steps.slice(3) : visibleSteps;
   const completed =
     !failed &&
     (article?.status === "review" ||
@@ -62,7 +130,7 @@ export default function ArticleWorkflow({
       : progress >= 65
         ? currentSteps.indexOf("check")
         : !latestRound && progress >= 30 && article?.outline
-          ? 2
+          ? 3
           : 0;
   const page = activity?.page;
   const outline = article?.pendingOutline ?? article?.outline;
@@ -76,10 +144,22 @@ export default function ArticleWorkflow({
       className="workflow-card agent-workflow"
       aria-label="Tiến độ tạo bài"
     >
-      <h2>Tiến độ tạo bài</h2>
+      <div className="agent-workflow-head">
+        <h2>Tiến độ tạo bài</h2>
+        {elapsedMs !== null && (
+          <span
+            className={`agent-workflow-timer${running ? " is-running" : ""}`}
+            title={running ? "Thời gian đang xử lý" : "Tổng thời gian xử lý"}
+            aria-label={`Thời gian xử lý ${formatElapsed(elapsedMs)}`}
+          >
+            <Clock size={12} aria-hidden="true" />
+            <span>{formatElapsed(elapsedMs)}</span>
+          </span>
+        )}
+      </div>
       {followControl}
       <ol className="agent-steps">
-        {rounds.flatMap((_, round) => (round ? steps.slice(2) : visibleSteps).map((step, index) => {
+        {rounds.flatMap((_, round) => (round ? steps.slice(3) : visibleSteps).map((step, index) => {
           const agent = articleAgents[step];
           const active = round === latestRound && step === current;
           const done = round < latestRound || index < doneCount;
