@@ -492,10 +492,12 @@ class ArticleAPI:
                 self.use_current_model(a)
                 stage = a.get('budgetStage', 'research')
                 ledger = a.setdefault('stageBudgets', {}).get(stage)
+                from backend.agent.run_budget import STAGE_LIMITS, DEFAULT_RUN_CALLS, non_stage_calls, legacy_ceiling
                 if ledger and (a.get('stageIndex', -1) < 0 or a.get('stageIndex') == 1):
-                    from backend.agent.run_budget import STAGE_LIMITS
                     if stage in STAGE_LIMITS:
                         ledger['limit'] += STAGE_LIMITS[stage]
+                elif stage not in STAGE_LIMITS and non_stage_calls(a) >= legacy_ceiling(a):
+                    a['maxRunCalls'] = non_stage_calls(a) + DEFAULT_RUN_CALLS
                 if a.get('domainRetryCheckpoint'):
                     retry = a['domainRetryCheckpoint']
                     a.update(status=retry['returnStatus'], lastError=None, lastFailure=None)

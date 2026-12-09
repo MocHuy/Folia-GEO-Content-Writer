@@ -263,7 +263,7 @@ class ResearchService:
         if any(s.get('newsroomId', 'default') != scope for s in sources):
             raise ValueError('Retrieval sources belong to another newsroom.')
         sources, rejected = self.eligible_sources(sources)
-        from .relevance import select_fast
+        from .relevance import accept_evidence, select_fast
         started = time.monotonic()
         objectives = list(questions or [query])
         pools = [retrieve(sources, question, brand, 8, 8, db_path=self.store) for question in objectives]
@@ -282,7 +282,13 @@ class ResearchService:
         result = {**pools[0], 'chunks': selected, 'sources': list(bank.values())}
         self.project_policy(result)
         result['policyRejections'] = rejected
-        result = select_fast(result, objectives, client or self.client, max_sources=max_sources, top_k=top_k)
+        judge_client = client or self.client
+        try:
+            result = select_fast(result, objectives, judge_client, max_sources=max_sources, top_k=top_k)
+        except ProviderError as err:
+            if err.code != 'relevance_response' or judge_client is None:
+                raise
+            result = accept_evidence(result, objectives, judge_client, max_sources=max_sources, top_k=top_k)
         result.setdefault('selectionStats', {})['totalDurationMs'] = round((time.monotonic()-started)*1000)
         return result
 

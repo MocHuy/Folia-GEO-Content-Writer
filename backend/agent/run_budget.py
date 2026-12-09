@@ -18,11 +18,25 @@ def budget_stage(node, name=''):
     return 'research'
 
 
+def non_stage_calls(article):
+    staged = sum(
+        ledger.get('calls', 0)
+        for name, ledger in (article.get('stageBudgets') or {}).items()
+        if name in STAGE_LIMITS and isinstance(ledger, dict)
+    )
+    return max(0, article.get('runCallCount', 0) - staged)
+
+
+def legacy_ceiling(article):
+    value = article.get('maxRunCalls')
+    return DEFAULT_RUN_CALLS if value is None else value
+
+
 def reserve(article, stage):
     from backend.provider import ProviderError
     if stage not in STAGE_LIMITS:
         article['budgetStage'] = stage
-        if article.get('runCallCount', 0) >= article.get('maxRunCalls', 24):
+        if non_stage_calls(article) >= legacy_ceiling(article):
             raise ProviderError('run_budget', 'Đã chạm giới hạn lời gọi AI của lần chạy này.')
         article['runCallCount'] = article.get('runCallCount', 0) + 1
         return

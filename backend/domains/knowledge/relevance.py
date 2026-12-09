@@ -30,7 +30,11 @@ def select_fast(result, questions, client, *, max_sources=8, top_k=16):
         'Avoid redundant evidence; use complementary sources when useful. Do not fill the quota. '
         'Mark sufficient ONLY when that exact support set adequately answers the original question. '
         'Partial support is useful but must be marked false. Do not invent new requirements. '
-        'Reuse chunks across questions. Respect the global source and chunk caps. Return concise Vietnamese reasons.',
+        'Reuse chunks across questions. Respect the global source and chunk caps. Return concise Vietnamese reasons.\n'
+        'STRICT OUTPUT INVARIANTS (all 3 are required): '
+        '1) `labels` MUST include EVERY chunk id from `chunks` exactly once (use `"questions": []` for irrelevant chunks). '
+        '2) `answers` MUST include EVERY question index from 0 to len(questions)-1 exactly once (use `"support": []`, `"sufficient": false` if unsupported). '
+        '3) Whenever chunk id `cX` appears in `answers[q].support`, question index `q` MUST ALSO appear in `labels[cX].questions`.',
         user=json.dumps({'questions': questions, 'maxSources': max_sources, 'maxChunks': top_k,
             'chunks': [{'id': alias, 'sourceId': c['sourceId'],
                         'title': c.get('metadata', {}).get('title', ''), 'quote': c['quote']}

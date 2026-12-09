@@ -34,12 +34,12 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     client = base_client.for_model(model)
     a['engine'] = 'ai'
     a['model'] = client.model
-    from .run_budget import reserve, budget_stage
+    from .run_budget import reserve, budget_stage, non_stage_calls, legacy_ceiling
     # Only UC2/UC4 use stage budgets. Other stages retain main's shared ceiling.
-    legacy_limit = a.get('maxRunCalls', 24)
+    legacy_limit = legacy_ceiling(a)
     knowledge_stage = a.get('stageIndex', -1) in {-1, 1} or a.get('stageIndex', -1) < -2
     limit = float('inf') if knowledge_stage else legacy_limit
-    if a.get('runCallCount', 0) >= limit:
+    if non_stage_calls(a) >= limit:
         if a.get('stageIndex') == 2 and a.get('writerContractVersion'):
             a.update(status='review', progress=100, lastError='Hết ngân sách trước khi hoàn tất Editor toàn bài.')
             log(a, 'editor', a['lastError'], 'warning')
@@ -87,7 +87,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             repairing_meta = draft_to_repair is not None
             request_schema = META_DESCRIPTION_REPAIR if repairing_meta else schema
             request_name = 'geo_draft_meta_repair' if repairing_meta else name
-            if a.get('runCallCount', 0) >= limit:
+            if current_budget not in STAGE_LIMITS and non_stage_calls(a) >= limit:
                 raise ProviderError('run_budget', 'Đã chạm giới hạn lời gọi AI của lần chạy này.')
             if not request_budget:
                 reserve_call()
@@ -202,7 +202,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         'message': str(error), 'schemaErrors': error.details,
                         'input': copy.deepcopy({k: v for k, v in request_data.items() if k != 'newsroom_context'}),
                         'output': rejected})
-                if attempt + 1 >= attempts or error.code not in retryable or a['runCallCount'] >= limit:
+                exhausted = current_budget not in STAGE_LIMITS and non_stage_calls(a) >= limit
+                if attempt + 1 >= attempts or error.code not in retryable or exhausted:
                     raise
                 if repairing_meta:
                     if merged_draft is None:
@@ -275,7 +276,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     stage = a.get('stageIndex', -1)
     if stage < 0:
         from ..domains.knowledge.article_categories import classify_article_topic
-        classify_article_topic(a, call, remaining_calls=limit - a.get('runCallCount', 0))
+        classify_article_topic(a, call, remaining_calls=limit - non_stage_calls(a))
     if stage == -2:
         outline_article(a, call, topic=research_topic(a))
         a.update(stageIndex=0, status='writing', progress=30)
@@ -407,7 +408,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         research = research if research is not None else search(query)
         # A Vietnamese topic can legitimately use an English page. Expand the
         # retrieval query only when exact-language BM25 found no evidence.
-        if a.get('researchMode') != 'web' and inputs and not research['sources'] and a.get('runCallCount', 0) + 1 < limit:
+        if a.get('researchMode') != 'web' and inputs and not research['sources'] and non_stage_calls(a) + 1 < limit:
             variants = call('research-query', 'Translate the topic into two equivalent search phrases. englishQuery must be English; vietnameseQuery must be Vietnamese. Translate only, preserving scope and subject. Add no factual claims.',
                 {'topic': topic, 'keyword': keyword},
                 obj({'englishQuery': {'type': 'string', 'minLength': 3, 'maxLength': 180, 'pattern': '^[ -~]+$'},
@@ -451,7 +452,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             return
         a['targetPrompts'] = prompt_set(a.get('targetPrompts') or [{'id': 'topic', 'text': a['title']}])
         a.update(stageIndex=-2, progress=25)
-        if a.get('runCallCount', 0) >= limit:
+        if non_stage_calls(a) >= legacy_limit:
             a.update(status='failed', lastError='Đã hết lượt gọi AI trước khi lập dàn ý. Bấm “Viết tiếp” để tiếp tục.',
                      lastFailure={'stage': 'outline', 'code': 'run_budget', 'httpStatus': None})
             return
@@ -527,7 +528,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     for item in report['items'] if not item['passed']][:3])
         unverified = sum(c['verdict'] != 'supported' for c in a.get('claims', []))
         failed = report['verdict'] != 'pass' or unverified
-        if failed and a.get('editorRevisionCount', 0) < 2 and a.get('revisionCount', 0) < 3 and a['runCallCount'] + 2 < limit:
+        if failed and a.get('editorRevisionCount', 0) < 2 and a.get('revisionCount', 0) < 3 and non_stage_calls(a) + 2 < limit:
             a['writerFeedback'] = copy.deepcopy(report)
             a['editorRevisionCount'] = a.get('editorRevisionCount', 0) + 1
             a['revisionCount'] = a.get('revisionCount', 0) + 1
