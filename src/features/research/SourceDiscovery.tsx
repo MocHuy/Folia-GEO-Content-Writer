@@ -57,8 +57,8 @@ export default function SourceDiscovery({ canEdit, refresh, initialUrl = '', emb
     {busy && <p role="status">Đang đọc website và đánh giá tài liệu…</p>}
     {assessment && <section className="source-assessment-result" aria-label="Kết quả đánh giá tài liệu" role="status">
       <strong>{assessment.domain}</strong>
-      <p>{decision ? decision.policyStatus === 'allowlist' ? 'Đã thêm vào allowlist' : 'Đã thêm vào blocklist'
-        : 'Chưa thêm vào allowlist/blocklist'}</p>
+      <p>{decision ? decision.policyStatus === 'allowlist' ? 'Đã đưa vào Nguồn tin cậy' : 'Đã đưa vào Nguồn không uy tín'
+        : 'Chưa đưa vào Nguồn tin cậy/Nguồn không uy tín'}</p>
       <p>{decision?.decisionReason || assessment.reason || (canEdit ? 'Chưa đủ căn cứ để quyết định cho toàn bộ tên miền.' : 'Cần người có quyền duyệt tài liệu xác nhận.')}</p>
       {assessment.organization && <small>{assessment.organization}{assessment.trustTier && ` · Độ tin cậy ${assessment.trustTier}`}</small>}
     </section>}

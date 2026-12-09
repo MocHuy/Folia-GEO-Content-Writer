@@ -134,16 +134,38 @@ def extract_quantities_and_units(text: str) -> List[Dict[str, Any]]:
     return results
 
 
+def _matching_evidence_segment(claim_text: str, evidence_quote: str) -> tuple[str, float]:
+    """Select the sentence in a multi-sentence chunk that actually corresponds to the claim."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", evidence_quote or "") if s.strip()]
+    if len(sentences) <= 1:
+        q_tokens = set(tokens(claim_text))
+        e_tokens = set(tokens(evidence_quote))
+        overlap = len(q_tokens & e_tokens) / max(len(q_tokens), 1) if q_tokens else 0.0
+        return evidence_quote, overlap
+    q_tokens = set(tokens(claim_text))
+    if not q_tokens:
+        return evidence_quote, 0.0
+    scored = []
+    for sent in sentences:
+        s_tokens = set(tokens(sent))
+        overlap = len(q_tokens & s_tokens) / max(len(q_tokens), 1)
+        scored.append((overlap, sent))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return scored[0][1], scored[0][0]
+
+
 def detect_scope_mismatch(claim_text: str, evidence_quote: str) -> Dict[str, Any]:
     """Detect mismatched years, units, numbers, or negation polarity."""
     c_clean = normalize(clean(claim_text))
-    e_clean = normalize(clean(evidence_quote))
+    matched_segment, segment_overlap = _matching_evidence_segment(claim_text, evidence_quote)
+    e_segment_clean = normalize(clean(matched_segment))
 
-    # 1. Negation polarity check
+    # 1. Negation polarity check on the matching sentence only (prevents unrelated
+    #    negations in other sentences of a long chunk from flipping positive claims).
     neg_pattern = r"\b(khong|chua|never|not|no|chang|khong phai)\b"
     c_neg = bool(re.search(neg_pattern, c_clean))
-    e_neg = bool(re.search(neg_pattern, e_clean))
-    if c_neg != e_neg:
+    e_neg = bool(re.search(neg_pattern, e_segment_clean))
+    if segment_overlap >= 0.35 and c_neg != e_neg:
         return {
             "mismatch": True,
             "reason": "Mâu thuẫn logic phủ định giữa khẳng định và bằng chứng.",

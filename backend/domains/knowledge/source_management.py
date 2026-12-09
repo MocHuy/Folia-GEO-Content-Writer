@@ -7,6 +7,7 @@ from backend.agent.content import now, digest, invalidate
 from backend.api.errors import ApiError
 from backend.provider import ProviderError, validate
 from .discovery import TOPICS
+from .source_relation import classify_source_relation
 from .source_retrieval import POLICY, requires_reextraction
 from .article_categories import CATEGORY_SCHEMA, CATEGORY_PROMPT
 
@@ -153,10 +154,13 @@ class SourceManagement:
                 for excerpt in excerpts:
                     unique.setdefault(excerpt['quote'], excerpt)
                 excerpts = list(unique.values())
+                relation_source = {**m, **s, 'title': override.get('title', s.get('title')) or m.get('originalUrl') or ''}
+                relation_info = classify_source_relation(relation_source, a.get('brandSnapshot') or self.store.state.get('brand') or {})
                 rows.append({**{k: copy.deepcopy(v) for k, v in m.items() if k not in ('selectedSource', 'candidateSource')},
                     'articleTitle': a.get('title', a['id']), 'title': override.get('title', s.get('title')) or m.get('originalUrl') or 'Tài liệu thương hiệu',
                     'author': override.get('author', s.get('author')), 'categories': override.get('categories', s.get('categories') or d.get('categories', [])),
                     'trustTier': override.get('trustTier', d.get('trustTier', s.get('trustTier'))),
+                    'sourceRelation': relation_info['sourceRelation'], 'matchedEntities': relation_info['matchedEntities'],
                     'publishedAt': s.get('publishedAt'), 'sourceUpdatedAt': s.get('sourceUpdatedAt'),
                     'fetchedAt': m.get('lastFetchedAt') or m.get('fetchedAt') or s.get('fetchedAt'),
                     'cited': bool(refs), 'citations': refs, 'researchExcerpts': excerpts, 'usedChunkCount': len(used_chunks), 'policyStatus': d.get('policyStatus'),
@@ -188,7 +192,7 @@ class SourceManagement:
             return False
         if filters.get('q') and filters['q'].casefold() not in (' '.join(str(row.get(k) or '') for k in ('title', 'originalUrl', 'domain', 'articleTitle'))).casefold():
             return False
-        for field in ('articleId', 'domain', 'sourceKind', 'contentStatus'):
+        for field in ('articleId', 'domain', 'sourceKind', 'sourceRelation', 'contentStatus'):
             if filters.get(field) and row.get(field) != filters[field]:
                 return False
         if filters.get('tier') and (row.get('trustTier') or 'unknown') != filters['tier']:

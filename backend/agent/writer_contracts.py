@@ -191,6 +191,10 @@ def validate_source_limits(value, sources):
                             details=errors[:8], output=value)
 
 
+def _norm_block(text):
+    return ' '.join(words(text))
+
+
 def expand_sections(value, sections):
     result = []
     for section in sections:
@@ -200,6 +204,10 @@ def expand_sections(value, sections):
             if not words(answer['text']):
                 raise ProviderError('invalid_output', 'Answer-first của H2 phải có nội dung.', output=value,
                                     details=[{'path': f"sections.{section['id']}.answer_first.text", 'rule': 'word_count', 'expected': 'Ít nhất một từ'}])
+            answer_norm = _norm_block(answer['text'])
+            # Avoid printing the exact same answer_first sentence twice when the model repeats it in paragraphs[0].
+            if body['paragraphs'] and _norm_block(body['paragraphs'][0]['text']) == answer_norm:
+                body['paragraphs'].pop(0)
             body['paragraphs'].insert(0, answer)
         result.append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
     return result

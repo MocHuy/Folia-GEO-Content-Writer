@@ -73,7 +73,7 @@ test('compact article evidence and direct URL assessment without search or manua
   await page.getByLabel('URL tài liệu', { exact: true }).fill('example.org/bai-viet');
   await page.getByRole('button', { name: 'Kiểm tra và xét duyệt tên miền', exact: true }).click();
   await page.getByRole('button', { name: 'Đánh giá tài liệu', exact: true }).click();
-  await expect(page.getByText('Đã thêm vào allowlist', { exact: true })).toBeVisible();
+  await expect(page.getByText('Đã đưa vào Nguồn tin cậy', { exact: true })).toBeVisible();
   expect(calls.find(call => call.path.endsWith('/assess'))?.body.url).toBe('https://example.org/bai-viet');
   expect(calls.find(call => call.path.endsWith('/decide'))?.body.usageEvidence).toEqual({ evidenceId: 'terms1', quote: 'Research allowed.' });
   expect(calls.some(call => call.path.endsWith('/search'))).toBeFalsy();

@@ -248,14 +248,15 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     recipient = request.get('recipient', 'writer')
     if request.get('kind') == 'chat' and recipient != 'writer':
         node, role, fields = {
-            'research': ('research', 'nghiên cứu nguồn', ()),
+            'research': ('research', 'tìm kiếm nguồn', ()),
+            'curator': ('source-curation', 'kiểm duyệt và cắt lọc nguồn', ()),
             'outline': ('outline', 'lập dàn ý', ('outline',)),
             'check': ('fact-check', 'kiểm chứng', ('claims',)),
             'editor': ('editor', 'rà soát biên tập', ('editorReview', 'writerValidation')),
         }[recipient]
         context = {key: a.get(key) for key in fields}
-        if recipient == 'research':
-            context['sources'] = [{key: source.get(key) for key in ('title', 'originalUrl', 'id')}
+        if recipient in {'research', 'curator'}:
+            context['sources'] = [{key: source.get(key) for key in ('title', 'originalUrl', 'id', 'sourceRelation', 'matchedEntities')}
                                   for source in a.get('evidenceSources', [])]
         if recipient == 'check':
             context['claims'] = [{key: claim.get(key) for key in ('text', 'checked', 'verdict', 'location', 'explanation')}
@@ -300,10 +301,23 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 system = request['system']
                 if request['name'] in {'research_relevance', 'research_candidate_relevance', 'research_answer'}:
                     from .context_manager import compact_brand_summary
+                    from backend.domains.knowledge.source_relation import should_fetch_competitors
                     payload['brandContext'] = compact_brand_summary(brand)
+                    want_competitors = should_fetch_competitors(topic, intent=a.get('intent', 'informational'), brand=brand)
+                    competitor_rule = (
+                        'Include at least 3 distinct "brand" sources and at least 3 distinct "competitor" sources '
+                        '(providing concrete technical or market context for objective comparison) when relevant chunks exist. '
+                        if want_competitors else
+                        'Prioritize diverse "brand" sources (across multiple independent domains, aiming for at least 3 distinct sources) '
+                        'and authoritative technical references; avoid unrelated competitor PR fluff. '
+                    )
                     system += ('\nbrandContext is internal context for interpreting the field, audience, '
                                'brand and competitors. It is not evidence that a chunk answers a question. '
-                               'Do not reject a source merely for mentioning a competitor. '
+                               'Chunks may carry `sourceRelation`: "brand" (directly about the newsroom brand), '
+                               '"competitor" (about declared competitors), or "general". '
+                               + competitor_rule +
+                               'Prefer multiple independent domains rather than concentrating all chunks on one retailer site. '
+                               'Still strictly reject pure unrelated off-topic lifestyle/discount news, spam, or toxic content. '
                                'Write user-facing explanations in Vietnamese; keep JSON keys unchanged.')
                 node = 'research-relevance' if request['name'] in {'research_relevance', 'research_candidate_relevance'} else 'research-answer' if request['name'] == 'research_answer' else 'research-query'
                 data = call(node, system, payload,
@@ -325,8 +339,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 raise ProviderError('search_unconfigured', 'Tìm kiếm web chưa khả dụng.')
             def research_event(event):
                 event = {'researchStage': 'allowlist', **event}
-                log(a, 'web-search', event['message'], 'research-step', researchEvent=event)
-                progress('web-search', event['message'], researchEventEntry=a['trace'][-1])
+                node = 'source-curation' if event.get('researchStage') == 'allowlist' or event.get('check') in {'moderation', 'metadata'} else 'web-search'
+                log(a, node, event['message'], 'research-step', researchEvent=event)
+                progress(node, event['message'], researchEventEntry=a['trace'][-1])
             def read_page(url, state, title=None, code=None, reason=None):
                 page = {'url': url, 'status': state, **({'title': title} if title else {}),
                         **({'code': code, 'reason': reason} if reason else {})}
@@ -367,7 +382,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                                                ('articleSources', 'researchResult', 'evidenceSources', 'sourceIds')})
                 web = checkpoint.get('web') or research_client.search_topic(topic, prompts, on_page=read_page, queries=queries,
                                                    client=BudgetedResearchClient(), library_sources=inputs,
-                                                   on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources)
+                                                   on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
+                                                   brand=brand, intent=a.get('intent', 'informational'))
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
             else:
@@ -377,7 +393,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             inputs = real_sources(sources_for_article(a, state) + discovered)
             if isinstance(research_client, ResearchService):
                 inputs, _ = research_client.eligible_sources(inputs)
-            progress('kb-search', 'Đang chọn tài liệu phù hợp từ kho nguồn và các trang web đã đọc.')
+            progress('source-curation', 'Bé Bắp đang cắt lọc và chọn đoạn bằng chứng từ Nguồn tin cậy.')
             a['_ingestedSources'] = discovered
             a['webResearch'] = {k: v for k, v in web.items() if k not in {'sources', 'allSources', 'retrieval'}}
             a['researchQueries'] = web.get('queries', [query])
@@ -388,9 +404,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         def search(query):
             if library_search is None or a.get('researchMode') == 'web':
                 if isinstance(research_client, ResearchService):
-                    return research_client.retrieve(inputs, query, brand=brand, top_k=16, max_sources=4,
-                                                    questions=[topic], client=BudgetedResearchClient())
-                return retrieve(inputs, query, brand=brand, top_k=16, max_sources=4)
+                    return research_client.retrieve(inputs, query, brand=brand, top_k=16, max_sources=8,
+                                                    questions=[topic], client=BudgetedResearchClient(),
+                                                    intent=a.get('intent', 'informational'))
+                return retrieve(inputs, query, brand=brand, top_k=16, max_sources=8)
             result, request_id, run_id = library_search(inputs, query, brand)
             log(a, 'kb-search', 'Đã gọi kb_search qua MCP.', tool='kb_search',
                 mcpRequestId=request_id, mcpRunId=run_id)
@@ -424,13 +441,16 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         a.update(researchResult=copy.deepcopy(research), evidenceSources=copy.deepcopy(research['sources']), sourceIds=[s['id'] for s in research['sources']])
         method_label = 'Hybrid RRF (BM25 + F2LLM Vector)' if research.get('method') in ('hybrid-rrf', 'hybrid') else 'BM25'
         stored_ids = {source['id'] for source in state['sources']}
-        log(a, 'kb-search', f"{method_label}: Chọn {len(research['sources'])} nguồn phù hợp nhất từ {len(inputs)} trang đã đọc ({research.get('excludedChunks', 0)} chunk bị loại).",
+        brand_sel = sum(1 for s in research['sources'] if s.get('sourceRelation') == 'brand')
+        comp_sel = sum(1 for s in research['sources'] if s.get('sourceRelation') == 'competitor')
+        balance_note = f" ({brand_sel} trực tiếp thương hiệu, {comp_sel} đối thủ)" if (brand_sel or comp_sel) else ''
+        log(a, 'source-curation', f"Bé Bắp đã cắt lọc {len(research['sources'])} nguồn phù hợp nhất{balance_note} từ {len(inputs)} trang ({method_label}, loại {research.get('excludedChunks', 0)} đoạn nghi vấn).",
             researchExcerpts=[{'sourceId': source['id'], 'title': source['title'],
                                'url': source.get('originalUrl'),
                                'quotes': [chunk['quote'] for chunk in source.get('chunks', [])
                                           if chunk.get('quote') and not chunk.get('security', {}).get('suspicious')]}
                               for source in research['sources']],
-            points=[f"{source['title']} · {'Đã có trong kho nguồn' if source['id'] in stored_ids else 'Nguồn web mới'} · {source.get('originalUrl', '')}"
+            points=[f"{source['title']} · {'Đã có trong Nguồn tin cậy' if source['id'] in stored_ids else 'Nguồn web mới'} · {source.get('originalUrl', '')}"
                     for source in research['sources']])
         if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
             message = ('Chưa tìm thấy nguồn nhắc đến thương hiệu cho chủ đề ngắn này. Hãy dùng tên sản phẩm đầy đủ hoặc bổ sung nguồn.'

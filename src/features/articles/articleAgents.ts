@@ -1,8 +1,9 @@
-import { BookOpen, ListTree, PenLine, Search, ShieldCheck } from "lucide-react";
+import { BookOpen, ClipboardCheck, ListTree, PenLine, Search, ShieldCheck } from "lucide-react";
 import type { Trace } from "../../types";
 
 export const articleAgents = {
-  research: { name: "Bé Tiêu", role: "Nghiên cứu nguồn", icon: Search },
+  research: { name: "Bé Tiêu", role: "Tìm kiếm nguồn", icon: Search },
+  curator: { name: "Bé Bắp", role: "Kiểm duyệt và lọc nguồn", icon: ClipboardCheck },
   outline: { name: "Bé Mè", role: "Lập dàn ý", icon: ListTree },
   writer: { name: "Bé Gạo", role: "Viết bản thảo", icon: PenLine },
   check: { name: "Bé Đậu", role: "Kiểm chứng", icon: ShieldCheck },
@@ -31,9 +32,13 @@ export function agentTask(agent: ArticleAgent, round: number) {
 export const agentByNode: Record<string, ArticleAgent> = {
   "article-categories": "research",
   "web-search": "research",
-  "kb-search": "research",
   "research-query": "research",
   research: "research",
+  "source-moderation": "curator",
+  "source-curation": "curator",
+  "kb-search": "curator",
+  "research-relevance": "curator",
+  "research-answer": "curator",
   outline: "outline",
   writer: "writer",
   "writer-revision": "writer",

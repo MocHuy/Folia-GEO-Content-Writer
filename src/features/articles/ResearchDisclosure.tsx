@@ -12,11 +12,11 @@ function Link({ url }: { url: string }) {
   return <a href={url} target="_blank" rel="noreferrer">{url}<ExternalLink size={12} /></a>;
 }
 function decision(event?: ResearchEvent) {
-  if (event?.status === 'allowed') return 'Đã thêm allowlist';
-  if (event?.status === 'reused') return 'Đã có allowlist';
-  if (event?.status === 'blocked') return 'Bị chặn';
+  if (event?.status === 'allowed') return 'Nguồn tin cậy';
+  if (event?.status === 'reused') return 'Đã có trong Nguồn tin cậy';
+  if (event?.status === 'blocked') return 'Nguồn không uy tín';
   if (['unavailable', 'pending'].includes(event?.status || '')) return 'Có thể thử lại';
-  return 'Không thêm allowlist';
+  return 'Chưa thêm vào Nguồn tin cậy';
 }
 export default function ResearchDisclosure({ entries, running = false, busy = false, articleId, onUpdated, sources = [], onSources }: { entries: Trace[]; running?: boolean; busy?: boolean; articleId?: string; onUpdated?: () => Promise<void>; sources?: Source[]; onSources?: () => void }) {
   const [retrying, setRetrying] = useState('');
@@ -61,13 +61,13 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
   return <div className="activity-research-stream">
     {running ? <>
       <p className="activity-research-count">{discovery
-        ? `Khám phá domain: ${urls.size} URL · ${domains.length} domain${domainPlan ? ` · giới hạn ${domainPlan.maxAssessments}` : ''} · đang xét ${policies.size}/${domainPlan?.targetDomains ?? domains.length}`
-        : `Nghiên cứu allowlist: ${queries.size} truy vấn · ${urls.size} URL tìm thấy · ${[...fetched.values()].filter(e => e.status === 'read').length} bài đọc`}</p>
+        ? `Bé Tiêu tìm và Bé Bắp duyệt: ${urls.size} URL · ${domains.length} tên miền${domainPlan ? ` · giới hạn ${domainPlan.maxAssessments}` : ''} · đang xét ${policies.size}/${domainPlan?.targetDomains ?? domains.length}`
+        : `Bé Bắp cắt lọc Nguồn tin cậy: ${queries.size} truy vấn · ${urls.size} URL tìm thấy · ${[...fetched.values()].filter(e => e.status === 'read').length} bài đọc`}</p>
       {events.at(-1)?.phase !== 'complete' && <p role="status"><Loader2 size={14} className="spin" />{events.at(-1)?.message}</p>}
     </> : discovery ? <>
-      {added.length > 0 && <p>Đã thêm <strong>{added.join(', ')}</strong> vào allowlist.</p>}
-      {blocked.length > 0 && <p>Đã chặn <strong>{blocked.join(', ')}</strong>.</p>}
-      {!added.length && !blocked.length && <p>Chưa có domain mới được thêm.</p>}
+      {added.length > 0 && <p>Bé Bắp đã đưa <strong>{added.join(', ')}</strong> vào <strong>Nguồn tin cậy</strong>.</p>}
+      {blocked.length > 0 && <p>Bé Bắp đã đưa <strong>{blocked.join(', ')}</strong> vào <strong>Nguồn không uy tín</strong>.</p>}
+      {!added.length && !blocked.length && <p>Chưa có tên miền mới được thêm vào Nguồn tin cậy.</p>}
     </> : <>
       <p>Đã chọn {sources.length} nguồn · {new Set(sources.flatMap(source => (source.chunks || []).map(chunk => chunk.id))).size} đoạn bằng chứng:</p>
       {sources.map(source => <div className="research-selected-source" key={source.id}>

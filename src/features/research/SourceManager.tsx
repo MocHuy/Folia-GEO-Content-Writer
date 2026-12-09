@@ -13,7 +13,7 @@ import './source-manager.css';
 
 type Ref = { location: string; quote?: string; usedAt?: string };
 type Row = { id: string; articleId: string; articleTitle: string; originalUrl?: string; normalizedUrl: string; domain?: string;
-  title: string; author?: string; categories: string[]; trustTier?: string; sourceKind: string; contentStatus: string; sourceId?: string;
+  title: string; author?: string; categories: string[]; trustTier?: string; sourceKind: string; sourceRelation?: 'brand' | 'competitor' | 'general'; matchedEntities?: string[]; contentStatus: string; sourceId?: string;
   snapshotId?: string; candidateSnapshotId?: string; publishedAt?: string; sourceUpdatedAt?: string; fetchedAt?: string; removedAt?: string; cited: boolean;
   lastFailure?: { message: string; at: string }; usedChunkCount?: number;
   citations: Ref[]; researchExcerpts?: { quote: string; questions: string[] }[]; token: string; tierMode?: string; metadataOverrides?: { tierEvidence?: { quote: string; reason: string } } };
@@ -32,6 +32,14 @@ const stamp = (value?: string) => value ? new Date(value).toLocaleString('vi-VN'
 const label = (value: string) => value.replaceAll('_', ' ');
 const statuses: Record<string, string> = { ready: 'Có nội dung', not_fetched: 'Chưa tải', fetch_failed: 'Tải thất bại', needs_refresh: 'Cần bóc tách lại' };
 const kinds: Record<string, string> = { external_source: 'Tài liệu bên ngoài', brand_material: 'Tài liệu thương hiệu' };
+const relations: Record<string, string> = { brand: 'Trực tiếp thương hiệu', competitor: 'Liên quan đối thủ', general: 'Tham khảo chung' };
+const relationRank = (value?: string) => value === 'brand' ? 0 : value === 'competitor' ? 1 : 2;
+const relationTag = (row: Pick<Row, 'sourceRelation' | 'matchedEntities'>) => {
+  const entities = row.matchedEntities?.length ? row.matchedEntities.slice(0, 2).join(', ') : '';
+  if (row.sourceRelation === 'brand') return entities ? `Trực tiếp · ${entities}` : 'Trực tiếp thương hiệu';
+  if (row.sourceRelation === 'competitor') return entities ? `Đối thủ · ${entities}` : 'Liên quan đối thủ';
+  return 'Tham khảo chung';
+};
 const statNames: Record<string, string> = { domains: 'Tên miền được trích dẫn nhiều nhất', urls: 'URL được trích dẫn nhiều nhất',
   domainCategories: 'Số tên miền theo chủ đề', urlCategories: 'Số URL theo chủ đề', articleCategories: 'Số bài theo chủ đề' };
 const articleLink = (id: string) => `#newsrooms/${currentNewsroomId()}/articles/${id}`;
@@ -69,6 +77,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
   const [attach, setAttach] = useState<Row | null>(null);
   const [adding, setAdding] = useState(false);
   const [sort, setSort] = useState('recent');
+  const [relationFilter, setRelationFilter] = useState<'all' | 'brand' | 'competitor' | 'general'>('all');
   const [pageIndex, setPageIndex] = useState(0);
   const [expandedStats, setExpandedStats] = useState<string[]>([]);
   const room = currentNewsroomId();
@@ -77,7 +86,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     if (researchVersion) void load().catch(e => setMessage(String(e)));
   }, [researchVersion]);
   useEffect(() => {
-    setData({ urls: [], domains: [], articles: [], topics: [] }); setSelected(null); setDomain(null); setDrill(null); setDiscovery(null); setAttach(null); setAdding(false); setFilters({}); setMessage('');
+    setData({ urls: [], domains: [], articles: [], topics: [] }); setSelected(null); setDomain(null); setDrill(null); setDiscovery(null); setAttach(null); setAdding(false); setFilters({}); setRelationFilter('all'); setMessage('');
     void load().catch(e => setMessage(String(e)));
   }, [room, articleId]);
   useEffect(() => { setPageIndex(0); }, [page, tab, filters, sort]);
@@ -129,7 +138,9 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     && (!filters.q || `${r.title} ${r.originalUrl} ${r.domain} ${r.articleTitle}`.toLocaleLowerCase().includes(filters.q.toLocaleLowerCase()))
     && (!filters.articleId || r.articleId === filters.articleId) && (!filters.domain || r.domain === filters.domain)
     && (!filters.category || r.categories.includes(filters.category)) && (!filters.tier || (r.trustTier || 'unknown') === filters.tier)
-    && (!filters.sourceKind || r.sourceKind === filters.sourceKind) && (!filters.contentStatus || r.contentStatus === filters.contentStatus));
+    && (!filters.sourceKind || r.sourceKind === filters.sourceKind)
+    && (!filters.sourceRelation || (r.sourceRelation || 'general') === filters.sourceRelation)
+    && (!filters.contentStatus || r.contentStatus === filters.contentStatus));
   const domains = data.domains.filter(d => (!filters.q || `${d.domain} ${d.organization || ''}`.toLowerCase().includes(filters.q.toLowerCase()))
     && (!filters.category || d.categories.includes(filters.category)) && (!filters.tier || (d.trustTier || 'unknown') === filters.tier)
     && (!filters.policy || d.policyStatus === filters.policy) && (filters.archived === 'true' ? !!d.archivedAt : !d.archivedAt));
@@ -139,8 +150,13 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     if (sort === 'tier') return (a.tier || 'Z').localeCompare(b.tier || 'Z');
     return (Date.parse(b.date || '') || 0) - (Date.parse(a.date || '') || 0);
   };
-  rows.sort((a, b) => (articleId ? (b.usedChunkCount ?? b.researchExcerpts?.length ?? 0) - (a.usedChunkCount ?? a.researchExcerpts?.length ?? 0) : 0)
+  rows.sort((a, b) => (articleId ? (relationRank(a.sourceRelation) - relationRank(b.sourceRelation)) || ((b.usedChunkCount ?? b.researchExcerpts?.length ?? 0) - (a.usedChunkCount ?? a.researchExcerpts?.length ?? 0)) : 0)
     || compare({ name: a.title, date: a.fetchedAt, citations: a.citations.length, tier: a.trustTier }, { name: b.title, date: b.fetchedAt, citations: b.citations.length, tier: b.trustTier }));
+  const articleBrandCount = rows.filter(r => r.sourceRelation === 'brand').length;
+  const articleCompetitorCount = rows.filter(r => r.sourceRelation === 'competitor').length;
+  const articleGeneralCount = rows.length - articleBrandCount - articleCompetitorCount;
+  const hasArticleRelationGroups = articleBrandCount > 0 || articleCompetitorCount > 0;
+  const articleRows = !articleId || relationFilter === 'all' ? rows : rows.filter(r => (r.sourceRelation || 'general') === relationFilter);
   domains.sort((a, b) => compare({ name: a.domain, date: a.assessedAt || a.decidedAt, citations: a.articleCount, tier: a.trustTier }, { name: b.domain, date: b.assessedAt || b.decidedAt, citations: b.articleCount, tier: b.trustTier }));
   const total = tab === 'domains' ? domains.length : rows.length;
   const lastPage = Math.max(0, Math.ceil(total / 20) - 1);
@@ -223,11 +239,12 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
         {selectFilter('tier', 'Độ tin cậy', ['A', 'B', 'C', 'unknown'].map(t => [t, t === 'unknown' ? 'Chưa xác định' : t]))}
         {(page === 'stats' || tab === 'urls') && selectFilter('sourceKind', 'Loại tài liệu', Object.entries(kinds).concat(page === 'stats' ? [['all', 'Gộp hai loại']] : []))}
         {page === 'list' && tab === 'urls' && <>
+          {selectFilter('sourceRelation', 'Nhóm tài liệu', Object.entries(relations))}
           {!articleId && selectFilter('articleId', 'Bài viết', data.articles.map(a => [a.id, a.title]))}
           {selectFilter('domain', 'Tên miền', data.domains.map(d => [d.domain, d.domain]))}
           {selectFilter('contentStatus', 'Nội dung', Object.entries(statuses))}
         </>}
-        {page === 'list' && tab === 'domains' && <>{selectFilter('policy', 'Quyền truy cập', [['allowlist', 'Được phép'], ['blocklist', 'Bị chặn']])}
+        {page === 'list' && tab === 'domains' && <>{selectFilter('policy', 'Kho nguồn', [['allowlist', 'Nguồn tin cậy'], ['blocklist', 'Nguồn không uy tín']])}
           <label className="source-check-label"><input type="checkbox" checked={filters.archived === 'true'} onChange={e => filter('archived', e.target.checked ? 'true' : '')} />Đã lưu trữ</label></>}
         {page === 'stats' && <><div className="source-date-fields"><span>Từ ngày<DateTimeFilter label="Từ" dateOnly value={filters.from} onChange={v => filter('from', v)} /></span>
           <span>Đến ngày<DateTimeFilter label="Đến" dateOnly value={filters.to} onChange={v => filter('to', v)} /></span></div>
@@ -242,27 +259,40 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
       </div>
     </div>}
     {filterCount > 0 && page !== 'shared' && <div className="source-active-filters">{Object.entries(filters).filter(([key]) => key !== 'q').map(([key, value]) => <button key={key} onClick={() => filter(key, '')} aria-label={'Bỏ lọc ' + key}>
-      {({ category: 'Chủ đề', tier: 'Độ tin cậy', sourceKind: 'Loại', articleId: 'Bài', domain: 'Tên miền', contentStatus: 'Nội dung', policy: 'Truy cập', archived: 'Lưu trữ', history: 'Lịch sử', from: 'Từ', to: 'Đến' } as Record<string, string>)[key]}: {key === 'articleId' ? data.articles.find(a => a.id === value)?.title : key === 'from' || key === 'to' ? shortDate(value) : kinds[value] || statuses[value] || ({ true: 'Có', all: 'Gộp hai loại', allowlist: 'Được phép', blocklist: 'Bị chặn', unknown: 'Chưa xác định' } as Record<string, string>)[value] || label(value)}<X size={11} />
+      {({ category: 'Chủ đề', tier: 'Độ tin cậy', sourceKind: 'Loại', sourceRelation: 'Nhóm', articleId: 'Bài', domain: 'Tên miền', contentStatus: 'Nội dung', policy: 'Kho nguồn', archived: 'Lưu trữ', history: 'Lịch sử', from: 'Từ', to: 'Đến' } as Record<string, string>)[key]}: {key === 'articleId' ? data.articles.find(a => a.id === value)?.title : key === 'from' || key === 'to' ? shortDate(value) : kinds[value] || relations[value] || statuses[value] || ({ true: 'Có', all: 'Gộp hai loại', allowlist: 'Nguồn tin cậy', blocklist: 'Nguồn không uy tín', unknown: 'Chưa xác định' } as Record<string, string>)[value] || label(value)}<X size={11} />
     </button>)}</div>}
-    {page === 'list' && tab === 'domains' && <div className="source-table-wrap"><table className="source-data-table"><thead><tr><th>Tên miền</th><th className="source-topic-cell">Chủ đề</th><th>Độ tin cậy</th><th>Truy cập</th><th className="source-number">URL</th><th className="source-number">Bài trích dẫn</th><th className="source-row-action"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>
+    {page === 'list' && tab === 'domains' && <div className="article-source-filters" role="group" aria-label="Lọc theo kho kiểm duyệt của Bé Bắp">
+      <button type="button" aria-pressed={!filters.policy} onClick={() => filter('policy', '')}>Tất cả<span>{data.domains.filter(d => filters.archived === 'true' ? !!d.archivedAt : !d.archivedAt).length}</span></button>
+      <button type="button" aria-pressed={filters.policy === 'allowlist'} onClick={() => filter('policy', 'allowlist')}>Nguồn tin cậy<span>{data.domains.filter(d => (filters.archived === 'true' ? !!d.archivedAt : !d.archivedAt) && d.policyStatus === 'allowlist').length}</span></button>
+      <button type="button" aria-pressed={filters.policy === 'blocklist'} onClick={() => filter('policy', 'blocklist')}>Nguồn không uy tín<span>{data.domains.filter(d => (filters.archived === 'true' ? !!d.archivedAt : !d.archivedAt) && d.policyStatus === 'blocklist').length}</span></button>
+    </div>}
+    {page === 'list' && tab === 'domains' && <div className="source-table-wrap"><table className="source-data-table"><thead><tr><th>Tên miền</th><th className="source-topic-cell">Chủ đề</th><th>Độ tin cậy</th><th>Kho nguồn</th><th className="source-number">URL</th><th className="source-number">Bài trích dẫn</th><th className="source-row-action"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>
       {visibleDomains.map(d => <tr key={d.domain} data-selected={domain?.domain === d.domain}><td><div className="source-name-cell"><span className="source-row-icon"><Globe2 size={16} /></span><div><button className="source-title-button" onClick={() => void run(() => openDomain(d))}>{d.domain}</button>{d.organization && <small>{d.organization}</small>}</div></div></td>
-        <td className="source-topic-cell"><QuickTopics values={d.categories} topics={data.topics} disabled={!canEditPolicy || busy} save={values => saveDomainTopics(d, values)} /></td><td><Tier value={d.trustTier} /></td><td><span className={'source-status ' + (d.policyStatus === 'allowlist' ? 'is-allowed' : 'is-blocked')}><i />{d.policyStatus === 'allowlist' ? 'Được phép' : 'Bị chặn'}</span>{d.archivedAt && <small>Đã lưu trữ</small>}</td>
+        <td className="source-topic-cell"><QuickTopics values={d.categories} topics={data.topics} disabled={!canEditPolicy || busy} save={values => saveDomainTopics(d, values)} /></td><td><Tier value={d.trustTier} /></td><td><span className={'source-status ' + (d.policyStatus === 'allowlist' ? 'is-allowed' : 'is-blocked')}><i />{d.policyStatus === 'allowlist' ? 'Nguồn tin cậy' : 'Nguồn không uy tín'}</span>{d.archivedAt && <small>Đã lưu trữ</small>}</td>
         <td className="source-number"><button className="source-count-button" onClick={() => { setTab('urls'); setFilters({ domain: d.domain }); }}>{d.urlCount}</button></td>
         <td className="source-number"><button className="source-count-button" onClick={() => { setSelected(null); setDomain(null); setDrill({ label: d.domain, count: d.articleCount, records: data.articles.filter(a => d.citingArticleIds.includes(a.id)).map(a => ({ articleId: a.id, articleTitle: a.title })) }); }}>{d.articleCount}</button></td>
         <td className="source-row-action"><button className="source-icon-button" aria-label={'Chi tiết ' + d.domain} title="Chi tiết" onClick={() => void run(() => openDomain(d))}><ArrowUpRight size={15} /></button></td></tr>)}
       {!domains.length && <tr><td colSpan={7}><div className="source-empty"><Globe2 size={24} /><strong>{filterCount || filters.q ? 'Không có tên miền phù hợp' : 'Chưa có tên miền được quản lý'}</strong><span>{filterCount || filters.q ? 'Thử đổi tìm kiếm hoặc bộ lọc.' : 'Khám phá và xét duyệt tên miền để bắt đầu.'}</span>{!readOnly && !filterCount && !filters.q && <button className="button button-secondary" onClick={() => setDiscovery('')}>Khám phá tài liệu</button>}</div></td></tr>}
     </tbody></table></div>}
-    {articleId && <div className="article-source-list">{rows.map(r => <article className="article-source-item" key={r.id}>
+    {articleId && <div className="article-source-list">
+      {hasArticleRelationGroups && <div className="article-source-filters" role="group" aria-label="Lọc theo nhóm tài liệu">
+        <button type="button" aria-pressed={relationFilter === 'all'} onClick={() => setRelationFilter('all')}>Tất cả<span>{rows.length}</span></button>
+        <button type="button" aria-pressed={relationFilter === 'brand'} onClick={() => setRelationFilter('brand')}>Thương hiệu<span>{articleBrandCount}</span></button>
+        <button type="button" aria-pressed={relationFilter === 'competitor'} onClick={() => setRelationFilter('competitor')}>Đối thủ<span>{articleCompetitorCount}</span></button>
+        {articleGeneralCount > 0 && <button type="button" aria-pressed={relationFilter === 'general'} onClick={() => setRelationFilter('general')}>Chung<span>{articleGeneralCount}</span></button>}
+      </div>}
+      {articleRows.map(r => <article className="article-source-item" key={r.id}>
+      {hasArticleRelationGroups && <div className="article-source-meta"><span className={`source-relation-badge is-${r.sourceRelation || 'general'}`}>{relationTag(r)}</span></div>}
       <h3><button className="source-text-button" onClick={() => void run(() => openRow(r))}>{r.title}</button></h3>
       {r.originalUrl && <a className="source-muted" href={r.originalUrl} target="_blank" rel="noreferrer">{r.domain || r.originalUrl}</a>}
       {r.researchExcerpts?.length ? r.researchExcerpts.map((excerpt, i) => <div className="article-source-excerpt" key={i}>
         <small>Đoạn {i + 1}</small><blockquote>{excerpt.quote}</blockquote>
       </div>) : <p className="source-muted">{r.contentStatus === 'fetch_failed' ? 'Chưa tải được nội dung tài liệu.' : 'Chưa có đoạn trích trả lời câu hỏi nghiên cứu.'}</p>}
       <small>{r.usedChunkCount ?? r.researchExcerpts?.length ?? 0} chunk được dùng</small>
-    </article>)}{!rows.length && <p className="source-muted">Chưa có tài liệu cho bài viết.</p>}</div>}
+    </article>)}{!articleRows.length && <p className="source-muted">{rows.length ? 'Chưa có tài liệu thuộc nhóm này.' : 'Chưa có tài liệu cho bài viết.'}</p>}</div>}
     {!articleId && page === 'list' && tab === 'urls' && <div className="source-table-wrap"><table className="source-data-table"><thead><tr><th>Tài liệu</th>{!articleId && <th>Bài viết</th>}<th className="source-topic-cell">Chủ đề</th><th>Độ tin cậy</th><th>Nội dung</th><th>Trích dẫn</th><th className="source-row-action"><span className="sr-only">Chi tiết</span></th></tr></thead><tbody>
       {visibleRows.map(r => <tr key={r.articleId + ':' + r.id} data-selected={selected?.id === r.id && selected?.articleId === r.articleId}><td><div className="source-name-cell"><span className="source-row-icon" title={kinds[r.sourceKind]}>{r.sourceKind === 'brand_material' ? <BookOpen size={16} /> : <FileText size={16} />}</span><div><button className="source-title-button" onClick={() => void run(() => openRow(r))}>{r.title}</button>
-        <small>{r.domain || 'Nội bộ'}{r.candidateSnapshotId && <span className="source-new-version">Bản mới</span>}</small></div></div></td>
+        <small>{r.domain || 'Nội bộ'}{(r.sourceRelation === 'brand' || r.sourceRelation === 'competitor') && <span className={`source-relation-badge is-${r.sourceRelation}`}>{relationTag(r)}</span>}{r.candidateSnapshotId && <span className="source-new-version">Bản mới</span>}</small></div></div></td>
         {!articleId && <td><a className="source-article-link" href={articleLink(r.articleId)} title={r.articleTitle}>{r.articleTitle}</a></td>}<td className="source-topic-cell"><QuickTopics values={r.categories} topics={data.topics} disabled={readOnly || busy} save={values => saveRowTopics(r, values)} /></td><td><Tier value={r.trustTier} /></td><td><span className={'source-status ' + (r.contentStatus === 'fetch_failed' ? 'is-blocked' : '')}><i />{statuses[r.contentStatus]}</span></td>
         <td><span className={r.cited ? 'source-cited' : 'source-muted'}>{r.cited ? 'Đã trích dẫn' : 'Chưa dùng'}</span></td><td className="source-row-action"><button className="source-icon-button" aria-label={'Chi tiết ' + r.title} title="Chi tiết" onClick={() => void run(() => openRow(r))}><ArrowUpRight size={15} /></button></td></tr>)}
       {!rows.length && <tr><td colSpan={7}><div className="source-empty"><FileText size={24} /><strong>Chưa có tài liệu phù hợp</strong><span>Thêm tài liệu vào bài hoặc điều chỉnh bộ lọc.</span></div></td></tr>}
@@ -297,7 +327,9 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
         {message && <p role="status">{message}</p>}
         {selected.originalUrl && <a className="source-external-link" href={selected.originalUrl} target="_blank" rel="noreferrer">{selected.originalUrl}<ArrowUpRight size={13} /></a>}
         <dl className="source-facts"><div><dt>Độ tin cậy</dt><dd><Tier value={selected.trustTier} /><span>{selected.tierMode === 'override' ? 'Điều chỉnh riêng' : 'Kế thừa tên miền'}</span></dd></div>
-          <div><dt>Loại tài liệu</dt><dd>{kinds[selected.sourceKind]}</dd></div><div><dt>Nội dung</dt><dd>{statuses[selected.contentStatus]}</dd></div>
+          <div><dt>Loại tài liệu</dt><dd>{kinds[selected.sourceKind]}</dd></div>
+          {selected.sourceRelation && <div><dt>Nhóm tài liệu</dt><dd><span className={`source-relation-badge is-${selected.sourceRelation}`}>{relationTag(selected)}</span></dd></div>}
+          <div><dt>Nội dung</dt><dd>{statuses[selected.contentStatus]}</dd></div>
           <div><dt>Tác giả</dt><dd>{selected.author || 'Chưa có'}</dd></div><div><dt>Ngày đăng</dt><dd title={stamp(selected.publishedAt)}>{shortDate(selected.publishedAt)}</dd></div>
           <div><dt>Cập nhật gốc</dt><dd title={stamp(selected.sourceUpdatedAt)}>{shortDate(selected.sourceUpdatedAt)}</dd></div><div><dt>Tải gần nhất</dt><dd>{stamp(selected.fetchedAt)}</dd></div>
           <div><dt>Chủ đề</dt><dd>{selected.categories.map(label).join(', ') || 'Chưa gán'}</dd></div></dl>
@@ -332,7 +364,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     <SourcePanel open={activePanel === 'domain'} title={domain?.domain || 'Tên miền'} onOpenChange={open => { if (!open && !busy) setDomain(null); }}>
       {domain && <>{message && <p role="status">{message}</p>}
         <dl className="source-facts"><div><dt>Tổ chức</dt><dd>{domain.organization || 'Chưa có'}</dd></div><div><dt>Độ tin cậy</dt><dd><Tier value={domain.trustTier} /></dd></div>
-          <div><dt>Truy cập</dt><dd>{domain.policyStatus === 'allowlist' ? 'Được phép' : 'Bị chặn'}{domain.archivedAt && ' · Đã lưu trữ'}</dd></div>
+          <div><dt>Kho nguồn</dt><dd>{domain.policyStatus === 'allowlist' ? 'Nguồn tin cậy' : 'Nguồn không uy tín'}{domain.archivedAt && ' · Đã lưu trữ'}</dd></div>
           <div><dt>Chủ đề</dt><dd>{domain.categories.map(label).join(', ') || 'Chưa gán'}</dd></div><div><dt>Đánh giá gần nhất</dt><dd>{stamp(domain.assessedAt || domain.decidedAt)}</dd></div>
           <div><dt>Lý do quyết định</dt><dd>{decisionText(domain.decisionReason)}</dd></div></dl>
         <div className="source-impact-counts"><span><strong>{impact?.urls.length ?? '…'}</strong>Tài liệu liên quan</span><span><strong>{impact?.articles.length ?? '…'}</strong>Bài liên quan</span></div>

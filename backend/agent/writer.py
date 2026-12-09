@@ -18,7 +18,7 @@ def model_context(article, node):
     original = article.get('evidenceSources', [])
     sources = []
     for source in original:
-        item = {key: copy.deepcopy(source[key]) for key in ['id', 'title', 'originalUrl', 'domain', 'origin', 'trustTier', 'snapshotId'] if key in source}
+        item = {key: copy.deepcopy(source[key]) for key in ['id', 'title', 'originalUrl', 'domain', 'origin', 'trustTier', 'snapshotId', 'sourceRelation', 'matchedEntities'] if key in source}
         item['chunks'] = [{key: copy.deepcopy(chunk[key]) for key in ['id', 'sourceId', 'quote', 'security', 'trustTier', 'start', 'end'] if key in chunk}
                           for chunk in source.get('chunks', []) if not chunk.get('security', {}).get('suspicious')]
         sources.append(item)
@@ -59,15 +59,21 @@ def outline_article(article, call, *, topic=None):
         'outline', 'Lập OutlinePlan tiếng Việt theo schema và intent đã chọn. Phủ đủ target prompts bằng H2/FAQ. '
         'Lập dàn ý cho bài tiếng Việt 800–2.000 từ dành cho thương hiệu đã cung cấp. '
         'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
+        'Phân biệt rõ nguồn có sourceRelation="brand" (trực tiếp về thương hiệu tòa soạn, ưu tiên làm căn cứ chính) và sourceRelation="competitor" (về đối thủ, chỉ dùng để đối chiếu khách quan, không gán đặc điểm của đối thủ cho thương hiệu). '
         'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
         'Viết meta_description từ 50 đến 160 ký tự. '
-        'Từ khóa chính phải xuất hiện tự nhiên trong title, meta_description và H2 đầu. '
+        'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
+        'Từ khóa chính phải xuất hiện tự nhiên trong title (tối đa 70 ký tự), meta_description và H2 đầu. '
         'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
-        {'topic': topic or article['title'], 'keyword': article['keyword'], 'intent': article.get('intent', 'informational'),
+        {'topic': topic or article['title'],
+         'keyword': article['keyword'] if len(str(article.get('keyword') or '')) <= 50 else '',
+         'intent': article.get('intent', 'informational'),
          'brand': article['brandSnapshot'],
          'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
         OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
+    if article['outline'].get('primary_keyword'):
+        article['keyword'] = article['outline']['primary_keyword']
     log(article, 'outline', 'Mình đã sắp xếp dàn ý để triển khai bản thảo.', 'handoff',
         recipient='writer', points=[section['heading'] for section in article['outline']['sections'][:4]])
 
@@ -193,7 +199,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         raw = call(
             'writer', editorial_instruction + 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
             'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
-            'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. '
+            'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs chỉ chứa các đoạn triển khai tiếp theo, tuyệt đối không lặp lại câu answer_first. '
+            'Diễn đạt lại thông tin từ nguồn bằng câu chữ tự nhiên, không chép nguyên câu dài để giữ tỷ lệ trùng lặp 8-gram dưới 5%. '
             'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
             'Viết title từ 8–70 ký tự và meta_description từ 50–160 ký tự. Từ khóa chính nằm trong title, meta_description và H2 đầu. '
             'Không sao chép nguyên mô tả từ dàn ý nếu ngoài giới hạn. '
@@ -207,6 +214,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             'Không liệt kê toàn bộ nguồn, không lặp cặp và không gõ marker [n]. '
             'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
             'Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. '
+            'Phân biệt nguồn có sourceRelation="brand" (trực tiếp về thương hiệu tòa soạn) với sourceRelation="competitor" (về đối thủ: chỉ dùng để so sánh khách quan hoặc bối cảnh thị trường, tuyệt đối không gán tính năng hay triết lý của đối thủ cho thương hiệu và không bôi nhọ đối thủ). '
             'Ghi thông tin cần bổ sung trong missing_info, không tự tạo nhiệt độ, thời gian, giá hoặc công dụng. '
             'Không nhắc lại từ cấm kể cả trong câu phủ định. Chỉ dùng brand claim đã được phép. '
             'Khi có current_draft, sửa trực tiếp bài này theo feedback và location_map, giữ các phần không có lỗi. '
@@ -256,12 +264,14 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 editorial_instruction + f"Viết bài theo OutlinePlan, intent và brand ({batch_desc}). "
                 "Đây chỉ là một phần của bài tiếng Việt 800–2.000 từ. Bám mục tiêu số từ của từng mục trong dữ liệu. "
                 "Trả sections là object có đúng các key section ID được chỉ định; mỗi key chứa heading, paragraphs, list, table. "
-                "Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs là các đoạn sau answer_first. "
+                "Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs chỉ chứa các đoạn triển khai tiếp theo, tuyệt đối không lặp lại câu answer_first. "
+                "Diễn đạt lại thông tin từ nguồn bằng câu chữ tự nhiên, không chép nguyên câu dài để giữ tỷ lệ trùng lặp 8-gram dưới 5%. "
                 "Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. "
                 "Chỉ dùng cặp sourceId/chunkId trực tiếp chứng minh ý đang viết, tối đa ba cặp khác nhau mỗi đoạn/ô. "
                 "Không liệt kê toàn bộ nguồn, không lặp cặp và không gõ marker [n]. "
                 "Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. "
                 "Không bịa dữ kiện để lấp nguồn thiếu. Nếu numeric_data_available=false, không dùng chữ số trong nội dung; dùng diễn đạt định tính. "
+                "Phân biệt nguồn có sourceRelation=\"brand\" (trực tiếp về thương hiệu tòa soạn) với sourceRelation=\"competitor\" (về đối thủ: chỉ dùng để so sánh khách quan hoặc bối cảnh thị trường, tuyệt đối không gán tính năng hay triết lý của đối thủ cho thương hiệu và không bôi nhọ đối thủ). "
                 "Khi có current_draft, sửa những phần được chỉ rõ trong feedback và location_map, giữ nội dung còn phù hợp. "
                 "Với khẳng định thiếu bằng chứng, sửa theo nguồn, chuyển sang diễn đạt định tính nếu phù hợp hoặc bỏ khẳng định. "
                 "Ghi thông tin cần bổ sung trong missing_info. Không nhắc lại từ cấm. Chỉ dùng brand claim đã được phép.\n" + load_skills()

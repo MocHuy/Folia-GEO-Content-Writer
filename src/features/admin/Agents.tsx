@@ -14,6 +14,7 @@ type AgentStatus = {
 
 const agentRows = [
   ["research", "UC-02"],
+  ["curator", "UC-02"],
   ["outline", "UC-03"],
   ["writer", "UC-03"],
   ["check", "UC-04"],

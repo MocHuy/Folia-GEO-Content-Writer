@@ -11,10 +11,10 @@ def select_fast(result, questions, client, *, max_sources=8, top_k=16):
     started = time.monotonic()
     # Bound serialized evidence BEFORE judging; never truncate verified quotes later.
     chunks, used_bytes = [], 0
-    top_k = min(top_k, 10)
+    top_k = min(top_k, 16)
     for c in result.get('chunks', []):
         size = len(json.dumps(c.get('quote', ''), ensure_ascii=False).encode('utf-8'))
-        if c.get('security', {}).get('suspicious') or size > 4500 or used_bytes + size > 18000:
+        if c.get('security', {}).get('suspicious') or size > 4500 or used_bytes + size > 28000:
             continue
         chunks.append(c)
         used_bytes += size
@@ -37,7 +37,9 @@ def select_fast(result, questions, client, *, max_sources=8, top_k=16):
         '3) Whenever chunk id `cX` appears in `answers[q].support`, question index `q` MUST ALSO appear in `labels[cX].questions`.',
         user=json.dumps({'questions': questions, 'maxSources': max_sources, 'maxChunks': top_k,
             'chunks': [{'id': alias, 'sourceId': c['sourceId'],
-                        'title': c.get('metadata', {}).get('title', ''), 'quote': c['quote']}
+                        'title': c.get('metadata', {}).get('title', ''), 'quote': c['quote'],
+                        **({'sourceRelation': c['sourceRelation']} if c.get('sourceRelation') else {}),
+                        **({'matchedEntities': c['matchedEntities']} if c.get('matchedEntities') else {})}
                        for alias, c in aliases.items()]}, ensure_ascii=False),
         schema={'type': 'object', 'additionalProperties': False, 'required': ['labels', 'answers'],
             'properties': {

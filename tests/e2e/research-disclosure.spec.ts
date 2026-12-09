@@ -49,7 +49,7 @@ test("live discovery discloses URL decisions and keeps them after completion", a
   const allowed = discovery.locator('.activity-research-sites > li').filter({ hasText: 'new.example' });
   await allowed.locator('summary').click();
   await expect(allowed).toContainText('Tier B');
-  await expect(discovery.getByText('Bị chặn', { exact: true })).toHaveCount(1);
+  await expect(discovery.locator('.activity-research-sites').getByText('Nguồn không uy tín', { exact: true })).toHaveCount(1);
   expect(await allowed.locator('summary').evaluate(el => getComputedStyle(el, '::before').content)).toBe('""');
   await expect(allowed.locator('summary svg')).toHaveCount(0);
   await expect(page.getByText('web_search', { exact: false })).toHaveCount(0);

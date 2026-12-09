@@ -163,12 +163,16 @@ def assess_evidence(claim, evidence):
     a, b = (nums(claim), nums(best['quote']))
     numeric = all((v in b for v in a))
     neg = lambda s: bool(re.search('\\b(khong|chua|never|not|no)\\b', clean(s)))
+    sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+|\n+', best['quote']) if s.strip()]
+    best_sentence = max(sentences, key=lambda s: len(query.intersection(tokens(s))) / max(len(query), 1)) if len(sentences) > 1 else best['quote']
+    sentence_overlap = len(query.intersection(tokens(best_sentence))) / max(len(query), 1)
+    neg_conflict = sentence_overlap >= 0.35 and (neg(claim) != neg(best_sentence))
     lexical = overlap >= 0.65 and len(query) >= 2
-    if lexical and (a and b and (not numeric) or neg(claim) != neg(best['quote'])):
+    if lexical and (a and b and (not numeric) or neg_conflict):
         return {'verdict': 'contradicted', 'eligible': False, 'reason': 'Bằng chứng khác số liệu/đơn vị hoặc phủ định.'}
     if len(query) >= 2 and clean(claim) in clean(best['quote']) and numeric:
         return {'verdict': 'supported', 'eligible': True, 'reason': 'Khẳng định xuất hiện trong bằng chứng.'}
-    return {'verdict': 'unverifiable', 'eligible': bool(lexical and numeric and (neg(claim) == neg(best['quote']))), 'reason': 'Cần kiểm tra ngữ nghĩa và phạm vi bằng chứng.'}
+    return {'verdict': 'unverifiable', 'eligible': bool(lexical and numeric and (not neg_conflict)), 'reason': 'Cần kiểm tra ngữ nghĩa và phạm vi bằng chứng.'}
 
 # Legacy imports share UC2's canonical source/snapshot boundary.
 from ..domains.knowledge.source_retrieval import (

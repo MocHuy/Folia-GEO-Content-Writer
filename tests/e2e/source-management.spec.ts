@@ -155,7 +155,7 @@ test('source lists, internal citation drilldown, pinned update and archive impac
   await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: /Kho tri thức/ })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: 'Bài viết', exact: true })).not.toHaveAttribute('aria-current', 'page');
   await manager.getByRole('button', { name: /^Tên miền/ }).click();
-  await expect(manager.getByRole('cell', { name: 'Được phép', exact: true })).toBeVisible();
+  await expect(manager.getByRole('cell', { name: 'Nguồn tin cậy', exact: true })).toBeVisible();
   await manager.getByRole('button', { name: /^URL/ }).click();
   await expect(manager.getByRole('button', { name: 'Nguồn giáo dục', exact: true })).toBeVisible();
   await expect(manager.getByRole('combobox')).toHaveCount(0);
