@@ -649,14 +649,26 @@ class ArticleAPI:
                 elif 'faq' in a:
                     a['faq'] = [f for f in a['faq'] if any(s['heading'] == f['question'] and f['answer'] in s['paragraphs'] for s in sections)]
             else:
-                if not a['content'] or not a.get('evidenceSources'):
+                if not a['content'] or (a.get('writerContractVersion') and not a.get('evidenceSources')):
                     raise ApiError(409, 'Chưa có nội dung/nguồn để kiểm lại.')
                 if switched_model:
                     # Recheck the saved draft against its original sources, without mixing model verdicts.
                     a.pop('editorialRequest', None)
+                from ..domains.knowledge.article_sources import attached_sources, sources_for_article
+                if a.get('evidenceSources'):
+                    # Citation markers bind to this order, not a fresh retrieval ranking.
+                    sources = copy.deepcopy(a['evidenceSources'])
+                    ids = list(a.get('sourceIds') or [s['id'] for s in sources])
+                    for source in real_sources(attached_sources(a, state.get('sources', []))):
+                        if source['id'] not in ids:
+                            sources.append(copy.deepcopy(source))
+                            ids.append(source['id'])
+                    a.update(evidenceSources=sources, sourceIds=ids)
+                    if not switched_model:
+                        a['brandSnapshot'] = copy.deepcopy(state['brand'])
                 else:
-                    from ..domains.knowledge.article_sources import sources_for_article
-                    research = retrieve(real_sources(sources_for_article(a, state)), a['title'] + ' ' + a['keyword'], brand=state['brand'], top_k=16)
+                    query = ' '.join([a['title'], a['keyword'], *[p['text'] for p in a.get('targetPrompts', [])]])
+                    research = retrieve(real_sources(sources_for_article(a, state)), query, brand=state['brand'], top_k=16, max_sources=8)
                     a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
             invalidate(a)
             touch(a)

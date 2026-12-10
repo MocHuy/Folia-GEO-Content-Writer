@@ -18,6 +18,7 @@ import {
 import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
 import type { ActivityPage, Article, Trace } from "../../types";
 import ArticleRevisions from "./ArticleRevisions";
+import { AgentMascot } from "./AgentMascot";
 import ResearchDisclosure from "./ResearchDisclosure";
 
 function eventSummary(event: Trace) {
@@ -399,7 +400,17 @@ export default function ArticleActivity({
               <li key={event.id} className="activity-chat-message" data-agent={agent} data-recovery={recovery || undefined}
                 data-chat-run={beginsRun ? run : undefined}>
                 {beginsRun && <h3 className="activity-chat-run-title">{runTitle(run)}</h3>}
-                <span className="activity-role-icon">{recovery ? <RotateCcw size={15} /> : speaker ? <speaker.icon size={15} /> : <PenLine size={15} />}</span>
+                <span className={`activity-role-icon${!recovery && speaker && article.engine === "ai" ? " has-mascot" : ""}`}>
+                  {recovery ? (
+                    <RotateCcw size={15} />
+                  ) : speaker && article.engine === "ai" ? (
+                    <AgentMascot agent={agent!} size={28} />
+                  ) : speaker ? (
+                    <speaker.icon size={15} />
+                  ) : (
+                    <PenLine size={15} />
+                  )}
+                </span>
                 <div>
                   <div className="activity-chat-byline">
                     {agent === "outline" && onOutline ? (
@@ -443,7 +454,13 @@ export default function ArticleActivity({
           })}
           {activeRole && !((activeRole === "research" || activeRole === "curator") && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
             <li className="activity-chat-message" data-agent={activeRole}>
-              <span className="activity-role-icon"><Loader2 className="spin" size={15} /></span>
+              <span className={`activity-role-icon${article.engine === "ai" ? " has-mascot is-working" : ""}`}>
+                {article.engine === "ai" ? (
+                  <AgentMascot agent={activeRole} size={28} working />
+                ) : (
+                  <Loader2 className="spin" size={15} />
+                )}
+              </span>
               <div>
                 <div className="activity-chat-byline">
                   <strong>{articleAgents[activeRole].name}</strong>

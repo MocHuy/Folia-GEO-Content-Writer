@@ -394,6 +394,8 @@
 }
 
 .composer-target-list {
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
   margin: 2px 0 0;
   padding: 6px 0 0 16px;
   border-top: 1px solid var(--line);
@@ -402,6 +404,19 @@
   font-size: 12px;
   color: var(--ink);
   line-height: 1.45;
+}
+
+.composer-target-list label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.composer-target-list input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  accent-color: var(--accent);
 }
 
 .composer-toolbar {

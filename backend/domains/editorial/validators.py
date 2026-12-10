@@ -123,7 +123,8 @@ def validate_article(article, related=(), comparison_sources=None):
     pronoun_failures = [(path, f'Xưng hô chưa đúng hồ sơ: {term}') for path, text in brand_blocks for term in disallowed if has_phrase(text, term)]
     if not allowed:
         pronoun_failures.append(('article', 'Hồ sơ chưa có quy tắc xưng hô rõ ràng.'))
-    check('brand-pronouns', 'brand', pronoun_failures, 'Chốt cách xưng hô trong brand profile rồi dùng nhất quán.')
+    check('brand-pronouns', 'brand', pronoun_failures, 'Chốt cách xưng hô trong brand profile rồi dùng nhất quán.',
+          'error' if allowed else 'warning')
     key_words = words(keyword)
     all_words = body_words(article)
     hits = sum(all_words[i:i + len(key_words)] == key_words for i in range(len(all_words) - len(key_words) + 1)) if key_words else 0

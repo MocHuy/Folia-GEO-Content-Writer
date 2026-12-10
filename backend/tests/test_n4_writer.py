@@ -40,7 +40,7 @@ def test_outline_and_writer_share_meta_description_limits(length, valid):
     data = sample()
     outline = data['outline']
     draft = draft_output(data['draft'])
-    outline['meta_description'] = draft['meta_description'] = 'á' * length
+    outline['meta_description'] = draft['meta_description'] = 'Pha trà ' + 'á' * (length - 8)
     validators = (
         lambda: validate_outline(outline, outline['target_prompts']),
         lambda: expand_draft(draft, outline, data['sources']),
@@ -75,7 +75,10 @@ def test_writer_can_edit_metadata_without_changing_section_identity():
     assert result['sections'][0]['heading'] == response['sections']['prepare']['heading']
     assert result['primary_keyword'] == data['outline']['primary_keyword']
     assert result['faq'][0]['question'] == data['outline']['faq'][0]['question']
-    assert result['sections'][0]['paragraphs'] == [response['sections']['prepare']['answer_first']] + response['sections']['prepare']['paragraphs']
+    from backend.agent.writer_contracts import _norm_block
+    answer = response['sections']['prepare']['answer_first']
+    assert result['sections'][0]['paragraphs'] == [answer] + [p for p in response['sections']['prepare']['paragraphs']
+                                                          if _norm_block(p['text']) != _norm_block(answer['text'])]
     assert DRAFT == original
 
 
@@ -951,7 +954,7 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
                 result = super().json(**request)
                 result["data"]["title"] = "Pha trà theo khẩu vị"
                 return result
-            assert payload["outline"]["title"] == "Dàn ý đã được biên tập viên chỉnh"
+            assert payload["outline"]["title"] == "Pha trà theo dàn ý đã được biên tập viên chỉnh"
             return super().json(**request)
 
     app = create_app(tmp_path / "editorial.sqlite3", EditorialClient(), tick_seconds=100)
@@ -970,7 +973,7 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
                "contentVersion": version, "contentHash": article["contentHash"]}
     if kind == "outline":
         outline = copy.deepcopy(article["outline"])
-        outline["title"] = "Dàn ý đã được biên tập viên chỉnh"
+        outline["title"] = "Pha trà theo dàn ý đã được biên tập viên chỉnh"
         outline["sections"][0]["heading"] = "Chuẩn bị dụng cụ pha trà"
         payload["outline"] = outline
     elif kind in ("comment", "check-passage"):
@@ -1009,3 +1012,32 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
         message = next(event for event in saved["trace"] if event["node"] == "editorial-chat")
         assert (message["actor"], message["recipient"], message["message"]) == ("user", "writer", payload["note"])
     assert any(event.get("model") == EditorialClient.model and event["kind"] == "completed" for event in saved["trace"])
+
+
+@pytest.mark.parametrize('path', ['title', 'heading', 'meta_description'])
+def test_outline_requires_exact_keyword_in_metadata_and_first_h2(path):
+    data = sample()
+    outline = data['outline']
+    outline['primary_keyword'] = 'XPERIA bền bỉ chống va đập'
+    outline['title'] = 'XPERIA bền bỉ chống va đập thế nào?'
+    outline['sections'][0]['heading'] = outline['title']
+    outline['meta_description'] = 'XPERIA bền bỉ chống va đập thế nào qua từng mẫu máy và vật liệu được sử dụng?'
+    target = outline['sections'][0] if path == 'heading' else outline
+    target[path] = target[path].replace('bền bỉ chống', 'bền bỉ và chống')
+    with pytest.raises(ProviderError) as error:
+        validate_outline(outline, outline['target_prompts'])
+    assert error.value.details[0]['rule'] == 'keyword'
+    target[path] = target[path].replace('bền bỉ và chống', 'bền bỉ chống')
+    validate_outline(outline, outline['target_prompts'])
+
+
+def test_writer_feedback_keeps_exact_similarity_spans_and_model_scope_instructions():
+    article = run_demo()
+    matches = [{'location': 'content.0.paragraphs.1', 'text': 'cụm từ bị trùng cần viết lại'}]
+    article['writerValidation']['similarity'].update(passed=False, matches=matches)
+    def call(node, system, payload, schema, name, max_tokens, validate_output=None):
+        assert 'Xperia 10 VI' in system and 'Xperia XZ Premium' in system
+        assert 'feedback.validation.similarity.matches' in system
+        assert payload['feedback']['validation']['similarity']['matches'] == matches
+        return draft_output(sample()['draft'])
+    write_article(article, call)

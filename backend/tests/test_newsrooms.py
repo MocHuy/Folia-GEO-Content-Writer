@@ -853,6 +853,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
                 assert notes["brandName"] == "Hiên Trà"
                 return {"data": {"name": "Trà thảo mộc pha & bảo quản"}}
             if name == "newsroom_onboarding_topics":
+                assert "một dòng sản phẩm và một vấn đề hẹp" in kwargs["system"]
                 assert notes["brandName"] == "Hiên Trà"
                 assert len(notes["personas"]) == 2
                 return {"data": {

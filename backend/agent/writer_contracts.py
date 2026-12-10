@@ -66,6 +66,12 @@ def validate_outline(value, prompts):
         raise ProviderError('invalid_output', 'Outline phải ánh xạ đủ prompt, không thêm prompt ID.')
     if value['sections'][0]['level'] != 2:
         raise ProviderError('invalid_output', 'Outline phải bắt đầu từ H2.')
+    keyword = value['primary_keyword'].strip().casefold()
+    for path, text in [('title', value['title']), ('sections.0.heading', value['sections'][0]['heading']),
+                       ('meta_description', value['meta_description'])]:
+        if not keyword or keyword not in text.casefold():
+            raise ProviderError('invalid_output', 'Từ khóa chính phải xuất hiện nguyên cụm trong tiêu đề, H2 đầu và mô tả SEO.',
+                                details=[{'path': path, 'rule': 'keyword', 'expected': value['primary_keyword']}], output=value)
     eligible = {pid for s in value['sections'] if s['level'] == 2 for pid in s['target_prompt_ids']}
     eligible.update(pid for f in value['faq'] for pid in f['target_prompt_ids'])
     if eligible != expected:
@@ -205,9 +211,7 @@ def expand_sections(value, sections):
                 raise ProviderError('invalid_output', 'Answer-first của H2 phải có nội dung.', output=value,
                                     details=[{'path': f"sections.{section['id']}.answer_first.text", 'rule': 'word_count', 'expected': 'Ít nhất một từ'}])
             answer_norm = _norm_block(answer['text'])
-            # Avoid printing the exact same answer_first sentence twice when the model repeats it in paragraphs[0].
-            if body['paragraphs'] and _norm_block(body['paragraphs'][0]['text']) == answer_norm:
-                body['paragraphs'].pop(0)
+            body['paragraphs'] = [p for p in body['paragraphs'] if _norm_block(p['text']) != answer_norm]
             body['paragraphs'].insert(0, answer)
         result.append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
     return result

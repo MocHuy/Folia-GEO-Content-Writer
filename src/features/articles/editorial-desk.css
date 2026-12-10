@@ -774,8 +774,82 @@
   color: var(--agent-ink, var(--muted));
 }
 .agent-steps li[data-state="done"] .agent-step-icon { color: var(--green); }
+.agent-steps li:has(.has-mascot) {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+}
+.agent-steps li:has(.has-mascot)::before {
+  left: 17.5px;
+}
+.agent-step-icon.has-mascot {
+  width: 36px;
+  height: 36px;
+  padding: 2px;
+  background: var(--paper-warm);
+  border-color: var(--line);
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+.agent-steps li[data-state="waiting"] .agent-mascot {
+  opacity: 0.72;
+}
+.agent-steps li[data-state="active"] > .agent-step-icon.has-mascot {
+  background: var(--accent-pale);
+  border-color: var(--accent);
+  transform: scale(1.06);
+}
+.agent-steps li[data-state="done"] > .agent-step-icon.has-mascot {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.agent-step-done-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--surface);
+  border: 1.5px solid var(--surface);
+}
+.activity-chat-message:has(.has-mascot) {
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.activity-chat-message .activity-role-icon.has-mascot {
+  width: 32px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper-warm);
+}
+.activity-chat-message .activity-role-icon.has-mascot.is-working {
+  border-color: var(--accent);
+  background: var(--accent-pale);
+}
+.agent-cursor-avatar,
+.agent-note-avatar {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+.admin-agent-avatar {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
 .agent-steps strong,
 .agent-steps small { display: block; }
+.agent-step-name { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.agent-step-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.agent-steps li[data-state="active"] .agent-step-state { color: var(--accent-ink); }
+.agent-steps li[data-state="done"] .agent-step-state { color: var(--green); }
 .agent-steps small { font-size: 12px; line-height: 1.4; }
 .agent-workflow-now {
   grid-column: 2 / -1;

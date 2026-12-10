@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, CircleAlert, Clock, FileText, Loader2 } from "lucide-react";
 import type { Article } from "../../types";
 import { isRunning } from "../../components";
+import { AgentMascot } from "./AgentMascot";
 import {
   agentByNode,
   agentTask,
@@ -161,8 +162,9 @@ export default function ArticleWorkflow({
       <ol className="agent-steps">
         {rounds.flatMap((_, round) => (round ? steps.slice(3) : visibleSteps).map((step, index) => {
           const agent = articleAgents[step];
-          const active = round === latestRound && step === current;
+          const active = running && round === latestRound && step === current;
           const done = round < latestRound || index < doneCount;
+          const state = active ? "working" : done ? "done" : "waiting";
           return (
             <li
               key={`${round}-${step}`}
@@ -170,15 +172,31 @@ export default function ArticleWorkflow({
               data-state={active ? "active" : done ? "done" : "waiting"}
               aria-current={active ? "step" : undefined}
             >
-              <span className="agent-step-icon">
-                {done ? <Check size={14} /> : <agent.icon size={14} />}
+              <span className={`agent-step-icon${isAI ? " has-mascot" : ""}`}>
+                {isAI ? (
+                  <>
+                    <AgentMascot agent={step} size={32} state={state} />
+                    {done && (
+                      <span className="agent-step-done-badge" aria-hidden="true">
+                        <Check size={8} strokeWidth={3} />
+                      </span>
+                    )}
+                  </>
+                ) : done ? (
+                  <Check size={14} />
+                ) : (
+                  <agent.icon size={14} />
+                )}
               </span>
               <div>
-                {step === "outline" && onOutline ? (
-                  <button type="button" className="agent-outline-link" onClick={onOutline}>
-                    {agent.name}
-                  </button>
-                ) : <strong>{isAI ? agent.name : agent.role}</strong>}
+                <div className="agent-step-name">
+                  {step === "outline" && onOutline ? (
+                    <button type="button" className="agent-outline-link" onClick={onOutline}>
+                      {agent.name}
+                    </button>
+                  ) : <strong>{isAI ? agent.name : agent.role}</strong>}
+                  {isAI && <span className="agent-step-state">{active ? "Đang làm" : done ? "Xong lượt" : "Chờ"}</span>}
+                </div>
                 {isAI && <small>{agentTask(step, round)}</small>}
               </div>
               {active && (

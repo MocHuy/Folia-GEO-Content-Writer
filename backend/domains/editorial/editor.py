@@ -84,7 +84,8 @@ def review_article(article, call, related=(), comparison_sources=None, fixture=F
     validation = validate_article(snapshot, related, comparison_sources)
     rules = []
     for rule in validation['checks']:
-        failures = [i for i in validation['issues'] if i['rule_id'] == rule['rule_id']]
+        failures = [i for i in validation['issues'] if i['rule_id'] == rule['rule_id']
+                    and (rule['rule_id'] != 'brand-pronouns' or i['severity'] == 'error')]
         first = failures[0] if failures else None
         rules.append({**rule, 'passed': not failures, 'method': 'rule',
                       'location': first['location'] if first else 'article',

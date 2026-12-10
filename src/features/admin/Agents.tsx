@@ -2,6 +2,7 @@ import { ChevronRight, RefreshCw } from "lucide-react";
 import { PageHeading } from "../../components";
 import { agentByNode, articleAgents, type ArticleAgent } from "../articles/articleAgents";
 import { useAdminData } from "./useAdminData";
+import { AgentMascot } from "../articles/AgentMascot";
 
 type AgentStatus = {
   defaultModel: string | null;
@@ -51,11 +52,16 @@ export function Agents() {
             <th scope="col">Lỗi gần đây</th><th scope="col">Đánh giá</th>
           </tr></thead>
           <tbody>{agentRows.map(([id, uc]) => {
-            const { name, role, icon: Icon } = articleAgents[id];
+            const { name, role } = articleAgents[id];
             const running = countForAgent(data.runningByNode, id);
             const failures = countForAgent(data.failuresByNode, id);
             return <tr key={id}>
-              <th scope="row"><span className="admin-agent-name"><Icon size={17} aria-hidden="true" />{name}</span></th>
+              <th scope="row">
+                <span className="admin-agent-name">
+                  <AgentMascot agent={id} size={32} className="admin-agent-avatar" working={running > 0} />
+                  {name}
+                </span>
+              </th>
               <td>{role}</td>
               <td className={running ? "admin-pass" : undefined}>{running}</td>
               <td className={failures ? "admin-fail" : undefined}>{failures}</td>

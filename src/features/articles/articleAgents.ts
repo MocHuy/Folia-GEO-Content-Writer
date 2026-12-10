@@ -2,12 +2,48 @@ import { BookOpen, ClipboardCheck, ListTree, PenLine, Search, ShieldCheck } from
 import type { Trace } from "../../types";
 
 export const articleAgents = {
-  research: { name: "Bé Tiêu", role: "Tìm kiếm nguồn", icon: Search },
-  curator: { name: "Bé Bắp", role: "Kiểm duyệt và lọc nguồn", icon: ClipboardCheck },
-  outline: { name: "Bé Mè", role: "Lập dàn ý", icon: ListTree },
-  writer: { name: "Bé Gạo", role: "Viết bản thảo", icon: PenLine },
-  check: { name: "Bé Đậu", role: "Kiểm chứng", icon: ShieldCheck },
-  editor: { name: "Bé Cám", role: "Rà soát biên tập", icon: BookOpen },
+  research: {
+    name: "Bé Tiêu",
+    role: "Tìm kiếm nguồn",
+    icon: Search,
+    avatar: "/agents/tieu.webp",
+    originalAvatar: "/agents/original/tieu.png",
+  },
+  curator: {
+    name: "Bé Bắp",
+    role: "Kiểm duyệt và lọc nguồn",
+    icon: ClipboardCheck,
+    avatar: "/agents/bap.webp",
+    originalAvatar: "/agents/original/bap.png",
+  },
+  outline: {
+    name: "Bé Mè",
+    role: "Lập dàn ý",
+    icon: ListTree,
+    avatar: "/agents/me.webp",
+    originalAvatar: "/agents/original/me.png",
+  },
+  writer: {
+    name: "Bé Gạo",
+    role: "Viết bản thảo",
+    icon: PenLine,
+    avatar: "/agents/gao.webp",
+    originalAvatar: "/agents/original/gao.png",
+  },
+  check: {
+    name: "Bé Đậu",
+    role: "Kiểm chứng",
+    icon: ShieldCheck,
+    avatar: "/agents/dau.webp",
+    originalAvatar: "/agents/original/dau.png",
+  },
+  editor: {
+    name: "Bé Cám",
+    role: "Rà soát biên tập",
+    icon: BookOpen,
+    avatar: "/agents/cam.webp",
+    originalAvatar: "/agents/original/cam.png",
+  },
 };
 
 export type ArticleAgent = keyof typeof articleAgents;

@@ -63,7 +63,7 @@ def outline_article(article, call, *, topic=None):
         'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
         'Viết meta_description từ 50 đến 160 ký tự. '
         'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
-        'Từ khóa chính phải xuất hiện tự nhiên trong title (tối đa 70 ký tự), meta_description và H2 đầu. '
+        'primary_keyword PHẢI xuất hiện nguyên cụm liền nhau (exact substring, không phân biệt hoa thường) trong title (tối đa 70 ký tự), meta_description và sections[0].heading. Giữ cả liên từ trong cụm, ví dụ "bền bỉ và chống va đập". '
         'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
         {'topic': topic or article['title'],
@@ -184,6 +184,13 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'Dùng nguyên văn tiêu đề, đề mục và câu hỏi từ dàn ý, triển khai các ý chính đã ghi. '
         'Bản thảo trước chỉ dùng để tham khảo những phần vẫn phù hợp. '
         if edited_outline else ''
+    )
+    editorial_instruction += (
+        'Khi nguồn mô tả một mẫu sản phẩm hoặc phiên bản cụ thể, PHẢI giữ tên mẫu trong câu nêu đặc điểm '
+        '(ví dụ Xperia 10 VI, Xperia XZ Premium, Xperia 1 VIII, A6700). Không gộp tính năng của nhiều mẫu '
+        'thành đặc điểm chung cho thương hiệu hoặc cả dòng sản phẩm. '
+        'Khi feedback.validation.similarity.matches có đoạn trùng, viết lại cấu trúc từng đoạn tại location '
+        'được chỉ rõ, không chỉ thay vài từ; giữ đúng dữ kiện và citation. '
     )
     if note:
         editorial_instruction += (

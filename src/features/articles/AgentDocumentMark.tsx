@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { MessageSquare, MousePointer2 } from "lucide-react";
 import type { EditorItem } from "../../types";
 import { articleAgents, type ArticleAgent } from "./articleAgents";
+import { AgentMascot } from "./AgentMascot";
 
 export function AgentDocumentMark({
   text,
@@ -43,7 +43,7 @@ export function AgentDocumentMark({
       {agent ? <mark className="agent-selection">{children}</mark> : children}
       {agent && (
         <span className="agent-cursor" data-decoration>
-          <MousePointer2 size={12} aria-hidden="true" />
+          <AgentMascot agent={agent} size={16} className="agent-cursor-avatar" still />
           {articleAgents[agent].name} ·{" "}
           {agent === "writer"
             ? revising
@@ -64,7 +64,8 @@ export function AgentReviewNotes({ notes }: { notes: EditorItem[] }) {
   return (
     <span className="agent-note" data-agent="editor" data-decoration>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <MessageSquare size={13} /> Bé Cám · {notes.length} nhận xét
+        <AgentMascot agent="editor" size={16} className="agent-note-avatar" still />
+        Bé Cám · {notes.length} nhận xét
       </button>
       {open && (
         <span className="agent-note-body">

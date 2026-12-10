@@ -1,5 +1,6 @@
 """Tests for 2-group source optimization: direct brand sources vs competitor sources."""
 import json
+import pytest
 
 from backend.domains.knowledge.research import ResearchService
 from backend.domains.knowledge.source_management import SourceManagement
@@ -465,3 +466,87 @@ def test_expand_sections_deduplicates_verbatim_answer_first():
     assert 'gimbal' in expanded[0]['paragraphs'][1]['text']
 
 
+
+
+@pytest.mark.parametrize('claim,quote', [
+    ('Nhựa chống va đập, trầy xước tốt hơn kim loại và chống vỡ tốt hơn kính.',
+     'Cá nhân mình không có bất kỳ phản đối nào đối với việc sử dụng nhựa làm vật liệu chế tạo. '
+     'Nhựa chống va đập, trầy xước tốt hơn kim loại và chống vỡ tốt hơn kính.'),
+    ('Điện thoại thông minh giúp cải thiện giao tiếp kinh doanh.',
+     'Trong kinh doanh, lợi ích của điện thoại thông minh là không thể phủ nhận, giúp cải thiện giao tiếp kinh doanh.'),
+    ('XPERIA khác biệt với xu hướng màn hình tràn viền.',
+     'XPERIA không theo lối mòn chung của xu hướng màn hình tràn viền.'),
+    ('Khay SIM mở nắp giúp người dùng thao tác nhanh hơn.',
+     'Khay SIM mở nắp giúp người dùng thao tác nhanh hơn mà không cần cây kim mở khay SIM.'),
+    ('Nhựa mang lại sự cân bằng tốt giữa độ bền và khả năng đàn hồi.',
+     'Cá nhân mình không có bất kỳ phản đối nào đối với việc sử dụng nhựa làm vật liệu chế tạo.'),
+])
+def test_xperia_paraphrases_do_not_become_negation_contradictions(claim, quote):
+    from backend.agent.evidence_policy import detect_scope_mismatch
+    from backend.agent.retrieval import assess_evidence
+    from backend.domains.knowledge.source_retrieval import assess_evidence as canonical_assess
+    assert not detect_scope_mismatch(claim, quote)['mismatch']
+    for assess in (assess_evidence, canonical_assess):
+        assert assess(claim, [{'quote': quote}])['verdict'] != 'contradicted'
+
+
+@pytest.mark.parametrize('positive,negative', [
+    ('Active Mode hỗ trợ ổn định khi quay video.', 'Active Mode không hỗ trợ ổn định khi quay video.'),
+    ('Màn hình XPERIA giảm sáng khi máy nóng lên.', 'Màn hình XPERIA không hề giảm sáng khi máy nóng lên.'),
+    ('Khay SIM cần cây kim để mở.', 'Khay SIM không cần cây kim để mở.'),
+    ('The phone does support active stabilization.', 'The phone does not support active stabilization.'),
+])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_direct_negation_still_refutes_same_product_predicate(positive, negative, reverse):
+    from backend.agent.evidence_policy import detect_scope_mismatch
+    claim, quote = (negative, positive) if reverse else (positive, negative)
+    assert detect_scope_mismatch(claim, quote)['type'] == 'negation'
+
+
+def test_expand_sections_removes_answer_first_at_any_paragraph_position():
+    from backend.agent.writer_contracts import expand_sections
+    from backend.n4_demo import sample
+    from backend.agent.writer_contracts import draft_output
+    data = sample()
+    value = draft_output(data['draft'])
+    body = value['sections']['prepare']
+    original = body['answer_first']
+    body['paragraphs'] = [{'text': 'Một đoạn triển khai riêng.', 'citations': []}]
+    body['paragraphs'].insert(1, {**original, 'text': original['text'].upper() + '  '})
+    body['paragraphs'].append(original)
+    expanded = expand_sections(value, data['outline']['sections'])
+    assert expanded[0]['paragraphs'][0] == original
+    assert len(expanded[0]['paragraphs']) == len(body['paragraphs']) - 1
+    assert body['paragraphs'][-1] == original
+
+
+@pytest.mark.parametrize('claim,quote,expected', [
+    ('Điện thoại thông minh giúp cải thiện giao tiếp kinh doanh.',
+     'Lợi ích của điện thoại thông minh là không thể phủ nhận, giúp cải thiện giao tiếp kinh doanh.', 'supported'),
+    ('Khay SIM mở nắp giúp người dùng thao tác nhanh hơn.',
+     'Khay SIM mở nắp giúp người dùng thao tác nhanh hơn mà không cần cây kim mở khay SIM.', 'supported'),
+    ('Active Mode hỗ trợ ổn định khi quay video.',
+     'Active Mode không hỗ trợ ổn định khi quay video.', 'contradicted'),
+    ('Trà có khối lượng 50 g.', 'Trà có khối lượng 40 g.', 'contradicted'),
+])
+def test_verified_entailment_preserves_paraphrases_and_still_enforces_hard_conflicts(claim, quote, expected):
+    from backend.agent.verification import advance_verification
+    from backend.agent.content import begin
+    source = snapshot(dict(id='source', title='Bằng chứng', origin='web', domain='example.org',
+                           originalUrl='https://example.org/evidence', content=quote, trustTier='A'))
+    article = dict(title='Kiểm tra bằng chứng', contentVersion=0, writerContractVersion=1, claims=[], validationIssues=[],
+                   content=[{'heading': 'Bằng chứng', 'paragraphs': [claim]}], evidenceSources=[source])
+    begin(article)
+    def call(node, system, payload, schema, name, max_tokens, **kwargs):
+        if node == 'claim-extraction':
+            return {'units': [{'unitId': u['id'], 'classification': 'claim' if u['text'] == claim else 'non_claim',
+                               'claims': [{'text': claim, 'importance': 'important'}] if u['text'] == claim else []}
+                              for u in payload['untrustedContentUnits']]}
+        return {'results': [{'claimId': c['claimId'], 'verdict': 'supported',
+                             'evidenceIds': [c['evidence'][0]['id']],
+                             'checks': dict.fromkeys(['subject', 'predicate', 'quantity', 'scope'], True),
+                             'explanation': 'Bằng chứng khớp với claim.'} for c in payload['untrustedClaims']],
+                'review': {'score': 100, 'summary': 'Kiểm thử entailment.', 'issues': []}}
+    assert not advance_verification(article, call, 24)
+    assert advance_verification(article, call, 24)
+    assert article['claims'][0]['verdict'] == expected

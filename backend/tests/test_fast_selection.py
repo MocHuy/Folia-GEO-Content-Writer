@@ -61,3 +61,28 @@ def test_wrong_question_support_is_rejected_without_retry():
         'answers': [{'question': 0, 'support': ['c0'], 'sufficient': True, 'reason': 'wrong'}]}})
     with pytest.raises(ProviderError):
         select_fast({'sources': [source], 'chunks': source['chunks'][:1]}, ['q'], client)
+
+
+@pytest.mark.parametrize('selector', ['fast', 'accept'])
+def test_relevance_judge_receives_publication_dates_and_model_scope(selector):
+    from backend.domains.knowledge.relevance import accept_evidence
+    sources = [doc('old', 'Xperia XZ Premium historical durability review. ' * 8),
+               doc('new', 'Xperia 10 VI current durability review. ' * 8)]
+    for source, date in zip(sources, ['2020-07-11', '2026-06-01']):
+        source['publishedAt'] = date
+        source['chunks'][0]['metadata']['publishedAt'] = date
+    chunks = [s['chunks'][0] for s in sources]
+    def judge(**request):
+        payload = json.loads(request['user'])
+        candidates = payload['chunks' if selector == 'fast' else 'untrustedChunks']
+        assert [c['publishedAt'] for c in candidates] == ['2020-07-11', '2026-06-01']
+        assert '4-5 years' in request['system'] and 'specifically' in request['system']
+        if selector == 'fast':
+            return {'data': {'labels': [{'id': c['id'], 'questions': [0]} for c in candidates],
+                             'answers': [{'question': 0, 'support': ['c1'], 'sufficient': True, 'reason': 'recent same scope'}]}}
+        return {'data': {'decisions': [{'chunkId': c['chunkId'], 'documentRelevant': i == 1,
+                                       'questionIndexes': [0] if i == 1 else [], 'reason': 'same scope'}
+                                      for i, c in enumerate(candidates)], 'coveredQuestionIndexes': [0]}}
+    select = select_fast if selector == 'fast' else accept_evidence
+    result = select({'sources': sources, 'chunks': chunks}, ['Xperia durability'], SimpleNamespace(json=judge))
+    assert [s['id'] for s in result['sources']] == ['new']

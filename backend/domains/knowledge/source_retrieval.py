@@ -328,6 +328,7 @@ def assert_read_tool(name):
         raise ValueError('Tool không có quyền read-only.')
 
 def assess_evidence(claim, evidence):
+    from ...agent.evidence_policy import negation_conflict
     safe = [c for c in evidence if not inspect_text(c['quote'])['suspicious']]
     if not safe:
         return {'verdict': 'unverifiable', 'eligible': False, 'reason': 'Không có bằng chứng an toàn.'}
@@ -338,10 +339,10 @@ def assess_evidence(claim, evidence):
     clean = lambda s: re.sub('[^a-z0-9%]+', ' ', normalize(re.sub('\\[\\d+\\]', '', s))).strip()
     a, b = (nums(claim), nums(best['quote']))
     numeric = all((v in b for v in a))
-    neg = lambda s: bool(re.search('\\b(khong|chua|never|not|no)\\b', clean(s)))
+    neg_conflict = negation_conflict(claim, best['quote'])
     lexical = overlap >= 0.65 and len(query) >= 2
-    if lexical and (a and b and (not numeric) or neg(claim) != neg(best['quote'])):
+    if lexical and (a and b and (not numeric) or neg_conflict):
         return {'verdict': 'contradicted', 'eligible': False, 'reason': 'Bằng chứng khác số liệu/đơn vị hoặc phủ định.'}
     if len(query) >= 2 and clean(claim) in clean(best['quote']) and numeric:
         return {'verdict': 'supported', 'eligible': True, 'reason': 'Khẳng định xuất hiện trong bằng chứng.'}
-    return {'verdict': 'unverifiable', 'eligible': bool(lexical and numeric and (neg(claim) == neg(best['quote']))), 'reason': 'Cần kiểm tra ngữ nghĩa và phạm vi bằng chứng.'}
+    return {'verdict': 'unverifiable', 'eligible': bool(lexical and numeric and not neg_conflict), 'reason': 'Cần kiểm tra ngữ nghĩa và phạm vi bằng chứng.'}

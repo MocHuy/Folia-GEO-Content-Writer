@@ -123,3 +123,19 @@ def test_metadata_is_checked_without_adding_to_article_length(text, rule):
     assert result['wordCount'] == original_count
     assert any(issue['rule_id'] == rule and issue['location'] == 'metaDescription' for issue in result['issues'])
     assert not result['passed']
+
+
+@pytest.mark.parametrize('pronouns', [None, '', '   '])
+def test_missing_pronouns_warns_about_profile_without_failing_draft(pronouns):
+    article = run_demo()
+    article['brandSnapshot'].update(voice='Rõ ràng và trung lập.', pronouns=pronouns)
+    result = validate_article(article)
+    issues = [i for i in result['issues'] if i['rule_id'] == 'brand-pronouns']
+    assert len(issues) == 1 and issues[0]['severity'] == 'warning'
+    assert result['passed']
+    from backend.domains.editorial.editor import review_article
+    from backend.n4_demo import FixtureClient
+    def call(node, system, payload, schema, name, max_tokens, **kwargs):
+        return FixtureClient().json(name=name, schema=schema)['data']
+    report, _ = review_article(article, call, fixture=True)
+    assert report['verdict'] == 'pass' and report['score'] == 100

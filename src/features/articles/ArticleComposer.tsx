@@ -51,8 +51,6 @@ type SavedPromptInput = {
   prompt_set?: { id?: string; topics?: string[]; prompts?: SavedPrompt[] };
 };
 
-const MAX_AUTO_TARGET_PROMPTS = 4;
-
 function isValidIntent(value?: string): value is IntentId {
   return (
     value === "informational" ||
@@ -91,6 +89,7 @@ export default function ArticleComposer({
   const [selectedTopic, setSelectedTopic] = useState("");
   const [topicOpen, setTopicOpen] = useState(false);
   const [pickedPromptId, setPickedPromptId] = useState("");
+  const [additionalPromptIds, setAdditionalPromptIds] = useState<string[]>([]);
   const [showTargetPreview, setShowTargetPreview] = useState(false);
   const [promptSearch, setPromptSearch] = useState("");
   const [showAllPrompts, setShowAllPrompts] = useState(false);
@@ -236,32 +235,14 @@ export default function ArticleComposer({
   }, [allPrompts]);
 
   const linkedTargetPrompts = useMemo(() => {
-    if (!selectedTopic && !pickedPromptId) return [];
     const picked = pickedPromptId
       ? allPrompts.find((item) => item.id === pickedPromptId)
       : undefined;
-    const pool = selectedTopic
-      ? allPrompts.filter((item) => item.topic === selectedTopic)
-      : picked?.topic
-        ? allPrompts.filter((item) => item.topic === picked.topic)
-        : [];
-    const sameIntent = pool.filter((item) => item.intent === intent);
-    const otherIntent = pool.filter((item) => item.intent !== intent);
-    const ordered = [
-      ...(picked ? [picked] : []),
-      ...sameIntent,
-      ...otherIntent,
+    return [
+      ...(picked ? [picked] : title.trim() ? [{ id: "topic", text: title.trim() }] : []),
+      ...allPrompts.filter((item) => item.id !== pickedPromptId && additionalPromptIds.includes(item.id)),
     ];
-    const unique: SavedPrompt[] = [];
-    const seen = new Set<string>();
-    for (const item of ordered) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      unique.push(item);
-      if (unique.length >= MAX_AUTO_TARGET_PROMPTS) break;
-    }
-    return unique;
-  }, [allPrompts, intent, pickedPromptId, selectedTopic]);
+  }, [allPrompts, additionalPromptIds, pickedPromptId, title]);
 
   const filteredPrompts = useMemo(() => {
     const query = promptSearch.trim().toLowerCase();
@@ -279,6 +260,7 @@ export default function ArticleComposer({
     const previousTopic = selectedTopic;
     setSelectedTopic(nextTopic);
     setPickedPromptId("");
+    setAdditionalPromptIds([]);
     setShowAllPrompts(false);
     setTopicOpen(false);
     setError("");
@@ -293,7 +275,8 @@ export default function ArticleComposer({
   function pickPromptQuestion(item: SavedPrompt) {
     setTitle(item.text);
     setPickedPromptId(item.id);
-    if (item.topic) setSelectedTopic(item.topic);
+    setAdditionalPromptIds([]);
+    setSelectedTopic(item.topic || "");
     if (isValidIntent(item.intent)) setIntent(item.intent);
     setError("");
     inputRef.current?.focus();
@@ -424,6 +407,7 @@ export default function ArticleComposer({
           onChange={(event) => {
             setTitle(event.target.value);
             if (pickedPromptId) setPickedPromptId("");
+            setAdditionalPromptIds([]);
             if (error) setError("");
           }}
           onKeyDown={(event) => {
@@ -531,7 +515,7 @@ export default function ArticleComposer({
                     setTopicOpen(false);
                     setShowTargetPreview((open) => !open);
                   }}
-                  title="Xem nhóm câu hỏi mục tiêu tự động gắn cho bài viết"
+                  title="Chọn câu hỏi phụ cho bài viết"
                 >
                   <Sparkles size={12} aria-hidden="true" />
                   <span>{linkedTargetPrompts.length} câu mục tiêu</span>
@@ -543,11 +527,10 @@ export default function ArticleComposer({
                       <button
                         type="button"
                         className="composer-target-clear"
-                        title="Bỏ chọn chủ đề và câu hỏi mục tiêu"
-                        aria-label="Bỏ chọn chủ đề và câu hỏi mục tiêu"
+                        title="Bỏ các câu hỏi phụ"
+                        aria-label="Bỏ các câu hỏi phụ"
                         onClick={() => {
-                          setSelectedTopic("");
-                          setPickedPromptId("");
+                          setAdditionalPromptIds([]);
                           setShowTargetPreview(false);
                         }}
                       >
@@ -555,11 +538,23 @@ export default function ArticleComposer({
                       </button>
                     </div>
                     <p className="composer-target-popover-hint">
-                      Folia dùng nhóm câu này để nghiên cứu nguồn và trả lời trực tiếp trong bài.
+                      Chỉ câu chính được chọn sẵn. Chọn thêm câu phụ cùng vấn đề nếu cần.
                     </p>
                     <ul className="composer-target-list">
-                      {linkedTargetPrompts.map((item) => (
-                        <li key={item.id}>{item.text}</li>
+                      <li>{linkedTargetPrompts[0]?.text}</li>
+                      {allPrompts.filter((item) => item.id !== pickedPromptId && (!selectedTopic || item.topic === selectedTopic)).map((item) => (
+                        <li key={item.id}>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={additionalPromptIds.includes(item.id)}
+                              disabled={busy || additionalPromptIds.length >= 99 && !additionalPromptIds.includes(item.id)}
+                              onChange={(event) => setAdditionalPromptIds((ids) => event.target.checked
+                                ? [...ids, item.id] : ids.filter((id) => id !== item.id))}
+                            />
+                            {item.text}
+                          </label>
+                        </li>
                       ))}
                     </ul>
                   </div>
