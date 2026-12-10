@@ -21,6 +21,7 @@ export const AgentMascot = memo(function AgentMascot({
   still = false,
   working = false,
   state,
+  descriptionId,
 }: {
   agent: ArticleAgent;
   size?: number;
@@ -28,6 +29,7 @@ export const AgentMascot = memo(function AgentMascot({
   still?: boolean;
   working?: boolean;
   state?: "waiting" | "working" | "done";
+  descriptionId?: string;
 }) {
   const root = useRef<HTMLButtonElement>(null);
   const status = state ?? (working ? "working" : undefined);
@@ -55,7 +57,8 @@ export const AgentMascot = memo(function AgentMascot({
   return (
     <button type="button" ref={root} className={`agent-mascot ${className}`} data-character={agent}
       data-status={status} aria-label={`${articleAgents[agent].name}, nhấn để trêu`}
-      title={`${articleAgents[agent].name}: bấm để trêu, rê chuột qua lại để xoa đầu`}
+      aria-describedby={descriptionId}
+      title={descriptionId ? undefined : `${articleAgents[agent].name}: bấm để trêu, rê chuột qua lại để xoa đầu`}
       onClick={(event) => event.stopPropagation()} style={{ width: size, height: size }}>
       <span className="agent-mascot-ground" />
       <span className="agent-mascot-hop">

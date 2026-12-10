@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type RefObject } from "react";
+import { ListTree } from "lucide-react";
 import type { Section } from "../../types";
 
 type TocEntry = { section: Section; index: number };
@@ -83,6 +84,7 @@ export default function ArticleToc({
       <button
         type="button"
         className="article-rail-toc-item"
+        title={section.heading || `Mục ${index + 1}`}
         aria-current={currentSection === index ? "location" : undefined}
         onClick={() => goToSection(index)}
       >
@@ -102,7 +104,7 @@ export default function ArticleToc({
         <h2 id={titleId}>Mục lục bài viết</h2>
         {onOutline && (
           <button type="button" className="article-rail-toc-outline" aria-haspopup="dialog" onClick={onOutline}>
-            Dàn ý
+            <ListTree size={13} aria-hidden="true" /> Dàn ý
           </button>
         )}
       </div>

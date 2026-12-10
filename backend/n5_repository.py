@@ -8,6 +8,7 @@ from uuid import uuid4
 from .agent.content import content_hash, now
 from .agent.retrieval import digest
 from .api.errors import ApiError
+from .domains.editorial.revisions import is_completed_draft
 
 
 def encode(value):
@@ -80,6 +81,11 @@ class N5Repository:
         revision = revision_data(article, brand)
         db.execute('INSERT INTO n5_revisions (id, article_id, version, created_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
                    (revision['revisionId'], article['id'], article.get('contentVersion', 0), now(), encode(revision)))
+        if is_completed_draft(article):
+            completed = {'id': 'draft-completed:' + revision['revisionId'], 'at': now(),
+                         'revisionId': revision['revisionId']}
+            db.execute('INSERT INTO n5_records (id, kind, article_id, created_at, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
+                       (completed['id'], 'draft-completed', article['id'], completed['at'], encode(completed)))
         return revision
 
     def revisions(self, article_id):

@@ -18,7 +18,7 @@ def model_context(article, node):
     original = article.get('evidenceSources', [])
     sources = []
     for source in original:
-        item = {key: copy.deepcopy(source[key]) for key in ['id', 'title', 'originalUrl', 'domain', 'origin', 'trustTier', 'snapshotId', 'sourceRelation', 'matchedEntities'] if key in source}
+        item = {key: copy.deepcopy(source[key]) for key in ['id', 'title', 'originalUrl', 'domain', 'origin', 'trustTier', 'effectiveTrustTier', 'publishedAt', 'snapshotId', 'sourceRelation', 'matchedEntities'] if key in source}
         item['chunks'] = [{key: copy.deepcopy(chunk[key]) for key in ['id', 'sourceId', 'quote', 'security', 'trustTier', 'start', 'end'] if key in chunk}
                           for chunk in source.get('chunks', []) if not chunk.get('security', {}).get('suspicious')]
         sources.append(item)
@@ -29,7 +29,7 @@ def model_context(article, node):
     editor = copy.deepcopy(article.get('writerFeedback'))
     if editor:
         editor['items'] = [item for item in editor.get('items', []) if not item['passed']]
-    claims = [{key: copy.deepcopy(claim[key]) for key in ['id', 'text', 'verdict', 'explanation', 'action', 'location'] if key in claim}
+    claims = [{key: copy.deepcopy(claim[key]) for key in ['id', 'text', 'verdict', 'explanation', 'action', 'location', 'evidenceAssessment', 'suggestedCorrection'] if key in claim}
               for claim in article.get('claims', []) if claim.get('verdict') != 'supported']
     continuity = {'goal': {'topic': article['title'], 'intent': article.get('intent', 'informational'),
                            'target_prompt_ids': [p['id'] for p in article.get('targetPrompts', [])]},
@@ -46,7 +46,9 @@ def model_context(article, node):
                                  'sourceBytes': len(json.dumps(original, ensure_ascii=False).encode()),
                                  'contextSourceBytes': len(json.dumps(sources, ensure_ascii=False).encode())}}
     return {'sources': sources, 'continuity': continuity,
-            'feedback': {'editor': editor, 'validation': copy.deepcopy(article.get('writerValidation')), 'claims': claims}}
+            'feedback': {'editor': editor, 'validation': copy.deepcopy(article.get('writerValidation')), 'claims': claims,
+                         'research': [{k: copy.deepcopy(r[k]) for k in ('requests', 'status', 'summary') if k in r}
+                                      for r in article.get('supplementalResearch', {}).get('rounds', [])]}}
 
 
 def outline_article(article, call, *, topic=None):
@@ -65,7 +67,10 @@ def outline_article(article, call, *, topic=None):
         'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
         'primary_keyword PHẢI xuất hiện nguyên cụm liền nhau (exact substring, không phân biệt hoa thường) trong title (tối đa 70 ký tự), meta_description và sections[0].heading. Giữ cả liên từ trong cụm, ví dụ "bền bỉ và chống va đập". '
         'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
-        'Không yêu cầu số liệu khi evidence không có số liệu. Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
+        'Không yêu cầu số liệu khi evidence không có số liệu. '
+        'Khi nguồn đưa khoảng số liệu khác nhau, chỉ đặt chúng cạnh nhau khi nêu rõ model, điều kiện đo '
+        'và giới hạn; không tự tạo nhóm sản phẩm để hợp thức hóa khác biệt. '
+        'Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
         {'topic': topic or article['title'],
          'keyword': article['keyword'] if len(str(article.get('keyword') or '')) <= 50 else '',
          'intent': article.get('intent', 'informational'),
@@ -170,10 +175,77 @@ def draft_snapshot(article):
             'revision': {'contentVersion': article.get('contentVersion'), 'contentHash': article.get('contentHash')}}
 
 
-def write_article(article, call, batch_size=None, *, edited_outline=False, preview=None, note=None):
-    sources = article['evidenceSources']
+def research_aware_call(article, call, request_research, sources):
+    """Resume only the current batch after a bounded research handoff."""
+    def write(node, system, data, schema, name, max_tokens, validate_output=None, **kwargs):
+        if not request_research or node != 'writer':
+            return call(node, system, data, schema, name, max_tokens, validate_output=validate_output, **kwargs)
+        feedback = []
+        handled_requests = set()
+        for attempt in range(3):
+            current = model_context(article, 'writer')
+            data = {**data, 'untrustedSources': current['sources'], 'continuity': current['continuity'],
+                    'research_feedback': feedback,
+                    'numeric_data_available': has_numeric_evidence(article['evidenceSources'])}
+            sections = article['outline']['sections']
+            ids = data.get('batch', {}).get('section_ids')
+            subset = [s for s in sections if not ids or s['id'] in ids]
+            schema = draft_batch_request_schema(subset, article['outline'], article['evidenceSources'],
+                include_metadata='title' in schema['properties'], include_faq='faq' in schema['properties'])
+            result = call(node, system, data, schema, name, max_tokens, validate_output=validate_output, **kwargs)
+            requests = result.get('research_requests', [])
+            if not requests and result.get('missing_info'):
+                # Missing-source notes are a handoff, even if the model leaves the explicit array empty.
+                section = subset[0]
+                requests = [{'text': f"Nguồn nào làm rõ {section['heading']}? {gap}"[:300],
+                             'reason': gap[:500], 'section_id': section['id']}
+                            for gap in result['missing_info'][:3] if gap.strip()]
+            requests = [r for r in requests if r['text'].strip().casefold() not in handled_requests]
+            if not requests:
+                return result
+            handled_requests.update(r['text'].strip().casefold() for r in requests)
+            outcome = request_research(requests)
+            sources[:] = copy.deepcopy(article['evidenceSources'])
+            feedback.append(outcome)
+            if attempt == 2 or outcome['status'] in {'limit', 'duplicate', 'budget_exhausted', 'error'}:
+                result['missing_info'] = list(dict.fromkeys(result['missing_info'] + [r['text'] for r in requests]))
+                return result
+        return result
+    return write
+
+
+def repair_sections(article):
+    """Limit automatic repairs to located findings; global findings stay global."""
+    if not article.get('writerFeedback'):
+        return None
+    locations = [item.get('location', 'article') for item in article['writerFeedback'].get('items', [])
+                 if not item['passed']]
+    locations += [(c.get('location') or {}).get('path', 'article') for c in article.get('claims', [])
+                  if c.get('verdict') != 'supported']
+    locations += [i.get('location', 'article') for i in (article.get('writerValidation') or {}).get('issues', [])
+                  if i.get('severity') == 'error']
+    selected = set()
+    plans = article['outline']['sections']
+    for path in locations:
+        if path in ('title', 'excerpt', 'metaDescription'):
+            selected.add(plans[0]['id'])
+        elif path.startswith('content.'):
+            parts = path.split('.')
+            if len(parts) < 2 or not parts[1].isdigit() or int(parts[1]) >= len(article['content']):
+                return None
+            sid = article['content'][int(parts[1])].get('id')
+            selected.add(plans[-1]['id'] if (sid or '').startswith('faq-') else sid)
+        else:
+            return None
+    return selected or None
+
+
+def write_article(article, call, batch_size=None, *, edited_outline=False, preview=None, note=None, request_research=None, seal=None):
+    sources = copy.deepcopy(article['evidenceSources'])
+    call = research_aware_call(article, call, request_research, sources)
     outline = article['outline']
     previous = draft_snapshot(article)
+    dirty_sections = repair_sections(article) if previous and not edited_outline and not note else None
     context = model_context(article, 'writer')
     if note:
         context['feedback']['editorial_note'] = note
@@ -186,6 +258,15 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         if edited_outline else ''
     )
     editorial_instruction += (
+        'Chỉ phát triển ý trực tiếp trả lời câu hỏi mục tiêu trong mục dàn ý được giao. '
+        'Nếu nghĩ ra ý hữu ích nhưng chưa có bằng chứng, gửi research_requests gồm text là câu hỏi trung tính, '
+        'reason và section_id. Tối đa ba yêu cầu mỗi lượt; trả [] nếu không cần. '
+        'Không viết ý này như sự thật trước khi tìm được nguồn. Sau research_feedback, dùng nguồn mới '
+        'hoặc bỏ ý chưa được chứng minh; không lặp yêu cầu đã xử lý. '
+        'Không biến các khoảng số liệu khác nhau thành hai loại sản phẩm tưởng tượng. '
+        'Phân biệt cùng model, bật/tắt ANC, một lần sạc và tổng kèm hộp; '
+        'nếu chưa giải thích được khác biệt thì nêu giới hạn từng nguồn hoặc bỏ kết luận chung. '
+        'Không lặp nguyên câu giữa đoạn văn, answer_first và danh sách. '
         'Khi nguồn mô tả một mẫu sản phẩm hoặc phiên bản cụ thể, PHẢI giữ tên mẫu trong câu nêu đặc điểm '
         '(ví dụ Xperia 10 VI, Xperia XZ Premium, Xperia 1 VIII, A6700). Không gộp tính năng của nhiều mẫu '
         'thành đặc điểm chung cho thương hiệu hoặc cả dòng sản phẩm. '
@@ -244,12 +325,18 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         section_batches = [all_sections[i:i + batch_size] for i in range(0, num_sections, batch_size)]
         num_batches = len(section_batches)
 
-        accumulated_sections = {}
-        accumulated_missing_info = []
-        metadata_part = {}
-        faq_part = {}
+        accumulated_sections = copy.deepcopy(previous['draft']['sections']) if dirty_sections else {}
+        accumulated_missing_info = copy.deepcopy(previous['draft'].get('missing_info', [])) if dirty_sections else []
+        metadata_part = ({k: copy.deepcopy(previous['draft'][k]) for k in ('title', 'meta_description', 'excerpt')}
+                         if dirty_sections else {})
+        faq_part = ({k: copy.deepcopy(previous['draft'][k]) for k in ('faq_intro', 'faq')}
+                    if dirty_sections else {})
 
         for batch_idx, batch_sections in enumerate(section_batches):
+            if dirty_sections:
+                batch_sections = [s for s in batch_sections if s['id'] in dirty_sections]
+                if not batch_sections:
+                    continue
             is_first = (batch_idx == 0)
             is_last = (batch_idx == num_batches - 1)
             batch_num = batch_idx + 1
@@ -295,10 +382,21 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 'batch': {'index': batch_num, 'total': num_batches, 'section_ids': [s['id'] for s in batch_sections]},
                 'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in batch_sections},
                 'numeric_data_available': has_numeric_evidence(sources),
-                'current_draft': previous['draft'] if previous else None,
+                'current_draft': ({**previous['draft'],
+                                   'sections': {s['id']: previous['draft']['sections'][s['id']]
+                                                for s in batch_sections if s['id'] in previous['draft']['sections']},
+                                   'faq': previous['draft']['faq'] if is_last else {}}
+                                  if previous else None),
                 'current_revision': previous['revision'] if previous else None,
-                'location_map': previous['locations'] if previous else {},
-                'feedback': context['feedback'],
+                'location_map': ({key: value for key, value in previous['locations'].items()
+                                  if any(value.startswith('sections.' + s['id'] + '.') for s in batch_sections)
+                                  or (is_first and key in ('title', 'excerpt', 'metaDescription'))
+                                  or (is_last and value.startswith('faq'))} if previous else {}),
+                'feedback': {**context['feedback'], 'claims': [c for c in context['feedback']['claims']
+                             if not (c.get('location') or {}).get('path', '').startswith('content.')
+                             or any((c.get('location') or {}).get('path', '').startswith(f'content.{index}.')
+                                    for index, s in enumerate(article.get('content', []))
+                                    if s.get('id') in {s['id'] for s in batch_sections})]},
             }
             if is_last:
                 batch_payload['faq_questions'] = {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])}
@@ -324,7 +422,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 metadata_part['title'] = batch_result['title']
                 metadata_part['meta_description'] = batch_result['meta_description']
                 metadata_part['excerpt'] = batch_result['excerpt']
-            if preview and not is_last:
+            if (preview or seal) and not is_last and not dirty_sections:
                 # Only validated sections are visible. Publication and verification still use the complete draft.
                 sections = expand_sections({'sections': accumulated_sections},
                                            all_sections[:len(accumulated_sections)])
@@ -336,9 +434,15 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                     'primary_keyword': outline['primary_keyword'],
                     'secondary_keywords': outline['secondary_keywords'],
                 }, sources)
-                preview({'title': outline['title'] if edited_outline else snapshot['title'],
-                         'excerpt': snapshot['excerpt'], 'sections': snapshot['content'][:-1],
-                         'sourceIds': [source['id'] for source in sources]})
+                if preview:
+                    preview({'title': outline['title'] if edited_outline else snapshot['title'],
+                             'excerpt': snapshot['excerpt'], 'sections': snapshot['content'][:-1],
+                             'sourceIds': [source['id'] for source in sources]})
+                if seal:
+                    snapshot['content'] = snapshot['content'][:-1]
+                    if edited_outline:
+                        snapshot['title'] = outline['title']
+                    seal(snapshot)
             if is_last:
                 faq_part['faq_intro'] = batch_result['faq_intro']
                 faq_part['faq'] = batch_result['faq']
@@ -369,6 +473,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
 
 def begin_run(article):
     article.update(runId=str(uuid4()), editorRevisionCount=0, writerHistory=[], writerTrace=[])
+    article.pop('pipelineMetrics', None)
 
 
 def save_review(article):

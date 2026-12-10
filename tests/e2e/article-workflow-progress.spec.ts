@@ -23,9 +23,12 @@ test("article workflow leaves the active quote in the detailed activity panel", 
 
   await page.goto("/#articles/a4");
   const workflow = page.getByRole("region", { name: "Tiến độ tạo bài" });
-  const status = workflow.getByRole("status");
-  await expect(status).toHaveText(message);
-  await expect(status.locator("q")).toHaveCount(0);
+  await expect(workflow.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await workflow.locator('[data-agent="check"]').hover();
+  await expect(page.getByRole("tooltip")).toContainText(message);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   const activity = page.getByRole("complementary", { name: "Quá trình làm bài" });
   await expect(activity.locator("q").filter({ hasText: subject })).toBeVisible();
 });

@@ -536,6 +536,8 @@ def test_verified_entailment_preserves_paraphrases_and_still_enforces_hard_confl
                            originalUrl='https://example.org/evidence', content=quote, trustTier='A'))
     article = dict(title='Kiểm tra bằng chứng', contentVersion=0, writerContractVersion=1, claims=[], validationIssues=[],
                    content=[{'heading': 'Bằng chứng', 'paragraphs': [claim]}], evidenceSources=[source])
+    article['citations'] = [{'location': 'content.0.paragraphs.0', 'sourceId': source['id'],
+                             'chunkId': source['chunks'][0]['id']}]
     begin(article)
     def call(node, system, payload, schema, name, max_tokens, **kwargs):
         if node == 'claim-extraction':

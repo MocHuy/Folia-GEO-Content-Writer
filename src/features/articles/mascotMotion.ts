@@ -137,16 +137,15 @@ function idleBeat() {
   idleTimer = undefined;
   if (!enabled()) return;
   const available = visibleMascots().filter((mascot) => !mascot.near &&
-    mascot.reactionTimer === undefined && mascot.element.dataset.status !== "waiting");
+    mascot.reactionTimer === undefined && !["waiting", "working"].includes(mascot.element.dataset.status ?? ""));
   // Prefer the workflow cast. Long chat histories do not all animate at once.
   const cast = available.filter(({ element }) => element.closest(".agent-steps"));
   const candidates = cast.length ? cast : available;
   if (candidates.length) {
-    const actor = candidates.find(({ element }) => element.dataset.status === "working") ?? candidates[turn % candidates.length];
-    const working = actor.element.dataset.status === "working";
-    const group = actor.element.closest("ol, tbody");
-    const partner = !working && candidates.find((other) => other !== actor &&
-      other.element.closest("ol, tbody") === group && group !== null);
+    const actor = candidates[turn % candidates.length];
+    const group = actor.element.closest(".agent-steps, ol, tbody");
+    const partner = candidates.find((other) => other !== actor &&
+      other.element.closest(".agent-steps, ol, tbody") === group && group !== null);
     const pair = partner ? [actor, partner] : [actor];
     for (const [index, mascot] of pair.entries()) {
       const box = mascot.element.getBoundingClientRect();
@@ -154,7 +153,7 @@ function idleBeat() {
       look(mascot, otherBox ? Math.sign(otherBox.x - box.x) * 0.7 : turn % 2 ? -0.6 : 0.6,
         otherBox ? Math.sign(otherBox.y - box.y) * 0.65 : 0);
       mascot.element.dataset.motion = "play";
-      mascot.element.dataset.expression = working || turn % 3 === 0 ? "blink" : "giggle";
+      mascot.element.dataset.expression = turn % 3 === 0 ? "blink" : "giggle";
     }
     settleTimer = window.setTimeout(() => {
       settleTimer = undefined;
@@ -173,11 +172,15 @@ function pause() {
   idleTimer = settleTimer = frame = undefined;
   pointerTimer = undefined;
   pointer = undefined;
-  for (const mascot of mascots) reset(mascot);
+  for (const mascot of mascots) {
+    reset(mascot);
+    mascot.element.dataset.visible = "false";
+  }
 }
 
 function resume() {
   pause();
+  for (const mascot of mascots) mascot.element.dataset.visible = String(enabled() && mascot.visible);
   if (enabled() && visibleMascots().length) idleTimer = window.setTimeout(idleBeat, 2400);
 }
 
@@ -188,6 +191,7 @@ function start() {
       const mascot = [...mascots].find(({ element }) => element === entry.target);
       if (mascot) {
         mascot.visible = entry.isIntersecting;
+        mascot.element.dataset.visible = String(entry.isIntersecting && enabled());
         if (!mascot.visible) reset(mascot);
       }
     }

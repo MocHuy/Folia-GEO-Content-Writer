@@ -15,6 +15,12 @@ def obj(props):
 EXTRACT = obj({'units': {'type': 'array', 'items': obj({'unitId': STR, 'classification': {'enum': ['claim', 'non_claim']}, 'claims': {'type': 'array', 'maxItems': 32, 'items': obj({'text': STR, 'importance': {'enum': ['important', 'minor']}})}})}})
 
 CHECK = obj({'results': {'type': 'array', 'items': obj({'claimId': STR, 'verdict': {'enum': ['supported', 'contradicted', 'unverifiable']}, 'evidenceIds': STRINGS, 'checks': obj({k: {'type': 'boolean'} for k in ['subject', 'predicate', 'quantity', 'scope']}), 'explanation': STR})}, 'review': obj({'score': {'type': 'integer', 'minimum': 0, 'maximum': 100}, 'summary': STR, 'issues': STRINGS})})
+CHECK['properties']['results']['items']['properties']['assessments'] = {
+    'type': 'array', 'maxItems': 6, 'items': obj({
+        'evidenceId': STR, 'relation': {'type': 'string', 'enum': ['entails', 'refutes', 'neutral']},
+        'checks': obj({k: {'type': 'boolean'} for k in ['subject', 'predicate', 'quantity', 'scope']}),
+        'currency': {'type': 'string', 'enum': ['pass', 'fail', 'unknown']}, 'reason': STR,
+    })}
 
 
 def extraction_schema(batch):

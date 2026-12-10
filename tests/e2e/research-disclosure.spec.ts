@@ -60,7 +60,7 @@ test("live discovery discloses URL decisions and keeps them after completion", a
   await expect(research).toContainText('2 bài đọc');
   await page.getByRole('button', { name: 'Hoàn tất lượt chạy' }).click();
   await expect(streams).toHaveCount(2);
-  await expect(research).toContainText('Đã chọn 0 bài viết');
+  await expect(research).toContainText('Đã chọn 0 nguồn');
   await expect(queryBox.locator('li')).toHaveCount(3);
   await page.screenshot({ path: '.local/test-artifacts/research-disclosure/research-queries.png', fullPage: true });
   await queryBox.locator('summary').click();
@@ -70,4 +70,23 @@ test("live discovery discloses URL decisions and keeps them after completion", a
   await expect(discovery.locator('.activity-research-sites > li')).toHaveCount(3);
   await page.screenshot({ path: '.local/test-artifacts/research-disclosure/research-disclosure.png', fullPage: true });
   expect(errors).toEqual([]);
+});
+
+test('supplemental handoffs appear live as a separate round and retain research errors', async ({ page }) => {
+  await page.setContent('<html><body><div id="root"></div></body></html>');
+  await page.addStyleTag({ content: css });
+  await page.addScriptTag({ content: bundle });
+  await expect(page.locator('.activity-research-stream')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Mô phỏng Gạo nhờ tìm nguồn' }).click();
+  await expect(page.getByText('Nhờ Bé Tiêu tìm nguồn về vệ sinh loa.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Bé Tiêu đang tìm bổ sung.', { exact: true })).toBeVisible();
+  await expect(page.locator('.activity-research-stream')).toHaveCount(3);
+  await expect(page.locator('.activity-research-stream').last()).toContainText('Nhật ký tìm nguồn bổ sung.');
+  await expect(page.locator('.activity-research-stream').last()).not.toContainText('Đã chọn 0 nguồn');
+  await expect(page.getByText('· Tìm nguồn bổ sung, lượt 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chưa hoàn tất tìm bổ sung: AI đã hết giới hạn token trước khi viết xong kết quả.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cần thêm một lượt để hoàn thành phần đang viết.', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hoàn tất lượt chạy' }).click();
+  await expect(page.locator('.activity-research-stream')).toHaveCount(3);
+  await expect(page.getByText('Nhờ Bé Tiêu tìm nguồn về vệ sinh loa.', { exact: true })).toHaveCount(1);
 });

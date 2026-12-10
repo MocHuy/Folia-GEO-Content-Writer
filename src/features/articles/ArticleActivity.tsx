@@ -17,7 +17,6 @@ import {
 } from "./articleAgents";
 import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
 import type { ActivityPage, Article, Trace } from "../../types";
-import ArticleRevisions from "./ArticleRevisions";
 import { AgentMascot } from "./AgentMascot";
 import ResearchDisclosure from "./ResearchDisclosure";
 
@@ -40,7 +39,7 @@ function eventSummary(event: Trace) {
   if (event.node === "outline" && event.kind === "completed") return "";
   if (event.node === "web-search" && (message.startsWith("Tìm trang công khai") || message.startsWith("Tải được"))) return "";
   if (/Gọi model|Nạp brand-voice/.test(message)) return "";
-  if (message.includes("giới hạn token"))
+  if (event.node === "writer" && event.kind === "warning" && message.includes("giới hạn token"))
     return "Cần thêm một lượt để hoàn thành phần đang viết.";
   if (message.includes("sửa schema")) return "";
   return message;
@@ -55,6 +54,24 @@ function pageAddress(url: string) {
   } catch {
     return null;
   }
+}
+
+function supplementalRounds(events: Trace[]): Trace[] {
+  const rounds = new Map<string, { number: number; active: boolean }>();
+  return events.map(event => {
+    const run = event.activityId ?? "";
+    const round = rounds.get(run) ?? { number: 0, active: false };
+    if (event.kind === "handoff" && event.recipient === "research" &&
+        (event.node === "writer" || event.node === "fact-check")) {
+      round.number = event.supplementalRound ?? round.number + 1;
+      round.active = true;
+    }
+    const result = event.supplementalRound || !round.active ? event : { ...event, supplementalRound: round.number };
+    if (event.node === "source-curation" && event.kind === "handoff" &&
+        (event.recipient === "writer" || event.recipient === "check")) round.active = false;
+    rounds.set(run, round);
+    return result;
+  });
 }
 
 function PageRow({ page }: { page: ActivityPage }) {
@@ -93,8 +110,6 @@ export default function ArticleActivity({
   onOutline,
   onSend,
   draftMessage,
-  canRestore,
-  onRestored,
   onUpdated,
   onSources,
   mode = "chat",
@@ -105,13 +120,10 @@ export default function ArticleActivity({
   onOutline?: () => void;
   onSend?: (note: string, recipient: ArticleAgent) => Promise<void>;
   draftMessage?: { id: number; recipient: ArticleAgent; note: string } | null;
-  canRestore?: boolean;
-  onRestored?: () => Promise<void>;
   onUpdated?: () => Promise<void>;
   onSources?: () => void;
   mode?: "chat" | "notes";
 }) {
-  const [historyView, setHistoryView] = useState<"chat" | "versions">("chat");
   const [showHistory, setShowHistory] = useState(false);
   const [note, setNote] = useState("");
   const [recipient, setRecipient] = useState<ArticleAgent>("writer");
@@ -148,7 +160,7 @@ export default function ArticleActivity({
   const running = isRunning(article.status);
   const current = running ? article.activeActivity : null;
   const persistedIds = new Set(article.trace.map(event => event.id));
-  const events = [...article.trace, ...(current?.researchEvents || []).filter(event => !persistedIds.has(event.id))];
+  const events = supplementalRounds([...article.trace, ...(current?.researchEvents || []).filter(event => !persistedIds.has(event.id))]);
   const latestEvents = events.filter((event) => (event.activityId || "") === latest);
   const hasActiveFailure =
     !running &&
@@ -220,7 +232,7 @@ export default function ArticleActivity({
     })),
   ] : [];
   const researchByRun = new Map<string, Trace[]>();
-  const researchKey = (event: Trace) => `${event.activityId ?? ""}:${event.researchEvent?.researchStage ?? "legacy"}`;
+  const researchKey = (event: Trace) => `${event.activityId ?? ""}:${event.researchEvent?.researchStage ?? "legacy"}:${event.supplementalRound ?? 0}`;
   for (const event of events) {
     if (!event.researchEvent) continue;
     const key = researchKey(event);
@@ -238,14 +250,14 @@ export default function ArticleActivity({
     const agent = agentByNode[event.node ?? ""];
     if ((!agent && event.node !== "editorial-chat" && event.node !== "calendar-recovery") || event.kind === "started" ||
         (event.kind === "completed" && event.node !== "outline")) return [];
-    if (!event.researchEvent && agent === 'research' && event.kind !== 'chat-reply' &&
+    if (!event.researchEvent && !event.supplementalRound && agent === 'research' && event.kind !== 'chat-reply' &&
         events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
     const body = eventSummary(event);
     const research = researchByRun.get(researchKey(event)) || [];
     if (event.researchEvent) return research[0]?.id === event.id
       ? [{ event, agent, body: "", pages: [] as ActivityPage[], research }]
       : [];
-    if (event.researchQueries && events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
+    if (event.researchQueries && !event.supplementalRound && events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
     const sourceGroup = event.page ? pagesByRun.get(event.activityId ?? "") : undefined;
     const pages = sourceGroup?.firstId === event.id ? [...sourceGroup.pages.values()] : [];
     return body && !event.page || pages.length ? [{ event, agent, body, pages, research: [] as Trace[] }] : [];
@@ -293,18 +305,13 @@ export default function ArticleActivity({
         <h2 className="sr-only">Trao đổi</h2>
         {article.engine !== "ai" && <small>Dữ liệu mẫu</small>}
         <button ref={historyButton} type="button" className="icon-button activity-history-toggle" aria-haspopup="dialog"
-          onClick={() => { setHistoryView("chat"); setShowHistory(true); }}>
+          onClick={() => setShowHistory(true)}>
           <History size={14} /> Lịch sử
         </button>
       </header>}
       {mode === "chat" && showHistory && (
-        <Modal open onOpenChange={setShowHistory} title="Lịch sử bài viết" description="Xem các lượt trao đổi hoặc bản thảo đã lưu."
+        <Modal open onOpenChange={setShowHistory} title="Lịch sử bài viết" description="Xem lại các lượt trao đổi của bài viết."
           onCloseAutoFocus={(event) => { event.preventDefault(); historyButton.current?.focus({ preventScroll: true }); }}>
-          <div className="activity-history-switch" role="group" aria-label="Loại lịch sử">
-            <button type="button" aria-pressed={historyView === "chat"} onClick={() => setHistoryView("chat")}>Trao đổi</button>
-            <button type="button" aria-pressed={historyView === "versions"} onClick={() => setHistoryView("versions")}>Phiên bản</button>
-          </div>
-          {historyView === "versions" ? <ArticleRevisions articleId={article.id} canRestore={canRestore} onRestored={onRestored} /> : (
         <nav className="activity-history" aria-label="Lịch sử trao đổi">
           {[...firstMessages].reverse().map(([run, event]) => (
             <button key={run} type="button" onClick={() => {
@@ -322,7 +329,6 @@ export default function ArticleActivity({
           ))}
           {!firstMessages.size && <p className="activity-request">Chưa có trao đổi.</p>}
         </nav>
-          )}
         </Modal>
       )}
       {mode === "notes" && (claimIssues.length > 0 || editorItems.some((item) => !item.passed)) && (
@@ -419,13 +425,17 @@ export default function ArticleActivity({
                       </button>
                     ) : <strong>{recovery ? "Hệ thống" : speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
                     {event.researchEvent?.researchStage && <span>· {event.researchEvent.researchStage === "allowlist" ? "Cắt lọc từ Nguồn tin cậy" : "Tìm kiếm và kiểm duyệt nguồn"}</span>}
+                    {event.researchEvent && event.supplementalRound && <span>· Tìm nguồn bổ sung, lượt {event.supplementalRound}</span>}
                     <time dateTime={event.at}>{timeLabel(event.at)}</time>
                     {event.kind === "passage-note" && <span>Ghi chú</span>}
                   </div>
                   <div className="activity-chat-body">
                     {!!research.length && <ResearchDisclosure entries={research} articleId={article.id} busy={running} onUpdated={onUpdated} sources={article.evidenceSources || []} onSources={onSources}
                       running={running && (activeRole === "research" || activeRole === "curator") && run === latest &&
-                        [...events].reverse().find(item => item.researchEvent)?.researchEvent?.researchStage === event.researchEvent?.researchStage} />}
+                        !(event.supplementalRound && events.some(item => item.activityId === event.activityId &&
+                          item.supplementalRound === event.supplementalRound && item.node === "source-curation" &&
+                          item.kind === "handoff" && (item.recipient === "writer" || item.recipient === "check"))) &&
+                        researchKey([...events].reverse().find(item => item.researchEvent) ?? event) === researchKey(event)} />}
                     {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
                     {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
                     {body && !event.page && <p>{body}</p>}

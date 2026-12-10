@@ -315,8 +315,11 @@ class SourceRepository:
                 'newsroomId': snap.get('newsroomId', 'default'), 'contentHash': snap['contentHash'],
                 'chunkIds': [c['id'] for c in source.get('chunks', [])]}
 
-    def resolve_evidence(self, ref):
-        snap = self.get_snapshot(ref['snapshotId'])
+    def resolve_evidence(self, ref, snapshots=None):
+        snapshots = {} if snapshots is None else snapshots
+        if ref['snapshotId'] not in snapshots:
+            snapshots[ref['snapshotId']] = self.get_snapshot(ref['snapshotId'])
+        snap = snapshots[ref['snapshotId']]
         if (not snap or snap['sourceId'] != ref['sourceId'] or snap['contentHash'] != ref['contentHash']
                 or snap.get('newsroomId', 'default') != ref.get('newsroomId', 'default')):
             raise ValueError('Evidence reference does not resolve in this newsroom.')
@@ -325,16 +328,25 @@ class SourceRepository:
             raise ValueError('Evidence chunk is missing.')
         return {**snap, 'id': snap['sourceId'], 'chunks': [bank[cid] for cid in ref['chunkIds']]}
 
-    def pack(self, value, db):
+    def pack(self, value, db, _snapshots=None):
         """Store source selections as immutable references in workspace JSON."""
+        # This memo lives for one serialization only. A later transaction must
+        # validate immutable blobs/sidecars again; it must never trust stale IO.
+        _snapshots = {} if _snapshots is None else _snapshots
         if isinstance(value, list):
-            return [self.pack(v, db) for v in value]
+            return [self.pack(v, db, _snapshots) for v in value]
         if not isinstance(value, dict):
             return value
         if all(k in value for k in ('id', 'snapshotId', 'content', 'chunks')):
-            row = db.execute('SELECT data FROM source_snapshots WHERE id=?', (value['snapshotId'],)).fetchone()
-            if row:
-                stored = self._hydrate(db, json.loads(row[0]))
+            selection_key = ('selection', hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest())
+            if selection_key in _snapshots:
+                return _snapshots[selection_key]
+            sid = value['snapshotId']
+            if sid not in _snapshots:
+                row = db.execute('SELECT data FROM source_snapshots WHERE id=?', (sid,)).fetchone()
+                _snapshots[sid] = self._hydrate(db, json.loads(row[0])) if row else None
+            stored = _snapshots[sid]
+            if stored:
                 try:
                     generate_snapshot_chunks(value)
                 except ValueError:
@@ -342,28 +354,31 @@ class SourceRepository:
                     return value
                 if stored['content'] != value['content'] or stored['sourceId'] != value['id']:
                     raise ValueError('Evidence does not match persisted snapshot.')
-                return {'_sourceRef': {'snapshotId': value['snapshotId'], 'sourceId': value['id'],
+                packed = {'_sourceRef': {'snapshotId': value['snapshotId'], 'sourceId': value['id'],
                          'contentHash': stored['contentHash'], 'newsroomId': stored.get('newsroomId', 'default'),
                          'chunkIds': [c['id'] for c in value['chunks']]},
                         'metadata': {k: v for k, v in value.items() if k not in ('content', 'chunks', 'selectedText')},
                         'hasSelectedText': 'selectedText' in value,
                         'selection': [{k: v for k, v in c.items() if k != 'quote'} for c in value['chunks']]}
-        return {k: self.pack(v, db) for k, v in value.items()}
+                _snapshots[selection_key] = packed
+                return packed
+        return {k: self.pack(v, db, _snapshots) for k, v in value.items()}
 
-    def unpack(self, value):
+    def unpack(self, value, _snapshots=None):
+        _snapshots = {} if _snapshots is None else _snapshots
         if isinstance(value, list):
-            return [self.unpack(v) for v in value]
+            return [self.unpack(v, _snapshots) for v in value]
         if not isinstance(value, dict):
             return value
         if '_sourceRef' in value:
-            resolved = self.resolve_evidence(value['_sourceRef'])
+            resolved = self.resolve_evidence(value['_sourceRef'], _snapshots)
             quotes = {c['id']: c['quote'] for c in resolved['chunks']}
             chunks = [{**c, 'quote': quotes[c['id']]} for c in value.get('selection', [])]
             result = {**value['metadata'], 'content': resolved['content'], 'chunks': chunks}
             if value.get('hasSelectedText'):
                 result['selectedText'] = '\n'.join(c['quote'] for c in chunks)
             return result
-        return {k: self.unpack(v) for k, v in value.items()}
+        return {k: self.unpack(v, _snapshots) for k, v in value.items()}
 
     def backfill_source(self, db, source: Dict[str, Any]) -> Dict[str, Any]:
         """Backfill existing source records without mutating existing fields."""

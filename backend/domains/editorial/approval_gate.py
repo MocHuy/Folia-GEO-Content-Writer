@@ -8,6 +8,8 @@ POLICY_VERSION = "grounding-python-v2"
 
 def invalidate(a):
     prev = a.get("verification")
+    from .verification_cache import remember
+    remember(a, prev)
     if prev and prev.get("complete"):
         hist = a.setdefault("verificationHistory", [])
         if not any(h.get("id") == prev.get("id") for h in hist):

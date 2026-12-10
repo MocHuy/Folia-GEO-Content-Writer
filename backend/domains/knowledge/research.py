@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -61,7 +62,7 @@ class ResearchService:
         self.transport = transport
         self.cache_path = Path(cache_path) if cache_path else None
         self.lock = threading.RLock()
-        self.slots = threading.BoundedSemaphore(2)
+        self.slots = threading.BoundedSemaphore(3)
         self.cache = {}
         self.cache_locks = {}
         self.assessed_pages = {}
@@ -509,14 +510,13 @@ class ResearchService:
         if free_discovery:
             from .discovery import DiscoveryService
             found = checkpoint.get('discovery') or DiscoveryService(self.store, self, client).discover_for_research(
-                topic, queries=queries[:max_searches], on_event=on_event, checkpoint=checkpoint.setdefault('freeSearch', {}))
+                topic, queries=queries[:max_searches], on_event=on_event, checkpoint=checkpoint.setdefault('freeSearch', {}), deadline=deadline)
             checkpoint['discovery'] = found
             trace.append({'stage': 'free-discovery', 'query': topic, 'queries': questions,
                           'resultCount': found['resultCount'], 'assessments': found['assessments'],
                           'pending': found['pending']})
             discovery_skipped = found['pending']
             primary = self.domains
-            deadline = time.monotonic() + max(1, min(600, time_budget))
             research_stage = 'allowlist'
             emit(on_event, 'plan', 'complete', 'Nghiên cứu trong allowlist đã cập nhật.',
                  queries=queries, domains=list(self.domains))
@@ -781,29 +781,41 @@ class ResearchService:
             return {'query': query, 'provider': 'Tavily', 'cached': cached,
                     'candidates': [{'url': url} for url in urls], 'sources': [], 'skipped': skipped}
         sources = []
-        for url in urls:
+        def fetch_page(url):
             if crawl_deadline is not None and time.monotonic() >= crawl_deadline:
-                emit(on_event, 'fetch', 'pending', 'Chưa mở trang do hết thời gian nghiên cứu.', url=url, code='time_budget')
-                break
-            if urlsplit(url).path in ('', '/'):
-                reason = 'Trang chủ không phải bài viết nguồn cụ thể.'
-                skipped.append({'url': url, 'code': 'search_non_article', 'message': reason})
-                if on_page:
-                    on_page(url, 'excluded', None, 'search_non_article', reason)
-                continue
-            if on_page:
-                on_page(url, 'opening')
+                return None
             try:
-                source = self.fetch(url)['source']
-                if source['id'] not in {item['id'] for item in sources}:
-                    sources.append(source)
-                if on_page:
-                    on_page(source.get('originalUrl') or url, 'read', source['title'])
+                return self.fetch(url)['source']
             except ProviderError as error:
+                return error
+
+        # Fetch IO can overlap. Collection and callbacks remain ordered here;
+        # fetch() still checks the current access policy and immutable proof.
+        with ThreadPoolExecutor(max_workers=3, thread_name_prefix='source-fetch') as pool:
+            pending = {url: pool.submit(fetch_page, url) for url in urls if urlsplit(url).path not in ('', '/')}
+            for url in urls:
+                if url not in pending:
+                    reason = 'Trang chủ không phải bài viết nguồn cụ thể.'
+                    skipped.append({'url': url, 'code': 'search_non_article', 'message': reason})
+                    if on_page:
+                        on_page(url, 'excluded', None, 'search_non_article', reason)
+                    continue
                 if on_page:
-                    on_page(url, 'unavailable', None, error.code, str(error))
-                skipped.append({'url': url, 'code': error.code, 'message': str(error),
-                                'httpStatus': getattr(error, 'http_status', None)})
+                    on_page(url, 'opening')
+                result = pending[url].result()
+                if result is None:
+                    emit(on_event, 'fetch', 'pending', 'Chưa mở trang do hết thời gian nghiên cứu.', url=url, code='time_budget')
+                    continue
+                if isinstance(result, ProviderError):
+                    if on_page:
+                        on_page(url, 'unavailable', None, result.code, str(result))
+                    skipped.append({'url': url, 'code': result.code, 'message': str(result),
+                                    'httpStatus': getattr(result, 'http_status', None)})
+                else:
+                    if result['id'] not in {item['id'] for item in sources}:
+                        sources.append(result)
+                    if on_page:
+                        on_page(result.get('originalUrl') or url, 'read', result['title'])
         return {'query': query, 'provider': 'Tavily', 'cached': cached, 'sources': sources, 'skipped': skipped,
                 'resultCount': discovered_count, 'fetchedAt': now()}
 

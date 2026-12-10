@@ -2,6 +2,7 @@
 
 import copy
 import logging
+import time
 from contextlib import nullcontext
 
 from .agent.content import invalidate
@@ -58,6 +59,10 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 activities[article_id] = {**preview,
                     **({'researchEvents': research_events} if research_events else {}),
                     **{k: v for k, v in event.items() if k != 'researchEventEntry'}}
+        started = time.monotonic()
+        from .agent.events import bind_journal, unbind_journal
+        journal = getattr(store, 'operations', None)
+        binding = bind_journal(candidate, newsroom_id or getattr(store, 'newsroom_id', 'default'), journal) if journal else None
         try:
             if candidate.get("engine") == "ai":
                 search = None
@@ -95,12 +100,21 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 stage, failure['code'], failure['httpStatus'],
             )
             from .agent.run_budget import STAGE_LIMITS
+            if getattr(error, 'budget_stage', None):
+                candidate['budgetStage'] = error.budget_stage
             scoped_budget = candidate.get('budgetStage') in STAGE_LIMITS
             candidate.update(status="paused_by_budget" if failure["code"] == "run_budget" and scoped_budget else "failed", lastError=workflow_failure_message(failure, detail),
                              lastFailure=failure)
             if on_failure:
                 on_failure(candidate['lastFailure'])
             log(candidate, "error", candidate["lastError"], "warning")
+        if binding:
+            unbind_journal(binding)
+        metrics = candidate.setdefault('pipelineMetrics', {'targetSeconds': 1200, 'nodes': {}})
+        metrics['activeMs'] = metrics.get('activeMs', 0) + round((time.monotonic() - started) * 1000)
+        if journal:
+            from .operations import compact_article_diagnostics
+            compact_article_diagnostics(candidate)
         with store.lock:
             live_before_pop = activities.pop(article_id, None) or {}
             if live_before_pop.get('stopRequested') and candidate.get('status') in ACTIVE:
@@ -139,3 +153,7 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                     checkpoint(state, current, ACTIVE, compaction)
                 else:
                     store.save()
+            if journal:
+                journal.summary(current, newsroom_id or getattr(store, 'newsroom_id', 'default'))
+        if journal:
+            journal.flush()

@@ -128,6 +128,8 @@ def draft_batch_request_schema(sections_subset, outline, sources, include_metada
         'sections': obj(sections),
         'missing_info': STRINGS,
     }
+    from .supplemental_research import REQUESTS
+    schema_props['research_requests'] = copy.deepcopy(REQUESTS)
     required = ['sections', 'missing_info']
 
     if include_metadata:
@@ -163,6 +165,7 @@ def draft_output(value):
             body['answer_first'] = body['paragraphs'].pop(0)
         sections[section['id']] = body
     return {'title': value['title'], 'meta_description': value['meta_description'],
+            'research_requests': [],
             'excerpt': copy.deepcopy(value['excerpt']), 'sections': sections,
             'faq_intro': copy.deepcopy(value['faq_intro']), 'missing_info': copy.deepcopy(value.get('missing_info', [])),
             'faq': {f'faq-{i + 1}': {'question': item['question'], **copy.deepcopy(item['answer'])}
@@ -182,6 +185,8 @@ def validate_source_limits(value, sources):
     def visit(node, path):
         if isinstance(node, dict):
             for key, child in node.items():
+                if key == 'research_requests':
+                    continue
                 if key in {'text', 'title', 'meta_description', 'heading', 'question'} and isinstance(child, str):
                     if any(re.search(r'\d', word) for word in words(child)):
                         errors.append({'path': '.'.join(path + [key]), 'rule': 'numeric_evidence',

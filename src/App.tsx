@@ -33,6 +33,7 @@ import BrandWorkflow from "./pages/BrandWorkflow";
 import PromptDedup from "./pages/PromptDedup";
 import Profile from "./features/dashboard/Profile";
 import WorkspaceSidebar from "./features/dashboard/WorkspaceSidebar";
+import OperationLog from "./features/operations/OperationLog";
 import { useNewsroomSetup } from "./features/dashboard/useNewsroomSetup";
 import { articleRole, type Newsroom } from "./features/newsrooms/types";
 import Collaboration from "./pages/Collaboration";
@@ -53,6 +54,7 @@ const pages: {
   group: string;
   description?: string;
 }[] = [
+  { id: "operations", name: "Nhật ký vận hành", icon: FileText, group: "Công việc" },
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
   { id: "knowledge", name: "Kho tri thức", icon: BookOpen, group: "Công việc" },
   { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
@@ -451,6 +453,7 @@ export default function App() {
           canManageBrand={sidebarRoom?.role === "owner"}
           articleControls={articleControls}
           onSelectHome={() => navigate("home")}
+          onOpenOperations={() => navigate("operations")}
           onSelectRoom={(selected) => openNewsroom(selected)}
           onCreateNewsroom={() => navigate("newsrooms/new")}
           onSelectArticles={() => {
@@ -463,6 +466,7 @@ export default function App() {
           }}
           onArticleDocument={() => articleActionsRef.current?.selectDocument()}
           onArticlePublish={() => articleActionsRef.current?.selectPublish()}
+          onArticleRestored={async () => { await articleActionsRef.current?.restored(); }}
           onSelectQuestions={() => {
             if (room || workspaceEnabled) navigateDesk("prompt-dedup");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "prompt-dedup"));
@@ -537,6 +541,8 @@ export default function App() {
               <p>{memberships?.error || "Tòa soạn không có trong danh sách của tài khoản này."}</p>
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
             </section>
+          ) : page === "operations" ? (
+            <OperationLog />
           ) : page === "profile" ? (
             <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
               onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />

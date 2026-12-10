@@ -10,7 +10,10 @@ import {
   Loader2,
   Menu,
   MessageSquareText,
+  ScrollText,
   Plus,
+  Pin,
+  PinOff,
   Send,
   Sparkles,
   X,
@@ -19,6 +22,7 @@ import BrandMark, { BrandName } from "../../BrandMark";
 import { roleLabels, type Role } from "../../auth";
 import { newsroomDisplayName } from "../../app/newsroomIdentity";
 import type { Newsroom } from "../newsrooms/types";
+import ArticleRevisions from "../articles/ArticleRevisions";
 import type { ArticleSidebarState } from "../articles/ArticleDetail";
 import { InvitationNotifications } from "../newsrooms/members/InvitationNotifications";
 import {
@@ -26,6 +30,7 @@ import {
   useBackgroundPromptJob,
 } from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
+import { readSidebarMode, sidebarIsPinned, type SidebarMode } from "./sidebarMode";
 import "./sidebar.css";
 
 interface WorkspaceSidebarProps {
@@ -44,12 +49,14 @@ interface WorkspaceSidebarProps {
   canManageBrand?: boolean;
   articleControls?: ArticleSidebarState | null;
   onSelectHome: () => void;
+  onOpenOperations?: () => void;
   onSelectRoom: (room: Newsroom) => void;
   onCreateNewsroom: () => void;
   onSelectArticles: () => void;
   onSelectBrand?: () => void;
   onArticleDocument?: () => void;
   onArticlePublish?: () => void;
+  onArticleRestored?: () => Promise<void>;
   onSelectQuestions: () => void;
   onOpenSources: () => void;
   onOpenCalendar: () => void;
@@ -77,12 +84,14 @@ export default function WorkspaceSidebar({
   canManageBrand,
   articleControls,
   onSelectHome,
+  onOpenOperations,
   onSelectRoom,
   onCreateNewsroom,
   onSelectArticles,
   onSelectBrand,
   onArticleDocument,
   onArticlePublish,
+  onArticleRestored,
   onSelectQuestions,
   onOpenSources,
   onOpenCalendar,
@@ -95,6 +104,15 @@ export default function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
+    try { return readSidebarMode(localStorage.getItem("folia.sidebar.mode"), localStorage.getItem("folia.sidebar.pinned")); }
+    catch { return "auto"; }
+  });
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const pinned = sidebarIsPinned(sidebarMode, !!articleControls);
+  const compact = !pinned;
+  const expanded = !compact || hovered || keyboardFocus || switcherOpen;
   const switcherRef = useRef<HTMLDivElement>(null);
 
   const currentRoom = activeRoom ?? rooms[0];
@@ -202,6 +220,21 @@ export default function WorkspaceSidebar({
             </div>
           )}
         </div>
+        <div className="ws-sidebar-pinbar">
+          <button type="button" className="ws-sidebar-pin" aria-pressed={pinned}
+            aria-label={pinned ? "Bỏ ghim thanh điều hướng" : "Ghim thanh điều hướng"}
+            title={pinned ? "Bỏ ghim và thu gọn thanh điều hướng" : "Ghim để luôn mở thanh điều hướng"}
+            onClick={(event) => {
+              const next = pinned ? "collapsed" : "pinned";
+              setSidebarMode(next);
+              setHovered(false);
+              setSwitcherOpen(false);
+              setKeyboardFocus(event.detail === 0);
+              try { localStorage.setItem("folia.sidebar.mode", next); } catch { /* Session preference still works. */ }
+            }}>
+            {pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
 
       <nav className="ws-sidebar-nav" aria-label="Điều hướng tòa soạn">
@@ -215,6 +248,7 @@ export default function WorkspaceSidebar({
           <span>Trang chủ</span>
         </button>
 
+        {onOpenOperations && <button type="button" className={`ws-nav-item${activePage === 'operations' ? ' is-active' : ''}`} aria-current={activePage === 'operations' ? 'page' : undefined} onClick={navAction(onOpenOperations)}><ScrollText size={15} aria-hidden="true" /><span>Nhật ký vận hành</span></button>}
         {inWorkspace && (
           <>
             <div className="ws-nav-section">
@@ -318,8 +352,6 @@ export default function WorkspaceSidebar({
                   )}
                 </div>
 
-                <p className="ws-article-title" title={articleControls.title}>{articleControls.title}</p>
-
                 {onArticleDocument && (
                   <button
                     type="button"
@@ -344,6 +376,13 @@ export default function WorkspaceSidebar({
                     <span>Đăng WordPress</span>
                   </button>
                 )}
+                <ArticleRevisions
+                  key={`${articleControls.newsroomId ?? "default"}:${articleControls.articleId}`}
+                  articleId={articleControls.articleId}
+                  revisionKey={articleControls.revisionKey}
+                  canRestore={articleControls.canRestore}
+                  onRestored={onArticleRestored}
+                />
               </div>
             )}
           </>
@@ -355,8 +394,10 @@ export default function WorkspaceSidebar({
           <button
             type="button"
             className="ws-getting-started"
+            title="Mở hướng dẫn khởi đầu"
             onClick={navAction(onOpenSetupGuide)}
           >
+            <Sparkles className="ws-gs-icon" size={17} aria-hidden="true" />
             <span className="ws-gs-row">
               <strong>Khởi đầu</strong>
               <span>{setupCompleted}/{setupTotal}</span>
@@ -420,7 +461,12 @@ export default function WorkspaceSidebar({
         <InvitationNotifications key={`mobile-${username}`} onAccept={onAcceptInvitation} />
       </div>
 
-      <aside className="ws-sidebar" aria-label="Thanh điều hướng chính">
+      <aside className="ws-sidebar" aria-label="Thanh điều hướng chính"
+        data-compact={compact} data-expanded={expanded}
+        onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(true); }}
+        onPointerLeave={() => setHovered(false)}
+        onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setKeyboardFocus(true); }}
+        onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}>
         {sidebarContent}
       </aside>
 

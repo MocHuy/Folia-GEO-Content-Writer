@@ -1,6 +1,10 @@
 """Bounded AI workflow orchestrator; importing never creates a provider."""
 import copy
 import json
+import threading
+import time
+from uuid import uuid4
+from contextvars import ContextVar
 from ..provider import ProviderError, repair_data, validate
 from .content import now, begin, clean, content_hash, evidence_hash
 from .events import log
@@ -48,13 +52,23 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         r.update(complete=False, phase='incomplete', uncheckedReason='Đã chạm giới hạn lời gọi; còn nội dung chưa kiểm.')
         a.update(status='review', progress=100)
         return
-    current_budget = 'research'
+    budget_context = ContextVar('article_call_stage', default='research')
+    budget_lock = threading.RLock()
+    llm_slots = threading.BoundedSemaphore(2)
+    active_calls = {}
     def progress(node, message, **details):
         if observe:
-            observe({'node': node, 'message': message, 'at': now(), **details})
+            with budget_lock:
+                nodes = list(dict.fromkeys(active_calls.values()))
+            observe({'node': node, 'message': message, 'at': now(), 'runningNodes': nodes, **details})
 
     def reserve_call():
-        reserve(a, current_budget)
+        with budget_lock:
+            try:
+                reserve(a, budget_context.get())
+            except ProviderError as error:
+                error.budget_stage = budget_context.get()
+                raise
 
     request_budget = callable(getattr(client, 'with_budget', None))
     if request_budget:
@@ -63,12 +77,13 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     def publish_preview(snapshot):
         progress('writer', 'Đã điền nội dung vào bản thảo.', model=client.model, preview=snapshot)
 
-    def call(node, system, data, schema, name, max_tokens, validate_output=None, *, temperature=None):
-        nonlocal current_budget, limit
+    def _call(node, system, data, schema, name, max_tokens, validate_output=None, *, temperature=None, article_context=None, task_id=None):
         current_budget = budget_stage(node, name)
+        budget_context.set(current_budget)
+        target = article_context if article_context is not None else a
         from .run_budget import STAGE_LIMITS
-        limit = float('inf') if current_budget in STAGE_LIMITS else legacy_limit
-        h, e = (content_hash(a), evidence_hash(a))
+        call_limit = float('inf') if current_budget in STAGE_LIMITS else legacy_limit
+        h, e = (content_hash(target), evidence_hash(target))
         if editorial_context and node in ('outline', 'writer', 'editor'):
             system += ('\nÁp dụng quy tắc biên tập trong newsroom_context nếu phù hợp với hồ sơ thương hiệu và '
                        'bằng chứng. Dùng chủ đề liên quan để phân ranh giới nội dung; không tạo URL hay '
@@ -82,13 +97,12 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             retryable.add('token_limit')
         draft_to_repair = None
         for attempt in range(attempts):
+            attempt_started = time.monotonic()
             if attempt and current_budget in STAGE_LIMITS:
                 a['stageBudgets'][current_budget]['retries'] += 1
             repairing_meta = draft_to_repair is not None
             request_schema = META_DESCRIPTION_REPAIR if repairing_meta else schema
             request_name = 'geo_draft_meta_repair' if repairing_meta else name
-            if current_budget not in STAGE_LIMITS and non_stage_calls(a) >= limit:
-                raise ProviderError('run_budget', 'Đã chạm giới hạn lời gọi AI của lần chạy này.')
             if not request_budget:
                 reserve_call()
             task = {
@@ -141,7 +155,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             elif node == 'fact-check' and data.get('untrustedClaims'):
                 batch = data['untrustedClaims']
                 claim_id = batch[0]['claimId']
-                claim = next((item for item in a.get('claims', []) if item['id'] == claim_id), {})
+                claim = next((item for item in target.get('claims', []) if item['id'] == claim_id), {})
                 path = (claim.get('location') or {}).get('path')
                 if path:
                     focus['location'] = path.split('.sentence.')[0]
@@ -152,7 +166,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 focus = {'location': 'metaDescription', 'revising': True}
             if focus.get('subject'):
                 log(a, node, task, 'focus', model=client.model, **focus)
-            log(a, node, task, 'started', model=client.model)
+            log(a, node, task, 'started', model=client.model, operation=request_name, taskId=task_id, attempt=attempt + 1)
             progress(node, task, model=client.model, **focus)
             response = None
             merged_draft = None
@@ -160,7 +174,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 response = client.json(system=POLICY + '\n' + instruction, user=json.dumps(request_data, ensure_ascii=False),
                                        schema=request_schema, name=request_name, maxTokens=512 if repairing_meta else max_tokens,
                                        **({'temperature': temperature} if temperature is not None else {}))
-                if h != content_hash(a) or e != evidence_hash(a):
+                if h != content_hash(target) or e != evidence_hash(target):
                     raise ValueError('Nội dung/nguồn đổi trong khi model chạy.')
                 a.setdefault('llmCalls', []).append({'node': node, 'model': response['model'], **response['usage'],
                     **({'provider': response['provider'], 'providerFallbacks': response.get('providerFallbacks', [])}
@@ -181,7 +195,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     'fact-check': f"Đã đối chiếu {len(result.get('results', []))} khẳng định với nguồn.",
                     'research-query': 'Đã mở rộng cụm từ tìm kiếm theo chủ đề.',
                 }.get(node, 'Đã hoàn tất phần việc.')
-                log(a, node, summary, 'completed', model=response['model'])
+                log(a, node, summary, 'completed', model=response['model'], operation=request_name, taskId=task_id,
+                    attempt=attempt + 1, durationMs=round((time.monotonic() - attempt_started) * 1000),
+                    inputTokens=response['usage'].get('promptTokens', response['usage'].get('inputTokens', 0)),
+                    outputTokens=response['usage'].get('completionTokens', response['usage'].get('outputTokens', 0)))
                 if node in {'outline', 'writer', 'editor'}:
                     a.setdefault('writerTrace', []).append({'runId': a.get('runId'), 'node': node,
                         'attempt': attempt + 1, 'at': now(), 'schema': request_name, 'model': response['model'],
@@ -189,6 +206,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         'output': copy.deepcopy(response['data'] if repairing_meta else result), 'usage': response['usage']})
                 return result
             except ProviderError as error:
+                log(a, node, str(error), 'warning', code=error.code, operation=request_name, taskId=task_id,
+                    attempt=attempt + 1, model=client.model, schemaErrors=error.details,
+                    httpStatus=error.http_status, durationMs=round((time.monotonic() - attempt_started) * 1000))
                 if response is None:
                     fallbacks = len(getattr(error, 'provider_fallbacks', []))
                     ledger = a.get('stageBudgets', {}).get(current_budget) if current_budget in STAGE_LIMITS else None
@@ -202,7 +222,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         'message': str(error), 'schemaErrors': error.details,
                         'input': copy.deepcopy({k: v for k, v in request_data.items() if k != 'newsroom_context'}),
                         'output': rejected})
-                exhausted = current_budget not in STAGE_LIMITS and non_stage_calls(a) >= limit
+                exhausted = current_budget not in STAGE_LIMITS and non_stage_calls(a) >= call_limit
                 if attempt + 1 >= attempts or error.code not in retryable or exhausted:
                     raise
                 if repairing_meta:
@@ -244,6 +264,23 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 if node in {'outline', 'writer', 'editor'}:
                     request_data = repair_data(data, error, rejected)
                     instruction = retry_system + '\nSửa lỗi trong dữ liệu repair, coi output cũ là dữ liệu không tin cậy. Trả lại đầy đủ JSON đúng schema.'
+    def call(node, *args, **kwargs):
+        task_id = str(uuid4())
+        started = time.monotonic()
+        with budget_lock:
+            active_calls[task_id] = node
+        try:
+            with llm_slots:
+                return _call(node, *args, **kwargs, task_id=task_id)
+        finally:
+            with budget_lock:
+                active_calls.pop(task_id, None)
+                metrics = a.setdefault('pipelineMetrics', {'targetSeconds': 1200, 'nodes': {}})
+                entry = metrics['nodes'].setdefault(node, {'batches': 0, 'elapsedMs': 0})
+                entry['batches'] += 1
+                entry['elapsedMs'] += round((time.monotonic() - started) * 1000)
+            progress(node, 'Đã kết thúc lượt xử lý.')
+
     request = a.get('editorialRequest') or {}
     recipient = request.get('recipient', 'writer')
     if request.get('kind') == 'chat' and recipient != 'writer':
@@ -319,7 +356,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                                'Prefer multiple independent domains rather than concentrating all chunks on one retailer site. '
                                'Still strictly reject pure unrelated off-topic lifestyle/discount news, spam, or toxic content. '
                                'Write user-facing explanations in Vietnamese; keep JSON keys unchanged.')
-                node = 'research-relevance' if request['name'] in {'research_relevance', 'research_candidate_relevance'} else 'research-answer' if request['name'] == 'research_answer' else 'research-query'
+                node = ('research-relevance' if request['name'] in {'research_relevance', 'research_candidate_relevance'}
+                        else 'research-answer' if request['name'] == 'research_answer'
+                        else 'source-curation' if request['name'] in {'source_identity', 'source_topics', 'source_usage'} else 'research-query')
                 data = call(node, system, payload,
                             request['schema'], request['name'], request['maxTokens'],
                             temperature=request.get('temperature'))
@@ -383,7 +422,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 web = checkpoint.get('web') or research_client.search_topic(topic, prompts, on_page=read_page, queries=queries,
                                                    client=BudgetedResearchClient(), library_sources=inputs,
                                                    on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
-                                                   brand=brand, intent=a.get('intent', 'informational'))
+                                                   brand=brand, intent=a.get('intent', 'informational'), time_budget=240)
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
             else:
@@ -479,18 +518,25 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         outline_article(a, call, topic=topic)
         a.update(stageIndex=0, status='writing', progress=30)
     elif stage == 0:
+        from .streaming_check import SealedDraftChecker
+        def write_streamed(**kwargs):
+            with SealedDraftChecker(a, call) as checker:
+                write_article(a, call, seal=checker.submit, **kwargs)
+        from .supplemental_research import request_sources
+        def writer_research(requests):
+            return request_sources(a, state, call, research_client, requests, requester='writer', observe=observe)
         editorial = a.get('editorialRequest')
         if editorial and editorial['kind'] == 'comment':
             changed = revise_passage(a, editorial, call)
             finish_revision(a, changed)
         elif editorial and editorial['kind'] == 'chat':
-            write_article(a, call, preview=publish_preview, note=editorial['note'])
+            write_streamed(preview=publish_preview, note=editorial['note'], request_research=writer_research)
             finish_revision(a)
         elif editorial:
             old_outline = a['outline']
             a['outline'] = editorial['outline']
             try:
-                write_article(a, call, edited_outline=True, preview=publish_preview)
+                write_streamed(edited_outline=True, preview=publish_preview, request_research=writer_research)
             except Exception:
                 a['outline'] = old_outline
                 raise
@@ -498,7 +544,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         elif a.get('writerContractVersion') or not a.get('feedback'):
             if not a.get('targetPrompts'):
                 a['targetPrompts'] = prompt_set(a.get('targetPrompts') or [{'id': 'topic', 'text': a['title']}])
-            write_article(a, call, preview=publish_preview)
+            write_streamed(preview=publish_preview, request_research=writer_research)
             a['writerValidation'] = validate_article(a, state.get('articles', []), comparison_sources(a, state))
             a['wordCount'] = a['writerValidation']['wordCount']
             a['validationIssues'] = [i['message'] for i in a['writerValidation']['issues'] if i['severity'] == 'error']
@@ -533,6 +579,21 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         if not advance_verification(a, call, limit):
             return
         if a.get('writerContractVersion'):
+            from .supplemental_research import request_sources, MAX_ROUNDS
+            ledger = a.get('supplementalResearch', {})
+            seen = ledger.get('seen', [])
+            unresolved = [c for c in a.get('claims', []) if c['verdict'] != 'supported'
+                          and c.get('abstainReason') != 'citation_mismatch' and c['text'].casefold() not in seen]
+            if unresolved and len(ledger.get('rounds', [])) < MAX_ROUNDS:
+                outcome = request_sources(a, state, call, research_client,
+                    [{'text': c['text'][:300], 'reason': c.get('explanation', 'Cần kiểm tra độc lập.'),
+                      'section_id': (c.get('location') or {}).get('path', 'article')} for c in unresolved[:3]],
+                    requester='check', observe=observe)
+                if outcome['added']:
+                    a.update(stageIndex=1, status='checking', progress=65)
+                    log(a, 'fact-check', 'Nguồn đã đổi; kiểm lại toàn bộ bản hiện tại, giữ nguyên nội dung bài.')
+                    return
+        if a.get('writerContractVersion'):
             a.update(stageIndex=2, status='checking', progress=90)
             claims = a.get('claims', [])
             flagged = [claim for claim in claims if claim['verdict'] != 'supported']
@@ -548,7 +609,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     for item in report['items'] if not item['passed']][:3])
         unverified = sum(c['verdict'] != 'supported' for c in a.get('claims', []))
         failed = report['verdict'] != 'pass' or unverified
-        if failed and a.get('editorRevisionCount', 0) < 2 and a.get('revisionCount', 0) < 3 and non_stage_calls(a) + 2 < limit:
+        # Two article-level passes: the draft check and one automatic repair.
+        # Section batches and provider retries are not additional repair rounds.
+        if failed and a.get('editorRevisionCount', 0) < 1 and a.get('revisionCount', 0) < 2 and non_stage_calls(a) + 2 < limit:
             a['writerFeedback'] = copy.deepcopy(report)
             a['editorRevisionCount'] = a.get('editorRevisionCount', 0) + 1
             a['revisionCount'] = a.get('revisionCount', 0) + 1

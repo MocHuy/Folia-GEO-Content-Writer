@@ -184,6 +184,10 @@ def test_writer_repairs_only_meta_description_and_revalidates_draft(case):
         name, schema = contract['name'], contract['schema']
         payload = json.loads(body['messages'][-1]['content'])
         requests.append(name)
+        if name == 'geo_extract_claims':
+            result = {'units': [{'unitId': u['id'], 'classification': 'non_claim', 'claims': []}
+                                for u in payload['untrustedContentUnits']]}
+            return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(result)}}]})
         if name == 'geo_draft_meta_repair':
             assert list(schema['properties']) == ['meta_description']
             assert set(payload) == {'title', 'meta_description', 'primary_keyword'}
@@ -215,7 +219,7 @@ def test_writer_repairs_only_meta_description_and_revalidates_draft(case):
         assert article['content'] == before and article['stageIndex'] == 0
     else:
         advance(article, {'sources': article['evidenceSources']}, client)
-        assert requests == {
+        assert [name for name in requests if name.startswith('geo_draft')] == {
             'batch': ['geo_draft_batch_1', 'geo_draft_meta_repair', 'geo_draft_batch_2'],
             'single': ['geo_draft', 'geo_draft_meta_repair'],
             'mixed_errors': ['geo_draft', 'geo_draft'],
@@ -542,7 +546,7 @@ def test_schema_repair_stops_at_two_and_respects_budget():
         assert client.calls == article['runCallCount'] == expected
 
 
-def test_editor_writer_loop_stops_after_two_revisions():
+def test_editor_writer_loop_stops_after_two_article_passes():
     article = run_demo()
     article.update(stageIndex=2, runCallCount=0, maxRunCalls=100, editorRevisionCount=0, revisionCount=0)
     class Client(FixtureClient):
@@ -552,13 +556,13 @@ def test_editor_writer_loop_stops_after_two_revisions():
             if request['name'] == 'geo_editor':
                 result['data']['reviews']['geo-direct-answer'].update(passed=False, message='Trả lời chưa trực tiếp.', suggestion='Đưa câu trả lời lên đầu.')
             return result
-    for round_number in range(3):
+    for round_number in range(2):
         advance(article, {'sources': article['evidenceSources']}, Client())
         assert article['writerHistory'][-1]['editorReview']['verdict'] == 'revise'
-        if round_number < 2:
+        if round_number < 1:
             assert article['stageIndex'] == 0 and article['writerFeedback']['items']
             article['stageIndex'] = 2
-    assert article['editorRevisionCount'] == 2 and article['status'] == 'review'
+    assert article['editorRevisionCount'] == 1 and article['status'] == 'review'
 
 
 def test_current_feedback_is_queued_together_for_writer(tmp_path):
@@ -809,6 +813,8 @@ def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title)
     # level 3 has no answer_first in draft_request_schema
     if 'answer_first' in sec2_body:
         sec2_body['paragraphs'].insert(0, sec2_body.pop('answer_first'))
+    # A second batch must add content rather than repeat the first section verbatim.
+    sec2_body['paragraphs'] = [{'text': 'Bạn có thể ghi lại lựa chọn cho lần pha tiếp theo.', 'citations': []}]
     full_draft['sections']['second'] = sec2_body
 
     article = {
@@ -826,6 +832,12 @@ def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title)
         body = json.loads(request.content)
         schema_name = body['response_format']['json_schema']['name']
         calls_received.append(schema_name)
+
+        if schema_name == 'geo_extract_claims':
+            payload = json.loads(body['messages'][-1]['content'])
+            result = {'units': [{'unitId': u['id'], 'classification': 'non_claim', 'claims': []}
+                                for u in payload['untrustedContentUnits']]}
+            return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(result)}}]})
 
         if schema_name == 'geo_draft_batch_1':
             batch_1_data = {
@@ -884,8 +896,8 @@ def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title)
     assert preview['sections'][0]['paragraphs']
     assert any(event.get('sectionIds') == ['second'] for event in observed)
 
-    assert calls_received == ['geo_draft_batch_1', 'geo_draft_batch_2', 'geo_draft_batch_2']
-    assert article['runCallCount'] == 3 and article['stageIndex'] == 1
+    assert [name for name in calls_received if name.startswith('geo_draft')] == ['geo_draft_batch_1', 'geo_draft_batch_2', 'geo_draft_batch_2']
+    assert article['runCallCount'] == len(calls_received) and article['stageIndex'] == 1
     assert article['writerTrace'][1]['error'] == 'token_limit'
     section_ids = [s['id'] for s in article['content'] if not s['id'].startswith('faq')]
     assert section_ids == [s['id'] for s in outline['sections']]

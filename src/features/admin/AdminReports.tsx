@@ -7,12 +7,14 @@ import { useAdminData } from "./useAdminData";
 import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptSet, RuleIssue } from "../prompt-generation/types";
 import { BrandModelEvaluation, type BrandAcceptanceReport } from "./BrandModelEvaluation";
+import { OperationRunDetails } from '../operations/OperationLog';
 
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
-type ErrorEntry = { at: string; kind: "api" | "workflow"; stage: string; code: string; httpStatus: number | null };
+type ErrorEntry = { at: string; kind: "api" | "workflow"; stage: string; code: string; httpStatus: number | null; runId: string; message?: string };
 
 export function ErrorLog() {
+  const [selected, setSelected] = useState('');
   const { data, error, loading, refresh } = useAdminData<ErrorEntry[]>("/admin/errors");
   return (
     <section className="article-library account-library" aria-label="Nhật ký lỗi">
@@ -23,7 +25,7 @@ export function ErrorLog() {
           <RefreshCw size={15} /> Tải lại
         </button>
       </div>
-      <p className="role-context">Tối đa 200 lỗi kể từ khi máy chủ khởi động.</p>
+      <p className="role-context">200 lỗi gần nhất từ kho Nhật ký vận hành chung. Sự kiện lưu tối đa 30 ngày, tự dọn theo giới hạn dung lượng.</p>
       {error && <p className="error-inline" role="alert">{error}</p>}
       {!error && data?.length === 0 && <p className="admin-empty">Chưa ghi nhận lỗi.</p>}
       {!error && !!data?.length && <div className="table-scroll">
@@ -34,11 +36,12 @@ export function ErrorLog() {
               <td><time dateTime={entry.at}>{timestamp.format(new Date(entry.at))}</time></td>
               <td>{entry.kind === "api" ? "API" : "Xử lý bài"}</td>
               <td>{entry.stage}</td>
-              <td><code>{entry.code}</code>{entry.kind === "workflow" && entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""}</td>
+              <td><code>{entry.code}</code>{entry.kind === "workflow" && entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""} <button className="button button-secondary" onClick={() => setSelected(entry.runId)} aria-label="Xem lượt chạy gặp lỗi">Chi tiết</button></td>
             </tr>
           ))}</tbody>
         </table>
       </div>}
+      {selected && <OperationRunDetails key={selected} runId={selected} admin />}
     </section>
   );
 }

@@ -945,10 +945,14 @@ class NewsroomServices:
             app = create_app(
                 target, self.ai_client, brief_client=self.brief_client,
                 embedding_factory=self.embedding_factory, initial_state=initial,
+                operation_journal=self.global_store.operations,
                 wordpress_config=self.wordpress_config, wordpress_transport=self.wordpress_transport,
                 research_client=research, newsroom_id=newsroom_id,
             )
             self.services[newsroom_id] = app.state
+            for article in app.state.store.state['articles'][-20:]:
+                if article.get('activityId') or article.get('runId'):
+                    self.global_store.operations.import_article(article, newsroom_id)
             return app.state
 
     def assign_article(self, username, newsroom_id, article_id, body):

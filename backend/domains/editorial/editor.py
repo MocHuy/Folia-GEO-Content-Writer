@@ -97,6 +97,8 @@ def review_article(article, call, related=(), comparison_sources=None, fixture=F
         'Không sửa bài, không gọi tool. Nếu thiếu dữ liệu cần thiết để đánh giá một tiêu chí thì passed=false và nêu dữ liệu cần bổ sung. '
         'Đánh dấu bản thảo dùng em dash (U+2014) hoặc en dash (U+2013); đề nghị dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không tự đề xuất số liệu, nhãn hiệu hoặc model sản phẩm chưa có trong đầu vào. '
+        'Rà soát nội dung lặp giữa đoạn văn và danh sách. Với khoảng số liệu khác nhau, yêu cầu làm rõ '
+        'mẫu sản phẩm và điều kiện đo; không tự ghép thành một kết luận chung hoặc tạo nhóm sản phẩm mới. '
         'Trả duy nhất object reviews có đúng sáu key rule ID trong rubric. '
         'Mỗi key có passed (boolean), location, message, suggestion. '
         'Chép nguyên văn location từ danh sách. Khi không đạt, suggestion phải có cách sửa cụ thể. '

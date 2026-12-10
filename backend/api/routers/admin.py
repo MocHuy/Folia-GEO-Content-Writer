@@ -52,6 +52,15 @@ def errors(request: Request):
     return list(request.app.state.error_log.copy())
 
 
+@router.get('/operations/runs/{run_id}')
+def operation_detail(run_id: str, request: Request, agent: str = '', level: str = ''):
+    journal = request.app.state.operations
+    result = journal.detail(run_id, journal.rooms(), agent=agent, level=level)
+    if result is None:
+        raise ApiError(404, 'Không tìm thấy lượt chạy.')
+    return result
+
+
 @router.get("/agents")
 def agents(request: Request):
     state = request.app.state

@@ -1,5 +1,5 @@
 import { BookOpen, ClipboardCheck, ListTree, PenLine, Search, ShieldCheck } from "lucide-react";
-import type { Trace } from "../../types";
+import type { Article, Trace } from "../../types";
 
 export const articleAgents = {
   research: {
@@ -86,3 +86,31 @@ export const agentByNode: Record<string, ArticleAgent> = {
   validation: "editor",
   similarity: "editor",
 };
+
+// Keep concurrent starts open until their own completion, rather than advancing
+// through a sequential list. Live activity covers non-LLM work such as fetching.
+export function activeArticleAgents(article: Article | undefined, running: boolean) {
+  const active = new Set<ArticleAgent>();
+  if (!article || !running) return active;
+  // Legacy traces have no task IDs. Repeated starts of one node can be retries,
+  // so its latest terminal event closes that node without leaving a ghost task.
+  const pending = new Set<string>();
+  for (const event of article.trace) {
+    if (article.activityId && event.activityId !== article.activityId) continue;
+    if (!event.node || !agentByNode[event.node]) continue;
+    if (event.kind === "started") pending.add(event.node);
+    if (["completed", "error", "failed", "warning"].includes(event.kind))
+      pending.delete(event.node);
+  }
+  for (const node of pending) active.add(agentByNode[node]);
+  const live = article.activeActivity;
+  if (live?.runningNodes?.length) {
+    for (const node of live.runningNodes) if (agentByNode[node]) active.add(agentByNode[node]);
+  } else if (live && agentByNode[live.node]) active.add(agentByNode[live.node]);
+  if (!active.size) {
+    if (article.status === "researching") active.add("research");
+    else if (article.status === "writing") active.add("writer");
+    else if (article.status === "checking") active.add(article.stageIndex === 2 ? "editor" : "check");
+  }
+  return active;
+}

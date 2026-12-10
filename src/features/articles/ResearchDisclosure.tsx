@@ -29,6 +29,7 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
   }
   const events = entries.flatMap(entry => entry.researchEvent ? [entry.researchEvent] : []);
   const discovery = events[0]?.researchStage === 'discovery';
+  const supplemental = entries.some(entry => entry.supplementalRound);
   const urls = new Map<string, string>();
   const policies = new Map<string, ResearchEvent>();
   const queries = new Map<string, ResearchEvent>();
@@ -68,7 +69,7 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
       {added.length > 0 && <p>Bé Bắp đã đưa <strong>{added.join(', ')}</strong> vào <strong>Nguồn tin cậy</strong>.</p>}
       {blocked.length > 0 && <p>Bé Bắp đã đưa <strong>{blocked.join(', ')}</strong> vào <strong>Nguồn không uy tín</strong>.</p>}
       {!added.length && !blocked.length && <p>Chưa có tên miền mới được thêm vào Nguồn tin cậy.</p>}
-    </> : <>
+    </> : supplemental ? <p>Nhật ký tìm nguồn bổ sung.</p> : <>
       <p>Đã chọn {sources.length} nguồn · {new Set(sources.flatMap(source => (source.chunks || []).map(chunk => chunk.id))).size} đoạn bằng chứng:</p>
       {sources.map(source => <div className="research-selected-source" key={source.id}>
         <strong>{source.title}</strong><small>{host(source.originalUrl || '')} · {new Set((source.chunks || []).map(chunk => chunk.id)).size} đoạn được chọn</small>
@@ -99,7 +100,7 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
           </div>
         </details></li>;
       })}</ul> : <ul className="activity-research-sites">{[...fetched].map(([url, event]) => <li key={url}><details>
-        <summary><strong>{host(url)}</strong><em>{selectedUrls.has(url) ? 'Đã chọn bằng chứng'
+        <summary><strong>{host(url)}</strong><em>{selectedUrls.has(url) ? supplemental ? 'Đã có trong bài' : 'Đã chọn bằng chứng'
           : event.status === 'read' ? 'Đã đọc, chưa chọn bằng chứng'
           : event.status === 'opening' ? 'Đang đọc bài'
           : event.status === 'excluded' ? 'Không chọn làm bằng chứng' : 'Chưa tải được bài'}</em></summary>

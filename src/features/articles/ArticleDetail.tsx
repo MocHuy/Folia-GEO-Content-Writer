@@ -6,6 +6,7 @@ import {
   CircleAlert,
   ExternalLink,
   Loader2,
+  MousePointer2,
   PencilLine,
   Play,
   RefreshCw,
@@ -34,11 +35,9 @@ import "./writer.css";
 import EvidenceInspector from "../../EvidenceInspector";
 import SourceDetails from "../../SourceDetails";
 import SourceManager from "../research/SourceManager";
-import ArticleCategories from "../research/ArticleCategories";
 import {
   Modal,
   StatusTag,
-  dateLabel,
   isRunning,
 } from "../../components";
 import type { Article, OutlinePlan, Source } from "../../types";
@@ -46,7 +45,10 @@ import type { Role } from "../../auth";
 import { post } from "../../api";
 
 export interface ArticleSidebarState {
-  title: string;
+  articleId: string;
+  newsroomId?: string;
+  revisionKey: string;
+  canRestore: boolean;
   actionHint: string;
   tab: "document" | "publication";
   running: boolean;
@@ -62,6 +64,7 @@ export interface ArticleSidebarState {
 }
 
 export interface ArticleSidebarActions {
+  restored: () => Promise<void>;
   selectDocument: () => void;
   selectPublish: () => void;
   toggleEdit: () => void;
@@ -489,36 +492,8 @@ export default function ArticleDetail({
             : (partial?.title ?? article.title)}
         </AgentDocumentMark>
       </h1>
-      <div className="article-meta">
-        <StatusTag status={article.status} article={article} />
-        {!live && <span className="engine-label">Dữ liệu mẫu</span>}
-        <span title={new Date(article.updatedAt).toLocaleString("vi-VN")}>
-          Bản {article.contentVersion ?? 0} · {dateLabel(article.updatedAt)}
-          {(article.lastEditedBy || article.createdBy) && ` · ${article.lastEditedBy || article.createdBy}`}
-        </span>
-      </div>
-      <ArticleCategories articleId={article.id} categories={article.categories}
-        assignment={article.categoryAssignment} readOnly={!canManageKnowledge} refresh={refresh} />
-      {!editing && canEdit && article.outline && (
-        <button type="button" className="button button-secondary" disabled={running || !!pending} onClick={() => {
-          if (!switchTab("document")) return;
-          setEditorOpen(true);
-          requestAnimationFrame(() => document.getElementById("article-citations")?.scrollIntoView({ block: "center" }));
-        }}>Gắn trích dẫn</button>
-      )}
-      {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
-      <details className="article-context-details">
-        <summary>Thông tin bài viết</summary>
-        <dl>
-          <div><dt>Từ khóa chính</dt><dd>{article.keyword || 'Chưa có'}</dd></div>
-          <div><dt>Mục đích</dt><dd>{{ informational: 'Chia sẻ kiến thức', navigational: 'Hướng dẫn tìm thông tin', commercial: 'So sánh và lựa chọn', transactional: 'Hỗ trợ quyết định' }[article.intent] || article.intent}</dd></div>
-          <div><dt>Nguồn tham khảo</dt><dd>{article.sourceIds.length} nguồn</dd></div>
-          <div><dt>Số từ</dt><dd>{(article.wordCount || 0).toLocaleString("vi-VN")}</dd></div>
-          {live && article.model && <div><dt>Model</dt><dd>{article.model}</dd></div>}
-        </dl>
-        {!!article.targetPrompts?.length && <div className="article-context-prompts"><strong>Câu hỏi mục tiêu</strong><ul>{article.targetPrompts.map(prompt => <li key={prompt.id}>{prompt.text}</li>)}</ul></div>}
-      </details>
     </header>
+    {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
     {(requestQueued || article.editorialRequest) && activeTab === "document" && (
       <div className="article-editorial-status" role="status">
         <Loader2 size={15} className="spin" />
@@ -700,6 +675,10 @@ export default function ArticleDetail({
 
   if (sidebarActionsRef) {
     sidebarActionsRef.current = {
+      restored: async () => {
+        notify("Đã khôi phục phiên bản; bài đang chờ kiểm tra và duyệt lại.");
+        await refresh();
+      },
       selectDocument: () => {
         switchTab("document");
       },
@@ -723,7 +702,10 @@ export default function ArticleDetail({
 
   useEffect(() => {
     onSidebarStateChange?.({
-      title: article.title,
+      articleId: article.id,
+      newsroomId,
+      revisionKey: `${article.contentVersion}:${article.contentHash}:${running}`,
+      canRestore: connected && !busy && !editing && !pending && (role === "writer" || role === "owner"),
       actionHint,
       tab: activeTab,
       running,
@@ -739,7 +721,14 @@ export default function ArticleDetail({
     });
   }, [
     onSidebarStateChange,
-    article.title,
+    article.id,
+    newsroomId,
+    article.contentVersion,
+    article.contentHash,
+    connected,
+    busy,
+    pending,
+    role,
     actionHint,
     activeTab,
     running,
@@ -849,7 +838,9 @@ export default function ArticleDetail({
                 followControl={running && live && (
                   <button type="button" className="text-link follow-agent" aria-pressed={followAgent}
                     onClick={() => setFollowAgent(!followAgent)}>
-                    Theo dõi con trỏ
+                    <MousePointer2 size={13} aria-hidden="true" />
+                    <span>Theo dõi con trỏ</span>
+                    <span className="follow-agent-indicator" aria-hidden="true" />
                   </button>
                 )}
               />
@@ -1245,11 +1236,6 @@ export default function ArticleDetail({
                       onSources={() => { setEvidenceOpen(false); setSideTab("sources"); }}
                       article={article}
                       onLocate={locateIssue}
-                      canRestore={connected && !busy && (role === "writer" || role === "owner")}
-                      onRestored={async () => {
-                        notify("Đã khôi phục phiên bản; bài đang chờ kiểm tra và duyệt lại.");
-                        await refresh();
-                      }}
                       onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
                       draftMessage={composerDraft}
                       onSend={live && !!visibleOutline && !!article.content.length && article.status !== "published" &&

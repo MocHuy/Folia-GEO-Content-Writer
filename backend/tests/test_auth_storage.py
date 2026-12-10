@@ -195,7 +195,7 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         assert admin.get("/api/admin/evaluations").status_code == 503
         entry = admin.get("/api/admin/errors").json()[0]
         assert entry.pop("at")
-        assert entry == {
+        assert {key: entry[key] for key in ('kind', 'stage', 'code', 'httpStatus')} == {
             "kind": "api", "stage": "GET /api/admin/evaluations", "code": "http_503", "httpStatus": 503,
         }
 
