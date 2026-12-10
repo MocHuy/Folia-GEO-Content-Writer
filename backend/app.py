@@ -3,7 +3,6 @@
 import asyncio
 import json
 import re
-from collections import deque
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -43,7 +42,7 @@ def _seed_b04_trial_if_empty(b04):
                 pass
 
 
-def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None, initial_state=None, newsroom_id='default'):
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None, initial_state=None, newsroom_id='default', operation_journal=None):
     store = get_workspace_store(data_file, initial_state=initial_state)
     store.newsroom_id = newsroom_id
     auth = Auth(store)
@@ -74,17 +73,24 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     if initial_state is None and (store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3')):
         _seed_b04_trial_if_empty(b04)
 
-    error_log = deque(maxlen=200)
+    from .operations import OperationJournal, ErrorLogView
+    journal = operation_journal or OperationJournal(store)
+    store.operations = journal
+    error_log = ErrorLogView(journal)
 
     def record_workflow_error(failure):
         error_log.appendleft({"at": now(), "kind": "workflow", **failure})
 
     def record_api_error(request, status):
+        if getattr(request.state, 'error_recorded', False):
+            return
+        request.state.error_recorded = True
         if request.url.path.startswith("/api/"):
             route = getattr(request.scope.get("route"), "path", "/api")
             error_log.appendleft({
                 "at": now(), "kind": "api", "stage": f"{request.method} {route}",
                 "code": f"http_{status}", "httpStatus": status,
+                'newsroomId': (getattr(request.state, 'user', None) or {}).get('newsroomId'),
             })
 
     @asynccontextmanager
@@ -109,14 +115,22 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     except Exception:
                         record_workflow_error({"code": "visibility_worker_failed"})
 
+        async def journal_worker():
+            while True:
+                await asyncio.sleep(2)
+                await asyncio.to_thread(journal.flush)
+
         task = asyncio.create_task(worker())
         visibility_task = asyncio.create_task(visibility_worker())
+        journal_task = asyncio.create_task(journal_worker())
         try:
             yield
         finally:
             task.cancel()
             visibility_task.cancel()
-            await asyncio.gather(task, visibility_task, return_exceptions=True)
+            journal_task.cancel()
+            await asyncio.gather(task, visibility_task, journal_task, return_exceptions=True)
+            await asyncio.to_thread(journal.flush)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.store = store
@@ -129,6 +143,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     app.state.tick = workspace_tick
     app.state.error_log = error_log
+    app.state.operations = journal
     app.state.wordpress = wordpress
     app.state.n5 = n5
     app.state.brand_profiles = brand_profiles
@@ -189,7 +204,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     newsroom_id = request.query_params.get("newsroom")
                 if request.url.path == "/api/wordpress/callback" and not newsroom_id:
                     newsroom_id = request.cookies.get("folio_oauth_newsroom")
-                if newsroom_id and not request.url.path.startswith(("/api/newsrooms", "/api/admin/")):
+                if newsroom_id and not request.url.path.startswith(("/api/newsrooms", "/api/admin/", "/api/operations")):
                     membership = newsrooms.membership(user["username"], newsroom_id)
                     tenant = await asyncio.to_thread(newsroom_services.get, newsroom_id, membership["name"])
                     request.state.services = tenant

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
-  ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
   FileText,
@@ -11,11 +10,11 @@ import {
   Loader2,
   Menu,
   MessageSquareText,
-  PencilLine,
+  ScrollText,
   Plus,
-  RefreshCw,
+  Pin,
+  PinOff,
   Send,
-  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -23,9 +22,15 @@ import BrandMark, { BrandName } from "../../BrandMark";
 import { roleLabels, type Role } from "../../auth";
 import { newsroomDisplayName } from "../../app/newsroomIdentity";
 import type { Newsroom } from "../newsrooms/types";
+import ArticleRevisions from "../articles/ArticleRevisions";
 import type { ArticleSidebarState } from "../articles/ArticleDetail";
 import { InvitationNotifications } from "../newsrooms/members/InvitationNotifications";
+import {
+  isBackgroundPromptRunning,
+  useBackgroundPromptJob,
+} from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
+import { readSidebarMode, sidebarIsPinned, type SidebarMode } from "./sidebarMode";
 import "./sidebar.css";
 
 interface WorkspaceSidebarProps {
@@ -44,17 +49,15 @@ interface WorkspaceSidebarProps {
   canManageBrand?: boolean;
   articleControls?: ArticleSidebarState | null;
   onSelectHome: () => void;
+  onOpenOperations?: () => void;
   onSelectRoom: (room: Newsroom) => void;
   onCreateNewsroom: () => void;
   onSelectArticles: () => void;
   onSelectBrand?: () => void;
   onArticleDocument?: () => void;
   onArticlePublish?: () => void;
-  onArticleToggleEdit?: () => void;
-  onArticleRecheck?: () => void;
-  onArticleRefresh?: () => void;
+  onArticleRestored?: () => Promise<void>;
   onSelectQuestions: () => void;
-  onSelectVisibility?: () => void;
   onOpenSources: () => void;
   onOpenCalendar: () => void;
   onOpenBrand: () => void;
@@ -81,17 +84,15 @@ export default function WorkspaceSidebar({
   canManageBrand,
   articleControls,
   onSelectHome,
+  onOpenOperations,
   onSelectRoom,
   onCreateNewsroom,
   onSelectArticles,
   onSelectBrand,
   onArticleDocument,
   onArticlePublish,
-  onArticleToggleEdit,
-  onArticleRecheck,
-  onArticleRefresh,
+  onArticleRestored,
   onSelectQuestions,
-  onSelectVisibility,
   onOpenSources,
   onOpenCalendar,
   onOpenBrand,
@@ -103,9 +104,20 @@ export default function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
+    try { return readSidebarMode(localStorage.getItem("folia.sidebar.mode"), localStorage.getItem("folia.sidebar.pinned")); }
+    catch { return "auto"; }
+  });
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const pinned = sidebarIsPinned(sidebarMode, !!articleControls);
+  const compact = !pinned;
+  const expanded = !compact || hovered || keyboardFocus || switcherOpen;
   const switcherRef = useRef<HTMLDivElement>(null);
 
   const currentRoom = activeRoom ?? rooms[0];
+  const promptJob = useBackgroundPromptJob(activeRoom?.id);
+  const promptJobRunning = isBackgroundPromptRunning(promptJob);
   const switcherTitle = currentRoom
     ? newsroomDisplayName(
         currentRoom.name,
@@ -208,6 +220,21 @@ export default function WorkspaceSidebar({
             </div>
           )}
         </div>
+        <div className="ws-sidebar-pinbar">
+          <button type="button" className="ws-sidebar-pin" aria-pressed={pinned}
+            aria-label={pinned ? "Bỏ ghim thanh điều hướng" : "Ghim thanh điều hướng"}
+            title={pinned ? "Bỏ ghim và thu gọn thanh điều hướng" : "Ghim để luôn mở thanh điều hướng"}
+            onClick={(event) => {
+              const next = pinned ? "collapsed" : "pinned";
+              setSidebarMode(next);
+              setHovered(false);
+              setSwitcherOpen(false);
+              setKeyboardFocus(event.detail === 0);
+              try { localStorage.setItem("folia.sidebar.mode", next); } catch { /* Session preference still works. */ }
+            }}>
+            {pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
 
       <nav className="ws-sidebar-nav" aria-label="Điều hướng tòa soạn">
@@ -221,6 +248,7 @@ export default function WorkspaceSidebar({
           <span>Trang chủ</span>
         </button>
 
+        {onOpenOperations && <button type="button" className={`ws-nav-item${activePage === 'operations' ? ' is-active' : ''}`} aria-current={activePage === 'operations' ? 'page' : undefined} onClick={navAction(onOpenOperations)}><ScrollText size={15} aria-hidden="true" /><span>Nhật ký vận hành</span></button>}
         {inWorkspace && (
           <>
             <div className="ws-nav-section">
@@ -240,11 +268,12 @@ export default function WorkspaceSidebar({
 
               <button
                 type="button"
-                className="ws-nav-item"
+                className={`ws-nav-item${activePage === "knowledge" ? " is-active" : ""}`}
+                aria-current={activePage === "knowledge" ? "page" : undefined}
                 onClick={navAction(onOpenSources)}
               >
                 <BookOpen size={15} aria-hidden="true" />
-                <span>Kho nguồn</span>
+                <span>Kho tri thức</span>
                 {sourceCount !== undefined && (
                   <span className="ws-nav-count">{sourceCount}</span>
                 )}
@@ -260,10 +289,7 @@ export default function WorkspaceSidebar({
                   <span>Lịch nội dung</span>
                 </button>
               )}
-            </div>
 
-            <div className="ws-nav-section ws-nav-section-divided">
-              <span className="ws-nav-label">Thương hiệu và AI</span>
               {canManageBrand && onSelectBrand && (
                 <button
                   type="button"
@@ -276,40 +302,42 @@ export default function WorkspaceSidebar({
                 </button>
               )}
 
-              <button
-                type="button"
-                className={`ws-nav-item${activePage === "prompt-dedup" ? " is-active" : ""}`}
-                aria-current={activePage === "prompt-dedup" ? "page" : undefined}
-                onClick={navAction(onSelectQuestions)}
-              >
-                <MessageSquareText size={15} aria-hidden="true" />
-                <span>Câu hỏi khách hàng</span>
-              </button>
-
-              <button
-                type="button"
-                className={`ws-nav-item${activePage === 'knowledge' ? ' is-active' : ''}`}
-                aria-current={activePage === 'knowledge' ? 'page' : undefined}
-                onClick={navAction(onOpenSources)}
-              >
-                <BookOpen size={15} aria-hidden="true" />
-                <span>Quản lý nguồn</span>
-                {sourceCount !== undefined && (
-                  <span className="ws-nav-count">{sourceCount}</span>
-                )}
-              </button>
-
-              {canManageBrand && onSelectVisibility && (
+              <div className="ws-nav-job-group">
                 <button
                   type="button"
-                  className={`ws-nav-item${activePage === "brand-visibility" ? " is-active" : ""}`}
-                  aria-current={activePage === "brand-visibility" ? "page" : undefined}
-                  onClick={navAction(onSelectVisibility)}
+                  className={`ws-nav-item${activePage === "prompt-dedup" || activePage === "brand-visibility" ? " is-active" : ""}`}
+                  aria-current={activePage === "prompt-dedup" || activePage === "brand-visibility" ? "page" : undefined}
+                  onClick={navAction(onSelectQuestions)}
                 >
-                  <ChartNoAxesColumnIncreasing size={15} aria-hidden="true" />
-                  <span>Đo độ hiện diện</span>
+                  <MessageSquareText size={15} aria-hidden="true" />
+                  <span>Câu hỏi khách hàng</span>
                 </button>
-              )}
+                {promptJob && (
+                  <button
+                    type="button"
+                    className={`ws-nav-job-progress is-${promptJob.phase}`}
+                    onClick={navAction(onSelectQuestions)}
+                    aria-label={`Tiến độ sinh câu hỏi khách hàng: ${promptJob.label}`}
+                  >
+                    <span className="ws-nav-job-row">
+                      {promptJobRunning ? (
+                        <Loader2 size={11} className="ws-nav-spin" aria-hidden="true" />
+                      ) : promptJob.phase === "done" ? (
+                        <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                      ) : null}
+                      <span className="ws-nav-job-label">{promptJob.label}</span>
+                      {promptJobRunning && (
+                        <span className="ws-nav-job-pct">{promptJob.progress}%</span>
+                      )}
+                    </span>
+                    {promptJobRunning && (
+                      <span className="ws-nav-job-bar" aria-hidden="true">
+                        <span style={{ width: `${promptJob.progress}%` }} />
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
             {articleControls && (
@@ -323,8 +351,6 @@ export default function WorkspaceSidebar({
                     </span>
                   )}
                 </div>
-
-                <p className="ws-article-title" title={articleControls.title}>{articleControls.title}</p>
 
                 {onArticleDocument && (
                   <button
@@ -350,50 +376,13 @@ export default function WorkspaceSidebar({
                     <span>Đăng WordPress</span>
                   </button>
                 )}
-
-                {(articleControls.showEdit || articleControls.showRecheck || articleControls.showRefresh) && (
-                  <span className="ws-nav-label ws-actions-label">Thao tác</span>
-                )}
-                {articleControls.showEdit && onArticleToggleEdit && (
-                  <button
-                    type="button"
-                    className={`ws-nav-item${articleControls.editing ? " is-active" : ""}`}
-                    disabled={articleControls.editDisabled}
-                    aria-describedby={articleControls.editDisabled ? "ws-article-action-hint" : undefined}
-                    onClick={navAction(onArticleToggleEdit)}
-                  >
-                    <PencilLine size={15} aria-hidden="true" />
-                    <span>{articleControls.editing ? "Thoát chỉnh sửa" : "Chỉnh sửa"}</span>
-                  </button>
-                )}
-
-                {articleControls.showRecheck && onArticleRecheck && (
-                  <button
-                    type="button"
-                    className="ws-nav-item"
-                    disabled={articleControls.recheckDisabled}
-                    aria-describedby={articleControls.recheckDisabled ? "ws-article-action-hint" : undefined}
-                    onClick={navAction(onArticleRecheck)}
-                  >
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    <span>{articleControls.recheckLabel}</span>
-                  </button>
-                )}
-
-                {articleControls.showRefresh && onArticleRefresh && (
-                  <button
-                    type="button"
-                    className="ws-nav-item"
-                    disabled={articleControls.refreshDisabled}
-                    onClick={navAction(onArticleRefresh)}
-                  >
-                    <RefreshCw size={15} aria-hidden="true" />
-                    <span>Làm mới bài</span>
-                  </button>
-                )}
-                {articleControls.actionHint && (
-                  <p id="ws-article-action-hint" className="ws-article-action-hint">{articleControls.actionHint}</p>
-                )}
+                <ArticleRevisions
+                  key={`${articleControls.newsroomId ?? "default"}:${articleControls.articleId}`}
+                  articleId={articleControls.articleId}
+                  revisionKey={articleControls.revisionKey}
+                  canRestore={articleControls.canRestore}
+                  onRestored={onArticleRestored}
+                />
               </div>
             )}
           </>
@@ -405,8 +394,10 @@ export default function WorkspaceSidebar({
           <button
             type="button"
             className="ws-getting-started"
+            title="Mở hướng dẫn khởi đầu"
             onClick={navAction(onOpenSetupGuide)}
           >
+            <Sparkles className="ws-gs-icon" size={17} aria-hidden="true" />
             <span className="ws-gs-row">
               <strong>Khởi đầu</strong>
               <span>{setupCompleted}/{setupTotal}</span>
@@ -470,7 +461,12 @@ export default function WorkspaceSidebar({
         <InvitationNotifications key={`mobile-${username}`} onAccept={onAcceptInvitation} />
       </div>
 
-      <aside className="ws-sidebar" aria-label="Thanh điều hướng chính">
+      <aside className="ws-sidebar" aria-label="Thanh điều hướng chính"
+        data-compact={compact} data-expanded={expanded}
+        onPointerEnter={(event) => { if (event.pointerType !== "touch") setHovered(true); }}
+        onPointerLeave={() => setHovered(false)}
+        onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setKeyboardFocus(true); }}
+        onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}>
         {sidebarContent}
       </aside>
 

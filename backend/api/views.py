@@ -22,7 +22,7 @@ def article_view(article, live_activity=None):
                        if article['status'] == 'failed' else None)
     return {
         **{key: value for key, value in article.items()
-           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest', 'researchCheckpoint', 'writerCheckpoint', 'domainRetryCheckpoint'}},
+           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest', 'researchCheckpoint', 'writerCheckpoint', 'domainRetryCheckpoint', 'verificationCache'}},
         **{key: value for key, value in (live_activity or {}).get('researchSnapshot', {}).items()
            if key in {'articleSources', 'researchResult', 'evidenceSources', 'sourceIds'}},
         **({'lastError': failure_message} if failure_message else {}),

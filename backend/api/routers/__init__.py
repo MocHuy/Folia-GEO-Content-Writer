@@ -9,6 +9,7 @@ from .publications import router as publications_router
 from .articles import router as articles_router
 from .admin import router as admin_router
 from .content_calendar import router as calendar_router
+from .operations import router as operations_router
 
 fallback_router = APIRouter(prefix="/api")
 
@@ -28,4 +29,5 @@ def register_domain_routers(app):
     app.include_router(articles_router)
     app.include_router(admin_router)
     app.include_router(calendar_router)
+    app.include_router(operations_router)
     app.include_router(fallback_router)

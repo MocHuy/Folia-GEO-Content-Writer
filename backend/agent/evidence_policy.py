@@ -134,22 +134,56 @@ def extract_quantities_and_units(text: str) -> List[Dict[str, Any]]:
     return results
 
 
+def _matching_evidence_segment(claim_text: str, evidence_quote: str) -> tuple[str, float]:
+    """Select the sentence in a multi-sentence chunk that actually corresponds to the claim."""
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", evidence_quote or "") if s.strip()]
+    if len(sentences) <= 1:
+        q_tokens = set(tokens(claim_text))
+        e_tokens = set(tokens(evidence_quote))
+        overlap = len(q_tokens & e_tokens) / max(len(q_tokens), 1) if q_tokens else 0.0
+        return evidence_quote, overlap
+    q_tokens = set(tokens(claim_text))
+    if not q_tokens:
+        return evidence_quote, 0.0
+    scored = []
+    for sent in sentences:
+        s_tokens = set(tokens(sent))
+        overlap = len(q_tokens & s_tokens) / max(len(q_tokens), 1)
+        scored.append((overlap, sent))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return scored[0][1], scored[0][0]
+
+
+def negation_conflict(claim_text: str, evidence_quote: str) -> bool:
+    """Require the same predicate, rather than a negative word elsewhere in a review."""
+    segment, overlap = _matching_evidence_segment(claim_text, evidence_quote)
+    if overlap < 0.65:
+        return False
+
+    def clauses(text):
+        text = normalize(clean(text))
+        # These negate a denial/objection, not the product property being checked.
+        text = re.sub(r'\bkhong (?:the phu nhan|(?:co (?:bat ky )?)?phan doi|chi|ngo)\b', '', text)
+        return [part.strip() for part in re.split(r'[,;.!?]|\b(?:nhung|tuy nhien|ma)\b', text) if part.strip()]
+
+    negative = re.compile(r'\b(?:khong|chua|chang|never|not|no)\s+(?:(?:he|bao gio|phai)\s+)?')
+    a, b = clauses(claim_text), clauses(segment)
+    for left, right in ((a, b), (b, a)):
+        for clause in left:
+            for match in negative.finditer(clause):
+                predicate = re.findall(r'\w+', clause[match.end():])[:2]
+                if len(predicate) < 2:
+                    continue
+                phrase = r'\b' + r'\s+'.join(map(re.escape, predicate)) + r'\b'
+                for other in right:
+                    for positive in re.finditer(phrase, other):
+                        if not negative.search(other[:positive.start()]):
+                            return True
+    return False
+
+
 def detect_scope_mismatch(claim_text: str, evidence_quote: str) -> Dict[str, Any]:
     """Detect mismatched years, units, numbers, or negation polarity."""
-    c_clean = normalize(clean(claim_text))
-    e_clean = normalize(clean(evidence_quote))
-
-    # 1. Negation polarity check
-    neg_pattern = r"\b(khong|chua|never|not|no|chang|khong phai)\b"
-    c_neg = bool(re.search(neg_pattern, c_clean))
-    e_neg = bool(re.search(neg_pattern, e_clean))
-    if c_neg != e_neg:
-        return {
-            "mismatch": True,
-            "reason": "Mâu thuẫn logic phủ định giữa khẳng định và bằng chứng.",
-            "type": "negation",
-        }
-
     # 2. Year check (4-digit years 19xx, 20xx)
     years_c = re.findall(r"\b(19\d\d|20\d\d)\b", claim_text)
     years_e = re.findall(r"\b(19\d\d|20\d\d)\b", evidence_quote)
@@ -180,6 +214,8 @@ def detect_scope_mismatch(claim_text: str, evidence_quote: str) -> Dict[str, Any
                         "type": "quantity",
                     }
 
+    if negation_conflict(claim_text, evidence_quote):
+        return {"mismatch": True, "reason": "Mâu thuẫn phủ định trên cùng vị ngữ.", "type": "negation"}
     return {"mismatch": False, "reason": "No obvious scope mismatch", "type": "none"}
 
 

@@ -9,6 +9,8 @@ export default function CreateArticlePage({
   onCreated,
   onOpenSources,
   onOpenQuestions,
+  onOpenCalendar,
+  onOpenWordPress,
   navigate,
   onDirtyChange,
 }: {
@@ -17,11 +19,13 @@ export default function CreateArticlePage({
   onCreated: (article: Article) => void;
   onOpenSources: () => void;
   onOpenQuestions?: () => void;
+  onOpenCalendar?: () => void;
+  onOpenWordPress?: () => void;
   navigate: (hash: string) => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
   return (
-    <>
+    <div className="create-article-page">
       <button className="back-link" onClick={() => navigate("articles")}>
         <ArrowLeft size={15} /> Về bài viết
       </button>
@@ -32,8 +36,10 @@ export default function CreateArticlePage({
         onCreated={onCreated}
         onOpenSources={onOpenSources}
         onOpenQuestions={onOpenQuestions ?? (() => navigate("prompt-dedup"))}
+        onOpenCalendar={onOpenCalendar}
+        onOpenWordPress={onOpenWordPress}
         onDirtyChange={onDirtyChange}
       />
-    </>
+    </div>
   );
 }

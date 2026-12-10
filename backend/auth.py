@@ -25,6 +25,8 @@ def account_matches(user, username):
 def authorize(user, path, method):
     """Deny ungranted mutations even when called outside the frontend."""
     role = user["role"]
+    if (path == 'operations' or path.startswith('operations/')) and method == 'GET':
+        return
     if path.startswith("admin/"):
         if role != "admin":
             raise ApiError(403, "Chỉ quản trị viên được truy cập khu quản trị.")

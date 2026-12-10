@@ -153,3 +153,18 @@ def test_title_is_classified_before_outline_without_a_draft(monkeypatch):
     monkeypatch.setattr('backend.agent.workflow.outline_article', outline)
     advance(a, {'sources': [], 'articles': []}, Client())
     assert order == ['article_categories', 'outline']
+
+
+
+def test_phone_durability_classification_has_industry_scope_and_two_label_cap():
+    a = {**article(), 'title': 'XPERIA bền bỉ và chống va đập tốt hơn điện thoại phổ thông thế nào'}
+    def classify(node, system, payload, schema, name, max_tokens):
+        assert 'ô_tô_xe_máy' in system and 'actual vehicle content' in system
+        assert schema['properties']['categories']['maxItems'] == 2
+        return {'categories': ['công_nghệ']}
+    classify_article_topic(a, classify)
+    assert a['categories'] == ['công_nghệ']
+    a['title'] += '?'
+    classify_article_topic(a, lambda *args: {'categories': ['công_nghệ', 'ô_tô_xe_máy', 'lối_sống']})
+    assert a['categoryAssignment']['status'] == 'failed'
+    assert a['categories'] == ['công_nghệ']

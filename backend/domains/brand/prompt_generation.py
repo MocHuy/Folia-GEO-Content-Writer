@@ -38,6 +38,9 @@ một câu hỏi phù hợp chủ đề, không chép tên khía cạnh thành c
 Khía cạnh là hướng đặt câu hỏi, không xác nhận rằng thương hiệu có tính năng,
 trang, chính sách hay dịch vụ đó. Chỉ dùng đích điều hướng có căn cứ trong input.
 Nội dung câu hỏi phải đúng topic và aspect của slot, không chỉ gắn nhãn topic.
+Giữ phạm vi hẹp theo dòng sản phẩm và vấn đề cụ thể: điện thoại và tai nghe là
+hai nhánh khác nhau, độ bền điện thoại không bao gồm CRM hoặc chống ồn tai nghe.
+Không ghép các nhu cầu này vào một câu hỏi. Giữ nguyên nhãn topic đầu vào của slot.
 Không đưa thanh toán/giao hàng vào chủ đề vệ sinh/bảo quản. Nhu cầu persona
 là ngữ cảnh để chọn ví dụ, không phải phần bắt buộc lặp lại trong từng câu.
 Trước khi trả JSON, tự đối chiếu câu trả lời dự kiến của từng câu với các câu khác.

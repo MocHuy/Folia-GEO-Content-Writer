@@ -66,6 +66,12 @@ def validate_outline(value, prompts):
         raise ProviderError('invalid_output', 'Outline phải ánh xạ đủ prompt, không thêm prompt ID.')
     if value['sections'][0]['level'] != 2:
         raise ProviderError('invalid_output', 'Outline phải bắt đầu từ H2.')
+    keyword = value['primary_keyword'].strip().casefold()
+    for path, text in [('title', value['title']), ('sections.0.heading', value['sections'][0]['heading']),
+                       ('meta_description', value['meta_description'])]:
+        if not keyword or keyword not in text.casefold():
+            raise ProviderError('invalid_output', 'Từ khóa chính phải xuất hiện nguyên cụm trong tiêu đề, H2 đầu và mô tả SEO.',
+                                details=[{'path': path, 'rule': 'keyword', 'expected': value['primary_keyword']}], output=value)
     eligible = {pid for s in value['sections'] if s['level'] == 2 for pid in s['target_prompt_ids']}
     eligible.update(pid for f in value['faq'] for pid in f['target_prompt_ids'])
     if eligible != expected:
@@ -122,6 +128,8 @@ def draft_batch_request_schema(sections_subset, outline, sources, include_metada
         'sections': obj(sections),
         'missing_info': STRINGS,
     }
+    from .supplemental_research import REQUESTS
+    schema_props['research_requests'] = copy.deepcopy(REQUESTS)
     required = ['sections', 'missing_info']
 
     if include_metadata:
@@ -157,6 +165,7 @@ def draft_output(value):
             body['answer_first'] = body['paragraphs'].pop(0)
         sections[section['id']] = body
     return {'title': value['title'], 'meta_description': value['meta_description'],
+            'research_requests': [],
             'excerpt': copy.deepcopy(value['excerpt']), 'sections': sections,
             'faq_intro': copy.deepcopy(value['faq_intro']), 'missing_info': copy.deepcopy(value.get('missing_info', [])),
             'faq': {f'faq-{i + 1}': {'question': item['question'], **copy.deepcopy(item['answer'])}
@@ -176,6 +185,8 @@ def validate_source_limits(value, sources):
     def visit(node, path):
         if isinstance(node, dict):
             for key, child in node.items():
+                if key == 'research_requests':
+                    continue
                 if key in {'text', 'title', 'meta_description', 'heading', 'question'} and isinstance(child, str):
                     if any(re.search(r'\d', word) for word in words(child)):
                         errors.append({'path': '.'.join(path + [key]), 'rule': 'numeric_evidence',
@@ -191,6 +202,10 @@ def validate_source_limits(value, sources):
                             details=errors[:8], output=value)
 
 
+def _norm_block(text):
+    return ' '.join(words(text))
+
+
 def expand_sections(value, sections):
     result = []
     for section in sections:
@@ -200,6 +215,8 @@ def expand_sections(value, sections):
             if not words(answer['text']):
                 raise ProviderError('invalid_output', 'Answer-first của H2 phải có nội dung.', output=value,
                                     details=[{'path': f"sections.{section['id']}.answer_first.text", 'rule': 'word_count', 'expected': 'Ít nhất một từ'}])
+            answer_norm = _norm_block(answer['text'])
+            body['paragraphs'] = [p for p in body['paragraphs'] if _norm_block(p['text']) != answer_norm]
             body['paragraphs'].insert(0, answer)
         result.append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
     return result

@@ -45,6 +45,13 @@ function ClampText({ children, as: Tag = "p", className }: { children: string; a
   );
 }
 
+const evidenceCriteria: Record<string, string> = {
+  directSupport: "Hỗ trợ trực tiếp", scope: "Đúng mẫu và điều kiện", independence: "Đủ nguồn độc lập",
+  currency: "Phù hợp thời điểm", consistency: "Nhất quán giữa nguồn", citationBinding: "Trích dẫn tại câu",
+  tierSufficiency: "Đủ nguồn theo quy tắc Tier",
+};
+const evidenceStatus = { pass: "Đạt", fail: "Chưa đạt", unknown: "Chưa rõ" };
+
 export default function EvidenceInspector({
   article,
   sources,
@@ -252,6 +259,22 @@ export default function EvidenceInspector({
             </div>
             <h3 aria-live="polite">{claim.text}</h3>
             {claim.explanation && <ClampText className="evidence-explanation">{claim.explanation}</ClampText>}
+            {claim.evidenceAssessment && (
+              <details className="evidence-assessment">
+                <summary>Kiểm tra dẫn chứng</summary>
+                <p>Đánh giá từng khẳng định, kèm Tier của nguồn.</p>
+                <dl>{Object.entries(claim.evidenceAssessment.metrics).map(([key, status]) => (
+                  <div key={key}><dt>{evidenceCriteria[key] || key}</dt><dd data-status={status}>{evidenceStatus[status]}</dd></div>
+                ))}</dl>
+                {claim.evidenceAssessment.items.map((item) => (
+                  <div key={item.evidenceId} className="evidence-assessment-item">
+                    <strong>{sources.find((s) => s.id === item.sourceId)?.title || "Chưa có tên nguồn"}</strong>
+                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"} · Tier {item.tier}</p>
+                    <ClampText>{item.reason}</ClampText>
+                  </div>
+                ))}
+              </details>
+            )}
             {claim.suggestedCorrection && (
               <div className="evidence-correction">
                 <strong>Gợi ý sửa</strong>

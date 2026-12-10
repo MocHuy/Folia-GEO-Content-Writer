@@ -77,8 +77,10 @@ def attach(article, source, original_url=None, kind='external_source'):
     row['domainAssessmentId'] = (source.get('tierProvenance') or {}).get('assessmentId')
     selected = article.setdefault('evidenceSources', [])
     # Never mutate a list shared with a retrieval result/checkpoint.
-    article['evidenceSources'] = [s for s in selected if s['id'] != source['id']] + [copy.deepcopy(source)]
-    article['sourceIds'] = list(dict.fromkeys(s['id'] for s in article['evidenceSources']))
+    article['evidenceSources'] = [copy.deepcopy(source) if s['id'] == source['id'] else s for s in selected]
+    if not any(s['id'] == source['id'] for s in selected):
+        article['evidenceSources'].append(copy.deepcopy(source))
+    article['sourceIds'] = list(dict.fromkeys([*article.get('sourceIds', []), *[s['id'] for s in article['evidenceSources']]]))
     return row
 
 

@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 
 from ..errors import ApiError
 from ...domains.brand.prompt_generation import PromptGenerationError, generate_prompts
+from ...newsrooms import suggest_prompt_set_name
 from .dependencies import parse_body
 
 router = APIRouter(prefix="/api", tags=["brand"])
@@ -96,8 +97,11 @@ async def generate_brand_prompts(profile_id: str, version: int, request: Request
                                      f"brand-profiles/{profile_id}/versions/{version}", "GET", {}, user)
     try:
         # Same path as the UC01 acceptance trial: plan, intent review and quality review.
-        return await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client,
-                                       plan_with_model=True, review_quality=True)
+        generated = await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client,
+                                            plan_with_model=True, review_quality=True)
+        brand_name = ((record["profile"].get("attributes") or {}).get("name") or "") if isinstance(record.get("profile"), dict) else ""
+        set_name = await asyncio.to_thread(suggest_prompt_set_name, body["topics"], brand_name, services.ai_client)
+        return {**generated, "suggestedSetName": set_name}
     except PromptGenerationError as error:
         status = 503 if error.code == "client_unavailable" else 502 if error.attempts else 400
         return JSONResponse(error.as_dict(), status_code=status)

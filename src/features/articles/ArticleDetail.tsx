@@ -6,7 +6,13 @@ import {
   CircleAlert,
   ExternalLink,
   Loader2,
+  MousePointer2,
+  PencilLine,
   Play,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  Square,
 } from "lucide-react";
 import ArticleWorkflow, {
   ArticleDraftPlaceholder,
@@ -19,7 +25,7 @@ import PassageComment, {
   type Passage,
 } from "./PassageComment";
 import { AgentDocumentMark } from "./AgentDocumentMark";
-import { agentByNode, type ArticleAgent } from "./articleAgents";
+import { agentByNode, articleAgents, type ArticleAgent } from "./articleAgents";
 import ArticleActivity from "./ArticleActivity";
 import RefreshProposalPanel from "./RefreshProposalPanel";
 import AIRefreshForm from "./AIRefreshForm";
@@ -29,11 +35,9 @@ import "./writer.css";
 import EvidenceInspector from "../../EvidenceInspector";
 import SourceDetails from "../../SourceDetails";
 import SourceManager from "../research/SourceManager";
-import ArticleCategories from "../research/ArticleCategories";
 import {
   Modal,
   StatusTag,
-  dateLabel,
   isRunning,
 } from "../../components";
 import type { Article, OutlinePlan, Source } from "../../types";
@@ -41,7 +45,10 @@ import type { Role } from "../../auth";
 import { post } from "../../api";
 
 export interface ArticleSidebarState {
-  title: string;
+  articleId: string;
+  newsroomId?: string;
+  revisionKey: string;
+  canRestore: boolean;
   actionHint: string;
   tab: "document" | "publication";
   running: boolean;
@@ -57,6 +64,7 @@ export interface ArticleSidebarState {
 }
 
 export interface ArticleSidebarActions {
+  restored: () => Promise<void>;
   selectDocument: () => void;
   selectPublish: () => void;
   toggleEdit: () => void;
@@ -124,6 +132,11 @@ export default function ArticleDetail({
   const [sideTab, setSideTab] = useState<"activity" | "review" | "sources">("activity");
   const [selectedClaimId, setSelectedClaimId] = useState<string | null>(null);
   const [locationMessage, setLocationMessage] = useState("");
+  const [rewriteModalOpen, setRewriteModalOpen] = useState(false);
+  const [rewriteTargetId, setRewriteTargetId] = useState("");
+  const [rewriteRecipient, setRewriteRecipient] = useState<ArticleAgent>("writer");
+  const [rewriteNote, setRewriteNote] = useState("");
+  const [composerDraft, setComposerDraft] = useState<{ id: number; recipient: ArticleAgent; note: string } | null>(null);
   const live = article.engine === "ai";
   const running = isRunning(article.status);
   const busy = running || requestQueued;
@@ -479,36 +492,8 @@ export default function ArticleDetail({
             : (partial?.title ?? article.title)}
         </AgentDocumentMark>
       </h1>
-      <div className="article-meta">
-        <StatusTag status={article.status} article={article} />
-        {!live && <span className="engine-label">Dữ liệu mẫu</span>}
-        <span title={new Date(article.updatedAt).toLocaleString("vi-VN")}>
-          Bản {article.contentVersion ?? 0} · {dateLabel(article.updatedAt)}
-          {(article.lastEditedBy || article.createdBy) && ` · ${article.lastEditedBy || article.createdBy}`}
-        </span>
-      </div>
-      <ArticleCategories articleId={article.id} categories={article.categories}
-        assignment={article.categoryAssignment} readOnly={!canManageKnowledge} refresh={refresh} />
-      {!editing && canEdit && article.outline && (
-        <button type="button" className="button button-secondary" disabled={running || !!pending} onClick={() => {
-          if (!switchTab("document")) return;
-          setEditorOpen(true);
-          requestAnimationFrame(() => document.getElementById("article-citations")?.scrollIntoView({ block: "center" }));
-        }}>Gắn trích dẫn</button>
-      )}
-      {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
-      <details className="article-context-details">
-        <summary>Thông tin bài viết</summary>
-        <dl>
-          <div><dt>Từ khóa chính</dt><dd>{article.keyword || 'Chưa có'}</dd></div>
-          <div><dt>Mục đích</dt><dd>{{ informational: 'Chia sẻ kiến thức', navigational: 'Hướng dẫn tìm thông tin', commercial: 'So sánh và lựa chọn', transactional: 'Hỗ trợ quyết định' }[article.intent] || article.intent}</dd></div>
-          <div><dt>Nguồn tham khảo</dt><dd>{article.sourceIds.length} nguồn</dd></div>
-          <div><dt>Số từ</dt><dd>{(article.wordCount || 0).toLocaleString("vi-VN")}</dd></div>
-          {live && article.model && <div><dt>Model</dt><dd>{article.model}</dd></div>}
-        </dl>
-        {!!article.targetPrompts?.length && <div className="article-context-prompts"><strong>Câu hỏi mục tiêu</strong><ul>{article.targetPrompts.map(prompt => <li key={prompt.id}>{prompt.text}</li>)}</ul></div>}
-      </details>
     </header>
+    {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
     {(requestQueued || article.editorialRequest) && activeTab === "document" && (
       <div className="article-editorial-status" role="status">
         <Loader2 size={15} className="spin" />
@@ -544,6 +529,142 @@ export default function ArticleDetail({
   const showRefreshControl = canRefresh;
   const refreshDisabled = running || !!pending || editorOpen;
 
+  const isUserStopped =
+    live && article.status === "failed" && article.lastFailure?.code === "user_stopped";
+  const isPausedRun =
+    !running &&
+    (isUserStopped ||
+      ["paused_by_budget", "failed_budget"].includes(article.status) ||
+      (live && (article.stageIndex ?? -1) < 0 && article.status === "failed"));
+  const isStopPending = running && (!!article.activeActivity?.stopRequested || pending === "stop");
+  const isResumingOrRestarting = pending === "resume" || pending === "restart";
+  const showRunningActions = running || isResumingOrRestarting;
+  const showPausedActions = !showRunningActions && isPausedRun;
+  const showFinishedActions =
+    !showRunningActions && !showPausedActions && article.content.length > 0 && article.status !== "published";
+
+  const outlineTargets = (() => {
+    const items: { id: string; code: string; label: string; level?: number; kind?: string }[] = [];
+    if (article.excerpt) {
+      items.push({ id: "excerpt", code: "MB", label: "Mở bài", kind: "Mở bài" });
+    }
+    const sections = visibleOutline?.sections?.length
+      ? visibleOutline.sections.map((section) => ({
+          id: section.id,
+          heading: section.heading,
+          level: section.level,
+        }))
+      : article.content
+          .filter((section) => !section.id?.startsWith("faq-"))
+          .map((section, idx) => ({
+            id: section.id || `sec-${idx}`,
+            heading: section.heading,
+            level: section.level ?? 2,
+          }));
+    sections.forEach((section, index) => {
+      items.push({
+        id: section.id,
+        code: String(index + 1).padStart(2, "0"),
+        label: section.heading,
+        level: section.level,
+      });
+    });
+    if (visibleOutline?.faq?.length || article.content.some((section) => section.id?.startsWith("faq-"))) {
+      items.push({ id: "faq", code: "FAQ", label: "Câu hỏi thường gặp", kind: "FAQ" });
+    }
+    items.push({ id: "all", code: "ALL", label: "Toàn bộ cấu trúc bài viết", kind: "Tổng thể" });
+    return items;
+  })();
+
+  function handleToggleEdit() {
+    if (editing) {
+      closeEditor();
+      return;
+    }
+    if (editDisabled) return;
+    if (!switchTab("document")) return;
+    setEditClaimId(undefined);
+    const at = Math.max(110, window.innerHeight * 0.26);
+    const block = Array.from(
+      documentRef.current?.querySelectorAll<HTMLElement>("[data-location]") ?? [],
+    ).find((element) => element.getBoundingClientRect().bottom > at);
+    const location = block?.dataset.location;
+    setEditLocation(location ? { value: location } : undefined);
+    setEditorOpen(true);
+  }
+
+  async function handleStop() {
+    if (!connected || pending || !running) return;
+    setPending("stop");
+    setError("");
+    try {
+      await post(`/articles/${article.id}/run`, { stop: true });
+      await refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending("");
+    }
+  }
+
+  async function handleResume() {
+    if (!connected || pending || !canRun) return;
+    setPending("resume");
+    setError("");
+    try {
+      await post(`/articles/${article.id}/run`, { resumeStage: true });
+      await refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending("");
+    }
+  }
+
+  async function handleRestart() {
+    if (!connected || pending || !canRun) return;
+    setPending("restart");
+    setError("");
+    try {
+      await post(`/articles/${article.id}/run`, { researchMode });
+      await refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setPending("");
+    }
+  }
+
+  function openRewriteModal() {
+    const firstSection = outlineTargets.find((item) => item.id !== "excerpt" && item.id !== "all") ?? outlineTargets[0];
+    setRewriteTargetId(firstSection?.id ?? "all");
+    setRewriteRecipient("writer");
+    setRewriteNote("");
+    setRewriteModalOpen(true);
+  }
+
+  function submitRewriteDraft() {
+    const chosen = outlineTargets.find((item) => item.id === rewriteTargetId);
+    const label = chosen?.label || "bài viết";
+    const trimmed = rewriteNote.trim();
+    const message =
+      chosen?.id === "all"
+        ? trimmed
+          ? `Nhờ viết lại toàn bộ bài viết theo yêu cầu: ${trimmed}`
+          : "Nhờ viết lại toàn bộ bài viết cho mạch lạc, tự nhiên và bám sát nguồn đã chọn."
+        : trimmed
+          ? `Nhờ viết lại mục "${label}": ${trimmed}`
+          : `Nhờ viết lại mục "${label}" cho rõ ý, tự nhiên và bám sát nguồn đã chọn.`;
+    setRewriteModalOpen(false);
+    setEvidenceOpen(false);
+    setSideTab("activity");
+    setComposerDraft({
+      id: Date.now(),
+      recipient: rewriteRecipient,
+      note: message,
+    });
+  }
+
   const actionHint = (showEditControl && editDisabled) || (showRecheckControl && recheckDisabled)
     ? !connected ? "Cần kết nối máy chủ."
       : busy || pending ? "Bài đang được xử lý."
@@ -554,28 +675,17 @@ export default function ArticleDetail({
 
   if (sidebarActionsRef) {
     sidebarActionsRef.current = {
+      restored: async () => {
+        notify("Đã khôi phục phiên bản; bài đang chờ kiểm tra và duyệt lại.");
+        await refresh();
+      },
       selectDocument: () => {
         switchTab("document");
       },
       selectPublish: () => {
         if (showPublication) switchTab("publication");
       },
-      toggleEdit: () => {
-        if (editing) {
-          closeEditor();
-          return;
-        }
-        if (editDisabled) return;
-        if (!switchTab("document")) return;
-        setEditClaimId(undefined);
-        const at = Math.max(110, window.innerHeight * 0.26);
-        const block = Array.from(
-          documentRef.current?.querySelectorAll<HTMLElement>("[data-location]") ?? [],
-        ).find((element) => element.getBoundingClientRect().bottom > at);
-        const location = block?.dataset.location;
-        setEditLocation(location ? { value: location } : undefined);
-        setEditorOpen(true);
-      },
+      toggleEdit: handleToggleEdit,
       recheck: () => {
         if (recheckDisabled) return;
         if (!switchTab("document")) return;
@@ -592,7 +702,10 @@ export default function ArticleDetail({
 
   useEffect(() => {
     onSidebarStateChange?.({
-      title: article.title,
+      articleId: article.id,
+      newsroomId,
+      revisionKey: `${article.contentVersion}:${article.contentHash}:${running}`,
+      canRestore: connected && !busy && !editing && !pending && (role === "writer" || role === "owner"),
       actionHint,
       tab: activeTab,
       running,
@@ -608,7 +721,14 @@ export default function ArticleDetail({
     });
   }, [
     onSidebarStateChange,
-    article.title,
+    article.id,
+    newsroomId,
+    article.contentVersion,
+    article.contentHash,
+    connected,
+    busy,
+    pending,
+    role,
     actionHint,
     activeTab,
     running,
@@ -642,29 +762,85 @@ export default function ArticleDetail({
         </details>
         {error && <p role="alert" className="error-inline">{error}</p>}
       </Modal>
+      <Modal
+        open={rewriteModalOpen}
+        onOpenChange={setRewriteModalOpen}
+        title="Chọn phần cần viết lại"
+        description="Chọn mục trong dàn ý và ghi chú nếu muốn, Folia sẽ điền sẵn yêu cầu vào khung Trao đổi."
+      >
+        <div className="rewrite-outline-dialog">
+          <div className="rewrite-outline-list" role="radiogroup" aria-label="Danh sách dàn ý">
+            {outlineTargets.map((item) => {
+              const selected = rewriteTargetId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`rewrite-outline-item${selected ? " is-selected" : ""}${item.level === 3 ? " is-child" : ""}`}
+                  onClick={() => {
+                    setRewriteTargetId(item.id);
+                    if (item.id === "all" && rewriteRecipient === "writer") {
+                      setRewriteRecipient("writer");
+                    }
+                  }}
+                >
+                  <span className="rewrite-outline-code">{item.code}</span>
+                  <span className="rewrite-outline-label">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <label className="rewrite-outline-field">
+            <span>Gửi đến</span>
+            <select
+              value={rewriteRecipient}
+              onChange={(event) => setRewriteRecipient(event.target.value as ArticleAgent)}
+            >
+              {Object.entries(articleAgents).map(([id, agent]) => (
+                <option key={id} value={id}>{agent.name} · {agent.role}</option>
+              ))}
+            </select>
+          </label>
+          <label className="rewrite-outline-field">
+            <span>Ghi chú thêm (tùy chọn)</span>
+            <textarea
+              rows={2}
+              maxLength={400}
+              value={rewriteNote}
+              placeholder="Ví dụ: Viết gọn hơn, thêm so sánh cụ thể, giữ giọng chuyên sâu…"
+              onChange={(event) => setRewriteNote(event.target.value)}
+            />
+          </label>
+          <div className="rewrite-outline-actions">
+            <button type="button" className="button button-secondary" onClick={() => setRewriteModalOpen(false)}>
+              Hủy
+            </button>
+            <button
+              type="button"
+              className="button button-primary"
+              disabled={!rewriteTargetId}
+              onClick={submitRewriteDraft}
+            >
+              Điền vào khung trao đổi
+            </button>
+          </div>
+        </div>
+      </Modal>
       <div className={`article-desk-grid${showWorkflow ? "" : " article-desk-no-rail"}`}>
         {showWorkflow && (
           <div className="article-desk-rail">
             <aside className="article-workbench-rail" aria-label="Tạo bản thảo">
-              {live && connected && (role === 'writer' || role === 'owner') && article.status === 'researching' && (article.stageIndex ?? -1) < 0 && <div className="workflow-note">
-                <button className="button button-secondary" disabled={!!pending || article.activeActivity?.stopRequested}
-                  onClick={() => void action('run', false, { stopResearch: true })}>
-                  {article.activeActivity?.stopRequested ? 'Đang dừng…' : 'Dừng nghiên cứu'}
-                </button>
-                {article.activeActivity?.stopRequested && <p role="status">Đang chờ thao tác hiện tại kết thúc để lưu tiến độ.</p>}
-              </div>}
-              {(['paused_by_budget', 'failed_budget'].includes(article.status) ||
-                (live && (article.stageIndex ?? -1) < 0 && ['failed', 'review'].includes(article.status))) && <div className="workflow-note">
-                <p>Đã lưu tiến độ. Chọn Chạy tiếp để tiếp tục phần đang dừng.</p>
-                <button className="button button-primary" disabled={!canRun || !!pending} onClick={() => void action('run', false, { resumeStage: true })}>Chạy tiếp</button>
-              </div>}
               <ArticleWorkflow
                 article={article}
                 onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
                 followControl={running && live && (
                   <button type="button" className="text-link follow-agent" aria-pressed={followAgent}
                     onClick={() => setFollowAgent(!followAgent)}>
-                    Theo dõi con trỏ
+                    <MousePointer2 size={13} aria-hidden="true" />
+                    <span>Theo dõi con trỏ</span>
+                    <span className="follow-agent-indicator" aria-hidden="true" />
                   </button>
                 )}
               />
@@ -917,6 +1093,114 @@ export default function ArticleDetail({
                 )}
               </section>
               {showActivity && (
+                <div className="article-side-column">
+                  {live && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
+                    <div className="article-quick-actions" role="toolbar" aria-label="Thao tác bản thảo">
+                      {showRunningActions && (
+                        <div key="running" className="article-quick-group is-pop">
+                          <button
+                            type="button"
+                            className="article-qa-btn is-stop"
+                            disabled={isStopPending || !connected || isResumingOrRestarting}
+                            onClick={() => void handleStop()}
+                          >
+                            {isStopPending ? <Loader2 size={13} className="spin" aria-hidden="true" /> : <Square size={12} aria-hidden="true" />}
+                            <span>{isStopPending ? "Đang dừng…" : "Dừng"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="article-qa-btn"
+                            disabled
+                            title="Chờ hoàn tất bản thảo để chỉnh sửa"
+                          >
+                            <PencilLine size={14} aria-hidden="true" />
+                            <span>Chỉnh sửa</span>
+                          </button>
+                        </div>
+                      )}
+                      {showPausedActions && (
+                        <div key="paused" className="article-quick-group is-pop">
+                          <button
+                            type="button"
+                            className="article-qa-btn is-primary"
+                            disabled={!canRun || !!pending}
+                            onClick={() => void handleResume()}
+                          >
+                            <Play size={13} aria-hidden="true" />
+                            <span>Viết tiếp</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="article-qa-btn"
+                            disabled={!canRun || !sourceReady || !!pending}
+                            onClick={() => void handleRestart()}
+                          >
+                            <RotateCcw size={13} aria-hidden="true" />
+                            <span>Viết lại</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="article-qa-btn"
+                            disabled
+                            title="Chờ hoàn tất bản thảo để chỉnh sửa"
+                          >
+                            <PencilLine size={14} aria-hidden="true" />
+                            <span>Chỉnh sửa</span>
+                          </button>
+                        </div>
+                      )}
+                      {showFinishedActions && (
+                        <div key="finished" className="article-quick-group is-pop">
+                          <button
+                            type="button"
+                            className={`article-qa-btn${editing ? " is-active" : ""}`}
+                            disabled={editDisabled}
+                            onClick={handleToggleEdit}
+                          >
+                            <PencilLine size={14} aria-hidden="true" />
+                            <span>{editing ? "Thoát sửa" : "Chỉnh sửa"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="article-qa-btn"
+                            disabled={recheckDisabled}
+                            onClick={() => {
+                              if (switchTab("document")) void action("recheck");
+                            }}
+                          >
+                            <ShieldCheck size={14} aria-hidden="true" />
+                            <span>{recheckLabel}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="article-qa-btn"
+                            disabled={!canRevise || editing || !!pending}
+                            onClick={openRewriteModal}
+                          >
+                            <RotateCcw size={13} aria-hidden="true" />
+                            <span>Viết lại</span>
+                          </button>
+                        </div>
+                      )}
+                      {!showRunningActions && !showPausedActions && !showFinishedActions && showRefreshControl && (
+                        <div key="published" className="article-quick-group is-pop">
+                          <button
+                            type="button"
+                            className="article-qa-btn"
+                            disabled={refreshDisabled}
+                            onClick={() => {
+                              if (!switchTab("document")) return;
+                              setError("");
+                              setRefreshOpen(true);
+                            }}
+                          >
+                            <RefreshCw size={13} aria-hidden="true" />
+                            <span>Làm mới bài</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 <div className="article-side-panel">
                   <div className="article-side-tabs" role="tablist" aria-label="Công cụ bản thảo"
                     onKeyDown={(event) => {
@@ -952,12 +1236,8 @@ export default function ArticleDetail({
                       onSources={() => { setEvidenceOpen(false); setSideTab("sources"); }}
                       article={article}
                       onLocate={locateIssue}
-                      canRestore={connected && !busy && (role === "writer" || role === "owner")}
-                      onRestored={async () => {
-                        notify("Đã khôi phục phiên bản; bài đang chờ kiểm tra và duyệt lại.");
-                        await refresh();
-                      }}
                       onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
+                      draftMessage={composerDraft}
                       onSend={live && !!visibleOutline && !!article.content.length && article.status !== "published" &&
                         (role === "owner" || role === "writer")
                         ? (note, recipient) => requestRevision({ kind: "chat", note, recipient })
@@ -993,7 +1273,7 @@ export default function ArticleDetail({
                           : article.researchMode === "library"
                             ? `Dùng ${article.sourceIds.length} nguồn từ kho tài liệu.`
                             : article.researchMode === "web"
-                              ? `Bé Tiêu đã tìm được ${article.sourceIds.length} nguồn trên web.`
+                              ? `Bé Tiêu tìm và Bé Bắp đã chọn lọc ${article.sourceIds.length} nguồn tin cậy.`
                               : `Bài viết dùng ${article.sourceIds.length} nguồn.`}
                       </p>}
                     </div>
@@ -1028,6 +1308,7 @@ export default function ArticleDetail({
                     )}
                     {sideTab === "sources" && <SourceManager articleId={article.id} researchVersion={(article.evidenceSources || []).map(s => `${s.id}:${s.snapshotId}:${s.chunks?.map(c => c.id).join(',')}`).join('|')} readOnly={!canManageKnowledge} canEditPolicy={role === 'owner'} refresh={refresh} onRecheck={canEdit && !pending ? () => void action('recheck') : undefined} />}
                   </div>
+                </div>
                 </div>
               )}
             </div>

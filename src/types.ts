@@ -13,6 +13,7 @@ export type Status =
   | "failed_budget"
   | "failed";
 export type Page =
+  | "operations"
   | "knowledge"
   | "brand-workflow"
   | "prompt-dedup"
@@ -164,6 +165,9 @@ export interface Claim {
     | "insufficient_evidence_density"
     | "tier_insufficient"
     | "untrusted_evidence"
+    | "citation_mismatch"
+    | "evidence_conflict"
+    | "time_scope_mismatch"
     | null;
   action?: "keep" | "rewrite" | "remove";
   suggestedCorrection?: string | null;
@@ -172,6 +176,13 @@ export interface Claim {
   quote: string;
   checked?: boolean;
   explanation?: string;
+  evidenceAssessment?: {
+    method: string;
+    metrics: Record<string, "pass" | "fail" | "unknown">;
+    items: { evidenceId: string; sourceId: string; quote: string; reason: string;
+      relation: "entails" | "refutes" | "neutral"; tier: string;
+      currency: "pass" | "fail" | "unknown"; publishedAt?: string | null }[];
+  };
   evidenceIds?: string[];
   evidence?: ClaimEvidenceItem[];
   importance?: "important" | "minor";
@@ -262,6 +273,7 @@ export interface DraftPreview {
 }
 
 export interface ActiveArticleActivity {
+  runningNodes?: string[];
   stopRequested?: boolean;
   node: string;
   at: string;
@@ -288,6 +300,7 @@ export interface Trace {
   kind: string;
   model?: string;
   activityId?: string;
+  supplementalRound?: number;
   recipient?: "research" | "outline" | "writer" | "check" | "editor";
   actor?: string;
   points?: string[];

@@ -35,6 +35,18 @@ def sample():
         'Sau khi uống, bạn có thể ghi lại điều mình muốn thay đổi cho lần tiếp theo. Ghi chú ngắn về hương thơm, độ đậm và cảm giác khi uống sẽ hữu ích hơn việc cố làm giống khẩu vị của người khác.',
         'Việc chuẩn bị có thể trở thành một thói quen gọn gàng trong ngày. Bạn nên sắp xếp dụng cụ ở vị trí dễ lấy, giữ nơi pha khô ráo và kiểm tra tình trạng nguyên liệu trước khi dùng. Đừng sử dụng đồ có dấu hiệu hỏng.',
     ]
+    # Distinct offline guidance, not repeated padding to meet the length rule.
+    passages += [
+        'Trước khi bắt đầu, bạn hãy chọn một góc bàn đủ chỗ cho cốc và bình nước. Đặt vật dễ đổ cách xa mép bàn, cất những món chưa cần dùng và giữ lối đi thông thoáng. Nếu pha tại văn phòng, bạn nên hỏi trước về khu vực dùng chung để không chiếm chỗ của đồng nghiệp. Hoàn tất việc chuẩn bị rồi mới mang nước tới bàn.',
+        'Với người mới, bạn có thể ghi riêng những điều mình muốn thử trong lần pha kế tiếp. Chẳng hạn, chọn một loại cốc khác hoặc thay cách phục vụ, thay vì điều chỉnh nhiều thứ cùng lúc. Cuốn ghi chép chỉ dùng để lưu cảm nhận cá nhân và giúp bạn nhớ lựa chọn đã thử. Không cần xem trải nghiệm của mình là kết quả áp dụng cho mọi người.',
+        'Khi mời khách, hãy hỏi sở thích trước khi lựa chọn nguyên liệu. Bạn có thể để riêng phần tạo vị để từng người tự quyết định có sử dụng hay không. Chuẩn bị thêm một chiếc thìa sạch cho mỗi món dùng chung và thu dọn ngay vật không còn cần thiết. Cách tổ chức buổi trà nên phù hợp với không gian và số người tham dự thực tế.',
+        'Bạn nên đọc nhãn nguyên liệu trước khi quyết định dùng cho một người có yêu cầu ăn uống riêng. Nếu thông tin trên bao bì chưa rõ, hãy hỏi người đó hoặc liên hệ nơi bán thay vì tự suy đoán. Giữ lại bao bì cho tới khi buổi pha kết thúc để dễ đối chiếu tên sản phẩm. Đừng giới thiệu một lựa chọn là phù hợp khi bạn chưa có căn cứ.',
+        'Sau khi rót, bạn có thể dùng đĩa lót phù hợp với cốc đang có để giữ mặt bàn gọn gàng. Hãy chọn vị trí đặt đồ uống thuận tiện, không chắn bàn phím hoặc giấy tờ. Nếu phải di chuyển sang phòng khác, ưu tiên mang theo từng món trong khả năng kiểm soát của mình. Nhờ người khác hỗ trợ khi cần thay vì cố cầm quá nhiều đồ cùng lúc.',
+        'Một buổi pha thử có thể bắt đầu từ những dụng cụ bạn đã quen dùng. Bạn không cần mua thêm phụ kiện chỉ để làm giống hình minh họa trên mạng. Trước khi chọn món mới, hãy ghi rõ điều bất tiện mà dụng cụ hiện tại chưa giải quyết được. Đọc hướng dẫn sản phẩm và kiểm tra kích thước thực tế sẽ giúp bạn cân nhắc lựa chọn phù hợp với nhu cầu của mình.',
+        'Nếu muốn lưu lại cách trình bày, bạn hãy chụp ảnh góc bàn trước khi thu dọn. Bức ảnh có thể là ghi chú cho lần chuẩn bị sau, nhưng không thay thế hướng dẫn sử dụng dụng cụ. Bạn cũng có thể đánh dấu những vật thường bị bỏ quên vào danh sách riêng. Chỉ giữ các ghi chú có ích cho thói quen của mình, không cần biến buổi trà thành một quy trình quá cầu kỳ.',
+        'Khi kết thúc, hãy phân loại đồ cần rửa và vật cần cất lại trước khi dọn mặt bàn. Làm sạch từng món theo hướng dẫn của nhà sản xuất rồi để ở nơi phù hợp. Kiểm tra xem còn nguyên liệu hoặc vật dụng dùng chung nào cần trả lại đúng chỗ hay không. Nếu đang ở văn phòng, hãy dành thời gian khôi phục khu vực pha về trạng thái gọn gàng cho người dùng tiếp theo.',
+        'Bạn có thể chia sẻ trải nghiệm với người cùng sở thích bằng cách mô tả rõ dụng cụ và lựa chọn mình đã dùng. Tránh biến cảm nhận cá nhân thành lời khẳng định về sức khỏe hay chất lượng của mọi sản phẩm. Khi được hỏi điều chưa biết, hãy nói rõ giới hạn thông tin thay vì đoán câu trả lời. Một cuộc trò chuyện hữu ích có thể kết thúc bằng câu hỏi cho lần tìm hiểu sau.',
+    ]
     block = lambda text: {'text': text, 'citations': []}
     draft = {key: copy.deepcopy(outline[key]) for key in ['title', 'meta_description', 'primary_keyword', 'secondary_keywords']}
     draft.update(excerpt=block('Bạn có thể chuẩn bị một tách trà phù hợp khẩu vị từ những dụng cụ sẵn có.'),
@@ -42,7 +54,7 @@ def sample():
                  missing_info=[],
                  sections=[{'id': 'prepare', 'heading': outline['sections'][0]['heading'], 'level': 2,
                             'format': 'table',
-                            'target_prompt_ids': ['p1'], 'paragraphs': [block(p) for p in passages * 4],
+                            'target_prompt_ids': ['p1'], 'paragraphs': [block(p) for p in passages],
                             'list': [block('Xem thêm [kho hướng dẫn](/articles/tea-basics).')],
                             'table': [[block('Dụng cụ'), block('Cách chọn')], [block('Cốc'), block('Dễ cầm và chịu nhiệt')]]}],
                  faq=[{'question': f['question'], 'answer': block('Bạn nên xem hướng dẫn của nhà sản xuất và chọn cách phù hợp với dụng cụ đang có.'),

@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -48,7 +49,7 @@ class ResearchService:
         self.store = store
         self.client = client
         self.reranker = reranker
-        self.base_policy = validate_entries(policy) if policy is not None else load_policy()
+        self.base_policy = validate_entries(policy) if policy is not None else ([] if store is not None else load_policy())
         # Explicit domains are retained for injected/offline callers, never sourced from env.
         if domains is not None or (fetcher is not None and policy is None):
             hosts = domain_list(domains if domains is not None else fetcher.domains)
@@ -61,7 +62,7 @@ class ResearchService:
         self.transport = transport
         self.cache_path = Path(cache_path) if cache_path else None
         self.lock = threading.RLock()
-        self.slots = threading.BoundedSemaphore(2)
+        self.slots = threading.BoundedSemaphore(3)
         self.cache = {}
         self.cache_locks = {}
         self.assessed_pages = {}
@@ -256,33 +257,179 @@ class ResearchService:
                 rejected.append({'sourceId': source['id'], 'reason': 'outside_effective_policy'})
         return allowed, rejected
 
-    def retrieve(self, sources, query, brand=None, top_k=16, max_sources=8, *, questions=None, client=None):
+    def retrieve(self, sources, query, brand=None, top_k=16, max_sources=8, *, questions=None, client=None, intent='informational'):
         """Tenant-bound ingestion retrieval. Unbound callers use a private transient index."""
         from .hybrid import retrieve
         scope = getattr(self.store, 'newsroom_id', 'default')
         if any(s.get('newsroomId', 'default') != scope for s in sources):
             raise ValueError('Retrieval sources belong to another newsroom.')
         sources, rejected = self.eligible_sources(sources)
-        from .relevance import select_fast
+        from .relevance import accept_evidence, select_fast
+        from .source_relation import annotate_source_relation, should_fetch_competitors
         started = time.monotonic()
+        if brand:
+            sources = [annotate_source_relation(s, brand) for s in sources]
+        include_competitors = should_fetch_competitors(query, intent=intent, brand=brand) if brand else False
+        relation_by_source = {s['id']: (s.get('sourceRelation', 'general'), s.get('matchedEntities', [])) for s in sources}
+        domain_by_source = {
+            s['id']: (urlsplit(s.get('originalUrl') or '').hostname or s.get('domain') or '').lower()
+            for s in sources if s.get('origin') == 'web'
+        }
+        distinct_web_domains = {d for d in domain_by_source.values() if d}
+        max_per_domain = 2 if (brand and len(distinct_web_domains) >= 2) else None
+        relation_rank = {'brand': 0, 'competitor': 1 if include_competitors else 2, 'general': 2 if include_competitors else 1}
         objectives = list(questions or [query])
         pools = [retrieve(sources, question, brand, 8, 8, db_path=self.store) for question in objectives]
         selected, seen = [], set()
-        # Round-robin prevents the first question from consuming the shortlist.
+        def add_chunk(chunk):
+            fingerprint = ' '.join(chunk['quote'].split())
+            if chunk['id'] not in seen and fingerprint not in seen and len(selected) < 16:
+                rel, entities = relation_by_source.get(chunk['sourceId'], ('general', []))
+                if brand:
+                    chunk = {**chunk, 'sourceRelation': rel, 'matchedEntities': entities}
+                selected.append(chunk)
+                seen.update((chunk['id'], fingerprint))
+                return True
+            return False
+
+        if brand:
+            # Ensure Bé Bắp evaluates top chunks across independent domains before filling remaining slots.
+            all_pool_chunks = sorted(
+                (c for pool in pools for c in pool['chunks']),
+                key=lambda c: -c.get('score', 0),
+            )
+            seed_targets = (('brand', 4), ('competitor', 4)) if include_competitors else (('brand', 6),)
+            for target_rel, cap in seed_targets:
+                picked_sources, picked_domains = set(), {}
+                for chunk in all_pool_chunks:
+                    sid = chunk['sourceId']
+                    if relation_by_source.get(sid, ('general', []))[0] != target_rel or sid in picked_sources:
+                        continue
+                    dom = domain_by_source.get(sid, '')
+                    if max_per_domain and dom and picked_domains.get(dom, 0) >= max_per_domain:
+                        continue
+                    if add_chunk(chunk):
+                        picked_sources.add(sid)
+                        if dom:
+                            picked_domains[dom] = picked_domains.get(dom, 0) + 1
+                    if len(picked_sources) >= cap:
+                        break
+        # Fill remaining shortlist slots round-robin across questions.
         for rank in range(8):
             for pool in pools:
-                ranked = sorted(pool['chunks'], key=lambda c: c.get('score', 0), reverse=True)
+                ranked = sorted(
+                    pool['chunks'],
+                    key=lambda c: (relation_rank.get(relation_by_source.get(c['sourceId'], ('general', []))[0], 2), -c.get('score', 0)),
+                )
                 if rank < len(ranked):
-                    chunk = ranked[rank]
-                    fingerprint = ' '.join(chunk['quote'].split())
-                    if chunk['id'] not in seen and fingerprint not in seen and len(selected) < 16:
-                        selected.append(chunk)
-                        seen.update((chunk['id'], fingerprint))
+                    add_chunk(ranked[rank])
         bank = {s['id']: s for pool in pools for s in pool['sources']}
+        if brand:
+            bank = {sid: annotate_source_relation(s, brand) for sid, s in bank.items()}
         result = {**pools[0], 'chunks': selected, 'sources': list(bank.values())}
         self.project_policy(result)
         result['policyRejections'] = rejected
-        result = select_fast(result, objectives, client or self.client, max_sources=max_sources, top_k=top_k)
+        judge_client = client or self.client
+        try:
+            result = select_fast(result, objectives, judge_client, max_sources=max_sources, top_k=top_k)
+        except ProviderError as err:
+            if err.code != 'relevance_response' or judge_client is None:
+                raise
+            result = accept_evidence(result, objectives, judge_client, max_sources=max_sources, top_k=top_k)
+        if brand:
+            # Enforce domain diversity (max 2 web sources per domain when multiple accepted domains exist)
+            # and top up to relation floors using already-accepted relevant chunks.
+            chosen_chunks = list(result.get('chunks', []))
+            accepted_ids = {t['chunkId'] for t in result.get('relevanceTrace', []) if t.get('accepted')}
+            accepted_web_domains = {
+                domain_by_source[c['sourceId']]
+                for c in selected
+                if c['id'] in accepted_ids and domain_by_source.get(c['sourceId'])
+            }
+            if max_per_domain and len(accepted_web_domains) >= 2:
+                kept_sources, domain_counts = set(), {}
+                for source in result.get('sources', []):
+                    sid = source['id']
+                    dom = domain_by_source.get(sid, '')
+                    if dom and domain_counts.get(dom, 0) >= max_per_domain:
+                        continue
+                    kept_sources.add(sid)
+                    if dom:
+                        domain_counts[dom] = domain_counts.get(dom, 0) + 1
+                chosen_chunks = [c for c in chosen_chunks if c['sourceId'] in kept_sources]
+            chosen_chunk_ids = {c['id'] for c in chosen_chunks}
+            chosen_source_ids = {c['sourceId'] for c in chosen_chunks}
+            domain_counts = {}
+            for sid in chosen_source_ids:
+                dom = domain_by_source.get(sid, '')
+                if dom:
+                    domain_counts[dom] = domain_counts.get(dom, 0) + 1
+
+            def can_add_source(sid, enforce_cap=True):
+                if sid in chosen_source_ids or len(chosen_source_ids) >= max_sources or len(chosen_chunks) >= top_k:
+                    return False
+                dom = domain_by_source.get(sid, '')
+                if enforce_cap and max_per_domain and dom and domain_counts.get(dom, 0) >= max_per_domain:
+                    return False
+                return True
+
+            floor_targets = (('brand', 3), ('competitor', 3)) if include_competitors else (('brand', 3),)
+            for target_rel, floor in floor_targets:
+                current_rel = {sid for sid in chosen_source_ids if relation_by_source.get(sid, ('general', []))[0] == target_rel}
+                if len(current_rel) >= floor:
+                    continue
+                # Prefer chunks from domains not yet represented, then remaining within domain cap.
+                ordered_candidates = sorted(
+                    selected,
+                    key=lambda c: (domain_counts.get(domain_by_source.get(c['sourceId'], ''), 0), -c.get('score', 0)),
+                )
+                for chunk in ordered_candidates:
+                    sid = chunk['sourceId']
+                    if (chunk['id'] in chosen_chunk_ids or chunk['id'] not in accepted_ids
+                            or relation_by_source.get(sid, ('general', []))[0] != target_rel
+                            or not can_add_source(sid, enforce_cap=True)):
+                        continue
+                    chosen_chunks.append(chunk)
+                    chosen_chunk_ids.add(chunk['id'])
+                    chosen_source_ids.add(sid)
+                    dom = domain_by_source.get(sid, '')
+                    if dom:
+                        domain_counts[dom] = domain_counts.get(dom, 0) + 1
+                    current_rel.add(sid)
+                    if len(current_rel) >= floor:
+                        break
+            # If trimming freed slots and other accepted domains exist, add 1 accepted chunk per unseen domain.
+            if max_per_domain and len(accepted_web_domains) >= 2 and len(chosen_source_ids) < max_sources:
+                ordered_extra = sorted(
+                    selected,
+                    key=lambda c: (
+                        relation_rank.get(relation_by_source.get(c['sourceId'], ('general', []))[0], 2),
+                        domain_counts.get(domain_by_source.get(c['sourceId'], ''), 0),
+                        -c.get('score', 0),
+                    ),
+                )
+                for chunk in ordered_extra:
+                    sid = chunk['sourceId']
+                    if chunk['id'] in chosen_chunk_ids or chunk['id'] not in accepted_ids:
+                        continue
+                    if not can_add_source(sid, enforce_cap=True):
+                        continue
+                    dom = domain_by_source.get(sid, '')
+                    if dom and domain_counts.get(dom, 0) > 0:
+                        continue
+                    chosen_chunks.append(chunk)
+                    chosen_chunk_ids.add(chunk['id'])
+                    chosen_source_ids.add(sid)
+                    if dom:
+                        domain_counts[dom] = domain_counts.get(dom, 0) + 1
+            sources_out = [
+                {**s, 'chunks': [c for c in chosen_chunks if c['sourceId'] == s['id']],
+                 'selectedText': '\n'.join(c['quote'] for c in chosen_chunks if c['sourceId'] == s['id'])}
+                for s in bank.values() if s['id'] in chosen_source_ids
+            ]
+            annotated = [annotate_source_relation(s, brand) for s in sources_out]
+            annotated.sort(key=lambda s: relation_rank.get(s.get('sourceRelation', 'general'), 2))
+            result = {**result, 'sources': annotated, 'chunks': chosen_chunks}
         result.setdefault('selectionStats', {})['totalDurationMs'] = round((time.monotonic()-started)*1000)
         return result
 
@@ -302,8 +449,9 @@ class ResearchService:
                 chunk['effectiveTrustTier'] = source['effectiveTrustTier']
 
     def search_topic(self, topic, prompts=(), *, on_page=None, queries=None,
-                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None):
+                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational'):
         from .research_answers import build_queries
+        from .source_relation import build_entity_queries
         checkpoint = checkpoint if checkpoint is not None else {}
         client = client or self.client
         queries = build_queries(topic, prompts, client=client) if queries is None else list(queries)
@@ -311,6 +459,9 @@ class ResearchService:
             raise ProviderError('search_query', 'Truy vấn nghiên cứu phải dài 3-300 ký tự.')
         # The topic supplies context, not an additional research objective.
         queries = [q for q in queries if q.strip() != topic.strip()] or [topic]
+        if brand:
+            brand_queries, competitor_queries = build_entity_queries(topic, brand, intent=intent)
+            queries = list(dict.fromkeys([*brand_queries, *competitor_queries, *queries]))
         original_questions = build_queries(topic, prompts)
         questions = original_questions[1:] or [topic]
         primary, expansion = domain_groups(' '.join(questions), self.policy)
@@ -359,14 +510,13 @@ class ResearchService:
         if free_discovery:
             from .discovery import DiscoveryService
             found = checkpoint.get('discovery') or DiscoveryService(self.store, self, client).discover_for_research(
-                topic, queries=queries[:max_searches], on_event=on_event, checkpoint=checkpoint.setdefault('freeSearch', {}))
+                topic, queries=queries[:max_searches], on_event=on_event, checkpoint=checkpoint.setdefault('freeSearch', {}), deadline=deadline)
             checkpoint['discovery'] = found
             trace.append({'stage': 'free-discovery', 'query': topic, 'queries': questions,
                           'resultCount': found['resultCount'], 'assessments': found['assessments'],
                           'pending': found['pending']})
             discovery_skipped = found['pending']
             primary = self.domains
-            deadline = time.monotonic() + max(1, min(600, time_budget))
             research_stage = 'allowlist'
             emit(on_event, 'plan', 'complete', 'Nghiên cứu trong allowlist đã cập nhật.',
                  queries=queries, domains=list(self.domains))
@@ -386,6 +536,7 @@ class ResearchService:
                                  candidate_client=client, questions=questions,
                                  on_event=on_event, crawl_deadline=deadline,
                                  max_results=min(results_per_query, url_limit - urls_found),
+                                 max_pages=6,
                                  exclude_urls={s.get("originalUrl") for s in sources})
             saved_searches[search_key] = result
             urls_found += result.get('resultCount', len(result['sources']))
@@ -408,7 +559,7 @@ class ResearchService:
             if not discover(query, 'vi', primary):
                 break
         retrieval_query = topic
-        result = self.retrieve(sources, retrieval_query, questions=questions, client=client) if client else None
+        result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent) if client else None
         if result is not None and on_selection:
             on_selection(result, list(all_sources.values()))
         def selected_domains():
@@ -416,6 +567,28 @@ class ResearchService:
                     if s.get('origin') == 'web' and s.get('originalUrl')}
         # Search the remaining evidence gaps, keeping the original objectives for judging.
         attempted = set(queries)
+        if brand and client and result and searches < max_searches and urls_found < url_limit and time.monotonic() < deadline:
+            from .source_relation import build_supplemental_entity_queries, should_fetch_competitors
+            brand_count = sum(1 for s in result.get('sources', []) if s.get('sourceRelation') == 'brand')
+            comp_count = sum(1 for s in result.get('sources', []) if s.get('sourceRelation') == 'competitor')
+            want_competitors = should_fetch_competitors(topic, intent=intent, brand=brand)
+            if brand_count < 3 or (want_competitors and comp_count < 3):
+                supplements = build_supplemental_entity_queries(
+                    topic, brand,
+                    intent=intent,
+                    need_brand=brand_count < 3,
+                    need_competitor=want_competitors and comp_count < 3,
+                    attempted=attempted,
+                )
+                for extra_query in supplements:
+                    if not discover(extra_query, 'entity-balance', primary):
+                        break
+                    attempted.add(extra_query)
+                    queries.append(extra_query)
+                if supplements:
+                    result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent)
+                    if on_selection:
+                        on_selection(result, list(all_sources.values()))
         while (client and result and result['coverage'] != 'sufficient'
                and searches < max_searches and urls_found < url_limit and time.monotonic() < deadline):
             from .research_answers import followup_queries
@@ -429,7 +602,7 @@ class ResearchService:
                     break
                 attempted.add(followup)
                 queries.append(followup)
-                result = self.retrieve(sources, retrieval_query, questions=questions, client=client)
+                result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent)
                 emit(on_event, 'coverage', 'complete', 'Đã đánh giá bằng chứng sau truy vấn bổ sung.',
                      coverage=result['coverage'], missingQuestions=result['missingQuestions'], searched=searches)
                 if on_selection:
@@ -608,29 +781,41 @@ class ResearchService:
             return {'query': query, 'provider': 'Tavily', 'cached': cached,
                     'candidates': [{'url': url} for url in urls], 'sources': [], 'skipped': skipped}
         sources = []
-        for url in urls:
+        def fetch_page(url):
             if crawl_deadline is not None and time.monotonic() >= crawl_deadline:
-                emit(on_event, 'fetch', 'pending', 'Chưa mở trang do hết thời gian nghiên cứu.', url=url, code='time_budget')
-                break
-            if urlsplit(url).path in ('', '/'):
-                reason = 'Trang chủ không phải bài viết nguồn cụ thể.'
-                skipped.append({'url': url, 'code': 'search_non_article', 'message': reason})
-                if on_page:
-                    on_page(url, 'excluded', None, 'search_non_article', reason)
-                continue
-            if on_page:
-                on_page(url, 'opening')
+                return None
             try:
-                source = self.fetch(url)['source']
-                if source['id'] not in {item['id'] for item in sources}:
-                    sources.append(source)
-                if on_page:
-                    on_page(source.get('originalUrl') or url, 'read', source['title'])
+                return self.fetch(url)['source']
             except ProviderError as error:
+                return error
+
+        # Fetch IO can overlap. Collection and callbacks remain ordered here;
+        # fetch() still checks the current access policy and immutable proof.
+        with ThreadPoolExecutor(max_workers=3, thread_name_prefix='source-fetch') as pool:
+            pending = {url: pool.submit(fetch_page, url) for url in urls if urlsplit(url).path not in ('', '/')}
+            for url in urls:
+                if url not in pending:
+                    reason = 'Trang chủ không phải bài viết nguồn cụ thể.'
+                    skipped.append({'url': url, 'code': 'search_non_article', 'message': reason})
+                    if on_page:
+                        on_page(url, 'excluded', None, 'search_non_article', reason)
+                    continue
                 if on_page:
-                    on_page(url, 'unavailable', None, error.code, str(error))
-                skipped.append({'url': url, 'code': error.code, 'message': str(error),
-                                'httpStatus': getattr(error, 'http_status', None)})
+                    on_page(url, 'opening')
+                result = pending[url].result()
+                if result is None:
+                    emit(on_event, 'fetch', 'pending', 'Chưa mở trang do hết thời gian nghiên cứu.', url=url, code='time_budget')
+                    continue
+                if isinstance(result, ProviderError):
+                    if on_page:
+                        on_page(url, 'unavailable', None, result.code, str(result))
+                    skipped.append({'url': url, 'code': result.code, 'message': str(result),
+                                    'httpStatus': getattr(result, 'http_status', None)})
+                else:
+                    if result['id'] not in {item['id'] for item in sources}:
+                        sources.append(result)
+                    if on_page:
+                        on_page(result.get('originalUrl') or url, 'read', result['title'])
         return {'query': query, 'provider': 'Tavily', 'cached': cached, 'sources': sources, 'skipped': skipped,
                 'resultCount': discovered_count, 'fetchedAt': now()}
 

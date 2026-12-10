@@ -25,12 +25,62 @@ async function fillBrand(page: Page, name: string) {
   await page.getByLabel("Giọng văn", { exact: true }).fill(brandDetails.voice);
 }
 
+const samplePlan = {
+  personas: [
+    { name: "Lan, nhân viên văn phòng", need: "Cần trà thảo mộc dễ pha tại nơi làm việc." },
+    { name: "Minh, người mới pha trà", need: "Muốn hiểu cách chọn trà dịu nhẹ cho buổi tối." },
+  ],
+  topics: [
+    "Cách pha trà thảo mộc tại nhà",
+    "Chọn trà thảo mộc cho người mới",
+    "Bảo quản trà nguyên lá đúng cách",
+  ],
+  competitors: [
+    { name: "Lá Xanh", aliases: [] },
+    { name: "Trà Mây", aliases: [] },
+  ],
+  origin: "fixture",
+};
+
+function stubPromptResult(profileId: string, version: number, topics: string[]) {
+  const intents = ["informational", "navigational", "commercial", "transactional"] as const;
+  const prompts = Array.from({ length: 30 }, (_, idx) => ({
+    id: `p-${idx + 1}`,
+    text: `Câu hỏi mẫu ${idx + 1} về ${topics[idx % topics.length]}?`,
+    intent: intents[idx % intents.length],
+    topic: topics[idx % topics.length],
+    persona: samplePlan.personas[idx % samplePlan.personas.length].name,
+    keywords: [topics[idx % topics.length]],
+    mentions_brand: intents[idx % intents.length] === "navigational" && idx < 2,
+  }));
+  return {
+    origin: "provider",
+    attempts: 1,
+    repairs: 0,
+    report: { passed: true, issues: [], count: 30, intent_distribution: {} },
+    prompt_set: {
+      schema_version: "1.0",
+      id: `ps-${Date.now().toString(36)}`,
+      version: 1,
+      brand_profile: { id: profileId, version },
+      topics,
+      prompts,
+    },
+  };
+}
+
 async function completeOnboarding(
   page: Page,
   { roomName, brandName, website = "https://tea.example/about" }: { roomName: string; brandName: string; website?: string },
 ) {
-  const routePattern = "**/api/newsrooms/suggest/stream";
-  await page.route(routePattern, async (route) => {
+  const streamPattern = "**/api/newsrooms/suggest/stream";
+  const planPattern = "**/api/newsrooms/suggest-plan";
+  const topicsPattern = "**/api/newsrooms/suggest-topics";
+  const promptsPattern = "**/api/brand-profiles/*/versions/*/prompts";
+  const b04InputsPattern = "**/api/b04/inputs";
+  const b04RunsPattern = "**/api/b04/runs";
+
+  await page.route(streamPattern, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "text/event-stream",
@@ -46,13 +96,49 @@ async function completeOnboarding(
       ),
     });
   });
+  await page.route(planPattern, async (route) => {
+    await route.fulfill({ status: 200, json: samplePlan });
+  });
+  await page.route(topicsPattern, async (route) => {
+    await route.fulfill({ status: 200, json: { topics: samplePlan.topics, origin: "fixture" } });
+  });
+  await page.route(promptsPattern, async (route) => {
+    const body = route.request().postDataJSON() as { topics: string[] };
+    const match = /\/brand-profiles\/([^/]+)\/versions\/(\d+)\/prompts/.exec(route.request().url());
+    await route.fulfill({
+      status: 200,
+      json: stubPromptResult(match?.[1] || "bp-1", Number(match?.[2] || 1), body.topics),
+    });
+  });
+  await page.route(b04InputsPattern, async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 201, json: { key: "onboarding-stub-key" } });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.route(b04RunsPattern, async (route) => {
+    await route.fulfill({ status: 200, json: { status: "passed" } });
+  });
+
   await page.getByLabel("Website thương hiệu", { exact: true }).fill(website);
   await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await page.getByRole("button", { name: "Chỉnh sửa", exact: true }).click();
   await page.getByLabel("Tên tòa soạn", { exact: true }).fill(roomName);
   await fillBrand(page, brandName);
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await expect(page.getByText(samplePlan.personas[0].name, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+  await page.getByRole("button", { name: samplePlan.topics[0], exact: true }).click();
   await page.getByRole("button", { name: "Tạo tòa soạn và bắt đầu", exact: true }).click();
   await expect(page).toHaveURL(/#newsrooms\/[a-f0-9]{32}$/);
-  await page.unroute(routePattern);
+
+  await page.unroute(streamPattern);
+  await page.unroute(planPattern);
+  await page.unroute(topicsPattern);
+  await page.unroute(promptsPattern);
+  await page.unroute(b04InputsPattern);
+  await page.unroute(b04RunsPattern);
 }
 
 test("articles use full width and keep scheduling, while Brand owns profile editing", async ({ page }, testInfo) => {
@@ -152,7 +238,7 @@ test("navigation keeps the main tools and the account shortcut", async ({ page }
   await expect(articles).toHaveAttribute("aria-current", "page");
   await expect(navigation.getByRole("button", { name: "Trang chủ", exact: true })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toBeVisible();
-  await expect(navigation.getByRole("button", { name: /^Kho nguồn/ })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: /^Kho tri thức/ })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Lọc trùng prompt" })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Thử nghiệm từ khóa" })).toHaveCount(0);
   await expect(navigation.getByRole("button", { name: "Nhật ký hoạt động" })).toHaveCount(0);
@@ -210,17 +296,88 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
       ),
     });
   });
+  await page.route("**/api/newsrooms/suggest-plan", async (route) => {
+    await route.fulfill({ status: 200, json: samplePlan });
+  });
+  await page.route("**/api/newsrooms/suggest-topics", async (route) => {
+    const body = route.request().postDataJSON() as { personas: { name: string }[] };
+    expect(body.personas.map((p) => p.name)).toContain("Hương, chủ tiệm bánh");
+    await route.fulfill({ status: 200, json: { topics: samplePlan.topics, origin: "fixture" } });
+  });
+  await page.route("**/api/newsrooms/suggest-persona", async (route) => {
+    await route.fulfill({
+      status: 200,
+      json: {
+        persona: {
+          name: "Hương, chủ tiệm bánh",
+          need: "Muốn chọn dòng trà thảo mộc kết hợp cùng bánh ngọt.",
+        },
+        origin: "fixture",
+      },
+    });
+  });
+  const releasePrompts = Promise.withResolvers<void>();
+  await page.route("**/api/brand-profiles/*/versions/*/prompts", async (route) => {
+    const body = route.request().postDataJSON() as { topics: string[] };
+    expect(body.topics).toEqual([samplePlan.topics[0], "Trà thảo mộc cho dân văn phòng"]);
+    await releasePrompts.promise;
+    const match = /\/brand-profiles\/([^/]+)\/versions\/(\d+)\/prompts/.exec(route.request().url());
+    await route.fulfill({
+      status: 200,
+      json: stubPromptResult(match?.[1] || "bp-1", Number(match?.[2] || 1), body.topics),
+    });
+  });
+  await page.route("**/api/b04/inputs", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({ status: 201, json: { key: "onboarding-tea-key" } });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.route("**/api/b04/runs", async (route) => {
+    await route.fulfill({ status: 200, json: { status: "passed" } });
+  });
+
   await page.getByLabel("Website thương hiệu", { exact: true }).fill(website);
   await page.getByRole("button", { name: "Gần gũi, nhẹ nhàng", exact: true }).click();
   await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-  const sourcesToggle = page.getByRole("button", { name: /Phác thảo hồ sơ\s*Đã đọc 1 trang/ });
+  const sourcesToggle = page.getByRole("button", { name: /Đã đọc 1 trang/ });
   await expect(sourcesToggle).toBeVisible();
   await sourcesToggle.click();
   await expect(page.getByRole("link", { name: "/about" })).toHaveAttribute("href", website);
   expect(await (await page.request.get("/api/newsrooms")).json()).toEqual([]);
+  await page.getByRole("button", { name: "Chỉnh sửa", exact: true }).click();
   await page.getByLabel("Tên tòa soạn", { exact: true }).fill("Góc trà");
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+
+  await expect(page.getByText(samplePlan.personas[0].name, { exact: true })).toBeVisible();
+  await expect(page.getByText("Lá Xanh", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Thêm chân dung", exact: true }).click();
+  await page.getByRole("button", { name: "Gợi ý", exact: true }).last().click();
+  await expect(page.getByLabel("Tên hoặc nhãn chân dung", { exact: true }).nth(2)).toHaveValue("Hương, chủ tiệm bánh");
+  await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
+
+  const topicInput = page.getByLabel("Hoặc nhập chủ đề riêng", { exact: true });
+  await topicInput.fill("Trà thảo mộc cho dân văn phòng");
+  await topicInput.press("Enter");
+  await topicInput.fill("So sánh trà hoa cúc và trà sen");
+  await topicInput.press("Enter");
+  await page.getByRole("button", { name: samplePlan.topics[0], exact: true }).click();
+
+  await expect(page.getByText("3/3 chủ đề", { exact: true })).toBeVisible();
+  await expect(topicInput).toBeDisabled();
+  await expect(page.getByRole("button", { name: samplePlan.topics[1], exact: true })).toBeDisabled();
+
+  await page.getByRole("button", { name: "Xóa chủ đề So sánh trà hoa cúc và trà sen", exact: true }).click();
+  await expect(page.getByText("2/3 chủ đề", { exact: true })).toBeVisible();
+  await expect(topicInput).toBeEnabled();
+
   await page.getByRole("button", { name: "Tạo tòa soạn và bắt đầu", exact: true }).click();
   await expect(page).toHaveURL(/#newsrooms\/[a-f0-9]{32}$/);
+  const sidebarProgress = page.getByRole("button", { name: /Tiến độ sinh câu hỏi khách hàng:/ });
+  await expect(sidebarProgress).toBeVisible();
+  releasePrompts.resolve();
+  await expect(sidebarProgress).toContainText("Đã lưu 30 câu hỏi");
   await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Trang chủ", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Góc trà" })).toBeVisible();
   await expect(page.getByRole("link", { name: "tea.example" })).toHaveAttribute("href", website);
@@ -338,7 +495,7 @@ test("new branded newsroom opens the article list and saves an empty draft with 
   const headers = { "X-Folio-Newsroom": newsroomId };
   const workspace = await page.request.get("/api/workspace", { headers });
   expect(await workspace.json()).toMatchObject({ brand: { name: "Hiên Trà", ...brandDetails }, articles: [] });
-  await navigation.getByRole("button", { name: /^Kho nguồn/ }).click();
+  await navigation.getByRole("button", { name: /^Kho tri thức/ }).click();
   const sources = page.getByRole("dialog", { name: "Nguồn tài liệu" });
   await expect(sources.getByText("Tòa soạn chưa có tài liệu")).toBeVisible();
   await sources.getByRole("button", { name: "Đóng", exact: true }).click();
@@ -355,14 +512,12 @@ test("new branded newsroom opens the article list and saves an empty draft with 
   const articleHash = new URL(page.url()).hash;
   await expect(page.getByRole("tab", { name: "Kiểm tra và lịch sử" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Quá trình làm bài" })).toBeVisible();
-  await page.getByRole("button", { name: "Lịch sử", exact: true }).click();
-  const history = page.getByRole("dialog", { name: "Lịch sử bài viết" });
-  await history.getByRole("button", { name: "Phiên bản", exact: true }).click();
-  const revisions = page.getByLabel("Xem bản đã lưu");
-  await expect(revisions.locator("option")).toHaveCount(2);
-  await revisions.selectOption({ index: 1 });
-  await expect(page.getByText("Bản này chưa có nội dung.")).toBeVisible();
-  await history.getByRole("button", { name: "Đóng", exact: true }).click();
+  const revisions = page.getByRole("region", { name: "Các phiên bản đã viết" });
+  await expect(revisions.getByRole("button", { name: /^Phiên bản/ })).toHaveCount(0);
+  await expect(revisions).toContainText("Chưa có phiên bản hoàn thiện.");
+  await expect(page.locator(".ws-article-title")).toHaveCount(0);
+  await expect(page.locator(".article-heading .article-meta")).toHaveCount(0);
+  await expect(page.getByText("Thông tin bài viết", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Bắt đầu tạo bài" })).toBeDisabled();
   await expect(page.getByRole("region", { name: "Tiến độ tạo bài" })).toBeVisible();
   expect((await (await page.request.get(`/api/articles/${articleHash.split("/").at(-1)}`, { headers })).json()).engine).toBe("ai");

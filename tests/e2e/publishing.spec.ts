@@ -98,7 +98,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await nav.getByRole("button", { name: "Quản lý agent" }).click();
   await expect(page).toHaveURL(/#admin\/agents$/);
   const agents = page.getByRole("region", { name: "Quản lý agent" });
-  await expect(agents.getByRole("rowheader")).toHaveText(["Bé Tiêu", "Bé Mè", "Bé Gạo", "Bé Đậu", "Bé Cám"]);
+  await expect(agents.getByRole("rowheader")).toHaveText(["Bé Tiêu", "Bé Bắp", "Bé Mè", "Bé Gạo", "Bé Đậu", "Bé Cám"]);
   await expect(agents.getByRole("status")).toContainText("model giả lập");
   await expect(agents.getByRole("row", { name: /Bé Cám/ }).getByRole("cell")).toHaveText(["Rà soát biên tập", "2", "0", "UC-05"]);
   await expect(agents.getByRole("row", { name: /Bé Đậu/ }).getByRole("cell")).toHaveText(["Kiểm chứng", "0", "1", "UC-04"]);

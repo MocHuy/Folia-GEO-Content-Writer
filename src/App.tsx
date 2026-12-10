@@ -33,6 +33,8 @@ import BrandWorkflow from "./pages/BrandWorkflow";
 import PromptDedup from "./pages/PromptDedup";
 import Profile from "./features/dashboard/Profile";
 import WorkspaceSidebar from "./features/dashboard/WorkspaceSidebar";
+import OperationLog from "./features/operations/OperationLog";
+import { useNewsroomSetup } from "./features/dashboard/useNewsroomSetup";
 import { articleRole, type Newsroom } from "./features/newsrooms/types";
 import Collaboration from "./pages/Collaboration";
 import { roleLabels, type User } from "./auth";
@@ -52,8 +54,9 @@ const pages: {
   group: string;
   description?: string;
 }[] = [
+  { id: "operations", name: "Nhật ký vận hành", icon: FileText, group: "Công việc" },
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
-  { id: "knowledge", name: "Quản lý nguồn", icon: BookOpen, group: "Công việc" },
+  { id: "knowledge", name: "Kho tri thức", icon: BookOpen, group: "Công việc" },
   { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
   { id: "prompt-dedup", name: "Câu hỏi khách hàng", icon: FlaskConical, group: "Công việc" },
   { id: "brand-visibility", name: "Đo độ hiện diện", icon: FlaskConical, group: "Công việc" },
@@ -340,12 +343,13 @@ export default function App() {
         !document.querySelector('[role="dialog"]')
       ) {
         event.preventDefault();
-        navigateDesk("articles/new");
+        if (room) navigate("home");
+        else navigateDesk("articles/new");
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [workspaceEnabled, isAdmin, helpOpen, navigateDesk, openArticleSearch, route.page, user]);
+  }, [workspaceEnabled, isAdmin, helpOpen, navigate, navigateDesk, openArticleSearch, room, route.page, user]);
   useEffect(() => {
     if (toast) {
       const timer = setTimeout(() => setToast(""), 5000);
@@ -359,6 +363,14 @@ export default function App() {
       setToast(`Bài đã lưu nhưng chưa tải lại được: ${err.message}`),
     );
   };
+  const sidebarRoom =
+    room ??
+    memberships?.rooms.find((item) => item.id === readSession(selectionKey)) ??
+    memberships?.rooms[0];
+  const setup = useNewsroomSetup(
+    !checkingAuth && user && !isAdmin ? sidebarRoom?.id : null,
+    room && sidebarRoom?.id === room.id ? data : null,
+  );
   if (checkingAuth)
     return <main className="login-page"><div className="login-panel" role="status">Đang kiểm tra phiên đăng nhập…</div></main>;
   if (!user) {
@@ -407,17 +419,9 @@ export default function App() {
     !memberships.error &&
     memberships.rooms.length === 0 &&
     (page === "home" || page === "newsrooms");
-  const sidebarRoom =
-    room ??
-    memberships?.rooms.find((item) => item.id === readSession(selectionKey)) ??
-    memberships?.rooms[0];
   const sidebarRole = sidebarRoom ? articleRole(sidebarRoom.role) : user.role;
   const canCreateInRoom = !!sidebarRoom && (sidebarRole === "writer" || sidebarRole === "owner");
   const canCreateInSidebar = canCreateInRoom || (workspaceEnabled && (user.role === "writer" || user.role === "owner"));
-  const setupCompleted =
-    (sidebarRoom ? 1 : 0) +
-    (room && data && data.sources.length > 0 ? 1 : 0) +
-    (room && data && data.articles.length > 0 ? 1 : 0);
 
   return (
     <div className={`app-shell full-layout${isFirstTimeOnboarding ? "" : " has-sidebar"}`}>
@@ -442,13 +446,14 @@ export default function App() {
           activePage={page}
           sourceCount={data ? data.sourceMembershipCount ?? 0 : undefined}
           reviewBadge={reviewCount}
-          setupCompleted={setupCompleted}
-          setupTotal={4}
+          setupCompleted={setup.completed}
+          setupTotal={setup.total}
           hasWorkspace={!!sidebarRoom || workspaceEnabled}
           canCreateArticle={canCreateInSidebar}
           canManageBrand={sidebarRoom?.role === "owner"}
           articleControls={articleControls}
           onSelectHome={() => navigate("home")}
+          onOpenOperations={() => navigate("operations")}
           onSelectRoom={(selected) => openNewsroom(selected)}
           onCreateNewsroom={() => navigate("newsrooms/new")}
           onSelectArticles={() => {
@@ -461,16 +466,10 @@ export default function App() {
           }}
           onArticleDocument={() => articleActionsRef.current?.selectDocument()}
           onArticlePublish={() => articleActionsRef.current?.selectPublish()}
-          onArticleToggleEdit={() => articleActionsRef.current?.toggleEdit()}
-          onArticleRecheck={() => articleActionsRef.current?.recheck()}
-          onArticleRefresh={() => articleActionsRef.current?.openRefresh()}
+          onArticleRestored={async () => { await articleActionsRef.current?.restored(); }}
           onSelectQuestions={() => {
             if (room || workspaceEnabled) navigateDesk("prompt-dedup");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "prompt-dedup"));
-          }}
-          onSelectVisibility={() => {
-            if (room || workspaceEnabled) navigateDesk("brand-visibility");
-            else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand-visibility"));
           }}
           onOpenSources={() => {
             if (room || workspaceEnabled) navigateDesk("knowledge");
@@ -519,6 +518,10 @@ export default function App() {
               creating={!!route.createNewsroom}
               onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "home")}
               onChoose={openNewsroom}
+              onOpenCalendar={(target) => {
+                setCalendarOpen(true);
+                openNewsroom(target);
+              }}
               onOpenWordPress={(target) => {
                 setDeskTool("wordpress");
                 openNewsroom(target);
@@ -538,6 +541,8 @@ export default function App() {
               <p>{memberships?.error || "Tòa soạn không có trong danh sách của tài khoản này."}</p>
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
             </section>
+          ) : page === "operations" ? (
+            <OperationLog />
           ) : page === "profile" ? (
             <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
               onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
@@ -604,6 +609,7 @@ export default function App() {
               {(route.page === "brand-workflow" || route.page === "brand-visibility" ||
                 (route.page === "prompt-dedup" && canManageRoomBrand)) && (room && canManageRoomBrand
                 ? <BrandWorkflow key={room.id} resumeKey={"folio.brand-workflow." + user.username + "." + room.id}
+                    isAdmin={user.role === "admin"}
                     view={route.page === "brand-visibility" ? "measure" : route.page === "prompt-dedup" ? "questions" : "profile"}
                     onNavigate={view => navigateDesk(view === "measure" ? "brand-visibility" : view === "questions" ? "prompt-dedup" : "brand-workflow")}
                     onApplied={refresh} onDirtyChange={onDirtyChange}
@@ -618,6 +624,8 @@ export default function App() {
                       navigate={navigateDesk}
                       onOpenSources={() => navigateDesk("knowledge")}
                       onOpenQuestions={() => navigateDesk("prompt-dedup")}
+                      onOpenCalendar={() => setCalendarOpen(true)}
+                      onOpenWordPress={() => setDeskTool("wordpress")}
                       onDirtyChange={onDirtyChange}
                     />
                   ) : route.id ? (
@@ -666,9 +674,11 @@ export default function App() {
                       onArticleCreated={onCreated}
                       openPrompts={() => navigateDesk("prompt-dedup")}
                       onOpenSources={() => navigateDesk("knowledge")}
+                      onOpenCalendar={() => setCalendarOpen(true)}
+                      onOpenWordPress={() => setDeskTool("wordpress")}
                       role={user.role}
                       articles={data.articles}
-                      onCreate={() => navigateDesk("articles/new")}
+                      onCreate={() => (room ? navigate("home") : navigateDesk("articles/new"))}
                       openArticle={(id) => navigateDesk(`articles/${id}`)}
                       state={list}
                       onStateChange={(value) => {
@@ -692,21 +702,21 @@ export default function App() {
         </main>
       </div>
 
-      {sidebarRoom && setupOpen && canCreateInRoom && (
+      {sidebarRoom && setupOpen && canCreateInRoom && !setup.allDone && (
         <Modal
           open
-          title="Gợi ý tối ưu bài viết"
-          description="Bạn có thể viết bài bất cứ lúc nào. Các bước dưới đây giúp bài viết chuẩn GEO và giàu căn cứ hơn."
+          title="Hoàn thiện 4 bước khởi đầu"
+          description="Cần tối thiểu 30 câu hỏi khách hàng để mở khóa tạo bài viết. Các bước dưới đây giúp tòa soạn sẵn sàng xuất bản chuẩn GEO."
           onOpenChange={setSetupOpen}
         >
           <ol className="newsroom-start-steps">
-            <li className="is-done">
+            <li className={setup.questionsDone ? "is-done" : undefined}>
               <span className="newsroom-start-marker" aria-hidden="true">
-                <Check size={13} strokeWidth={2.5} />
+                {setup.questionsDone ? <Check size={13} strokeWidth={2.5} /> : "1"}
               </span>
               <div className="newsroom-start-copy">
-                <strong>Tạo danh sách câu hỏi khách hàng</strong>
-                <p>Sinh các câu hỏi khách hay hỏi AI để chọn chủ đề viết bài trúng ý.</p>
+                <strong>Tạo danh sách câu hỏi khách hàng ({setup.promptCount}/30)</strong>
+                <p>Sinh đủ 30 câu hỏi khách hay hỏi AI để mở khóa tạo bài viết trúng ý.</p>
               </div>
               <div className="newsroom-start-actions">
                 <button
@@ -718,14 +728,14 @@ export default function App() {
                     else navigate(newsroomHash(sidebarRoom.id, "prompt-dedup"));
                   }}
                 >
-                  <MessageSquareText size={14} aria-hidden="true" /> Tạo câu hỏi
+                  <MessageSquareText size={14} aria-hidden="true" /> {setup.questionsDone ? "Xem câu hỏi" : "Tạo câu hỏi"}
                 </button>
               </div>
             </li>
 
-            <li className={room && data && data.sources.length > 0 ? "is-done" : undefined}>
+            <li className={setup.knowledgeDone ? "is-done" : undefined}>
               <span className="newsroom-start-marker" aria-hidden="true">
-                {room && data && data.sources.length > 0 ? <Check size={13} strokeWidth={2.5} /> : "2"}
+                {setup.knowledgeDone ? <Check size={13} strokeWidth={2.5} /> : "2"}
               </span>
               <div className="newsroom-start-copy">
                 <strong>Dựng kho tri thức có trích dẫn</strong>
@@ -741,14 +751,14 @@ export default function App() {
                     else navigate(newsroomHash(sidebarRoom.id, "knowledge"));
                   }}
                 >
-                  <BookOpen size={14} aria-hidden="true" /> Quản lý nguồn
+                  <BookOpen size={14} aria-hidden="true" /> Kho tri thức
                 </button>
               </div>
             </li>
 
-            <li className={room && data && data.articles.length > 0 ? "is-done" : undefined}>
+            <li className={setup.calendarDone ? "is-done" : undefined}>
               <span className="newsroom-start-marker" aria-hidden="true">
-                {room && data && data.articles.length > 0 ? <Check size={13} strokeWidth={2.5} /> : "3"}
+                {setup.calendarDone ? <Check size={13} strokeWidth={2.5} /> : "3"}
               </span>
               <div className="newsroom-start-copy">
                 <strong>Lập lịch nội dung 4 tuần</strong>
@@ -772,8 +782,10 @@ export default function App() {
               </div>
             </li>
 
-            <li>
-              <span className="newsroom-start-marker" aria-hidden="true">4</span>
+            <li className={setup.wordpressDone ? "is-done" : undefined}>
+              <span className="newsroom-start-marker" aria-hidden="true">
+                {setup.wordpressDone ? <Check size={13} strokeWidth={2.5} /> : "4"}
+              </span>
               <div className="newsroom-start-copy">
                 <strong>Cài đặt duyệt và xuất bản WordPress</strong>
                 <p>Kết nối site WordPress thử nghiệm để gửi bản nháp và duyệt trước khi đăng.</p>
@@ -884,7 +896,8 @@ export default function App() {
             className="button button-primary full-width"
             onClick={() => {
               setHelpOpen(false);
-              navigateDesk("articles/new");
+              if (room) navigate("home");
+              else navigateDesk("articles/new");
             }}
           >
             Tạo bài viết <ArrowRight size={16} />

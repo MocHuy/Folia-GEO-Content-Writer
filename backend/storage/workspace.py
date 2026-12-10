@@ -5,6 +5,7 @@ import json
 import shutil
 import sqlite3
 import threading
+import hashlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -94,7 +95,16 @@ class Store:
             state["sources"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM sources ORDER BY position")]
         if state.get("schemaVersion") != 3:
             raise ValueError("Workspace không tương thích.")
-        return self.source_repo.unpack(state)
+        state = self.source_repo.unpack(state)
+        self._saved_fingerprints = self._fingerprints(state)
+        return state
+
+    @staticmethod
+    def _fingerprints(state):
+        def fingerprint(value):
+            return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        return {key: ({item['id']: (index, fingerprint(item)) for index, item in enumerate(value)}
+                      if key in ('articles', 'sources') else fingerprint(value)) for key, value in state.items()}
 
     def save(self):
         with self.atomic_change():
@@ -137,6 +147,7 @@ class Store:
                     yield db
                     self._write_state(db)
                 self.generation = generation + 1
+                self._saved_fingerprints = self._fingerprints(self.state)
             except BaseException:
                 self.state.clear()
                 self.state.update(original)
@@ -145,30 +156,38 @@ class Store:
 
     def _write_state(self, db):
         from ..domains.knowledge.article_sources import sync_usage
-        for article in self.state['articles']:
+        old = getattr(self, '_saved_fingerprints', {})
+        before = self._fingerprints(self.state)
+        changed = {key: [item for item in self.state[key]
+                         if before[key][item['id']] != old.get(key, {}).get(item['id'])]
+                   for key in ('articles', 'sources')}
+        for article in changed['articles']:
             sync_usage(article)
-        for source in self.state['sources']:
+        for source in changed['sources']:
             self.source_repo.sync_source_snapshot(db, source)
-        persisted = self.source_repo.pack(self.state, db)
-        for key, value in persisted.items():
+        snapshots = {}
+        for key, value in self.state.items():
             if key not in ("articles", "sources"):
-                db.execute("INSERT INTO workspace_meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value=excluded.value", (key, json.dumps(value, ensure_ascii=False)))
-        db.execute("DELETE FROM articles")
-        db.executemany("INSERT INTO articles VALUES (?, ?, ?)", (
-            (item["id"], index, json.dumps(item, ensure_ascii=False))
-            for index, item in enumerate(persisted["articles"])
-        ))
-        db.execute("DELETE FROM sources")
-        db.executemany("INSERT INTO sources VALUES (?, ?, ?)", (
-            (self.state['sources'][index]['id'], index, json.dumps(item, ensure_ascii=False))
-            for index, item in enumerate(persisted["sources"])
-        ))
-        for article in self.state['articles']:
+                if old.get(key) != before[key]:
+                    db.execute("INSERT INTO workspace_meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value=excluded.value", (key, json.dumps(self.source_repo.pack(value, db, snapshots), ensure_ascii=False)))
+        for table in ('articles', 'sources'):
+            ids = set(before[table])
+            # On bootstrap there may be legacy rows absent from the in-memory state.
+            previous = set(old.get(table, {})) if table in old else {row[0] for row in db.execute(f'SELECT id FROM {table}')}
+            for removed in previous - ids:
+                db.execute(f'DELETE FROM {table} WHERE id=?', (removed,))
+            for item in changed[table]:
+                packed = self.source_repo.pack(item, db, snapshots)
+                db.execute(f'INSERT INTO {table} (id, position, data) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET position=excluded.position, data=excluded.data',
+                           (item['id'], before[table][item['id']][0], json.dumps(packed, ensure_ascii=False)))
+        for removed in set(old) - set(before):
+            if removed not in ('articles', 'sources'):
+                db.execute('DELETE FROM workspace_meta WHERE key=?', (removed,))
+        captures = self.state['articles'] if old.get('brand') != before.get('brand') else changed['articles']
+        for article in captures:
             self.n5.capture(db, article, self.state['brand'])
             for historical in article.get('versions', []):
                 if historical.get('content') and historical.get('contentVersion') is not None:
                     self.n5.capture(db, {**historical, 'id': article['id'], 'legacyImported': True,
                                          'legacyContentHash': historical.get('contentHash')}, {})
-        for source in self.state['sources']:
-            self.source_repo.sync_source_snapshot(db, source)
         db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")

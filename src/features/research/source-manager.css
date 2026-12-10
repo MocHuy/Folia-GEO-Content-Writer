@@ -4,9 +4,9 @@
 .source-manager button { cursor: pointer; }
 .source-manager button:disabled { opacity: .45; cursor: not-allowed; }
 .source-manager .button { min-height: 32px; padding: 6px 12px; gap: 6px; border-radius: 6px; font-size: 13px; font-weight: 500; }
-.source-page-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 0 20px; }
-.source-page-heading h1 { margin: 0; font: 600 22px/1.4 'Be Vietnam Pro', sans-serif; letter-spacing: -.4px; }
-.source-page-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); }
+.source-page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
+.source-page-header > .button { flex: none; margin-bottom: 8px; }
+.source-page-tabs { display: flex; gap: 24px; min-width: 0; }
 .source-page-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: -1px; padding: 0 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .source-page-tabs button:hover { color: var(--ink); }
 .source-page-tabs button[aria-current='page'] { border-bottom-color: var(--accent); color: var(--accent-ink); }
@@ -154,6 +154,16 @@
 .source-manager-embedded .source-manager-layout.has-panel { grid-template-columns: minmax(0, 1fr); }
 .article-source-actions { display: flex; justify-content: flex-end; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .article-source-list { min-width: 0; padding: 0 16px; }
+.article-source-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.article-source-filters button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.article-source-filters button:hover { color: var(--ink); border-color: var(--control-line); }
+.article-source-filters button[aria-pressed='true'] { background: var(--accent-pale); border-color: var(--accent-border); color: var(--accent-ink); }
+.article-source-filters button > span { font-size: 11px; opacity: .8; }
+.article-source-meta { margin-bottom: 6px; }
+.source-relation-badge { display: inline-flex; align-items: center; max-width: 100%; padding: 1px 7px; border: 1px solid var(--line); border-radius: 4px; font-size: 11px; font-weight: 500; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.source-relation-badge.is-brand { background: var(--accent-pale); border-color: var(--accent-border); color: var(--accent-ink); }
+.source-relation-badge.is-competitor { background: var(--amber-pale); border-color: var(--line); color: var(--amber); }
+.source-relation-badge.is-general { background: var(--paper); border-color: var(--line); color: var(--muted); }
 .article-source-item { min-width: 0; padding: 16px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .article-source-item h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; line-height: 1.6; }
 .article-source-item small { color: var(--muted); font-size: 12px; }
@@ -175,7 +185,8 @@
 }
 @media (max-width: 700px) {
   .main-content.page-knowledge { padding: 16px; }
-  .source-page-heading h1 { font-size: 20px; }
+  .source-page-header { gap: 12px; }
+  .source-page-header > .button { padding: 6px 10px; font-size: 12px; }
   .source-page-tabs { gap: 16px; overflow-x: auto; }
   .source-page-tabs button { font-size: 12px; }
   .source-page-tabs button svg { display: none; }
@@ -190,7 +201,6 @@
   .source-kind-tabs button > span { display: none; }
 }
 
-.source-scope-note { margin: 16px 0 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .source-shared-content .knowledge-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: stretch; }
 .source-shared-content .knowledge-detail { position: static; min-width: 0; background: var(--surface); }
 .knowledge-detail-empty { min-height: 280px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 12px; padding: 32px; color: var(--muted); font-size: 14px; line-height: 1.7; }

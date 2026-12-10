@@ -180,3 +180,71 @@ def test_visibility_uses_cited_article_snapshot_and_brand_material(tmp_path):
         baseline = app.state.visibility_jobs.base_corpus(db, revision)
         assert {s['id'] for s in baseline} == {'own', 'brand'}
         assert {s['id'] for s in app.state.visibility_jobs.base_corpus(db)} == {'brand'}
+
+
+@pytest.mark.parametrize('extra', [False, True])
+def test_recheck_keeps_six_citation_sources_and_appends_manual_sources(tmp_path, extra):
+    from fastapi.testclient import TestClient
+    from backend.n4_demo import FixtureClient, run_demo
+    from backend.domains.editorial.validators import validate_article
+
+    app = create_app(tmp_path / 'recheck.db', FixtureClient(), tick_seconds=100)
+    article = run_demo()
+    sources = [page(f'source-{i}') for i in range(6)]
+    article.update(id='pinned', engine='ai', model='fixture', status='review',
+                   evidenceSources=sources, sourceIds=[s['id'] for s in sources], citations=[])
+    article['content'][0]['paragraphs'] = []
+    for i, source in enumerate(sources):
+        article['content'][0]['paragraphs'].append(f'Bằng chứng của nguồn này. [{i + 1}]')
+        article['citations'].append(dict(sourceId=source['id'], chunkId=source['chunks'][0]['id'],
+                                         location=f'content.0.paragraphs.{i}'))
+    before = copy.deepcopy(article)
+    if extra:
+        attached = copy.deepcopy(article)
+        attach(attached, page('manual'))
+        article['articleSources'] = attached['articleSources']
+    app.state.store.state['articles'].append(article)
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    response = client.post('/api/articles/pinned/recheck')
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result['sourceIds'] == before['sourceIds'] + (['manual'] if extra else [])
+    assert result['evidenceSources'][:6] == before['evidenceSources']
+    assert len(result['evidenceSources']) == 6 + int(extra)
+    assert result['content'] == before['content'] and result['citations'] == before['citations']
+    assert not [i for i in validate_article(result)['issues'] if i['rule_id'] == 'compliance-citation']
+
+
+def test_reattach_keeps_marker_order_and_pinned_snapshot():
+    first, second = page('first'), page('second')
+    article = dict(id='article', evidenceSources=[first, second], sourceIds=['first', 'second'])
+    attach(article, first)
+    assert article['sourceIds'] == ['first', 'second']
+    assert [s['id'] for s in article['evidenceSources']] == article['sourceIds']
+    changed = snapshot({**{k: v for k, v in first.items() if k not in ('chunks', 'snapshotId', 'contentHash')},
+                        'content': first['content'] + ' New revision.'})
+    attach(article, changed)
+    assert article['evidenceSources'][0] == first
+    assert article['articleSources'][0]['candidateSnapshotId'] == changed['snapshotId']
+
+
+def test_legacy_recheck_retrieves_with_questions_and_eight_source_budget(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.n4_demo import FixtureClient, run_demo
+    app = create_app(tmp_path / 'legacy.db', FixtureClient(), tick_seconds=100)
+    article = run_demo()
+    article.update(id='legacy', engine='ai', model='fixture', status='review', evidenceSources=[],
+                   targetPrompts=[{'id': 'secondary', 'text': 'Câu hỏi riêng cần nguồn bổ sung?'}])
+    article.pop('writerContractVersion')
+    app.state.store.state['articles'].append(article)
+    def retrieve(sources, query, **kwargs):
+        assert kwargs['max_sources'] == 8
+        assert article['targetPrompts'][0]['text'] in query
+        return {'sources': [page('legacy-source')]}
+    monkeypatch.setattr('backend.api.articles.retrieve', retrieve)
+    client = TestClient(app, base_url='http://localhost')
+    client.post('/api/auth/login', json={'username': 'user', 'password': '123'})
+    response = client.post('/api/articles/legacy/recheck')
+    assert response.status_code == 200
+    assert response.json()['sourceIds'] == ['legacy-source']

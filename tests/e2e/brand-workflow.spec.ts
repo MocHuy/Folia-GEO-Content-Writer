@@ -113,26 +113,32 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     expect(route.request().headers()["x-folio-newsroom"]).toBe(room.id);
     return route.fulfill({ json: { profile: updatedProfile, origin: "provider", profileHash: "test-profile-hash" } });
   });
-  await page.route("**/api/b04/config", route => route.fulfill({ json: {
-    configured: true, chat_configured: true, embedding_model: "fixture-embedding", chat_model: "fixture-chat",
-    max_refills: 3, workflow_revision: "uc01-intents-v2", retained_pair_report_version: 9,
-  } }));
+  await page.route("**/api/b04/config", route => route.fulfill({
+    json: {
+      configured: true, chat_configured: true, embedding_model: "fixture-embedding", chat_model: "fixture-chat",
+      max_refills: 3, workflow_revision: "uc01-intents-v2", retained_pair_report_version: 9,
+    }
+  }));
   const filtered = { ...updatedPromptSet, version: 2 };
-  await page.route("**/api/b04/runs", route => route.fulfill({ json: [{
-    id: "b04-passed", input_key: input.key, output_key: "filtered-set", input, status: "passed", origin: "fixture",
-    result: {
-      status: "passed", prompt_set: filtered, candidate_prompts: filtered.prompts,
-      report: { threshold: 0.9, kept_ids: filtered.prompts.map((item: { id: string }) => item.id), issues: [],
-        rules: null, embedding_model: null, embedding_origin: "fixture", embedding_calls: 1,
-        generator_calls: 0, final_pairs: {
-          checked_pairs: 435, max_similarity: 0.8, all_pairs_below_threshold: true,
-          semantic_decisions: [{
-            left_id: filtered.prompts[0].id, right_id: filtered.prompts[1].id, similarity: 0.8,
-            verdict: "different_answers", reason: "Một câu hỏi cách pha, một câu hỏi cách bảo quản.",
-          }],
-        }, rounds: [], reviews: [{ round: 1, accepted_ids: ["refill-good"], rejected_ids: ["refill-bad"], uncertain_ids: [] }] },
-    },
-  }] }));
+  await page.route("**/api/b04/runs", route => route.fulfill({
+    json: [{
+      id: "b04-passed", input_key: input.key, output_key: "filtered-set", input, status: "passed", origin: "fixture",
+      result: {
+        status: "passed", prompt_set: filtered, candidate_prompts: filtered.prompts,
+        report: {
+          threshold: 0.9, kept_ids: filtered.prompts.map((item: { id: string }) => item.id), issues: [],
+          rules: null, embedding_model: null, embedding_origin: "fixture", embedding_calls: 1,
+          generator_calls: 0, final_pairs: {
+            checked_pairs: 435, max_similarity: 0.8, all_pairs_below_threshold: true,
+            semantic_decisions: [{
+              left_id: filtered.prompts[0].id, right_id: filtered.prompts[1].id, similarity: 0.8,
+              verdict: "different_answers", reason: "Một câu hỏi cách pha, một câu hỏi cách bảo quản.",
+            }],
+          }, rounds: [], reviews: [{ round: 1, accepted_ids: ["refill-good"], rejected_ids: ["refill-bad"], uncertain_ids: [] }]
+        },
+      },
+    }]
+  }));
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(updatedPromptSet.topics);
   await expect(page.getByRole("cell", { name: updatedPromptSet.prompts[0].text, exact: true })).toBeVisible();
@@ -144,6 +150,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByRole("button", { name: "Hủy tạo bộ mới" }).click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
   const setPicker = page.getByRole("combobox", { name: "Bộ câu hỏi", exact: true });
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Pha trà tại nhà · \d+ câu · Đã lưu$/);
   await page.getByRole("button", { name: /^Đổi tên bộ / }).click();
   await page.getByRole("textbox", { name: "Tên bộ câu hỏi" }).fill("  Bộ   mùa hè ");
   await page.getByRole("button", { name: "Lưu tên" }).click();
@@ -153,26 +160,19 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByRole("button", { name: "Giữ lại" }).click();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
 
-  await expect(dedupPanel).toBeVisible();
-  await expect(dedupPanel).not.toContainText("fixture-embedding");
-  await expect(dedupPanel).not.toContainText("fixture-chat");
+  const questionsRegion = page.getByRole("region", { name: "Câu hỏi khách hàng" });
+  await expect(dedupPanel).toHaveCount(0);
+  await expect(questionsRegion).not.toContainText("fixture-embedding");
+  await expect(questionsRegion).not.toContainText("fixture-chat");
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chi tiết kiểm tra B04", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Cần câu trả lời riêng · Một câu hỏi cách pha, một câu hỏi cách bảo quản.", { exact: true })).toHaveCount(0);
-  await page.getByText("Chi tiết kiểm tra B04", { exact: true }).click();
-  await expect(page.getByText("Bổ sung lượt 1 · 1 câu đạt · 1 câu bị loại · 0 câu chưa rõ.", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chi tiết kiểm tra B04", { exact: true })).toHaveCount(0);
   await expect(savedStep).toHaveAttribute("data-state", "done");
   await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè · /);
-
   await expect(page.getByLabel("Vòng bổ sung khi loại trùng")).toHaveCount(0);
-  await page.route("**/api/b04/runs", route => route.request().method() === "POST"
-    ? route.fulfill({ json: { status: "passed" } }) : route.fallback());
-  const runRequest = page.waitForRequest(request => request.url().endsWith("/api/b04/runs") && request.method() === "POST");
-  await page.getByText("Chạy lại lọc trùng", { exact: true }).click();
-  await page.getByRole("button", { name: "Lọc trùng lại" }).click();
-  expect((await runRequest).postDataJSON()).toMatchObject({ input_key: input.key, max_refills: 3, confirm_provider: true, refill_policy: "automatic", workflow_revision: "uc01-intents-v2" });
 
   // Deleting the only set returns the page to the first-run generator, also after a reload.
   await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
@@ -188,16 +188,22 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   const retained = filtered.prompts.slice(0, 29);
   const manualDraft = { ...input, key: "manual-draft", review_of: "missing-one" };
   let manualSaved = false;
-  const baseReport = { threshold: 0.9, kept_ids: retained.map((row: { id: string }) => row.id),
+  const baseReport = {
+    threshold: 0.9, kept_ids: retained.map((row: { id: string }) => row.id),
     issues: [{ code: "too_few_prompts", path: "/prompts" }, { code: "refill_limit_exhausted", path: "/generation" }], rules: null,
     embedding_model: null, embedding_origin: "fixture", embedding_calls: 1, generator_calls: 0,
-    final_pairs: null, rounds: [] };
-  const missingRun = { id: "missing-one", input_key: input.key, input, status: "not_passed", origin: "fixture",
-    result: { status: "not_passed", prompt_set: null, candidate_prompts: retained, report: baseReport } };
+    final_pairs: null, rounds: []
+  };
+  const missingRun = {
+    id: "missing-one", input_key: input.key, input, status: "not_passed", origin: "fixture",
+    result: { status: "not_passed", prompt_set: null, candidate_prompts: retained, report: baseReport }
+  };
   await page.route("**/api/b04/inputs", route => {
     if (route.request().method() === "POST") {
-      expect(route.request().postDataJSON()).toMatchObject({ review_of: "missing-one", choices: {},
-        addition: { text: "Làm sao đo lượng trà khi chỉ có thìa cà phê?", topic: filtered.topics[0] } });
+      expect(route.request().postDataJSON()).toMatchObject({
+        review_of: "missing-one", choices: {},
+        addition: { text: "Làm sao đo lượng trà khi chỉ có thìa cà phê?", topic: filtered.topics[0] }
+      });
       return route.fulfill({ json: manualDraft });
     }
     return route.fulfill({ json: [input, manualDraft] });
@@ -207,9 +213,13 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
       expect(route.request().postDataJSON()).toMatchObject({ input_key: manualDraft.key, max_refills: 0, confirm_provider: true });
       manualSaved = true;
     }
-    const checked = { ...missingRun, id: "manual-passed", input_key: manualDraft.key, input: manualDraft,
-      status: "passed", output_key: "manual-output", result: { status: "passed", prompt_set: filtered,
-        candidate_prompts: filtered.prompts, report: { ...baseReport, issues: [], kept_ids: filtered.prompts.map((row: { id: string }) => row.id) } } };
+    const checked = {
+      ...missingRun, id: "manual-passed", input_key: manualDraft.key, input: manualDraft,
+      status: "passed", output_key: "manual-output", result: {
+        status: "passed", prompt_set: filtered,
+        candidate_prompts: filtered.prompts, report: { ...baseReport, issues: [], kept_ids: filtered.prompts.map((row: { id: string }) => row.id) }
+      }
+    };
     return route.fulfill({ json: route.request().method() === "POST" ? checked : manualSaved ? [checked, missingRun] : [missingRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -223,62 +233,101 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   const manualCheck = manualForm.getByRole("button", { name: "Kiểm tra câu vừa nhập" });
   await manualCheck.click();
   await expect(manualForm).toHaveCount(0);
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(dedupPanel).toBeVisible();
+  await expect(dedupPanel).toHaveCount(0);
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
 
   let resumed = false;
-  const failedBatch = { ...missingRun, id: "failed-batch", max_refills: 3,
+  const failedBatch = {
+    ...missingRun, id: "failed-batch", max_refills: 3,
     input_key: manualDraft.key, input: manualDraft, status: "needs_review",
-    result: { ...missingRun.result, candidate_prompts: filtered.prompts,
-      report: { ...baseReport, pair_reviews: [{ round: 0, status: "failed", calls: 1,
-        judgments: [], missing_pairs: [{}, {}, {}, {}, {}], error: { code: "timeout_read", http_status: null, batch_size: 5 } }] } } };
+    result: {
+      ...missingRun.result, candidate_prompts: filtered.prompts,
+      report: {
+        ...baseReport, pair_reviews: [{
+          round: 0, status: "failed", calls: 1,
+          judgments: [], missing_pairs: [{}, {}, {}, {}, {}], error: { code: "timeout_read", http_status: null, batch_size: 5 }
+        }]
+      }
+    }
+  };
   await page.route("**/api/b04/runs", route => {
     if (route.request().method() === "POST") {
       expect(route.request().postDataJSON()).toMatchObject({ resume_of: "failed-batch", max_refills: 3 });
       resumed = true;
     }
-    const finished = { ...failedBatch, id: "resumed-batch", status: "passed", output_key: "resumed-output",
-      result: { ...failedBatch.result, status: "passed", prompt_set: filtered,
-        report: { ...baseReport, issues: [] } } };
+    const finished = {
+      ...failedBatch, id: "resumed-batch", status: "passed", output_key: "resumed-output",
+      result: {
+        ...failedBatch.result, status: "passed", prompt_set: filtered,
+        report: { ...baseReport, issues: [] }
+      }
+    };
     return route.fulfill({ json: route.request().method() === "POST" ? finished : resumed ? [finished, missingRun] : [failedBatch, missingRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
   const resumeButton = page.getByRole("button", { name: "Tiếp tục xử lý" });
   await expect(resumeButton).toBeEnabled();
   await resumeButton.click();
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   // Human decisions below 0.9 are saved; high-cosine pairs cannot bypass acceptance.
   const left = filtered.prompts[0], right = filtered.prompts[1];
   let humanSaved = false;
   let showHighPair = true;
   const humanDraft = { ...manualDraft, key: "human-draft", review_of: "human-review" };
-  const humanRun = { ...failedBatch, id: "human-review", status: "needs_review", result: {
-    ...failedBatch.result, candidate_prompts: filtered.prompts,
-    comparison_prompts: filtered.prompts, report: { ...baseReport,
-      rounds: [{ round: 0, input_count: 30, removed: [] }],
-      final_pairs: { semantic_decisions: [{ left_id: left.id, right_id: right.id, similarity: 0.85,
-        verdict: "same_answer", reason: "Cùng chủ đề" }] } } } };
+  const humanRun = {
+    ...failedBatch, id: "human-review", status: "needs_review", result: {
+      ...failedBatch.result, candidate_prompts: filtered.prompts,
+      comparison_prompts: filtered.prompts, report: {
+        ...baseReport,
+        rounds: [{ round: 0, input_count: 30, removed: [] }],
+        final_pairs: {
+          semantic_decisions: [{
+            left_id: left.id, right_id: right.id, similarity: 0.85,
+            verdict: "same_answer", reason: "Cùng chủ đề"
+          }]
+        }
+      }
+    }
+  };
   await page.route("**/api/b04/inputs", route => {
     if (route.request().method() === "POST") {
-      expect(route.request().postDataJSON()).toMatchObject({ review_of: "human-review",
-        distinct_pairs: [[left.id, right.id]], choices: { [left.id]: left.text, [right.id]: right.text } });
+      expect(route.request().postDataJSON()).toMatchObject({
+        review_of: "human-review",
+        distinct_pairs: [[left.id, right.id]], choices: { [left.id]: left.text, [right.id]: right.text }
+      });
       return route.fulfill({ json: humanDraft });
     }
     return route.fulfill({ json: [input, manualDraft, humanDraft] });
   });
   await page.route("**/api/b04/runs", route => {
     if (route.request().method() === "POST") humanSaved = true;
-    const finished = { ...humanRun, id: "human-passed", input_key: humanDraft.key, input: humanDraft,
-      status: "passed", output_key: "human-output", result: { ...humanRun.result, status: "passed",
-        prompt_set: filtered, candidate_prompts: filtered.prompts, report: { ...baseReport, issues: [], rounds: [] } } };
-    const high = { ...humanRun, result: { ...humanRun.result,
-      candidate_prompts: filtered.prompts.filter(row => row.id !== right.id), report: { ...humanRun.result.report,
-        rounds: [{ round: 0, input_count: 30, removed: [{ kept_id: left.id, dropped_id: right.id, similarity: 0.95 }] }],
-        final_pairs: { semantic_decisions: [{ left_id: left.id, right_id: right.id, similarity: 0.95,
-          verdict: "same_answer", reason: "Trùng theo ngưỡng cosine" }] } } } };
+    const finished = {
+      ...humanRun, id: "human-passed", input_key: humanDraft.key, input: humanDraft,
+      status: "passed", output_key: "human-output", result: {
+        ...humanRun.result, status: "passed",
+        prompt_set: filtered, candidate_prompts: filtered.prompts, report: { ...baseReport, issues: [], rounds: [] }
+      }
+    };
+    const high = {
+      ...humanRun, result: {
+        ...humanRun.result,
+        candidate_prompts: filtered.prompts.filter(row => row.id !== right.id), report: {
+          ...humanRun.result.report,
+          rounds: [{ round: 0, input_count: 30, removed: [{ kept_id: left.id, dropped_id: right.id, similarity: 0.95 }] }],
+          final_pairs: {
+            semantic_decisions: [{
+              left_id: left.id, right_id: right.id, similarity: 0.95,
+              verdict: "same_answer", reason: "Trùng theo ngưỡng cosine"
+            }]
+          }
+        }
+      }
+    };
     return route.fulfill({ json: route.request().method() === "POST" ? finished : humanSaved ? [finished, humanRun, missingRun] : [showHighPair ? high : humanRun, missingRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -294,13 +343,16 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByText("Đang giữ 30 câu", { exact: true })).toBeVisible();
   await expect(saveReview).toBeEnabled();
   await saveReview.click();
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(dedupPanel).toBeVisible();
+  await expect(dedupPanel).toHaveCount(0);
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
 
-  const legacyRun = { ...humanRun, id: "legacy-policy", input_key: input.key, input,
-    config: { retained_pair_report_version: 7 } };
+  const legacyRun = {
+    ...humanRun, id: "legacy-policy", input_key: input.key, input,
+    config: { retained_pair_report_version: 7 }
+  };
   const migratedInput = { ...humanDraft, key: "migrated-policy", review_of: legacyRun.id };
   let migrated = false;
   await page.route("**/api/b04/inputs", route => {
@@ -315,10 +367,14 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
       expect(route.request().postDataJSON().input_key).toBe(migratedInput.key);
       migrated = true;
     }
-    const done = { ...legacyRun, id: "migrated-result", input_key: migratedInput.key, input: migratedInput,
+    const done = {
+      ...legacyRun, id: "migrated-result", input_key: migratedInput.key, input: migratedInput,
       config: { retained_pair_report_version: 9 }, status: "passed", output_key: "migrated-output",
-      result: { ...legacyRun.result, status: "passed", prompt_set: filtered, candidate_prompts: filtered.prompts,
-        report: { ...baseReport, issues: [], rounds: [] } } };
+      result: {
+        ...legacyRun.result, status: "passed", prompt_set: filtered, candidate_prompts: filtered.prompts,
+        report: { ...baseReport, issues: [], rounds: [] }
+      }
+    };
     return route.fulfill({ json: route.request().method() === "POST" ? done : migrated ? [done, legacyRun] : [legacyRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -326,7 +382,8 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(migrateButton).toBeEnabled();
   await expect(page.getByRole("radio", { name: "Giữ cả hai" })).toHaveCount(0);
   await migrateButton.click();
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toBeVisible();
+  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
@@ -355,7 +412,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveCount(0);
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Thanh điều hướng chính" })
     .getByRole("button", { name: "Folia, về trang chủ" })).toBeVisible();
@@ -456,23 +513,31 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
   const account = { username: `edit_brand_${Date.now().toString(36)}`, password: "password123" };
   expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
-  const response = await page.request.post("/api/newsrooms", { data: { name: "Sổ tay thử", brand: {
-    name: "Nếp Giấy", description: "Sổ tay giấy dùng cho sinh viên đại học.", audience: "Sinh viên ghi bài", voice: "Gần gũi, dễ đọc",
-  } } });
+  const response = await page.request.post("/api/newsrooms", {
+    data: {
+      name: "Sổ tay thử", brand: {
+        name: "Nếp Giấy", description: "Sổ tay giấy dùng cho sinh viên đại học.", audience: "Sinh viên ghi bài", voice: "Gần gũi, dễ đọc",
+      }
+    }
+  });
   expect(response.ok()).toBeTruthy();
   const room = await response.json();
   const headers = { "X-Folio-Newsroom": room.id };
   const source = await (await page.request.get("/api/brand-profiles/from-workspace", { headers })).json();
-  const seed = await page.request.post("/api/brand-profiles/from-workspace", { headers, data: {
-    expectedBrandHash: source.brandHash, personas: [{ name: "Lan", need: "Cần sổ dễ mang lên lớp." }],
-  } });
+  const seed = await page.request.post("/api/brand-profiles/from-workspace", {
+    headers, data: {
+      expectedBrandHash: source.brandHash, personas: [{ name: "Lan", need: "Cần sổ dễ mang lên lớp." }],
+    }
+  });
   expect(seed.ok(), await seed.text()).toBeTruthy();
   const { profile: first } = await seed.json();
   const versionPath = `/api/brand-profiles/${first.id}/versions/1`;
   const preview = await (await page.request.get(`${versionPath}/preview`, { headers })).json();
-  expect((await page.request.post(`${versionPath}/activate`, { headers, data: {
-    confirm: true, expectedBrandHash: preview.baseBrandHash,
-  } })).ok()).toBeTruthy();
+  expect((await page.request.post(`${versionPath}/activate`, {
+    headers, data: {
+      confirm: true, expectedBrandHash: preview.baseBrandHash,
+    }
+  })).ok()).toBeTruthy();
 
   await page.goto(`/#newsrooms/${room.id}/brand-workflow`);
   const edit = page.getByRole("button", { name: "Chỉnh sửa", exact: true });

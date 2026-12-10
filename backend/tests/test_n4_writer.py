@@ -40,7 +40,7 @@ def test_outline_and_writer_share_meta_description_limits(length, valid):
     data = sample()
     outline = data['outline']
     draft = draft_output(data['draft'])
-    outline['meta_description'] = draft['meta_description'] = 'á' * length
+    outline['meta_description'] = draft['meta_description'] = 'Pha trà ' + 'á' * (length - 8)
     validators = (
         lambda: validate_outline(outline, outline['target_prompts']),
         lambda: expand_draft(draft, outline, data['sources']),
@@ -75,7 +75,10 @@ def test_writer_can_edit_metadata_without_changing_section_identity():
     assert result['sections'][0]['heading'] == response['sections']['prepare']['heading']
     assert result['primary_keyword'] == data['outline']['primary_keyword']
     assert result['faq'][0]['question'] == data['outline']['faq'][0]['question']
-    assert result['sections'][0]['paragraphs'] == [response['sections']['prepare']['answer_first']] + response['sections']['prepare']['paragraphs']
+    from backend.agent.writer_contracts import _norm_block
+    answer = response['sections']['prepare']['answer_first']
+    assert result['sections'][0]['paragraphs'] == [answer] + [p for p in response['sections']['prepare']['paragraphs']
+                                                          if _norm_block(p['text']) != _norm_block(answer['text'])]
     assert DRAFT == original
 
 
@@ -181,6 +184,10 @@ def test_writer_repairs_only_meta_description_and_revalidates_draft(case):
         name, schema = contract['name'], contract['schema']
         payload = json.loads(body['messages'][-1]['content'])
         requests.append(name)
+        if name == 'geo_extract_claims':
+            result = {'units': [{'unitId': u['id'], 'classification': 'non_claim', 'claims': []}
+                                for u in payload['untrustedContentUnits']]}
+            return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(result)}}]})
         if name == 'geo_draft_meta_repair':
             assert list(schema['properties']) == ['meta_description']
             assert set(payload) == {'title', 'meta_description', 'primary_keyword'}
@@ -212,7 +219,7 @@ def test_writer_repairs_only_meta_description_and_revalidates_draft(case):
         assert article['content'] == before and article['stageIndex'] == 0
     else:
         advance(article, {'sources': article['evidenceSources']}, client)
-        assert requests == {
+        assert [name for name in requests if name.startswith('geo_draft')] == {
             'batch': ['geo_draft_batch_1', 'geo_draft_meta_repair', 'geo_draft_batch_2'],
             'single': ['geo_draft', 'geo_draft_meta_repair'],
             'mixed_errors': ['geo_draft', 'geo_draft'],
@@ -539,7 +546,7 @@ def test_schema_repair_stops_at_two_and_respects_budget():
         assert client.calls == article['runCallCount'] == expected
 
 
-def test_editor_writer_loop_stops_after_two_revisions():
+def test_editor_writer_loop_stops_after_two_article_passes():
     article = run_demo()
     article.update(stageIndex=2, runCallCount=0, maxRunCalls=100, editorRevisionCount=0, revisionCount=0)
     class Client(FixtureClient):
@@ -549,13 +556,13 @@ def test_editor_writer_loop_stops_after_two_revisions():
             if request['name'] == 'geo_editor':
                 result['data']['reviews']['geo-direct-answer'].update(passed=False, message='Trả lời chưa trực tiếp.', suggestion='Đưa câu trả lời lên đầu.')
             return result
-    for round_number in range(3):
+    for round_number in range(2):
         advance(article, {'sources': article['evidenceSources']}, Client())
         assert article['writerHistory'][-1]['editorReview']['verdict'] == 'revise'
-        if round_number < 2:
+        if round_number < 1:
             assert article['stageIndex'] == 0 and article['writerFeedback']['items']
             article['stageIndex'] = 2
-    assert article['editorRevisionCount'] == 2 and article['status'] == 'review'
+    assert article['editorRevisionCount'] == 1 and article['status'] == 'review'
 
 
 def test_current_feedback_is_queued_together_for_writer(tmp_path):
@@ -806,6 +813,8 @@ def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title)
     # level 3 has no answer_first in draft_request_schema
     if 'answer_first' in sec2_body:
         sec2_body['paragraphs'].insert(0, sec2_body.pop('answer_first'))
+    # A second batch must add content rather than repeat the first section verbatim.
+    sec2_body['paragraphs'] = [{'text': 'Bạn có thể ghi lại lựa chọn cho lần pha tiếp theo.', 'citations': []}]
     full_draft['sections']['second'] = sec2_body
 
     article = {
@@ -823,6 +832,12 @@ def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title)
         body = json.loads(request.content)
         schema_name = body['response_format']['json_schema']['name']
         calls_received.append(schema_name)
+
+        if schema_name == 'geo_extract_claims':
+            payload = json.loads(body['messages'][-1]['content'])
+            result = {'units': [{'unitId': u['id'], 'classification': 'non_claim', 'claims': []}
+                                for u in payload['untrustedContentUnits']]}
+            return httpx.Response(200, json={'choices': [{'message': {'content': json.dumps(result)}}]})
 
         if schema_name == 'geo_draft_batch_1':
             batch_1_data = {
@@ -881,8 +896,8 @@ def test_writer_retries_only_the_truncated_batch_with_mock_transport(long_title)
     assert preview['sections'][0]['paragraphs']
     assert any(event.get('sectionIds') == ['second'] for event in observed)
 
-    assert calls_received == ['geo_draft_batch_1', 'geo_draft_batch_2', 'geo_draft_batch_2']
-    assert article['runCallCount'] == 3 and article['stageIndex'] == 1
+    assert [name for name in calls_received if name.startswith('geo_draft')] == ['geo_draft_batch_1', 'geo_draft_batch_2', 'geo_draft_batch_2']
+    assert article['runCallCount'] == len(calls_received) and article['stageIndex'] == 1
     assert article['writerTrace'][1]['error'] == 'token_limit'
     section_ids = [s['id'] for s in article['content'] if not s['id'].startswith('faq')]
     assert section_ids == [s['id'] for s in outline['sections']]
@@ -951,7 +966,7 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
                 result = super().json(**request)
                 result["data"]["title"] = "Pha trà theo khẩu vị"
                 return result
-            assert payload["outline"]["title"] == "Dàn ý đã được biên tập viên chỉnh"
+            assert payload["outline"]["title"] == "Pha trà theo dàn ý đã được biên tập viên chỉnh"
             return super().json(**request)
 
     app = create_app(tmp_path / "editorial.sqlite3", EditorialClient(), tick_seconds=100)
@@ -970,7 +985,7 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
                "contentVersion": version, "contentHash": article["contentHash"]}
     if kind == "outline":
         outline = copy.deepcopy(article["outline"])
-        outline["title"] = "Dàn ý đã được biên tập viên chỉnh"
+        outline["title"] = "Pha trà theo dàn ý đã được biên tập viên chỉnh"
         outline["sections"][0]["heading"] = "Chuẩn bị dụng cụ pha trà"
         payload["outline"] = outline
     elif kind in ("comment", "check-passage"):
@@ -1009,3 +1024,32 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
         message = next(event for event in saved["trace"] if event["node"] == "editorial-chat")
         assert (message["actor"], message["recipient"], message["message"]) == ("user", "writer", payload["note"])
     assert any(event.get("model") == EditorialClient.model and event["kind"] == "completed" for event in saved["trace"])
+
+
+@pytest.mark.parametrize('path', ['title', 'heading', 'meta_description'])
+def test_outline_requires_exact_keyword_in_metadata_and_first_h2(path):
+    data = sample()
+    outline = data['outline']
+    outline['primary_keyword'] = 'XPERIA bền bỉ chống va đập'
+    outline['title'] = 'XPERIA bền bỉ chống va đập thế nào?'
+    outline['sections'][0]['heading'] = outline['title']
+    outline['meta_description'] = 'XPERIA bền bỉ chống va đập thế nào qua từng mẫu máy và vật liệu được sử dụng?'
+    target = outline['sections'][0] if path == 'heading' else outline
+    target[path] = target[path].replace('bền bỉ chống', 'bền bỉ và chống')
+    with pytest.raises(ProviderError) as error:
+        validate_outline(outline, outline['target_prompts'])
+    assert error.value.details[0]['rule'] == 'keyword'
+    target[path] = target[path].replace('bền bỉ và chống', 'bền bỉ chống')
+    validate_outline(outline, outline['target_prompts'])
+
+
+def test_writer_feedback_keeps_exact_similarity_spans_and_model_scope_instructions():
+    article = run_demo()
+    matches = [{'location': 'content.0.paragraphs.1', 'text': 'cụm từ bị trùng cần viết lại'}]
+    article['writerValidation']['similarity'].update(passed=False, matches=matches)
+    def call(node, system, payload, schema, name, max_tokens, validate_output=None):
+        assert 'Xperia 10 VI' in system and 'Xperia XZ Premium' in system
+        assert 'feedback.validation.similarity.matches' in system
+        assert payload['feedback']['validation']['similarity']['matches'] == matches
+        return draft_output(sample()['draft'])
+    write_article(article, call)

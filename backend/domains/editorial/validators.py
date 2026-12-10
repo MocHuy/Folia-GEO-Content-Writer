@@ -62,6 +62,24 @@ def validate_article(article, related=(), comparison_sources=None):
             if not paragraphs or not 1 <= len(words(paragraphs[0])) <= 60:
                 answer_failures.append((f'content.{i}.paragraphs.0' if paragraphs else f'content.{i}.heading', 'H2 cần mở bằng đoạn trả lời dài 1-60 từ.'))
     check('geo-answer-first', 'geo', answer_failures, 'Đặt đoạn trả lời trực tiếp tối đa 60 từ ngay dưới H2.')
+    seen_passages, repeated = {}, []
+    for i, section in enumerate(content):
+        # FAQ answers intentionally restate an answer; inspect the main narrative.
+        if section.get('id', '').startswith('faq-'):
+            continue
+        for field in ('paragraphs', 'list'):
+            for j, text in enumerate(section.get(field, [])):
+                path = f'content.{i}.{field}.{j}'
+                for sentence in re.split(r'(?<=[.!?])\s+', clean(text)):
+                    normalized = tuple(words(sentence))
+                    if len(normalized) < 12:
+                        continue
+                    if normalized in seen_passages:
+                        repeated.append((path, 'Câu lặp với ' + seen_passages[normalized] + '.'))
+                    else:
+                        seen_passages[normalized] = path
+    check('geo-duplicate-passages', 'geo', repeated,
+          'Bỏ câu lặp hoặc viết phần triển khai bổ sung, không chép answer-first hay đoạn văn sang danh sách.')
     tables = [s.get('table', []) for s in content]
     valid_table = any(len(t) >= 2 and len(t[0]) >= 2 and all(len(row) == len(t[0]) for row in t) for t in tables)
     check('geo-table', 'geo', [] if valid_table else [('article', 'Thiếu bảng có header và dữ liệu, ít nhất hai cột.')], 'Thêm một bảng có dữ liệu và các cột nhất quán.')
@@ -123,7 +141,8 @@ def validate_article(article, related=(), comparison_sources=None):
     pronoun_failures = [(path, f'Xưng hô chưa đúng hồ sơ: {term}') for path, text in brand_blocks for term in disallowed if has_phrase(text, term)]
     if not allowed:
         pronoun_failures.append(('article', 'Hồ sơ chưa có quy tắc xưng hô rõ ràng.'))
-    check('brand-pronouns', 'brand', pronoun_failures, 'Chốt cách xưng hô trong brand profile rồi dùng nhất quán.')
+    check('brand-pronouns', 'brand', pronoun_failures, 'Chốt cách xưng hô trong brand profile rồi dùng nhất quán.',
+          'error' if allowed else 'warning')
     key_words = words(keyword)
     all_words = body_words(article)
     hits = sum(all_words[i:i + len(key_words)] == key_words for i in range(len(all_words) - len(key_words) + 1)) if key_words else 0

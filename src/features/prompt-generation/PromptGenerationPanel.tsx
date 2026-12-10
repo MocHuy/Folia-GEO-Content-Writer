@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
-import { ArrowRight, CheckCircle2, CircleAlert, Sparkles } from "lucide-react";
+import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import { ArrowRight, Check, CheckCircle2, CircleAlert, Loader2, Pencil, Plus, Sparkles, X } from "lucide-react";
 import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
 import { intentLabels } from "./types";
@@ -16,15 +16,27 @@ function shortPersona(full: string) {
   return name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name || full;
 }
 
-export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult }: {
+export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult, initialTopics = [], suggestTopics, showTechnical = true, compactHeaderRight }: {
   brand: BrandProfile; generate: PromptGenerator; mode: "fixture" | "provider"; sampleTopics?: string[];
   deduplicate?: SemanticDeduplicator;
   handoff?: PromptHandoff;
   initialResult?: PromptResult;
+  initialTopics?: string[];
+  suggestTopics?: (profile: BrandProfile) => Promise<string[]>;
+  showTechnical?: boolean;
+  compactHeaderRight?: ReactNode;
   suppliedResult?: PromptResult; suppliedDedup?: SemanticDedupResult | null; pairReview?: ReactNode;
 }) {
   const id = useId();
-  const [topicsText, setTopicsText] = useState(() => initialResult?.prompt_set.topics.join("\n") ?? "");
+  const seedTopics = initialResult?.prompt_set.topics ?? initialTopics;
+  const [topicsText, setTopicsText] = useState(() => seedTopics.join("\n"));
+  const [topicItems, setTopicItems] = useState<string[]>(() => seedTopics.slice(0, 3));
+  const [topicDraft, setTopicDraft] = useState("");
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState("");
+  const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  const [aiSuggestLoading, setAiSuggestLoading] = useState(false);
+  const [aiSuggestError, setAiSuggestError] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PromptResult | null>(initialResult ?? null);
   const [failure, setFailure] = useState<PromptFailure | null>(null);
@@ -35,11 +47,15 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const [topicFilter, setTopicFilter] = useState("");
   const [showCompared, setShowCompared] = useState(false);
   const ticket = useRef(0);
+  const initialTopicsKey = seedTopics.join("\n");
   useEffect(() => {
     ticket.current += 1;
     setResult(initialResult ?? null); setFailure(null); setError(""); setBusy(false); setDedupResult(null); setDedupBusy(false);
+    setTopicsText(initialTopicsKey);
+    setTopicItems(initialTopicsKey ? initialTopicsKey.split("\n").map(t => t.trim()).filter(Boolean).slice(0, 3) : []);
+    setTopicDraft(""); setEditingIndex(null); setEditingDraft("");
     return () => { ticket.current += 1; };
-  }, [brand, generate, mode, initialResult]);
+  }, [brand, generate, mode, initialResult, initialTopicsKey]);
   useEffect(() => {
     ticket.current += 1; setDedupResult(null); setDedupBusy(false); setBusy(false);
     return () => { ticket.current += 1; };
@@ -50,13 +66,111 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   useEffect(() => {
     onResultChange?.(result?.report.passed ? result : undefined);
   }, [onResultChange, result]);
-  const locked = busy || Boolean(handoff?.pending);
+  const locked = busy || Boolean(handoff?.pending) || Boolean(handoff?.backgroundBusy);
   const saved = !!result && (!!result.savedInputKey || result.prompt_set === handoff?.savedSet);
   // Once Lọc trùng shows the saved set, this panel is only the topic line unless the user reopens it.
   const compact = !!handoff?.collapsed && !busy && !error && !handoff.error;
-  // In the merged questions page the topic entry is one quiet block: title, field, count and action.
+  // In the merged questions page the topic entry is an interactive 1-3 topic card list with inline edit & AI suggest.
   const integratedForm = !!handoff?.integrated && !suppliedResult && !compact && mode !== "fixture";
-  const topicCount = topicsText.split("\n").map(t => t.trim()).filter(Boolean).length;
+  const draftParts = topicDraft.split("\n").map(t => t.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const effectiveTopics = integratedForm
+    ? [...topicItems, ...draftParts.filter(part => !topicItems.some(t => t.toLowerCase() === part.toLowerCase()))]
+    : topicsText.split("\n").map(t => t.trim()).filter(Boolean);
+  const topicCount = effectiveTopics.length;
+  const topicsFull = topicItems.length >= 3;
+
+  function syncTopicItems(next: string[]) {
+    if (!handoff?.collapsed) handoff?.onProgress?.("idle");
+    ticket.current += 1;
+    setTopicItems(next);
+    setTopicsText(next.join("\n"));
+    setResult(null); setFailure(null); setError(""); setBusy(false); setDedupResult(null); setDedupBusy(false);
+  }
+
+  function addTopicsFromDraft() {
+    if (!draftParts.length || topicsFull) return;
+    const next = [...topicItems];
+    for (const part of draftParts) {
+      if (next.length >= 3) break;
+      if (Array.from(part).length > 160) {
+        setError("Mỗi chủ đề tối đa 160 ký tự.");
+        return;
+      }
+      if (next.some(item => item.toLowerCase() === part.toLowerCase())) {
+        setError("Chủ đề này đã có trong danh sách.");
+        return;
+      }
+      next.push(part);
+    }
+    syncTopicItems(next);
+    setTopicDraft("");
+  }
+
+  function removeTopicAt(index: number) {
+    if (editingIndex === index) {
+      setEditingIndex(null);
+      setEditingDraft("");
+    }
+    syncTopicItems(topicItems.filter((_, i) => i !== index));
+  }
+
+  function startEditTopic(index: number) {
+    setEditingIndex(index);
+    setEditingDraft(topicItems[index] ?? "");
+    setError("");
+  }
+
+  function saveEditTopic() {
+    if (editingIndex === null) return;
+    const clean = editingDraft.trim().replace(/\s+/g, " ");
+    if (!clean) {
+      setError("Chủ đề không được để trống.");
+      return;
+    }
+    if (Array.from(clean).length > 160) {
+      setError("Mỗi chủ đề tối đa 160 ký tự.");
+      return;
+    }
+    if (topicItems.some((item, i) => i !== editingIndex && item.toLowerCase() === clean.toLowerCase())) {
+      setError("Chủ đề này đã trùng với chủ đề khác.");
+      return;
+    }
+    syncTopicItems(topicItems.map((item, i) => i === editingIndex ? clean : item));
+    setEditingIndex(null);
+    setEditingDraft("");
+  }
+
+  function toggleSuggestedTopic(topic: string) {
+    setError("");
+    const existsIndex = topicItems.findIndex(item => item.toLowerCase() === topic.toLowerCase());
+    if (existsIndex >= 0) {
+      removeTopicAt(existsIndex);
+      return;
+    }
+    if (topicItems.length >= 3) return;
+    syncTopicItems([...topicItems, topic]);
+  }
+
+  async function requestAiTopics() {
+    if (!suggestTopics || aiSuggestLoading || locked) return;
+    setAiSuggestLoading(true);
+    setAiSuggestError("");
+    try {
+      const list = await suggestTopics(brand);
+      setAiSuggestions(list);
+    } catch (cause) {
+      setAiSuggestError(cause instanceof Error ? cause.message : "Chưa gợi ý được chủ đề bằng AI.");
+    } finally {
+      setAiSuggestLoading(false);
+    }
+  }
+
+  function handleDraftKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (topicDraft.trim() && !topicsFull) addTopicsFromDraft();
+    }
+  }
 
   function edit(text: string) {
     // While a saved set stands, typing new topics does not reset its progress until Tạo bộ câu hỏi.
@@ -69,9 +183,15 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     event.preventDefault();
     if (locked) return;
     setError(""); setResult(null); setFailure(null); setIntentFilter(""); setTopicFilter(""); setDedupResult(null);
-    const topics = topicsText.split("\n").map(t => t.trim()).filter(Boolean);
+    const topics = integratedForm ? effectiveTopics : topicsText.split("\n").map(t => t.trim()).filter(Boolean);
     if (topics.length < 1 || topics.length > 3 || topics.some(t => Array.from(t).length > 160)) {
-      setError("Nhập 1-3 chủ đề, mỗi dòng một chủ đề, tối đa 160 ký tự/chủ đề."); return;
+      setError("Nhập 1-3 chủ đề, mỗi chủ đề tối đa 160 ký tự."); return;
+    }
+    if (integratedForm) {
+      setTopicItems(topics);
+      setTopicsText(topics.join("\n"));
+      setTopicDraft("");
+      setEditingIndex(null);
     }
     const current = ++ticket.current;
     setBusy(true);
@@ -79,7 +199,18 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     try {
       const value = await generate(brand, topics);
       if (current !== ticket.current) return;
-      if ("error" in value) { setFailure(value); setError(value.error.message); handoff?.onProgress?.("failed"); return; }
+      if ("error" in value) {
+        setFailure(value);
+        const keepPlainError = showTechnical ||
+          value.error.clarification_questions.length > 0 ||
+          value.error.code === "competitors_required" ||
+          value.error.code === "client_unavailable";
+        setError(keepPlainError
+          ? value.error.message
+          : "AI chưa hoàn tất được bộ câu hỏi đạt chuẩn ở lượt này. Bạn bấm “Tạo bộ câu hỏi” để thử lại nhé.");
+        handoff?.onProgress?.("failed");
+        return;
+      }
       if (value.origin !== mode) throw new Error("Nguồn kết quả không khớp chế độ sinh prompt.");
       if (value.prompt_set.brand_profile.id !== brand.id || value.prompt_set.brand_profile.version !== brand.version)
         throw new Error("Kết quả thuộc phiên bản thương hiệu khác.");
@@ -104,7 +235,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       const value = await deduplicate(brand, structuredClone(result.prompt_set));
       if (current !== ticket.current) return;
       if (value.status === "passed" && (!value.prompt_set || value.prompt_set.id !== result.prompt_set.id ||
-          value.prompt_set.version !== result.prompt_set.version + 1))
+        value.prompt_set.version !== result.prompt_set.version + 1))
         throw new Error("Kết quả B04 không khớp phiên bản đầu vào.");
       setDedupResult(value);
     } catch (cause) {
@@ -130,18 +261,18 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   // While pairs wait for a decision, the pair list is the page; counts, codes and the full table fold away.
   const reviewing = !!dedupResult && dedupResult.status !== "passed" && !!pairReview;
   const b04Details = dedupResult && <details className="prompt-tech">
-        <summary>Chi tiết kiểm tra B04</summary>
-        {reviewing && issues.length > 0 && <p>Vi phạm hiện tại: {issues.map(i => issueLabel(i.code)).join("; ")}.</p>}
-        {dedupResult.report.reviews?.filter(review => review.accepted_ids).map(review => <p key={review.round}>
-          Bổ sung lượt {review.round} · {review.accepted_ids?.length} câu đạt · {review.rejected_ids?.length ?? 0} câu bị loại · {review.uncertain_ids?.length ?? 0} câu chưa rõ.
-        </p>)}
-        <p>Ngưỡng cosine {formatScore(dedupResult.report.threshold)} · {dedupResult.report.embedding_calls} lượt gọi embedding.</p>
-        {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp · Cosine lớn nhất {formatScore(dedupResult.report.final_pairs.max_similarity)}.</p>}
-        <p>{dedupResult.report.embedding_origin === "fixture" ? "Dùng vector giả lập." : "Vector từ client embedding đã cấu hình."} Kiểm tra tự động chưa đánh giá toàn bộ chất lượng ngữ nghĩa.</p>
-        {!!dedupResult.report.reviews?.length && <details className="prompt-tech-raw">
-          <summary>Chi tiết kỹ thuật</summary><pre>{JSON.stringify(dedupResult.report.reviews, null, 2)}</pre>
-        </details>}
-      </details>;
+    <summary>Chi tiết kiểm tra B04</summary>
+    {reviewing && issues.length > 0 && <p>Vi phạm hiện tại: {issues.map(i => issueLabel(i.code)).join("; ")}.</p>}
+    {dedupResult.report.reviews?.filter(review => review.accepted_ids).map(review => <p key={review.round}>
+      Bổ sung lượt {review.round} · {review.accepted_ids?.length} câu đạt · {review.rejected_ids?.length ?? 0} câu bị loại · {review.uncertain_ids?.length ?? 0} câu chưa rõ.
+    </p>)}
+    <p>Ngưỡng cosine {formatScore(dedupResult.report.threshold)} · {dedupResult.report.embedding_calls} lượt gọi embedding.</p>
+    {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp · Cosine lớn nhất {formatScore(dedupResult.report.final_pairs.max_similarity)}.</p>}
+    <p>{dedupResult.report.embedding_origin === "fixture" ? "Dùng vector giả lập." : "Vector từ client embedding đã cấu hình."} Kiểm tra tự động chưa đánh giá toàn bộ chất lượng ngữ nghĩa.</p>
+    {!!dedupResult.report.reviews?.length && <details className="prompt-tech-raw">
+      <summary>Chi tiết kỹ thuật</summary><pre>{JSON.stringify(dedupResult.report.reviews, null, 2)}</pre>
+    </details>}
+  </details>;
   return <section className="prompt-generation" aria-label="Sinh và kiểm tra bộ câu hỏi" aria-busy={locked}>
     {/* A supplied set is shown under the brand line already on the page; fixtures keep their label. */}
     {(!suppliedResult || mode === "fixture") && !integratedForm && <div className="prompt-toolbar">
@@ -149,27 +280,176 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       {mode === "fixture" && <span className="prompt-mode">{suppliedResult ? "Bộ câu hỏi mẫu" : "Mẫu offline · Không gọi AI"}</span>}
       {mode === "fixture" && sampleTopics.length > 0 && <button className="button" type="button" disabled={busy}
         onClick={() => edit(sampleTopics.join("\n"))}>Điền chủ đề mẫu</button>}
+      {compact && compactHeaderRight}
     </div>}
     {!suppliedResult && compact && <div className="prompt-topic-summary">
-      <span className="prompt-topic-summary-label">Chủ đề</span>
-      <ul aria-label="Chủ đề đã dùng">{topicsText.split("\n").map(t => t.trim()).filter(Boolean).map(topic => <li key={topic}>{topic}</li>)}</ul>
+      <span className="sr-only">Chủ đề</span>
+      <ul aria-label="Chủ đề đã dùng">
+        {(handoff?.savedSet?.topics ?? topicsText.split("\n")).map(t => t.trim()).filter(Boolean).map(topic => (
+          <li key={topic} title={topic}>{topic}</li>
+        ))}
+      </ul>
     </div>}
     {integratedForm && <form className="prompt-topic-new" onSubmit={submit} noValidate>
       <div className="prompt-topic-new-head">
-        <label htmlFor={`${id}-topics`}>Chủ đề được chọn</label>
-        <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"} · Hồ sơ v{brand.version}</span>
+        <div className="prompt-topic-new-title">
+          <label htmlFor={`${id}-topics`}>Chủ đề được chọn</label>
+          <div className="prompt-profile-meta">
+            <span className="prompt-profile-name">
+              {brand.attributes.name || "Chưa có tên thương hiệu"} · Hồ sơ v{brand.version}
+            </span>
+            <span className="prompt-profile-sep" aria-hidden="true">·</span>
+            <span className="prompt-profile-stat">
+              {brand.attributes.personas.length} chân dung
+              {(brand.attributes.competitors?.length ?? 0) > 0 ? ` · ${brand.attributes.competitors.length} đối thủ` : ""}
+            </span>
+          </div>
+        </div>
+        {!locked && suggestTopics && (
+          <button
+            type="button"
+            className="button button-secondary prompt-topic-suggest-btn"
+            disabled={aiSuggestLoading}
+            onClick={() => void requestAiTopics()}
+          >
+            {aiSuggestLoading ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Sparkles size={14} aria-hidden="true" />}
+            {aiSuggestLoading ? "Đang gợi ý…" : "Gợi ý chủ đề AI"}
+          </button>
+        )}
       </div>
-      <p className="prompt-topic-new-lead" id={`${id}-hint`}>Khách hàng thường hỏi AI về điều gì? Nhập 1 đến 3 chủ đề, mỗi dòng một chủ đề.</p>
-      <textarea id={`${id}-topics`} rows={4} value={topicsText} disabled={locked}
-        aria-describedby={`${id}-hint ${id}-count`} onChange={e => edit(e.target.value)}
-        placeholder={`Ví dụ:
-Cách pha cà phê phin tại nhà
-Chọn hạt cà phê theo mức rang`} />
+      <p className="prompt-topic-new-lead" id={`${id}-hint`}>
+        Chọn 1 đến 3 chủ đề trọng tâm để AI sinh bộ câu hỏi khách hàng theo đúng chân dung và ý định tìm kiếm.
+      </p>
+
+      {topicItems.length > 0 && (
+        <ol className="prompt-topic-cards" aria-label="Danh sách chủ đề đã chọn">
+          {topicItems.map((topic, index) => (
+            <li key={`${topic}-${index}`} className="prompt-topic-card">
+              <span className="prompt-topic-num" aria-hidden="true">{index + 1}</span>
+              {editingIndex === index ? (
+                <div className="prompt-topic-edit-row">
+                  <input
+                    type="text"
+                    value={editingDraft}
+                    maxLength={160}
+                    autoFocus
+                    disabled={locked}
+                    aria-label={`Sửa chủ đề ${index + 1}`}
+                    onChange={e => setEditingDraft(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") { e.preventDefault(); saveEditTopic(); }
+                      else if (e.key === "Escape") { setEditingIndex(null); setEditingDraft(""); }
+                    }}
+                  />
+                  <button type="button" className="button button-secondary prompt-topic-row-btn" onClick={saveEditTopic}>
+                    <Check size={13} aria-hidden="true" /> Lưu
+                  </button>
+                  <button type="button" className="button button-secondary prompt-topic-row-btn" onClick={() => { setEditingIndex(null); setEditingDraft(""); }}>
+                    Hủy
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <span className="prompt-topic-card-text">{topic}</span>
+                  {!locked && <div className="prompt-topic-card-actions">
+                    <button
+                      type="button"
+                      className="prompt-topic-icon-btn"
+                      aria-label={`Sửa chủ đề ${topic}`}
+                      title="Sửa chủ đề"
+                      onClick={() => startEditTopic(index)}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="prompt-topic-icon-btn is-danger"
+                      aria-label={`Xóa chủ đề ${topic}`}
+                      title="Xóa chủ đề"
+                      onClick={() => removeTopicAt(index)}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>}
+                </>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {!locked && <div className="prompt-topic-input-bar">
+        <input
+          id={`${id}-topics`}
+          type="text"
+          value={topicDraft}
+          maxLength={160}
+          disabled={topicsFull}
+          aria-describedby={`${id}-hint ${id}-count`}
+          onChange={e => {
+            if (!handoff?.collapsed) handoff?.onProgress?.("idle");
+            setTopicDraft(e.target.value);
+            if (error) setError("");
+          }}
+          onKeyDown={handleDraftKeyDown}
+          placeholder={
+            topicsFull
+              ? "Đã đủ 3/3 chủ đề, sửa hoặc xóa bớt để thêm chủ đề mới"
+              : "Nhập chủ đề mới rồi nhấn Enter hoặc bấm Thêm…"
+          }
+        />
+        <button
+          type="button"
+          className="button button-secondary prompt-topic-add-btn"
+          disabled={topicsFull || !topicDraft.trim()}
+          onClick={addTopicsFromDraft}
+        >
+          <Plus size={14} aria-hidden="true" />
+          Thêm chủ đề
+        </button>
+      </div>}
+
+      {aiSuggestError && <p className="error-inline" role="alert">{aiSuggestError}</p>}
+
+      {!locked && aiSuggestions.length > 0 && (
+        <div className="prompt-topic-ai-box">
+          <span className="prompt-topic-ai-label">
+            <Sparkles size={12} aria-hidden="true" /> Chọn nhanh từ gợi ý AI
+          </span>
+          <div className="prompt-topic-ai-list" role="group" aria-label="Gợi ý chủ đề từ AI">
+            {aiSuggestions.map(item => {
+              const selected = topicItems.some(t => t.toLowerCase() === item.toLowerCase());
+              return (
+                <button
+                  key={item}
+                  type="button"
+                  className={`prompt-topic-ai-option${selected ? " is-selected" : ""}`}
+                  aria-pressed={selected}
+                  disabled={locked || (!selected && topicsFull)}
+                  onClick={() => toggleSuggestedTopic(item)}
+                >
+                  <span className="prompt-topic-ai-check" aria-hidden="true">
+                    {selected && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  <span>{item}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="prompt-topic-new-foot">
         <span id={`${id}-count`} className="prompt-topic-count" data-state={topicCount > 3 ? "over" : topicCount ? "ok" : "empty"}>
           {topicCount > 3 ? `${topicCount} chủ đề, tối đa 3` : `${topicCount}/3 chủ đề`}</span>
-        <small>AI sinh 30 câu hỏi, tự kiểm tra quy tắc, lọc câu trùng nghĩa và bổ sung nếu thiếu. Thường mất vài phút.</small>
-        <button className="button button-primary" disabled={locked || !topicCount}><Sparkles size={16} aria-hidden="true" />{busy ? "Đang tạo…" : "Tạo bộ câu hỏi"}</button>
+        <small>
+          {locked
+            ? "Đang tạo bộ câu hỏi từ các chủ đề đã chọn…"
+            : showTechnical
+              ? "Phủ đủ 4 ý định (≥ 15%/ý định), nhắc thương hiệu ≤ 10% và tự lọc trùng ngữ nghĩa (cosine < 0,9)."
+              : "AI tự sinh 30 câu hỏi đa dạng theo 4 ý định tìm kiếm và tự lọc bỏ các câu trùng ý."}
+        </small>
+        {!locked && <button className="button button-primary" disabled={!topicCount}><Sparkles size={16} aria-hidden="true" />Tạo bộ câu hỏi</button>}
       </div>
     </form>}
     {!suppliedResult && !compact && !integratedForm && <form className="prompt-topic-form" onSubmit={submit} noValidate>
@@ -181,18 +461,24 @@ Chọn hạt cà phê theo mức rang`} />
       </div>
     </form>}
     <div role="status" aria-live="polite">
-      {handoff?.pending ? <p>Đang lưu bộ câu hỏi và bắt đầu lọc trùng…</p> : busy ? <p>{dedupBusy ? "Đang kiểm embedding và loại trùng…" : "Đang sinh và kiểm tra quy tắc…"}</p> : !result && !error && !compact && !integratedForm && <p className="muted">Chưa có câu hỏi. Nhập chủ đề để bắt đầu.</p>}
+      {handoff?.pending
+        ? <p>Đang lưu bộ câu hỏi và lọc trùng…</p>
+        : busy
+          ? <p>{dedupBusy
+            ? (showTechnical ? "Đang kiểm embedding và loại trùng…" : "Đang lọc bỏ các câu hỏi trùng ý…")
+            : (showTechnical ? "Đang sinh và kiểm tra quy tắc…" : "AI đang tạo và tự rà soát bộ câu hỏi theo hồ sơ thương hiệu…")}</p>
+          : !result && !error && !compact && !integratedForm && <p className="muted">Chưa có câu hỏi. Nhập chủ đề để bắt đầu.</p>}
     </div>
     {(error || handoff?.error) && <p role="alert" className="error-inline">{error || handoff?.error}</p>}
     {result?.saveError && !saved && !handoff?.error && !handoff?.pending && <p role="alert" className="error-inline">
       Chưa lưu bộ câu hỏi. {result.saveError} Bấm Chuyển sang lọc trùng để thử lưu lại.
     </p>}
-    {failure && report?.total != null && report.brand_mention_count != null &&
+    {showTechnical && failure && report?.total != null && report.brand_mention_count != null &&
       issues.some(issue => issue.code === "brand_ratio_exceeded") &&
       <p>{report.brand_mention_count}/{report.total} câu nhắc thương hiệu, tối đa {Math.floor(report.total / 10)}.</p>}
-    {failure && <p>{failure.attempts} lượt sinh · {failure.repairs} lần sửa.</p>}
+    {showTechnical && failure && <p>{failure.attempts} lượt sinh · {failure.repairs} lần sửa.</p>}
     {failure?.error.clarification_questions.length ? <ul>{failure.error.clarification_questions.map((q, i) => <li key={i}>{q.question}</li>)}</ul> : null}
-    {report && !compact && !dedupResult && <div className="prompt-report" aria-label="Báo cáo kiểm tra quy tắc">
+    {showTechnical && report && !compact && !dedupResult && <div className="prompt-report" aria-label="Báo cáo kiểm tra quy tắc">
       <div className={`prompt-report-title ${report.passed ? "is-passed" : "is-warning"}`}>
         {report.passed ? <CheckCircle2 size={17} aria-hidden="true" /> : <CircleAlert size={17} aria-hidden="true" />}
         <strong>{report.passed ? "Đạt kiểm tra quy tắc B03" : "Còn vi phạm quy tắc"}</strong>
@@ -220,21 +506,28 @@ Chọn hạt cà phê theo mức rang`} />
     {result && deduplicate && <button className="button" type="button" disabled={busy} onClick={runDedup}>
       {dedupBusy ? "Đang kiểm B04…" : "Kiểm tra trùng ngữ nghĩa B04"}
     </button>}
-    {dedupResult && <div className="prompt-report" aria-label="Báo cáo B04">
+    {dedupResult && (showTechnical || dedupResult.status !== "passed" || reviewing) && <div className={`prompt-report${dedupResult.status === "passed" && !reviewing ? " is-compact-passed" : ""}`} aria-label="Báo cáo B04">
       <div className={`prompt-report-title ${dedupResult.status === "passed" ? "is-passed" : "is-warning"}`}>
-        {dedupResult.status === "passed" ? <CheckCircle2 size={17} aria-hidden="true" /> : <CircleAlert size={17} aria-hidden="true" />}
+        {dedupResult.status === "passed" ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
         <strong>{dedupResult.status === "passed" ? `Đạt lọc trùng · Bộ câu hỏi v${dedupResult.prompt_set?.version}`
-          : dedupResult.status === "needs_review" ? "Cần rà soát trước khi lưu" : "Chưa đạt kiểm tra lọc trùng"}</strong>
+          : dedupResult.status === "needs_review" ? "Cần rà soát các câu gần giống nhau" : "Chưa đạt kiểm tra lọc trùng"}</strong>
+        {dedupResult.status === "passed" && !reviewing && (
+          <span className="prompt-report-inline-stat">
+            · {dedupResult.report.kept_ids.length} câu hỏi{removed.length > 0 ? ` · đã lọc ${removed.length} câu trùng` : ""}
+          </span>
+        )}
       </div>
       {!reviewing && dedupResult.report.issues.some(issue => issue.code === "semantic_pairs_need_review") &&
         <p role="status">Có cặp cần bạn quyết định. Chọn giữ cả hai, bỏ một câu hoặc sửa nội dung ở phần bên dưới.</p>}
-      <div className="prompt-metrics">
-        <div><strong>{dedupResult.report.compared_count ?? rows.length}</strong><span>Câu đã đối chiếu</span></div>
-        <div><strong>{dedupResult.report.kept_ids.length}</strong><span>Câu giữ lại</span></div>
-        <div><strong>{removed.length}</strong><span>Câu bị loại</span></div>
-        <div><strong>{dedupResult.report.generator_calls}</strong><span>Lượt bổ sung</span></div>
-      </div>
-      {!reviewing && b04Details}
+      {dedupResult.status !== "passed" && showTechnical && (
+        <div className="prompt-metrics">
+          <div><strong>{dedupResult.report.compared_count ?? rows.length}</strong><span>Câu đã đối chiếu</span></div>
+          <div><strong>{dedupResult.report.kept_ids.length}</strong><span>Câu giữ lại</span></div>
+          <div><strong>{removed.length}</strong><span>Câu bị loại</span></div>
+          <div><strong>{dedupResult.report.generator_calls}</strong><span>Lượt bổ sung</span></div>
+        </div>
+      )}
+      {showTechnical && !reviewing && b04Details}
       {!pairReview && !!dedupResult.report.final_pairs?.protected_pairs?.length && <details open>
         <summary>Vượt ngưỡng cosine nhưng khác tiêu chí so sánh</summary>
         <p>B04 giữ cả hai câu trong kết quả tạm để rà trước khi lưu phiên bản mới.</p>
@@ -268,7 +561,7 @@ Chọn hạt cà phê theo mức rang`} />
       {!pairReview && removed.length > 0 && <details open><summary>Cặp giữ/bỏ theo từng vòng</summary><ul>{removed.map((r, i) =>
         <li key={i}>Giữ {r.kept_id} · Bỏ {r.dropped_id} · cosine {formatScore(r.similarity)}</li>)}</ul></details>}
     </div>}
-    {issues.length > 0 && !compact && !reviewing && <details className="prompt-issues" open><summary>Vi phạm ({issues.length})</summary>
+    {showTechnical && issues.length > 0 && !compact && !reviewing && <details className="prompt-issues" open><summary>Vi phạm ({issues.length})</summary>
       <ul>{issues.map((i, index) => <li key={index}>
         {issueWhere(i) && <strong>{issueWhere(i)}: </strong>}
         {i.code === 'intent_semantic_mismatch' && typeof i.expected === 'string' && typeof i.actual === 'string'
@@ -281,47 +574,87 @@ Chọn hạt cà phê theo mức rang`} />
         <ul>{issues.map((i, index) => <li key={index}><code>{i.code}</code> · <code>{i.path}</code>{i.prompt_id && ` · ${i.prompt_id}`}</li>)}</ul>
       </details>
     </details>}
-    {result && !compact && (() => { const table = <>
-      <div className="prompt-filters">
-        <label>Ý định<select value={intentFilter} onChange={e => setIntentFilter(e.target.value)}>
-          <option value="">Tất cả ý định</option>{intents.map(i => <option key={i} value={i}>{intentLabels[i]}</option>)}
-        </select></label>
-        <label>Chủ đề<select value={topicFilter} onChange={e => setTopicFilter(e.target.value)}>
-          <option value="">Tất cả chủ đề</option>{result.prompt_set.topics.map(t => <option key={t}>{t}</option>)}
-        </select></label>
-        {dedupResult?.status === "passed" && <label>Hiển thị<select value={showCompared ? "all" : "final"} onChange={e => setShowCompared(e.target.value === "all")}>
-          <option value="final">Bộ câu hỏi cuối</option><option value="all">Tất cả câu đã đối chiếu</option>
-        </select></label>}
-        <span>{finalOnly ? `${filtered.length}/${shownRows.length} câu`
-          : dedupResult
-          ? `Đang xem ${filtered.length}/${rows.length} câu đã đối chiếu · Giữ ${visibleKept} · Loại ${visibleDropped}${spare > 0 ? ` · Dự phòng chưa dùng ${spare}` : ""}`
-          : `${filtered.length}/${rows.length} câu`}</span>
-      </div>
-      <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table>
-        <caption className="sr-only">Bộ câu hỏi và vi phạm theo từng câu</caption>
-        <colgroup><col className="col-id" /><col className="col-question" /><col className="col-persona" /><col className="col-intent" />
-          <col className="col-topic" /><col className="col-brand" />{dedupResult && !finalOnly && <col className="col-state" />}<col className="col-issues" /></colgroup>
-        <thead><tr><th>ID</th><th>Câu hỏi</th><th>Chân dung</th><th>Ý định</th><th>Chủ đề</th><th>Nhắc tên</th>{dedupResult && !finalOnly && <th>Lọc trùng</th>}<th>Vi phạm</th></tr></thead>
-        <tbody>{filtered.map((p, index) => <tr key={`${p.id}-${index}`}>
-          <td className="prompt-row-id">{p.id}</td><td className="prompt-row-question">{p.text}</td>
-          <td>{(() => {
-            const full = brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona;
-            return <span className="prompt-row-persona" title={full}>{shortPersona(full)}</span>;
-          })()}</td>
-          <td><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td><td className="prompt-row-topic">{p.topic}</td><td>{(report?.detected_mentions?.find(x => x.prompt_id === p.id)?.mentions_brand ?? p.mentions_brand) ? "Có" : "Không"}</td>
-          {dedupResult && !finalOnly && <td>{dedupResult.report.kept_ids.includes(p.id) ? <span className="prompt-row-state is-kept">Giữ</span>
-            : removed.some(r => r.dropped_id === p.id) ? <span className="prompt-row-state is-dropped">Loại vì trùng</span>
-            : <span className="prompt-row-state">{dedupResult.status === "passed" ? "Dự phòng chưa dùng" : "Chưa kết luận"}</span>}</td>}
-          <td>{issueSummary(issues.filter(i => i.prompt_id === p.id)) || <span className="prompt-row-ok">{report ? "Đạt" : "Chưa kiểm tra"}</span>}</td>
-        </tr>)}</tbody>
-      </table></div>
-      {!filtered.length && <p>Không có câu hỏi khớp bộ lọc.</p>}
-    </>;
+    {result && !compact && (() => {
+      const hasExtraComparedRows = !!dedupResult && (rows.length > dedupResult.report.kept_ids.length || removed.length > 0);
+      const showIssuesCol = !finalOnly || issues.length > 0;
+      const table = <>
+        <div className="prompt-filters">
+          <label className="prompt-filter-inline">
+            <span>Ý định</span>
+            <select value={intentFilter} onChange={e => setIntentFilter(e.target.value)}>
+              <option value="">Tất cả ý định</option>{intents.map(i => <option key={i} value={i}>{intentLabels[i]}</option>)}
+            </select>
+          </label>
+          {result.prompt_set.topics.length > 1 && (
+            <label className="prompt-filter-inline">
+              <span>Chủ đề</span>
+              <select value={topicFilter} onChange={e => setTopicFilter(e.target.value)}>
+                <option value="">Tất cả chủ đề</option>{result.prompt_set.topics.map(t => <option key={t}>{t}</option>)}
+              </select>
+            </label>
+          )}
+          {dedupResult?.status === "passed" && hasExtraComparedRows && (
+            <label className="prompt-filter-inline">
+              <span>Hiển thị</span>
+              <select value={showCompared ? "all" : "final"} onChange={e => setShowCompared(e.target.value === "all")}>
+                <option value="final">Bộ câu hỏi cuối</option><option value="all">Tất cả câu đã đối chiếu</option>
+              </select>
+            </label>
+          )}
+          <span className="prompt-filter-count">{finalOnly
+            ? (filtered.length === shownRows.length ? `${shownRows.length} câu` : `${filtered.length}/${shownRows.length} câu`)
+            : dedupResult
+              ? `Đang xem ${filtered.length}/${rows.length} câu · Giữ ${visibleKept} · Loại ${visibleDropped}${spare > 0 ? ` · Dự phòng ${spare}` : ""}`
+              : `${filtered.length}/${rows.length} câu`}</span>
+        </div>
+        <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table>
+          <caption className="sr-only">Bộ câu hỏi và vi phạm theo từng câu</caption>
+          <colgroup>
+            <col className="col-id" />
+            <col className="col-question" />
+            <col className="col-persona" />
+            <col className="col-intent" />
+            <col className="col-topic" />
+            <col className="col-brand" />
+            {dedupResult && !finalOnly && <col className="col-state" />}
+            {showIssuesCol && <col className="col-issues" />}
+          </colgroup>
+          <thead>
+            <tr>
+              <th>{finalOnly ? "#" : "ID"}</th>
+              <th>Câu hỏi</th>
+              <th>Chân dung</th>
+              <th>Ý định</th>
+              <th>Chủ đề</th>
+              <th>Nhắc tên</th>
+              {dedupResult && !finalOnly && <th>Lọc trùng</th>}
+              {showIssuesCol && <th>Vi phạm</th>}
+            </tr>
+          </thead>
+          <tbody>{filtered.map((p, index) => <tr key={`${p.id}-${index}`}>
+            <td className="prompt-row-id" title={p.id}>{finalOnly ? index + 1 : p.id}</td>
+            <td className="prompt-row-question">{p.text}</td>
+            <td>{(() => {
+              const full = brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona;
+              return <span className="prompt-row-persona" title={full}>{shortPersona(full)}</span>;
+            })()}</td>
+            <td><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td>
+            <td className="prompt-row-topic" title={p.topic}><span className="prompt-row-topic-clamp">{p.topic}</span></td>
+            <td className="prompt-row-brand">{(report?.detected_mentions?.find(x => x.prompt_id === p.id)?.mentions_brand ?? p.mentions_brand) ? "Có" : <span className="prompt-row-muted">Không</span>}</td>
+            {dedupResult && !finalOnly && <td>{dedupResult.report.kept_ids.includes(p.id) ? <span className="prompt-row-state is-kept">Giữ</span>
+              : removed.some(r => r.dropped_id === p.id) ? <span className="prompt-row-state is-dropped">Loại vì trùng</span>
+                : <span className="prompt-row-state">{dedupResult.status === "passed" ? "Dự phòng chưa dùng" : "Chưa kết luận"}</span>}</td>}
+            {showIssuesCol && <td>{issueSummary(issues.filter(i => i.prompt_id === p.id)) || <span className="prompt-row-ok">{report ? "Đạt" : "Chưa kiểm tra"}</span>}</td>}
+          </tr>)}</tbody>
+        </table></div>
+        {!filtered.length && <p>Không có câu hỏi khớp bộ lọc.</p>}
+      </>;
       return reviewing ? <details className="prompt-review-table">
         <summary>Xem toàn bộ {rows.length} câu đã đối chiếu</summary>
         <p className="prompt-review-table-note">Dữ liệu tạm gồm cả câu bị loại, chưa phải bộ câu hỏi đạt yêu cầu.</p>
         {table}
-      </details> : table; })()}
-    {reviewing && b04Details}
+      </details> : table;
+    })()}
+    {showTechnical && reviewing && b04Details}
   </section>;
 }

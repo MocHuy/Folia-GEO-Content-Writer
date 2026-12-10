@@ -1152,6 +1152,13 @@ kbd {
 .article-editor .draft-body {
   font: 400 18px/1.65 var(--article-font);
 }
+.prose .document-lede,
+.prose > section > :is(p, ol, ul),
+.article-editor .draft-body {
+  text-align: justify;
+  text-justify: inter-word;
+  text-align-last: start;
+}
 .article-editor.inline-editor,
 .article-editor .editor-fields textarea,
 .article-editor .editable-table-row textarea {

@@ -27,7 +27,7 @@ export function needsAttention(article: Article) {
 
 export function articleStateLabel(article: Article) {
   if (article.status === 'failed' && article.lastFailure?.code === 'user_stopped')
-    return 'Đã dừng nghiên cứu';
+    return 'Đã dừng';
   if (article.status === 'failed' && article.lastFailure &&
       (article.lastFailure.code === 'connection' || article.lastFailure.code.startsWith('timeout')))
     return 'Tạm dừng, chờ thử lại';

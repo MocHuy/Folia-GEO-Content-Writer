@@ -1,5 +1,6 @@
 """Version-bound verification and approval; no oracle labels."""
 import re
+import copy
 from uuid import uuid4
 from ..shared.crypto_utils import clean, content_hash, digest, evidence_hash, now
 from ..domains.editorial import (
@@ -42,10 +43,14 @@ def location_from_path(path, a):
 
 
 def begin(a, mode='ai'):
+    from ..domains.editorial.verification_cache import remember, seed
+    remember(a)
     touch(a)
     report = {'id': str(uuid4()), 'policyVersion': POLICY_VERSION, 'mode': mode, 'contentHash': content_hash(a), 'contentVersion': a['contentVersion'], 'evidenceHash': evidence_hash(a), 'complete': False, 'phase': 'extracting', 'units': units(a) if mode == 'ai' else [], 'classifications': {}, 'claims': []}
     a['verification'] = report
-    a['claims'] = []
+    if mode == 'ai':
+        seed(a, report)
+    a['claims'] = copy.deepcopy(report['claims'])
     return report
 
 def stamp_demo(a):

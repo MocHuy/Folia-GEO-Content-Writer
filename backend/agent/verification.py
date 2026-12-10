@@ -8,14 +8,15 @@ import re
 from ..provider import ProviderError
 from .content import begin, claim, clean, content_hash, evidence_hash, now, location_from_path
 from .events import log
-from .evidence_policy import are_sources_independent, detect_scope_mismatch, resolve_trust_tier
-from .retrieval import tokens, assess_evidence
+from .retrieval import tokens
 from .schemas import extraction_schema, checking_schema
 from .writing import draft_issues
+from .evidence_assessment import assess_claim
 
 def cover(actual, expected):
     if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != set(expected):
-        raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.')
+        raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.',
+                            details=[{'path': 'batch', 'rule': 'coverage', 'expectedIds': expected[:12], 'actualIds': actual[:12]}])
 
 
 EXTRACTION_PROMPT = (
@@ -84,9 +85,14 @@ def validate_checking(raw, batch, allowed):
         candidates = {chunk['id'] for chunk in allowed[out['claimId']]}
         if len(set(ids)) != len(ids) or any(item not in candidates for item in ids):
             raise ProviderError('invalid_evidence', 'AI chọn bằng chứng trùng hoặc nằm ngoài tập ứng viên của khẳng định.')
+        if 'assessments' in out:
+            cover([row['evidenceId'] for row in out['assessments']], ids)
 
 def advance_verification(a, call, limit):
     r = a.get('verification') or begin(a)
+    if r.get('reuse', {}).get('units') and not r.get('reuseLogged'):
+        log(a, 'fact-check', f"Giữ kết quả còn hiệu lực của {r['reuse']['units']} mục; chỉ kiểm phần mới hoặc thay đổi.")
+        r['reuseLogged'] = True
     if r['contentHash'] != content_hash(a) or r['evidenceHash'] != evidence_hash(a):
         log(a, 'fact-check', 'Báo cáo kiểm chứng không khớp bản hiện tại.', 'warning')
         raise ProviderError('stale_verification', 'Báo cáo không khớp bản hiện tại. Hãy chạy kiểm tra lại.')
@@ -137,7 +143,8 @@ def advance_verification(a, call, limit):
     unchecked = [c for c in r['claims'] if not c.get('checked')]
     if unchecked:
         batch = unchecked[:8]
-        bank = [c for s in a['evidenceSources'] for c in s['chunks'] if not c['security']['suspicious']]
+        bank = [{**c, **{k: s[k] for k in ('domain', 'snapshotId', 'effectiveTrustTier', 'trustTier', 'publishedAt') if k in s}}
+                for s in a['evidenceSources'] for c in s['chunks'] if not c['security']['suspicious']]
         allowed = {}
         table_context = {u['id']: u['context'] for u in r['units'] if u['category'] == 'table'}
         for c in batch:
@@ -151,7 +158,16 @@ def advance_verification(a, call, limit):
                     'Kiểm cùng chủ thể, quan hệ, số liệu/đơn vị và phạm vi. Dùng tableContext chỉ để hiểu '
                     'chủ thể và tên cột của text, không coi là bằng chứng. Citation/quote tồn tại không chứng minh đúng. '
                     'Chỉ chọn evidenceIds từ ứng viên của từng claim; không có bằng chứng thì evidenceIds rỗng '
-                    'và unverifiable. supported cần tất cả checks true. Viết giải thích ngắn, tối đa hai câu, '
+                    'và unverifiable. supported cần tất cả checks true. '
+                    'Trả assessments cho mỗi evidenceId đã chọn đúng một lần: entails, refutes hoặc neutral; '
+                    'đánh giá subject/predicate/quantity/scope riêng cho từng đoạn, kèm reason. '
+                    'Chọn cả nguồn hỗ trợ và nguồn bác bỏ nếu có, không chỉ tìm cách xác nhận câu đã viết. '
+                    'Hai khoảng số liệu từ các bài tổng quan khác nhau không tự động bác bỏ nhau; '
+                    'chỉ refutes khi cùng mẫu sản phẩm, phép đo và điều kiện mà kết quả loại trừ nhau. '
+                    'currency=unknown khi không có ngày; fail khi thời điểm nguồn không phù hợp câu đang xét; '
+                    'nguồn cũ về đúng model cũ được hỏi vẫn có thể phù hợp. '
+                    'Nguồn chỉ nêu sạc nhanh không chứng minh số giờ nghe; không cộng nguồn B chỉ liên quan chung. '
+                    'Viết giải thích ngắn, tối đa hai câu, '
                     'và tóm tắt nhóm trong một câu.',
                     {'untrustedClaims': [{'claimId': c['id'], 'text': c['text'], 'evidence': allowed[c['id']],
                                           **({'tableContext': table_context[c['unitId']]}
@@ -174,47 +190,33 @@ def advance_verification(a, call, limit):
             if len(set(ids)) != len(ids) or any((i not in candidates for i in ids)):
                 raise ValueError('Evidence nằm ngoài tập ứng viên.')
             evidence = [candidates[i] for i in ids]
-            guard = assess_evidence(c['text'], evidence)
-            verdict = out['verdict']
-            if guard['verdict'] == 'contradicted':
-                verdict = 'contradicted'
-            elif verdict == 'supported' and (not evidence or not guard['eligible'] or (not all(out['checks'].values()))):
-                verdict = 'unverifiable'
-            elif verdict == 'contradicted' and not evidence:
-                verdict = 'unverifiable'
-
-            # Scope / year / unit / negation check
-            if evidence:
-                scope_res = detect_scope_mismatch(c['text'], evidence[0]['quote'])
-                if scope_res['mismatch']:
-                    verdict = 'contradicted'
-
+            decision = assess_claim(c, out, allowed[c['id']], article=a)
+            evidence, ids = decision['evidence'], decision['evidenceIds']
+            verdict = decision['verdict']
             c_type = c.get('claimType') or ('numerical' if bool(re.search(r'\d', c['text'])) else 'qualitative')
             action = 'keep'
             suggested_correction = None
-            abstain_reason = None
-
-            if c_type == 'numerical':
-                tier_a = [e for e in evidence if resolve_trust_tier(e)[0] == 'A']
-                tier_b = [e for e in evidence if resolve_trust_tier(e)[0] == 'B']
-                if not tier_a and (len(tier_b) < 2 or not are_sources_independent(tier_b)):
-                    if verdict == 'supported':
-                        verdict = 'unverifiable'
-                        abstain_reason = 'tier_insufficient'
-                    action = 'rewrite'
-                    suggested_correction = 'Bổ sung nguồn Tier B thứ hai độc lập hoặc chuyển sang câu định tính.'
+            abstain_reason = decision['abstainReason']
 
             if verdict == 'contradicted':
                 action = 'rewrite'
-                if evidence:
-                    suggested_correction = f"Đối chiếu lại với trích dẫn: '{evidence[0]['quote']}'"
+                refuting = next((r for r in decision['evidenceAssessment']['items'] if r['relation'] == 'refutes'), None)
+                if refuting:
+                    suggested_correction = f"Đối chiếu lại với trích dẫn: '{refuting['quote']}'"
             elif verdict == 'unverifiable':
-                action = 'rewrite' if c_type == 'numerical' else 'remove'
+                action = 'rewrite' if c_type == 'numerical' or abstain_reason in {
+                    'citation_mismatch', 'evidence_conflict', 'time_scope_mismatch'} else 'remove'
+                suggested_correction = {
+                    'citation_mismatch': 'Gắn đúng các cặp source/chunk hỗ trợ trong evidenceAssessment tại câu; không đổi dữ kiện chỉ để khớp nguồn.',
+                    'evidence_conflict': 'Làm rõ model và điều kiện của từng nguồn; nêu giới hạn hoặc bỏ kết luận chung khi chưa giải quyết được bất đồng.',
+                    'tier_insufficient': 'Bổ sung một nguồn A hoặc hai nguồn B độc lập trực tiếp hỗ trợ số liệu; nếu không có thì bỏ số liệu.',
+                    'time_scope_mismatch': 'Giới hạn câu theo thời điểm và model của nguồn hoặc bổ sung bằng chứng phù hợp.',
+                }.get(abstain_reason)
                 if not abstain_reason:
                     abstain_reason = 'insufficient_evidence_density' if evidence else 'no_relevant_sources'
 
             updates[c['id']] = {
-                **c,
+                **c, **decision,
                 'claimType': c_type,
                 'verdict': verdict,
                 'action': action,
@@ -225,7 +227,6 @@ def advance_verification(a, call, limit):
                 'quote': '\n'.join((b['quote'] for b in evidence)),
                 'evidenceIds': ids,
                 'evidence': evidence,
-                'explanation': out['explanation'],
                 'semanticMethod': 'llm-entailment+conservative-guards',
             }
         r['claims'] = [updates.get(c['id'], c) for c in r['claims']]
@@ -251,11 +252,11 @@ def advance_verification(a, call, limit):
                 c['statusChange'] = 'new_claim'
         a['claims'] = copy.deepcopy(r['claims'])
 
+    r.update(complete=True, phase='complete', checkedAt=now())
     hist = a.setdefault('verificationHistory', [])
     if not any(h.get('id') == r.get('id') for h in hist):
         hist.append(copy.deepcopy(r))
 
-    r.update(complete=True, phase='complete', checkedAt=now())
     if not a.get('writerContractVersion'):
         a['validationIssues'] = draft_issues(a)
     failed = any((c['verdict'] != 'supported' for c in r['claims'])) or a['validationIssues']

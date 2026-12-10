@@ -7,6 +7,7 @@ from .agent.content import content_hash, evidence_hash, invalidate, now, reasons
 from .agent.retrieval import digest
 from .api.errors import ApiError, text
 from .n5_repository import revision_data
+from .domains.editorial.revisions import completed_revisions
 from .n5_schema import generate, generate_with_client, profile, structure_errors, validate
 from .n5_wordpress import WordPressPosts, UncertainWrite, remote_fingerprint, render
 from .n5_contracts import PUBLICATION_POLICY, editor_gate_errors
@@ -125,7 +126,8 @@ class N5API:
                     if revision['id'] != article_id:
                         raise ApiError(404, 'Phiên bản không thuộc bài này.')
                     return revision
-                return {'currentRevisionId': self.current(article), 'items': self.repo.revisions(article_id)}
+                return {'currentRevisionId': self.current(article), 'items': completed_revisions(
+                    self.repo.revisions(article_id), self.repo.records('draft-completed', article_id))}
             if action == 'audit' and method == 'GET':
                 return self.repo.audits(article_id)
             if action == 'publication' and method == 'GET':
