@@ -3,6 +3,7 @@ import threading
 from contextlib import contextmanager
 
 from .workspace import Store
+from ..llm.usage_log import USAGE_SCHEMA_SQL
 
 POSTGRES_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS workspace_meta (
@@ -178,6 +179,10 @@ CREATE TRIGGER source_blobs_no_mod BEFORE UPDATE OR DELETE ON source_blobs
 DROP TRIGGER IF EXISTS source_fetch_log_no_mod ON source_fetch_log;
 CREATE TRIGGER source_fetch_log_no_mod BEFORE UPDATE OR DELETE ON source_fetch_log
     FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+
+DROP TRIGGER IF EXISTS llm_calls_no_mod ON llm_calls;
+CREATE TRIGGER llm_calls_no_mod BEFORE UPDATE OR DELETE ON llm_calls
+    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
 """
 
 POSTGRES_INDEXES_SQL = """
@@ -190,6 +195,8 @@ CREATE INDEX IF NOT EXISTS idx_n5_jobs_scope ON n5_jobs(scope, state);
 CREATE INDEX IF NOT EXISTS idx_source_snapshots_source ON source_snapshots(source_id);
 CREATE INDEX IF NOT EXISTS idx_source_fetch_log_domain ON source_fetch_log(domain);
 """
+
+POSTGRES_SCHEMA_SQL += USAGE_SCHEMA_SQL
 
 
 # The repositories use SQLite rowid for insertion order. Keep an explicit

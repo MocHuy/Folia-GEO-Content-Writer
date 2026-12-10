@@ -1,4 +1,8 @@
-import { Bot, ClipboardCheck, FileWarning, LogOut, Users as UsersIcon } from "lucide-react";
+import { Activity, Bot, ChevronRight, ClipboardCheck, FileWarning, LogOut, Users as UsersIcon } from "lucide-react";
+import { AiUsage } from "./AiUsage";
+import { AiUsageLog } from "./AiUsageLog";
+import type { UsageRange } from "./usageFormat";
+import { useState } from "react";
 import BrandMark, { BrandName } from "../../BrandMark";
 import WorkspaceNavigation, { type WorkspaceNavItem } from "../../WorkspaceNavigation";
 import Users from "./Users";
@@ -13,12 +17,14 @@ import "./admin.css";
 const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
   { id: "users", name: "Người dùng", icon: UsersIcon },
   { id: "agents", name: "Quản lý agent", icon: Bot },
+  { id: "usage", name: "Sử dụng AI", icon: Activity },
   { id: "errors", name: "Nhật ký lỗi", icon: FileWarning },
   { id: "evaluations", name: "Đánh giá UC", icon: ClipboardCheck },
 ];
 
-export default function AdminWorkspace({ page, evaluationId, editorialCaseId, calendarMemory, brandReview, brandCaseId, username, navigate, onLogout, toast }: {
+export default function AdminWorkspace({ page, usageLog, evaluationId, editorialCaseId, calendarMemory, brandReview, brandCaseId, username, navigate, onLogout, toast }: {
   page: AdminPage;
+  usageLog?: boolean;
   evaluationId?: string;
   editorialCaseId?: string;
   calendarMemory?: boolean;
@@ -30,6 +36,8 @@ export default function AdminWorkspace({ page, evaluationId, editorialCaseId, ca
   toast: string;
 }) {
   const title = tabs.find((tab) => tab.id === page)?.name;
+  const [usageRange, setUsageRange] = useState<UsageRange>("24h");
+  const readingUsageLog = page === "usage" && usageLog;
   return (
     <div className="app-shell full-layout">
       <a className="skip-link" href="#admin-main" onClick={(event) => {
@@ -53,12 +61,17 @@ export default function AdminWorkspace({ page, evaluationId, editorialCaseId, ca
             </button>
           </div>
         </header>
-        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview ? " admin-editorial-reader" : ""}`} tabIndex={-1}>
+        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview ? " admin-editorial-reader" : ""}${page === "usage" ? " admin-usage-content" : ""}`} tabIndex={-1}>
           <nav className="admin-breadcrumb" aria-label="Đường dẫn điều hướng">
-            <span>Quản trị</span><span aria-hidden="true">/</span><span aria-current="page">{title}</span>
+            <span>Quản trị</span><ChevronRight size={12} aria-hidden="true" />
+            {readingUsageLog ? <><a href="#admin/usage">{title}</a><ChevronRight size={12} aria-hidden="true" />
+              <span aria-current="page">Nhật ký lượt gọi</span></> : <span aria-current="page">{title}</span>}
           </nav>
           {page === "users" && <Users username={username} />}
           {page === "agents" && <Agents />}
+          {page === "usage" && (readingUsageLog
+            ? <AiUsageLog range={usageRange} onRange={setUsageRange} />
+            : <AiUsage range={usageRange} onRange={setUsageRange} />)}
           {page === "errors" && <ErrorLog />}
           {page === "evaluations" && (editorialCaseId
             ? <EditorialCaseReview key={editorialCaseId} caseId={editorialCaseId}

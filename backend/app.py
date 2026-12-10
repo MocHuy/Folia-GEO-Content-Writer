@@ -25,6 +25,9 @@ from .api.routers import register_domain_routers
 from .domains.editorial.brand_memory import purge_expired_notes
 from .domains.editorial.content_calendar import queue_next
 from .shared.crypto_utils import now
+from .llm.client import Client
+from .llm.fallback import FallbackClient
+from .llm.usage_log import UsageLog
 
 
 def _seed_b04_trial_if_empty(b04):
@@ -42,9 +45,20 @@ def _seed_b04_trial_if_empty(b04):
                 pass
 
 
-def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None, wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None, initial_state=None, newsroom_id='default', operation_journal=None):
+def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None,
+               wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None,
+               initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None):
     store = get_workspace_store(data_file, initial_state=initial_state)
     store.newsroom_id = newsroom_id
+    # Child apps reuse model clients and write to the same global admin log.
+    if usage_log is None:
+        usage_log = UsageLog(store)
+        for client in (ai_client, brief_client):
+            if isinstance(client, FallbackClient):
+                for provider_client in client.clients:
+                    provider_client.usage_observer = usage_log.record
+            elif isinstance(client, Client):
+                client.usage_observer = usage_log.record
     auth = Auth(store)
     store.research_client = research_client or ResearchService(store=store)
     if isinstance(store.research_client, ResearchService):
@@ -144,6 +158,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.tick = workspace_tick
     app.state.error_log = error_log
     app.state.operations = journal
+    app.state.usage_log = usage_log
     app.state.wordpress = wordpress
     app.state.n5 = n5
     app.state.brand_profiles = brand_profiles
@@ -233,7 +248,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     auth.retire_legacy_defaults()
     newsroom_services = NewsroomServices(
         store, newsrooms, ai_client, brief_client, embedding_factory,
-        wordpress_config, wordpress_transport, store.research_client,
+        wordpress_config, wordpress_transport, store.research_client, usage_log,
     )
     app.state.newsroom_services = newsroom_services
     register_wordpress_routes(app, app.state.wordpress)

@@ -172,8 +172,26 @@
 .article-source-question { margin: 0; color: var(--muted); font-size: 12px; }
 .article-source-excerpt a { color: var(--accent-ink); overflow-wrap: anywhere; }
 .source-assessment-result { margin: 16px 0; padding: 16px 0; border-top: 1px solid var(--line); }
-.source-manager-embedded .source-manager-main { min-width: 0; }
-.source-manager-embedded .source-side-panel { position: static; margin: 12px 0 0; padding: 0; border-left: 0; border-top: 1px solid var(--line); max-height: none; }
+.source-manager-embedded .source-manager-layout.has-panel > .source-manager-main { display: none; }
+.source-manager-embedded .source-side-panel {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-height: none;
+  overflow: visible;
+  animation: none;
+}
+.source-manager-embedded .source-side-panel > header { padding: 12px 16px; background: var(--surface); }
+.source-manager-embedded .source-side-panel > header h2 { font-size: 14px; }
+.source-manager-embedded .source-side-body { padding: 12px 16px 16px; }
+.source-manager-embedded :is(.source-add-form, .source-discovery-panel) .research-form { gap: 10px; margin: 0; }
+.source-manager-embedded .source-side-body .button { white-space: normal; }
+.source-manager-embedded .source-side-body .research-form > .button {
+  width: 100%;
+  min-height: var(--control-h);
+}
+.source-manager-embedded .source-panel-actions { flex-wrap: wrap; justify-content: flex-start; }
 @keyframes source-panel-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: translateX(0); } }
 @media (prefers-reduced-motion: reduce) { .source-side-panel { animation: none; } }
 @media (max-width: 1100px) {

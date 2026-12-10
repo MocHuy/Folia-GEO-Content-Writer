@@ -1,5 +1,6 @@
 """Unified LLM Client supporting UIT internal models, Upstage and OpenAI-compatible gateways."""
 import json
+import logging
 import math
 import re
 import time
@@ -9,6 +10,7 @@ import httpx
 
 from .cleaner import prepare_json_text
 from .config import ModelSpec
+from .usage_log import token_counts
 from ..agent.retrieval import POLICY
 from ..contracts.llm_contracts import (
     ProviderError,
@@ -46,6 +48,7 @@ class Client:
         models=None,
         spec=None,
         specs=None,
+        usage_observer=None,
     ):
         if (
             isinstance(read_timeout, bool)
@@ -79,6 +82,7 @@ class Client:
         self.read_timeout = read_timeout
         self.invalid_output_observer = invalid_output_observer
         self.before_request = before_request
+        self.usage_observer = usage_observer
         self.spec = spec
         self.specs = specs or ({model: spec} if spec else {})
 
@@ -134,6 +138,7 @@ class Client:
             read_timeout=self.read_timeout,
             invalid_output_observer=self.invalid_output_observer,
             before_request=self.before_request,
+            usage_observer=self.usage_observer,
             provider=provider,
             models=self.models,
             spec=spec,
@@ -150,6 +155,7 @@ class Client:
             read_timeout=self.read_timeout,
             invalid_output_observer=self.invalid_output_observer,
             before_request=reserve,
+            usage_observer=self.usage_observer,
             provider=self.provider,
             models=self.models,
             spec=self.spec,
@@ -163,6 +169,42 @@ class Client:
         return self.provider
 
     def json(self, system, user, schema, name, maxTokens=5000, *, max_attempts=3, usage_unknown=False, temperature=0.3):
+        kwargs = dict(max_attempts=max_attempts, usage_unknown=usage_unknown, temperature=temperature)
+        observer = self.usage_observer
+        if observer is None:
+            return self._json(system, user, schema, name, maxTokens, **kwargs)
+        start = time.monotonic()
+        event = dict(provider=self._usage_label(self.provider), model=self._usage_label(self.model),
+                     operation=self._usage_label(name), status="success", errorCode=None,
+                     httpStatus=None, requestCount=0, **token_counts(None))
+        try:
+            return self._json(system, user, schema, name, maxTokens, event=event, **kwargs)
+        except Exception as error:
+            event['status'] = 'error' if event['requestCount'] else 'blocked'
+            event['errorCode'] = self._usage_label(error.code) if isinstance(error, ProviderError) else 'internal_error'
+            raise
+        finally:
+            event['latencyMs'] = round((time.monotonic() - start) * 1000)
+            try:
+                observer(event)
+            except Exception:
+                logging.getLogger(__name__).warning('Không ghi được số liệu lượt gọi model.')
+
+    def _usage_label(self, value):
+        if not isinstance(value, str):
+            return 'unknown'
+        return re.sub(r'[^\w .:/-]', '_', value.replace(self.key, 'redacted'))[:128] or 'unknown'
+
+    def _post(self, http, target, body, event):
+        if event is not None:
+            event['requestCount'] += 1
+            event['httpStatus'] = None
+        response = http.post(target, headers={"Authorization": "Bearer " + self.key}, json=body)
+        if event is not None:
+            event['httpStatus'] = response.status_code
+        return response
+
+    def _json(self, system, user, schema, name, maxTokens, *, max_attempts, usage_unknown, temperature, event=None):
         self.json_calls += 1
         json_attempt = self.json_calls
         start = time.monotonic()
@@ -233,11 +275,7 @@ class Client:
                 if self.before_request:
                     self.before_request()
                 try:
-                    response = http.post(
-                        self.base_url + "/chat/completions",
-                        headers={"Authorization": "Bearer " + self.key},
-                        json=body,
-                    )
+                    response = self._post(http, self.base_url + "/chat/completions", body, event)
                     # Gateways may canonicalize the endpoint with a redirect.
                     # Preserve POST and credentials only on the same HTTPS origin.
                     for _ in range(3):
@@ -251,8 +289,7 @@ class Client:
                         if (target.scheme != 'https' or
                                 (target.host, target.port) != (origin.host, origin.port)):
                             break
-                        response = http.post(target,
-                            headers={"Authorization": "Bearer " + self.key}, json=body)
+                        response = self._post(http, target, body, event)
                 except (
                     httpx.ConnectTimeout,
                     httpx.ReadTimeout,
@@ -357,6 +394,8 @@ class Client:
 
                 try:
                     raw = response.json()
+                    if event is not None and isinstance(raw, dict):
+                        event.update(token_counts(raw.get("usage")))
                     choice = raw["choices"][0]
                     content = choice["message"]
                 except (KeyError, IndexError, TypeError, ValueError):

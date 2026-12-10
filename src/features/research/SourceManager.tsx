@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, BookOpen, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, Compass, FileText, Globe2, Info, ListFilter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { api, post, currentNewsroomId } from '../../api';
 import { PageHeading } from '../../components';
@@ -76,6 +76,15 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
   const [discovery, setDiscovery] = useState<string | null>(null);
   const [attach, setAttach] = useState<Row | null>(null);
   const [adding, setAdding] = useState(false);
+  // The list stays hidden during transitions between article panels.
+  const articlePanelTrigger = useRef<HTMLButtonElement>(null);
+  const activePanel = discovery !== null ? 'discovery' : attach || adding ? 'attach' : selected ? 'source' : domain ? 'domain' : drill ? 'drill' : '';
+  useLayoutEffect(() => {
+    if (!activePanel && articlePanelTrigger.current) {
+      articlePanelTrigger.current.focus();
+      articlePanelTrigger.current = null;
+    }
+  }, [activePanel]);
   const [sort, setSort] = useState('recent');
   const [relationFilter, setRelationFilter] = useState<'all' | 'brand' | 'competitor' | 'general'>('all');
   const [pageIndex, setPageIndex] = useState(0);
@@ -201,7 +210,6 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     } finally { setClassification(null); }
   }
   const filterCount = Object.keys(filters).filter(k => k !== 'q').length;
-  const activePanel = discovery !== null ? 'discovery' : attach || adding ? 'attach' : selected ? 'source' : domain ? 'domain' : drill ? 'drill' : '';
   return <section className={'source-manager' + (articleId ? ' source-manager-embedded' : '')} aria-label={articleId ? 'Tri thức của bài' : 'Kho tri thức'}>
     {!articleId && <PageHeading title="Kho tri thức" />}
     {!articleId && <div className="source-page-header">
@@ -221,7 +229,10 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     {articleId && data.articles.find(a => a.id === articleId)?.sourceWarnings?.map((w, i) => <p key={i} className="warning-banner">{w.message} {w.reason}</p>)}
     <div className={'source-manager-layout' + (activePanel ? ' has-panel' : '')}>
     <div className="source-manager-main">
-    {articleId && !readOnly && <div className="article-source-actions"><button className="button button-primary" onClick={() => setAdding(true)}><Plus size={14} />Thêm tài liệu</button></div>}
+    {articleId && !readOnly && <div className="article-source-actions"><button className="button button-primary" onClick={e => {
+      articlePanelTrigger.current = e.currentTarget;
+      setAdding(true);
+    }}><Plus size={14} />Thêm tài liệu</button></div>}
     {!articleId && page !== 'shared' && <div className="source-toolbar">
       {page === 'list' && !articleId && <div className="source-kind-tabs" aria-label="Loại danh sách">
         <button aria-pressed={tab === 'domains'} onClick={() => { setTab('domains'); setFilters({}); }}><Globe2 size={14} />Tên miền<span>{data.domains.filter(d => !d.archivedAt).length}</span></button>
@@ -283,7 +294,10 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
       </div>}
       {articleRows.map(r => <article className="article-source-item" key={r.id}>
       {hasArticleRelationGroups && <div className="article-source-meta"><span className={`source-relation-badge is-${r.sourceRelation || 'general'}`}>{relationTag(r)}</span></div>}
-      <h3><button className="source-text-button" onClick={() => void run(() => openRow(r))}>{r.title}</button></h3>
+      <h3><button className="source-text-button" onClick={e => {
+        articlePanelTrigger.current = e.currentTarget;
+        void run(() => openRow(r));
+      }}>{r.title}</button></h3>
       {r.originalUrl && <a className="source-muted" href={r.originalUrl} target="_blank" rel="noreferrer">{r.domain || r.originalUrl}</a>}
       {r.researchExcerpts?.length ? r.researchExcerpts.map((excerpt, i) => <div className="article-source-excerpt" key={i}>
         <small>Đoạn {i + 1}</small><blockquote>{excerpt.quote}</blockquote>

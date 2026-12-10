@@ -891,7 +891,7 @@ class Newsrooms:
 class NewsroomServices:
     """Keep the existing workspace services separate for each newsroom."""
 
-    def __init__(self, global_store, newsrooms, ai_client, brief_client, embedding_factory, wordpress_config, wordpress_transport, research_client):
+    def __init__(self, global_store, newsrooms, ai_client, brief_client, embedding_factory, wordpress_config, wordpress_transport, research_client, usage_log):
         self.global_store = global_store
         self.newsrooms = newsrooms
         self.ai_client = ai_client
@@ -900,6 +900,7 @@ class NewsroomServices:
         self.wordpress_config = wordpress_config
         self.wordpress_transport = wordpress_transport
         self.research_client = research_client
+        self.usage_log = usage_log
         self.lock = threading.RLock()
         self.services = {}
 
@@ -947,7 +948,7 @@ class NewsroomServices:
                 embedding_factory=self.embedding_factory, initial_state=initial,
                 operation_journal=self.global_store.operations,
                 wordpress_config=self.wordpress_config, wordpress_transport=self.wordpress_transport,
-                research_client=research, newsroom_id=newsroom_id,
+                research_client=research, newsroom_id=newsroom_id, usage_log=self.usage_log,
             )
             self.services[newsroom_id] = app.state
             for article in app.state.store.state['articles'][-20:]:

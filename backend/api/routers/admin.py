@@ -8,6 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 
 from ..errors import ApiError
 from ...paths import EVAL_REPORT
+from ...llm.usage_log import CALL_STATUSES, RANGES, parse_cursor
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 CASE_FIELDS = {
@@ -59,6 +60,33 @@ def operation_detail(run_id: str, request: Request, agent: str = '', level: str 
     if result is None:
         raise ApiError(404, 'Không tìm thấy lượt chạy.')
     return result
+
+
+def _usage_offset(window: str, tz: str) -> int:
+    try:
+        digits = tz[1:] if tz.startswith(("+", "-")) else tz
+        if window not in RANGES or not digits.isascii() or not digits.isdecimal() or not -720 <= int(tz) <= 840:
+            raise ValueError
+    except ValueError:
+        raise ApiError(400, "Khoảng thời gian hoặc múi giờ không hợp lệ.") from None
+    return int(tz)
+
+
+@router.get("/usage")
+def usage(request: Request, range: str = "24h", tz: str = "0"):
+    return request.app.state.usage_log.report(range, _usage_offset(range, tz))
+
+
+@router.get("/usage/calls")
+def usage_calls(request: Request, range: str = "24h", tz: str = "0", status: str = "all", q: str = "", before: str | None = None):
+    offset = _usage_offset(range, tz)
+    if status not in CALL_STATUSES or len(q) > 100 or "\x00" in q:
+        raise ApiError(400, "Bộ lọc nhật ký không hợp lệ.")
+    try:
+        cursor = parse_cursor(before) if before is not None else None
+    except ValueError:
+        raise ApiError(400, "Mốc phân trang không hợp lệ.") from None
+    return request.app.state.usage_log.calls(range, offset, status, q.strip(), cursor)
 
 
 @router.get("/agents")

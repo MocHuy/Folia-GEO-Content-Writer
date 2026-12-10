@@ -78,5 +78,80 @@ test('compact article evidence and direct URL assessment without search or manua
   expect(calls.find(call => call.path.endsWith('/decide'))?.body.usageEvidence).toEqual({ evidenceId: 'terms1', quote: 'Research allowed.' });
   expect(calls.some(call => call.path.endsWith('/search'))).toBeFalsy();
   await expect(page.getByRole('textbox')).toHaveCount(1);
+  await expect(list).toBeHidden();
   await page.screenshot({ path: '.local/article-source-assessment.png', fullPage: true });
+  const discovery = page.getByRole('complementary', { name: 'Khám phá và xét duyệt tài liệu' });
+  await discovery.getByRole('button', { name: 'Đóng chi tiết' }).click();
+  await expect(page.getByRole('textbox', { name: 'URL tài liệu' })).toHaveValue('example.org/bai-viet');
+  await page.getByRole('complementary', { name: 'Thêm tài liệu' }).getByRole('button', { name: 'Đóng chi tiết' }).click();
+  await expect(list).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thêm tài liệu', exact: true })).toBeFocused();
 });
+
+for (const width of [255, 280, 345]) {
+  test(`article source form replaces the list in a ${width}px sidebar`, async ({ page }) => {
+    const rows = Array.from({ length: 3 }, (_, index) => ({
+      id: `source-${index}`, articleId: 'article', title: `Nguồn tham khảo số ${index + 1}`,
+      domain: 'example.org', originalUrl: `https://example.org/bai-viet-${index + 1}`,
+      categories: [], citations: [], contentStatus: 'ready', researchExcerpts: [],
+    }));
+    await page.route('http://folio.test/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/research/manage/list') return route.fulfill({ json: { urls: rows, domains: [], topics: [], articles: [] } });
+      if (path === '/api/workspace') return route.fulfill({ json: { articles: [], sources: [] } });
+      if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' });
+      return route.fulfill({ status: 500, json: { error: `Unexpected request: ${path}` } });
+    });
+    await page.goto(`http://folio.test/?width=${width}${width === 280 ? '&resume=1' : ''}`);
+    await page.addStyleTag({ content: css });
+    await page.addScriptTag({ content: bundle });
+    await page.evaluate(() => document.fonts.ready);
+
+    const toolbar = page.getByRole('toolbar', { name: 'Thao tác bản thảo' });
+    await expect(toolbar.getByRole('button')).toHaveCount(3);
+    const buttons = await toolbar.getByRole('button').evaluateAll(elements => elements.map(button => ({
+      top: button.getBoundingClientRect().top,
+      bottom: button.getBoundingClientRect().bottom,
+      fits: button.scrollWidth <= button.clientWidth,
+      icon: getComputedStyle(button.querySelector('svg')!).display !== 'none',
+    })));
+    expect(buttons.every(button => button.top === buttons[0].top && button.bottom === buttons[0].bottom && button.fits)).toBe(true);
+    expect(buttons.every(button => button.icon === (width >= 320))).toBe(true);
+
+    const tab = page.getByRole('tabpanel', { name: 'Nguồn 3' });
+    const list = tab.locator('.article-source-list');
+    const saved = tab.getByText('Nguồn đã trích trong bài', { exact: true });
+    const intro = tab.getByText('Bài viết dùng 3 nguồn.', { exact: true });
+    const trigger = tab.locator('.article-source-actions').getByRole('button');
+    await expect(list.locator('article')).toHaveCount(3);
+    await expect(saved).toBeVisible();
+    await trigger.click();
+
+    const formPanel = tab.getByRole('complementary', { name: 'Thêm tài liệu' });
+    const heading = formPanel.getByRole('heading', { name: 'Thêm tài liệu' });
+    const url = formPanel.getByRole('textbox', { name: 'URL tài liệu' });
+    await expect(heading).toBeFocused();
+    await expect(list).toBeHidden();
+    await expect(intro).toBeHidden();
+    await expect(saved).toBeHidden();
+    await expect(trigger).toBeHidden();
+    expect(await formPanel.evaluate(panel => Math.abs(panel.getBoundingClientRect().top - panel.closest('[role="tabpanel"]')!.getBoundingClientRect().top))).toBeLessThan(2);
+    expect(await tab.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+    const box = (await formPanel.boundingBox())!;
+    for (const control of [url, formPanel.getByRole('button', { name: 'Kiểm tra và xét duyệt tên miền' }), formPanel.getByRole('button', { name: 'Thêm tài liệu', exact: true })]) {
+      await expect(control).toBeVisible();
+      const field = (await control.boundingBox())!;
+      expect(field.x - box.x).toBeGreaterThanOrEqual(12);
+      expect(box.x + box.width - field.x - field.width).toBeGreaterThanOrEqual(12);
+    }
+    if (width !== 280) {
+      await page.locator('.article-side-column').screenshot({ path: `.local/test-artifacts/article-source-sidebar-${width}.png` });
+      await formPanel.getByRole('button', { name: 'Đóng chi tiết' }).click();
+    } else {
+      await url.press('Escape');
+    }
+    await expect(formPanel).toBeHidden();
+    await expect(list).toBeVisible();
+    await expect(trigger).toBeFocused();
+  });
+}

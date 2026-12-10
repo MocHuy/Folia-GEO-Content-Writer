@@ -21,7 +21,7 @@ export type Page =
   | "articles"
   | "preview"
   | "profile";
-export type AdminPage = "users" | "agents" | "errors" | "evaluations";
+export type AdminPage = "users" | "agents" | "usage" | "errors" | "evaluations";
 export type NavigationPage = Page | AdminPage | "home" | "newsrooms" | "collaboration";
 export type TrustTier = "A" | "B" | "C";
 
