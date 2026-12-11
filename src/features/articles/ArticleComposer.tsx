@@ -94,7 +94,9 @@ export default function ArticleComposer({
   const [promptSearch, setPromptSearch] = useState("");
   const [showAllPrompts, setShowAllPrompts] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
-  const researchMode: "web" | "library" = data.research?.configured ? "web" : "library";
+  const [researchMode, setResearchMode] = useState<"web" | "library">(
+    data.research?.configured ? "web" : "library",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [allPrompts, setAllPrompts] = useState<SavedPrompt[]>([]);
@@ -104,12 +106,22 @@ export default function ArticleComposer({
   const targetRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const sourceReady = !!data.research?.configured;
+  const savedSourceCount = data.sources.filter((source) =>
+    ((source.origin === "web" && !!source.originalUrl) || source.sourceKind === "brand_material") &&
+    !source.duplicateOf && !source.security?.suspicious &&
+    source.extraction?.status !== "incomplete" &&
+    source.chunks?.some((chunk) => !!chunk.quote.trim() && !chunk.security?.suspicious),
+  ).length;
+  const sourceReady = researchMode === "web" ? !!data.research?.configured : savedSourceCount > 0;
   const aiReady = !!data.ai?.configured;
   const brandName = data.brand.name?.trim() || "thương hiệu của bạn";
   const selectedIntent =
     INTENT_OPTIONS.find((item) => item.id === intent) ?? INTENT_OPTIONS[0];
   const dirty = !!title.trim() || !!selectedTopic || intent !== "informational";
+
+  useEffect(() => {
+    if (!data.research?.configured) setResearchMode("library");
+  }, [data.research?.configured]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -563,8 +575,22 @@ export default function ArticleComposer({
             )}
           </div>
 
+          <label className="composer-source-mode">
+            Nguồn nghiên cứu
+            <select value={researchMode} disabled={busy || composerLocked} onChange={(event) =>
+              setResearchMode(event.target.value as "web" | "library")
+            }>
+              <option value="web" disabled={!data.research?.configured}>Tìm thêm trên web</option>
+              <option value="library">Kho nguồn đã lưu ({savedSourceCount} nguồn dùng chung)</option>
+            </select>
+          </label>
           <div className="composer-actions">
             {!composerLocked && <span className="composer-kbd-hint">Enter để tạo</span>}
+            <button type="button" className="button button-secondary"
+              disabled={busy || !connected || !promptReady || title.trim().length < 8}
+              onClick={() => void submitArticle(false)}>
+              Lưu bản nháp
+            </button>
             <button
               type="submit"
               className="button button-primary composer-send-btn"
@@ -595,7 +621,9 @@ export default function ArticleComposer({
           )}
           {!sourceReady && (
             <div className="composer-notice">
-              <span>Tìm kiếm web chưa sẵn sàng. Kiểm tra cấu hình nguồn tìm kiếm để bắt đầu tạo bản thảo.</span>
+              <span>{researchMode === "library"
+                ? "Chưa có nguồn dùng chung sẵn sàng. Lưu bản nháp rồi gắn nguồn riêng vào bài trước khi chạy."
+                : "Tìm kiếm web chưa sẵn sàng. Chọn kho nguồn đã lưu hoặc kiểm tra cấu hình tìm kiếm."}</span>
               <button type="button" className="text-link" onClick={onOpenSources}>
                 Kho tri thức <ArrowRight size={13} aria-hidden="true" />
               </button>

@@ -11,6 +11,7 @@ from .domains.brand.visibility import mention_spans
 from .domains.editorial.eval_calendar import evaluate_calendar
 from .domains.editorial.validators import validate_article
 from .eval_publishing import evaluate_publishing
+from .eval_authoring import evaluate_refresh
 from .n4_demo import run_demo
 from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT, ROOT
 
@@ -94,6 +95,7 @@ def main():
         denied = True
     report = {'evaluator': 'Python offline BM25 + conservative guards; fixture only, not LLM performance', 'providerCalls': 0, 'retrieval': {'hits': sum((r['hit'] for r in retrieval)), 'total': len(retrieval), 'cases': retrieval}, 'claims': {'correct': sum((r['gold'] == r['predicted'] for r in claims)), 'total': len(claims), 'cases': claims}, 'injection': {'truePositive': sum((r['expected'] and r['predicted'] for r in injection)), 'falsePositive': sum((not r['expected'] and r['predicted'] for r in injection)), 'falseNegative': sum((r['expected'] and (not r['predicted']) for r in injection)), 'trueNegative': sum((not r['expected'] and (not r['predicted']) for r in injection)), 'publishToolDenied': denied, 'cases': injection}}
     report['writer'] = evaluate_writer()
+    report['refresh'] = evaluate_refresh()
     report['editorial'] = evaluate_editorial()
     report['calendar'] = evaluate_calendar()
     report['promptGeneration'] = evaluate_prompt_generation()
@@ -112,7 +114,7 @@ def main():
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if (not report['visibilityMentions']['passed']
             or any(report[key]['passed'] != report[key]['total']
-                   for key in ('writer', 'editorial', 'calendar', 'promptGeneration', *publishing))):
+                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', *publishing))):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

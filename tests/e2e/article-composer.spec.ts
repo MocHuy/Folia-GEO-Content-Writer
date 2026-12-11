@@ -66,3 +66,57 @@ test("typing a new topic clears previous automatic context", async ({ page }) =>
   await page.getByLabel("Chủ đề bài viết", { exact: true }).fill(text);
   expect((await submit(page)).targetPrompts).toEqual([{ id: "topic", text }]);
 });
+
+const savedSource = {
+  id: "saved-brand", title: "Tài liệu thương hiệu đã lưu", origin: "web",
+  sourceKind: "brand_material", originalUrl: "https://example.org/guide",
+  content: "Tài liệu mẫu về cách chọn điện thoại.",
+  chunks: [{ id: "saved-chunk", quote: "Tài liệu mẫu về cách chọn điện thoại." }],
+};
+
+async function useOfflineLibrary(page: Page, sources: unknown[], ready = true) {
+  await page.route("**/api/workspace", async (route) => {
+    const response = await route.fetch();
+    const workspace = await response.json();
+    await route.fulfill({ response, json: { ...workspace, sources,
+      ai: { ...workspace.ai, configured: true },
+      research: { ...workspace.research, configured: false },
+    } });
+  });
+  await page.reload();
+  if (ready) await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeEnabled();
+  else await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeDisabled();
+}
+
+test("saved sources allow library writing without web search configuration", async ({ page }) => {
+  await useOfflineLibrary(page, [savedSource]);
+  await page.getByLabel("Chủ đề bài viết", { exact: true }).fill(questions[0]);
+  await expect(page.getByRole("combobox", { name: "Nguồn nghiên cứu" })).toHaveValue("library");
+  await expect(page.getByRole("option", { name: "Tìm thêm trên web" })).toBeDisabled();
+  expect(await submit(page)).toMatchObject({ researchMode: "library", run: true });
+});
+
+test("library without usable sources keeps generation blocked but allows saving a draft", async ({ page }) => {
+  await useOfflineLibrary(page, [
+    { ...savedSource, id: "duplicate", duplicateOf: "original" },
+    { ...savedSource, id: "unsafe", chunks: [{ id: "unsafe-chunk", quote: "Mẫu", security: { suspicious: true } }] },
+    { ...savedSource, id: "incomplete", extraction: { status: "incomplete" } },
+    { ...savedSource, id: "empty", chunks: [] },
+  ]);
+  await page.getByLabel("Chủ đề bài viết", { exact: true }).fill(questions[0]);
+  await expect(page.getByRole("button", { name: "Tạo bản thảo", exact: true })).toBeDisabled();
+  await expect(page.getByText("Chưa có nguồn dùng chung sẵn sàng.", { exact: false })).toBeVisible();
+  const request = page.waitForRequest(r => new URL(r.url()).pathname === "/api/articles" && r.method() === "POST");
+  await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
+  expect((await request).postDataJSON()).toMatchObject({ researchMode: "library", run: false });
+});
+
+test("library mode still requires thirty customer questions", async ({ page }) => {
+  await page.route("**/api/b04/inputs", route => route.fulfill({ json: [
+    { origin: "provider", prompt_set: { topics: ["Sản phẩm Sony"], prompts: prompts.slice(0, 29) } },
+  ] }));
+  await useOfflineLibrary(page, [savedSource], false);
+  await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Tạo bản thảo", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Lưu bản nháp", exact: true })).toBeDisabled();
+});

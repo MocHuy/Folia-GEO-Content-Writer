@@ -479,6 +479,13 @@
   cursor: not-allowed;
 }
 
+.composer-source-mode {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .composer-actions {
   display: inline-flex;
   align-items: center;

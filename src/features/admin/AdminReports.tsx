@@ -120,6 +120,7 @@ type EvalReport = Partial<Record<(typeof publishingDetails)[PublishingUC]["suite
   promptGeneration?: { cases: PromptGenerationCase[] };
   promptGenerationRecorded?: { cases: RecordedPromptRun[] };
   brandAcceptance?: BrandAcceptanceReport;
+  refresh?: { cases: PublishingCase[] };
   visibilityMentions?: { cases: { id: string; expected: number; detected: number; passed: boolean }[] };
 };
 
@@ -152,8 +153,11 @@ const useCases = [
       "Kiểm FAQ nguyên văn, thứ tự các bước, ký tự đặc biệt và ngày sửa. Từ chối trường không có nguồn và giới hạn hai lần sửa."] },
   { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "Nhận diện offline · chấm 50 câu trả lời · kiểm kê mini-web và 6 tình huống",
     tests: ["Kiểm nhận diện thương hiệu trong câu trả lời.", "So lượt nhắc, trích dẫn, tỷ trọng, sắc thái và vị trí trước và sau."] },
-  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Chưa có báo cáo eval",
-    tests: ["Kiểm phát hiện nội dung lỗi thời.", "Đối chiếu bản sửa để phát hiện phần nội dung bị thay đổi vô cớ."] },
+  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Luồng làm mới và duyệt · dữ liệu mẫu offline",
+    tests: ["Kiểm số liệu cũ và liên kết lỗi theo metadata mẫu.",
+      "Kiểm diff toàn bài hoặc phần được chọn, giữ bài trong lúc chờ duyệt.",
+      "Kiểm quyền writer/reviewer, lịch sử phiên bản, từ chối và xung đột phiên bản.",
+      "Kiểm thiếu bằng chứng và đầu ra model giả lập không hợp lệ."] },
   { id: "UC-09", title: "Lịch nội dung và bộ nhớ", domain: "editorial", coverage: "Lịch 4 tuần, tiếp tục sau gián đoạn và ghi nhớ",
     tests: ["Kiểm lịch 8 bài trong 4 tuần, từ khóa riêng và đích liên kết trong kế hoạch.",
       "Dừng rồi tiếp tục một lịch nhiều bài, kiểm có làm lại bài đã xong không.",
@@ -174,6 +178,9 @@ type EvaluationRow = { id: string; expected: string; actual: string; passed: boo
 
 function evaluationRows(report: EvalReport): Partial<Record<string, EvaluationRow[]>> {
   return {
+    "UC-08": report.refresh?.cases.map((item) => ({
+      id: item.id, expected: item.expected, actual: item.actual, passed: item.passed,
+    })),
     "UC-02": report.retrieval.cases.map((item) => ({
       id: item.id, expected: "Tìm được nguồn mong đợi", actual: item.hit ? "Tìm thấy" : "Không tìm thấy", passed: item.hit,
     })),
@@ -470,6 +477,12 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
             <a className="button button-secondary" href={"#" + calendarMemoryHash}>Mở trang đối chiếu ghi nhớ</a>
           </p>}
           {detail.id === "UC-09" && !!calendarCases?.length && <CalendarResults cases={calendarCases} />}
+          {detail.id === "UC-08" && <>
+            <p className="role-context"><strong>Phụ trách</strong> · wuindapoet</p>
+            <p className="role-context">Dữ liệu mẫu offline, 0 lượt gọi dịch vụ AI. Kiểm hợp đồng đầu ra bằng model giả lập và quyền máy chủ.
+              Chưa đo chất lượng AI thật, chưa kiểm liên kết trực tiếp hoặc nghiệm thu luồng bổ sung nguồn mới cho bài đã đăng.</p>
+            {!rows?.length && !loading && !error && <p className="role-context">Chạy npm run eval rồi tải lại để xem kết quả UC08.</p>}
+          </>}
           {!!rows?.length && <>
             <h3>Kết quả theo ca</h3>
             <div className="table-scroll">

@@ -11,6 +11,13 @@
 
 Khi bàn giao UC-03 và UC-08, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
 
+Cập nhật UC03 ngày 11/12/2026: `src/features/articles/ArticleComposer.tsx` cho chọn chế độ nguồn,
+kiểm nguồn dùng chung đã lưu và lưu nháp để gắn nguồn riêng trước khi chạy. Không tự nhập nguồn của bài khác.
+`backend/agent/workflow.py` tiếp tục dùng `sources_for_article` để giới hạn nguồn theo bài và thương hiệu;
+không thay bước kiểm policy hoặc yêu cầu bằng chứng. Giữ điều kiện 30 câu hỏi và rule nguyên cụm từ khóa.
+`backend/tests/test_n4_writer.py` kiểm retry tại checkpoint dàn ý với snapshot đã gắn hợp lệ;
+`tests/e2e/article-composer.spec.ts` kiểm chế độ kho nguồn, nguồn không dùng được, lưu nháp và điều kiện 30 câu hỏi.
+
 | File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
 | --- | --- | --- | --- | --- |
 | `backend/n4_live.py` | Chạy thử model trên dữ liệu mẫu | `backend/agent/writer.py` và `workflow.py` thực hiện luồng viết trong ứng dụng | API tạo bài và runtime | Giữ runner để lưu trace khi chạy thử. |

@@ -12,6 +12,28 @@
 
 ## Giao diện phụ trách
 
+### UC03: chạy với nguồn đã lưu, cập nhật 11/12/2026
+
+- Form tạo bài có lựa chọn tìm thêm trên web hoặc dùng kho nguồn đã lưu. Chế độ kho nguồn không yêu cầu cấu hình tìm kiếm web.
+- Tạo bài trực tiếp dùng các nguồn thương hiệu dùng chung trong workspace; không tự lấy nguồn riêng của bài khác.
+  Nguồn trùng, đoạn nguồn nghi vấn, nguồn chưa trích xuất đầy đủ hoặc không có đoạn trích không mở khóa nút tạo bài.
+- Nếu cần gắn nguồn riêng, chọn **Lưu bản nháp**, mở phần nguồn của bài để gắn tài liệu, rồi chạy bài với kho nguồn.
+- Giữ yêu cầu tối thiểu 30 câu hỏi khách hàng và nguyên cụm từ khóa trong tiêu đề, mô tả SEO và H2 đầu.
+- `test_n4_writer.py` chuẩn bị snapshot hợp lệ và chạy test retry từ checkpoint sau nghiên cứu;
+  chỉ tính lượt gọi dàn ý, tách khỏi lượt phân loại chủ đề. Kiểm đủ hai đầu ra lỗi và lần thứ ba thành công.
+- Kiểm tra: 77 test writer đạt, gồm ca từ nguồn đã gắn đến dàn ý không dùng dịch vụ tìm kiếm web;
+  6 ca giao diện composer đạt bằng Chrome với API giả lập, không gọi provider thật.
+
+### Báo cáo eval UC08, cập nhật 11/12/2026
+
+- Bổ sung `backend/eval_authoring.py` và nối vào `npm run eval` với 11 ca nghiệp vụ offline.
+- Trang Quản trị → Đánh giá UC → UC-08 hiển thị số ca đạt, kỳ vọng và kết quả thực tế từ báo cáo,
+  thay cho mục chưa có báo cáo. Chạy `npm run eval` rồi chọn **Tải lại**.
+- Kiểm diff toàn bài/phần chọn, giữ bài khi chờ duyệt, quyền writer/reviewer, lịch sử phiên bản,
+  từ chối, xung đột, đầu ra giả lập lỗi, thiếu bằng chứng và dấu hiệu nguồn cũ/liên kết lỗi.
+- Kết quả dùng dữ liệu mẫu và model giả lập, không gọi provider. Không thay cho đánh giá AI thật
+  hoặc nghiệm thu luồng đưa nguồn mới vào bài đã đăng. Chi tiết tại `evals/authoring/README.md`.
+
 Màn hình bên trong tòa soạn và màn hình chi tiết từng bài viết. [Chi tiết tòa soạn](../../../src/features/articles/Articles.tsx) · [Chi tiết bài viết](../../../src/features/articles/ArticleDetail.tsx)
 
 ## Bàn giao N6.3

@@ -33,6 +33,7 @@ RECORDED_PROMPT_FIELDS = {
 PUBLISHING_CASE_FIELDS = {"id": str, "title": str, "passed": bool, "expected": str, "actual": str}
 OPTIONAL_CASE_FIELDS = {
     "editorial": EDITORIAL_CASE_FIELDS, "calendar": CALENDAR_CASE_FIELDS,
+    "refresh": PUBLISHING_CASE_FIELDS,
     **dict.fromkeys(("schema", "wordpress", "mcp"), PUBLISHING_CASE_FIELDS),
 }
 EDITORIAL_FINDING_FIELDS = ("rule_id", "method", "location", "reason", "excerpt")

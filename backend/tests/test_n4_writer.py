@@ -490,16 +490,26 @@ def test_meta_prompt_and_citation_changes_invalidate_reports():
 def test_outline_repairs_at_most_twice_and_records_trace(failure):
     data = sample()
     article = run_demo()
-    article.update(stageIndex=-1, runCallCount=0, maxRunCalls=4, sourceIds=[], researchMode='library')
-    source = copy.deepcopy(data['sources'][0])
-    source.update(origin='web', originalUrl='https://example.org/tea')
+    # Resume after research: this scenario tests outline repairs, not source discovery.
+    from backend.domains.knowledge.article_sources import attach
+    from backend.domains.knowledge.source_retrieval import snapshot
+    source = snapshot({**{k: v for k, v in data['sources'][0].items()
+                           if k not in ('snapshotId', 'chunks', 'contentHash')},
+                       'origin': 'web', 'originalUrl': 'https://example.org/tea'})
+    article.update(stageIndex=-2, runCallCount=0, maxRunCalls=4, sourceIds=[],
+                   evidenceSources=[], articleSources=[], writerTrace=[], researchMode='library')
+    attach(article, source)
     class Client(FixtureClient):
         calls = 0
+        outline_calls = 0
         def for_model(self, model): return self
         def json(self, **request):
             self.calls += 1
             result = super().json(**request)
-            if self.calls <= 2:
+            if request['name'] != 'geo_outline':
+                return result
+            self.outline_calls += 1
+            if self.outline_calls <= 2:
                 if failure == 'shape':
                     result['data'].pop('meta_description')
                 elif failure == 'meta_length':
@@ -509,8 +519,31 @@ def test_outline_repairs_at_most_twice_and_records_trace(failure):
             return result
     client = Client()
     advance(article, {'sources': [source]}, client)
-    assert article['stageIndex'] == 0 and client.calls == 3
-    assert article['writerTrace'][-1]['attempt'] == 3
+    assert article['stageIndex'] == 0 and client.outline_calls == 3
+    attempts = [item for item in article['writerTrace'] if item['node'] == 'outline']
+    assert [item['attempt'] for item in attempts] == [1, 2, 3]
+    assert [item.get('error') for item in attempts] == ['invalid_output', 'invalid_output', None]
+
+
+def test_library_sources_reach_outline_without_web_search_service():
+    from backend.domains.knowledge.article_sources import attach
+    from backend.domains.knowledge.source_retrieval import snapshot
+    raw = {k: v for k, v in sample()['sources'][0].items()
+           if k not in ('snapshotId', 'chunks', 'contentHash')}
+    source = snapshot({**raw, 'origin': 'web', 'originalUrl': 'https://example.org/tea'})
+    orphan = snapshot({**raw, 'id': 'other-article-source', 'origin': 'web',
+                       'originalUrl': 'https://example.org/other'})
+    article = run_demo()
+    article.update(stageIndex=-1, runCallCount=0, maxRunCalls=8, researchMode='library',
+                   sourceIds=[], evidenceSources=[], articleSources=[], writerTrace=[])
+    attach(article, source)
+    class Client(FixtureClient):
+        def for_model(self, model): return self
+    advance(article, {'sources': [source, orphan]}, Client(), research_client=None)
+    assert article['stageIndex'] == 0
+    assert article['sourceIds'] == [source['id']]
+    assert validate_outline(article['outline'], article['targetPrompts'])
+    assert not any(item.get('node') == 'web-search' for item in article['trace'])
 
 
 def test_writer_api_validation_is_offline_and_editor_keeps_fact_check(tmp_path):
