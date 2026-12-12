@@ -137,9 +137,9 @@ const domains = [
 ];
 
 const useCases = [
-  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "5 tình huống nghiệm thu qua nhiều lượt · 40 câu ý định",
+  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "5 eval case qua nhiều lượt · 40 câu ý định",
     tests: ["Chạy 5 brief tự tạo qua trích xuất hồ sơ, sinh câu hỏi và lọc trùng; kiểm 6 tiêu chí của đề bài bằng luật trên từng lượt.",
-      "Chấm 40 câu có nhãn ý định do nhóm soạn, ngưỡng 80%; nhãn chuẩn chờ kiểm chéo độc lập.",
+      "Chấm 40 câu có nhãn ý định do nhóm soạn và kiểm chéo, ngưỡng 80%.",
       "Ghi số liệu mục 6.2 mỗi lượt: tỷ lệ đúng schema, số lần sửa, token, độ trễ. Chưa quy đổi chi phí.",
       "Độ tự nhiên và độ bám hồ sơ không chấm tự động; thành viên chấm riêng bằng phiếu chất lượng."] },
   { id: "UC-02", title: "Tìm nguồn", domain: "knowledge", coverage: "Có bộ truy xuất offline",
@@ -157,11 +157,11 @@ const useCases = [
   { id: "UC-06", title: "Sinh và kiểm tra JSON-LD", domain: "publishing", coverage: "Validator JSON-LD trên dữ liệu mẫu",
     tests: ["Sinh Article và Organization. Chỉ thêm FAQPage hoặc HowTo khi có nội dung tương ứng.",
       "Kiểm FAQ nguyên văn, thứ tự các bước, ký tự đặc biệt và ngày sửa. Từ chối trường không có nguồn và giới hạn hai lần sửa."] },
-  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "6 tình huống · lần đo Trước và Sau · 50 câu trả lời gán nhãn",
-    tests: ["Chạy 6 tình huống trên nguồn kiểm soát: nhắc thương hiệu, bí danh, chỉ đối thủ, sắc thái tiêu cực, ngắt và tiếp tục, lỗi 429 tiêm có chủ đích.",
+  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "6 eval case · lần đo Trước và Sau · 50 câu trả lời gán nhãn",
+    tests: ["Chạy 6 eval case của đề: nhắc thương hiệu, bí danh, chỉ đối thủ, sắc thái tiêu cực, ngắt và tiếp tục, lỗi 429 tiêm có chủ đích.",
       "Đọc các lần đo Trước và Sau trong tòa soạn: 5 chỉ số, trung bình và độ lệch chuẩn qua các lần chạy.",
-      "Chấm bộ phân tích trên 50 câu trả lời hư cấu có nhãn, ngưỡng lượt nhắc 90%; nhãn chờ kiểm chéo.",
-      "Chưa có gói mini-web nghiệm thu từ UC02; các số hiện có chưa phải đo trên mini-web."] },
+      "Chấm bộ phân tích trên 50 câu trả lời hư cấu có nhãn do nhóm kiểm chéo, ngưỡng lượt nhắc 90%.",
+      "Lần đo tính cho đề bài chạy trên mini-web: kho Sau chỉ thêm đúng bài đang đo."] },
   { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Luồng làm mới và duyệt · dữ liệu mẫu offline",
     tests: ["Kiểm số liệu cũ và liên kết lỗi theo metadata mẫu.",
       "Kiểm diff toàn bài hoặc phần được chọn, giữ bài trong lúc chờ duyệt.",

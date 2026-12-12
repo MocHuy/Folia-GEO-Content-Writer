@@ -35,6 +35,9 @@ export type BrandAcceptanceReport = {
 export type BrandEvaluationStatus = {
   campaign?: { id: string; state: string; phase: string; intent_completed: number; scenarios_completed: number; scenarios_passed: number;
     token_budget: number | null; charged_tokens: number; error: string | null; scenarios: {id:string;status:string}[] } | null;
+  /** Lượt nghiệm thu UC-07 chạy từ trang web gần nhất. */
+  uc07_campaign?: { id: string; state: string; phase: "scenarios" | "labels"; scenarios_completed: number; labels_completed: number;
+    token_budget: number; charged_tokens: number; error: string | null } | null;
   outdated?: Record<string, boolean>;
   model: string | null; unavailable: string | null; report: BrandAcceptanceReport;
   progress: { suite: string; phase?: string; completed: number; total: number } | null;

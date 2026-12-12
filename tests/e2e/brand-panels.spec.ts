@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { joinHalves } from "../../src/features/admin/uc01-report-model";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { build } from "vite";
@@ -73,8 +74,8 @@ for (const uc of ["UC-01", "UC-07"] as const) {
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     await expect(page.getByRole('button',{name:/Chấm toàn bộ|Bắt đầu lượt/})).toHaveCount(0);
     await expect(page.getByText('Offline test stub',{exact:false})).toHaveCount(0);
-    if(uc==='UC-01') await expect(page.locator('.uc01-summary')).toContainText('3/5 tình huống đạt');
-    else await expect(page.locator('.uc01-summary')).toContainText('5/6 đạt');
+    if(uc==='UC-01') await expect(page.locator('.acc-summary')).toContainText('3/5 eval case đạt');
+    else await expect(page.locator('.acc-summary')).toContainText('5/6 đạt');
     await page.setViewportSize({width:1366,height:950});
     await page.mouse.move(0,0);
     await page.screenshot({path:`.local/test-artifacts/brand-panels/batch-overview-${uc}.png`,fullPage:true});
@@ -361,34 +362,55 @@ test('UC01 acceptance page maps runs to the course criteria without model calls'
   await page.addScriptTag({content:bundle});
   await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
   await page.evaluate(() => document.fonts.ready);
-  const criteria=page.getByRole('region',{name:'Tiêu chí của đề bài'});
-  await expect(criteria.getByRole('row',{name:/Không trùng ý/})).toContainText('Chưa đạt');
-  await expect(criteria.getByRole('row',{name:/Không trùng ý/})).toContainText('1/2 lượt');
-  await expect(criteria.getByRole('row',{name:/Đầu ra đúng schema/})).toContainText('2/2 lượt');
-  const runs=page.getByRole('region',{name:'Các lượt chạy'});
-  await expect(runs).toContainText('8/10 tình huống đạt (80%)');
-  await expect(runs.getByRole('row',{name:/Lượt 2 · 07\/12\/2026/})).toContainText('210.000');
-  await expect(runs.getByRole('row',{name:/Lượt 2/}).getByRole('cell').last()).toHaveText('Chưa có');
-  // Default case is the first failing one of the newest run.
-  const detail=page.getByRole('region',{name:'Chi tiết tình huống'});
-  await expect(detail.getByRole('tab',{name:'Brief đầy đủ'})).toHaveAttribute('aria-selected','true');
-  await expect(detail).toContainText('Chưa đủ 30 câu');
-  await expect(detail).not.toContainText('too_few_prompts');
-  await expect(detail).toContainText('0,931');
-  const dropped=detail.locator('.uc01-reasons[data-tone="notice"]');
-  await expect(detail.getByRole('heading',{name:'Câu tự bỏ do cùng câu trả lời'})).toBeVisible();
-  await expect(dropped).toContainText('Bỏ p-31, giữ p-20, cosine 0,84. Bộ rà cặp: Cùng so giá hai cỡ sổ.');
-  await expect(dropped).toContainText('p-31: Sổ A5 hay A6 rẻ hơn khi ghi hạn nộp?');
-  await detail.getByRole('button',{name:/Giao dịch 6/}).click();
-  await expect(detail.locator('.uc01-prompt-table tbody tr')).toHaveCount(6);
-  await runs.getByRole('row',{name:/Lượt 1 · 07\/12\/2026/}).getByRole('button',{name:'Thiếu sản phẩm: Đạt'}).click();
-  await expect(detail.getByRole('tab',{name:'Thiếu sản phẩm'})).toHaveAttribute('aria-selected','true');
-  await expect(detail).toContainText('sản phẩm, tên khác');
-  await expect(detail).toContainText('Thương hiệu bán những sản phẩm nào?');
-  expect(await page.evaluate(()=>(window as any).uc01Nav.at(-1))).toBe('admin/evaluations/UC-01/nghiem-thu/trial-scenario-uc01-20261207/missing-products');
-  await expect(page.getByRole('region',{name:'40 câu ý định'})).toContainText('Chưa kiểm chéo độc lập');
+  // One sheet: the verdict names what is still open, each part sits behind its own tab.
+  await expect(page.locator('.acc-score')).toHaveText(['3/5eval case đạt','4/6tiêu chí đạt']);
+  await expect(page.locator('.acc-verdict')).toContainText('Eval case chưa đạt: 1, 5');
+  // The eval cases of the brief come first and keep its numbering.
+  await expect(page.getByRole('list',{name:'Eval case của đề bài'}).getByRole('listitem')).toHaveCount(5);
   await page.mouse.move(0,0);
   await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance.png',fullPage:true});
+  await page.getByRole('tab',{name:'Tiêu chí chấp nhận'}).click();
+  const criteria=page.getByRole('list',{name:'Tiêu chí của đề bài'});
+  await expect(criteria.getByRole('listitem')).toHaveCount(6);
+  await expect(criteria.getByRole('listitem').filter({hasText:'3. Không trùng nghĩa'})).toContainText('1/2 lượtChưa đạt');
+  await expect(criteria.getByRole('listitem').filter({hasText:'1. Đầu ra hợp lệ theo schema'})).toContainText('2/2 lượtĐạt');
+  await page.mouse.move(0,0);
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance-criteria.png',fullPage:true});
+  await page.getByRole('tab',{name:'Các lượt'}).click();
+  const runs=page.getByRole('tabpanel');
+  await expect(runs).toContainText('8/10 eval case đạt');
+  await expect(runs.getByRole('row',{name:/07\/12\/2026 16:00, lượt 2/})).toContainText('210.000');
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance-runs.png',fullPage:true});
+  // Every scenario starts closed; opening one shows its checks and why it failed.
+  await page.getByRole('tab',{name:'Eval case'}).click();
+  const cases=page.getByRole('list',{name:'Eval case của đề bài'});
+  await expect(cases.getByRole('button',{expanded:true})).toHaveCount(0);
+  await cases.getByRole('button',{name:'Brief đầy đủ'}).click();
+  await expect(cases).toContainText('Chưa đủ 30 câu');
+  await expect(cases).not.toContainText('too_few_prompts');
+  await expect(cases).toContainText('0,931');
+  await cases.getByText('Câu tự bỏ do cùng câu trả lời').click();
+  await expect(cases).toContainText('Bỏ p-31, giữ p-20, cosine 0,84. Bộ rà cặp: Cùng so giá hai cỡ sổ.');
+  await expect(cases).toContainText('p-31: Sổ A5 hay A6 rẻ hơn khi ghi hạn nộp?');
+  await cases.getByText(/^Bộ câu hỏi ứng viên/).click();
+  await cases.getByRole('button',{name:/Giao dịch 6/}).click();
+  await expect(cases.locator('.acc-prompts tbody tr')).toHaveCount(6);
+  await page.mouse.move(0,0);
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance-case.png',fullPage:true});
+  // A dot in the runs table opens that scenario of that run.
+  await page.getByRole('tab',{name:'Các lượt'}).click();
+  await page.getByRole('row',{name:/07\/12\/2026 15:00/}).getByRole('button',{name:'Brief thiếu danh mục sản phẩm: Đạt'}).click();
+  await expect(page.getByRole('tab',{name:'Eval case'})).toHaveAttribute('aria-selected','true');
+  await expect(cases.getByRole('button',{name:'Brief thiếu danh mục sản phẩm',expanded:true})).toBeVisible();
+  await cases.getByText('Brief và hồ sơ trích xuất').click();
+  await expect(cases).toContainText('sản phẩm, tên khác');
+  await expect(cases).toContainText('Thương hiệu bán những sản phẩm nào?');
+  expect(await page.evaluate(()=>(window as any).uc01Nav.at(-1))).toBe('admin/evaluations/UC-01/nghiem-thu/trial-scenario-uc01-20261207/missing-products');
+  await page.getByRole('tab',{name:'40 câu ý định'}).click();
+  await expect(page.getByRole('tabpanel')).toContainText('chưa kiểm chéo');
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance-labels.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
 });
 
@@ -400,26 +422,44 @@ test('UC07 acceptance page reads scenarios and before/after measurements without
   await page.addScriptTag({content:bundle});
   await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
   await page.evaluate(() => document.fonts.ready);
-  const criteria=page.getByRole('region',{name:'Tiêu chí của đề bài'});
-  await expect(criteria.getByRole('row',{name:/Answer engine trên mini-web/})).toContainText('Chờ gói mini-web');
-  await expect(criteria.getByRole('row',{name:/Lỗi 429 và timeout/})).toContainText('Đạt');
-  await expect(criteria.getByRole('row',{name:/Nhận diện lượt nhắc/})).toContainText('Tình huống: 0/1 lượt');
-  await expect(criteria.getByRole('row',{name:/Đủ 5 chỉ số/})).toContainText('1 lần đo đủ 3 lần chạy');
-  // Default case is the failing one.
-  const detail=page.getByRole('region',{name:'Chi tiết tình huống'});
-  await expect(detail.getByRole('tab',{name:'Bí danh, không dấu, lỗi gõ'})).toHaveAttribute('aria-selected','true');
-  await expect(detail.locator('mark[data-entity=brand]')).toHaveText('Cửa Hàng Mẫu');
-  await detail.getByRole('tab',{name:'Lỗi 429 và timeout'}).click();
-  await expect(detail).toContainText('1 giây, 2 giây');
-  await expect(detail).toContainText('429 quá giới hạn, hết thời gian chờ');
-  const measure=page.getByRole('region',{name:'Lần đo Trước và Sau'});
-  await expect(measure.getByRole('row',{name:/Lượt nhắc/})).toContainText('1,5 ± 0,5');
-  await expect(measure.getByRole('row',{name:/Tỷ trọng lượt nhắc/})).toContainText('80% ± 10%');
-  await expect(measure.getByRole('row',{name:/Trích dẫn website/}).getByRole('cell').nth(2)).toHaveText('Chưa có');
-  await expect(page.getByRole('region',{name:'50 câu trả lời gán nhãn'})).toContainText('Chưa kiểm chéo độc lập');
-  await page.mouse.move(0,0);
+  const criteria=page.getByRole('list',{name:'Tiêu chí của đề bài'});
+  const line=(text:string)=>criteria.getByRole('listitem').filter({hasText:text});
   await page.screenshot({path:'.local/test-artifacts/brand-panels/uc07-acceptance.png',fullPage:true});
+  await expect(page.getByRole('list',{name:'Eval case của đề bài'}).getByRole('listitem')).toHaveCount(6);
+  await page.getByRole('tab',{name:'Tiêu chí chấp nhận'}).click();
+  await expect(criteria.getByRole('listitem')).toHaveCount(5);
+  await expect(line('2. Báo cáo Trước và Sau')).toContainText('Chờ');
+  await expect(line('5. Lỗi API 429')).toContainText('1/1 lượtĐạt');
+  await expect(line('đủ 5 chỉ số')).toContainText('1 lần đo');
+  await expect(page.getByText('chạy trước khi đổi lời dặn AI',{exact:false})).toBeVisible();
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc07-acceptance-criteria.png',fullPage:true});
+  await page.getByRole('tab',{name:'Eval case'}).click();
+  const cases=page.getByRole('list',{name:'Eval case của đề bài'});
+  await cases.getByRole('button',{name:'Nhắc bằng alias hoặc viết không dấu'}).click();
+  await expect(cases.locator('mark[data-entity=brand]')).toHaveText('Cửa Hàng Mẫu');
+  await expect(cases.getByRole('list',{name:'Kiểm tra'})).toContainText('Nhận lỗi gõ: chưa đạt');
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc07-acceptance-case.png',fullPage:true});
+  // Opening another scenario closes the first one.
+  await cases.getByRole('button',{name:'API trả lỗi 429'}).click();
+  await expect(cases.getByRole('button',{expanded:true})).toHaveCount(1);
+  await expect(cases).toContainText('1 giây, 2 giây');
+  await expect(cases).toContainText('429 quá giới hạn, hết thời gian chờ');
+  await page.getByRole('tab',{name:'Trước và Sau'}).click();
+  const metrics=page.getByRole('list',{name:'Chỉ số Trước và Sau'});
+  await expect(metrics.getByRole('listitem').filter({hasText:'Lượt nhắc thương hiệu'})).toContainText('Độ lệch chuẩn 0 và 0,5');
+  await expect(metrics.getByRole('listitem').filter({hasText:'Tỷ trọng lượt nhắc'})).toContainText('80%');
+  await expect(metrics.getByRole('listitem').filter({hasText:'Trích dẫn website'})).toContainText('Chưa so được');
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc07-acceptance-measure.png',fullPage:true});
+  await page.getByRole('tab',{name:'50 câu có nhãn'}).click();
+  await expect(page.getByRole('tabpanel')).toContainText('chưa kiểm chéo độc lập');
   expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
+  // Running needs a confirmation and sends the token cap.
+  await page.getByRole('button',{name:'Chạy lượt nghiệm thu'}).click();
+  await expect(page.getByRole('dialog')).toContainText('400.000');
+  await page.getByRole('dialog').getByRole('button',{name:'Chạy',exact:true}).click();
+  const calls=await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body));
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({path:'/api/admin/evaluations/brand-model/uc07',body:{confirm_provider:true,token_budget:400000}});
 });
 
 
@@ -462,7 +502,7 @@ test('a pending response can continue within the same newsroom',async({page})=>{
  expect(result).toEqual(['/api/brand-profiles/source/prompts','/api/b04/inputs']);
 });
 
-async function mountVisibility(page: Page, mode: "setup" | "results") {
+async function mountVisibility(page: Page, mode: "setup" | "results" | "running") {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.setContent('<html><body><div id="root"></div></body></html>');
   await page.evaluate(value => {
@@ -496,12 +536,49 @@ test("UC07 results lead with a plain summary and a new run reuses the checklist"
   await mountVisibility(page, "results");
   await expect(page.getByText("Sau khi thêm bài viết, lượt nhắc thương hiệu", { exact: false })).toBeVisible();
   await expect(page.getByText("Dữ liệu mô phỏng dùng để thử luồng", { exact: false })).toBeVisible();
+  // The article count comes from the server (snapshot match), not from matching titles in the browser.
+  const verdict = page.getByRole("region", { name: "Kết luận" });
+  await expect(verdict.locator(".vr-use-count")).toHaveText("4/6");
+  await expect(verdict.getByText("AI đọc thấy bài ở 5/6 câu trả lời.")).toBeVisible();
+  // Runs are told apart by time and size; the article they share is only a heading.
+  await page.getByRole("button", { name: "Lần đo 2 lần đã lưu" }).click();
+  const runs = page.getByRole("list", { name: "Các lần đo đã lưu" });
+  const saved = runs.getByRole("button", { name: "Mới nhất" });
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toContainText("2 câu hỏi");
+  // Pointing at a run shows that run beside its row, without opening it.
+  const detail = page.locator(".visibility-run-detail");
+  await expect(detail).toHaveCount(0);
+  await saved.hover();
+  await expect(detail).toContainText("Cách pha, Chọn hạt");
+  const older = runs.locator(".visibility-run-row").nth(1);
+  await older.hover();
+  await expect(detail).toContainText("Chọn hạt rang");
+  await expect(detail).toContainText("Xong 8/12 lượt, dừng vì chạm giới hạn");
+  await expect(detail).toContainText("Mini-web, 86 trang");
+  const [card, row] = [await detail.boundingBox(), await older.boundingBox()];
+  expect(card!.x).toBeGreaterThan(row!.x + row!.width);
+  expect(Math.abs(card!.y - row!.y)).toBeLessThan(4);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-runs-1440.png" });
+  // Hiding takes a run out of the list only; it can be listed again from the same menu.
+  await runs.getByRole("button", { name: /^Ẩn lần đo 01\/12\/2026/ }).click();
+  await expect(runs.locator(".visibility-run-row")).toHaveCount(1);
+  await page.getByRole("button", { name: "Hiện các lần đã ẩn (1)" }).click();
+  await runs.getByRole("button", { name: /^Hiện lại lần đo 01\/12\/2026/ }).click();
+  await expect(page.getByRole("button", { name: "Hiện các lần đã ẩn" })).toHaveCount(0);
+  await expect(runs.locator(".visibility-run-row")).toHaveCount(2);
+  await page.keyboard.press("Escape");
   const table = page.getByRole("region", { name: "So sánh trước và sau" });
   await expect(table.locator('.visibility-delta[data-direction="up"]')).toHaveCount(4);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-results-1440.png", fullPage: true });
+  await page.getByRole("tab", { name: "Loại câu hỏi" }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Báo cáo" })).toBeFocused();
+  await page.getByRole("tab", { name: "Câu trả lời" }).click();
+  await expect(page.getByRole("tabpanel")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Sau", exact: true }).getByText("Có nhắc thương hiệu")).toBeVisible();
   await expect(page.getByText("Offline test stub")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Cấu hình phép đo" })).toHaveCount(0);
-  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-results-1440.png", fullPage: true });
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-answers-1440.png", fullPage: true });
 
   await expect(page.getByText("Bộ câu hỏi: Cách pha, Chọn hạt")).toBeVisible();
 
@@ -520,9 +597,119 @@ test("UC07 results lead with a plain summary and a new run reuses the checklist"
   await expect(setup).toHaveCount(0);
   const calls = await page.evaluate(() => (window as any).workflowCalls as { path: string; body: any }[]);
   const run = calls.find(call => call.path === "/api/visibility/jobs" && call.body);
-  expect(run?.body).toMatchObject({ run_id: "run-1", confirm_provider: true, revision_id: "rev-1", prompt_ids: ["p1", "p2"], source_snapshot_ids: ["snap-1"], max_calls: 16, max_tokens: 168000 });
+  // The frozen mini-web is the default and is sent as one fixed corpus.
+  expect(run?.body).toMatchObject({ run_id: "run-1", confirm_provider: true, revision_id: "rev-1", prompt_ids: ["p1", "p2"], corpus: "mini_web", max_calls: 30, max_tokens: 168000, analysis: "agent" });
+  expect(run?.body.source_snapshot_ids).toBeUndefined();
+
+  // The newsroom's own sources stay available and are sent one by one.
+  await page.getByRole("button", { name: "Lần đo mới" }).click();
+  await expect(setup.getByRole("radio", { name: /Mini-web nghiệm thu/ })).toBeChecked();
+  await expect(setup.getByText("86 trang đóng băng, 73 trang web thật")).toBeVisible();
+  await expect(setup.getByText("Chọn nguồn", { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-mini-web-1440.png", fullPage: true });
+  await setup.getByRole("radio", { name: /Nguồn của tòa soạn/ }).check();
+  await expect(setup.getByText("Dùng 1/1 nguồn cho cả hai kho")).toBeVisible();
+  await setup.getByRole("button", { name: "Bắt đầu đo" }).click();
+  await expect(setup).toHaveCount(0);
+  const sent = await page.evaluate(() => ((window as any).workflowCalls as { path: string; body: any }[])
+    .filter(call => call.path === "/api/visibility/jobs" && call.body).at(-1)?.body);
+  expect(sent).toMatchObject({ source_snapshot_ids: ["snap-1"], run_id: "run-1" });
+  expect(sent.corpus).toBeUndefined();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("UC07 report is written on request and compared with an earlier run", async ({ page }) => {
+  await mountVisibility(page, "results");
+  const groups = page.getByRole("region", { name: "Theo nhóm câu hỏi" });
+  // The group that moved most leads, with one of its own questions as the example.
+  await expect(groups.getByRole("listitem").first()).toContainText("Có tên riêng nêu trong bài");
+  await expect(groups.getByRole("listitem").first()).toContainText("Ví dụ: Cách pha cà phê phin ngon tại nhà?");
+  await expect(groups.getByRole("listitem").first().locator(".vr-metric-values")).toHaveText("Trước: 0/3Sau: 3/3");
+  await expect(groups.getByRole("listitem").first().locator(".vr-delta")).toHaveText("+3");
+  // The group's questions open on hover with their own counts, and lead to the answers.
+  await groups.getByRole("button", { name: "Câu hỏi chung" }).hover();
+  const card = groups.getByRole("list", { name: "Câu hỏi nhóm Câu hỏi chung" });
+  await expect(card.getByRole("button")).toHaveText(["Nên chọn hạt cà phê nào cho người mới?Trước: 0/3Sau: 3/3"]);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-group-1440.png" });
+  await card.getByRole("button").click();
+  await expect(page.getByRole("region", { name: "Đối chiếu câu trả lời" }).getByLabel("Câu hỏi")).toHaveValue("p2");
+  await page.getByRole("tab", { name: "Báo cáo" }).click();
+  const report = page.getByRole("region", { name: "Báo cáo" });
+  // The report judges the article only, so creating one asks for nothing but a confirmation.
+  await expect(report.getByRole("combobox")).toHaveCount(0);
+  await report.getByRole("button", { name: "Tạo báo cáo" }).click();
+  await expect(report.getByRole("status")).toContainText("Agent đang viết báo cáo.");
+  await expect(report.getByRole("button", { name: "Đang viết…" })).toBeDisabled();
+  await expect(report.getByText("lượt nhắc thương hiệu tăng từ 0,33 lên 1,67", { exact: false })).toBeVisible({ timeout: 12000 });
+  await expect(report.getByRole("alert")).toHaveCount(0);
+  // What the agent adds is open; the comparison table, limits and formulas stay folded until asked for.
+  await expect(report.getByText("Thêm mục chọn hạt cho người mới")).toBeVisible();
+  await report.getByText("Vì sao có gợi ý này").click();
+  await expect(report.getByText("2/3 câu trả lời có nhắc. AI đọc thấy bài nhưng không dùng.", { exact: false })).toBeVisible();
+  await expect(report.getByText("Hạt rang mới giữ hương tốt hơn.", { exact: false })).toBeVisible();
+  await expect(report.getByText("Kho Sau vẫn không nhắc.")).toBeVisible();
+  await expect(report.getByRole("table")).toHaveCount(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-folded-1440.png", fullPage: true });
+  await report.getByText("So với lần đo trước", { exact: true }).click();
+  await expect(report.getByRole("table", { name: "Kho Sau của hai lần đo" })).toBeVisible();
+  await report.getByText("Giới hạn và việc tiếp theo").click();
+  await expect(report.getByText("Đây là kết quả mô phỏng.")).toBeVisible();
+  await report.getByText("Phạm vi và cách tính").click();
+  await expect(report.getByText("số lần tên thương hiệu xuất hiện", { exact: false })).toBeVisible();
+  const file = page.waitForEvent("download");
+  await report.getByRole("button", { name: "Tải PDF" }).click();
+  expect((await file).suggestedFilename()).toMatch(/^bao-cao-do-hien-dien-12122026-\d{4}\.pdf$/);
+  // An example opens the answer it talks about, question and turn included.
+  await report.getByRole("button", { name: "Xem câu trả lời" }).last().click();
+  const inspect = page.getByRole("region", { name: "Đối chiếu câu trả lời" });
+  await expect(inspect.getByLabel("Câu hỏi")).toHaveValue("p2");
+  await expect(inspect.getByRole("button", { name: "Lượt 2" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("tab", { name: "Báo cáo" }).click();
+  // Writing again asks first, so a stray click never spends tokens.
+  const before = await page.evaluate(() => (window as any).workflowCalls.filter((call: any) => call.path.endsWith("/reports") && call.body).length);
+  await expect(report.getByText("Viết lúc 12/12/2026", { exact: false })).toBeVisible();
+  await report.getByRole("button", { name: "Viết lại báo cáo" }).click();
+  await expect(report.getByRole("button", { name: "Viết lại", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).workflowCalls.filter((call: any) => call.path.endsWith("/reports") && call.body).length)).toBe(before);
+  await report.getByRole("button", { name: "Viết lại báo cáo" }).click();
+  const sent = await page.evaluate(() => ((window as any).workflowCalls as { path: string; body: any }[]).find(call => call.path.endsWith("/reports") && call.body)?.body);
+  expect(sent).toMatchObject({ confirm_provider: true });
+  expect(sent).not.toHaveProperty("compare_with");
+  await page.getByRole("tab", { name: "Câu trả lời" }).click();
+  await inspect.getByLabel("Câu hỏi").selectOption("p1");
+  await inspect.getByRole("button", { name: "Lượt 1" }).click();
+  await expect(page.getByText("Agent phân tích và bộ đếm chưa khớp, cần xem lại")).toBeVisible();
+  await page.getByRole("tab", { name: "Chi tiết kỹ thuật" }).click();
+  await expect(page.getByText("Chưa nhập đơn giá model")).toBeVisible();
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-1440.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("tab", { name: "Báo cáo" }).click();
+  // Report tables fit the card instead of hiding the After column behind a scroll.
+  expect(await page.locator(".vr-report-table").evaluateAll(boxes => Math.max(...boxes.map(box => box.scrollWidth - box.clientWidth)))).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-390.png", fullPage: true });
+});
+
+test("UC07 shows provisional figures from finished pairs while a run is still going", async ({ page }) => {
+  await mountVisibility(page, "running");
+  const table = page.getByRole("region", { name: "So sánh trước và sau" });
+  await expect(page.getByText("Tạm tính trên 2/6 cặp", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Kết luận" })).toContainText("giảm từ 2 xuống 1.");
+  const row = (name: string) => table.getByRole("listitem").filter({ hasText: name });
+  await expect(row("Lượt nhắc thương hiệu").locator(".vr-delta")).toHaveText("-1");
+  // Whole counts behind the averages use the same two pairs: 2 + 2 before, 1 + 1 after.
+  await expect(row("Lượt nhắc thương hiệu").locator("small")).toContainText("Tổng 4");
+  await expect(row("Lượt nhắc thương hiệu").locator("small")).toContainText("2 lần");
+  await expect(row("Tỷ trọng lượt nhắc").locator(".vr-delta")).toHaveText("+25%");
+  await expect(row("Sắc thái")).toContainText("Chưa có");
+  await expect(row("Sắc thái").locator(".vr-delta")).toHaveText("Chưa so được");
+  await expect(row("Độ nổi bật").locator(".vr-delta")).toHaveText("Không đổi");
+  await page.getByRole("tab", { name: "Chi tiết kỹ thuật" }).click();
+  await expect(page.getByText("Nguồn AI được đọc (2)")).toBeVisible();
+  await expect(page.getByText("Model trả lời")).toHaveCount(0);
+  await expect(page.getByText("Offline test stub")).toHaveCount(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-running-1440.png", fullPage: true });
 });
 
 test("B03 failure shows the rejected question and the review reason", async ({ page }) => {
@@ -581,4 +768,16 @@ test("saved set after B04 shows how many questions each intent has", async ({ pa
   await page.keyboard.press("Escape");
   await expect(stats).toHaveCount(0);
   await expect(toggle).toBeFocused();
+});
+
+
+test('a UC01 round run in two halves is shown as one round', async () => {
+  const half=(suffix:string,ids:string[],more={})=>({id:`trial-x-r1${suffix}`,source:'trial' as const,name:`x-r1${suffix}`,started_at:`2026-12-12T0${suffix==='a'?1:2}:00:00+00:00`,updated_at:'2026-12-12T03:00:00+00:00',
+    readable:true,current_checks:true,passed:ids.length,total:ids.length,tokens:10,calls:2,latency_ms_total:100,cases:ids.map(case_id=>({case_id,passed:true,checks:{},failed_checks:[]})),...more}) as any;
+  const [round,...rest]=joinHalves([half('b',['full','narrow-industry']),half('a',['missing-products','unverified-claim','injection'])]);
+  expect(rest).toHaveLength(0);
+  expect(round).toMatchObject({name:'x-r1',passed:5,total:5,tokens:20,latency_ms_mean:50,started_at:'2026-12-12T01:00:00+00:00'});
+  expect(round.cases!.find(row=>row.case_id==='injection')!.run_id).toBe('trial-x-r1a');
+  // Overlapping cases mean two different rounds, so nothing is joined.
+  expect(joinHalves([half('a',['full']),half('b',['full'])])).toHaveLength(2);
 });

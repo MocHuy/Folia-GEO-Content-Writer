@@ -6,7 +6,7 @@ import { Modal } from "../../components";
 import { uc01ReportHash } from "./Uc01Report";
 import { uc07ReportHash } from "./Uc07Report";
 import { formatTime } from "./uc01-report-model";
-import "./uc01-report.css";
+import "./acceptance.css";
 import type { BenchmarkCase, BrandEvaluationStatus } from "./BrandModelEvaluation";
 
 const names: Record<string, string> = {
@@ -81,10 +81,10 @@ export function BrandCaseReview({ uc, caseId, onSelect }: {
       </div>
       <div className="brand-batch-action">
         <a className="button button-secondary" href={`#${uc01ReportHash}`}>Chạy lượt mới ở trang nghiệm thu</a>
-        <small>Một lượt nghiệm thu chấm lại 40 câu này rồi chạy 5 tình huống.</small>
+        <small>Một lượt nghiệm thu chấm lại 40 câu này rồi chạy 5 eval case.</small>
       </div>
       {data.progress && <div className="brand-batch-progress" role="status"><progress max={data.progress.total} value={data.progress.completed} />
-        {data.progress.phase === "scenarios" ? `Đang chạy tình huống ${data.progress.completed + 1}/5` : `Đang chấm ${data.progress.completed}/${data.progress.total} câu`}</div>}
+        {data.progress.phase === "scenarios" ? `Đang chạy eval case ${data.progress.completed + 1}/5` : `Đang chấm ${data.progress.completed}/${data.progress.total} câu`}</div>}
     </section>}
     {score && uc === "UC-07" && <section className="brand-batch-bar" aria-label="Chấm cả bộ">
       <div className="brand-batch-intro"><h1>UC-07 · 50 câu trả lời</h1>
@@ -106,7 +106,7 @@ export function BrandCaseReview({ uc, caseId, onSelect }: {
         {`Đang chấm ${data.progress.suite === "intent" ? "UC-01" : "UC-07"} · ${data.progress.completed}/${data.progress.total} câu`}</div>}
       <Modal open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null); }} title={confirm === "resume" ? "Chấm tiếp UC-07" : "Chấm lại UC-07"}
         description="Gửi các câu trả lời trong bộ đánh giá tới model đã cấu hình. Nhãn chuẩn không được gửi.">
-        <dl className="uc01-confirm">
+        <dl className="acc-confirm">
           <div><dt>Số câu</dt><dd>{confirm === "resume" ? `${score.total - score.submitted} câu còn thiếu` : `${score.total} câu, theo lô 10 câu`}</dd></div>
           <div><dt>Model</dt><dd>{data.model || "Chưa cấu hình"}</dd></div>
           <div><dt>Lượt cũ</dt><dd>{confirm === "resume" ? "Giữ các câu đã chấm, chỉ chấm phần còn thiếu." : "Báo cáo hiện tại được lưu vào lịch sử."}</dd></div>

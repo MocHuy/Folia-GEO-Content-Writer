@@ -38,7 +38,7 @@ const control = window as typeof window & {
   uc01Report?: string;
   uc07Report?: string;
   uc01Nav?: string[];
-  visibility?: "setup" | "results";
+  visibility?: "setup" | "results" | "running";
   visibilityNav?: string[];
   promptFailure?: boolean;
   promptPassed?: boolean;
@@ -181,6 +181,7 @@ function visibilityFixture() {
   const job = {
     analysis_revision: 2,
     config: { id: "fixture-run", prompt_ids: Object.keys(questions), repeats: 3, model: { name: "Offline test stub" },
+      system_prompt: { reference: { version: 2 } }, retrieval: { implementation: { id: "bm25", version: 5 }, top_k: 8 },
       corpora: { before: { content_sha256: "before-hash" }, after: { content_sha256: "after-hash" } } },
     result: {
       created_at: "2026-12-06T03:38:00+00:00", status: "completed", origin: "fixture",
@@ -203,11 +204,33 @@ function visibilityFixture() {
     ] },
     article_title: "Cách pha cà phê phin ngon tại nhà", brand_name: "Cửa Hàng Mẫu", source_count: 1, sample_source_count: 0, topics: ["Cách pha", "Chọn hạt"],
     repeat_metrics: { before: metrics([0.33, 0, 25, null, 0.33]), after: metrics([1.67, 1, 62.5, 0.6, 0.9]) },
-    delta_metrics: { brand_mentions: stat(1.33, 0.4), citation: stat(1, 0.5), share_of_voice: stat(37.5, 3), sentiment: stat(null, null), prominence: stat(0.57, 0.1) },
+    metric_explanations: { before: {}, after: {} },
     matched_share_of_voice: { before: 25, after: 62.5 }, questions, stop_reason: null,
     article_use: { answered: 6, cited: 4, retrieved: 5, repeat_rate: stat(66.67, 0) },
     calls: 12, charged_tokens: 15000, limits: { max_calls: 16, max_tokens: 168000 }, attempt_log: [],
+    question_groups: [{ group: "article", label: "Có tên riêng nêu trong bài", prompt_ids: ["p1"], before: { named: 0, answered: 3 }, after: { named: 3, answered: 3 } },
+      { group: "general", label: "Câu hỏi chung", prompt_ids: ["p2"], before: { named: 1, answered: 3 }, after: { named: 2, answered: 3 } }],
+    analysis_agent: { analysed: 12, verified: 11, first_try: 10, needs_review: 1, unavailable: 0 }, pricing: null,
   };
+  Object.assign(job.details[3].analysis, { agent: { status: "needs_review", repairs: 2,
+    rounds: [{ issues: [{ message: "Bộ đếm tìm thấy 1 lượt nhắc Cửa Hàng Mẫu, kết quả ghi 0." }] }] } });
+  const measured = ([["brand_mentions", "0,33", "1,67", "+1,34"], ["citation", "0", "1", "+1"], ["share_of_voice", "25", "62,5", "+37,5"],
+    ["sentiment", "Chưa có", "0,6", "Chưa có"], ["prominence", "0,33", "0,9", "+0,57"]]);
+  const report = { id: "report-1", state: "pending", created_at: "2026-12-12T02:00:00+00:00", compare_with: "older-run" as string | null, error: null,
+    review: null as unknown, output: null as unknown, gaps: [] as unknown[], examples: null as unknown, changed: [] as string[],
+    trace: { rounds: [] as unknown[], calls: [{ status: "in_flight" }] } };
+  const finishReport = () => Object.assign(report, { state: "completed", review: [], gaps: [{ prompt_id: "p2", question: questions.p2, named: "2/3", cause: "AI đọc thấy bài nhưng không dùng", passage: "Hạt rang mới giữ hương tốt hơn." }],
+    changed: ["cách tìm nguồn: bản 4, 5 đoạn đổi thành bản 5, 8 đoạn"],
+    examples: { improved: [{ prompt_id: "p1", repeat: 1, question: questions.p1 }], unimproved: [{ prompt_id: "p2", repeat: 2, question: questions.p2 }] },
+    output: { conclusion: "Dữ liệu thử. Trong phép đo mô phỏng, lượt nhắc thương hiệu tăng từ 0,33 lên 1,67.", scope: "Đo 2 câu, 3 lượt mỗi câu.",
+      metrics: measured.map(([metric, before, after, delta]) => ({ metric, before, after, delta, std_before: "0,47", std_after: "0,47" })),
+      groups: job.question_groups.map(row => ({ group: row.label, before: `${row.before.named}/3`, after: `${row.after.named}/3` })),
+      suggestions: [{ prompt_id: "p2", title: "Thêm mục chọn hạt cho người mới", advice: "Trả lời thẳng câu hỏi ở đầu mục, người viết tự điền loại hạt." }],
+      improved: [{ prompt_id: "p1", repeat: 1, comment: "Kho Sau có nhắc thương hiệu." }], unimproved: [{ prompt_id: "p2", repeat: 2, comment: "Kho Sau vẫn không nhắc." }],
+      previous_run: report.compare_with ? measured.map(([metric, , current]) => ({ metric, previous: "1", current, delta: "+0,67" })) : [], previous_run_note: report.compare_with ? "Phần chênh này đến từ hệ thống." : "",
+      limitations: ["Đây là kết quả mô phỏng."], next_steps: ["Bổ sung trang hướng dẫn pha."] },
+    trace: { ...report.trace, rounds: [{ issues: [{ message: "x" }] }, { issues: [] }], calls: [{ status: "succeeded" }, { status: "succeeded" }] } });
+  let reportReads = -1;
   const latest = { run_id: "run-1", name: "Cửa Hàng Mẫu", brand: { version: 2 }, prompt_set: { id: "prompts-a", version: 2 },
     topics: ["Cách pha", "Chọn hạt"], prompts: Object.entries(questions).map(([id, text]) => ({ id, text })) };
   const older = { run_id: "run-0", name: "Cửa Hàng Mẫu", brand: { version: 2 }, prompt_set: { id: "prompts-b", version: 2 },
@@ -216,11 +239,24 @@ function visibilityFixture() {
     prompt_input: latest, prompt_inputs: ready ? [latest, older] : [latest],
     model: { name: "Offline test stub" },
     sources: ready ? [{ id: "s1", title: "Nguồn nền", url: null, origin: "local", snapshot_id: "snap-1", version: 1 }] : [],
-    source_count: ready ? 1 : 0, repeats: 3,
+    repeats: 3, mini_web: ready ? { source_count: 86, web_count: 73 } : null,
     articles: ready ? [{ id: "a1", title: "Cách pha cà phê phin ngon tại nhà", status: "draft", revision_id: "rev-1" }] : [],
   });
-  const results = control.visibility === "results";
-  let created = false;
+  const running = control.visibility === "running";
+  const results = control.visibility === "results" || running;
+  if (running) {
+    // Two full pairs and one Before answer without its After: that odd answer must stay out of the figures.
+    const done = keys.filter(key => key.prompt_id === "p1" && (key.repeat < 3 || key.phase === "before"));
+    const values = (phase: string, repeat: number) => phase === "before"
+      ? { brand_mentions: repeat === 3 ? 50 : 2, citation: 0, share_of_voice: 50, sentiment: null, prominence: 0.5 }
+      : { brand_mentions: 1, citation: 1, share_of_voice: 75, sentiment: 1, prominence: 0.5 };
+    const blank = () => metrics([null, null, null, null, null]);
+    Object.assign(job, { repeat_metrics: { before: blank(), after: blank() }, matched_share_of_voice: { before: 50, after: 75 },
+      details: job.details.filter(item => done.some(key => key.prompt_id === item.prompt_id && key.phase === item.phase && key.repeat === item.repeat))
+        .map(item => ({ ...item, analysis: { ...item.analysis, metrics: values(item.phase, item.repeat) } })) });
+    Object.assign(job.result, { status: "running", progress: { total: 12, succeeded: 5, failed: 0, pending: 7 } });
+  }
+  let created = false, olderHidden = false;
   window.fetch = async (url, init) => {
     const path = String(url);
     const body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -228,9 +264,21 @@ function visibilityFixture() {
     let data: unknown;
     if (path.startsWith("/api/visibility/options")) data = options(results);
     else if (path === "/api/visibility/jobs" && init?.method === "POST") { created = true; data = { id: "fixture-run" }; }
-    else if (path === "/api/visibility/jobs") data = results || created ? [{ id: "fixture-run", status: "completed",
-      article_title: job.article_title, brand_name: job.brand_name, created_at: job.result.created_at, topics: latest.topics }] : [];
+    else if (path === "/api/visibility/jobs") data = results || created ? [{ id: "fixture-run", status: job.result.status,
+      article_title: job.article_title, brand_name: job.brand_name, created_at: job.result.created_at, topics: latest.topics, question_count: 2, corpus_kind: "newsroom", hidden: false },
+      { id: "older-run", status: "completed", article_title: "Chọn hạt cà phê", brand_name: job.brand_name, created_at: "2026-12-01T02:00:00+00:00", topics: ["Chọn hạt rang"], question_count: 30, corpus_kind: "mini_web", hidden: olderHidden }] : [];
+    else if (path === "/api/visibility/jobs/older-run/hidden") { olderHidden = body.hidden; data = { id: "older-run", hidden: olderHidden }; }
     else if (path === "/api/visibility/jobs/fixture-run") data = job;
+    else if (path === "/api/visibility/jobs/fixture-run/reports" && init?.method === "POST") { reportReads = 0; data = { id: report.id }; }
+    else if (path === "/api/visibility/jobs/fixture-run/reports/report-1/pdf") return new Response("%PDF-1.4 fixture", { headers: { "Content-Type": "application/pdf" } });
+    else if (path === "/api/visibility/jobs/older-run") data = { ...job, stop_reason: "budget", corpus_kind: "mini_web", source_count: 86,
+      result: { ...job.result, progress: { total: 12, succeeded: 8, failed: 0, pending: 4 } } };
+    else if (path === "/api/visibility/jobs/fixture-run/reports") {
+      // The second read after creating fails once: reading must go on and the notice must clear.
+      if (reportReads >= 0 && ++reportReads === 2) throw new Error("Mất kết nối giả lập");
+      if (reportReads > 2) finishReport();
+      data = {         formulas: [{ label: "Lượt nhắc thương hiệu", text: "số lần tên thương hiệu xuất hiện, chia cho số câu trả lời." }], formula_note: "Chênh lệch là Sau trừ Trước.", suggestion_note: "Đây là gợi ý, hệ thống không tự sửa bài.", reports: reportReads >= 0 ? [report] : [] };
+    }
     else throw new Error("Unexpected offline request: " + path);
     return new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
   };
@@ -295,7 +343,7 @@ function uc01Detail(runId: string) {
 
 // UC07: one controlled scenario run (alias fails) and one finished before/after measurement.
 const uc07Ids = ["brand", "alias", "competitor-only", "negative", "restart-halfway", "retry-429"];
-const uc07Runs = [{ id: "trial-scenario-uc07-20261206", name: "scenario-uc07-20261206", started_at: "2026-12-06T08:01:00+00:00", readable: true,
+const uc07Runs = [{ source: "trial", current_setup: false, id: "trial-scenario-uc07-20261206", name: "scenario-uc07-20261206", started_at: "2026-12-06T08:01:00+00:00", readable: true,
   model: "Offline test stub", passed: 5, total: 6, formal_mini_web: false, tokens: 37251, calls: 36, latency_ms_mean: 1800,
   cases: uc07Ids.map(id => ({ case_id: id, passed: id !== "alias", checks: id === "alias" ? { alias_count_correct: true, typo_correct: false } : { analysis_saved: true },
     failed_checks: id === "alias" ? ["typo_correct"] : [], formal_mini_web: false, controlled_faults: id === "retry-429" })) }];
