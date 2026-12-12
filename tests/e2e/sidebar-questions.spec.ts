@@ -22,28 +22,19 @@ for (const [width, outcome, status] of [
     expect(room.status()).toBe(201);
     const { id } = await room.json();
 
-    const releasePrompts = Promise.withResolvers<void>();
-    await page.route("**/api/brand-profiles/*/versions/*/preview", route => route.fulfill({ json: { canActivate: false } }));
-    await page.route("**/api/brand-profiles/*/versions/*/prompts", async route => {
-      await releasePrompts.promise;
-      if (outcome === "error") {
-        await route.fulfill({ status: 503, json: { error: "Lỗi mẫu" } });
-        return;
-      }
-      await route.fulfill({ json: { report: { passed: true }, prompt_set: promptSet } });
-    });
-    await page.route("**/api/b04/inputs", route => route.request().method() === "POST"
-      ? route.fulfill({ status: 201, json: { key: "sidebar-test" } })
-      : route.fallback());
-    await page.route("**/api/b04/runs", route => route.request().method() === "POST"
-      ? route.fulfill({ json: { status: outcome } })
-      : route.fallback());
+    // The server runs the job; the page starts it and reads its phase.
+    let finished = false;
+    const job = () => ({ id: "sidebar-job", topics: promptSet.topics, profile: { id: profile.id, version: profile.version },
+      phase: !finished ? "generating" : outcome === "passed" ? "done" : outcome, promptCount: promptSet.prompts.length,
+      updatedAt: new Date().toISOString() });
+    await page.route("**/api/brand-profiles/*/versions/*/prompt-jobs", route => route.fulfill({ status: 202, json: { job: job() } }));
 
     await page.goto(`/#newsrooms/${id}`);
     if (width === 390) await page.getByRole("button", { name: "Mở thanh điều hướng" }).click();
     const nav = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
     const questions = nav.getByRole("button", { name: "Câu hỏi khách hàng", exact: true });
     await expect(questions).toHaveText("Câu hỏi khách hàng");
+    await page.route("**/api/prompt-jobs/latest", route => route.fulfill({ json: { job: job() } }));
     const moduleUrl = "/src/features/prompt-generation/backgroundPromptJob.ts";
     await page.evaluate(async ({ moduleUrl, roomId, profile, topics }) => {
       const { startBackgroundPromptJob } = await import(moduleUrl);
@@ -72,7 +63,7 @@ for (const [width, outcome, status] of [
       await expect(bar).toBeVisible();
     }
 
-    releasePrompts.resolve();
+    finished = true;
     await expect(questions.getByText(status, { exact: true })).toBeVisible();
     await expect(bar).toHaveCount(0);
     if (width === 1280) await page.keyboard.press("Enter");

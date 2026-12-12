@@ -159,11 +159,11 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByRole("button", { name: "Hủy tạo bộ mới" }).click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
   const setPicker = page.getByRole("combobox", { name: "Bộ câu hỏi", exact: true });
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Pha trà tại nhà - \d+ câu - Đã lưu$/);
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Pha trà tại nhà: \d+ câu, Đã lưu$/);
   await page.getByRole("button", { name: /^Đổi tên bộ / }).click();
   await page.getByRole("textbox", { name: "Tên bộ câu hỏi" }).fill("  Bộ   mùa hè ");
   await page.getByRole("button", { name: "Lưu tên" }).click();
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè - \d+ câu - Đã lưu$/);
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè: \d+ câu, Đã lưu$/);
   await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
   await expect(page.getByRole("alertdialog", { name: "Xác nhận xóa bộ câu hỏi" })).toContainText("Kết quả các lần đo đã dùng bộ này vẫn được giữ.");
   await page.getByRole("button", { name: "Giữ lại" }).click();
@@ -180,7 +180,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("Chi tiết kiểm tra B04", { exact: true })).toHaveCount(0);
   await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè - /);
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè: /);
   await expect(page.getByLabel("Vòng bổ sung khi loại trùng")).toHaveCount(0);
 
   // Deleting the only set returns the page to the first-run generator, also after a reload.
