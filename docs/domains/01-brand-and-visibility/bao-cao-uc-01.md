@@ -6,10 +6,9 @@
 
 UC-01 đã có đủ luồng trên giao diện: lập hồ sơ, sinh câu hỏi, lọc trùng và lưu phiên bản. Ở bản code mới nhất được đo nhiều lượt, **15/15** ca của bộ 5 kịch bản theo đề và **11/12** ca của bộ nhiều ngành, nhiều chủ đề đều đạt.
 
-Chưa thể coi là nghiệm thu vì còn hai việc:
+Còn một việc: chưa có người chấm tay chất lượng câu hỏi. Các số trên chỉ cho biết bộ câu qua được kiểm tra tự động.
 
-1. Chưa có người chấm tay chất lượng câu hỏi. Các số trên chỉ cho biết bộ câu qua được kiểm tra tự động.
-2. Bộ 40 câu gán nhãn ý định chưa được thành viên khác kiểm chéo. Điểm hiện tại là 39/40 trên nhãn nháp.
+Bộ 40 câu gán nhãn ý định đã được thành viên nhóm kiểm chéo ngày 12/12/2026, điểm 39/40.
 
 ## 2. UC-01 làm gì
 
@@ -56,7 +55,7 @@ Yêu cầu lấy từ [bản đối chiếu đề](../../TongQuanDoAn/KiemTraDeT
 | Ít nhất 30 câu, đủ 4 ý định, mỗi ý định ít nhất 15% | Cả 20 bộ có đúng 30 câu; nhóm ít nhất chiếm 16,7%. | Đạt |
 | Mọi cặp câu có cosine dưới 0,9 | Cặp gần nhất trong 20 bộ là 0,899. | Đạt |
 | Chỉ câu Điều hướng nhắc tên, tối đa 10% | Mỗi bộ có 2 đến 3 câu được ghi nhận nhắc tên. Đọc lại thấy 1 câu Tìm hiểu lọt luật vì tên bị viết sai hoa thường; đã sửa (mục 5.3). | Đạt sau khi sửa |
-| Phân loại ý định đúng ít nhất 80% trên 40 câu | 39/40 (97,5%), chấm ngày 12/12/2026 với lời dặn hiện tại. Câu sai: "Giữa hai sổ cùng số trang, loại giấy dày hơn có đáng mua với giá cao hơn không?", nhãn Cân nhắc mua, model đọc là Tìm hiểu. | Vượt ngưỡng, nhãn chờ kiểm chéo |
+| Phân loại ý định đúng ít nhất 80% trên 40 câu | 39/40 (97,5%), chấm ngày 12/12/2026 với lời dặn hiện tại. Câu sai: "Giữa hai sổ cùng số trang, loại giấy dày hơn có đáng mua với giá cao hơn không?", nhãn Cân nhắc mua, model đọc là Tìm hiểu. | Đạt, nhãn đã kiểm chéo |
 | Thông tin truy về brief, thiếu thì hỏi, không bịa | Ca thiếu sản phẩm và ca khẳng định chưa có bằng chứng đạt ở mọi lượt chạy bằng lệnh từ 05/12/2026. | Đạt |
 
 ## 5. Kết quả đo

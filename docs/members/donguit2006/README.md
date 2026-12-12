@@ -24,7 +24,7 @@ Trang chủ sau đăng nhập, hồ sơ và UI shell là khu vực có tham gia 
 - 40 câu ý định, 12/12/2026: **39/40**, nhãn còn chờ kiểm chéo.
 - UC01, 12/12/2026, mỗi ca 3 lượt: **15/15** ca của 5 tình huống theo đề và **11/12** ca nhiều chủ đề. Đo trước các chỗ sửa cuối ngày; mẫu nhỏ nên không phải cam kết lượt nào cũng đạt.
 - Checkpoint UC07 được đối chiếu: **50/50 lượt nhắc**, **50/50 trích dẫn**, **49/50 sắc thái** trên 50 câu biên soạn. Chưa phải kết quả đo mini-web.
-- UC07 có **6/6 tình huống trên nguồn kiểm soát**. Mini-web chính thức vẫn thiếu 40 trang thật và 10 trang bẫy; cần bàn giao từ UC02 và kiểm chéo câu trả lời.
+- UC07 có **6/6 tình huống trên nguồn kiểm soát**. Đã nhận mini-web từ UC02 (73 trang thật, 10 trang bẫy) và nối vào phép đo; chưa đo bằng model thật trên đó, còn cần kiểm chéo nhãn.
 - Mốc tích hợp `4eaf148`: toàn repo 1.334 test backend đạt, 1 bỏ qua; build và eval offline đạt. Con số toàn repo không phải số test do cá nhân viết, không phải điểm chất lượng model.
 
 ## Chuẩn bị bảo vệ

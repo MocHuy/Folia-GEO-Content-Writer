@@ -29,9 +29,9 @@ Ca hỏng duy nhất dừng ở bước lập kế hoạch và không lưu bộ 
 **Chưa đạt:**
 
 - Chưa chấm tay chất lượng câu hỏi. [Phiếu chấm](cham-tay-uc01-20261212.md) đã điền sẵn 90 câu.
-- Bộ 40 câu ý định đạt 39/40 (12/12/2026) nhưng chưa có thành viên khác kiểm chéo. [Phiếu kiểm chéo](phieu-kiem-cheo-40-cau.md) đã soạn.
+- Bộ 40 câu ý định đạt 39/40 (12/12/2026), nhãn đã được thành viên nhóm kiểm chéo.
 - Hai lỗi nhỏ tìm thấy khi đọc lại bản cuối (tên thương hiệu viết sai hoa thường, tiệm dịch vụ bị hỏi về giao hàng) đã sửa; chạy lại mỗi ca một lượt đều đạt. Lượt đó lộ thêm lỗi chính tả "mỳt gừng"; đã thêm luật bắt lỗi này, chưa chạy lại bằng model.
 
-**Việc tiếp theo:** chấm tay 90 câu; kiểm chéo nhãn; tính chi phí.
+**Việc tiếp theo:** chấm tay 90 câu; tính chi phí.
 
 Chi tiết: [kiến trúc và chế độ lỗi](kien-truc-uc01.md), [báo cáo UC-01](bao-cao-uc-01.md).
