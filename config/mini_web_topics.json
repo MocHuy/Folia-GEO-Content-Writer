@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "description": "Ma tran thu thap snapshot da linh vuc cho UC-02. Chi dung domain co trong config/allowlist.json.",
+  "topics": [
+    {
+      "id": "health-nutrition",
+      "label": "Y te va dinh duong",
+      "queries": [
+        "public health nutrition guidance",
+        "food safety nutrition recommendations",
+        "vitamin mineral dietary guidance"
+      ],
+      "domains": ["www.who.int", "www.fda.gov", "www.cdc.gov", "moh.gov.vn", "vfa.gov.vn", "fdc.nal.usda.gov"]
+    },
+    {
+      "id": "coffee-tea",
+      "label": "Ca phe va tra",
+      "queries": [
+        "coffee brewing standards and extraction",
+        "coffee industry sustainability report",
+        "tea preparation quality and food safety"
+      ],
+      "domains": ["sca.coffee", "www.ncausa.org", "www.aboutcoffee.org", "coffeeassoc.com", "jst.iuh.edu.vn", "sj.sgu.edu.vn"]
+    },
+    {
+      "id": "business-trade",
+      "label": "Kinh doanh va thuong mai",
+      "queries": [
+        "Vietnam trade statistics official report",
+        "consumer market business policy Vietnam",
+        "agriculture commodity trade official statistics"
+      ],
+      "domains": ["moit.gov.vn", "nso.gov.vn", "chinhphu.vn", "baochinhphu.vn", "vneconomy.vn", "baodautu.vn"]
+    },
+    {
+      "id": "technology-education",
+      "label": "Cong nghe va giao duc",
+      "queries": [
+        "technology education research Vietnam",
+        "digital transformation official policy",
+        "information technology research paper"
+      ],
+      "domains": ["vnu.edu.vn", "hmu.edu.vn", "ump.edu.vn", "vjol.info.vn", "jst.iuh.edu.vn", "vietnamnet.vn"]
+    },
+    {
+      "id": "news-policy",
+      "label": "Thoi su va chinh sach",
+      "queries": [
+        "Vietnam public policy official news",
+        "consumer education technology policy news",
+        "Vietnam government policy explanation"
+      ],
+      "domains": ["vnexpress.net", "tuoitre.vn", "thanhnien.vn", "vietnamplus.vn", "nhandan.vn", "chinhphu.vn"]
+    },
+    {
+      "id": "reference",
+      "label": "Bach khoa va tai lieu tham khao",
+      "queries": [
+        "coffee nutrition technology encyclopedia overview",
+        "food safety business technology reference"
+      ],
+      "domains": ["vi.wikipedia.org", "en.wikipedia.org", "vjol.info.vn"]
+    }
+  ]
+}
