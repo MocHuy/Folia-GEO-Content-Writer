@@ -103,6 +103,11 @@
 .source-method-note { margin: 16px 0; color: var(--muted); font-size: 12px; }
 .source-method-note summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .source-method-note p { max-width: 760px; line-height: 1.65; }
+.source-method-note > :is(summary, p) + p,
+.source-assessment-result > :is(strong, p) + p { margin-block-start: 8px; }
+.website-collection > [role="status"]:not(:empty),
+.website-collection > details,
+.website-collection > p[role="alert"] { margin-block-start: 8px; }
 .source-manager-message { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
 .source-side-panel { position: sticky; top: 16px; min-width: 0; margin-left: 20px; padding: 0 0 0 20px; border-left: 1px solid var(--line); max-height: calc(100dvh - 40px); overflow-y: auto; scrollbar-width: thin; animation: source-panel-in .16s ease-out; }
 .source-side-panel > header { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); background: var(--paper); }

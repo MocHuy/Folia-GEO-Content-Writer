@@ -501,6 +501,8 @@
   font-weight: 600;
 }
 
+.prompt-tech > :is(summary, p) + p { margin-block-start: 8px; }
+
 .prompt-tech pre {
   max-height: 17rem;
   overflow: auto;

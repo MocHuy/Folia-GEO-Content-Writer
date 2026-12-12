@@ -505,7 +505,7 @@ export default function App() {
           className={`main-content page-${page}${isFirstTimeOnboarding ? " page-onboarding" : ""} ${route.id && route.id !== "new" ? "page-detail" : ""}`}
         >
           {isAdminPage(page) ? (
-            <section className="newsrooms-panel" role="alert">
+            <section className="newsrooms-panel newsrooms-panel-notice" role="alert">
               <h1>Trang dành cho quản trị viên</h1>
               <button className="button button-secondary" onClick={() => navigate("home")}>Về trang chủ</button>
             </section>
@@ -537,7 +537,7 @@ export default function App() {
           ) : checkingRoom ? (
             <div className="app-loading" role="status">Đang tải tòa soạn…</div>
           ) : missingRoom ? (
-            <section className="newsrooms-panel" role="alert">
+            <section className="newsrooms-panel newsrooms-panel-notice" role="alert">
               <h1>Không mở được tòa soạn</h1>
               <p>{memberships?.error || "Tòa soạn không có trong danh sách của tài khoản này."}</p>
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
@@ -548,7 +548,7 @@ export default function App() {
             <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
               onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
           ) : !workspaceEnabled ? (
-            <section className="newsrooms-panel">
+            <section className="newsrooms-panel newsrooms-panel-notice">
               <h1>Mở một tòa soạn để xem bài viết</h1>
               <button className="button button-primary" onClick={() => navigate("newsrooms")}>Mở tòa soạn</button>
             </section>

@@ -1,3 +1,5 @@
+.brand-rules-summary > p + p { margin-block-start: 8px; }
+
 /* Preview mode styling - follows Folio utility aesthetic (lavender, white, restrained purple) */
 .preview-container {
   display: flex;

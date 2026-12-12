@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Kiểm tra tĩnh các rule cơ học trong UI_RULES.md. Không cần dependency.
+// Kiểm tra tĩnh các rule cơ học trong UI_RULES.md.
 // Dùng: node scripts/ui-lint.mjs [thư mục src] [--verbose]
 // Bỏ qua một dòng: thêm "ui-lint-ignore" vào dòng đó (comment).
 import fs from "node:fs";
 import path from "node:path";
+import { spacingRules, tightSiblings } from './ui-spacing.mjs';
 
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
@@ -29,9 +30,15 @@ const flatten = (s) => {
 
 const hexRe = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 
-for (const file of walk(root)) {
+const files = walk(root);
+const spacing = files.filter(f => f.endsWith('.css')).flatMap(f => spacingRules(fs.readFileSync(f, 'utf8')));
+for (const file of files) {
   const isCss = file.endsWith(".css");
-  const lines = fs.readFileSync(file, "utf8").split("\n");
+  const source = fs.readFileSync(file, "utf8");
+  if (file.endsWith('.tsx')) {
+    for (const { line, text } of tightSiblings(source, spacing)) add('U8 stacked text without spacing', file, line, text);
+  }
+  const lines = source.split(/\r?\n/);
   let inRoot = false, inBlockComment = false;
 
   lines.forEach((raw, i) => {

@@ -272,6 +272,15 @@
   overflow-wrap: anywhere;
 }
 
+.admin-editorial-case > :is(summary, p, h4) + p,
+.brand-eval-fold > :is(summary, p) + p:not(.role-context),
+.brand-review-help > :is(summary, p) + p,
+.brand-case-citations > h3 + p,
+.scenario-evidence-body > .scenario-scope + p,
+.editorial-review-results > p + p { margin-block-start: 8px; }
+.editorial-review-results > .editorial-reader-meta + .editorial-reader-meta { margin-block-start: 4px; }
+.admin-editorial-case > p + details { margin-block-start: 12px; }
+
 .admin-editorial-case summary {
   cursor: pointer;
   font-weight: 600;

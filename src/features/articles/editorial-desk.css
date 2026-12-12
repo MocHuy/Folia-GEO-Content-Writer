@@ -398,6 +398,9 @@
 .activity-composer-input textarea { flex: 1; width: 0; min-width: 0; min-height: 40px; resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 12px; }
 .activity-composer-input .button { min-height: 34px; padding: 5px 8px; }
 .agent-outline-link { padding: 0; color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.activity-chat + .activity-outline-shortcut { margin-block-start: 12px; }
+.article-context-details > :is(summary, p) + p,
+.activity-research-stream:not(.activity-discovery-stream) > details + p[role="alert"] { margin-block-start: 8px; }
 .activity-outline-shortcut { margin-bottom: 10px; color: var(--accent-ink); font-size: 12px; }
 .modal-content .article-outline { position: static; max-height: none; }
 .activity-review-summary {
@@ -944,7 +947,7 @@
   grid-column: 1;
   margin: 0;
   font-size: clamp(26px, 3vw, 38px);
-  line-height: 1.12;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .article-desk-heading .article-meta {

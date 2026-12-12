@@ -155,6 +155,8 @@ Con số trên chọn theo giá trị đang chiếm đa số trong code (12px d�
 
 **U7. Breadcrumb dùng chevron-right 12px** (`aria-hidden`), khoảng cách 6px hai bên, thay cho chữ `/` đang cách rất xa. Đây là chỗ mình tự quyết; nếu bạn muốn giữ `/` thì để `margin: 0 4px` và theo T2.
 
+**U8. Khoảng cách dọc.** Dùng 4px giữa các dòng metadata, 8px giữa tiêu đề và đoạn hoặc hai đoạn, 12 đến 16px trước hành động hay nhóm nội dung mới. Đặt `gap` trên nhóm hoặc `margin-block-start` trên phần tử kề sau, không đặt margin chung cho mọi `p`. Tiêu đề nhiều dòng dùng `line-height` từ 1.2; giữ chiều cao control và mật độ bảng. Lint tĩnh cảnh báo các cụm chữ JSX chưa thấy khoảng cách trong CSS; kiểm tra thêm trên trình duyệt với nội dung động, ở cả màn hình hẹp và desktop.
+
 ---
 
 ## 5. Thứ tự làm và kiểm tra

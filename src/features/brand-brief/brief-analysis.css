@@ -206,6 +206,9 @@
 .brief-optional > summary:hover { color: var(--accent-ink); }
 .brief-clarification-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .brief-suggestions { margin-top: 14px; padding: 12px; border-radius: var(--radius-sm); background: var(--surface); font-size: 13px; }
+.brief-clarification-card > p + button { margin-block-start: 12px; }
+.brief-suggestions > h3 + p,
+.brief-clarification-card > h2 + p { margin-block-start: 8px; }
 .brief-suggestions h3 { font-size: 13px; font-weight: 600; }
 .brief-suggestions ul { margin: 6px 0 0; padding-left: 18px; }
 .brief-website { overflow-wrap: anywhere; }

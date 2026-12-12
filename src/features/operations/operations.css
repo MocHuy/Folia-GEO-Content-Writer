@@ -18,5 +18,7 @@
 .operation-event dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 12px; }
 .operation-event dd { margin: 0; overflow-wrap: anywhere; }
 .operation-retention { margin-top: 24px; font-size: 13px; color: var(--muted); }
+.operation-detail > p + p:not(.error-inline),
+.operation-retention > :is(summary, p) + p { margin-block-start: 8px; }
 .operation-reasons { font-size: 13px; }
 @media (max-width: 760px) { .operation-log { padding: 16px; } .operation-filters { align-items: start; flex-direction: column; } }

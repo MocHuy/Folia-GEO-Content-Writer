@@ -8,6 +8,7 @@
   border-radius: 14px;
   background: var(--surface);
 }
+.workspace-welcome > p + button { margin-block-start: 16px; }
 .workspace-welcome h1 {
   margin: 0 0 18px;
   font-size: clamp(24px, 4vw, 32px);
