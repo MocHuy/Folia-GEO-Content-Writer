@@ -12,6 +12,29 @@
 
 ## Giao diện phụ trách
 
+### UC08: nguồn riêng cho đề xuất làm mới, cập nhật 12/12/2026
+
+- Writer mở bài đã đăng, chọn toàn bài/phần cần sửa, nhập yêu cầu và chọn tài liệu đã lưu hoặc URL mới.
+  Giới hạn 8 nguồn bổ sung, gồm tối đa 5 URL. URL dùng quy định domain, redirect và robots của domain knowledge.
+- Máy chủ chốt snapshot nguồn; nội dung, nguồn đang gắn, hash, phiên bản và phê duyệt của bài giữ nguyên trong lúc chờ.
+  Nguồn riêng của bài khác không tự được lấy vào; nguồn bổ sung phải được chọn rõ và cùng tòa soạn.
+- Reviewer xem diff, đoạn bằng chứng và danh sách nguồn bổ sung. Duyệt mới áp dụng nội dung/nguồn, lưu bản cũ,
+  tăng phiên bản và đưa bài về trạng thái review. Từ chối giữ nguyên bài đã đăng.
+- Có kiểm xung đột nội dung, bằng chứng, membership nguồn và đề xuất; kiểm lại quyền dùng nguồn khi duyệt.
+  Snapshot nguồn cũ nằm trong lịch sử, không trộn chunk của hai snapshot. Khôi phục phiên bản khôi phục cả nguồn cũ.
+- `backend/domains/authoring/refresh_sources.py` xử lý chọn snapshot, nguồn được phép, đọc URL và gắn nguồn sau duyệt.
+  Các API adapter ở `backend/api/articles.py`, `backend/api/workspace.py` và router articles gọi module này.
+  `backend/n5_repository.py` lưu nguồn cùng revision để hỗ trợ khôi phục.
+- `AIRefreshForm.tsx` bổ sung chọn nguồn và URL; `RefreshProposalPanel.tsx` hiển thị nguồn chờ duyệt.
+- Sửa điều kiện hiển thị nút làm mới cho bài đã đăng có nguồn gốc khác AI, gồm bài nhập vào và bài mẫu;
+  giữ nguyên nhãn nguồn gốc nội dung, không biến dữ liệu mẫu thành kết quả model thật.
+- Fixture UC08 tạo lại snapshot sau khi đổi ID/URL. Test nguồn mới tại `backend/tests/test_refresh_sources.py`;
+  bộ eval UC08 có 13 ca offline. Không dùng các kết quả này làm chỉ số chất lượng model thật.
+- Kiểm tra backend: 54 ca UC08/revision đạt; 53 ca hồi quy nguồn và xuất bản đạt (hai nhóm có ca trùng).
+  5 ca giao diện Chrome đạt, gồm chọn nguồn/URL, chờ reviewer, từ chối, sửa nhiều trường và báo cáo eval.
+  Test toàn dự án: 1925 đạt, 31 lỗi, 3 bỏ qua; chín lỗi fixture UC08 trước đây đã được xử lý.
+  Eval chung vẫn có ca MCP không đạt, UI lint vẫn còn hai lỗi comment có sẵn.
+
 ### UC03: chạy với nguồn đã lưu, cập nhật 11/12/2026
 
 - Form tạo bài có lựa chọn tìm thêm trên web hoặc dùng kho nguồn đã lưu. Chế độ kho nguồn không yêu cầu cấu hình tìm kiếm web.

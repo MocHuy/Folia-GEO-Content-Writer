@@ -81,6 +81,13 @@ test('compact source page supports sorting, pagination and contextual panels at 
   await expect(manager.locator('.source-stat-card').first()).toBeVisible();
   const overflow = await manager.locator('.source-stat-card').evaluateAll(cards => cards.map(card => ({ width: card.clientWidth, scroll: card.scrollWidth })));
   expect(overflow.every(card => card.scroll <= card.width + 1)).toBeTruthy();
+  const method = manager.locator('.source-method-note');
+  await method.getByText('Cách tính thống kê', { exact: true }).click();
+  const gaps = await method.locator(':scope > p').evaluateAll(paragraphs => paragraphs.map(p =>
+    p.getBoundingClientRect().top - p.previousElementSibling!.getBoundingClientRect().bottom));
+  expect(gaps).toHaveLength(3);
+  for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(8);
+  await method.getByText('Cách tính thống kê', { exact: true }).click();
   await page.screenshot({ path: '.local/source-management-redesign-stats.png', fullPage: true });
   await manager.getByRole('button', { name: 'Tài liệu thương hiệu', exact: true }).click();
   await expect(manager.locator('.source-shared-content')).toBeVisible();

@@ -135,12 +135,12 @@ export default function Activity({
                     <span className="home-activity-detail">
                       <span className={`home-activity-dot is-${tone}`} aria-hidden="true" />
                       <span>
-                        {includeRoom ? `${item.newsroomName} · ${detail}` : detail}
+                        {includeRoom ? `${item.newsroomName}: ${detail}` : detail}
                       </span>
                     </span>
                   </span>
                   <time dateTime={item.at}>
-                    {dateLabel(item.at)} · {timeLabel(item.at)}
+                    {dateLabel(item.at)}, {timeLabel(item.at)}
                   </time>
                   <ArrowUpRight size={15} aria-hidden="true" />
                 </button>

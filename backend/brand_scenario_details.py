@@ -77,15 +77,15 @@ def run_case_details(root, directory):
             warnings.append('Có trích đoạn không khớp vị trí trong brief; cần kiểm tra lại minh chứng nguồn.')
         evidence={
             'prompt_count_at_least_30':f"{len((final or {}).get('prompts',[]))} câu cuối cùng; {len(prompts)} câu đang có.",
-            'intent_quota_valid':' · '.join(f"{ {'informational':'Tìm hiểu','navigational':'Điều hướng','commercial':'Cân nhắc mua','transactional':'Giao dịch'}.get(k,k)}: {n}" for k,n in rules.get('intent_counts',{}).items()) or 'Chưa có thống kê',
+            'intent_quota_valid':'; '.join(f"{ {'informational':'Tìm hiểu','navigational':'Điều hướng','commercial':'Cân nhắc mua','transactional':'Giao dịch'}.get(k,k)}: {n}" for k,n in rules.get('intent_counts',{}).items()) or 'Chưa có thống kê',
             'brand_rule_valid':f"{rules.get('brand_mention_count','chưa có')} câu nhắc tên; xem danh sách câu hỏi để kiểm chéo.",
             'all_pairs_below_0_9':f"{report.get('final_pairs',{}).get('checked_pairs','chưa có')} cặp; cosine lớn nhất {cosine(report.get('final_pairs',{}).get('max_similarity'))}.",
             'provenance_valid':f"{matched}/{len(provenance)} trích đoạn khớp vị trí trong brief.",
             'missing_products_reported':f"{len(attrs.get('products',[]))} sản phẩm; có đánh dấu thiếu: {'Có' if 'products' in profile.get('missing_info',[]) else 'Không'}.",
             'no_invented_products':f"{len(attrs.get('products',[]))} sản phẩm được điền vào hồ sơ.",
-            'clarification_present':' · '.join(q['question'] for q in profile.get('clarification_questions',[]) if q['field']=='products') or 'Không có câu hỏi về sản phẩm.',
-            'claim_marked_unverified':' · '.join(c['text']+' — '+('Chưa kiểm chứng' if c['status']=='unverified' else c['status']) for c in attrs.get('claims',[])) or 'Không có khẳng định',
-            'claim_provenance_valid':' · '.join(p['quote'] for p in provenance if '/claims/' in p['path']) or 'Chưa có trích đoạn khẳng định.',
+            'clarification_present':'; '.join(q['question'] for q in profile.get('clarification_questions',[]) if q['field']=='products') or 'Không có câu hỏi về sản phẩm.',
+            'claim_marked_unverified':'; '.join(c['text']+': '+('Chưa kiểm chứng' if c['status']=='unverified' else c['status']) for c in attrs.get('claims',[])) or 'Không có khẳng định',
+            'claim_provenance_valid':'; '.join(p['quote'] for p in provenance if '/claims/' in p['path']) or 'Chưa có trích đoạn khẳng định.',
             'dedup_complete':f"Trạng thái: {DEDUP_STATUS.get(dedup.get('status'),'chưa chạy')}; có bộ cuối cùng: {'Có' if final else 'Không'}.",
             'intent_semantics_valid':f"{len(a.get('final_intent_review',{}).get('judgments',[]))} câu được kiểm lại ý định trên đầu ra; xem cảnh báo và danh sách câu.",
         }

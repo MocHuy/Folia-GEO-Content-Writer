@@ -5,6 +5,7 @@
   gap: 12px;
 }
 
+.newsroom-members > .muted + p[role="status"] { margin-block-start: 8px; }
 .newsroom-members form {
   display: grid;
   gap: 12px;
@@ -85,6 +86,8 @@
   list-style: none;
 }
 
+.newsroom-invitations li > p + p { margin-block-start: 4px; }
+.newsroom-invitations li > p + .newsroom-invite-actions { margin-block-start: 12px; }
 .newsroom-invitations li {
   padding: 12px 0;
   border-top: 1px solid var(--line);

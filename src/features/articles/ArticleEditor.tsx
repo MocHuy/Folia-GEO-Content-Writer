@@ -254,7 +254,7 @@ export default function ArticleEditor({
         <div>
           <h2>Biên tập bản thảo</h2>
           <p>
-            Bản {baseVersion.current ?? 0} ·{" "}
+            Bản {baseVersion.current ?? 0}:{" "}
             {dirty ? "Có thay đổi chưa lưu" : "Chưa có thay đổi"}
           </p>
         </div>

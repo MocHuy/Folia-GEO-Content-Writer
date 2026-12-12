@@ -182,7 +182,7 @@ export default function ArticleDocument({
             )}
             {section.id && pendingSections?.has(section.id) && (
               <p className="draft-section-pending" aria-label="Chờ nội dung">
-                ···
+                …
               </p>
             )}
             {section.paragraphs.map((paragraph, p) =>

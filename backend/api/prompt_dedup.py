@@ -362,7 +362,7 @@ class PromptDedupAPI:
         token=b.get('request_id','')
         if (type(budget) is not int or not 0<=budget<=MAX_REFILLS or not isinstance(token,str)
             or not re.fullmatch(r'[A-Za-z0-9-]{8,80}',token) or b.get('confirm_provider') is not True):
-            raise ApiError(400,'Cần xác nhận chạy provider, request_id và giới hạn 0–3.')
+            raise ApiError(400,'Cần xác nhận chạy provider, request_id và giới hạn 0-3.')
         if b.get('refill_policy') not in (None, 'automatic'):
             raise ApiError(400, 'Chính sách bổ sung không hợp lệ.')
         if b.get('workflow_revision') not in (None, self.config()['workflow_revision']):

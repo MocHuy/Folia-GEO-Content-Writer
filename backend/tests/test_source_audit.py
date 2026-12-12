@@ -199,7 +199,6 @@ def test_audit_verifies_db_snapshots_and_raw_html(tmp_path):
     raw_dir = str(tmp_path / "raw")
     html_bytes = b"<html><body><h1>Xin chao</h1><p>Noi dung crawl thuc te.</p></body></html>"
     raw_info = save_raw_html("sha256:clean1", html_bytes, base_dir=raw_dir)
-    raw_hash = raw_info["sha256"]
     raw_path = raw_info["sidecarPath"]
 
     cleaned_content = "Xin chao\n\nNoi dung crawl thuc te."
@@ -220,7 +219,7 @@ def test_audit_verifies_db_snapshots_and_raw_html(tmp_path):
         snap = repo.register_snapshot(
             db,
             source_record,
-            raw_html_meta={"hash": raw_hash, "path": raw_path, "bytes": len(html_bytes)},
+            raw_html_meta=raw_info,
             fetch_call_id="call-1",
         )
 

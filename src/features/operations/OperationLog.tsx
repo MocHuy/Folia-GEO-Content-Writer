@@ -45,7 +45,7 @@ export function OperationRunDetails({ runId, admin = false }: { runId: string; a
       <ol className="operation-events">{data.events.map(event => <li key={event.id} className={`operation-event operation-event-${event.level}`}>
         <div className="operation-event-meta"><time dateTime={event.at}>{date(event.at)}</time><strong>{names[event.agent || 'system'] || event.stage}</strong>{event.operation && <code>{event.operation}</code>}{event.attempt && <span>Lần {event.attempt}</span>}</div>
         <p>{event.message}</p>
-        {(event.code || event.origin) && <p><code>{event.code}</code>{event.origin && ` · ${origins[event.origin] || event.origin}`}{event.reporter && event.reporter !== event.agent && ` · Báo lại: ${names[event.reporter]}`}</p>}
+        {(event.code || event.origin) && <p>{event.code && <code>{event.code}</code>}{event.origin && `${event.code ? ", " : ""}${origins[event.origin] || event.origin}`}{event.reporter && event.reporter !== event.agent && `${event.code || event.origin ? ", " : ""}báo lại: ${names[event.reporter]}`}</p>}
         {(event.taskId || event.contentVersion !== undefined || event.sample || event.decision) && <details><summary>Chi tiết tác vụ</summary><dl><dt>Mã tác vụ</dt><dd>{event.taskId || 'Chưa ghi'}</dd><dt>Phiên bản bài</dt><dd>{event.contentVersion ?? 'Chưa ghi'}</dd><dt>Thời gian</dt><dd>{duration(event.durationMs)}</dd></dl>{event.decision && <pre>{JSON.stringify(event.decision, null, 2)}</pre>}{!!event.sample && <pre>{JSON.stringify(event.sample, null, 2)}</pre>}</details>}
       </li>)}</ol>
     </>}

@@ -34,7 +34,7 @@ export default function OutlinePanel({ outline }: { outline?: OutlinePlan }) {
       {outline.sections.map((section) => (
         <section className="writer-finding" key={section.id}>
           <div className="writer-rule-label">
-            H{section.level} · {section.format} ·{" "}
+            H{section.level}, {section.format},{" "}
             {section.needs_citation ? "Cần nguồn" : "Theo ngữ cảnh"}
           </div>
           <h3>{section.heading}</h3>

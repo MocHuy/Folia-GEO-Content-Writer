@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Download, Eye, EyeOff, Play, Plus, RefreshCw } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Download, Eye, EyeOff, Minus, Play, Plus, RefreshCw } from "lucide-react";
 import { api, post } from "../../api";
 import VisibilityReport from "./VisibilityReport";
 import { download, formatDate, labels, number, type Metric } from "./format";
@@ -191,7 +191,7 @@ function CitationMap({ citations, retrieved, text, article }: { citations: Sourc
           </span></th>
           {columns.map(column => <td key={column}>{used(row, column)
             ? <span className="vr-cite-dot" role="img" aria-label="Có trích" />
-            : <span className="vr-cite-none" aria-label="Không trích">·</span>}</td>)}
+            : <span className="vr-cite-none" aria-label="Không trích"><Minus size={12} aria-hidden="true" /></span>}</td>)}
           <td className="vr-cite-total">{hits || "Không dùng"}</td>
         </tr>; })}</tbody>
     </table>
@@ -933,12 +933,12 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
           <label className="visibility-inline-field"><span className="sr-only">Bộ câu hỏi dùng để đo</span>
             <select value={promptInput.run_id} onChange={event => setRunId(event.target.value)}>
               {promptSets.map(item => <option key={item.run_id} value={item.run_id}>
-                {item.label || item.topics.join(", ")} · {item.prompts.length} câu</option>)}
+                {item.label || item.topics.join(", ")}: {item.prompts.length} câu</option>)}
             </select></label>
           <small>{promptSets.length} bộ đã lọc trùng xong của {promptInput.name}. Bộ chưa lọc trùng xong không hiện ở đây.</small>
         </> : promptInput ? <>
-          <span>{promptInput.label || promptInput.name} · {promptCount} câu đã lọc trùng</span>
-          <small>{promptInput.topics.join(" · ")}</small>
+          <span>{promptInput.label || promptInput.name}: {promptCount} câu đã lọc trùng</span>
+          <small>{promptInput.topics.join(", ")}</small>
         </> : <span>Chưa có bộ câu hỏi đã hoàn tất lọc trùng.</span>}
       </Step>
       <Step index={2} done={sourceCount > 0} title="Nguồn nền"
@@ -953,7 +953,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
         {onMiniWeb ? <small>Dùng trọn bộ cho cả hai kho. Bài viết được đặt trên website thương hiệu trong mini-web, đây là địa chỉ mô phỏng.</small>
           : !storedSources ? <span>Kho tri thức đang trống. Thêm vài tài liệu về thương hiệu và đối thủ để AI có thông tin nền.</span>
           : <>
-            <span>Dùng {sourceIds.length}/{availableSources.length} nguồn cho cả hai kho{selectedSamples ? ` · ${selectedSamples} nguồn minh họa` : ""}</span>
+            <span>Dùng {sourceIds.length}/{availableSources.length} nguồn cho cả hai kho{selectedSamples ? `, ${selectedSamples} nguồn minh họa` : ""}</span>
             <details className="visibility-detail">
               <summary>Chọn nguồn</summary>
               <ul className="visibility-corpus">
@@ -965,7 +965,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
                       const checked = event.target.checked;
                       setSourceIds(current => checked ? [...current, id] : current.filter(item => item !== id));
                     }} /> {source.title}</label>
-                    <small>Nguồn v{source.version} · {source.origin === "self-authored-fixture" ? "Minh họa" : source.url ?? "Kho tài liệu"}</small>
+                    <small>Nguồn v{source.version}, {source.origin === "self-authored-fixture" ? "Minh họa" : source.url ?? "Kho tài liệu"}</small>
                   </li>;
                 })}
               </ul>

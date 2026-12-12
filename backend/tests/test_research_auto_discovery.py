@@ -104,6 +104,9 @@ def test_discovery_caps_domains_across_queries_and_keeps_urls_on_selected_hosts(
     assert found['resultCount'] == 10
     assert {p['url'] for p in found['pending']} == {c['url'] for c in candidates[6:]}
     assert all(p['code'] == 'domain_limit' for p in found['pending'])
+    excluded = [e for e in events if e.get('code') == 'domain_limit']
+    assert [(e['domain'], e['url']) for e in excluded] == [(c['domain'], c['url']) for c in candidates[6:]]
+    assert all(e['phase'] == 'policy' and e['status'] == 'excluded' for e in excluded)
     plan = next(e for e in events if e['phase'] == 'plan')
     assert plan['targetDomains'] == plan['maxAssessments'] == 6
 

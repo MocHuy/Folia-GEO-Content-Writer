@@ -77,18 +77,23 @@ class ArticleAPI:
                 raise ApiError(409, 'Bài đã thay đổi, hãy tải lại trước khi làm mới.')
             snapshot = copy.deepcopy(article)
             brand = copy.deepcopy(self.store.state['brand'])
+            from ..domains.authoring.refresh_sources import saved_selections, membership_hash
+            selected_sources, source_urls = saved_selections(self.store, article, body)
+            base_membership = membership_hash(article)
             from ..domains.knowledge.article_sources import sources_for_article
             research = retrieve(real_sources(sources_for_article(article, self.store.state)),
                                 article['title'] + ' ' + instruction, brand=brand, top_k=16)
             sources = {s['id']: copy.deepcopy(s) for s in article.get('evidenceSources', [])}
             for source in research['sources']:
-                previous_chunks = sources.get(source['id'], {}).get('chunks', [])
-                chunks = {c['id']: c for c in previous_chunks}
-                chunks.update({c['id']: copy.deepcopy(c) for c in source.get('chunks', [])})
-                sources[source['id']] = {**copy.deepcopy(source), 'chunks': list(chunks.values())}
+                full = next(s for s in sources_for_article(article, self.store.state) if s['id'] == source['id'])
+                sources[source['id']] = copy.deepcopy(full)
             # Include source/evidence and prior proposal in the optimistic concurrency check.
             binding = copy.deepcopy(article.get('refreshProposal'))
         try:
+            from ..domains.authoring.refresh_sources import fetch_sources
+            added = list({s['id']: s for s in [*selected_sources, *fetch_sources(self.store, source_urls)]}.values())
+            for source in added:
+                sources[source['id']] = source
             proposal = generate_refresh(snapshot, list(sources.values()), brand, self.ai_client,
                                         scope=body.get('scope'), selected=body.get('locations'), instruction=instruction)
         except RefreshDomainError as error:
@@ -101,10 +106,18 @@ class ArticleAPI:
                     or content_hash(article) != content_hash(snapshot)
                     or article.get('contentVersion') != snapshot.get('contentVersion')
                     or evidence_hash(article) != evidence_hash(snapshot)
+                    or membership_hash(article) != base_membership
                     or self.store.state['brand'] != brand or article.get('refreshProposal') != binding):
                 raise ApiError(409, 'Bài hoặc đề xuất đã thay đổi khi AI xử lý. Hãy tải lại và thử lại.')
+            from ..domains.authoring.refresh_sources import permitted_sources
+            saved_selections(self.store, article, body)
+            if len(permitted_sources(self.store, added)) != len(added):
+                raise ApiError(409, 'Quyền dùng nguồn đã đổi khi AI xử lý. Hãy thử lại.')
             proposal['requestedBy'] = user['username'] if user else 'local-editor'
             proposal['brandSnapshot'] = brand
+            proposal['baseMembershipHash'] = base_membership
+            proposal['selectedSavedSources'] = copy.deepcopy(body.get('savedSources', []))
+            proposal['additionalSources'] = copy.deepcopy(added)
             article.update(refreshProposal=proposal, refreshState='proposal_pending')
             log(article, 'refresh-ai', 'AI đã tạo đề xuất làm mới để người dùng xem diff và xác nhận.')
             self.store.save()
@@ -178,6 +191,11 @@ class ArticleAPI:
                     raise ApiError(400, 'Khi duyệt chỉ gửi mã đề xuất đã xem.')
                 if proposal.get('brandSnapshot', self.store.state['brand']) != self.store.state['brand']:
                     raise ApiError(409, 'Hồ sơ thương hiệu đã đổi. Hãy tạo lại đề xuất.')
+                from ..domains.authoring.refresh_sources import saved_selections, permitted_sources
+                saved_selections(self.store, article, {'savedSources': proposal.get('selectedSavedSources', [])})
+                added = proposal.get('additionalSources', [])
+                if len(permitted_sources(self.store, added)) != len(added):
+                    raise ApiError(409, 'Nguồn mới không còn được phép dùng. Hãy tạo lại đề xuất.')
                 apply_refresh_proposal(article, proposal, actor=actor)
                 if proposal.get('decision') != 'keep':
                     invalidate(article)
@@ -387,6 +405,9 @@ class ArticleAPI:
             return result
         if method == 'GET' and action == 'export':
             return Response(markdown(a), media_type='text/markdown', headers={'Content-Disposition': f"attachment; filename=\"folio-{a['id']}.md\""})
+        if method == 'GET' and action == 'refresh-sources':
+            from ..domains.authoring.refresh_sources import source_options
+            return source_options(store, a)
         if method != 'POST':
             raise ApiError(405, 'Phương thức không hỗ trợ.')
         if (action in ('approve', 'reject', 'refresh-approve', 'refresh-reject') and user and user.get('newsroomId')

@@ -484,7 +484,8 @@
 .visibility-run-text { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .visibility-run-title { overflow: hidden; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .visibility-run-meta { display: flex; align-items: center; gap: 6px; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.visibility-run-meta > span:not(.visibility-run-dot)::before { content: "·"; margin-right: 6px; color: var(--control-line); }
+.visibility-run-meta > span:not(.visibility-run-dot) { margin-left: -6px; }
+.visibility-run-meta > span:not(.visibility-run-dot)::before { content: ","; margin-right: 6px; }
 .visibility-run-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .visibility-run-dot[data-status="completed"] { background: var(--green); }
 .visibility-run-dot:is([data-status="partial"], [data-status="failed"]) { background: var(--amber); }

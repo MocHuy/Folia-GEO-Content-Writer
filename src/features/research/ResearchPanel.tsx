@@ -182,7 +182,7 @@ export default function ResearchPanel({
       )}
       {plannedQuery && <p className="research-note">Truy vấn theo hồ sơ: {plannedQuery}</p>}
       {mode === "search" && internalSources.length > 0 && <div className="research-internal">
-        <strong>Nguồn của bài và tài liệu thương hiệu · {internalSources.length}</strong>
+        <strong>Nguồn của bài và tài liệu thương hiệu: {internalSources.length}</strong>
         {internalSources.map(source => <button type="button" key={source.id} className="research-internal-row"
           onClick={() => onCollected(source)}>
           <span>{source.title}</span><small>{source.origin === "brand-profile" ? "Hồ sơ nội bộ" : source.domain}</small>
@@ -190,7 +190,7 @@ export default function ResearchPanel({
       </div>}
       {mode === "search" && candidates.length > 0 && (
         <div className="research-results">
-          <div className="research-results-heading"><strong>Kết quả trên web · {candidates.length}</strong><span>{selected.length} đã chọn</span></div>
+          <div className="research-results-heading"><strong>Kết quả trên web: {candidates.length}</strong><span>{selected.length} đã chọn</span></div>
           {candidates.map(({ url }) => (
             <div
               key={url}

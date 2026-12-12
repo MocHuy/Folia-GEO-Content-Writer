@@ -162,7 +162,7 @@ export function Modal({
   );
 }
 export function verificationLabel(article: Article) {
-  if (article.status === "failed") return "Lỗi xử lý · Xem chi tiết lỗi";
+  if (article.status === "failed") return "Lỗi xử lý, xem chi tiết lỗi";
   if (article.status === "rejected") return "Cần sửa theo góp ý";
   if (!article.verification) return "Chưa có báo cáo";
   if (!article.verification.complete) return "Chưa kiểm đủ";
@@ -172,7 +172,7 @@ export function verificationLabel(article: Article) {
   if (unresolved) return `${unresolved} câu cần đối chiếu bằng chứng`;
   if (article.approvalReasons?.length) return "Cần kiểm tra lại điều kiện duyệt";
   if (!article.claims.length) return "Chưa có khẳng định";
-  return article.engine === "ai" ? "Đã kiểm · Sẵn sàng xem báo cáo" : "Báo cáo mẫu hợp lệ";
+  return article.engine === "ai" ? "Đã kiểm, sẵn sàng xem báo cáo" : "Báo cáo mẫu hợp lệ";
 }
 
 export function ArticleTable({
@@ -238,8 +238,8 @@ export function ArticleTable({
                             ? "Nội dung AI"
                             : "Dữ liệu mẫu"}
                         </span>
-                        {showKeyword && <><span className="metadata-dot">·</span>{article.keyword}</>}
-                        <span className="metadata-dot">·</span>
+                        {showKeyword && <><span className="metadata-dot">,</span>{article.keyword}</>}
+                        <span className="metadata-dot">,</span>
                         {article.content.length
                           ? `${article.wordCount} từ`
                           : "Chưa có bản thảo"}

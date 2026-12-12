@@ -57,22 +57,22 @@ def calendar_results(store, calendar_id, restarts):
                                if a['status'] == 'review'})
     if restarts:
         third = find_calendar(store.state, calendar_id)['items'][2]
-        checks.append(check('Bài số 3 khi dừng', 'drafting · checkpoint 1',
-                            f"{third['status']} · checkpoint {(third['checkpoint'] or {}).get('stageIndex', '—')}"))
+        checks.append(check('Bài số 3 khi dừng', 'drafting, checkpoint 1',
+                            f"{third['status']}, checkpoint {(third['checkpoint'] or {}).get('stageIndex', 'Chưa có')}"))
     for index in range(restarts):
         before = copy.deepcopy(find_calendar(store.state, calendar_id))
         store = Store(store.path)
         restored = find_calendar(store.state, calendar_id)
-        checks.append(check(f'Mở lại lần {index + 1} · dữ liệu lịch và ID bài',
+        checks.append(check(f'Mở lại lần {index + 1}: dữ liệu lịch và ID bài',
                             'Giữ nguyên', 'Giữ nguyên' if restored == before else 'Đã thay đổi'))
-        restored_step = (restored['items'][2]['checkpoint'] or {}).get('stageIndex', '—')
+        restored_step = (restored['items'][2]['checkpoint'] or {}).get('stageIndex', 'Chưa có')
         run_tick(store)
         advanced = find_calendar(store.state, calendar_id)['items'][2]
-        advanced_step = (advanced['checkpoint'] or {}).get('stageIndex', '—')
+        advanced_step = (advanced['checkpoint'] or {}).get('stageIndex', 'Chưa có')
         same_id = advanced['articleId'] == before['items'][2]['articleId']
-        checks.append(check(f'Mở lại lần {index + 1} · bước tiếp theo của bài số 3',
-                            f'Cùng ID · {index + 1} → {index + 2}',
-                            f'{"Cùng ID" if same_id else "Đổi ID"} · {restored_step} → {advanced_step}'))
+        checks.append(check(f'Mở lại lần {index + 1}: bước tiếp theo của bài số 3',
+                            f'Cùng ID, {index + 1} → {index + 2}',
+                            f'{"Cùng ID" if same_id else "Đổi ID"}, {restored_step} → {advanced_step}'))
     for _ in range(32):
         run_tick(store)
     result = find_calendar(store.state, calendar_id)
@@ -91,18 +91,18 @@ def calendar_results(store, calendar_id, restarts):
         for item in items:
             steps = [event['stageIndex'] for event in result['events']
                      if event.get('articleId') == item['articleId']]
-            checks.append(check(f"Checkpoint · {item['title']}", '-1 → 0 → 1 → 2 → 3',
+            checks.append(check(f"Checkpoint: {item['title']}", '-1 → 0 → 1 → 2 → 3',
                                 ' → '.join(map(str, steps)) or 'Chưa có bước'))
     else:
         weeks = [sum(i['week'] == week for i in items) for week in range(1, 5)]
-        checks.append(check('Số bài từ tuần 1 đến tuần 4', '2 – 2 – 2 – 2', ' – '.join(map(str, weeks))))
+        checks.append(check('Số bài từ tuần 1 đến tuần 4', '2, 2, 2, 2', ', '.join(map(str, weeks))))
         checks.append(check('Số từ khóa chính riêng biệt', 8, len({normalized(i['keyword']) for i in items})))
         titles = {i['articleId']: i['title'] for i in items}
         for item in items:
             targets = item['internalLinks']
             valid = len(targets) == len(set(targets)) == 2 and set(targets) <= (
                 set(titles) & set(article_ids)) - {item['articleId']}
-            checks.append(check(f"Đích liên kết · {item['title']}", '2 bài khác trong lịch',
+            checks.append(check(f"Đích liên kết: {item['title']}", '2 bài khác trong lịch',
                                 [titles.get(target, f'ID không có trong lịch: {target}') for target in targets],
                                 passed=valid))
     return checks
@@ -215,8 +215,8 @@ def process_restart_results(directory, data, prompt_input):
          'before': '\n'.join(steps.get(event['node'], event['message']) for event in old_trace),
          'after': '\n'.join(steps.get(event['node'], event['message']) for event in reopened['trace'])},
         {'label': 'Đoạn mở',
-         'before': f"Trong worker, chưa lưu · {shorten(stopped['pendingExcerpt'], 280, placeholder='…')}",
-         'after': '\n'.join(f"{label} · {shorten(excerpt, 280, placeholder='…') or 'Chưa có'}"
+         'before': f"Trong worker, chưa lưu: {shorten(stopped['pendingExcerpt'], 280, placeholder='…')}",
+         'after': '\n'.join(f"{label}: {shorten(excerpt, 280, placeholder='…') or 'Chưa có'}"
                             for label, excerpt in [('Vừa mở lại', reopened['excerpt']),
                                                    ('Bản thảo cuối', final['excerpt'])])},
     ]

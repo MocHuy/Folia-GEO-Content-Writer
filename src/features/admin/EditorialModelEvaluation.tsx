@@ -66,8 +66,8 @@ export function EditorialModelEvaluation({ onRunChange }: { onRunChange: () => v
     </div>
     {(startError || error || data?.error) && <p className="error-inline" role="alert">{startError || error || data?.error}</p>}
     {report && <>
-      <p className="editorial-reader-meta">{running ? "Lượt trước" : "Lượt gần nhất"} · {report.model} · {
-        new Date(report.finishedAt).toLocaleString("vi-VN")} · {report.providerCalls} lượt gọi</p>
+      <p className="editorial-reader-meta">{running ? "Lượt trước" : "Lượt gần nhất"}: {report.model}, {
+        new Date(report.finishedAt).toLocaleString("vi-VN")}, {report.providerCalls} lượt gọi</p>
       {report.error && <p className="error-inline" role="alert">{report.error} Đã chấm {
         report.cases.filter((item) => item.checks).length}/{report.total} bài.</p>}
       {report.labelStatus === "proposed-for-team-review" && <p>Nhãn đối chiếu đang chờ nhóm duyệt.</p>}

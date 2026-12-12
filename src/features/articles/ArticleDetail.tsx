@@ -799,7 +799,7 @@ export default function ArticleDetail({
               onChange={(event) => setRewriteRecipient(event.target.value as ArticleAgent)}
             >
               {Object.entries(articleAgents).map(([id, agent]) => (
-                <option key={id} value={id}>{agent.name} · {agent.role}</option>
+                <option key={id} value={id}>{agent.name} ({agent.role})</option>
               ))}
             </select>
           </label>
@@ -836,7 +836,7 @@ export default function ArticleDetail({
                 article={article}
                 onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
                 followControl={running && live && (
-                  <button type="button" className="text-link follow-agent" aria-pressed={followAgent}
+                  <button type="button" className="follow-agent" aria-pressed={followAgent}
                     onClick={() => setFollowAgent(!followAgent)}>
                     <MousePointer2 size={13} aria-hidden="true" />
                     <span>Theo dõi con trỏ</span>
@@ -1094,7 +1094,7 @@ export default function ArticleDetail({
               </section>
               {showActivity && (
                 <div className="article-side-column">
-                  {live && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
+                  {(live || showRefreshControl) && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
                     <div className="article-quick-actions" role="toolbar" aria-label="Thao tác bản thảo">
                       {showRunningActions && (
                         <div key="running" className="article-quick-group is-pop">

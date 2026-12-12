@@ -295,10 +295,10 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     <summary>Chi tiết kiểm tra B04</summary>
     {reviewing && issues.length > 0 && <p>Vi phạm hiện tại: {issues.map(i => issueLabel(i.code)).join("; ")}.</p>}
     {dedupResult.report.reviews?.filter(review => review.accepted_ids).map(review => <p key={review.round}>
-      Bổ sung lượt {review.round} · {review.accepted_ids?.length} câu đạt · {review.rejected_ids?.length ?? 0} câu bị loại · {review.uncertain_ids?.length ?? 0} câu chưa rõ.
+      Bổ sung lượt {review.round}: {review.accepted_ids?.length} câu đạt, {review.rejected_ids?.length ?? 0} câu bị loại, {review.uncertain_ids?.length ?? 0} câu chưa rõ.
     </p>)}
-    <p>Ngưỡng cosine {formatScore(dedupResult.report.threshold)} · {dedupResult.report.embedding_calls} lượt gọi embedding.</p>
-    {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp · Cosine lớn nhất {formatScore(dedupResult.report.final_pairs.max_similarity)}.</p>}
+    <p>Ngưỡng cosine {formatScore(dedupResult.report.threshold)}, {dedupResult.report.embedding_calls} lượt gọi embedding.</p>
+    {dedupResult.report.final_pairs && <p>Đã kiểm {dedupResult.report.final_pairs.checked_pairs} cặp, cosine lớn nhất {formatScore(dedupResult.report.final_pairs.max_similarity)}.</p>}
     <p>{dedupResult.report.embedding_origin === "fixture" ? "Dùng vector giả lập." : "Vector từ client embedding đã cấu hình."} Kiểm tra tự động chưa đánh giá toàn bộ chất lượng ngữ nghĩa.</p>
     {!!dedupResult.report.reviews?.length && <details className="prompt-tech-raw">
       <summary>Chi tiết kỹ thuật</summary><pre>{JSON.stringify(dedupResult.report.reviews, null, 2)}</pre>
@@ -307,8 +307,8 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   return <section className="prompt-generation" aria-label="Sinh và kiểm tra bộ câu hỏi" aria-busy={locked}>
     {/* A supplied set is shown under the brand line already on the page; fixtures keep their label. */}
     {(!suppliedResult || mode === "fixture") && !integratedForm && <div className="prompt-toolbar">
-      <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"} · Hồ sơ v{brand.version}</span>
-      {mode === "fixture" && <span className="prompt-mode">{suppliedResult ? "Bộ câu hỏi mẫu" : "Mẫu offline · Không gọi AI"}</span>}
+      <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ v{brand.version}</span>
+      {mode === "fixture" && <span className="prompt-mode">{suppliedResult ? "Bộ câu hỏi mẫu" : "Mẫu offline, không gọi AI"}</span>}
       {mode === "fixture" && sampleTopics.length > 0 && <button className="button" type="button" disabled={busy}
         onClick={() => edit(sampleTopics.join("\n"))}>Điền chủ đề mẫu</button>}
       {compact && compactHeaderRight}
@@ -335,12 +335,12 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           <label htmlFor={`${id}-topics`}>Chủ đề được chọn</label>
           <div className="prompt-profile-meta">
             <span className="prompt-profile-name">
-              {brand.attributes.name || "Chưa có tên thương hiệu"} · Hồ sơ v{brand.version}
+              {brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ v{brand.version}
             </span>
-            <span className="prompt-profile-sep" aria-hidden="true">·</span>
+            <span className="prompt-profile-sep" aria-hidden="true">;</span>
             <span className="prompt-profile-stat">
               {brand.attributes.personas.length} chân dung
-              {(brand.attributes.competitors?.length ?? 0) > 0 ? ` · ${brand.attributes.competitors.length} đối thủ` : ""}
+              {(brand.attributes.competitors?.length ?? 0) > 0 ? `, ${brand.attributes.competitors.length} đối thủ` : ""}
             </span>
           </div>
         </div>
@@ -534,19 +534,19 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     {showTechnical && failure && report?.total != null && report.brand_mention_count != null &&
       issues.some(issue => issue.code === "brand_ratio_exceeded") &&
       <p>{report.brand_mention_count}/{report.total} câu nhắc thương hiệu, tối đa {Math.floor(report.total / 10)}.</p>}
-    {showTechnical && failure && <p>{failure.attempts} lượt sinh · {failure.repairs} lần sửa.</p>}
+    {showTechnical && failure && <p>{failure.attempts} lượt sinh, {failure.repairs} lần sửa.</p>}
     {failure?.error.clarification_questions.length ? <ul>{failure.error.clarification_questions.map((q, i) => <li key={i}>{q.question}</li>)}</ul> : null}
     {showTechnical && report && !compact && !dedupResult && <div className="prompt-report" aria-label="Báo cáo kiểm tra quy tắc">
       <div className={`prompt-report-title ${report.passed ? "is-passed" : "is-warning"}`}>
         {report.passed ? <CheckCircle2 size={17} aria-hidden="true" /> : <CircleAlert size={17} aria-hidden="true" />}
         <strong>{report.passed ? "Đạt kiểm tra quy tắc B03" : "Còn vi phạm quy tắc"}</strong>
-        {saved && result && !handoff?.integrated && <span className="prompt-mode">Đã lưu bộ câu hỏi v{result.prompt_set.version} · Trước lọc trùng</span>}
+        {saved && result && !handoff?.integrated && <span className="prompt-mode">Đã lưu bộ câu hỏi v{result.prompt_set.version}, trước lọc trùng</span>}
       </div>
       {dedupResult ? <p className="prompt-report-line">{[
         report.total != null ? `${report.total} câu` : "",
         report.intent_counts ? intents.map(intent => `${intentLabels[intent]} ${report.intent_counts?.[intent] ?? 0}`).join(", ") : "",
         report.brand_mention_count != null ? `${report.brand_mention_count} câu nhắc thương hiệu` : "",
-      ].filter(Boolean).join(" · ")}</p> : <div className="prompt-metrics">
+      ].filter(Boolean).join(", ")}</p> : <div className="prompt-metrics">
         {report.total != null && <div><strong>{report.total}</strong><span>Câu hỏi</span></div>}
         {report.brand_mention_count != null && <div><strong>{report.brand_mention_count}</strong><span>Câu nhắc thương hiệu</span></div>}
         {report.intent_counts && intents.map(intent => <div key={intent}><strong>{report.intent_counts?.[intent] ?? 0}</strong><span>{intentLabels[intent]}</span></div>)}
@@ -554,8 +554,8 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       <details className="prompt-tech">
         <summary>Phạm vi kiểm tra B03</summary>
         <p>{report.semantic_quality === "model_assisted_intent_review" ? "Ý định đã được model đối chiếu theo nội dung. Độ tự nhiên và hữu ích vẫn cần rà soát." : "Chưa đánh giá độ đúng của intent, độ tự nhiên hoặc độ hữu ích của câu hỏi."}</p>
-        {!suppliedResult && !!result?.attempts && <p>{result.attempts} lượt sinh · {result.repairs} lượt sửa.</p>}
-        {!!result?.planning?.calls && <p>{result.planning.calls} lượt lập kế hoạch khía cạnh theo chủ đề · {result.planning.review_calls ?? 0} lượt rà ý định kế hoạch.</p>}
+        {!suppliedResult && !!result?.attempts && <p>{result.attempts} lượt sinh, {result.repairs} lượt sửa.</p>}
+        {!!result?.planning?.calls && <p>{result.planning.calls} lượt lập kế hoạch khía cạnh theo chủ đề, {result.planning.review_calls ?? 0} lượt rà ý định kế hoạch.</p>}
         {report.brand_mention_ratio != null && <p>Tỷ lệ câu nhắc thương hiệu {formatPercent(report.brand_mention_ratio)}.</p>}
       </details>
     </div>}
@@ -567,11 +567,11 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     {dedupResult && (showTechnical || dedupResult.status !== "passed" || reviewing) && <div className={`prompt-report${dedupResult.status === "passed" && !reviewing ? " is-compact-passed" : ""}`} aria-label="Báo cáo B04">
       <div className={`prompt-report-title ${dedupResult.status === "passed" ? "is-passed" : "is-warning"}`}>
         {dedupResult.status === "passed" ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}
-        <strong>{dedupResult.status === "passed" ? `Đạt lọc trùng · Bộ câu hỏi v${dedupResult.prompt_set?.version}`
+        <strong>{dedupResult.status === "passed" ? `Đạt lọc trùng: bộ câu hỏi v${dedupResult.prompt_set?.version}`
           : dedupResult.status === "needs_review" ? "Cần rà soát các câu gần giống nhau" : "Chưa đạt kiểm tra lọc trùng"}</strong>
         {dedupResult.status === "passed" && !reviewing && (
           <span className="prompt-report-inline-stat">
-            · {dedupResult.report.kept_ids.length} câu hỏi{removed.length > 0 ? ` · đã lọc ${removed.length} câu trùng` : ""}
+            {dedupResult.report.kept_ids.length} câu hỏi{removed.length > 0 ? `, đã lọc ${removed.length} câu trùng` : ""}
           </span>
         )}
       </div>
@@ -590,7 +590,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         <summary>Vượt ngưỡng cosine nhưng khác tiêu chí so sánh</summary>
         <p>B04 giữ cả hai câu trong kết quả tạm để rà trước khi lưu phiên bản mới.</p>
         <ul>{dedupResult.report.final_pairs.protected_pairs.map(pair => <li key={`${pair.left_id}/${pair.right_id}`}>
-          <strong>{promptIdLabel(pair.left_id, manualIds)} ↔ {promptIdLabel(pair.right_id, manualIds)}</strong> · cosine {formatScore(pair.similarity)}
+          <strong>{promptIdLabel(pair.left_id, manualIds)} ↔ {promptIdLabel(pair.right_id, manualIds)}</strong>, cosine {formatScore(pair.similarity)}
           <div>{rows.find(row => row.id === pair.left_id)?.text}</div>
           <div>{rows.find(row => row.id === pair.right_id)?.text}</div>
         </li>)}</ul>
@@ -599,7 +599,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         <summary>Cặp gần trùng cần rà ({dedupResult.report.final_pairs.review_pair_count})</summary>
         <p>Các câu này vẫn được giữ. Danh sách hiển thị tối đa 12 cặp để đối chiếu.</p>
         <ul>{dedupResult.report.final_pairs.review_pairs.map(pair => <li key={`${pair.left_id}/${pair.right_id}`}>
-          <strong>{promptIdLabel(pair.left_id, manualIds)} ↔ {promptIdLabel(pair.right_id, manualIds)}</strong> · cosine {formatScore(pair.similarity)} ·
+          <strong>{promptIdLabel(pair.left_id, manualIds)} ↔ {promptIdLabel(pair.right_id, manualIds)}</strong>, cosine {formatScore(pair.similarity)},
           {pair.reason === "similar_purchase_request" ? " Nhu cầu mua tương tự" : " Sát ngưỡng lọc"}
           <div>{rows.find(row => row.id === pair.left_id)?.text}</div>
           <div>{rows.find(row => row.id === pair.right_id)?.text}</div>
@@ -609,15 +609,15 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         <summary>Rà cặp chưa hoàn tất</summary>
         <p>Đã có {review.judgments.length} kết luận; còn {review.missing_pairs?.length ?? 'một số'} cặp chưa rà xong.</p>
         {review.error && <details className="prompt-tech-raw"><summary>Chi tiết kỹ thuật</summary>
-          <p><code>{review.error.code}</code>{review.error.http_status != null && ` · HTTP ${review.error.http_status}`}</p>
+          <p><code>{review.error.code}</code>{review.error.http_status != null && `, HTTP ${review.error.http_status}`}</p>
           {!!review.error.schema_issues?.length && <ul>{review.error.schema_issues.map((issue, i) =>
-            <li key={i}><code>{issue.path}</code> · {issue.keyword}</li>)}</ul>}
+            <li key={i}><code>{issue.path}</code>: {issue.keyword}</li>)}</ul>}
         </details>}
       </details>)}
       {pairReview}
       {!dedupResult.prompt_set && !reviewing && <p>Bảng dưới là dữ liệu tạm và câu bị loại để đối chiếu, chưa phải tập đạt yêu cầu.</p>}
       {!pairReview && removed.length > 0 && <details open><summary>Cặp giữ/bỏ theo từng vòng</summary><ul>{removed.map((r, i) =>
-        <li key={i}>Giữ {r.kept_id} · Bỏ {r.dropped_id} · cosine {formatScore(r.similarity)}</li>)}</ul></details>}
+        <li key={i}>Giữ {r.kept_id}, bỏ {r.dropped_id}, cosine {formatScore(r.similarity)}</li>)}</ul></details>}
     </div>}
     {showTechnical && issues.length > 0 && !compact && !reviewing && <details className="prompt-issues" open><summary>Vi phạm ({issues.length})</summary>
       <ul>{issues.map((i, index) => <li key={index}>
@@ -633,7 +633,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           return detail && <div><p>{detail.text}</p>{detail.reason && <small>{detail.reason}</small>}</div>; })()}
       </li>)}</ul>
       <details className="prompt-tech-raw"><summary>Chi tiết kỹ thuật</summary>
-        <ul>{issues.map((i, index) => <li key={index}><code>{i.code}</code> · <code>{i.path}</code>{i.prompt_id && ` · ${i.prompt_id}`}</li>)}</ul>
+        <ul>{issues.map((i, index) => <li key={index}><code>{i.code}</code>, <code>{i.path}</code>{i.prompt_id && `, ${i.prompt_id}`}</li>)}</ul>
       </details>
     </details>}
     {result && !compact && (() => {
@@ -706,7 +706,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           <span className="prompt-filter-count">{finalOnly
             ? (filtered.length === shownRows.length ? `${shownRows.length} câu` : `${filtered.length}/${shownRows.length} câu`)
             : dedupResult
-              ? `Đang xem ${filtered.length}/${rows.length} câu · Giữ ${visibleKept} · Loại ${visibleDropped}${spare > 0 ? ` · Dự phòng ${spare}` : ""}`
+              ? `Đang xem ${filtered.length}/${rows.length} câu, giữ ${visibleKept}, loại ${visibleDropped}${spare > 0 ? `, dự phòng ${spare}` : ""}`
               : `${filtered.length}/${rows.length} câu`}
             {filtering && <button type="button" className="prompt-filter-clear" onClick={() => {
               setIntentFilter(""); setTopicFilter(""); setMentionFilter(false);

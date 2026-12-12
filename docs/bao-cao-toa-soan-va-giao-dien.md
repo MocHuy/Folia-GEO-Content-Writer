@@ -27,6 +27,18 @@ Menu Thêm dành cho các công cụ đang sử dụng. Hồ sơ được mở b
 
 Để quay phần cộng tác, chuẩn bị hai tài khoản. Tài khoản thứ hai mở **Hồ sơ** và sao chép tên tài khoản dạng `@user`. Chủ tòa soạn mở **Thành viên**, nhập tên tài khoản rồi gửi lời mời. Tài khoản thứ hai mở chuông **Thông báo**, bấm **Chấp nhận** để vào tòa soạn. Danh sách **Tòa soạn** hiển thị vai trò **Cộng tác viên**. Từ đây người đó có thể tạo bài và theo dõi bài chung. Chuyển sang tài khoản chủ tòa soạn khi quay phần duyệt và xuất bản.
 
+## Xóa tòa soạn
+
+Chỉ chủ tòa soạn được vào **Cài đặt tòa soạn > Vùng nguy hiểm > Xóa tòa soạn**. Folia yêu cầu ba bước:
+
+1. Xem tên tòa soạn, số bài viết, nguồn tài liệu, lịch, lần đo độ hiện diện, thành viên và lời mời sắp mất.
+2. Xác nhận đã hiểu thao tác không thể hoàn tác. Bài đã đăng trên WordPress không bị xóa.
+3. Nhập đúng tên tòa soạn và mật khẩu Folia. Sau khi xóa, ứng dụng về Trang chủ và tải lại danh sách tòa soạn.
+
+Server kiểm tra tên, mật khẩu và quyền chủ trên cả hồ sơ tòa soạn lẫn membership. Người ngoài nhận `404`, thành viên không phải chủ nhận `403`. Nhập sai mật khẩu không làm mất phiên đăng nhập. Khi tòa soạn còn tác vụ đang chạy hoặc đang chờ xử lý, server trả `409` thay vì hủy tác vụ.
+
+Folia xóa metadata, membership, lời mời và nhật ký vận hành theo tòa soạn, rồi dọn tệp SQLite và HTML gốc hoặc schema PostgreSQL riêng. Nếu dọn storage chưa xong, tòa soạn vẫn không truy cập được; server giữ hàng chờ dọn lại khi khởi động. Tài khoản, dữ liệu tòa soạn khác, bài trên WordPress và nhật ký tổng hợp `llm_calls` không bị xóa. `llm_calls` không có ID tòa soạn.
+
 ## Tổ chức mã nguồn
 
 - `backend/auth.py` quản lý đăng ký và phiên đăng nhập. Tài khoản mới có vai trò hệ thống `member`; quyền làm việc được xác định từ membership của tòa soạn.

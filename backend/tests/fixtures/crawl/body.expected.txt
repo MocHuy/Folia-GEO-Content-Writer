@@ -1,0 +1,3 @@
+# Số liệu mẫu
+Ngày 12/11, mẫu thử nặng 1,5 kg và được đo ở 85 °C. Lần đo thứ hai cho kết quả 1,4 kg.
+Biên bản ghi rõ sai số ±0,1 kg và không ngoại suy sang đợt sau.

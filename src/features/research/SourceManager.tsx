@@ -36,8 +36,8 @@ const relations: Record<string, string> = { brand: 'Trực tiếp thương hiệ
 const relationRank = (value?: string) => value === 'brand' ? 0 : value === 'competitor' ? 1 : 2;
 const relationTag = (row: Pick<Row, 'sourceRelation' | 'matchedEntities'>) => {
   const entities = row.matchedEntities?.length ? row.matchedEntities.slice(0, 2).join(', ') : '';
-  if (row.sourceRelation === 'brand') return entities ? `Trực tiếp · ${entities}` : 'Trực tiếp thương hiệu';
-  if (row.sourceRelation === 'competitor') return entities ? `Đối thủ · ${entities}` : 'Liên quan đối thủ';
+  if (row.sourceRelation === 'brand') return entities ? `Trực tiếp: ${entities}` : 'Trực tiếp thương hiệu';
+  if (row.sourceRelation === 'competitor') return entities ? `Đối thủ: ${entities}` : 'Liên quan đối thủ';
   return 'Tham khảo chung';
 };
 const statNames: Record<string, string> = { domains: 'Tên miền được trích dẫn nhiều nhất', urls: 'URL được trích dẫn nhiều nhất',
@@ -203,10 +203,10 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
       } catch (error) { errors.push(`${row.title}: ${error instanceof Error ? error.message : String(error)}`); }
       done += 1;
       setClassification({ done, total: pending.length, applied, current: '', unit });
-      setMessage(`Đã gán chủ đề cho ${applied}/${pending.length} ${unit} · Đã xử lý ${done}/${pending.length}${errors.length ? ` · ${errors.length} lỗi` : ''}`);
+      setMessage(`Đã gán chủ đề cho ${applied}/${pending.length} ${unit}, đã xử lý ${done}/${pending.length}${errors.length ? `, ${errors.length} lỗi` : ''}`);
     }
     await changed();
-    setMessage(`Đã gán chủ đề cho ${applied}/${pending.length} ${unit} trong trang.${errors.length ? ' ' + errors.join(' · ') : ''}`);
+    setMessage(`Đã gán chủ đề cho ${applied}/${pending.length} ${unit} trong trang.${errors.length ? ' ' + errors.join('; ') : ''}`);
     } finally { setClassification(null); }
   }
   const filterCount = Object.keys(filters).filter(k => k !== 'q').length;
@@ -222,7 +222,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     </div>}
     {message && <p role="status" className="source-manager-message">{message}<button className="source-icon-button" aria-label="Ẩn thông báo" onClick={() => setMessage('')}><X size={14} /></button></p>}
     {classification && <div className="source-classification-progress" role="status" aria-live="polite">
-      <div><RefreshCw size={14} className="spin" /><span>Đang gán chủ đề · Đã xử lý {classification.done}/{classification.total} {classification.unit} · Thành công {classification.applied}</span></div>
+      <div><RefreshCw size={14} className="spin" /><span>Đang gán chủ đề: đã xử lý {classification.done}/{classification.total} {classification.unit}, thành công {classification.applied}</span></div>
       <progress max={classification.total || 1} value={classification.done} aria-label="Tiến độ gán chủ đề" />
       {classification.current && <small>Đang đọc: {classification.current}</small>}
     </div>}
@@ -239,7 +239,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
         <button aria-pressed={tab === 'urls'} onClick={() => { setTab('urls'); setFilters({}); }}><FileText size={14} />URL<span>{data.urls.filter(r => !r.removedAt).length}</span></button>
       </div>}
       {page === 'list' && <label className="source-search"><Search size={15} /><input aria-label="Tìm tài liệu" value={filters.q || ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm tài liệu…" /></label>}
-      {page === 'stats' && <span className="source-stats-scope">Trích dẫn nội bộ · {filters.history === 'true' ? 'Có lịch sử' : 'Bản hiện tại'}</span>}
+      {page === 'stats' && <span className="source-stats-scope">Trích dẫn nội bộ: {filters.history === 'true' ? 'Có lịch sử' : 'Bản hiện tại'}</span>}
       <div className="source-toolbar-end">
       {page === 'list' && !readOnly && (tab === 'urls' || canEditPolicy) && <button className="button button-secondary"
         disabled={busy || !(tab === 'domains' ? unlabeledDomains.length : unlabeledRows.length)} onClick={() => void run(applySourceTopics)}
@@ -366,24 +366,24 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
           {canEditPolicy && <><label>Độ tin cậy riêng<select value={tier} onChange={e => setTier(e.target.value)}><option value="">Kế thừa tên miền</option>{['A', 'B', 'C'].map(t => <option key={t}>{t}</option>)}</select></label>
             {tier && <><label>Trích nguyên văn căn cứ trong nội dung đã lưu<textarea required value={quote} onChange={e => setQuote(e.target.value)} /></label><label>Lý do<textarea required value={reason} onChange={e => setReason(e.target.value)} /></label></>}</>}
           <button className="button button-primary" disabled={busy}>Lưu thông tin</button></form>}
-        {detail?.candidate && <details className="source-update-notice"><summary>Phiên bản mới đang chờ chọn</summary><p>{detail.candidate.title} · {stamp(detail.candidate.fetchedAt)}</p><div className="source-readable">{detail.candidate.content}</div>
+        {detail?.candidate && <details className="source-update-notice"><summary>Phiên bản mới đang chờ chọn</summary><p>{detail.candidate.title}, {stamp(detail.candidate.fetchedAt)}</p><div className="source-readable">{detail.candidate.content}</div>
           {!readOnly && <><p>Dùng bản mới cho lần nghiên cứu tiếp theo. Trích dẫn hiện tại vẫn giữ bản bằng chứng đã dùng.</p><button className="button button-primary" disabled={busy} onClick={() => void run(() => memberAction('adopt'))}>Dùng phiên bản mới</button></>}</details>}
         <details open className="source-content-section"><summary>Nội dung đang dùng{detail?.source && ` (${detail.source.content.length.toLocaleString('vi-VN')} ký tự)`}</summary><div className="source-readable">{detail ? detail.source?.content || 'Chưa có nội dung để đọc.' : 'Đang tải nội dung…'}</div></details>
         <p>Để gắn trích dẫn: mở bài, bấm Gắn trích dẫn, chọn vị trí và đoạn trích rồi lưu. Người viết được giao bài hoặc người duyệt có thể sửa trích dẫn.</p>
         <a className="button button-secondary" href={articleLink(selected.articleId)}>Mở bài để gắn trích dẫn<ArrowUpRight size={14} /></a>
-        <details><summary>Trích đoạn đã dùng ({detail?.usedExcerpts.length || 0})</summary>{detail?.usedExcerpts.length ? detail.usedExcerpts.map((u, i) => <blockquote key={i}>{u.quote}<p>Vị trí: {u.location} · {stamp(u.usedAt)}</p></blockquote>) : <p>Chưa ghi nhận trích dẫn trong phiên bản bài hiện tại.</p>}</details>
-        <details><summary>Lịch sử tải và phiên bản</summary>{selected.lastFailure && <p>Lần tải thất bại: {stamp(selected.lastFailure.at)}. {selected.lastFailure.message}</p>}{detail?.history.map((h, i) => <p key={h.snapshotId}>Bản {i + 1} · {stamp(h.capturedAt)}{h.snapshotId === selected.snapshotId ? ' · Đang chọn' : ''}</p>)}</details>
+        <details><summary>Trích đoạn đã dùng ({detail?.usedExcerpts.length || 0})</summary>{detail?.usedExcerpts.length ? detail.usedExcerpts.map((u, i) => <blockquote key={i}>{u.quote}<p>Vị trí: {u.location}, {stamp(u.usedAt)}</p></blockquote>) : <p>Chưa ghi nhận trích dẫn trong phiên bản bài hiện tại.</p>}</details>
+        <details><summary>Lịch sử tải và phiên bản</summary>{selected.lastFailure && <p>Lần tải thất bại: {stamp(selected.lastFailure.at)}. {selected.lastFailure.message}</p>}{detail?.history.map((h, i) => <p key={h.snapshotId}>Bản {i + 1}, {stamp(h.capturedAt)}{h.snapshotId === selected.snapshotId ? ', đang chọn' : ''}</p>)}</details>
       </>}
     </SourcePanel>
     <SourcePanel open={activePanel === 'domain'} title={domain?.domain || 'Tên miền'} onOpenChange={open => { if (!open && !busy) setDomain(null); }}>
       {domain && <>{message && <p role="status">{message}</p>}
         <dl className="source-facts"><div><dt>Tổ chức</dt><dd>{domain.organization || 'Chưa có'}</dd></div><div><dt>Độ tin cậy</dt><dd><Tier value={domain.trustTier} /></dd></div>
-          <div><dt>Kho nguồn</dt><dd>{domain.policyStatus === 'allowlist' ? 'Nguồn tin cậy' : 'Nguồn không uy tín'}{domain.archivedAt && ' · Đã lưu trữ'}</dd></div>
+          <div><dt>Kho nguồn</dt><dd>{domain.policyStatus === 'allowlist' ? 'Nguồn tin cậy' : 'Nguồn không uy tín'}{domain.archivedAt && ', đã lưu trữ'}</dd></div>
           <div><dt>Chủ đề</dt><dd>{domain.categories.map(label).join(', ') || 'Chưa gán'}</dd></div><div><dt>Đánh giá gần nhất</dt><dd>{stamp(domain.assessedAt || domain.decidedAt)}</dd></div>
           <div><dt>Lý do quyết định</dt><dd>{decisionText(domain.decisionReason)}</dd></div></dl>
         <div className="source-impact-counts"><span><strong>{impact?.urls.length ?? '…'}</strong>Tài liệu liên quan</span><span><strong>{impact?.articles.length ?? '…'}</strong>Bài liên quan</span></div>
         <details open={!!action}><summary>Bài viết liên quan</summary><ul>{impact?.articles.map(a => <li key={a.id}><a href={articleLink(a.id)}>{a.title}</a></li>)}</ul>{!impact?.articles.length && <p>Chưa có bài liên quan.</p>}</details>
-        <details><summary>URL liên quan</summary>{impact?.urls.map(r => <p key={`${r.articleId}:${r.id}`}><button className="source-text-button" onClick={() => void run(() => openRow(r))}>{r.originalUrl || r.title}</button> · {r.articleTitle}</p>)}</details>
+        <details><summary>URL liên quan</summary>{impact?.urls.map(r => <p key={`${r.articleId}:${r.id}`}><button className="source-text-button" onClick={() => void run(() => openRow(r))}>{r.originalUrl || r.title}</button>, {r.articleTitle}</p>)}</details>
         <div className="source-panel-actions"><button className="button button-secondary" onClick={() => setDiscovery(`https://${domain.domain}/`)}><Compass size={14} />Xem đánh giá và căn cứ</button>
         {canEditPolicy && <details className="source-action-menu"><summary data-plain aria-label="Thao tác với tên miền"><MoreHorizontal size={17} /></summary><div onClick={e => e.currentTarget.parentElement?.removeAttribute('open')}>
           <button onClick={() => setAction('metadata')}>Sửa thông tin</button><button onClick={() => setDiscovery(`https://${domain.domain}/`)}>Đánh giá lại để cho phép</button>

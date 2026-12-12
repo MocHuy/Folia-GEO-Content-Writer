@@ -147,6 +147,30 @@ def evaluate_refresh():
                 return 'Chặn trước khi gọi model giả lập'
         return 'Không đúng kỳ vọng'
 
+    def source_version(approved):
+        from .domains.knowledge.article_sources import attach
+        from .domains.knowledge.source_retrieval import snapshot
+        article, _ = fixture()
+        old = snapshot(dict(id='tea-source', origin='web', title='Nguồn mẫu',
+                            originalUrl='https://example.org/tea', content='Nội dung nguồn cũ.'))
+        fresh = snapshot({**{k: v for k, v in old.items() if k not in ('snapshotId', 'chunks', 'contentHash')},
+                          'content': 'Nội dung nguồn mới.'})
+        attach(article, old)
+        before = copy.deepcopy(article)
+        proposal = ai_proposal(article, [fresh])
+        proposal['additionalSources'] = [fresh]
+        if not approved:
+            reject_refresh_proposal(proposal, reason='Chưa duyệt nguồn mới.')
+            return 'Bài và nguồn giữ nguyên' if article == before else 'Không đúng kỳ vọng'
+        if article != before:
+            return 'Thay bài trước khi duyệt'
+        apply_refresh_proposal(article, proposal)
+        return 'Nguồn mới được gắn, snapshot cũ được lưu' if (
+            article['articleSources'][0]['snapshotId'] == fresh['snapshotId']
+            and article['versions'][-1]['articleSources'] == before['articleSources']
+            and article['evidenceHistory'][0]['snapshotId'] == old['snapshotId']
+        ) else 'Không đúng kỳ vọng'
+
     record('uc08-stale', 'Phát hiện số liệu cũ', 'Phát hiện và giữ nguyên bài', lambda: detect('stale_claim'))
     record('uc08-link', 'Phát hiện liên kết lỗi từ metadata mẫu', 'Phát hiện và giữ nguyên bài', lambda: detect('broken_link'))
     record('uc08-keep', 'Giữ bài chưa có dấu hiệu cần cập nhật', 'keep', keep)
@@ -158,5 +182,7 @@ def evaluate_refresh():
     record('uc08-conflict', 'Bài đổi sau khi tạo đề xuất', 'Chặn đề xuất cũ, không ghi đè bài', stale)
     record('uc08-invalid', 'Đầu ra giả lập sai cấu trúc', 'Dừng sau 3 lần, bài giữ nguyên', invalid_model)
     record('uc08-no-evidence', 'Thiếu bằng chứng an toàn', 'Chặn trước khi gọi model giả lập', missing_evidence)
+    record('uc08-source-approve', 'Duyệt snapshot nguồn mới', 'Nguồn mới được gắn, snapshot cũ được lưu', lambda: source_version(True))
+    record('uc08-source-reject', 'Từ chối nguồn của bản làm mới', 'Bài và nguồn giữ nguyên', lambda: source_version(False))
     return dict(mode='offline-fixture-contracts', providerCalls=0, passed=sum(c['passed'] for c in cases),
                 total=len(cases), cases=cases)

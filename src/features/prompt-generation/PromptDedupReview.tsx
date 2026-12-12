@@ -116,7 +116,7 @@ export default function PromptDedupReview({ result, busy, onCheck }: {
             const keep = included(id);
             const open = editing?.id === id && editing.pair === pairKey;
             const body = <>
-              <span className="b04-option-meta">{promptIdLabel(id, manualIds)} · {intentLabels[row.intent]}{!keep && " · bỏ"}</span>
+              <span className="b04-option-meta">{promptIdLabel(id, manualIds)}, {intentLabels[row.intent]}{!keep && ", bỏ"}</span>
               <span className="b04-option-text">{choices[id] ?? row.text}</span>
             </>;
             return <div key={id} className="b04-option" data-kept={keep} data-selected={decision === side || decision === "both"}>

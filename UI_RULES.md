@@ -61,8 +61,20 @@ Ngoại lệ duy nhất: code, công thức trong `<code>` hoặc field `formula
 **T6. Ngày giờ và giá trị trống**
 - Ngày: `dd/MM/yyyy`, kèm `HH:mm` khi cần. Cùng năm được bỏ năm (`19/10`), nhưng không bao giờ `19-10`. Tooltip luôn có ngày đầy đủ.
 - Nút lọc ngày: trống thì `Từ ngày` và `Đến ngày`; có giá trị thì `Từ 19/10/2026 10:30`. Bỏ kiểu `Từ · Chọn ngày và giờ`.
-- Dấu `·` chỉ để ngăn metadata ngắn, không dùng trong nút hay placeholder.
+- Không dùng dấu `·` trong chữ hiển thị (xem T7).
 - Giá trị trống: chữ `Chưa có` màu `--muted`.
+
+**T7. Không dùng dấu chấm giữa `·` và gạch ngang có khoảng cách ` - ` làm dấu ngăn.** Cả hai dấu dễ bị lạm dụng, nên ưu tiên dấu hai chấm, dấu chấm, dấu chấm phẩy hoặc ngoặc đơn. Chọn dấu theo nghĩa của câu:
+- Giải thích hoặc giá trị đi kèm: dấu hai chấm (`Nguồn được phép: 12 tên miền`).
+- Các mục cùng cấp: dấu phẩy hoặc dấu chấm phẩy (`8 bài, bản mẫu`).
+- Chú thích phụ: ngoặc đơn (`@username (Biên tập viên)`).
+- Ngày giờ: cách một khoảng (`12/12/2026 14:30`).
+- Mục chọn trong `select`: dấu hai chấm hoặc ngoặc đơn (`Bộ mùa hè: 12 câu`, `Bé Gạo (Biên tập viên)`). Tên chủ đề có dấu phẩy thì đặt phần phụ trong ngoặc, phần chủ đề ở cuối sau dấu hai chấm.
+- Khoảng giá trị: `800 đến 2.000 từ`, không viết `800 - 2.000`.
+- Một dòng tối đa hai dấu ngăn. Nhiều hơn thì tách thành hai dòng hoặc đưa phần phụ vào ngoặc đơn.
+- Chuỗi do backend sinh cho giao diện (hoạt động của agent, thông báo lỗi) theo cùng quy tắc; không in `None` ra màn hình, bỏ hẳn phần trống.
+- Chỗ giữ chỗ khi đang tải: `…`, không dùng `···`.
+- Hộp trích dẫn, dữ liệu người dùng và chuỗi tách câu trong backend giữ nguyên ký tự gốc. `npm run lint:ui` chỉ quét `src/`.
 
 ---
 
@@ -145,7 +157,7 @@ Con số trên chọn theo giá trị đang chiếm đa số trong code (12px d�
 
 **U2. Header modal không có khối nền riêng.** Hiện header là khối beige thụt vào bên trong dialog trắng (thẻ trong thẻ). Sửa: header sát mép dialog, không nền, tiêu đề 18 đến 20px/600 màu `--ink`, mô tả 13px `--muted`, nút đóng 32px, ngăn với nội dung bằng viền 1px `--line`.
 
-**U3. Dòng metadata tối đa 3 mục, không lặp.** Trang bài viết đang ghi "Bản 3" ngay trên "Bản thảo · Phiên bản 3". Giữ một.
+**U3. Dòng metadata tối đa 3 mục, không lặp.** Trang bài viết đang ghi "Bản 3" ngay trên "Bản thảo, phiên bản 3". Giữ một.
 
 **U4. Bảng.** Tiêu đề cột theo T5; hàng cao 48 đến 56px; số căn phải, `font-variant-numeric: tabular-nums`; ô trống theo T6.
 
@@ -154,6 +166,8 @@ Con số trên chọn theo giá trị đang chiếm đa số trong code (12px d�
 **U6. Nút bị khóa trông như bị khóa**: `opacity: .5`, không bóng, không đổi hue (hiện "Áp dụng", "Gửi lời mời", "Tạo bản thảo" khi bị khóa vẫn có bóng và nền be như nút bấm được). Nút chính bị khóa phải có một dòng hint nói thiếu gì.
 
 **U7. Breadcrumb dùng chevron-right 12px** (`aria-hidden`), khoảng cách 6px hai bên, thay cho chữ `/` đang cách rất xa. Đây là chỗ mình tự quyết; nếu bạn muốn giữ `/` thì để `margin: 0 4px` và theo T2.
+
+**U8. Khoảng cách dọc.** Dùng 4px giữa các dòng metadata, 8px giữa tiêu đề và đoạn hoặc hai đoạn, 12 đến 16px trước hành động hay nhóm nội dung mới. Đặt `gap` trên nhóm hoặc `margin-block-start` trên phần tử kề sau, không đặt margin chung cho mọi `p`. Tiêu đề nhiều dòng dùng `line-height` từ 1.2; giữ chiều cao control và mật độ bảng. Lint tĩnh cảnh báo các cụm chữ JSX chưa thấy khoảng cách trong CSS; kiểm tra thêm trên trình duyệt với nội dung động, ở cả màn hình hẹp và desktop.
 
 ---
 

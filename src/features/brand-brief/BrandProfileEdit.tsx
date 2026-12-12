@@ -48,7 +48,7 @@ export default function BrandProfileEdit({ profile, onCancel, onSaved, onDirtyCh
   return <section className="brand-profile-view brand-version-editor" aria-label="Hồ sơ thương hiệu hiện tại">
     <div className="brand-profile-head">
       <h2>Hồ sơ thương hiệu hiện tại</h2>
-      <span className="brand-profile-note">Đang sửa · Hồ sơ v{profile.version}</span>
+      <span className="brand-profile-note">Đang sửa, hồ sơ v{profile.version}</span>
     </div>
     <BrandEditForm version={profile.version} dirty={Object.keys(attributes).length > 0}
       invalid={rows.some(row => !row.name || !row.need)} onCancel={onCancel} onDirtyChange={onDirtyChange}

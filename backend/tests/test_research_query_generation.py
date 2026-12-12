@@ -125,7 +125,6 @@ def test_runtime_labels_relevance_failure_as_source_relevance(monkeypatch):
     store = SimpleNamespace(state={'articles': [item], 'sources': []},
                             lock=threading.RLock(), save=lambda: None)
     monkeypatch.setattr(runtime, 'model_constraints', lambda *args: (None, None))
-    monkeypatch.setattr('backend.domains.knowledge.evidence_discovery.discovery_for_store', lambda *args, **kwargs: None)
     def fail(article, *args, **kwargs):
         log(article, 'research-relevance', 'Đang đánh giá độ liên quan của các đoạn nguồn.', 'started')
         raise ProviderError('relevance_response', 'Relevance provider trả thiếu/sai chunk IDs.')

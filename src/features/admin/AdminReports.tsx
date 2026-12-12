@@ -39,7 +39,7 @@ export function ErrorLog() {
               <td><time dateTime={entry.at}>{timestamp.format(new Date(entry.at))}</time></td>
               <td>{entry.kind === "api" ? "API" : "Xử lý bài"}</td>
               <td>{entry.stage}</td>
-              <td><code>{entry.code}</code>{entry.kind === "workflow" && entry.httpStatus ? ` · HTTP ${entry.httpStatus}` : ""} <button className="button button-secondary" onClick={() => setSelected(entry.runId)} aria-label="Xem lượt chạy gặp lỗi">Chi tiết</button></td>
+              <td><code>{entry.code}</code>{entry.kind === "workflow" && entry.httpStatus ? `, HTTP ${entry.httpStatus}` : ""} <button className="button button-secondary" onClick={() => setSelected(entry.runId)} aria-label="Xem lượt chạy gặp lỗi">Chi tiết</button></td>
             </tr>
           ))}</tbody>
         </table>
@@ -102,9 +102,9 @@ type RecordedPromptRun = {
 type PublishingCase = { id: string; title: string; expected: string; actual: string; passed: boolean };
 
 const publishingDetails = {
-  "UC-06": { suite: "schema", label: "Validator JSON-LD · dữ liệu mẫu", limit: "Đối chiếu với nguồn mẫu. Không đo chất lượng sinh JSON-LD bằng model hoặc khả năng hiển thị rich results." },
-  "UC-10": { suite: "wordpress", label: "Luồng xuất bản · WordPress giả lập", limit: "Dùng dữ liệu mẫu và WordPress giả lập. Không xác nhận đã gửi, đăng bài hoặc khôi phục trên website thật." },
-  "UC-11": { suite: "mcp", label: "MCP qua stdio · dữ liệu mẫu", limit: "SDK kết nối tiến trình MCP cục bộ. Báo cáo kiểm danh mục, tra kho nguồn và chặn tạo nháp với scope read; không nghiệm thu toàn bộ workflow agent qua MCP." },
+  "UC-06": { suite: "schema", label: "Validator JSON-LD, dữ liệu mẫu", limit: "Đối chiếu với nguồn mẫu. Không đo chất lượng sinh JSON-LD bằng model hoặc khả năng hiển thị rich results." },
+  "UC-10": { suite: "wordpress", label: "Luồng xuất bản, WordPress giả lập", limit: "Dùng dữ liệu mẫu và WordPress giả lập. Không xác nhận đã gửi, đăng bài hoặc khôi phục trên website thật." },
+  "UC-11": { suite: "mcp", label: "MCP qua stdio, dữ liệu mẫu", limit: "SDK kết nối tiến trình MCP cục bộ. Báo cáo kiểm danh mục, tra kho nguồn và chặn tạo nháp với scope read; không nghiệm thu toàn bộ workflow agent qua MCP." },
 } as const;
 
 type PublishingUC = keyof typeof publishingDetails;
@@ -137,7 +137,7 @@ const domains = [
 ];
 
 const useCases = [
-  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "5 eval case qua nhiều lượt · 40 câu ý định",
+  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "5 eval case qua nhiều lượt; 40 câu ý định",
     tests: ["Chạy 5 brief tự tạo qua trích xuất hồ sơ, sinh câu hỏi và lọc trùng; kiểm 6 tiêu chí của đề bài bằng luật trên từng lượt.",
       "Chấm 40 câu có nhãn ý định do nhóm soạn và kiểm chéo, ngưỡng 80%.",
       "Ghi số liệu mục 6.2 mỗi lượt: tỷ lệ đúng schema, số lần sửa, token, độ trễ. Chưa quy đổi chi phí.",
@@ -148,7 +148,7 @@ const useCases = [
     tests: ["Kiểm cấu trúc dàn ý, độ phủ câu hỏi mục tiêu và định dạng bản thảo.", "Kiểm câu có số liệu có trích dẫn và đo tỷ lệ trùng cụm 8 từ."] },
   { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "Có ca kiểm chứng offline",
     tests: ["So danh sách khẳng định được tách với đáp án.", "Kiểm kết luận đúng bằng chứng và tỷ lệ phát hiện các ca cài lỗi."] },
-  { id: "UC-05", title: "Biên tập SEO-GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng · chờ nhóm duyệt nhãn",
+  { id: "UC-05", title: "Biên tập SEO-GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng; chờ nhóm duyệt nhãn",
     tests: [
       "Kiểm quy tắc. Chạy lại cùng bản thảo phải cho kết quả giống nhau.",
       "So model với nhãn chấm tay và kiểm lỗi cài sẵn tại đúng vị trí. Đề yêu cầu mỗi chỉ số đạt ít nhất 80%.",
@@ -157,12 +157,12 @@ const useCases = [
   { id: "UC-06", title: "Sinh và kiểm tra JSON-LD", domain: "publishing", coverage: "Validator JSON-LD trên dữ liệu mẫu",
     tests: ["Sinh Article và Organization. Chỉ thêm FAQPage hoặc HowTo khi có nội dung tương ứng.",
       "Kiểm FAQ nguyên văn, thứ tự các bước, ký tự đặc biệt và ngày sửa. Từ chối trường không có nguồn và giới hạn hai lần sửa."] },
-  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "6 eval case · lần đo Trước và Sau · 50 câu trả lời gán nhãn",
+  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "6 eval case; lần đo Trước và Sau; 50 câu trả lời gán nhãn",
     tests: ["Chạy 6 eval case của đề: nhắc thương hiệu, bí danh, chỉ đối thủ, sắc thái tiêu cực, ngắt và tiếp tục, lỗi 429 tiêm có chủ đích.",
       "Đọc các lần đo Trước và Sau trong tòa soạn: 5 chỉ số, trung bình và độ lệch chuẩn qua các lần chạy.",
       "Chấm bộ phân tích trên 50 câu trả lời hư cấu có nhãn do nhóm kiểm chéo, ngưỡng lượt nhắc 90%.",
       "Lần đo tính cho đề bài chạy trên mini-web: kho Sau chỉ thêm đúng bài đang đo."] },
-  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Luồng làm mới và duyệt · dữ liệu mẫu offline",
+  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Luồng làm mới và duyệt, dữ liệu mẫu offline",
     tests: ["Kiểm số liệu cũ và liên kết lỗi theo metadata mẫu.",
       "Kiểm diff toàn bài hoặc phần được chọn, giữ bài trong lúc chờ duyệt.",
       "Kiểm quyền writer/reviewer, lịch sử phiên bản, từ chối và xung đột phiên bản.",
@@ -215,19 +215,19 @@ function evaluationRows(report: EvalReport): Partial<Record<string, EvaluationRo
 
 function EditorialResults({ cases }: { cases: EditorialCase[] }) {
   return <>
-    <h3>Kiểm luật offline · {cases.length} bài mẫu</h3>
+    <h3>Kiểm luật offline: {cases.length} bài mẫu</h3>
     <p className="role-context">So kết quả luật tự động với nhãn dự kiến.</p>
     {cases.map((item) => <details key={item.id} className="admin-editorial-case">
       <summary><span className="admin-editorial-title">{item.title}
         <span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Khớp luật" : "Lệch kỳ vọng"}</span>
       </span></summary>
       <p>{item.excerpt}</p>
-      <p><strong>Kết luận dự kiến</strong> · {item.expectedVerdict === "pass" ? "Đạt" : "Cần sửa"}</p>
-      <p><strong>Luật dự kiến</strong> · {item.expectedRules.join(", ") || "Không có lỗi"}</p>
-      <p><strong>Luật phát hiện</strong> · {item.foundRules.join(", ") || "Không có lỗi"}</p>
+      <p><strong>Kết luận dự kiến:</strong> {item.expectedVerdict === "pass" ? "Đạt" : "Cần sửa"}</p>
+      <p><strong>Luật dự kiến:</strong> {item.expectedRules.join(", ") || "Không có lỗi"}</p>
+      <p><strong>Luật phát hiện:</strong> {item.foundRules.join(", ") || "Không có lỗi"}</p>
       {!!item.seededFindings.length && <ul>{item.seededFindings.map((finding) => (
         <li key={`${finding.rule_id}-${finding.location}`}>
-          <strong>{finding.rule_id}</strong> · {finding.location}{finding.method === "llm" && " · Cần model đọc hiểu"}
+          <strong>{finding.rule_id}:</strong> {finding.location}{finding.method === "llm" && ", cần model đọc hiểu"}
           <p>{finding.reason}</p>
           {finding.excerpt && <blockquote>{finding.excerpt}</blockquote>}
         </li>
@@ -239,7 +239,7 @@ function EditorialResults({ cases }: { cases: EditorialCase[] }) {
 function CalendarResults({ cases }: { cases: CalendarCase[] }) {
   return <>
     <h3>Kết quả offline theo ca</h3>
-    <p className="role-context">Dữ liệu mẫu · 0 lượt gọi model.</p>
+    <p className="role-context">Dữ liệu mẫu, 0 lượt gọi model.</p>
     {cases.map((item) => <details key={item.id} className="admin-editorial-case">
       <summary><span className="admin-editorial-title">{item.title}
         <span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt" : "Trượt"}</span>
@@ -276,7 +276,7 @@ function CalendarResults({ cases }: { cases: CalendarCase[] }) {
 function PromptGenerationResults({ cases }: { cases: PromptGenerationCase[] }) {
   return <>
     <h3>Đối chiếu B03</h3>
-    <p className="role-context">Câu hỏi viết sẵn · 0 lượt gọi model. Kết quả tự động chỉ kiểm hợp đồng. Chất lượng câu hỏi cần chấm thủ công. B04 chưa chạy.</p>
+    <p className="role-context">Câu hỏi viết sẵn, 0 lượt gọi model. Kết quả tự động chỉ kiểm hợp đồng. Chất lượng câu hỏi cần chấm thủ công. B04 chưa chạy.</p>
     {cases.map(item => {
       const { profile, topics } = item.input;
       const checks = [
@@ -290,8 +290,8 @@ function PromptGenerationResults({ cases }: { cases: PromptGenerationCase[] }) {
           <span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt hợp đồng" : "Lệch hợp đồng"}</span>
         </summary>
         <h4>Đầu vào</h4>
-        <p>{profile.attributes.name} · v{profile.version} · {topics.join(", ")}</p>
-        <ul>{profile.attributes.personas.map(persona => <li key={persona.id}>{persona.name} · {persona.need}</li>)}</ul>
+        <p>{profile.attributes.name}, v{profile.version}, {topics.join(", ")}</p>
+        <ul>{profile.attributes.personas.map(persona => <li key={persona.id}>{persona.name}: {persona.need}</li>)}</ul>
         <details><summary>Xem BrandProfile và chủ đề</summary><div className="table-scroll"><pre>{JSON.stringify(item.input, null, 2)}</pre></div></details>
         <h4>Kiểm hợp đồng tự động</h4>
         <div className="table-scroll"><table className="article-table account-table">
@@ -299,7 +299,7 @@ function PromptGenerationResults({ cases }: { cases: PromptGenerationCase[] }) {
           <tbody>{checks.map(([label, actual, expected]) => <tr key={label}><th scope="row">{label}</th><td>{actual}</td><td>{expected}</td></tr>)}</tbody>
         </table></div>
         {item.issues.length > 0 && <ul>{item.issues.map((issue, index) =>
-          <li key={index}>{issue.code} · {issue.path}</li>)}</ul>}
+          <li key={index}>{issue.code}: {issue.path}</li>)}</ul>}
         <h4>Tiêu chí chấm thủ công</h4>
         <ol>{item.rubric.map(criterion => <li key={criterion}>{criterion}</li>)}</ol>
         <details>
@@ -324,13 +324,13 @@ function RecordedPromptRuns({ cases }: { cases: RecordedPromptRun[] }) {
     {cases.map(item => <details key={item.id} className="admin-editorial-case">
       <summary className="admin-editorial-title">{item.title}</summary>
       <p className="role-context">{item.source}. Eval offline chỉ đọc lại bảng đã lưu.</p>
-      <p>{item.topic} · Persona {item.persona}</p>
+      <p>{item.topic}, persona {item.persona}</p>
       <h4>Kiểm tra tự động đã ghi nhận</h4>
-      <p>{item.automaticPassed ? "Đạt quy tắc tự động" : "Chưa đạt quy tắc tự động"} · {item.total} câu · {item.attempts} lượt · {item.repairs} lần sửa · {item.brandMentions} câu nhắc thương hiệu</p>
-      <p>Intent khai báo · {Object.entries(item.intentCounts).map(([intent, count]) => `${intent}: ${count}`).join(" · ")}</p>
-      <p>Câu nhắc thương hiệu · {item.questions.filter(prompt => prompt.mentionsBrand).map(prompt => prompt.id).join(", ")}</p>
+      <p>{item.automaticPassed ? "Đạt quy tắc tự động" : "Chưa đạt quy tắc tự động"}, {item.total} câu, {item.attempts} lượt, {item.repairs} lần sửa, {item.brandMentions} câu nhắc thương hiệu</p>
+      <p>Intent khai báo: {Object.entries(item.intentCounts).map(([intent, count]) => `${intent}: ${count}`).join(", ")}</p>
+      <p>Câu nhắc thương hiệu: {item.questions.filter(prompt => prompt.mentionsBrand).map(prompt => prompt.id).join(", ")}</p>
       <h4>Nhận xét thủ công</h4>
-      <p>{item.manualReview.questionIds.join(", ")} · {item.manualReview.finding} Sau khi loại các câu này khỏi nhóm, còn {item.manualReview.remainingNavigational}/{item.manualReview.denominator} câu điều hướng, dưới ngưỡng 15%.</p>
+      <p>{item.manualReview.questionIds.join(", ")}: {item.manualReview.finding} Sau khi loại các câu này khỏi nhóm, còn {item.manualReview.remainingNavigational}/{item.manualReview.denominator} câu điều hướng, dưới ngưỡng 15%.</p>
       <details>
         <summary>Xem {item.questions.length} câu hỏi UIT đã ghi nhận</summary>
         <div className="table-scroll"><table className="article-table account-table">
@@ -346,7 +346,7 @@ function RecordedPromptRuns({ cases }: { cases: RecordedPromptRun[] }) {
 
 function PublishingResults({ cases, label }: { cases: PublishingCase[]; label: string }) {
   return <>
-    <h3>Kết quả kiểm thử offline · {cases.filter((item) => item.passed).length}/{cases.length} đạt</h3>
+    <h3>Kết quả kiểm thử offline: {cases.filter((item) => item.passed).length}/{cases.length} đạt</h3>
     <p className="role-context">{label}</p>
     {cases.map((item) => <details key={item.id} className="admin-publishing-case">
       <summary>
@@ -399,7 +399,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
       <PageHeading title="Đánh giá UC" />
       <div className="list-toolbar account-toolbar">
         <span className="admin-count">{loading ? "Đang tải…" : data?.updatedAt && report
-          ? `Báo cáo offline · ${timestamp.format(new Date(data.updatedAt))}`
+          ? `Báo cáo offline: ${timestamp.format(new Date(data.updatedAt))}`
           : "Báo cáo offline"}</span>
         <label className="admin-eval-filter">
           <span>Nghiệp vụ</span>
@@ -430,7 +430,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                 onClick={() => onSelect(expanded ? "" : id)}>
                 <td><button type="button" className="admin-eval-select" aria-expanded={expanded}
                   aria-controls={expanded ? "eval-details" : undefined}>
-                  <span>{id === guard ? title : <><strong>{id}</strong> · {title}</>}</span>
+                  <span>{id === guard ? title : <><strong>{id}:</strong> {title}</>}</span>
                   <ChevronRight size={15} aria-hidden="true" />
                 </button></td>
                 <td>{coverage}</td>
@@ -448,7 +448,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
         </div>
         {detail && <section id="eval-details" ref={detailsRef} className="admin-eval-details" aria-label={`Chi tiết ${detail.id === guard ? detail.title : detail.id}`}>
           <div className="admin-eval-detail-header">
-            <h2>{detail.id === guard ? detail.title : `${detail.id} · ${detail.title}`}</h2>
+            <h2>{detail.id === guard ? detail.title : `${detail.id}: ${detail.title}`}</h2>
             <button type="button" className="icon-button" title="Đóng chi tiết" aria-label="Đóng chi tiết"
               onClick={() => {
                 const button = document.querySelector<HTMLButtonElement>('.admin-eval-select[aria-expanded="true"]');
@@ -457,7 +457,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
               }}><X size={17} /></button>
           </div>
           {detail.id !== "UC-01" && detail.id !== "UC-07" && (hasDetailResults ? data?.updatedAt && <p className="role-context">
-            Báo cáo offline · <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
+            Báo cáo offline: <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
           </p> : !loading && !error && <p className="role-context">{publishing ? "Chưa có kết quả offline cho UC này. Chạy npm run eval rồi tải lại." : "Chưa có kết quả đánh giá."}</p>)}
           {detail.id !== "UC-01" && detail.id !== "UC-07" && <>
             <h3>Loại kiểm thử</h3><ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></>}
@@ -468,9 +468,9 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           {(detail.id === "UC-01" || detail.id === "UC-07") && <details className="brand-eval-fold"><summary>Phạm vi đánh giá {detail.id}</summary>
             <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></details>}
           {detail.id === "UC-07" && !!data?.report?.visibilityMentions?.cases.length && <details className="brand-eval-fold">
-            <summary>Kiểm nhận diện offline · 0 lượt gọi model</summary>
+            <summary>Kiểm nhận diện offline, 0 lượt gọi model</summary>
             <p className="role-context">Bộ mention biên soạn cũ, kiểm riêng bộ đếm. Không thay thế đánh giá 50 câu có ba nhãn hoặc lần đo Trước/Sau.</p>
-            <ul>{data.report.visibilityMentions.cases.map(row => <li key={row.id}>{row.id}: dự kiến {row.expected}, nhận diện {row.detected} · {row.passed ? "Khớp" : "Lệch"}</li>)}</ul>
+            <ul>{data.report.visibilityMentions.cases.map(row => <li key={row.id}>{row.id}: dự kiến {row.expected}, nhận diện {row.detected}, {row.passed ? "khớp" : "lệch"}</li>)}</ul>
           </details>}
           {detail.id === "UC-01" && (!!promptCases?.length || !!recordedPromptRuns?.length) && <details className="brand-eval-fold brand-eval-reference">
             <summary>Dữ liệu mẫu và kết quả tham khảo</summary>
@@ -478,7 +478,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
             {!!promptCases?.length && <PromptGenerationResults cases={promptCases} />}
             {!!recordedPromptRuns?.length && <RecordedPromptRuns cases={recordedPromptRuns} />}
           </details>}
-          {publishing && <p className="role-context"><strong>Phụ trách</strong> · Nguyễn Hữu Nghĩa (<code>huunghiac</code>)</p>}
+          {publishing && <p className="role-context"><strong>Phụ trách:</strong> Nguyễn Hữu Nghĩa (<code>huunghiac</code>)</p>}
           {publishing && <p className="role-context">{publishing.limit}</p>}
           {publishing && !!publishingCases?.length && <PublishingResults cases={publishingCases} label={publishing.label} />}
           {detail.id === "UC-05" && <p>
@@ -490,9 +490,9 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           </p>}
           {detail.id === "UC-09" && !!calendarCases?.length && <CalendarResults cases={calendarCases} />}
           {detail.id === "UC-08" && <>
-            <p className="role-context"><strong>Phụ trách</strong> · wuindapoet</p>
+            <p className="role-context"><strong>Phụ trách:</strong> wuindapoet</p>
             <p className="role-context">Dữ liệu mẫu offline, 0 lượt gọi dịch vụ AI. Kiểm hợp đồng đầu ra bằng model giả lập và quyền máy chủ.
-              Chưa đo chất lượng AI thật, chưa kiểm liên kết trực tiếp hoặc nghiệm thu luồng bổ sung nguồn mới cho bài đã đăng.</p>
+              Có ca duyệt và từ chối snapshot nguồn mới. Chưa đo chất lượng AI thật hoặc kiểm liên kết trực tiếp.</p>
             {!rows?.length && !loading && !error && <p className="role-context">Chạy npm run eval rồi tải lại để xem kết quả UC08.</p>}
           </>}
           {!!rows?.length && <>

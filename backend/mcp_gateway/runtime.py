@@ -49,6 +49,12 @@ def demo_boundary(directory, scopes=frozenset({"read"}), agent="assistant"):
     approve_content(client, revision)
     client.close()
 
+    app.state.store.state['sources'].append({
+        'id': 'mcp-demo-brand-tea', 'origin': 'brand-profile', 'title': 'Hướng dẫn pha trà mẫu',
+        'content': 'Tài liệu thương hiệu giả lập: tráng ấm bằng nước ấm rồi cho trà vào ấm. '
+                   'Để riêng từng loại trà trong hộp kín để giữ hương vị.',
+    })
+
     def fetch(request):
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="User-agent: *\nAllow: /\n")

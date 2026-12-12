@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { mockUsage } from "./admin-usage-fixture";
 
+const hours = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
+const clockOrder = [...hours.slice(18), ...hours.slice(0, 18)];
+const days = ["11/30", "12/1", "12/2", "12/3", "12/4", "12/5", "12/6"];
+const ticks = ".admin-usage-chart-tick";
+
 for (const width of [1280, 390]) {
   test.describe(`AI usage at ${width}px`, () => {
     test.use({ viewport: { width, height: width === 1280 ? 900 : 844 }, timezoneId: "Asia/Ho_Chi_Minh" });
@@ -12,25 +17,71 @@ for (const width of [1280, 390]) {
       await page.locator("form button[type=submit]").click();
       await page.getByRole("button", { name: "Sử dụng AI", exact: true }).click();
       await expect(page).toHaveURL(/#admin\/usage$/);
-      await expect(page.getByRole("img", { name: "Lượt gọi theo giờ" })).toBeVisible();
-      await expect(page.getByRole("img", { name: "Token theo giờ" })).toBeVisible();
+      const requests = page.getByRole("img", { name: "Requests theo giờ" });
+      await expect(requests).toBeVisible();
+      await expect(requests.locator(".admin-usage-chart-line")).toBeVisible();
+      await expect(requests.locator(".admin-usage-chart-area")).toBeVisible();
+      const token = page.getByRole("img", { name: "Token theo giờ" });
+      await expect(token).toBeVisible();
+      await expect(token.locator(".admin-usage-chart-line").first()).toBeVisible();
+      await expect(requests.locator(ticks)).toHaveText(clockOrder);
+      await expect(token.locator(ticks)).toHaveText(clockOrder);
+      await expect(page.getByRole("region", { name: "Requests theo giờ" })
+        .getByRole("button", { name: "05:00:00 PM 12/5/2026, Requests: 0" })).toBeAttached();
+      const tokenChart = page.getByRole("region", { name: "Token theo giờ" });
+      const missingToken = tokenChart.getByRole("button", { name: /05:00:00 PM 12\/6\/2026, Token: Chưa có/ });
+      await expect(tokenChart.getByRole("button", { name: /Token: 0$/ }).first()).toBeAttached();
+      if (width === 390) await expect(tokenChart.getByText("Cuộn ngang để xem đủ các giờ.")).toBeVisible();
+      await missingToken.click();
+      const tooltip = tokenChart.getByRole("tooltip");
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toContainText("05:00:00 PM 12/6/2026");
+      await expect(tooltip).toContainText("Token: Chưa có");
+      await expect(missingToken).toHaveAttribute("aria-pressed", "true");
+      const tooltipBox = (await tooltip.boundingBox())!;
+      const chartBox = (await tokenChart.boundingBox())!;
+      expect(tooltipBox.x).toBeGreaterThanOrEqual(chartBox.x);
+      expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(chartBox.x + chartBox.width);
+      await missingToken.press("Escape");
+      await expect(tooltip).toHaveCount(0);
+      await missingToken.press("ArrowLeft");
+      const previousToken = tokenChart.getByRole("button", { name: /04:00:00 PM 12\/6\/2026, Token: 2\.690/ });
+      await expect(previousToken).toBeFocused();
+      await previousToken.press("Enter");
+      await expect(tooltip).toContainText("Token: 2.690");
+      const activeDot = token.locator("[data-active]");
+      await expect(activeDot).toHaveCount(1);
+      const dot = (await activeDot.boundingBox())!;
+      await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+      await expect(tooltip).toHaveCount(0);
+      await page.mouse.click(dot.x + dot.width / 2, dot.y + dot.height / 2);
+      await expect(tooltip).toContainText("Token: 2.690");
+      await tokenChart.screenshot({ path: `.local/test-artifacts/admin-ai-usage-tooltip-${width}.png` });
+      await page.getByRole("heading", { name: "Token theo giờ" }).click();
+      await expect(tooltip).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Phân bố theo giờ trong ngày" })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Theo model" })).toBeVisible();
-      await expect(page.getByRole("table", { name: "Lượt gọi gần đây" }).locator("tbody tr")).toHaveCount(8);
-      await expect(page.getByText("61 lần gửi, gồm thử lại", { exact: false })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Requests", exact: true })).toHaveCount(2);
+      await expect(page.getByRole("columnheader", { name: "Token", exact: true })).toHaveCount(2);
+      const recent = page.getByRole("table", { name: "Lượt gọi gần đây" });
+      await expect(recent.locator("tbody tr")).toHaveCount(8);
+      await expect(recent.locator("time").first()).toHaveText("05:44:18 PM 12/6/2026");
+      await expect(page.getByText("Cập nhật lúc 05:44:18 PM 12/6/2026")).toBeVisible();
+      await expect(page.locator(".admin-usage-summary dt")).toHaveText(["Requests", "Token", "Tỉ lệ lỗi"]);
+      await expect(page.locator(".admin-usage-summary dd").first()).toHaveText("61");
+      await expect(page.getByText(/Input token: .+, Output token:/)).toBeVisible();
       await expect(page.getByText("12,96%")).toBeVisible();
       const refreshed = page.waitForResponse((response) => response.url().includes("/api/admin/usage?"));
       await page.getByRole("button", { name: "Tải lại" }).click();
       expect((await refreshed).status()).toBe(200);
 
-      const chart = page.getByRole("region", { name: "Token theo giờ" });
-      const chartData = chart.getByText("Xem số liệu: Token theo giờ", { exact: true });
-      await chartData.click();
-      await expect(chart.getByRole("table").getByText("Chưa có", { exact: true }).first()).toBeVisible();
-      await chartData.click();
+      await expect(page.getByText("Chọn 7 ngày hoặc 30 ngày để xem phân bố theo giờ trong ngày.")).toHaveCount(0);
+      await expect(page.getByText("Xem số liệu", { exact: false })).toHaveCount(0);
+      await expect(page.getByRole("list", { name: "Chú thích" })).toHaveCount(0);
       await page.getByRole("button", { name: "7 ngày" }).click();
-      await expect(page.getByRole("img", { name: "Lượt gọi theo ngày" })).toBeVisible();
-      await expect(page.getByRole("img", { name: "Phân bố theo giờ trong ngày" })).toBeVisible();
+      await expect(page.getByRole("img", { name: "Requests theo ngày" }).locator(ticks)).toHaveText(days);
+      await expect(page.getByRole("img", { name: "Token theo ngày" }).locator(ticks)).toHaveText(days);
+      await expect(page.getByRole("img", { name: "Phân bố theo giờ trong ngày" }).locator(ticks)).toHaveText(hours);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.screenshot({ path: `.local/test-artifacts/admin-ai-usage-dashboard-${width}.png`, fullPage: true });
 
@@ -41,7 +92,10 @@ for (const width of [1280, 390]) {
       await expect(page.getByRole("button", { name: "7 ngày" })).toHaveAttribute("aria-pressed", "true");
       const log = page.getByRole("table", { name: "Nhật ký lượt gọi" });
       await expect(log.getByRole("columnheader")).toHaveCount(7);
+      await expect(log.getByRole("columnheader", { name: "Input token" })).toBeVisible();
+      await expect(log.getByRole("columnheader", { name: "Output token" })).toBeVisible();
       await expect(log.locator("tbody tr")).toHaveCount(50);
+      await expect(log.locator("time").first()).toHaveText("05:44:18 PM 12/6/2026");
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       await page.screenshot({ path: `.local/test-artifacts/admin-ai-usage-log-${width}.png` });
       await page.getByRole("button", { name: "Xem thêm" }).click();
@@ -68,8 +122,9 @@ for (const width of [1280, 390]) {
       await expect(log.locator("tbody tr")).toHaveCount(47);
       await page.getByRole("link", { name: "Tổng quan" }).click();
       await expect(page).toHaveURL(/#admin\/usage$/);
-      await expect(page.getByRole("img", { name: "Lượt gọi theo ngày" })).toBeVisible();
+      await expect(page.getByRole("img", { name: "Requests theo ngày" })).toBeVisible();
       await page.getByRole("button", { name: "30 ngày" }).click();
+      await expect(page.getByRole("img", { name: "Phân bố theo giờ trong ngày" }).locator(ticks)).toHaveText(hours);
       await expect(page.getByText("Chưa ghi nhận lượt gọi model trong khoảng này.").first()).toBeVisible();
       await expect(page.getByRole("heading", { name: "Theo model" })).toHaveCount(0);
     });

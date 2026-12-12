@@ -25,21 +25,39 @@ const events: ResearchEvent[] = [
 ];
 events.forEach(event => { event.researchStage = event.phase === 'fetch' ? 'allowlist' : 'discovery'; });
 events.splice(events.length - 1, 0, {
-  researchStage: 'allowlist', phase: 'plan', status: 'complete', message: 'Nghiên cứu trong allowlist đã cập nhật.',
+  researchStage: 'allowlist', phase: 'plan', status: 'complete', message: 'Nghiên cứu trong Nguồn tin cậy đã cập nhật.',
   queries: ['Sống xanh và giảm rác thải nhựa', 'Các cách giảm rác thải nhựa trong gia đình'],
 });
-const traces: Trace[] = events.map((researchEvent, i) => ({ id: `research-${i}`, at: "2026-12-05T01:20:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent }));
+const traces: Trace[] = events.map((researchEvent, i) => ({ id: `research-${i}`, at: "2026-12-05T01:20:00Z", activityId: "run", node: researchEvent.researchStage === "allowlist" ? "source-curation" : "web-search", kind: "research-step", message: researchEvent.message, researchEvent }));
+
+const checkingDomain = 'www.long-coffee-research-and-brewing-workshop.example';
+const discoveryEvents: ResearchEvent[] = [
+  { phase: 'plan', status: 'complete', message: 'Chuẩn bị tìm nguồn.', domains: [], maxAssessments: 3 },
+  { phase: 'query', status: 'complete', message: 'Tìm được 4 URL.', candidates: [
+    { url: 'https://ready.example/coffee' }, { url: `https://${checkingDomain}/coffee` },
+    { url: 'https://waiting.example/coffee' }, { url: 'https://limited.example/coffee' },
+  ] },
+  { phase: 'policy', status: 'allowed', message: 'Đã thêm vào Nguồn tin cậy.', domain: 'ready.example' },
+  { phase: 'policy', status: 'excluded', code: 'domain_limit', message: 'Bỏ qua do đã đạt giới hạn số tên miền được xét.', domain: 'limited.example' },
+  { phase: 'check', status: 'running', message: 'Đọc trang giới thiệu hoặc điều khoản sử dụng.', domain: checkingDomain },
+];
+const discoveryTraces: Trace[] = discoveryEvents.map((event, i) => ({
+  id: `discovery-${i}`, at: '2026-12-05T01:20:00Z', activityId: 'run', node: 'web-search', kind: 'research-step',
+  message: event.message, researchEvent: { ...event, researchStage: 'discovery' },
+}));
 
 function Fixture() {
   const [finished, setFinished] = useState(false);
+  const [resultReady, setResultReady] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [supplement, setSupplement] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
   const extra: ResearchEvent[] = expanded ? [
     { phase: "expansion", status: "complete", message: "Đã tạo truy vấn bổ sung.", queries: ["Các cách giảm rác thải nhựa trong gia đình", "Giảm nhựa dùng một lần trong gia đình"] },
-    { phase: "query", status: "complete", message: "Tìm trong allowlist được 1 URL.", query: "Giảm nhựa dùng một lần trong gia đình", scope: "allowlist", domains: ["new.example", "existing.example"], candidates: [{ url: "https://existing.example/page", domain: "existing.example", title: "Tái sử dụng và giảm đồ nhựa" }] },
+    { phase: "query", status: "complete", message: "Tìm trong Nguồn tin cậy được 1 URL.", query: "Giảm nhựa dùng một lần trong gia đình", scope: "allowlist", domains: ["new.example", "existing.example"], candidates: [{ url: "https://existing.example/page", domain: "existing.example", title: "Tái sử dụng và giảm đồ nhựa" }] },
     { phase: "fetch", status: "read", message: "Đã đọc nguồn đối chiếu.", url: "https://existing.example/page" },
   ] : [];
-  const completed: ResearchEvent[] = finished ? [{ phase: "complete", status: "complete", message: "Đã chọn 2 nguồn; đã có nguồn từ nhiều domain.", selectedSources: 2, selectedDomains: 2, pendingUrls: 0 }] : [];
+  const completed: ResearchEvent[] = finished || resultReady ? [{ phase: "complete", status: "complete", message: "Đã chọn 2 nguồn; đã có nguồn từ nhiều tên miền.", selectedSources: 2, selectedDomains: 2, pendingUrls: 0 }] : [];
   [...extra, ...completed].forEach(event => { event.researchStage = 'allowlist'; });
   const supplemental: Trace[] = supplement ? [
     { id: 'writer-gap', at: '2026-12-05T01:22:00Z', activityId: 'run', node: 'writer', kind: 'handoff', recipient: 'research', message: 'Nhờ Bé Tiêu tìm nguồn về vệ sinh loa.', points: ['Tần suất vệ sinh loa dựa vào đâu?'] },
@@ -47,14 +65,16 @@ function Fixture() {
     { id: 'gap-plan', at: '2026-12-05T01:22:02Z', activityId: 'run', node: 'source-curation', kind: 'research-step', researchEvent: { researchStage: 'allowlist', phase: 'plan', status: 'complete', message: 'Tìm nguồn bổ sung về vệ sinh loa.', queries: ['Tần suất vệ sinh loa'] } },
     { id: 'gap-error', at: '2026-12-05T01:22:03Z', activityId: 'run', node: 'source-curation', kind: 'handoff', recipient: 'writer', message: 'Chưa hoàn tất tìm bổ sung: AI đã hết giới hạn token trước khi viết xong kết quả.' },
   ] : [];
-  const live = [...traces, ...extra.concat(completed).map((researchEvent, i) => ({ id: `later-${i}`, at: "2026-12-05T01:21:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent })), ...supplemental];
+  const live = discovering ? discoveryTraces : [...traces, ...extra.concat(completed).map((researchEvent, i) => ({ id: `later-${i}`, at: "2026-12-05T01:21:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent })), ...supplemental];
   const article = { id: "fixture", title: "Bài thử nghiệm log nghiên cứu", engine: "ai", activityId: "run", status: finished ? "review" : "researching",
     stageIndex: -1, claims: [], content: [], trace: finished ? live : [], updatedAt: "2026-12-05T01:20:00Z",
     activeActivity: finished ? undefined : { node: "web-search", at: "2026-12-05T01:20:00Z", message: "Đang tìm thêm nguồn đối chiếu.", researchEvents: live } } as Article;
   return <main style={{ maxWidth: 440, margin: "24px auto", padding: 16, fontFamily: "Be Vietnam Pro, sans-serif" }}>
     <button onClick={() => setExpanded(true)}>Thêm lượt tìm đối chiếu</button>
+    <button onClick={() => setResultReady(true)}>Nhận kết quả lọc nguồn</button>
     <button onClick={() => setFinished(true)}>Hoàn tất lượt chạy</button>
     <button onClick={() => setSupplement(true)}>Mô phỏng Gạo nhờ tìm nguồn</button>
+    <button onClick={() => setDiscovering(true)}>Mô phỏng Bé Tiêu đang kiểm tra</button>
     <ArticleActivity article={article} onLocate={() => undefined} />
   </main>;
 }

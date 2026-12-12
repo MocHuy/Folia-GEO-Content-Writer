@@ -241,6 +241,15 @@
   overflow-wrap: anywhere;
 }
 
+.admin-editorial-case > :is(summary, p, h4) + p,
+.brand-eval-fold > :is(summary, p) + p:not(.role-context),
+.brand-review-help > :is(summary, p) + p,
+.brand-case-citations > h3 + p,
+.scenario-evidence-body > .scenario-scope + p,
+.editorial-review-results > p + p { margin-block-start: 8px; }
+.editorial-review-results > .editorial-reader-meta + .editorial-reader-meta { margin-block-start: 4px; }
+.admin-editorial-case > p + details { margin-block-start: 12px; }
+
 .admin-editorial-case summary {
   cursor: pointer;
   font-weight: 600;
@@ -856,7 +865,7 @@
 .admin-usage-ranges .button[aria-pressed="true"] { background: var(--accent-pale); color: var(--accent-ink); border-color: var(--accent-border); }
 .admin-usage-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -876,20 +885,40 @@
 .admin-usage-panel h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
 .admin-usage-empty { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
 .admin-usage-note { margin-block: 8px; }
-.admin-usage-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; padding: 0; list-style: none; color: var(--muted); font-size: 12px; }
-.admin-usage-legend li { display: inline-flex; align-items: center; gap: 6px; }
-.admin-usage-legend i { width: 10px; height: 10px; border-radius: 4px; background: var(--usage-series); }
-.usage-fill-calls, .usage-fill-input { --usage-series: var(--accent); }
-.usage-fill-errors { --usage-series: var(--red); }
-.usage-fill-output { --usage-series: var(--muted); }
+.admin-usage-chart-panel { container-type: inline-size; }
+.admin-usage-chart-frame, .admin-usage-chart-canvas { position: relative; }
+.admin-usage-chart-scroller { overflow-x: auto; }
+.admin-usage-chart-canvas[data-hourly] { min-width: 520px; }
 .admin-usage-chart { display: block; width: 100%; height: auto; }
-.admin-usage-chart rect { fill: var(--usage-series); }
-.admin-usage-chart .admin-usage-chart-hit { fill: transparent; }
-.admin-usage-chart g:hover > .admin-usage-chart-hit { fill: var(--paper-warm); }
+.admin-usage-chart-area { fill: var(--accent); fill-opacity: .14; }
+.admin-usage-chart-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.admin-usage-chart-dot { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.admin-usage-chart-dot[data-active] { fill: var(--accent); stroke: var(--surface); }
+.admin-usage-chart-guide { stroke: var(--accent-border); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .admin-usage-chart text { fill: var(--muted); font-size: 15px; }
+.admin-usage-chart-canvas[data-hourly] .admin-usage-chart-tick { font-size: 12px; }
 .admin-usage-gridline { stroke: var(--line); vector-effect: non-scaling-stroke; }
-.admin-usage-chart-data { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
-.admin-usage-chart-data summary { color: var(--accent-ink); font-size: 12px; cursor: pointer; }
+.admin-usage-chart-targets { position: absolute; display: flex; }
+.admin-usage-chart-target { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: transparent; }
+@media (hover: hover) {
+  .admin-usage-chart-target:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+}
+.admin-usage-chart-target:focus-visible { outline-offset: -2px; }
+.admin-usage-chart-tip {
+  position: absolute; z-index: 1; display: grid; gap: 4px; width: max-content; max-width: min(200px, 100%);
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  color: var(--ink); box-shadow: var(--shadow-pop); font-size: 12px; pointer-events: none;
+  transform: translate(-50%, 8px);
+}
+.admin-usage-chart-tip[data-above] { transform: translate(-50%, calc(-100% - 8px)); }
+.admin-usage-chart-tip span::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--accent);
+}
+.admin-usage-chart-tip small, .admin-usage-chart-scroll-hint { color: var(--muted); font-size: 11px; }
+.admin-usage-chart-scroll-hint { display: none; margin: 4px 0 0; }
+@container (width < 520px) {
+  .admin-usage-chart-scroll-hint { display: block; }
+}
 .admin-usage-table-scroll { overflow-x: auto; }
 .admin-usage-scroll-hint { display: none; }
 .admin-usage-data-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
@@ -898,7 +927,7 @@
 .admin-usage-data-table tbody th { font-weight: 500; }
 .admin-usage-data-table tbody tr:last-child > * { border-bottom: 0; }
 .admin-usage-data-table small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
-.admin-usage-data-table .usage-numeric, .admin-usage-chart-data th:not(:first-child), .admin-usage-chart-data td { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-usage-data-table .usage-numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .admin-usage-data-table .usage-muted { color: var(--muted); }
 .admin-usage-breakdown meter { width: clamp(32px, 7vw, 96px); height: 8px; margin-right: 8px; vertical-align: middle; }
 .admin-usage-breakdown meter::-webkit-meter-bar { background: var(--surface-cool); border: 0; }
@@ -931,8 +960,7 @@
 .admin-usage-more { display: flex; justify-content: center; margin-top: 12px; }
 @media (max-width: 760px) {
   .admin-usage-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .admin-usage-summary > div:nth-child(3) { border-left: 0; }
-  .admin-usage-summary > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .admin-usage-summary > div:last-child { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
   .admin-usage-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-usage-scroll-hint { display: block; color: var(--muted); font-size: 12px; margin: 0 0 8px; }
   .admin-usage-toolbar > .admin-usage-note { flex: 1 0 100%; text-align: left; margin: 0; order: 1; }

@@ -7,7 +7,7 @@
 .publication-article-header { margin-bottom: 18px; }
 .publication-article-header h1 {
   max-width: 56ch;
-  font: 600 clamp(1.65rem, 3vw, 2.5rem)/1.13 var(--article-font, "Newsreader", serif);
+  font: 600 clamp(1.65rem, 3vw, 2.5rem)/1.2 var(--article-font, "Newsreader", serif);
   text-wrap: pretty;
   overflow-wrap: anywhere;
 }

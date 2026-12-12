@@ -12,8 +12,8 @@ def test_refresh_eval_reports_fixture_scope_and_all_scenarios():
     report = eval_authoring.evaluate_refresh()
     assert report['mode'] == 'offline-fixture-contracts'
     assert report['providerCalls'] == 0
-    assert report['passed'] == report['total'] == 11
-    assert len({case['id'] for case in report['cases']}) == 11
+    assert report['passed'] == report['total'] == 13
+    assert len({case['id'] for case in report['cases']}) == 13
 
 
 def test_refresh_eval_records_generation_failure_without_hiding_other_results(monkeypatch):
@@ -25,7 +25,7 @@ def test_refresh_eval_records_generation_failure_without_hiding_other_results(mo
     assert not by_id['uc08-selected']['passed']
     assert by_id['uc08-selected']['actual'] == 'Lỗi kiểm thử: RuntimeError'
     assert by_id['uc08-stale']['passed']
-    assert report['passed'] < report['total'] == 11
+    assert report['passed'] < report['total'] == 13
 
 
 def test_admin_report_exposes_refresh_cases_and_validates_them(tmp_path, monkeypatch):

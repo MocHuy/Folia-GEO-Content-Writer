@@ -238,7 +238,7 @@ export default function WorkspaceHome({
                         )}
                         {brand && (
                           <span className="workspace-home-counts">
-                            {brand.articleCount ?? 0} bài viết · {brand.sourceCount ?? 0} nguồn
+                            {brand.articleCount ?? 0} bài viết, {brand.sourceCount ?? 0} nguồn
                           </span>
                         )}
                       </div>

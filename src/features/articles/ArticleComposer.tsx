@@ -451,8 +451,8 @@ export default function ArticleComposer({
                 )}
                 <span>
                   {bgPromptRunning
-                    ? `Đang tạo câu hỏi (${bgPromptJob?.progress ?? 0}%) · Mở khóa khi đủ ${MIN_PROMPTS_TO_WRITE} câu`
-                    : `Cần đủ ${MIN_PROMPTS_TO_WRITE} câu hỏi để tạo bài (${allPrompts.length}/${MIN_PROMPTS_TO_WRITE})`}
+                    ? `Đang tạo câu hỏi (${bgPromptJob?.progress ?? 0}%)`
+                    : `Đã có ${allPrompts.length}/${MIN_PROMPTS_TO_WRITE} câu hỏi`}
                 </span>
               </span>
             )}
@@ -573,19 +573,18 @@ export default function ArticleComposer({
                 )}
               </div>
             )}
-          </div>
 
-          <label className="composer-source-mode">
-            Nguồn nghiên cứu
-            <select value={researchMode} disabled={busy || composerLocked} onChange={(event) =>
-              setResearchMode(event.target.value as "web" | "library")
-            }>
-              <option value="web" disabled={!data.research?.configured}>Tìm thêm trên web</option>
-              <option value="library">Kho nguồn đã lưu ({savedSourceCount} nguồn dùng chung)</option>
-            </select>
-          </label>
+            <label className="composer-source-mode">
+              <span className="sr-only">Nguồn nghiên cứu</span>
+              <select value={researchMode} disabled={busy || composerLocked} onChange={(event) =>
+                setResearchMode(event.target.value as "web" | "library")
+              }>
+                <option value="web" disabled={!data.research?.configured}>Tìm thêm trên web</option>
+                <option value="library">Kho nguồn đã lưu ({savedSourceCount} nguồn dùng chung)</option>
+              </select>
+            </label>
+          </div>
           <div className="composer-actions">
-            {!composerLocked && <span className="composer-kbd-hint">Enter để tạo</span>}
             <button type="button" className="button button-secondary"
               disabled={busy || !connected || !promptReady || title.trim().length < 8}
               onClick={() => void submitArticle(false)}>
@@ -595,10 +594,11 @@ export default function ArticleComposer({
               type="submit"
               className="button button-primary composer-send-btn"
               disabled={!canRunNow}
+              aria-keyshortcuts="Enter"
               title={
                 composerLocked
                   ? `Cần tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng trước khi tạo bài viết`
-                  : "Tạo bản thảo bằng AI"
+                  : "Tạo bản thảo bằng AI (Enter)"
               }
             >
               {busy ? (
@@ -714,7 +714,7 @@ export default function ArticleComposer({
                         <strong>{item.text}</strong>
                         {browseOpen && (item.topic || intentInfo) && (
                           <small>
-                            {[item.topic, intentInfo?.label].filter(Boolean).join(" · ")}
+                            {[item.topic, intentInfo?.label].filter(Boolean).join("; ")}
                           </small>
                         )}
                       </span>
@@ -764,7 +764,7 @@ export default function ArticleComposer({
                 </strong>
                 <p>
                   {bgPromptRunning
-                    ? `${bgPromptJob?.label || "Đang xử lý…"} Khung tạo bài viết sẽ tự mở khóa ngay khi đủ ${MIN_PROMPTS_TO_WRITE} câu.`
+                    ? bgPromptJob?.label || "Đang xử lý…"
                     : `Hoàn tất tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng để mở khóa tính năng tạo bài viết và chọn chủ đề chuẩn GEO.`}
                 </p>
               </div>

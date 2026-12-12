@@ -86,6 +86,10 @@
   font-size: 12px;
 }
 
+.prompt-profile-sep {
+  margin-left: -6px;
+}
+
 .prompt-profile-stat {
   color: var(--muted);
   font-size: 12px;
@@ -500,6 +504,8 @@
   cursor: pointer;
   font-weight: 600;
 }
+
+.prompt-tech > :is(summary, p) + p { margin-block-start: 8px; }
 
 .prompt-tech pre {
   max-height: 17rem;

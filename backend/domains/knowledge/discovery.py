@@ -388,8 +388,10 @@ class DiscoveryService:
                 pending.append({'url': candidate['url'], 'code': 'time_budget', 'message': 'Đã hết thời gian nghiên cứu.'})
                 continue
             if candidate['domain'] not in selected_domains:
-                pending.append({'url': candidate['url'], 'code': 'domain_limit',
-                                'message': 'Bỏ qua do giới hạn domain thử nghiệm.'})
+                message = 'Bỏ qua do đã đạt giới hạn số tên miền được xét.'
+                pending.append({'url': candidate['url'], 'code': 'domain_limit', 'message': message})
+                emit(on_event, 'policy', 'excluded', message, url=candidate['url'],
+                     domain=candidate['domain'], code='domain_limit')
                 continue
             validated_pages = []
             host = candidate['domain']

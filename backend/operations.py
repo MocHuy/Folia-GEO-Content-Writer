@@ -9,6 +9,7 @@ import logging
 import re
 import threading
 from collections import deque
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from uuid import uuid4
 from urllib.parse import urlsplit, urlunsplit
@@ -71,6 +72,8 @@ def compact_article_diagnostics(article):
         # Conversation summaries keep decisions; full source text stays in its
         # immutable repository. Retain compact event fields and bounded points.
         value = {k: e[k] for k in ('id', 'at', 'node', 'kind', 'actor', 'activityId', 'recipient', 'model', 'code', 'operation', 'supplementalRound', 'taskId', 'attempt', 'durationMs', 'location', 'sectionIds', 'revising', 'batchCount', 'subject', 'criterion', 'contentVersion', 'contentHash', 'requestId') if k in e}
+        if e.get('tool') == 'kb_search':
+            value.update({k: safe_text(e[k], 100) for k in ('tool', 'mcpRequestId', 'mcpRunId') if k in e})
         value['message'] = safe_text(e.get('message'), 600)
         if e.get('points'):
             value['points'] = [safe_text(p, 300) for p in e['points'][:4]]
@@ -224,6 +227,22 @@ class OperationJournal:
                 self.event(key, {'id': key + ':supplement:' + str(i), 'at': r.get('at'), 'node': 'source-curation',
                                  'operation': 'supplemental_research', 'code': r['errorCode'],
                                  'message': r.get('summary'), 'supplementalRound': i + 1})
+
+    @contextmanager
+    def discard_room(self, room):
+        """Commit room metadata and journal deletion without a concurrent flush."""
+        prefixes = (f'{room}:', f'system:{room}:')
+        with self.flush_lock, self.lock:
+            with self.store.connect() as db:
+                db.execute('BEGIN IMMEDIATE')
+                yield db
+                db.execute('''DELETE FROM operation_events WHERE run_id LIKE ? OR run_id LIKE ?
+                              OR run_id IN (SELECT id FROM operation_runs WHERE newsroom_id=?)''',
+                           (*(prefix + '%' for prefix in prefixes), room))
+                db.execute('DELETE FROM operation_runs WHERE newsroom_id=?', (room,))
+            self.summaries = {key: row for key, row in self.summaries.items() if row['newsroomId'] != room}
+            self.pending = deque((item for item in self.pending if not item[0].startswith(prefixes)), maxlen=2000)
+            self.imported = {key for key in self.imported if not key.startswith(prefixes)}
 
     def flush(self, *, force_purge=False):
         with self.flush_lock:

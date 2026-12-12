@@ -28,6 +28,8 @@
   font-size: 12px;
   line-height: 1.7;
 }
+.wordpress-site > a + p,
+.wordpress-connection > .wordpress-site + p:not(.error-inline) { margin-block-start: 8px; }
 .wordpress-site strong {
   display: block;
   font-size: 14px;

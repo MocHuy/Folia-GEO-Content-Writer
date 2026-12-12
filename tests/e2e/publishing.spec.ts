@@ -148,7 +148,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(editorial).not.toContainText("N6.4");
   await editorial.getByText("Đặt đèn bàn để dễ đọc tài liệu", { exact: false }).click();
   await expect(editorial.getByText("Phần sau sẽ đi vào cách làm.", { exact: true })).toBeVisible();
-  await expect(editorial.getByText(/content\.0\.paragraphs\.0 · Cần model đọc hiểu/)).toBeVisible();
+  await expect(editorial.getByText(/content\.0\.paragraphs\.0, cần model đọc hiểu/)).toBeVisible();
   await expect(editorial.getByRole("link", { name: "Mở trang chấm bài" })).toHaveAttribute("href", "#admin/evaluations/UC-05/bai/uc05-05");
   await expect(editorial.getByRole("button", { name: /chấm.*Bé Cám/i })).toHaveCount(0);
   expect(editorialLiveRequests).toBe(0);
@@ -459,7 +459,7 @@ test("reject, withdraw and pre-publication blockers remain authoritative", async
     .fill("Cần sửa trước khi gửi lại");
   await panel.getByRole("button", { name: "Trả về sửa" }).click();
   await expect(
-    panel.getByText("user2 · reject: Cần sửa trước khi gửi lại"),
+    panel.getByText("user2 - reject: Cần sửa trước khi gửi lại"),
   ).toHaveCount(1);
   await page.request.post("/api/auth/logout");
   await login(page, "user");

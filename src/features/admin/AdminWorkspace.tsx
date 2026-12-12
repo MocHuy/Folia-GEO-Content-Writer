@@ -50,7 +50,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
       <div className="main-shell">
         <header className="topbar admin-topbar">
           <div className="topbar-left">
-            <button type="button" className="topbar-brand" aria-label="Folia · Quản trị"
+            <button type="button" className="topbar-brand" aria-label="Folia, quản trị"
               onClick={() => navigate("admin/users")}>
               <BrandMark />
               <span className="brand-text"><BrandName /></span>

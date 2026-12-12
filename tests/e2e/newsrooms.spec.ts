@@ -161,13 +161,13 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   await calendar.getByRole("button", { name: "Lưu và xem lịch" }).click();
   await expect(calendar.getByRole("heading", { name: /^Tuần [1-4]$/ })).toHaveCount(4);
   await expect(calendar.getByRole("listitem")).toHaveCount(8);
-  await expect(calendar).toContainText("Đã lưu · Dữ liệu mẫu · 8 bài");
+  await expect(calendar).toContainText("Đã lưu, 8 bài (dữ liệu mẫu)");
   await page.keyboard.press("Escape");
   await expect(table.getByRole("row")).toHaveCount(2);
   await schedule.click();
   await expect(calendar.getByRole("listitem")).toHaveCount(8);
   await calendar.getByRole("button", { name: "Bắt đầu tạo 8 bài" }).click();
-  await expect(calendar).toContainText("Đang tạo bài · Dữ liệu mẫu · 8 bài");
+  await expect(calendar).toContainText("Đang tạo bài, 8 bài (dữ liệu mẫu)");
   await expect(calendar.getByRole("listitem").first()).toContainText(/Tìm nguồn|Đang xử lý|Chờ duyệt/);
   await page.keyboard.press("Escape");
   await expect(table.getByRole("row", { name: /Pha trà tại nhà cần chuẩn bị/ })).toBeVisible();
@@ -321,10 +321,12 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
 
   await page.getByRole("button", { name: "Tạo tòa soạn và bắt đầu", exact: true }).click();
   await expect(page).toHaveURL(/#newsrooms\/[a-f0-9]{32}$/);
-  const sidebarProgress = page.getByRole("button", { name: /Tiến độ sinh câu hỏi khách hàng:/ });
-  await expect(sidebarProgress).toBeVisible();
+  const questions = page.getByRole("navigation", { name: "Điều hướng tòa soạn" })
+    .getByRole("button", { name: "Câu hỏi khách hàng", exact: true });
+  await expect(questions).toContainText("Đang sinh câu hỏi");
+  await expect(questions).toContainText("45%");
   releasePrompts.resolve();
-  await expect(sidebarProgress).toContainText("Đã lưu 30 câu hỏi");
+  await expect(questions).toContainText("Đã lưu 30 câu hỏi");
   await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Trang chủ", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Góc trà" })).toBeVisible();
   await expect(page.getByRole("link", { name: "tea.example" })).toHaveAttribute("href", website);
@@ -545,7 +547,7 @@ test("an invited editor finds the shared draft in collaboration without access t
   const notifications = page.getByRole("dialog", { name: "Thông báo" });
   await expect(notifications).toContainText(owner);
   await expect(notifications).toContainText("Tòa soạn thử nghiệm");
-  await expect(notifications).toContainText("Biên tập trưởng · Được đăng bài");
+  await expect(notifications).toContainText("Biên tập trưởng, được đăng bài");
   await notifications.getByRole("button", { name: "Chấp nhận" }).click();
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}$`));
   await expect(page.getByRole("button", { name: "Tạo bài viết", exact: true })).toBeVisible();

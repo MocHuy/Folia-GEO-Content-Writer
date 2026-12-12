@@ -17,11 +17,14 @@ from backend.domains.knowledge.search_context import plan_search
 from backend.provider import ProviderError
 
 
-def test_activated_profile_domains_are_allowed_without_promoting_trust():
+def test_profile_domains_require_allowlist_approval_without_promoting_trust():
     store = SimpleNamespace(state={'brand': {'websiteDomains': ['brand.example', 'https://www.brand.example/']}})
-    policy = effective_policy([], store)
-    assert {e['domain'] for e in policy} == {'brand.example', 'www.brand.example'}
-    assert all(e['tier'] == 'C' for e in policy)
+    assert effective_policy([], store) == []
+    store.state['sourceDomains'] = [
+        {'domain': 'brand.example', 'policyStatus': 'allowlist', 'trustTier': 'C'},
+        {'domain': 'www.brand.example', 'policyStatus': 'pending', 'trustTier': 'C'},
+    ]
+    assert [(e['domain'], e['tier']) for e in effective_policy([], store)] == [('brand.example', 'C')]
 
 
 def test_search_plan_uses_brand_fields_and_original_query_for_internal_matches():
@@ -61,8 +64,10 @@ def test_website_discovery_enforces_robots_and_exact_host():
 
 def test_website_endpoint_saves_successful_pages_and_preview_reuses_them_without_tavily(tmp_path):
     state = copy.deepcopy(TEMPLATE)
-    state.update(sources=[], articles=[], brand={**state['brand'], 'websiteDomains': ['brand.example']})
+    state.update(sources=[], articles=[], brand={**state['brand'], 'websiteDomains': ['brand.example']},
+                 sourceDomains=[{'domain': 'brand.example', 'policyStatus': 'allowlist', 'trustTier': 'C'}])
     research = ResearchService(fetcher=website_fetcher())
+    research.safety = SimpleNamespace(check=lambda url: {'matches': []})
     app = create_app(tmp_path / 'website.db', initial_state=state, research_client=research)
     client = TestClient(app, base_url='http://localhost')
     client.post('/api/auth/login', json={'username': 'user', 'password': '123'})

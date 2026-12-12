@@ -363,7 +363,7 @@ export default function Articles({
 
   return (
     <>
-      <PageHeading title={newsroomName ? `Bài viết · ${newsroomName}` : "Danh sách bài viết"} />
+      <PageHeading title={newsroomName ? `Bài viết: ${newsroomName}` : "Danh sách bài viết"} />
       {brand ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
     </>
   );

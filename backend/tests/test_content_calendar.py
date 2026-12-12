@@ -28,7 +28,7 @@ def test_offline_eval_reports_the_exact_failed_check(monkeypatch):
     comparisons = {row['label']: row for row in process_case['comparison']}
     assert comparisons['Tiến trình']['before'] != comparisons['Tiến trình']['after']
     assert 'Máy chủ đã khởi động lại.' in comparisons['Lịch sử tại mốc ngắt và mở lại']['after']
-    assert 'Vừa mở lại · Chưa có' in comparisons['Đoạn mở']['after']
+    assert 'Vừa mở lại: Chưa có' in comparisons['Đoạn mở']['after']
     failed_case, = [case for case in report['cases'] if not case['passed']]
     assert failed_case['id'] == 'calendar-forgets'
     passed_checks = [check for check in failed_case['checks'] if check['passed']]

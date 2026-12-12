@@ -4,11 +4,14 @@ import asyncio
 import copy
 from html.parser import HTMLParser
 import json
+import logging
 import re
+import shutil
 import sqlite3
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
+from collections import Counter
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from uuid import uuid4
@@ -818,6 +821,7 @@ class Newsrooms:
                 )"""
             )
             db.execute(INVITATIONS_TABLE)
+            db.execute("CREATE TABLE IF NOT EXISTS newsroom_purges (newsroom_id TEXT PRIMARY KEY)")
             columns = {column[0] for column in db.execute("SELECT * FROM newsroom_invitations LIMIT 0").description}
             if "role" not in columns:
                 db.execute(f"ALTER TABLE newsroom_invitations ADD COLUMN role TEXT NOT NULL DEFAULT 'writer' {INVITATION_ROLE_CHECK}")
@@ -1008,6 +1012,21 @@ class Newsrooms:
                 raise ApiError(404, "Không tìm thấy thành viên có thể cập nhật.")
         return {"username": target, "role": role, "canPublish": can_publish}
 
+    @staticmethod
+    def require_owner(db, username, newsroom_id):
+        if not re.fullmatch(r"[a-f0-9]{32}", newsroom_id):
+            raise ApiError(404, "Không tìm thấy tòa soạn.")
+        row = db.execute(
+            """SELECT n.name, n.owner, m.role FROM newsrooms n
+               JOIN newsroom_members m ON m.newsroom_id=n.id
+               WHERE n.id=? AND m.username=?""", (newsroom_id, username),
+        ).fetchone()
+        if not row:
+            raise ApiError(404, "Không tìm thấy tòa soạn.")
+        if row[1] != username or row[2] != "owner":
+            raise ApiError(403, "Chỉ chủ tòa soạn được xóa tòa soạn.")
+        return row[0]
+
     def membership(self, username, newsroom_id):
         if not re.fullmatch(r"[a-f0-9]{32}", newsroom_id):
             raise ApiError(404, "Không tìm thấy tòa soạn.")
@@ -1038,11 +1057,44 @@ class NewsroomServices:
         self.usage_log = usage_log
         self.lock = threading.RLock()
         self.services = {}
+        self.in_use = Counter()
 
-    def get(self, newsroom_id, name):
-        from .newsroom_scope import newsroom_id as validate_newsroom_id
-        newsroom_id = validate_newsroom_id(newsroom_id)
+    @contextmanager
+    def use(self, newsroom_id, *, existing=None):
+        """Pin a tenant while an API request or worker is operating on it."""
         with self.lock:
+            tenant = self.get(newsroom_id) if existing is None else self.services.get(newsroom_id)
+            if tenant is None or (existing is not None and tenant is not existing):
+                raise ApiError(404, "Không tìm thấy tòa soạn.")
+            self.in_use[newsroom_id] += 1
+        try:
+            yield tenant
+        finally:
+            with self.lock:
+                self.in_use[newsroom_id] -= 1
+                if not self.in_use[newsroom_id]:
+                    del self.in_use[newsroom_id]
+
+    def run_background(self, room_id, tenant, operation, **kwargs):
+        try:
+            with self.use(room_id, existing=tenant):
+                operation(**kwargs)
+        except ApiError as error:
+            if error.status != 404 or not tenant.store.closed:
+                raise
+
+    def _sqlite_path(self, newsroom_id):
+        return self.global_store.path.parent / "newsrooms" / f"{newsroom_id}.sqlite3"
+
+    def get(self, newsroom_id, _name=None):
+        if not isinstance(newsroom_id, str) or not re.fullmatch(r"[a-f0-9]{32}", newsroom_id):
+            raise ApiError(400, "Mã tòa soạn không hợp lệ.")
+        with self.lock:
+            with self.global_store.connect() as db:
+                row = db.execute("SELECT name FROM newsrooms WHERE id=?", (newsroom_id,)).fetchone()
+            if not row:
+                raise ApiError(404, "Không tìm thấy tòa soạn.")
+            name = row[0]
             if newsroom_id in self.services:
                 return self.services[newsroom_id]
             initial = copy.deepcopy(TEMPLATE)
@@ -1066,7 +1118,7 @@ class NewsroomServices:
                 query["options"] = f"{query.get('options', '')} -c search_path={schema}".strip()
                 target = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query, quote_via=quote), parts.fragment))
             else:
-                target = Path(self.global_store.path).parent / "newsrooms" / f"{newsroom_id}.sqlite3"
+                target = self._sqlite_path(newsroom_id)
 
             from .app import create_app
             from .research import ResearchService
@@ -1091,6 +1143,104 @@ class NewsroomServices:
                     self.global_store.operations.import_article(article, newsroom_id)
             return app.state
 
+    def deletion_preview(self, username, newsroom_id):
+        with self.lock, self.global_store.connect() as db:
+            name = self.newsrooms.require_owner(db, username, newsroom_id)
+            return {"name": name, **self._deletion_state(newsroom_id, self.get(newsroom_id, name).store),
+                    "members": db.execute("SELECT COUNT(*) FROM newsroom_members WHERE newsroom_id=? AND username<>?",
+                                          (newsroom_id, username)).fetchone()[0],
+                    "invitations": db.execute("SELECT COUNT(*) FROM newsroom_invitations WHERE newsroom_id=? AND status='pending'",
+                                              (newsroom_id,)).fetchone()[0]}
+
+    def _deletion_state(self, newsroom_id, store):
+        from .runtime import ACTIVE
+
+        with store.lock, store.connect() as db:
+            articles = store.state["articles"]
+            calendars = store.state.get("contentCalendars", [])
+            measurements = db.execute("SELECT state, COUNT(*) FROM visibility_jobs GROUP BY state").fetchall()
+            blockers = []
+            if any(article["status"] in ACTIVE for article in articles) or store.live_activity:
+                blockers.append("Bài viết đang xử lý")
+            if any(plan["status"] == "running" for plan in calendars):
+                blockers.append("Lịch nội dung đang chạy")
+            if any(state in ("pending", "running") for state, _ in measurements):
+                blockers.append("Lần đo độ hiện diện đang chờ hoặc đang chạy")
+            if db.execute("SELECT 1 FROM n5_jobs WHERE state='running' LIMIT 1").fetchone():
+                blockers.append("Tác vụ xuất bản đang chạy")
+            if self.in_use[newsroom_id] and not blockers:
+                blockers.append("Tòa soạn đang xử lý yêu cầu khác")
+            return {"articles": len(articles), "sources": len(store.state["sources"]), "calendars": len(calendars),
+                    "measurements": sum(count for _, count in measurements), "blockers": blockers}
+
+    def delete(self, username, newsroom_id, confirm_name, password, verify_password):
+        with self.global_store.connect() as db:
+            name = self.newsrooms.require_owner(db, username, newsroom_id)
+        if confirm_name != name:
+            raise ApiError(400, "Tên xác nhận không khớp với tên tòa soạn.")
+        verify_password(username, password)
+        with self.lock:
+            # Do not wait for an active request or worker to release the store lock.
+            if self.in_use[newsroom_id]:
+                raise ApiError(409, "Tòa soạn đang xử lý yêu cầu hoặc tác vụ khác. Hãy thử lại.")
+            tenant = self.get(newsroom_id, name)
+            blockers = self._deletion_state(newsroom_id, tenant.store)["blockers"]
+            if blockers:
+                raise ApiError(409, "Chưa thể xóa tòa soạn: " + "; ".join(blockers) + ".")
+            with self.global_store.operations.discard_room(newsroom_id) as db:
+                self.newsrooms.require_owner(db, username, newsroom_id)
+                db.execute("INSERT INTO newsroom_purges (newsroom_id) VALUES (?)", (newsroom_id,))
+                for table in ("newsroom_invitations", "newsroom_members", "newsroom_initial_brands"):
+                    db.execute(f"DELETE FROM {table} WHERE newsroom_id=?", (newsroom_id,))
+                db.execute("DELETE FROM newsrooms WHERE id=?", (newsroom_id,))
+            with tenant.store.lock:
+                tenant.store.closed = True
+            tenant.wordpress.disconnect()
+            self.services.pop(newsroom_id)
+            return {"storagePending": not self._purge_storage(newsroom_id)}
+
+    def _purge_storage(self, newsroom_id):
+        if not re.fullmatch(r"[a-f0-9]{32}", newsroom_id):
+            return False
+        try:
+            with self.global_store.connect() as db:
+                if self.global_store.managed_schema:
+                    from psycopg import sql
+
+                    db.execute("SET LOCAL lock_timeout = '2s'")
+                    db.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier("folio_newsroom_" + newsroom_id)))
+                else:
+                    self._purge_sqlite(newsroom_id)
+                db.execute("DELETE FROM newsroom_purges WHERE newsroom_id=?", (newsroom_id,))
+        except Exception:
+            logging.getLogger(__name__).warning("Newsroom storage cleanup pending: %s", newsroom_id, exc_info=True)
+            return False
+        return True
+
+    def _purge_sqlite(self, newsroom_id):
+        path = self._sqlite_path(newsroom_id)
+        raw = path.parent / (path.stem + "-raw")
+        # Never follow redirected paths outside the server-owned storage directory.
+        if path.parent.resolve() != path.parent.parent.resolve() / "newsrooms":
+            raise OSError("Unexpected newsroom storage directory")
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            path.with_name(path.name + suffix).unlink(missing_ok=True)
+        legacy = path.with_suffix(".json")
+        legacy.unlink(missing_ok=True)
+        legacy.with_suffix(".json.before-python.bak").unlink(missing_ok=True)
+        if raw.is_symlink():
+            raw.unlink()
+        elif raw.exists():
+            shutil.rmtree(raw)
+
+    def purge_pending(self):
+        with self.lock:
+            with self.global_store.connect() as db:
+                ids = db.execute("""SELECT newsroom_id FROM newsroom_purges p
+                                    WHERE NOT EXISTS (SELECT 1 FROM newsrooms n WHERE n.id=p.newsroom_id)""").fetchall()
+            for (newsroom_id,) in ids:
+                self._purge_storage(newsroom_id)
+
     def assign_article(self, username, newsroom_id, article_id, body):
         membership = self.newsrooms.membership(username, newsroom_id)
         if membership["role"] not in EDITORIAL_LEADS:
@@ -1106,10 +1256,9 @@ class NewsroomServices:
             assignment[role] = account
         if assignment["writer"] and assignment["writer"] == assignment["reviewer"]:
             raise ApiError(400, "Hãy chọn hai người khác nhau để viết và duyệt.")
-        store = self.get(newsroom_id, membership["name"]).store
         from .runtime import ACTIVE
-        with store.atomic_change():
-            article = next((item for item in store.state["articles"] if item["id"] == article_id), None)
+        with self.use(newsroom_id) as tenant, tenant.store.atomic_change():
+            article = next((item for item in tenant.store.state["articles"] if item["id"] == article_id), None)
             if not article:
                 raise ApiError(404, "Không tìm thấy bài viết.")
             if article["status"] in ACTIVE or article["status"] == "published":
@@ -1313,6 +1462,18 @@ def register_newsroom_routes(app, store):
                 "articleCount": len(tenant.store.state.get("articles", [])),
                 "sourceCount": len(tenant.store.state.get("sources", [])),
             }
+
+    @app.get("/api/newsrooms/{newsroom_id}/deletion")
+    def newsroom_deletion(newsroom_id: str, request: Request):
+        return request.app.state.newsroom_services.deletion_preview(request.state.user["username"], newsroom_id)
+
+    @app.delete("/api/newsrooms/{newsroom_id}")
+    async def delete_newsroom(newsroom_id: str, request: Request):
+        body = await parse_body(request, max_size=8192)
+        return await asyncio.to_thread(
+            request.app.state.newsroom_services.delete, request.state.user["username"], newsroom_id,
+            body.get("confirmName"), body.get("password"), request.app.state.auth.verify_password,
+        )
 
     @app.get("/api/newsrooms/{newsroom_id}/members")
     async def list_members(newsroom_id: str, request: Request):

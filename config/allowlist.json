@@ -573,6 +573,282 @@
         "consumer",
         "trade"
       ]
+    },
+    {
+      "domain": "vanban.chinhphu.vn",
+      "tier": "A",
+      "topics": [
+        "policy"
+      ]
+    },
+    {
+      "domain": "vbpl.vn",
+      "tier": "A",
+      "topics": [
+        "policy"
+      ]
+    },
+    {
+      "domain": "mof.gov.vn",
+      "tier": "A",
+      "topics": [
+        "business",
+        "policy",
+        "statistics"
+      ]
+    },
+    {
+      "domain": "www.mof.gov.vn",
+      "tier": "A",
+      "topics": [
+        "business",
+        "policy",
+        "statistics"
+      ]
+    },
+    {
+      "domain": "customs.gov.vn",
+      "tier": "A",
+      "topics": [
+        "trade",
+        "statistics",
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "www.customs.gov.vn",
+      "tier": "A",
+      "topics": [
+        "trade",
+        "statistics",
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "moet.gov.vn",
+      "tier": "A",
+      "topics": [
+        "education",
+        "policy"
+      ]
+    },
+    {
+      "domain": "mst.gov.vn",
+      "tier": "A",
+      "topics": [
+        "technology",
+        "policy"
+      ]
+    },
+    {
+      "domain": "viendinhduong.vn",
+      "tier": "A",
+      "topics": [
+        "nutrition",
+        "health"
+      ]
+    },
+    {
+      "domain": "nihe.org.vn",
+      "tier": "A",
+      "topics": [
+        "health"
+      ]
+    },
+    {
+      "domain": "benhviennhitrunguong.gov.vn",
+      "tier": "A",
+      "topics": [
+        "health"
+      ]
+    },
+    {
+      "domain": "bvdaihoc.com.vn",
+      "tier": "A",
+      "topics": [
+        "health"
+      ]
+    },
+    {
+      "domain": "wasi.org.vn",
+      "tier": "A",
+      "topics": [
+        "coffee",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "vaas.vn",
+      "tier": "A",
+      "topics": [
+        "agriculture",
+        "coffee",
+        "tea"
+      ]
+    },
+    {
+      "domain": "vicofa.org.vn",
+      "tier": "B",
+      "topics": [
+        "coffee",
+        "trade",
+        "agriculture"
+      ]
+    },
+    {
+      "domain": "nongnghiepmoitruong.vn",
+      "tier": "B",
+      "topics": [
+        "agriculture",
+        "coffee",
+        "tea",
+        "business"
+      ]
+    },
+    {
+      "domain": "vnua.edu.vn",
+      "tier": "B",
+      "topics": [
+        "agriculture",
+        "education"
+      ]
+    },
+    {
+      "domain": "vcci.com.vn",
+      "tier": "B",
+      "topics": [
+        "business",
+        "trade"
+      ]
+    },
+    {
+      "domain": "www.vcci.com.vn",
+      "tier": "B",
+      "topics": [
+        "business",
+        "trade"
+      ]
+    },
+    {
+      "domain": "cafef.vn",
+      "tier": "B",
+      "topics": [
+        "business"
+      ]
+    },
+    {
+      "domain": "qandme.net",
+      "tier": "C",
+      "topics": [
+        "consumer",
+        "statistics"
+      ]
+    },
+    {
+      "domain": "znews.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "vtcnews.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "baotintuc.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "sggp.org.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "www.sggp.org.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "hanoimoi.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business",
+        "consumer",
+        "culture",
+        "technology",
+        "education"
+      ]
+    },
+    {
+      "domain": "suckhoedoisong.vn",
+      "tier": "B",
+      "topics": [
+        "health",
+        "nutrition",
+        "general"
+      ]
+    },
+    {
+      "domain": "giaoducthoidai.vn",
+      "tier": "B",
+      "topics": [
+        "education",
+        "general"
+      ]
+    },
+    {
+      "domain": "kinhtedothi.vn",
+      "tier": "B",
+      "topics": [
+        "general",
+        "business"
+      ]
+    },
+    {
+      "domain": "cand.vn",
+      "tier": "B",
+      "topics": [
+        "general"
+      ]
     }
   ]
 }

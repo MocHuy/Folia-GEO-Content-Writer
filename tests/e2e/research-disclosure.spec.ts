@@ -33,7 +33,8 @@ test("live discovery discloses URL decisions and keeps them after completion", a
   await queryBox.getByText('Truy vấn nghiên cứu', { exact: true }).click();
   await expect(queryBox.locator('li')).toHaveCount(2);
   await expect(queryBox.locator('li').first()).toHaveText('Truy vấn gốcSống xanh và giảm rác thải nhựa');
-  await expect(discovery).toContainText('Đã thêm');
+  await expect(discovery.getByText('Bé Bắp đã đưa 1 tên miền vào Nguồn tin cậy.')).toBeVisible();
+  await expect(discovery.getByText('1 tên miền thuộc Nguồn không uy tín.')).toBeVisible();
   await expect(discovery.locator('.activity-research-sites')).not.toBeVisible();
   await discovery.locator('.activity-research-disclosure > summary').click();
   await expect(discovery).not.toContainText('Đã đọc bài');
@@ -72,6 +73,79 @@ test("live discovery discloses URL decisions and keeps them after completion", a
   expect(errors).toEqual([]);
 });
 
+for (const width of [1280, 390]) {
+  test(`Bé Tiêu shows confirmed domain decisions without overflow at ${width}px`, async ({ page, baseURL }, testInfo) => {
+    await page.setViewportSize({ width, height: 820 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setContent(`<html><head><base href="${baseURL}/"></head><body><div id="root"></div></body></html>`);
+    await page.addStyleTag({ content: css });
+    await page.addScriptTag({ content: bundle });
+    await page.getByRole('button', { name: 'Mô phỏng Bé Tiêu đang kiểm tra' }).click();
+
+    const message = page.locator('.activity-chat-message[data-discovery]');
+    const discovery = message.locator('.activity-discovery-stream');
+    await expect(message.locator('.activity-chat-byline strong')).toHaveText('Bé Tiêu');
+    await expect(message.locator('.activity-chat-byline time')).toBeVisible();
+    await expect.poll(() => message.locator('img').evaluate((avatar: HTMLImageElement) => avatar.naturalWidth)).toBeGreaterThan(0);
+    await expect(discovery.getByText('4 URL, 4 tên miền', { exact: true })).toBeVisible();
+    await expect(discovery.getByText('Đã xét 1 tên miền', { exact: true })).toBeVisible();
+    await expect(discovery.getByText('Tối đa 3 tên miền', { exact: true })).toBeVisible();
+    await expect(discovery.getByRole('status')).toHaveText('Đọc trang giới thiệu hoặc điều khoản sử dụng.');
+    await expect(discovery.getByRole('status').locator('svg')).toHaveCSS('animation-name', 'none');
+    const toggle = discovery.locator('.activity-research-disclosure > summary');
+    await expect(toggle).toHaveText('Xem 4 tên miền');
+    const sites = discovery.locator('.activity-research-sites');
+    await expect(sites).toBeHidden();
+    await message.screenshot({ path: testInfo.outputPath(`be-tieu-${width}-closed.png`) });
+
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    const checking = sites.locator('li').filter({ hasText: 'long-coffee-research' });
+    const limited = sites.locator('li').filter({ hasText: 'limited.example' });
+    const waiting = sites.locator('li').filter({ hasText: 'waiting.example' });
+    await expect(checking.getByText('Đang kiểm tra', { exact: true })).toBeVisible();
+    await expect(waiting.getByText('Chờ kiểm tra', { exact: true })).toBeVisible();
+    await expect(limited.getByText('Bỏ qua do giới hạn', { exact: true })).toBeVisible();
+    await expect(sites.getByText('Bỏ qua do giới hạn', { exact: true })).toHaveCount(1);
+    await expect(limited.getByRole('button', { name: 'Thử lại' })).toHaveCount(0);
+    const siteToggle = checking.locator('summary');
+    await siteToggle.focus();
+    await page.keyboard.press('Space');
+    await expect(checking.getByRole('link')).toHaveAttribute('href', 'https://www.long-coffee-research-and-brewing-workshop.example/coffee');
+    await expect(checking.getByText('Đọc trang giới thiệu hoặc điều khoản sử dụng.', { exact: true })).toBeVisible();
+    expect(await checking.evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.keyboard.press('Space');
+    await expect(checking.getByRole('link')).toBeHidden();
+    await message.screenshot({ path: testInfo.outputPath(`be-tieu-${width}-open.png`) });
+
+    await page.getByRole('button', { name: 'Hoàn tất lượt chạy' }).click();
+    await expect(discovery.getByRole('status')).toHaveCount(0);
+    await expect(waiting.getByText('Chưa có kết luận', { exact: true })).toBeVisible();
+    await expect(limited.getByText('Bỏ qua do giới hạn', { exact: true })).toBeVisible();
+  });
+}
+
+test('Bé Bắp keeps a single-line byline and stops showing counts when the research result arrives', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 440, height: 820 });
+  await page.setContent(`<html><head><base href="${baseURL}/"></head><body><div id="root"></div></body></html>`);
+  await page.addStyleTag({ content: css });
+  await page.addScriptTag({ content: bundle });
+  const message = page.locator('.activity-chat-message[data-research]').filter({ hasText: 'Cắt lọc từ Nguồn tin cậy' });
+  await expect(message.locator('.activity-chat-caption')).toHaveText('Cắt lọc từ Nguồn tin cậy');
+  await expect(message.locator('.activity-chat-byline strong')).toHaveText('Bé Bắp');
+  await expect(message.locator('.activity-research-count')).toHaveText(/^\d+ truy vấn, \d+ URL tìm thấy, \d+ bài đọc$/);
+  const name = await message.locator('.activity-chat-byline strong').boundingBox();
+  const time = await message.locator('.activity-chat-byline time').boundingBox();
+  expect(name && time).toBeTruthy();
+  expect(Math.abs(name!.y - time!.y)).toBeLessThan(8);
+  expect(name!.height).toBeLessThan(24);
+  expect(time!.x).toBeGreaterThan(name!.x + name!.width);
+  await page.getByRole('button', { name: 'Nhận kết quả lọc nguồn' }).click();
+  await expect(message.locator('.activity-research-count')).toHaveCount(0);
+  await expect(message.locator('.activity-research-result')).toContainText('Đã chọn 2 nguồn; đã có nguồn từ nhiều tên miền.');
+});
+
 test('supplemental handoffs appear live as a separate round and retain research errors', async ({ page }) => {
   await page.setContent('<html><body><div id="root"></div></body></html>');
   await page.addStyleTag({ content: css });
@@ -83,7 +157,7 @@ test('supplemental handoffs appear live as a separate round and retain research 
   await expect(page.locator('.activity-research-stream')).toHaveCount(3);
   await expect(page.locator('.activity-research-stream').last()).toContainText('Nhật ký tìm nguồn bổ sung.');
   await expect(page.locator('.activity-research-stream').last()).not.toContainText('Đã chọn 0 nguồn');
-  await expect(page.getByText('· Tìm nguồn bổ sung, lượt 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cắt lọc từ Nguồn tin cậy (bổ sung lượt 1)', { exact: true })).toBeVisible();
   await expect(page.getByText('Chưa hoàn tất tìm bổ sung: AI đã hết giới hạn token trước khi viết xong kết quả.', { exact: true })).toBeVisible();
   await expect(page.getByText('Cần thêm một lượt để hoàn thành phần đang viết.', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Hoàn tất lượt chạy' }).click();

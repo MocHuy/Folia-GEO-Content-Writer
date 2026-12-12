@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Kiểm tra tĩnh các rule cơ học trong UI_RULES.md. Không cần dependency.
+// Kiểm tra tĩnh các rule cơ học trong UI_RULES.md.
 // Dùng: node scripts/ui-lint.mjs [thư mục src] [--verbose]
 // Bỏ qua một dòng: thêm "ui-lint-ignore" vào dòng đó (comment).
 import fs from "node:fs";
 import path from "node:path";
+import { spacingRules, tightSiblings } from './ui-spacing.mjs';
 
 const args = process.argv.slice(2);
 const verbose = args.includes("--verbose");
@@ -27,11 +28,26 @@ const flatten = (s) => {
   return s;
 };
 
+// T8: " - " làm dấu ngăn trong chuỗi chữ hoặc chữ JSX. Phép trừ nằm trong {…} đã bị flatten.
+const spacedHyphen = (line) => {
+  const flat = flatten(line);
+  if (!/ - /.test(flat) || /formula:/.test(flat)) return false;
+  if ((flat.match(/(["'`])(?:(?!\1).)*\1/g) ?? []).some((text) => / - /.test(text))) return true;
+  if (/<[A-Za-z][^<>]*>[^<>]* - [^<>]*</.test(flat)) return true;
+  return !/[=;()<>]|\w\.\w/.test(flat) && /[\p{L}X]/u.test(flat);
+};
+
 const hexRe = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 
-for (const file of walk(root)) {
+const files = walk(root);
+const spacing = files.filter(f => f.endsWith('.css')).flatMap(f => spacingRules(fs.readFileSync(f, 'utf8')));
+for (const file of files) {
   const isCss = file.endsWith(".css");
-  const lines = fs.readFileSync(file, "utf8").split("\n");
+  const source = fs.readFileSync(file, "utf8");
+  if (file.endsWith('.tsx')) {
+    for (const { line, text } of tightSiblings(source, spacing)) add('U8 stacked text without spacing', file, line, text);
+  }
+  const lines = source.split(/\r?\n/);
   let inRoot = false, inBlockComment = false;
 
   lines.forEach((raw, i) => {
@@ -50,6 +66,12 @@ for (const file of walk(root)) {
       if (/^:root\b/.test(line.trim())) inRoot = true;
       if (inRoot && line.includes("}")) { inRoot = false; }
     }
+
+    // T7: dấu chấm giữa làm dấu ngăn, kể cả khi viết bằng mã thoát
+    if (/\u00b7|\\u00b7|\\xb7|&middot;|&#183;|&#xb7;/i.test(line)) add("T7 middle dot", file, n, raw);
+
+    // T8: gạch ngang có khoảng cách làm dấu ngăn
+    if (!isCss && spacedHyphen(line)) add("T8 spaced hyphen", file, n, raw);
 
     // T1: em dash và en dash
     if (/[—–]/.test(line)) add("T1 em/en dash", file, n, raw);

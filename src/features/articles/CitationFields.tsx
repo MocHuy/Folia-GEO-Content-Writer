@@ -95,7 +95,7 @@ export default function CitationFields({
             key={`${citation.location}-${citation.chunkId}-${index}`}
           >
             <small>
-              {citation.location} · {citation.sourceId}
+              {citation.location}, {citation.sourceId}
             </small>
             <p>
               {choices.find((item) => item.chunk.id === citation.chunkId)?.chunk

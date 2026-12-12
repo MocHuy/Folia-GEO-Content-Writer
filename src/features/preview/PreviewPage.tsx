@@ -153,7 +153,7 @@ export default function PreviewPage({
       {/* Main Tab Navigation for Preview Modes */}
       <div className="preview-tabs-container">
         <div className="preview-tabs" role="tablist">
-          <button role="tab" aria-selected={activeTab === "n4"} className={activeTab === "n4" ? "active" : ""} onClick={() => setActiveTab("n4")}>N4 · Writer/GEO/Editor</button>
+          <button role="tab" aria-selected={activeTab === "n4"} className={activeTab === "n4" ? "active" : ""} onClick={() => setActiveTab("n4")}>N4: Writer/GEO/Editor</button>
           <button
             role="tab"
             aria-selected={activeTab === "overview"}
@@ -261,7 +261,7 @@ export default function PreviewPage({
           <div className="uc-grid">
             <div className="uc-card" onClick={() => setActiveTab("uc01")}>
               <div className="uc-header">
-                <span className="uc-tag">K1 - Model</span>
+                <span className="uc-tag">K1: Model</span>
                 <h3>UC-01: Phân tích thương hiệu và PromptSet</h3>
               </div>
               <p>Chuẩn hóa Brief thành BrandProfile có truy nguyên provenance, phát hiện thông tin thiếu, và sinh tập ≥30 prompt đa intent.</p>
@@ -270,7 +270,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => navigate("knowledge")}>
               <div className="uc-header">
-                <span className="uc-tag">K2, K3 - RAG</span>
+                <span className="uc-tag">K2, K3: RAG</span>
                 <h3>UC-02: Nghiên cứu nguồn và Kho tri thức</h3>
               </div>
               <p>Thu thập nguồn web qua Tavily, lưu trữ snapshot bất biến, trích xuất text và kiểm tra allowlist/robots.</p>
@@ -279,7 +279,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => navigate("articles/new")}>
               <div className="uc-header">
-                <span className="uc-tag">K1, K2 - Writing</span>
+                <span className="uc-tag">K1, K2: Writing</span>
                 <h3>UC-03: Dàn ý và Viết bài GEO</h3>
               </div>
               <p>Tạo dàn ý answer-first, bảng so sánh và viết bài 800-2.000 từ có trích dẫn nguồn citation chuẩn xác.</p>
@@ -288,7 +288,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => setActiveTab("reviewer")}>
               <div className="uc-header">
-                <span className="uc-tag">K3, K6, K7 - FactCheck</span>
+                <span className="uc-tag">K3, K6, K7: FactCheck</span>
                 <h3>UC-04: Fact-checker độc lập</h3>
               </div>
               <p>Tách khẳng định (claims), đối chiếu từng câu với đoạn trích nguồn snapshot và gán nhãn supported/contradicted/unverifiable.</p>
@@ -297,7 +297,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => setActiveTab("uc05_06")}>
               <div className="uc-header">
-                <span className="uc-tag">K6, K7 - Verification</span>
+                <span className="uc-tag">K6, K7: Verification</span>
                 <h3>UC-05: Editor SEO-GEO độc lập</h3>
               </div>
               <p>Checklist ≥15 tiêu chí (SEO nền, GEO, Brand, Tuân thủ), phân biệt luật code tất định vs LLM-as-judge có rubric.</p>
@@ -306,7 +306,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => setActiveTab("uc05_06")}>
               <div className="uc-header">
-                <span className="uc-tag">K1, K7 - Schema</span>
+                <span className="uc-tag">K1, K7: Schema</span>
                 <h3>UC-06: Sinh schema JSON-LD</h3>
               </div>
               <p>Sinh tự động Article, FAQPage (khớp nguyên văn), HowTo, Organization; kiểm tra cú pháp và schema.org validator.</p>
@@ -315,7 +315,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => setActiveTab("uc07")}>
               <div className="uc-header">
-                <span className="uc-tag">K2, K4, K7 - Measurement</span>
+                <span className="uc-tag">K2, K4, K7: Measurement</span>
                 <h3>UC-07: Đo AI Visibility trước và sau</h3>
               </div>
               <p>Mô phỏng answer engine trên mini-web snapshot, đo 5 chỉ số (Mentions, Citations, SoV, Sentiment, Prominence) có mean/std.</p>
@@ -324,7 +324,7 @@ export default function PreviewPage({
 
             <div className="uc-card" onClick={() => setActiveTab("uc10")}>
               <div className="uc-header">
-                <span className="uc-tag">K5, K8 - Workflow/CMS</span>
+                <span className="uc-tag">K5, K8: Workflow/CMS</span>
                 <h3>UC-10: Duyệt và xuất bản WordPress</h3>
               </div>
               <p>Gate an toàn server, kiểm tra phiên bản revision hash, allowlist website, idempotent retry và lưu audit log đầy đủ.</p>
@@ -341,7 +341,7 @@ export default function PreviewPage({
             <div>
               <h2>Không gian làm việc của Người viết bài (Writer)</h2>
               <p className="text-muted">
-                Tài khoản: <strong>Nguyễn Thị Lan (`writer_lan`)</strong> · Quyền: Tạo bài, sửa bản thảo của mình, xem góp ý trả bài, gửi duyệt và rút bài về sửa.
+                Tài khoản: <strong>Nguyễn Thị Lan (`writer_lan`)</strong>; quyền: Tạo bài, sửa bản thảo của mình, xem góp ý trả bài, gửi duyệt và rút bài về sửa.
                 (Không có quyền tự duyệt bài).
               </p>
             </div>
@@ -401,7 +401,7 @@ export default function PreviewPage({
                       <td>
                         <strong>{art.title}</strong>
                         <div className="text-small text-muted">
-                          Từ khóa: {art.keyword} · {art.wordCount} từ
+                          Từ khóa: {art.keyword}, {art.wordCount} từ
                         </div>
                       </td>
                       <td>
@@ -490,7 +490,7 @@ export default function PreviewPage({
             <div>
               <h2>Không gian làm việc của Người duyệt và Xuất bản (Reviewer)</h2>
               <p className="text-muted">
-                Tài khoản: <strong>Trần Văn Minh (`reviewer_minh`)</strong> · Quyền: Xem hàng chờ, đọc bản thảo chỉ đọc, đối chiếu bằng chứng, trả bài kèm lý do, duyệt và quyết định xuất bản WordPress.
+                Tài khoản: <strong>Trần Văn Minh (`reviewer_minh`)</strong>; quyền: Xem hàng chờ, đọc bản thảo chỉ đọc, đối chiếu bằng chứng, trả bài kèm lý do, duyệt và quyết định xuất bản WordPress.
                 (Không sửa trực tiếp nội dung trong lúc duyệt).
               </p>
             </div>
@@ -526,7 +526,7 @@ export default function PreviewPage({
                 >
                   {mockPreviewArticles.map((art) => (
                     <option key={art.id} value={art.id}>
-                      [{art.id}] {art.title} (v{art.contentVersion} · {art.status})
+                      [{art.id}] {art.title} (v{art.contentVersion}, {art.status})
                     </option>
                   ))}
                 </select>
@@ -538,9 +538,9 @@ export default function PreviewPage({
                   <h3>{reviewerSelectedArticle.title}</h3>
                   <div className="article-meta">
                     <span>Tác giả: <strong>{reviewerSelectedArticle.author}</strong></span>
-                    <span>·</span>
+                    <span>-</span>
                     <span>Bản gửi duyệt: <strong>v{reviewerSelectedArticle.contentVersion}</strong></span>
-                    <span>·</span>
+                    <span>-</span>
                     <span>Hash snapshot: <code>{reviewerSelectedArticle.revisionHash}</code></span>
                   </div>
                 </div>
@@ -563,7 +563,7 @@ export default function PreviewPage({
               {/* Read-only Draft Preview */}
               <div className="readonly-draft-paper">
                 <div className="readonly-badge">
-                  <Lock size={13} /> Bản thảo chỉ đọc (Read-only) · Snapshot đã khóa không thể sửa trực tiếp
+                  <Lock size={13} /> Bản thảo chỉ đọc (Read-only), snapshot đã khóa không thể sửa trực tiếp
                 </div>
                 <h4>Giới thiệu và tác dụng chính</h4>
                 <p>
@@ -913,7 +913,7 @@ export default function PreviewPage({
             <div className="card">
               <h3>1. Hồ sơ BrandProfile và Thông tin thiếu (Missing Info)</h3>
               <p className="text-small text-muted">
-                Thương hiệu: <strong>{mockBrandProfile.name}</strong> · {mockBrandProfile.tagline}
+                Thương hiệu: <strong>{mockBrandProfile.name}</strong>, {mockBrandProfile.tagline}
               </p>
 
               <div className="missing-info-box">
@@ -993,7 +993,7 @@ export default function PreviewPage({
                     </div>
                     <div className="prompt-text">"{p.text}"</div>
                     <div className="prompt-meta text-small text-muted">
-                      Persona: {p.persona} · Từ khóa: {p.keywords.join(", ")}
+                      Persona: {p.persona}, từ khóa: {p.keywords.join(", ")}
                     </div>
                   </div>
                 ))}
@@ -1030,7 +1030,7 @@ export default function PreviewPage({
               <div className="editor-score-header">
                 <div>
                   <h3>Báo cáo Editor SEO-GEO (UC-05)</h3>
-                  <p className="text-small text-muted">Đánh giá cho bản thảo v1 · Ngưỡng đạt: ≥80 và không trượt tuân thủ</p>
+                  <p className="text-small text-muted">Đánh giá cho bản thảo v1, ngưỡng đạt: ≥80 và không trượt tuân thủ</p>
                 </div>
                 <div className="score-circle-box">
                   <span className="score-number">84</span>
@@ -1138,7 +1138,7 @@ export default function PreviewPage({
               <div>
                 <strong>Tiến trình Job đo lường (Batch 32 câu hỏi × 3 lần lặp = 96 lời gọi)</strong>
                 <p className="text-small text-muted">
-                  Đã hoàn thành {jobProgress}/96 lời gọi · Token budget: 142.500/250.000 tokens · Tránh gọi lặp nhờ SQLite cache
+                  Đã hoàn thành {jobProgress}/96 lời gọi, token budget: 142.500/250.000 tokens, tránh gọi lặp nhờ SQLite cache
                 </p>
               </div>
               <div className="job-controls">

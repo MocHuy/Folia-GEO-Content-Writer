@@ -96,7 +96,7 @@ export default function BrandWebsite({ result, autoUrl, disabled, onBusy, onSave
                   : previous.filter(item => item !== index));
               }} />
               <span><strong>{fieldLabels[field]}</strong>{text}
-                {typeof current === "string" && <small>Giá trị hiện tại · {current}</small>}
+                {typeof current === "string" && <small>Giá trị hiện tại: {current}</small>}
               </span>
             </label>
             {source && <small><a href={source} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" /> {source}</a></small>}

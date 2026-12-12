@@ -138,8 +138,8 @@ export default function PassageComment({
             <label>
               Xử lý đoạn
               <select value={action} onChange={(event) => setAction(event.target.value as PassageAction)} disabled={busy}>
-                {canRevise && <option value="writer">Bé Gạo · Sửa đoạn</option>}
-                {canRevise && <option value="check">Bé Đậu · Kiểm chứng rồi chuyển Bé Gạo sửa</option>}
+                {canRevise && <option value="writer">Bé Gạo: sửa đoạn</option>}
+                {canRevise && <option value="check">Bé Đậu: kiểm chứng rồi chuyển Bé Gạo sửa</option>}
                 {canSave && <option value="save">Lưu ghi chú cho tòa soạn</option>}
               </select>
             </label>

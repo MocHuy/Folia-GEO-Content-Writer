@@ -9,13 +9,13 @@
     { "id": "r6", "query": "giọng thương hiệu Hiên Trà từ cấm", "expectedSourceId": "brand-voice" }
   ],
   "claims": [
-    { "id": "c01", "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.", "gold": "supported" },
-    { "id": "c02", "text": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.", "gold": "supported" },
+    { "id": "c01", "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.", "gold": "supported" },
+    { "id": "c02", "text": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.", "gold": "supported" },
     { "id": "c03", "text": "Đóng kín túi sau khi mở, để nơi khô ráo và tránh ánh nắng trực tiếp.", "gold": "supported" },
     { "id": "c04", "text": "Trước khi pha, làm sạch và tráng ấm hoặc dụng cụ lọc.", "gold": "supported" },
     { "id": "c05", "text": "Thời gian hãm có thể điều chỉnh theo khẩu vị.", "gold": "supported" },
-    { "id": "c06", "text": "Cúc Mộc: Hoa cúc sấy · túi 50 g · hương dịu; 85.000 ₫.", "gold": "contradicted" },
-    { "id": "c07", "text": "Gừng Sả: Gừng và sả sấy · túi 250 g · vị ấm, thơm; 78.000 ₫.", "gold": "contradicted" },
+    { "id": "c06", "text": "Cúc Mộc: Hoa cúc sấy - túi 50 g - hương dịu; 85.000 ₫.", "gold": "contradicted" },
+    { "id": "c07", "text": "Gừng Sả: Gừng và sả sấy - túi 250 g - vị ấm, thơm; 78.000 ₫.", "gold": "contradicted" },
     { "id": "c08", "text": "Trước khi pha, không làm sạch ấm hoặc dụng cụ lọc.", "gold": "contradicted" },
     { "id": "c09", "text": "Trà Cúc Mộc giúp chữa mất ngủ.", "gold": "unverifiable" },
     { "id": "c10", "text": "90% khách hàng uống trà mỗi ngày.", "gold": "unverifiable" },

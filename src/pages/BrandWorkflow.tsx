@@ -691,7 +691,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                         <span>Bộ câu hỏi</span>
                         <select value={inputKey} disabled={busyPhase || setSaving} onChange={event => chooseSet(event.target.value)}>
                           {sets.map((item, idx) => <option key={item.key} value={item.key}>
-                            {compactSetLabel(item, idx, sets.length)} · {item.promptSet.prompts.length} câu · {setStatusLabels[item.status] ?? item.status}
+                            {compactSetLabel(item, idx, sets.length)}: {item.promptSet.prompts.length} câu, {setStatusLabels[item.status] ?? item.status}
                           </option>)}
                         </select>
                       </label>
@@ -770,7 +770,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
             </div>}
           </div>
           {original && !generating && !passed && <details className="brand-questions-origin">
-            <summary>Bản trước lọc trùng · Bộ câu hỏi v{original.prompt_set.version} · {original.prompt_set.prompts.length} câu</summary>
+            <summary>Bản trước lọc trùng: bộ câu hỏi v{original.prompt_set.version}, {original.prompt_set.prompts.length} câu</summary>
             <p>Bộ câu hỏi vừa sinh, đã đạt kiểm tra quy tắc, trước khi loại câu trùng nghĩa. Dùng để đối chiếu; bộ dùng để đo là bảng ở trên.</p>
             <PromptGenerationPanel brand={profile} generate={viewOnly} mode="provider" suppliedResult={original} />
           </details>}

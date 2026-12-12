@@ -1,6 +1,6 @@
 {
   "id": "uc01-b03-moc-tra",
-  "title": "Mộc Trà · Pha trà tại nhà",
+  "title": "Mộc Trà: Pha trà tại nhà",
   "fixture": {
     "source": "data/runtime/prompt-generation-demo.json",
     "input": ["#/brand_profile", "#/topics"],

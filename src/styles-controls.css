@@ -121,7 +121,7 @@ body option { background: var(--surface); color: var(--ink); }
 .newsrooms-row > div:first-child { display: grid; gap: 5px; min-width: 0; }
 .newsrooms-members .newsrooms-row > div { gap: 18px; }
 .article-heading.article-desk-heading { display: block; padding: 0 0 18px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; margin-bottom: 22px; }
-.article-heading.article-desk-heading h1 { max-width: 32ch; font: 500 clamp(28px, 3vw, 40px)/1.16 var(--article-font, 'Newsreader', Georgia, serif); }
+.article-heading.article-desk-heading h1 { max-width: 32ch; font: 500 clamp(28px, 3vw, 40px)/1.2 var(--article-font, 'Newsreader', Georgia, serif); }
 .article-desk-heading .article-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 13px; font-size: 11px; }
 .article-attribution { margin-top: 8px; font-size: 11px; color: var(--muted); }
 .article-topbar { padding-bottom: 8px; margin-bottom: 18px; }
@@ -182,6 +182,8 @@ body button:disabled, body .button:disabled { opacity: .5; box-shadow: none; cur
 @media (pointer: coarse) {
   body select, body select.select-sm, .date-time-filter > summary { height: 44px; min-height: 44px; }
 }
+.composer-source-mode select { max-width: 220px; }
+@media (max-width: 640px) { .composer-source-mode select { width: 100%; max-width: none; } }
 @media (prefers-reduced-motion: reduce) { details > summary:not([data-plain])::before { transition: none; } }
 
 /* Brand workflow controls share the common native select styling. */

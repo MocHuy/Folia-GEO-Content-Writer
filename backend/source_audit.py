@@ -175,7 +175,11 @@ def validate_corpus(
     if chunks is None:
         all_chunks = []
         for s in sources:
-            snap_res = snapshot(s)
+            try:
+                snap_res = snapshot(s)
+            except ValueError as error:
+                report.add_error('quote_offsets', str(error))
+                continue
             all_chunks.extend(snap_res.get("chunks", []))
         chunks = all_chunks
 
@@ -232,7 +236,11 @@ def validate_corpus(
             if not snap_id:
                 continue
 
-            db_snap = source_repo.get_snapshot(snap_id)
+            try:
+                db_snap = source_repo.get_snapshot(snap_id)
+            except ValueError as error:
+                report.add_error('db_immutability', f'Source {sid}: {error}')
+                continue
             if not db_snap:
                 report.add_warning(
                     "db_immutability",

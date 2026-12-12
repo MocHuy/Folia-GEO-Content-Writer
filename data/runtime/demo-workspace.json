@@ -56,22 +56,22 @@
     "products": [
       {
         "name": "Cúc Mộc",
-        "detail": "Hoa cúc sấy · túi 40 g · hương dịu",
+        "detail": "Hoa cúc sấy - túi 40 g - hương dịu",
         "price": "85.000 ₫"
       },
       {
         "name": "Gừng Sả",
-        "detail": "Gừng và sả sấy · túi 60 g · vị ấm, thơm",
+        "detail": "Gừng và sả sấy - túi 60 g - vị ấm, thơm",
         "price": "78.000 ₫"
       },
       {
         "name": "Cam Quế",
-        "detail": "Vỏ cam và quế · túi 50 g · hương cam rõ",
+        "detail": "Vỏ cam và quế - túi 50 g - hương cam rõ",
         "price": "89.000 ₫"
       },
       {
         "name": "Atiso Đỏ",
-        "detail": "Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu",
+        "detail": "Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu",
         "price": "92.000 ₫"
       },
       {
@@ -167,7 +167,7 @@
     {
       "id": "product-catalog",
       "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-      "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+      "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
       "originalUrl": null,
       "domain": "local",
       "collection": "Sản phẩm",
@@ -175,14 +175,14 @@
       "publishedAt": null,
       "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
       "origin": "self-authored-fixture",
-      "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+      "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
       "chunks": [
         {
-          "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+          "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
           "sourceId": "product-catalog",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "originalUrl": null,
-          "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "start": 0,
           "end": 54,
           "metadata": {
@@ -199,11 +199,11 @@
           }
         },
         {
-          "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+          "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
           "sourceId": "product-catalog",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "originalUrl": null,
-          "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+          "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
           "start": 55,
           "end": 114,
           "metadata": {
@@ -220,11 +220,11 @@
           }
         },
         {
-          "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+          "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
           "sourceId": "product-catalog",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "originalUrl": null,
-          "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+          "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
           "start": 115,
           "end": 174,
           "metadata": {
@@ -241,11 +241,11 @@
           }
         },
         {
-          "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+          "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
           "sourceId": "product-catalog",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "originalUrl": null,
-          "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+          "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
           "start": 175,
           "end": 241,
           "metadata": {
@@ -262,9 +262,9 @@
           }
         },
         {
-          "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+          "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
           "sourceId": "product-catalog",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "originalUrl": null,
           "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "start": 242,
@@ -895,7 +895,7 @@
           "paragraphs": [
             "Nếu thích mùi hương nhẹ, bạn có thể thử trà hoa cúc; nếu muốn vị thơm rõ hơn, hãy xem mô tả thành phần của trà gừng sả hoặc cam quế. Đây là gợi ý theo khẩu vị, không phải lời khuyên sức khỏe.",
             "Danh mục Hiên Trà gồm Cúc Mộc, Gừng Sả, Cam Quế, Atiso Đỏ và Bộ Pha Thảnh Thơi. Tên gọi, thành phần, khối lượng và giá đều là dữ liệu hư cấu của brand kit demo. [3]",
-            "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. [3]"
+            "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. [3]"
           ],
           "table": [
             [
@@ -904,15 +904,15 @@
             ],
             [
               "Hương dịu",
-              "Cúc Mộc · hoa cúc sấy"
+              "Cúc Mộc - hoa cúc sấy"
             ],
             [
               "Vị thơm ấm",
-              "Gừng Sả · gừng và sả sấy"
+              "Gừng Sả - gừng và sả sấy"
             ],
             [
               "Mùi cam rõ",
-              "Cam Quế · vỏ cam và quế"
+              "Cam Quế - vỏ cam và quế"
             ]
           ]
         },
@@ -1024,20 +1024,20 @@
         },
         {
           "id": "c3",
-          "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "verdict": "supported",
           "sourceId": "product-catalog",
-          "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "evidenceIds": [
-            "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+            "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
           ],
           "evidence": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -1301,7 +1301,7 @@
         {
           "id": "product-catalog",
           "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-          "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+          "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "originalUrl": null,
           "domain": "local",
           "collection": "Sản phẩm",
@@ -1309,14 +1309,14 @@
           "publishedAt": null,
           "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
           "origin": "self-authored-fixture",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "chunks": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -1333,11 +1333,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+              "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
               "start": 55,
               "end": 114,
               "metadata": {
@@ -1354,11 +1354,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+              "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
               "start": 115,
               "end": 174,
               "metadata": {
@@ -1375,11 +1375,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
               "start": 175,
               "end": 241,
               "metadata": {
@@ -1396,9 +1396,9 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
               "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
               "start": 242,
@@ -1599,20 +1599,20 @@
           },
           {
             "id": "c3",
-            "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "verdict": "supported",
             "sourceId": "product-catalog",
-            "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "evidenceIds": [
-              "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+              "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
             ],
             "evidence": [
               {
-                "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+                "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
                 "sourceId": "product-catalog",
-                "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+                "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
                 "originalUrl": null,
-                "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+                "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
                 "start": 0,
                 "end": 54,
                 "metadata": {
@@ -1692,7 +1692,7 @@
           "paragraphs": [
             "Nếu thích mùi hương nhẹ, bạn có thể thử trà hoa cúc; nếu muốn vị thơm rõ hơn, hãy xem mô tả thành phần của trà gừng sả hoặc cam quế. Đây là gợi ý theo khẩu vị, không phải lời khuyên sức khỏe.",
             "Danh mục Hiên Trà gồm Cúc Mộc, Gừng Sả, Cam Quế, Atiso Đỏ và Bộ Pha Thảnh Thơi. Tên gọi, thành phần, khối lượng và giá đều là dữ liệu hư cấu của brand kit demo. [3]",
-            "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. [3]"
+            "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. [3]"
           ],
           "table": [
             [
@@ -1701,15 +1701,15 @@
             ],
             [
               "Hương dịu",
-              "Cúc Mộc · hoa cúc sấy"
+              "Cúc Mộc - hoa cúc sấy"
             ],
             [
               "Vị thơm ấm",
-              "Gừng Sả · gừng và sả sấy"
+              "Gừng Sả - gừng và sả sấy"
             ],
             [
               "Mùi cam rõ",
-              "Cam Quế · vỏ cam và quế"
+              "Cam Quế - vỏ cam và quế"
             ]
           ]
         },
@@ -1822,20 +1822,20 @@
         },
         {
           "id": "c3",
-          "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "verdict": "supported",
           "sourceId": "product-catalog",
-          "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "evidenceIds": [
-            "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+            "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
           ],
           "evidence": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -2108,7 +2108,7 @@
         {
           "id": "product-catalog",
           "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-          "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+          "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "originalUrl": null,
           "domain": "local",
           "collection": "Sản phẩm",
@@ -2116,14 +2116,14 @@
           "publishedAt": null,
           "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
           "origin": "self-authored-fixture",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "chunks": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -2140,11 +2140,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+              "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
               "start": 55,
               "end": 114,
               "metadata": {
@@ -2161,11 +2161,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+              "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
               "start": 115,
               "end": 174,
               "metadata": {
@@ -2182,11 +2182,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
               "start": 175,
               "end": 241,
               "metadata": {
@@ -2203,9 +2203,9 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
               "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
               "start": 242,
@@ -2406,20 +2406,20 @@
           },
           {
             "id": "c3",
-            "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "verdict": "supported",
             "sourceId": "product-catalog",
-            "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "evidenceIds": [
-              "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+              "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
             ],
             "evidence": [
               {
-                "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+                "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
                 "sourceId": "product-catalog",
-                "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+                "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
                 "originalUrl": null,
-                "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+                "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
                 "start": 0,
                 "end": 54,
                 "metadata": {
@@ -2507,7 +2507,7 @@
           "paragraphs": [
             "Nếu thích mùi hương nhẹ, bạn có thể thử trà hoa cúc; nếu muốn vị thơm rõ hơn, hãy xem mô tả thành phần của trà gừng sả hoặc cam quế. Đây là gợi ý theo khẩu vị, không phải lời khuyên sức khỏe.",
             "Danh mục Hiên Trà gồm Cúc Mộc, Gừng Sả, Cam Quế, Atiso Đỏ và Bộ Pha Thảnh Thơi. Tên gọi, thành phần, khối lượng và giá đều là dữ liệu hư cấu của brand kit demo. [3]",
-            "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. [3]"
+            "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. [3]"
           ],
           "table": [
             [
@@ -2516,15 +2516,15 @@
             ],
             [
               "Hương dịu",
-              "Cúc Mộc · hoa cúc sấy"
+              "Cúc Mộc - hoa cúc sấy"
             ],
             [
               "Vị thơm ấm",
-              "Gừng Sả · gừng và sả sấy"
+              "Gừng Sả - gừng và sả sấy"
             ],
             [
               "Mùi cam rõ",
-              "Cam Quế · vỏ cam và quế"
+              "Cam Quế - vỏ cam và quế"
             ]
           ]
         },
@@ -2636,20 +2636,20 @@
         },
         {
           "id": "c3",
-          "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "verdict": "supported",
           "sourceId": "product-catalog",
-          "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "evidenceIds": [
-            "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+            "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
           ],
           "evidence": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -2913,7 +2913,7 @@
         {
           "id": "product-catalog",
           "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-          "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+          "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "originalUrl": null,
           "domain": "local",
           "collection": "Sản phẩm",
@@ -2921,14 +2921,14 @@
           "publishedAt": null,
           "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
           "origin": "self-authored-fixture",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "chunks": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -2945,11 +2945,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+              "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
               "start": 55,
               "end": 114,
               "metadata": {
@@ -2966,11 +2966,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+              "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
               "start": 115,
               "end": 174,
               "metadata": {
@@ -2987,11 +2987,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
               "start": 175,
               "end": 241,
               "metadata": {
@@ -3008,9 +3008,9 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
               "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
               "start": 242,
@@ -3211,20 +3211,20 @@
           },
           {
             "id": "c3",
-            "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "verdict": "supported",
             "sourceId": "product-catalog",
-            "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "evidenceIds": [
-              "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+              "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
             ],
             "evidence": [
               {
-                "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+                "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
                 "sourceId": "product-catalog",
-                "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+                "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
                 "originalUrl": null,
-                "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+                "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
                 "start": 0,
                 "end": 54,
                 "metadata": {
@@ -3310,7 +3310,7 @@
           "paragraphs": [
             "Nếu thích mùi hương nhẹ, bạn có thể thử trà hoa cúc; nếu muốn vị thơm rõ hơn, hãy xem mô tả thành phần của trà gừng sả hoặc cam quế. Đây là gợi ý theo khẩu vị, không phải lời khuyên sức khỏe.",
             "Danh mục Hiên Trà gồm Cúc Mộc, Gừng Sả, Cam Quế, Atiso Đỏ và Bộ Pha Thảnh Thơi. Tên gọi, thành phần, khối lượng và giá đều là dữ liệu hư cấu của brand kit demo. [3]",
-            "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. [3]"
+            "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. [3]"
           ],
           "table": [
             [
@@ -3319,15 +3319,15 @@
             ],
             [
               "Hương dịu",
-              "Cúc Mộc · hoa cúc sấy"
+              "Cúc Mộc - hoa cúc sấy"
             ],
             [
               "Vị thơm ấm",
-              "Gừng Sả · gừng và sả sấy"
+              "Gừng Sả - gừng và sả sấy"
             ],
             [
               "Mùi cam rõ",
-              "Cam Quế · vỏ cam và quế"
+              "Cam Quế - vỏ cam và quế"
             ]
           ]
         },
@@ -3439,20 +3439,20 @@
         },
         {
           "id": "c3",
-          "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "verdict": "supported",
           "sourceId": "product-catalog",
-          "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+          "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
           "evidenceIds": [
-            "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+            "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
           ],
           "evidence": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -3716,7 +3716,7 @@
         {
           "id": "product-catalog",
           "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-          "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+          "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "originalUrl": null,
           "domain": "local",
           "collection": "Sản phẩm",
@@ -3724,14 +3724,14 @@
           "publishedAt": null,
           "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
           "origin": "self-authored-fixture",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "chunks": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -3748,11 +3748,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+              "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
               "start": 55,
               "end": 114,
               "metadata": {
@@ -3769,11 +3769,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+              "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
               "start": 115,
               "end": 174,
               "metadata": {
@@ -3790,11 +3790,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
               "start": 175,
               "end": 241,
               "metadata": {
@@ -3811,9 +3811,9 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
               "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
               "start": 242,
@@ -4014,20 +4014,20 @@
           },
           {
             "id": "c3",
-            "text": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "text": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "verdict": "supported",
             "sourceId": "product-catalog",
-            "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+            "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
             "evidenceIds": [
-              "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1"
+              "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1"
             ],
             "evidence": [
               {
-                "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+                "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
                 "sourceId": "product-catalog",
-                "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+                "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
                 "originalUrl": null,
-                "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+                "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
                 "start": 0,
                 "end": 54,
                 "metadata": {
@@ -4121,15 +4121,15 @@
             ],
             [
               "Hương dịu",
-              "Cúc Mộc · hoa cúc sấy"
+              "Cúc Mộc - hoa cúc sấy"
             ],
             [
               "Vị thơm ấm",
-              "Gừng Sả · gừng và sả sấy"
+              "Gừng Sả - gừng và sả sấy"
             ],
             [
               "Mùi cam rõ",
-              "Cam Quế · vỏ cam và quế"
+              "Cam Quế - vỏ cam và quế"
             ]
           ]
         },
@@ -4378,7 +4378,7 @@
         {
           "id": "product-catalog",
           "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-          "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+          "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "originalUrl": null,
           "domain": "local",
           "collection": "Sản phẩm",
@@ -4386,14 +4386,14 @@
           "publishedAt": null,
           "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
           "origin": "self-authored-fixture",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "chunks": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -4410,11 +4410,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+              "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
               "start": 55,
               "end": 114,
               "metadata": {
@@ -4431,11 +4431,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+              "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
               "start": 115,
               "end": 174,
               "metadata": {
@@ -4452,11 +4452,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
               "start": 175,
               "end": 241,
               "metadata": {
@@ -4473,9 +4473,9 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
               "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
               "start": 242,
@@ -4639,15 +4639,15 @@
             ],
             [
               "Hương dịu",
-              "Cúc Mộc · hoa cúc sấy"
+              "Cúc Mộc - hoa cúc sấy"
             ],
             [
               "Vị thơm ấm",
-              "Gừng Sả · gừng và sả sấy"
+              "Gừng Sả - gừng và sả sấy"
             ],
             [
               "Mùi cam rõ",
-              "Cam Quế · vỏ cam và quế"
+              "Cam Quế - vỏ cam và quế"
             ]
           ]
         },
@@ -4896,7 +4896,7 @@
         {
           "id": "product-catalog",
           "title": "Danh mục sản phẩm Hiên Trà (hư cấu)",
-          "content": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
+          "content": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫. Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫. Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫. Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫. Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
           "originalUrl": null,
           "domain": "local",
           "collection": "Sản phẩm",
@@ -4904,14 +4904,14 @@
           "publishedAt": null,
           "license": "Tài liệu minh họa tự biên soạn cho dự án SE373",
           "origin": "self-authored-fixture",
-          "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+          "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
           "chunks": [
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c1",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c1",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cúc Mộc: Hoa cúc sấy · túi 40 g · hương dịu; 85.000 ₫.",
+              "quote": "Cúc Mộc: Hoa cúc sấy - túi 40 g - hương dịu; 85.000 ₫.",
               "start": 0,
               "end": 54,
               "metadata": {
@@ -4928,11 +4928,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c2",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c2",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Gừng Sả: Gừng và sả sấy · túi 60 g · vị ấm, thơm; 78.000 ₫.",
+              "quote": "Gừng Sả: Gừng và sả sấy - túi 60 g - vị ấm, thơm; 78.000 ₫.",
               "start": 55,
               "end": 114,
               "metadata": {
@@ -4949,11 +4949,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c3",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c3",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Cam Quế: Vỏ cam và quế · túi 50 g · hương cam rõ; 89.000 ₫.",
+              "quote": "Cam Quế: Vỏ cam và quế - túi 50 g - hương cam rõ; 89.000 ₫.",
               "start": 115,
               "end": 174,
               "metadata": {
@@ -4970,11 +4970,11 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c4",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c4",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
-              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy · túi 50 g · vị chua dịu; 92.000 ₫.",
+              "quote": "Atiso Đỏ: Đài hoa atiso đỏ sấy - túi 50 g - vị chua dịu; 92.000 ₫.",
               "start": 175,
               "end": 241,
               "metadata": {
@@ -4991,9 +4991,9 @@
               }
             },
             {
-              "id": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397:c5",
+              "id": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8:c5",
               "sourceId": "product-catalog",
-              "snapshotId": "sha256:21109e7a9a59c299146a1646ddf105a5677ff5ce2af54d6218ac643d9bb02397",
+              "snapshotId": "sha256:e04a1b4f11e8ba96309371f6fd67d0863838a525be3809a218dee567a81331f8",
               "originalUrl": null,
               "quote": "Bộ Pha Thảnh Thơi: Bình lọc thủy tinh và một túi trà Cam Quế; 165.000 ₫.",
               "start": 242,

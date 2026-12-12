@@ -326,8 +326,7 @@ export default function SourceDetails({ source, hideTitle = false, onDeleteSnaps
                     : "Văn bản đã lọc từ phần thân trang"}
                   {source.extraction.textRatio !== undefined && (
                     <span>
-                      {" "}
-                      · Tỷ lệ chữ:{" "}
+                      , tỷ lệ chữ:{" "}
                       {(source.extraction.textRatio * 100).toFixed(1)}%
                     </span>
                   )}
@@ -340,9 +339,9 @@ export default function SourceDetails({ source, hideTitle = false, onDeleteSnaps
                     source.extraction.textScope ||
                     "Chưa xác định"}
                   {source.extraction.status &&
-                    ` · ${source.extraction.status === "incomplete" ? "Chưa đầy đủ" : "Đã trích xuất"}`}
+                    `, ${source.extraction.status === "incomplete" ? "chưa đầy đủ" : "đã trích xuất"}`}
                   {source.extraction.charset &&
-                    ` · ${source.extraction.charset}`}
+                    `, ${source.extraction.charset}`}
                 </dd>
               </div>
             </>
@@ -382,7 +381,7 @@ export default function SourceDetails({ source, hideTitle = false, onDeleteSnaps
             <div>
               <dt>Thu thập</dt>
               <dd>
-                {source.fetchStats.attemptCount} lần thử · Kết quả:{" "}
+                {source.fetchStats.attemptCount} lần thử, kết quả:{" "}
                 <code>{source.fetchStats.lastOutcome}</code>
               </dd>
             </div>

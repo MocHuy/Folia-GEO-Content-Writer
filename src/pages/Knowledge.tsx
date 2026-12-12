@@ -214,13 +214,13 @@ function SharedKnowledge({
                     {source.duplicateOf && (
                       <span
                         className="source-duplicate-tag"
-                        title="Nội dung trùng lặp · Loại khỏi truy xuất"
+                        title="Nội dung trùng lặp, loại khỏi truy xuất"
                       >
                         Trùng lặp
                       </span>
                     )}
                     <span>
-                      {source.collection} ·{" "}
+                      {source.collection} -{" "}
                       {source.security?.suspicious
                         ? "Có đoạn cần xem xét"
                         : source.origin === "web"

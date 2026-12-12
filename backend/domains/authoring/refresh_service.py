@@ -289,13 +289,16 @@ def _snapshot(article):
     return {
         **copy.deepcopy({key: article.get(key) for key in (
             "title", "excerpt", "content", "claims", "contentHash", "contentVersion",
-            "verification", "approval", "evidenceSources", "sourceIds", "citations",
-        )}),
+            "verification", "approval", "evidenceSources", "sourceIds", "citations", "articleSources", "evidenceHistory",
+        ) if key not in ('articleSources', 'evidenceHistory') or key in article}),
         "at": now(),
     }
 
 
 def _check_current(article, proposal):
+    from .refresh_sources import membership_hash
+    if proposal.get('baseMembershipHash') and proposal['baseMembershipHash'] != membership_hash(article):
+        raise RefreshDomainError('Nguồn gắn với bài đã thay đổi; hãy tạo lại đề xuất.', 'stale_proposal')
     if proposal.get("status") != "pending":
         raise RefreshDomainError("Đề xuất làm mới không còn ở trạng thái chờ duyệt.", "proposal_closed")
     if article.get("status") != "published":
@@ -349,7 +352,12 @@ def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
     candidate = copy.deepcopy(article)
     for change in proposal["changes"]:
         _set_location(candidate, change["location"], change["after"])
+    if proposal.get('additionalSources'):
+        from .refresh_sources import apply_sources
+        apply_sources(candidate, proposal['additionalSources'])
     article.update(title=candidate.get('title'), excerpt=candidate.get('excerpt'), content=candidate['content'])
+    if proposal.get('additionalSources'):
+        article.update({key: candidate[key] for key in ('articleSources', 'evidenceHistory')})
 
     invalidated_locations = {
         change["location"] for change in proposal.get("changes", [])
@@ -410,9 +418,12 @@ def restore_revision(article, revision, *, actor="local-editor"):
     for key in (
         "title", "excerpt", "keyword", "intent", "content", "aiDisclosure", "faq", "steps", "metaDescription",
         "secondaryKeywords", "targetPrompts", "citations", "outline", "writerMissingInfo",
+        "evidenceSources", "sourceIds", "articleSources", "evidenceHistory",
     ):
         if key in revision:
             article[key] = copy.deepcopy(revision[key])
+        elif key in ('articleSources', 'evidenceHistory') and 'evidenceSources' in revision:
+            article.pop(key, None)
         elif key in ("faq", "steps", "metaDescription", "secondaryKeywords", "targetPrompts", "citations", "outline", "writerMissingInfo"):
             article.pop(key, None)
     article.setdefault("versions", []).append(previous)

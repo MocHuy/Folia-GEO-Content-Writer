@@ -10,7 +10,7 @@ function refreshLocationLabel(path: string, article: Article) {
   if (field === 'heading') return `Đề mục ${Number(sectionIndex) + 1}`;
   const item = field === 'table' ? `Ô bảng ${Number(index) + 1}, ${Number(column) + 1}`
     : `${field === 'list' ? 'Ý' : 'Đoạn'} ${Number(index) + 1}`;
-  return `${item} · ${heading}`;
+  return `${item}: ${heading}`;
 }
 
 export default function RefreshProposalPanel({
@@ -72,8 +72,19 @@ export default function RefreshProposalPanel({
           proposal.origin === "ai" && (proposal.scope === "all" ? "Toàn bài" : "Phần được chọn"),
           `${proposal.findings.length} phát hiện`,
           `${proposal.changes.length} thay đổi`,
-        ].filter(Boolean).join(" · ")}
+        ].filter(Boolean).join(", ")}
       </p>
+      {!!proposal.additionalSources?.length && <details>
+        <summary>Nguồn bổ sung chờ duyệt ({proposal.additionalSources.length})</summary>
+        <p>{proposal.decision === 'keep'
+          ? 'Nguồn bổ sung dùng để đối chiếu; xác nhận giữ nguyên bài không thay nguồn đang dùng.'
+          : 'Nguồn này chỉ gắn vào bài cùng bản sửa khi được duyệt.'}</p>
+        <ul>{proposal.additionalSources.map(source => <li key={`${source.id}:${source.snapshotId}`}>
+          {source.originalUrl && /^https?:\/\//.test(source.originalUrl)
+            ? <a href={source.originalUrl} target="_blank" rel="noreferrer">{source.title}</a>
+            : source.title}
+        </li>)}</ul>
+      </details>}
       {proposal.findings.length > 0 && (
         <ul className="refresh-findings">
           {proposal.findings.map((finding) => <li key={finding.id}>{finding.reason}</li>)}

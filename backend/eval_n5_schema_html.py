@@ -16,14 +16,14 @@ def render(report, *, interactive=False):
         <details>
           <summary><strong>{escape(case['check'])}</strong>
           <span class="{'pass' if case['passed'] else 'fail'}">{status}</span></summary>
-          <p>{validity} · {case['repairs']} lần sửa</p>
+          <p>{validity}, {case['repairs']} lần sửa</p>
           {explanation}
           <pre aria-label="JSON-LD đầu ra" tabindex="0">{document}</pre>
         </details>""")
 
     return f"""<!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UC-06 · Kiểm thử JSON-LD</title>
+<title>UC-06: Kiểm thử JSON-LD</title>
 <style>
 * {{ box-sizing:border-box }}
 body {{ margin:0; background:#f5f0e7; color:#30231c; font:1rem/1.55 system-ui,sans-serif }}
@@ -43,7 +43,7 @@ li {{ overflow-wrap:anywhere }}
 button {{ background:#963e2b; color:white; border:0; padding:.65rem 1rem; border-radius:.3rem; font:inherit; cursor:pointer }}
 </style>
 <main>
-<header><div class="eyebrow">FOLIA · UC-06</div>
+<header><div class="eyebrow">FOLIA, UC-06</div>
 <h1>Kiểm thử JSON-LD</h1>
 <p>Dữ liệu mẫu chạy offline, {report['networkCalls']} lượt gọi mạng.</p></header>
 {controls}<dl>

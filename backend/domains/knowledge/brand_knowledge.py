@@ -45,7 +45,7 @@ def brand_source(brand, scope='default'):
             text = '\n'.join('- ' + readable(item) for item in value) if isinstance(value, list) else readable(value)
             lines.extend(['## ' + label, text])
     return snapshot(assign_source({
-        'id': 'brand-context', 'title': 'Hồ sơ thương hiệu — ' + brand.get('name', ''),
+        'id': 'brand-context', 'title': 'Hồ sơ thương hiệu ' + brand.get('name', ''),
         'content': '\n\n'.join(lines), 'origin': ORIGIN, 'collection': 'Thương hiệu',
         'domain': 'brand.internal', 'originalUrl': None, 'trustTier': 'C',
         'textScope': 'brand-context', 'updatedAt': now(),

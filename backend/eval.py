@@ -51,8 +51,8 @@ def evaluate_editorial():
             'id': case['id'], 'title': article['title'], 'excerpt': article['excerpt'],
             'expectedVerdict': expected['verdict'],
             'passed': expected_rules == found_rules and validation == validate_article(article, related),
-            'expectedRules': [f'{rule} · {location}' for rule, location in sorted(expected_rules)],
-            'foundRules': [f'{rule} · {location}' for rule, location in sorted(found_rules)],
+            'expectedRules': [f'{rule} ({location})' for rule, location in sorted(expected_rules)],
+            'foundRules': [f'{rule} ({location})' for rule, location in sorted(found_rules)],
             'seededFindings': [{
                 **finding, 'excerpt': text_by_path.get(finding['location'], ''),
             } for finding in expected['seededFindings']],
@@ -75,6 +75,23 @@ def evaluate_visibility_mentions():
             "correct": correct, "total": total, "accuracy": accuracy, "cases": cases}
 
 
+def summarize_retrieval(cases):
+    """Macro Recall@5 and all-gold hit rate for labeled offline queries."""
+    recall, all_gold_hits = [], 0
+    for case in cases:
+        gold_ids = set(case.get('goldSourceIds') or ())
+        if case.get('evaluation') != 'recall' or not gold_ids:
+            continue
+        ranked_ids = case.get('retrievedSourceIds', case.get('stages', {}).get('retrieval', {}).get('retrievedSourceIds', []))
+        retrieved = set(list(dict.fromkeys(ranked_ids))[:5])
+        matched = len(gold_ids & retrieved)
+        recall.append(matched / len(gold_ids))
+        all_gold_hits += matched == len(gold_ids)
+    total = len(recall)
+    return {'recallAt5': {'rate': sum(recall) / total if total else None, 'total': total},
+            'allGoldHitAt5': {'rate': all_gold_hits / total if total else None, 'total': total}}
+
+
 def main():
     gold = json.loads(Path('evals/gold.json').read_text(encoding='utf-8'))
     sources = TEMPLATE['sources']
@@ -83,7 +100,10 @@ def main():
     injection = []
     for row in gold['retrieval']:
         result = retrieve(sources, row['query'], top_k=5, max_sources=8)
-        retrieval.append({'id': row['id'], 'hit': row['expectedSourceId'] in [s['id'] for s in result['sources']]})
+        ranked_ids = list(dict.fromkeys(c['sourceId'] for c in result['chunks']))
+        retrieval.append({'id': row['id'], 'hit': row['expectedSourceId'] in ranked_ids,
+                          'evaluation': 'recall', 'goldSourceIds': [row['expectedSourceId']],
+                          'retrievedSourceIds': ranked_ids})
     for row in gold['claims']:
         result = assess_evidence(row['text'], retrieve(sources, row['text'], top_k=16, max_sources=8)['chunks'])
         claims.append({'id': row['id'], 'gold': row['gold'], 'predicted': result['verdict']})
@@ -95,6 +115,7 @@ def main():
     except ValueError:
         denied = True
     report = {'evaluator': 'Python offline BM25 + conservative guards; fixture only, not LLM performance', 'providerCalls': 0, 'retrieval': {'hits': sum((r['hit'] for r in retrieval)), 'total': len(retrieval), 'cases': retrieval}, 'claims': {'correct': sum((r['gold'] == r['predicted'] for r in claims)), 'total': len(claims), 'cases': claims}, 'injection': {'truePositive': sum((r['expected'] and r['predicted'] for r in injection)), 'falsePositive': sum((not r['expected'] and r['predicted'] for r in injection)), 'falseNegative': sum((r['expected'] and (not r['predicted']) for r in injection)), 'trueNegative': sum((not r['expected'] and (not r['predicted']) for r in injection)), 'publishToolDenied': denied, 'cases': injection}}
+    report['retrieval'].update(summarize_retrieval(retrieval))
     report['writer'] = evaluate_writer()
     report['refresh'] = evaluate_refresh()
     report['editorial'] = evaluate_editorial()

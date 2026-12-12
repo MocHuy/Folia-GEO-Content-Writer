@@ -59,7 +59,7 @@ export function editorialRounds(events: Trace[]) {
 
 export function agentTask(agent: ArticleAgent, round: number) {
   if (!round) return articleAgents[agent].role;
-  if (agent === "writer") return `Sửa theo góp ý · Lượt ${round}`;
+  if (agent === "writer") return `Sửa theo góp ý, lượt ${round}`;
   if (agent === "check") return "Kiểm chứng bản sửa";
   if (agent === "editor") return "Rà soát bản sửa";
   return articleAgents[agent].role;

@@ -102,9 +102,9 @@ function locationName(location: string, content: Section[]) {
   const [, index, field, row, cell] = location.split(".");
   const section = content[Number(index)]?.heading;
   if (!section) return location;
-  if (field === "heading") return "Đề mục · " + section;
-  if (field === "table") return section + " · Hàng " + (Number(row) + 1) + ", cột " + (Number(cell) + 1);
-  return section + (field === "list" ? " · Mục " : " · Đoạn ") + (Number(row) + 1);
+  if (field === "heading") return "Đề mục: " + section;
+  if (field === "table") return section + ", hàng " + (Number(row) + 1) + ", cột " + (Number(cell) + 1);
+  return section + (field === "list" ? ", mục " : ", đoạn ") + (Number(row) + 1);
 }
 
 function annotations(detail: CaseDetail): Annotation[] {
@@ -231,8 +231,8 @@ export function EditorialCaseReview({ caseId, onSelect }: { caseId: string; onSe
           onClick={() => openNote(note, note.locations[0])}>
           <span>
             <strong>{ruleNames[note.ruleId] ?? note.ruleId}</strong>
-            <small>{methodName(note.method)} · {annotationStatus(note, ready, notes)}
-              {note.locations[0] === "article" && " · Toàn bài"}</small>
+            <small>{methodName(note.method)}: {annotationStatus(note, ready, notes)}
+              {note.locations[0] === "article" && ", toàn bài"}</small>
           </span>
         </button>
       </li>)}
@@ -273,7 +273,7 @@ export function EditorialCaseReview({ caseId, onSelect }: { caseId: string; onSe
         <header className="editorial-review-controls">
           <div className="editorial-reader-stepper">
             <label className="editorial-reader-choice">Bài mẫu
-              {caseIndex >= 0 && <span aria-hidden="true"> · {caseIndex + 1}/{cases?.length}</span>}
+              {caseIndex >= 0 && <span aria-hidden="true"> ({caseIndex + 1}/{cases?.length})</span>}
               <select value={caseId} onChange={(event) => selectCase(event.target.value)} disabled={!cases?.length}>
                 {!cases?.some((item) => item.id === caseId) && <option value={caseId}>{caseId}</option>}
                 {cases?.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -299,11 +299,11 @@ export function EditorialCaseReview({ caseId, onSelect }: { caseId: string; onSe
           {(error || caseListError || startError || data?.error || review?.error) &&
             <p role="alert" className="error-inline">{error || caseListError || startError || data?.error || review?.error}</p>}
           <h2>Tiêu chí đánh giá</h2>
-          {ready && review?.verdict && <p className="editorial-reader-score"><strong>{review.score}/100</strong> · {verdictName(review.verdict)}</p>}
-          {review && <p className="editorial-reader-meta">{review.model} · {review.source === "single" ? "Chấm riêng bài" : "Chấm cả bộ"}
-            {" · "}<time dateTime={review.finishedAt}>{new Date(review.finishedAt).toLocaleString("vi-VN")}</time></p>}
-          {ready && data && <p className="editorial-reader-meta">Kết luận mẫu · {verdictName(data.expectedVerdict)}
-            {review?.recomputedRules && " · Luật tính lại từ bài mẫu"}</p>}
+          {ready && review?.verdict && <p className="editorial-reader-score"><strong>{review.score}/100</strong> - {verdictName(review.verdict)}</p>}
+          {review && <p className="editorial-reader-meta">{review.model}, {review.source === "single" ? "chấm riêng bài" : "chấm cả bộ"}
+            {", "}<time dateTime={review.finishedAt}>{new Date(review.finishedAt).toLocaleString("vi-VN")}</time></p>}
+          {ready && data && <p className="editorial-reader-meta">Kết luận mẫu: {verdictName(data.expectedVerdict)}
+            {review?.recomputedRules && ", luật tính lại từ bài mẫu"}</p>}
           {!ready && !running && data && <p>Chấm bài để xem tiêu chí và nhận xét của Bé Cám.</p>}
           {notes.some((note) => note.locations.some((location) => location !== "article")) && <p className="editorial-reader-legend">
             {notes.some((note) => note.passed && note.locations.some((location) => location !== "article")) && <span><i data-source="passed" /> Đạt</span>}
@@ -312,12 +312,12 @@ export function EditorialCaseReview({ caseId, onSelect }: { caseId: string; onSe
               <span><i data-source="expected" /> Nhãn mẫu</span>}
           </p>}
           {data && selected && selectedLocation && <section id="uc05-annotation-detail" className="editorial-note-detail" aria-live="polite">
-            <div className="editorial-note-tag">{methodName(selected.method)} · {annotationStatus(selected, ready, notes)}</div>
+            <div className="editorial-note-tag">{methodName(selected.method)}: {annotationStatus(selected, ready, notes)}</div>
             <h3>{ruleNames[selected.ruleId] ?? selected.ruleId}</h3>
             <p className="editorial-note-location">{locationName(selectedLocation, data.article.content)}</p>
             {(selected.finding || selected.passed) && <p>{selected.finding?.message ?? selected.passed?.message}</p>}
-            {selected.finding?.suggestion && <p><strong>Gợi ý sửa</strong> · {selected.finding.suggestion}</p>}
-            {selected.expected && <p><strong>Nhãn mẫu</strong> · {locationName(selected.expected.location, data.article.content)}.
+            {selected.finding?.suggestion && <p><strong>Gợi ý sửa:</strong> {selected.finding.suggestion}</p>}
+            {selected.expected && <p><strong>Nhãn mẫu:</strong> {locationName(selected.expected.location, data.article.content)}.
               {" "}{selected.expected.reason}</p>}
             {selectedLocation !== "article" && <button type="button" className="text-link"
               onClick={() => document.getElementById(blockId(selectedLocation))?.scrollIntoView({ block: "center" })}>Xem trong bài</button>}

@@ -264,6 +264,27 @@ export default function App() {
     window.location.hash = hash;
     return true;
   }, []);
+  function newsroomDeleted(roomId: string, storagePending: boolean) {
+    const articleListKey = `folio.article-list.${account?.username}.${roomId}`;
+    try {
+      if (sessionStorage.getItem(selectionKey) === roomId) sessionStorage.removeItem(selectionKey);
+      sessionStorage.removeItem(articleListKey);
+      sessionStorage.removeItem(`folio.brand-workflow.${account?.username}.${roomId}.set`);
+    } catch { /* Session storage may be unavailable. */ }
+    setLists(({ [articleListKey]: _removed, ...rest }) => rest);
+    delete listScroll.current[roomId];
+    setNewsrooms(previous => previous && ({ ...previous, rooms: previous.rooms.filter(item => item.id !== roomId) }));
+    setNewsroomAttempt(attempt => attempt + 1);
+    setDeskTool(null);
+    setSetupOpen(false);
+    setCalendarOpen(false);
+    dirtyRef.current = false;
+    setActiveNewsroom("");
+    navigate("home");
+    setToast(storagePending
+      ? "Đã xóa tòa soạn. Máy chủ sẽ thử dọn tệp còn lại khi khởi động lại."
+      : "Đã xóa tòa soạn vĩnh viễn.");
+  }
   const navigateDesk = useCallback((page: string) => {
     return navigate(room ? newsroomHash(room.id, page) : page);
   }, [room?.id, navigate]);
@@ -512,7 +533,7 @@ export default function App() {
           className={`main-content page-${page}${isFirstTimeOnboarding ? " page-onboarding" : ""} ${route.id && route.id !== "new" ? "page-detail" : ""}`}
         >
           {isAdminPage(page) ? (
-            <section className="newsrooms-panel" role="alert">
+            <section className="newsrooms-panel newsrooms-panel-notice" role="alert">
               <h1>Trang dành cho quản trị viên</h1>
               <button className="button button-secondary" onClick={() => navigate("home")}>Về trang chủ</button>
             </section>
@@ -544,7 +565,7 @@ export default function App() {
           ) : checkingRoom ? (
             <div className="app-loading" role="status">Đang tải tòa soạn…</div>
           ) : missingRoom ? (
-            <section className="newsrooms-panel" role="alert">
+            <section className="newsrooms-panel newsrooms-panel-notice" role="alert">
               <h1>Không mở được tòa soạn</h1>
               <p>{memberships?.error || "Tòa soạn không có trong danh sách của tài khoản này."}</p>
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
@@ -555,7 +576,7 @@ export default function App() {
             <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
               onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
           ) : !workspaceEnabled ? (
-            <section className="newsrooms-panel">
+            <section className="newsrooms-panel newsrooms-panel-notice">
               <h1>Mở một tòa soạn để xem bài viết</h1>
               <button className="button button-primary" onClick={() => navigate("newsrooms")}>Mở tòa soạn</button>
             </section>
@@ -854,7 +875,8 @@ export default function App() {
         >
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
-              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
+              newsroom={room ? { id: room.id, name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
+              onDeleted={room?.owner === account?.username ? newsroomDeleted : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}
               showConnection={openTool === "wordpress"}
