@@ -76,7 +76,7 @@ const pages: {
   },
 ];
 type DeskTool = "brand" | "wordpress";
-type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean };
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; acceptance?: string };
 
 function isAdminPage(page: string): page is AdminPage {
   return page === "users" || page === "agents" || page === "usage" || page === "errors" || page === "evaluations";
@@ -97,6 +97,9 @@ function routeFromHash(): Route {
     calendarMemory: second === "evaluations" && third === "UC-09" && fourth === "ghi-nho",
     brandReview: second === "evaluations" && (third === "UC-01" || third === "UC-07") && fourth === "doi-chieu",
     brandCaseId: fourth === "doi-chieu" && /^[iv]\d+$/.test(fifth) ? fifth : undefined,
+    acceptance: second === "evaluations" && (third === "UC-01" || third === "UC-07") && fourth === "nghiem-thu"
+      ? (/^(trial|web)-[\w.-]+$/.test(fifth || "") ? [fifth, ...(/^[a-z0-9-]+$/.test(segments[5] || "") ? [segments[5]] : [])].join("/") : "")
+      : undefined,
   };
   if (requested === "users") return { page: "users" };
   if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
@@ -266,7 +269,7 @@ export default function App() {
   }, [room?.id, navigate]);
   const adminPage = isAdminPage(route.page) ? route.page : "users";
   const evaluationId = adminPage === "evaluations" ? route.id : undefined;
-  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : "";
+  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : route.acceptance != null ? `/nghiem-thu${route.acceptance ? `/${route.acceptance}` : ""}` : "";
   const adminHash = `admin/${adminPage}${route.usageLog ? "/nhat-ky" : ""}${evaluationId ? `/${evaluationId}${evaluationSuffix}` : ""}`;
   useEffect(() => {
     if (isAdmin) navigate(adminHash);
@@ -389,7 +392,7 @@ export default function App() {
   if (isAdmin) {
     return <Suspense fallback={<main className="app-loading" role="status">Đang tải khu quản trị…</main>}>
       <AdminWorkspace page={adminPage} usageLog={route.usageLog} evaluationId={evaluationId} editorialCaseId={route.editorialCaseId}
-        calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} username={user.username}
+        calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} acceptance={route.acceptance} username={user.username}
         navigate={navigate} onLogout={() => void logout()} toast={toast} />
     </Suspense>;
   }
@@ -471,6 +474,10 @@ export default function App() {
           onSelectQuestions={() => {
             if (room || workspaceEnabled) navigateDesk("prompt-dedup");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "prompt-dedup"));
+          }}
+          onSelectVisibility={() => {
+            if (room || workspaceEnabled) navigateDesk("brand-visibility");
+            else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand-visibility"));
           }}
           onOpenSources={() => {
             if (room || workspaceEnabled) navigateDesk("knowledge");

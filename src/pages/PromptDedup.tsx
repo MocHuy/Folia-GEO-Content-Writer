@@ -57,7 +57,7 @@ const states: Record<string, { label: string; class: string }> = {
   failed: { label: "Lỗi xử lý", class: "status-failed" },
 };
 
-export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasure, onState }: { readOnly: boolean; inputKey?: string; showTechnical?: boolean; onMeasure?: (key: string) => void; onState?: (state: string, measureKey?: string) => void }) {
+export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasure, onState, topicFilter, onTopicFilter }: { readOnly: boolean; inputKey?: string; showTechnical?: boolean; onMeasure?: (key: string) => void; onState?: (state: string, measureKey?: string, topicCounts?: Record<string, number>) => void; topicFilter?: string; onTopicFilter?: (topic: string) => void }) {
   const technicalView = showTechnical ?? !inputKey;
   const [inputs, setInputs] = useState<Input[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -128,7 +128,16 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
   const run = runs.find((r) => r.input_key === currentKey);
   // A passed run with a saved output can be measured; the key is the reviewed input the run used.
   const measureKey = run?.status === "passed" && run.output_key ? run.input_key : undefined;
-  useEffect(() => { if (run) onState?.(run.status, measureKey); }, [run?.status, measureKey, onState]);
+  // Questions per topic in the set that passed, shown beside the topic names at the top of the page.
+  const finalPrompts = run?.status === "passed" ? run.result?.prompt_set?.prompts : undefined;
+  const topicCountKey = (finalPrompts ?? []).map(p => p.topic).join("\n");
+  useEffect(() => {
+    if (!run) return;
+    const counts: Record<string, number> = {};
+    (finalPrompts ?? []).forEach(p => { counts[p.topic] = (counts[p.topic] ?? 0) + 1; });
+    onState?.(run.status, measureKey, finalPrompts ? counts : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run?.status, measureKey, onState, topicCountKey]);
 
   const staleRun = !!(run?.config?.retained_pair_report_version && config?.retained_pair_report_version &&
     run.config.retained_pair_report_version !== config.retained_pair_report_version);
@@ -186,15 +195,22 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
   // A passed run is final: keep the rerun controls folded away instead of beside the result.
   const finished = !staleRun && run?.status === "passed";
   const fixtureRun = run?.origin === "fixture" || run?.origin === "authored_fixture";
+  // A set short of 30 after the automatic refills is finished by hand: the manual form leads and
+  // the rerun controls fold below the results, as for a passed set. Its error is shown in the form.
+  const manualLead = !!inputKey && !readOnly && canAddManually;
+  const folded = finished || manualLead;
+  const pageError = manualLead ? "" : error;
 
   // In the merged page the progress line shows waiting states, so a disabled run button is left out.
   const waiting = run?.status === "pending" || (!staleRun && run?.status === "needs_review" && !canResume);
   const actionable = !readOnly && !waiting;
   const hasAction = actionable && !(finished && inputKey && !technicalView);
-  const showCard = !inputKey || hasAction || staleRun || !!error ||
+  // An error alone no longer opens the whole card in the merged page (web B04 10/12/2026: a tall
+  // empty box above the pair list); it is shown as one line instead.
+  const showCard = !inputKey || hasAction || staleRun ||
     !!(config?.configured && !config.chat_configured);
   const controlCard = showCard && (
-      <section className={`prompt-dedup-card${inputKey && finished ? " is-quiet" : ""}`} aria-label="Cấu hình phiên bản và thực thi">
+      <section className={`prompt-dedup-card${inputKey && folded ? " is-quiet" : ""}`} aria-label="Cấu hình phiên bản và thực thi">
         {!inputKey && <div className="prompt-dedup-card-title">
           {inputKey ? <p className="prompt-dedup-set-meta">{input
             ? `${input.prompt_set.prompts.length} câu · ${input.prompt_set.topics.join(", ")}`
@@ -307,15 +323,15 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
         </div>;
           if (inputKey && !actionable) return null;
           if (finished && inputKey && !technicalView) return null;
-          return finished && !readOnly ? <details className="prompt-dedup-rerun">
+          return folded && !readOnly ? <details className="prompt-dedup-rerun">
             <summary>Chạy lại lọc trùng</summary>{actionBar}
           </details> : actionBar; })()}
 
         {staleRun && <p role="status" className="prompt-policy-notice">Quy tắc lọc đã được cập nhật.
           Bấm “Bắt đầu lọc trùng” để kiểm tra bộ đã lưu; không cần sinh lại câu hỏi.</p>}
-        {error && (
+        {pageError && (
           <p role="alert" className="error-inline" style={{ marginTop: 12 }}>
-            <AlertCircle size={15} /> {error}
+            <AlertCircle size={15} /> {pageError}
           </p>
         )}
       </section>
@@ -325,7 +341,9 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
     <div className="prompt-dedup-page" aria-busy={busy}>
       {!inputKey && <PageHeading title="Câu hỏi khách hàng" />}
 
-      {!(inputKey && finished) && controlCard}
+      {!(inputKey && folded) && controlCard}
+      {!showCard && pageError && <p role="alert" className="error-inline prompt-dedup-error">
+        <AlertCircle size={15} /> {pageError}</p>}
 
       {/* JSON Import Section for Writer / Admin */}
       {!readOnly && !inputKey && (
@@ -424,6 +442,8 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
             showTechnical={technicalView}
             suppliedResult={display}
             suppliedDedup={staleRun ? undefined : run?.result}
+            topicFilter={topicFilter}
+            onTopicFilter={onTopicFilter}
             pairReview={!readOnly && !staleRun && run?.result && (
               <PromptDedupReview key={run.id} result={run.result} busy={busy}
                 onCheck={(choices, distinctPairs) => void perform(async () => {
@@ -435,6 +455,10 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
                   setReviewedKey(saved.key);
                   if (checked.status !== "passed") {
                     await refresh();
+                    // New pairs after the check are shown in the pair list itself; no extra error.
+                    const left = (checked.result?.report.issues ?? []).filter(issue =>
+                      issue.code !== "semantic_pairs_need_review" && issue.code !== "retained_pair_above_threshold");
+                    if (checked.status === "needs_review" && !left.length) return;
                     const codes = issueSummary(checked.result?.report.issues ?? []);
                     throw new Error(codes ? `Tập sau rà soát chưa đạt: ${codes}.` : "Chưa kiểm tra xong tập sau rà soát.");
                   }
@@ -442,7 +466,7 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
             )}
           />
           {!readOnly && canAddManually && run?.result && (
-            <PromptManualAddition key={run.id} result={run.result} input={input} busy={busy}
+            <PromptManualAddition key={run.id} result={run.result} input={input} busy={busy} notice={manualLead ? error : ""}
               onCheck={addition => void perform(async () => {
                 const saved = await post<Input>("/b04/inputs", { review_of: run.id, choices: {}, addition });
                 await post<Run>("/b04/runs", {
@@ -465,7 +489,7 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
         </Empty>
       )}
 
-      {inputKey && finished && controlCard}
+      {inputKey && folded && controlCard}
 
       {/* Immutable Execution History */}
       {!inputKey && <details className="prompt-dedup-history">

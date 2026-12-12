@@ -42,31 +42,19 @@ const samplePlan = {
   origin: "fixture",
 };
 
-function stubPromptResult(profileId: string, version: number, topics: string[]) {
-  const intents = ["informational", "navigational", "commercial", "transactional"] as const;
-  const prompts = Array.from({ length: 30 }, (_, idx) => ({
-    id: `p-${idx + 1}`,
-    text: `Câu hỏi mẫu ${idx + 1} về ${topics[idx % topics.length]}?`,
-    intent: intents[idx % intents.length],
-    topic: topics[idx % topics.length],
-    persona: samplePlan.personas[idx % samplePlan.personas.length].name,
-    keywords: [topics[idx % topics.length]],
-    mentions_brand: intents[idx % intents.length] === "navigational" && idx < 2,
-  }));
-  return {
-    origin: "provider",
-    attempts: 1,
-    repairs: 0,
-    report: { passed: true, issues: [], count: 30, intent_distribution: {} },
-    prompt_set: {
-      schema_version: "1.0",
-      id: `ps-${Date.now().toString(36)}`,
-      version: 1,
-      brand_profile: { id: profileId, version },
-      topics,
-      prompts,
-    },
-  };
+/** The server job that generates, saves and dedups; finished once `released` resolves. */
+async function stubPromptJob(page: Page, released: Promise<void> = Promise.resolve(), check?: (topics: string[]) => void) {
+  let job: Record<string, unknown> | null = null;
+  await page.route("**/api/brand-profiles/*/versions/*/prompt-jobs", async (route) => {
+    const { topics } = route.request().postDataJSON() as { topics: string[] };
+    check?.(topics);
+    const match = /\/brand-profiles\/([^/]+)\/versions\/(\d+)\/prompt-jobs/.exec(route.request().url());
+    job = { id: "job-1", phase: "generating", topics, profile: { id: match?.[1], version: Number(match?.[2]) },
+      updatedAt: new Date().toISOString() };
+    void released.then(() => { job = { ...job, phase: "done", promptCount: 30, inputKey: "onboarding-stub-key" }; });
+    await route.fulfill({ status: 202, json: { job: { ...job } } });
+  });
+  await page.route("**/api/prompt-jobs/latest", (route) => route.fulfill({ json: { job } }));
 }
 
 async function completeOnboarding(
@@ -76,9 +64,6 @@ async function completeOnboarding(
   const streamPattern = "**/api/newsrooms/suggest/stream";
   const planPattern = "**/api/newsrooms/suggest-plan";
   const topicsPattern = "**/api/newsrooms/suggest-topics";
-  const promptsPattern = "**/api/brand-profiles/*/versions/*/prompts";
-  const b04InputsPattern = "**/api/b04/inputs";
-  const b04RunsPattern = "**/api/b04/runs";
 
   await page.route(streamPattern, async (route) => {
     await route.fulfill({
@@ -102,24 +87,7 @@ async function completeOnboarding(
   await page.route(topicsPattern, async (route) => {
     await route.fulfill({ status: 200, json: { topics: samplePlan.topics, origin: "fixture" } });
   });
-  await page.route(promptsPattern, async (route) => {
-    const body = route.request().postDataJSON() as { topics: string[] };
-    const match = /\/brand-profiles\/([^/]+)\/versions\/(\d+)\/prompts/.exec(route.request().url());
-    await route.fulfill({
-      status: 200,
-      json: stubPromptResult(match?.[1] || "bp-1", Number(match?.[2] || 1), body.topics),
-    });
-  });
-  await page.route(b04InputsPattern, async (route) => {
-    if (route.request().method() === "POST") {
-      await route.fulfill({ status: 201, json: { key: "onboarding-stub-key" } });
-    } else {
-      await route.continue();
-    }
-  });
-  await page.route(b04RunsPattern, async (route) => {
-    await route.fulfill({ status: 200, json: { status: "passed" } });
-  });
+  await stubPromptJob(page);
 
   await page.getByLabel("Website thương hiệu", { exact: true }).fill(website);
   await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
@@ -136,9 +104,6 @@ async function completeOnboarding(
   await page.unroute(streamPattern);
   await page.unroute(planPattern);
   await page.unroute(topicsPattern);
-  await page.unroute(promptsPattern);
-  await page.unroute(b04InputsPattern);
-  await page.unroute(b04RunsPattern);
 }
 
 test("articles use full width and keep scheduling, while Brand owns profile editing", async ({ page }, testInfo) => {
@@ -317,26 +282,8 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
     });
   });
   const releasePrompts = Promise.withResolvers<void>();
-  await page.route("**/api/brand-profiles/*/versions/*/prompts", async (route) => {
-    const body = route.request().postDataJSON() as { topics: string[] };
-    expect(body.topics).toEqual([samplePlan.topics[0], "Trà thảo mộc cho dân văn phòng"]);
-    await releasePrompts.promise;
-    const match = /\/brand-profiles\/([^/]+)\/versions\/(\d+)\/prompts/.exec(route.request().url());
-    await route.fulfill({
-      status: 200,
-      json: stubPromptResult(match?.[1] || "bp-1", Number(match?.[2] || 1), body.topics),
-    });
-  });
-  await page.route("**/api/b04/inputs", async (route) => {
-    if (route.request().method() === "POST") {
-      await route.fulfill({ status: 201, json: { key: "onboarding-tea-key" } });
-    } else {
-      await route.continue();
-    }
-  });
-  await page.route("**/api/b04/runs", async (route) => {
-    await route.fulfill({ status: 200, json: { status: "passed" } });
-  });
+  await stubPromptJob(page, releasePrompts.promise, (topics) =>
+    expect(topics).toEqual([samplePlan.topics[0], "Trà thảo mộc cho dân văn phòng"]));
 
   await page.getByLabel("Website thương hiệu", { exact: true }).fill(website);
   await page.getByRole("button", { name: "Gần gũi, nhẹ nhàng", exact: true }).click();

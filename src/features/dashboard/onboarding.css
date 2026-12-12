@@ -1616,3 +1616,11 @@
     flex-wrap: wrap;
   }
 }
+
+/* Said beside the launch button: what the click saves, activates and runs. */
+.onboarding-launch-note {
+  flex: 1 1 18rem;
+  max-width: 34rem;
+  margin: 0 12px 0 0;
+  text-align: right;
+}

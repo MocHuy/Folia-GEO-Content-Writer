@@ -1,28 +1,33 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
-import { ArrowRight, Check, CheckCircle2, CircleAlert, Loader2, Pencil, Plus, Sparkles, X } from "lucide-react";
+import { ArrowRight, ChartNoAxesColumn, Check, CheckCircle2, CircleAlert, Loader2, Pencil, Plus, Sparkles, X } from "lucide-react";
 import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
 import { intentLabels } from "./types";
-import { formatPercent, formatScore, issueLabel, issueSummary, issueWhere } from "./issues";
+import { formatPercent, formatScore, issueLabel, failedRowDetail, intentReviewCause, issueSummary, issueWhere, promptIdLabel, isManualPrompt, manualOrder } from "./issues";
 import "./prompt-generation.css";
 
 const intents = Object.keys(intentLabels) as Intent[];
+const STATS_OPEN_KEY = "folio.promptStats.open";
 
 /** Injected service boundary: no fetch, secret, API writes or shared persistence. */
 /** Personas are stored as "Minh, nhân viên văn phòng..."; the table shows the name, the title keeps the rest. */
 function shortPersona(full: string) {
-  const name = full.split(",")[0].trim();
-  return name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name || full;
+  return full.split(",")[0].trim() || full;
 }
 
-export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult, initialTopics = [], suggestTopics, showTechnical = true, compactHeaderRight }: {
+export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult, initialTopics = [], suggestTopics, showTechnical = true, compactHeaderRight, existingSets = [], topicCounts, topicFilter: sharedTopic, onTopicFilter }: {
   brand: BrandProfile; generate: PromptGenerator; mode: "fixture" | "provider"; sampleTopics?: string[];
   deduplicate?: SemanticDeduplicator;
   handoff?: PromptHandoff;
   initialResult?: PromptResult;
   initialTopics?: string[];
   suggestTopics?: (profile: BrandProfile) => Promise<string[]>;
+  existingSets?: { label: string; topics: string[] }[];
+  topicCounts?: Record<string, number>;
+  /** Topic filter shared with the topic chips at the top of the page, when the parent owns it. */
+  topicFilter?: string;
+  onTopicFilter?: (topic: string) => void;
   showTechnical?: boolean;
   compactHeaderRight?: ReactNode;
   suppliedResult?: PromptResult; suppliedDedup?: SemanticDedupResult | null; pairReview?: ReactNode;
@@ -44,7 +49,20 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const [dedupResult, setDedupResult] = useState<SemanticDedupResult | null>(null);
   const [dedupBusy, setDedupBusy] = useState(false);
   const [intentFilter, setIntentFilter] = useState("");
-  const [topicFilter, setTopicFilter] = useState("");
+  const [mentionFilter, setMentionFilter] = useState(false);
+  // The statistics stay folded until asked for; the choice is kept for the next visit.
+  const [statsOpen, setStatsOpen] = useState(() => {
+    try { return localStorage.getItem(STATS_OPEN_KEY) === "1"; } catch { return false; }
+  });
+  const statsButton = useRef<HTMLButtonElement>(null);
+  function toggleStats(open: boolean) {
+    setStatsOpen(open);
+    if (!open) statsButton.current?.focus();
+    try { localStorage.setItem(STATS_OPEN_KEY, open ? "1" : "0"); } catch { /* Storage may be disabled. */ }
+  }
+  const [localTopic, setLocalTopic] = useState("");
+  const topicFilter = onTopicFilter ? sharedTopic ?? "" : localTopic;
+  const setTopicFilter = onTopicFilter ?? setLocalTopic;
   const [showCompared, setShowCompared] = useState(false);
   const ticket = useRef(0);
   const initialTopicsKey = seedTopics.join("\n");
@@ -62,6 +80,9 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   }, [deduplicate]);
   useEffect(() => { if (suppliedResult) setResult(suppliedResult); setDedupResult(suppliedDedup ?? null); }, [suppliedResult, suppliedDedup]);
 
+  const jobFailure = handoff?.failure;
+  useEffect(() => { if (jobFailure) setFailure(jobFailure); }, [jobFailure]);
+
   const onResultChange = handoff?.onResultChange;
   useEffect(() => {
     onResultChange?.(result?.report.passed ? result : undefined);
@@ -69,8 +90,10 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const locked = busy || Boolean(handoff?.pending) || Boolean(handoff?.backgroundBusy);
   const saved = !!result && (!!result.savedInputKey || result.prompt_set === handoff?.savedSet);
   // Once Lọc trùng shows the saved set, this panel is only the topic line unless the user reopens it.
-  const compact = !!handoff?.collapsed && !busy && !error && !handoff.error;
-  // In the merged questions page the topic entry is an interactive 1-3 topic card list with inline edit & AI suggest.
+  // It also folds while the passed set is being saved and sent to Lọc trùng, so the B03 table
+  // does not stand above the B04 progress.
+  const compact = !!handoff?.collapsed && (!busy || !!handoff.pending) && !error && !handoff.error;
+  // In the merged questions page the topic entry is an interactive 1-3 topic card list with inline edit and AI suggest.
   const integratedForm = !!handoff?.integrated && !suppliedResult && !compact && mode !== "fixture";
   const draftParts = topicDraft.split("\n").map(t => t.trim().replace(/\s+/g, " ")).filter(Boolean);
   const effectiveTopics = integratedForm
@@ -193,6 +216,10 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       setTopicDraft("");
       setEditingIndex(null);
     }
+    if (handoff?.start) {
+      handoff.start(topics);
+      return;
+    }
     const current = ++ticket.current;
     setBusy(true);
     handoff?.onProgress?.("generating");
@@ -215,10 +242,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       if (value.prompt_set.brand_profile.id !== brand.id || value.prompt_set.brand_profile.version !== brand.version)
         throw new Error("Kết quả thuộc phiên bản thương hiệu khác.");
       setResult(value);
-      if (value.report.passed) {
-        await handoff?.onGenerated?.(value);
-      }
-      else handoff?.onProgress?.("failed");
+      if (!value.report.passed) handoff?.onProgress?.("failed");
     } catch (cause) {
       if (current === ticket.current) setError(cause instanceof Error ? cause.message : "Chưa sinh được bộ câu hỏi.");
       handoff?.onProgress?.("failed");
@@ -248,14 +272,21 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const report = dedupResult?.report.rules || result?.report || failure?.report;
   const issues: RuleIssue[] = dedupResult?.report.issues || report?.issues || failure?.error.issues || [];
   const removed = dedupResult?.report.rounds.flatMap(r => r.removed) || [];
+  const keptIds = new Set(dedupResult?.report.kept_ids ?? []);
+  const droppedIds = new Set(removed.map(r => r.dropped_id));
+  const detectedMentions = new Map((report?.detected_mentions ?? []).map(x => [x.prompt_id, x.mentions_brand]));
   const originalRows = result?.prompt_set.prompts || [];
   const rows = dedupResult ? dedupResult.comparison_prompts ?? [...dedupResult.candidate_prompts, ...originalRows.filter(p =>
-    removed.some(r => r.dropped_id === p.id) && !dedupResult.report.kept_ids.includes(p.id))] : originalRows;
+    droppedIds.has(p.id) && !keptIds.has(p.id))] : originalRows;
+  const manualIds = manualOrder(rows.map(p => p.id));
   const finalOnly = dedupResult?.status === "passed" && !showCompared;
-  const shownRows = finalOnly ? rows.filter(p => dedupResult!.report.kept_ids.includes(p.id)) : rows;
-  const filtered = shownRows.filter(p => (!intentFilter || p.intent === intentFilter) && (!topicFilter || p.topic === topicFilter));
-  const visibleKept = filtered.filter(p => dedupResult?.report.kept_ids.includes(p.id)).length;
-  const visibleDropped = filtered.filter(p => removed.some(r => r.dropped_id === p.id)).length;
+  const shownRows = finalOnly ? rows.filter(p => keptIds.has(p.id)) : rows;
+  const mentionsBrand = (p: { id: string; mentions_brand?: boolean }) => !!(detectedMentions.get(p.id) ?? p.mentions_brand);
+  const filtered = shownRows.filter(p => (!intentFilter || p.intent === intentFilter) && (!topicFilter || p.topic === topicFilter)
+    && (!mentionFilter || mentionsBrand(p)));
+  const filtering = !!intentFilter || !!topicFilter || mentionFilter;
+  const visibleKept = filtered.filter(p => keptIds.has(p.id)).length;
+  const visibleDropped = filtered.filter(p => droppedIds.has(p.id)).length;
   // Refill reserves are compared but never needed once the set passes.
   const spare = dedupResult?.status === "passed" ? filtered.length - visibleKept - visibleDropped : 0;
   // While pairs wait for a decision, the pair list is the page; counts, codes and the full table fold away.
@@ -286,7 +317,15 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       <span className="sr-only">Chủ đề</span>
       <ul aria-label="Chủ đề đã dùng">
         {(handoff?.savedSet?.topics ?? topicsText.split("\n")).map(t => t.trim()).filter(Boolean).map(topic => (
-          <li key={topic} title={topic}>{topic}</li>
+          <li key={topic} title={topic}>{(() => {
+            const count = topicCounts?.[topic] != null && <span className="prompt-topic-summary-count">{topicCounts[topic]} câu</span>;
+            return onTopicFilter
+            ? <button type="button" aria-pressed={sharedTopic === topic}
+                aria-label={`${topic}: lọc bảng câu hỏi theo chủ đề này`}
+                onClick={() => onTopicFilter(sharedTopic === topic ? "" : topic)}>
+                <span>{topic}</span>{count}
+              </button>
+            : <>{topic}{count}</>; })()}</li>
         ))}
       </ul>
     </div>}
@@ -439,6 +478,24 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         </div>
       )}
 
+      {!locked && (() => {
+        // Said before the run: an identical topic group replaces that saved set, and a topic shared
+        // with another set may yield questions that repeat across the two sets (B04 checks one set).
+        const norm = (topic: string) => topic.trim().toLowerCase();
+        const chosen = topicItems.map(norm);
+        if (!chosen.length) return null;
+        const groupKey = (topics: string[]) => [...topics.map(norm)].sort().join("\n");
+        const same = existingSets.find(item => groupKey(item.topics) === groupKey(topicItems));
+        if (same) return <p className="prompt-topic-overlap" role="status">
+          Trùng đúng các chủ đề của bộ “{same.label}”. Tạo bộ này sẽ thay bộ đó; kết quả đo cũ vẫn được giữ.</p>;
+        const shared = existingSets.flatMap(item => item.topics.filter(topic => chosen.includes(norm(topic)))
+          .map(topic => ({ topic, label: item.label })));
+        if (!shared.length) return null;
+        return <p className="prompt-topic-overlap" role="status">
+          {shared.map(row => `“${row.topic}” đã có trong bộ “${row.label}”`).join("; ")}. Câu hỏi về chủ đề này có thể lặp
+          giữa hai bộ, vì lọc trùng chỉ so trong từng bộ.</p>;
+      })()}
+
       <div className="prompt-topic-new-foot">
         <span id={`${id}-count`} className="prompt-topic-count" data-state={topicCount > 3 ? "over" : topicCount ? "ok" : "empty"}>
           {topicCount > 3 ? `${topicCount} chủ đề, tối đa 3` : `${topicCount}/3 chủ đề`}</span>
@@ -460,6 +517,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         <button className="button button-primary" disabled={locked}><Sparkles size={16} aria-hidden="true" />{busy ? "Đang xử lý…" : mode === "fixture" ? "Xem bộ câu hỏi mẫu" : handoff?.integrated ? "Tạo bộ câu hỏi" : "Sinh bộ câu hỏi"}</button>
       </div>
     </form>}
+    {/* In the integrated page the progress bar above already says what is running. */}
     <div role="status" aria-live="polite">
       {handoff?.pending
         ? <p>Đang lưu bộ câu hỏi và lọc trùng…</p>
@@ -482,7 +540,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       <div className={`prompt-report-title ${report.passed ? "is-passed" : "is-warning"}`}>
         {report.passed ? <CheckCircle2 size={17} aria-hidden="true" /> : <CircleAlert size={17} aria-hidden="true" />}
         <strong>{report.passed ? "Đạt kiểm tra quy tắc B03" : "Còn vi phạm quy tắc"}</strong>
-        {saved && result && <span className="prompt-mode">Đã lưu bộ câu hỏi v{result.prompt_set.version} · Trước lọc trùng</span>}
+        {saved && result && !handoff?.integrated && <span className="prompt-mode">Đã lưu bộ câu hỏi v{result.prompt_set.version} · Trước lọc trùng</span>}
       </div>
       {dedupResult ? <p className="prompt-report-line">{[
         report.total != null ? `${report.total} câu` : "",
@@ -532,7 +590,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         <summary>Vượt ngưỡng cosine nhưng khác tiêu chí so sánh</summary>
         <p>B04 giữ cả hai câu trong kết quả tạm để rà trước khi lưu phiên bản mới.</p>
         <ul>{dedupResult.report.final_pairs.protected_pairs.map(pair => <li key={`${pair.left_id}/${pair.right_id}`}>
-          <strong>{pair.left_id} ↔ {pair.right_id}</strong> · cosine {formatScore(pair.similarity)}
+          <strong>{promptIdLabel(pair.left_id, manualIds)} ↔ {promptIdLabel(pair.right_id, manualIds)}</strong> · cosine {formatScore(pair.similarity)}
           <div>{rows.find(row => row.id === pair.left_id)?.text}</div>
           <div>{rows.find(row => row.id === pair.right_id)?.text}</div>
         </li>)}</ul>
@@ -541,7 +599,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         <summary>Cặp gần trùng cần rà ({dedupResult.report.final_pairs.review_pair_count})</summary>
         <p>Các câu này vẫn được giữ. Danh sách hiển thị tối đa 12 cặp để đối chiếu.</p>
         <ul>{dedupResult.report.final_pairs.review_pairs.map(pair => <li key={`${pair.left_id}/${pair.right_id}`}>
-          <strong>{pair.left_id} ↔ {pair.right_id}</strong> · cosine {formatScore(pair.similarity)} ·
+          <strong>{promptIdLabel(pair.left_id, manualIds)} ↔ {promptIdLabel(pair.right_id, manualIds)}</strong> · cosine {formatScore(pair.similarity)} ·
           {pair.reason === "similar_purchase_request" ? " Nhu cầu mua tương tự" : " Sát ngưỡng lọc"}
           <div>{rows.find(row => row.id === pair.left_id)?.text}</div>
           <div>{rows.find(row => row.id === pair.right_id)?.text}</div>
@@ -569,6 +627,10 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           : issueLabel(i.code)}
         {i.code === 'intent_semantic_mismatch' && report?.intent_diagnostics?.filter(row => i.path === `/prompts/${row.index}/intent`).map(row =>
           <div key={row.prompt_id}><p>{row.text}</p><small>{row.reason}</small></div>)}
+        {i.code === 'intent_review_failed' && (() => { const cause = intentReviewCause(failure?.report?.intent_review_causes);
+          return cause && <div><small>{cause}</small></div>; })()}
+        {i.code !== 'intent_semantic_mismatch' && (() => { const detail = failedRowDetail(i, failure);
+          return detail && <div><p>{detail.text}</p>{detail.reason && <small>{detail.reason}</small>}</div>; })()}
       </li>)}</ul>
       <details className="prompt-tech-raw"><summary>Chi tiết kỹ thuật</summary>
         <ul>{issues.map((i, index) => <li key={index}><code>{i.code}</code> · <code>{i.path}</code>{i.prompt_id && ` · ${i.prompt_id}`}</li>)}</ul>
@@ -577,7 +639,46 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     {result && !compact && (() => {
       const hasExtraComparedRows = !!dedupResult && (rows.length > dedupResult.report.kept_ids.length || removed.length > 0);
       const showIssuesCol = !finalOnly || issues.length > 0;
-      const table = <>
+      // Stats of the set itself (kept rows once B04 ran), so they match what is measured in UC07.
+      const statRows = dedupResult ? rows.filter(p => keptIds.has(p.id)) : rows;
+      const statTotal = statRows.length;
+      const mentionCount = statRows.filter(mentionsBrand).length;
+      const share = (n: number) => statTotal ? Math.round(n * 100 / statTotal) : 0;
+      const intentCounts = intents.map(intent => ({ intent, n: statRows.filter(p => p.intent === intent).length }));
+      const mentionMax = Math.floor(statTotal / 10);
+      // Summary of the set in a panel beside the table: intent mix against the 15% floor, then brand
+      // mentions. Questions per topic sit beside the topic names at the top of the page. Rows filter the table.
+      const intentOk = intentCounts.every(({ n }) => share(n) >= 15);
+      const mentionOk = mentionCount <= mentionMax;
+      const verdict = (ok: boolean) => <span className={`prompt-summary-verdict${ok ? " is-ok" : " is-bad"}`}>
+        {ok ? <Check size={12} strokeWidth={2.5} aria-hidden="true" /> : <CircleAlert size={12} aria-hidden="true" />}
+        {ok ? "Đạt" : "Chưa đạt"}</span>;
+      const statsShown = statsOpen && statTotal > 0;
+      const stats = statsShown && <section className="prompt-summary" id={`${id}-stats`} aria-label="Thống kê bộ câu hỏi"
+        onKeyDown={event => { if (event.key === "Escape") toggleStats(false); }}>
+        <header className="prompt-summary-head">
+          <h2>Thống kê</h2><small>{statTotal} câu</small>
+          <button type="button" aria-label="Đóng thống kê" title="Đóng thống kê" onClick={() => toggleStats(false)}>
+            <X size={16} aria-hidden="true" /></button>
+        </header>
+        <div className="prompt-summary-section">
+          <header><h3>Ý định tìm kiếm</h3><small>mỗi ý định từ 15%</small>{verdict(intentOk)}</header>
+          <ul className="prompt-summary-rows">{intentCounts.map(({ intent, n }) => <li key={intent}>
+            <SummaryBar label={intentLabels[intent]} n={n} share={share(n)} mark={15} low={share(n) < 15}
+              pressed={intentFilter === intent} title="Bấm để lọc bảng theo ý định này"
+              onClick={() => setIntentFilter(intentFilter === intent ? "" : intent)} /></li>)}</ul>
+          <div className="prompt-summary-mention">
+            <header><h3>Nhắc thương hiệu</h3><small>tối đa 10%</small>{verdict(mentionOk)}</header>
+            <button type="button" aria-pressed={mentionFilter} className={mentionOk ? "" : "is-low"}
+              title="Bấm để xem các câu nêu tên thương hiệu" onClick={() => setMentionFilter(!mentionFilter)}>
+              <span className="prompt-summary-count">{mentionCount}</span>
+              <span className="prompt-summary-mention-name">câu nêu tên {brand.attributes.name}</span>
+              <span className="prompt-summary-share">{share(mentionCount)}%</span>
+            </button>
+          </div>
+        </div>
+      </section>;
+      const table = <div className="prompt-results">
         <div className="prompt-filters">
           <label className="prompt-filter-inline">
             <span>Ý định</span>
@@ -585,7 +686,8 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
               <option value="">Tất cả ý định</option>{intents.map(i => <option key={i} value={i}>{intentLabels[i]}</option>)}
             </select>
           </label>
-          {result.prompt_set.topics.length > 1 && (
+          {/* With topic chips above, the chips filter the table; a select would repeat them. */}
+          {!onTopicFilter && result.prompt_set.topics.length > 1 && (
             <label className="prompt-filter-inline">
               <span>Chủ đề</span>
               <select value={topicFilter} onChange={e => setTopicFilter(e.target.value)}>
@@ -605,13 +707,27 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             ? (filtered.length === shownRows.length ? `${shownRows.length} câu` : `${filtered.length}/${shownRows.length} câu`)
             : dedupResult
               ? `Đang xem ${filtered.length}/${rows.length} câu · Giữ ${visibleKept} · Loại ${visibleDropped}${spare > 0 ? ` · Dự phòng ${spare}` : ""}`
-              : `${filtered.length}/${rows.length} câu`}</span>
+              : `${filtered.length}/${rows.length} câu`}
+            {filtering && <button type="button" className="prompt-filter-clear" onClick={() => {
+              setIntentFilter(""); setTopicFilter(""); setMentionFilter(false);
+            }}><X size={13} aria-hidden="true" />Bỏ lọc</button>}</span>
+          {statTotal > 0 && <button ref={statsButton} type="button" className="prompt-stats-toggle" aria-expanded={statsShown}
+            aria-controls={statsShown ? `${id}-stats` : undefined} onClick={() => toggleStats(!statsShown)}>
+            <ChartNoAxesColumn size={15} aria-hidden="true" />Thống kê
+            {/* A broken rule must be noticeable while the panel is folded. */}
+            {intentOk && mentionOk ? <Check className="is-ok" size={14} strokeWidth={2.5} aria-hidden="true" />
+              : <CircleAlert className="is-bad" size={14} aria-hidden="true" />}
+            <span className="sr-only">{intentOk && mentionOk ? ", đạt" : ", có mục chưa đạt"}</span>
+          </button>}
         </div>
+        <div className={`prompt-results-body${statsShown ? " has-stats" : ""}`}>
+        {stats}
         <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table>
           <caption className="sr-only">Bộ câu hỏi và vi phạm theo từng câu</caption>
           <colgroup>
             <col className="col-id" />
             <col className="col-question" />
+            <col className="col-keywords" />
             <col className="col-persona" />
             <col className="col-intent" />
             <col className="col-topic" />
@@ -623,6 +739,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             <tr>
               <th>{finalOnly ? "#" : "ID"}</th>
               <th>Câu hỏi</th>
+              <th>Từ khóa</th>
               <th>Chân dung</th>
               <th>Ý định</th>
               <th>Chủ đề</th>
@@ -632,8 +749,11 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             </tr>
           </thead>
           <tbody>{filtered.map((p, index) => <tr key={`${p.id}-${index}`}>
-            <td className="prompt-row-id" title={p.id}>{finalOnly ? index + 1 : p.id}</td>
-            <td className="prompt-row-question">{p.text}</td>
+            <td className="prompt-row-id" title={p.id}>{finalOnly ? index + 1 : promptIdLabel(p.id, manualIds)}</td>
+            <td className="prompt-row-question">{p.text}
+              {isManualPrompt(p.id) && <span className="prompt-row-manual">Tự thêm</span>}</td>
+            <td className="prompt-row-keywords">{p.keywords?.length
+              ? p.keywords.join(", ") : <span className="prompt-row-muted">Chưa có</span>}</td>
             <td>{(() => {
               const full = brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona;
               return <span className="prompt-row-persona" title={full}>{shortPersona(full)}</span>;
@@ -641,14 +761,16 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             <td><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td>
             <td className="prompt-row-topic" title={p.topic}><span className="prompt-row-topic-clamp">{p.topic}</span></td>
             <td className="prompt-row-brand">{(report?.detected_mentions?.find(x => x.prompt_id === p.id)?.mentions_brand ?? p.mentions_brand) ? "Có" : <span className="prompt-row-muted">Không</span>}</td>
-            {dedupResult && !finalOnly && <td>{dedupResult.report.kept_ids.includes(p.id) ? <span className="prompt-row-state is-kept">Giữ</span>
-              : removed.some(r => r.dropped_id === p.id) ? <span className="prompt-row-state is-dropped">Loại vì trùng</span>
+            {dedupResult && !finalOnly && <td>{keptIds.has(p.id) ? <span className="prompt-row-state is-kept">Giữ</span>
+              : droppedIds.has(p.id) ? <span className="prompt-row-state is-dropped">Loại vì trùng</span>
                 : <span className="prompt-row-state">{dedupResult.status === "passed" ? "Dự phòng chưa dùng" : "Chưa kết luận"}</span>}</td>}
             {showIssuesCol && <td>{issueSummary(issues.filter(i => i.prompt_id === p.id)) || <span className="prompt-row-ok">{report ? "Đạt" : "Chưa kiểm tra"}</span>}</td>}
           </tr>)}</tbody>
-        </table></div>
-        {!filtered.length && <p>Không có câu hỏi khớp bộ lọc.</p>}
-      </>;
+        </table>
+          {!filtered.length && <p className="prompt-table-empty">Không có câu hỏi khớp bộ lọc.</p>}
+        </div>
+        </div>
+      </div>;
       return reviewing ? <details className="prompt-review-table">
         <summary>Xem toàn bộ {rows.length} câu đã đối chiếu</summary>
         <p className="prompt-review-table-note">Dữ liệu tạm gồm cả câu bị loại, chưa phải bộ câu hỏi đạt yêu cầu.</p>
@@ -657,4 +779,18 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     })()}
     {showTechnical && reviewing && b04Details}
   </section>;
+}
+
+/** One row of the set summary: count against a limit mark; clicking filters the table. */
+function SummaryBar({ label, n, share, mark, low, pressed, title, onClick }: { label: string; n: number; share: number;
+  mark: number; low: boolean; pressed: boolean; title: string; onClick: () => void }) {
+  return <button type="button" aria-pressed={pressed} className={low ? "is-low" : ""} title={title} onClick={onClick}>
+    <span className="prompt-summary-name">{label}</span>
+    <span className="prompt-summary-track" aria-hidden="true">
+      <span className="prompt-summary-fill" style={{ width: `${share}%` }} />
+      <span className="prompt-summary-floor" style={{ left: `${mark}%` }} />
+    </span>
+    <span className="prompt-summary-count">{n}</span>
+    <span className="prompt-summary-share">{share}%</span>
+  </button>;
 }

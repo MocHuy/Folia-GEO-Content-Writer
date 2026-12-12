@@ -156,6 +156,11 @@ function extractErrorMessage(cause: unknown, fallback: string) {
   return fallback;
 }
 
+/** A persona counts as AI-suggested only while both its name and need are unchanged. */
+function personaKey(name: string, need: string) {
+  return `${name.trim()}\n${need.trim()}`;
+}
+
 export default function NewsroomOnboarding({
   isFirstTime,
   onCancel,
@@ -192,13 +197,16 @@ export default function NewsroomOnboarding({
   });
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
 
-  // Step 3: Personas & competitors (AI-suggested summary + edit mode)
+  // Step 3: Personas and competitors (AI-suggested summary + edit mode)
   const nextPersonaKey = useRef(2);
   const [personaRows, setPersonaRows] = useState<OnboardingPersonaRow[]>(() =>
     emptyPersonaRows(0),
   );
   const [editingPersonas, setEditingPersonas] = useState(false);
   const [competitors, setCompetitors] = useState<string[]>([]);
+  // What the AI proposed, so the profile can cite entries the user kept unchanged as AI suggestions.
+  const [aiPersonas, setAiPersonas] = useState<string[]>([]);
+  const [aiCompetitors, setAiCompetitors] = useState<string[]>([]);
   const [suggestingPersonaKey, setSuggestingPersonaKey] = useState<number | null>(null);
   const [planLoading, setPlanLoading] = useState(false);
   const [planError, setPlanError] = useState("");
@@ -463,6 +471,7 @@ export default function NewsroomOnboarding({
       if (incomingPersonas.length >= MIN_ONBOARDING_PERSONAS) {
         const start = nextPersonaKey.current;
         nextPersonaKey.current += incomingPersonas.length;
+        setAiPersonas(incomingPersonas.map((row) => personaKey(row.name, row.need)));
         setPersonaRows(
           incomingPersonas.map((row, idx) => ({
             key: start + idx,
@@ -482,6 +491,7 @@ export default function NewsroomOnboarding({
         .filter(Boolean)
         .slice(0, MAX_ONBOARDING_COMPETITORS);
       setCompetitors(nextCompetitors);
+      setAiCompetitors(nextCompetitors);
       setPlanFingerprint(currentBrandKey);
     } catch (cause) {
       if (ticket !== planTicket.current) return;
@@ -541,6 +551,7 @@ export default function NewsroomOnboarding({
         brand: { ...brand, website: website.trim() },
         existingPersonas,
       });
+      setAiPersonas((keys) => [...keys, personaKey(result.persona.name, result.persona.need)]);
       setPersonaRows((rows) =>
         rows.map((row) =>
           row.key === targetKey
@@ -705,13 +716,20 @@ export default function NewsroomOnboarding({
               ? { competitors: competitors.map((cName) => ({ name: cName, aliases: [] })) }
               : {}),
             ...(topicsToUse.length > 0 ? { topics: topicsToUse } : {}),
+            suggested: {
+              personas: personaRows
+                .filter((row) => aiPersonas.includes(personaKey(row.name, row.need)))
+                .map((row) => row.name.trim()),
+              competitors: competitors.filter((cName) => aiCompetitors.includes(cName)),
+            },
           }),
         },
       );
-      startBackgroundPromptJob({
+      void startBackgroundPromptJob({
         roomId: room.id,
         profile: createdProfile.profile,
         topics: topicsToUse,
+        activate: true,
       });
       setLaunchedTopicsCount(topicsToUse.length);
       setCreatedRoom(room);
@@ -1320,6 +1338,12 @@ export default function NewsroomOnboarding({
                   </>
                 )}
               </button>
+            )}
+            {step === 4 && !creatingRoom && (
+              <p className="onboarding-topic-hint onboarding-launch-note">
+                Khi bấm, hồ sơ thương hiệu v1 được lưu và kích hoạt cho tòa soạn, rồi AI sinh và lọc trùng 30 câu hỏi
+                (có gọi model). Giữ trang mở đến khi xong.
+              </p>
             )}
             {step === 4 && (
               <button

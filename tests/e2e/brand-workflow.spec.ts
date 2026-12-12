@@ -48,9 +48,23 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     });
   });
   const versionUrl = `**/api/brand-profiles/${reference.id}/versions/${reference.version}`;
-  await page.route(`${versionUrl}/prompts`, route => route.fulfill({
-    json: { prompt_set: updatedPromptSet, report: { passed: true, issues: [] }, origin: "provider", attempts: 1, repairs: 0 },
-  }));
+  // The server job generates, saves and dedups; here it saves the fixture set through the real API.
+  let input: { key: string } | undefined;
+  let job: Record<string, unknown> | null = null;
+  await page.route(`${versionUrl}/prompt-jobs`, async route => {
+    expect(route.request().headers()["x-folio-newsroom"]).toBe(room.id);
+    expect(route.request().postDataJSON()).toEqual({ topics: ["Pha trà tại nhà"], activate: false });
+    const response = await page.request.post("/api/b04/inputs", {
+      headers: { "X-Folio-Newsroom": room.id },
+      data: { brand: updatedProfile, prompt_set: updatedPromptSet, origin: "user_supplied" },
+    });
+    expect(response.ok()).toBeTruthy();
+    input = await response.json();
+    const running = { id: "job-1", phase: "generating", topics: updatedPromptSet.topics, profile: reference, updatedAt: new Date().toISOString() };
+    job = { ...running, phase: "needs_review", inputKey: input!.key, promptCount: updatedPromptSet.prompts.length };
+    return route.fulfill({ status: 202, json: { job: running } });
+  });
+  await page.route("**/api/prompt-jobs/latest", route => route.fulfill({ json: { job } }));
 
   await page.goto(`/#newsrooms/${room.id}`, { waitUntil: "domcontentloaded" });
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
@@ -92,19 +106,6 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByLabel("Chủ đề được chọn").fill("Pha trà tại nhà");
   await page.route("**/api/b04/config", route => route.fulfill({ json: { configured: true, chat_configured: true, workflow_revision: "uc01-intents-v2" } }));
   await page.route("**/api/b04/runs", route => route.fulfill({ json: route.request().method() === "POST" ? { status: "needs_review" } : [] }));
-  const saved = page.waitForResponse(r => r.url().endsWith("/api/b04/inputs") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Tạo bộ câu hỏi" }).click();
-  const response = await saved;
-  expect(response.ok()).toBeTruthy();
-  const input = await response.json();
-  expect(response.request().postDataJSON()).toMatchObject({ brand: updatedProfile, prompt_set: updatedPromptSet });
-  await expect(dedupPanel).toBeVisible();
-  await expect(page.getByRole("button", { name: "Chuyển sang lọc trùng" })).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ })).toHaveCount(0);
-  // The saved set folds the topic form to one line; the pre-dedup table moves into a closed fold.
-  await expect(page.getByLabel("Chủ đề được chọn")).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(["Pha trà tại nhà"]);
-
   await page.route("**/api/brand-profiles", route => {
     expect(route.request().headers()["x-folio-newsroom"]).toBe(room.id);
     return route.fulfill({ json: { items: [brand, reference] } });
@@ -113,6 +114,14 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     expect(route.request().headers()["x-folio-newsroom"]).toBe(room.id);
     return route.fulfill({ json: { profile: updatedProfile, origin: "provider", profileHash: "test-profile-hash" } });
   });
+  await page.getByRole("button", { name: "Tạo bộ câu hỏi" }).click();
+  await expect(dedupPanel).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chuyển sang lọc trùng" })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ })).toHaveCount(0);
+  // The saved set folds the topic form to one line; the pre-dedup table moves into a closed fold.
+  await expect(page.getByLabel("Chủ đề được chọn")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(["Pha trà tại nhà"]);
+
   await page.route("**/api/b04/config", route => route.fulfill({
     json: {
       configured: true, chat_configured: true, embedding_model: "fixture-embedding", chat_model: "fixture-chat",
@@ -122,7 +131,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   const filtered = { ...updatedPromptSet, version: 2 };
   await page.route("**/api/b04/runs", route => route.fulfill({
     json: [{
-      id: "b04-passed", input_key: input.key, output_key: "filtered-set", input, status: "passed", origin: "fixture",
+      id: "b04-passed", input_key: input!.key, output_key: "filtered-set", input, status: "passed", origin: "fixture",
       result: {
         status: "passed", prompt_set: filtered, candidate_prompts: filtered.prompts,
         report: {
@@ -229,7 +238,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(manualForm.getByText("Thêm 1 câu để hoàn tất bộ câu hỏi.", { exact: true })).toBeVisible();
   await manualForm.screenshot({ path: ".local/b04-unified-manual.png" });
   await manualForm.getByLabel("Câu hỏi mới", { exact: true }).fill("Làm sao đo lượng trà khi chỉ có thìa cà phê?");
-  await manualForm.getByLabel("Chủ đề", { exact: true }).selectOption(filtered.topics[0]);
+  if (filtered.topics.length > 1) await manualForm.getByRole("radio", { name: new RegExp(filtered.topics[0]) }).check();
   const manualCheck = manualForm.getByRole("button", { name: "Kiểm tra câu vừa nhập" });
   await manualCheck.click();
   await expect(manualForm).toHaveCount(0);
@@ -275,25 +284,17 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   // Human decisions below 0.9 are saved; high-cosine pairs cannot bypass acceptance.
-  const left = filtered.prompts[0], right = filtered.prompts[1];
+  const left = filtered.prompts[0], right = filtered.prompts[1], third = filtered.prompts[2];
   let humanSaved = false;
   let showHighPair = true;
   const humanDraft = { ...manualDraft, key: "human-draft", review_of: "human-review" };
-  const humanRun = {
-    ...failedBatch, id: "human-review", status: "needs_review", result: {
-      ...failedBatch.result, candidate_prompts: filtered.prompts,
-      comparison_prompts: filtered.prompts, report: {
-        ...baseReport,
-        rounds: [{ round: 0, input_count: 30, removed: [] }],
-        final_pairs: {
-          semantic_decisions: [{
-            left_id: left.id, right_id: right.id, similarity: 0.85,
-            verdict: "same_answer", reason: "Cùng chủ đề"
-          }]
-        }
-      }
-    }
-  };
+  const humanRun = { ...failedBatch, id: "human-review", status: "needs_review", result: {
+    ...failedBatch.result, candidate_prompts: filtered.prompts,
+    comparison_prompts: filtered.prompts, report: { ...baseReport,
+      rounds: [{ round: 0, input_count: 30, removed: [] }],
+      final_pairs: { semantic_decisions: [{ left_id: left.id, right_id: right.id, similarity: 0.85,
+        verdict: "same_answer", reason: "Cùng chủ đề" }, { left_id: left.id, right_id: third.id, similarity: 0.897,
+        verdict: "same_answer", reason: "Cùng chủ đề" }] } } } };
   await page.route("**/api/b04/inputs", route => {
     if (route.request().method() === "POST") {
       expect(route.request().postDataJSON()).toMatchObject({
@@ -338,8 +339,22 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.reload({ waitUntil: "domcontentloaded" });
   const saveReview = page.getByRole("button", { name: "Kiểm tra và lưu tập đã rà" });
   await expect(page.getByText("Xem toàn bộ", { exact: false })).toBeVisible();
-  await page.getByRole("radio", { name: "Giữ cả hai" }).check();
-  await expect(page.getByText("Đã quyết định 1/1 cặp", { exact: true })).toBeVisible();
+  await expect(page.getByText("Chưa chọn", { exact: true })).toHaveCount(2);
+  // 0.897 must not read as the 90% limit while "Giữ cả hai" is still allowed.
+  await expect(page.locator(".b04-pair-score").nth(1)).toHaveText("giống 89%");
+  await expect(page.getByRole("radio", { name: "Giữ cả hai" }).nth(1)).toBeEnabled();
+  // A question in two open pairs is named once, with a one-click drop that settles both.
+  const shared = page.getByLabel("Câu nằm trong nhiều cặp");
+  await expect(shared).toContainText(`${left.id} có trong 2 cặp (cặp 1, cặp 2).`);
+  await page.getByRole("button", { name: `Bỏ ${left.id}` }).click();
+  await expect(page.getByText("Đã chọn 2/2 cặp", { exact: true })).toBeVisible();
+  await expect(shared).toHaveCount(0);
+  await page.getByRole("radio", { name: `Chỉ giữ ${left.id}` }).first().check();
+  await expect(page.getByText("Đang giữ 29 câu", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sinh thêm 1 câu và kiểm tra" })).toBeEnabled();
+  await page.getByLabel("Báo cáo B04").screenshot({ path: ".local/b04-pair-review.png" });
+  await page.getByRole("radio", { name: "Giữ cả hai" }).first().check();
+  await expect(page.getByText("Đã chọn 1/2 cặp", { exact: true })).toBeVisible();
   await expect(page.getByText("Đang giữ 30 câu", { exact: true })).toBeVisible();
   await expect(saveReview).toBeEnabled();
   await saveReview.click();
@@ -412,7 +427,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveCount(0);
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toHaveCount(0);
+  await expect(navigation.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeVisible();
   await expect(page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Thanh điều hướng chính" })
     .getByRole("button", { name: "Folia, về trang chủ" })).toBeVisible();

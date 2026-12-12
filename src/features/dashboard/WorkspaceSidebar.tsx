@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
+  ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
   FileText,
@@ -58,6 +59,7 @@ interface WorkspaceSidebarProps {
   onArticlePublish?: () => void;
   onArticleRestored?: () => Promise<void>;
   onSelectQuestions: () => void;
+  onSelectVisibility?: () => void;
   onOpenSources: () => void;
   onOpenCalendar: () => void;
   onOpenBrand: () => void;
@@ -93,6 +95,7 @@ export default function WorkspaceSidebar({
   onArticlePublish,
   onArticleRestored,
   onSelectQuestions,
+  onSelectVisibility,
   onOpenSources,
   onOpenCalendar,
   onOpenBrand,
@@ -305,8 +308,8 @@ export default function WorkspaceSidebar({
               <div className="ws-nav-job-group">
                 <button
                   type="button"
-                  className={`ws-nav-item${activePage === "prompt-dedup" || activePage === "brand-visibility" ? " is-active" : ""}`}
-                  aria-current={activePage === "prompt-dedup" || activePage === "brand-visibility" ? "page" : undefined}
+                  className={`ws-nav-item${activePage === "prompt-dedup" ? " is-active" : ""}`}
+                  aria-current={activePage === "prompt-dedup" ? "page" : undefined}
                   onClick={navAction(onSelectQuestions)}
                 >
                   <MessageSquareText size={15} aria-hidden="true" />
@@ -338,6 +341,18 @@ export default function WorkspaceSidebar({
                   </button>
                 )}
               </div>
+
+              {canManageBrand && onSelectVisibility && (
+                <button
+                  type="button"
+                  className={`ws-nav-item${activePage === "brand-visibility" ? " is-active" : ""}`}
+                  aria-current={activePage === "brand-visibility" ? "page" : undefined}
+                  onClick={navAction(onSelectVisibility)}
+                >
+                  <ChartNoAxesColumnIncreasing size={15} aria-hidden="true" />
+                  <span>Đo độ hiện diện</span>
+                </button>
+              )}
             </div>
 
             {articleControls && (

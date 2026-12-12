@@ -69,13 +69,12 @@ for (const uc of ["UC-01", "UC-07"] as const) {
     await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
     await page.evaluate(() => document.fonts.ready);
     await expect(page.locator('.admin-eval-layout > .table-scroll')).toBeVisible();
-    await expect(page.getByRole('link',{name:'Mở trang chấm'})).toBeVisible();
+    await expect(page.getByRole('link',{name:'Mở trang nghiệm thu'})).toBeVisible();
     await expect(page.getByRole('checkbox')).toHaveCount(0);
     await expect(page.getByRole('button',{name:/Chấm toàn bộ|Bắt đầu lượt/})).toHaveCount(0);
     await expect(page.getByText('Offline test stub',{exact:false})).toHaveCount(0);
-    await page.locator('.brand-eval-proof summary').click();
-    if(uc==='UC-01') await expect(page.getByText(/Chấm lại 40 câu không cập nhật/)).toBeVisible();
-    else await expect(page.getByText(/6\/6 tình huống đạt trên nguồn kiểm thử/)).toBeVisible();
+    if(uc==='UC-01') await expect(page.locator('.uc01-summary')).toContainText('3/5 tình huống đạt');
+    else await expect(page.locator('.uc01-summary')).toContainText('5/6 đạt');
     await page.setViewportSize({width:1366,height:950});
     await page.mouse.move(0,0);
     await page.screenshot({path:`.local/test-artifacts/brand-panels/batch-overview-${uc}.png`,fullPage:true});
@@ -118,8 +117,12 @@ test("UC07 batch grading is explicit, can repeat and handles an old analyzer", a
   const start=page.getByRole('button',{name:'Bắt đầu chấm',exact:true});
   await expect(start).toBeEnabled();
   await expect(page.getByText(/Báo cáo cả bộ dùng bộ phân tích cũ/)).toBeVisible();
+  await start.click();
+  await page.getByRole('dialog').getByRole('button',{name:'Hủy'}).click();
+  expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
   for(let i=0;i<2;i++) {
     await start.click();
+    await page.getByRole('dialog').getByRole('button',{name:'Chấm',exact:true}).click();
     await expect(start).toBeEnabled();
   }
   await expect(page.getByText(/Báo cáo cả bộ dùng bộ phân tích cũ/)).toHaveCount(0);
@@ -212,17 +215,10 @@ test("one action generates, saves and starts dedup exactly once", async ({
     page.getByText("Cần bạn rà soát các cặp câu", { exact: true }),
   ).toBeVisible();
   const calls = await page.evaluate(() => (window as any).workflowCalls);
-  expect(
-    calls.filter((c: any) => c.path.endsWith("/prompts") && c.body),
-  ).toHaveLength(1);
-  const runs = calls.filter((c: any) => c.path === "/api/b04/runs" && c.body);
-  expect(runs).toHaveLength(1);
-  expect(runs[0].body).toMatchObject({
-    max_refills: 3,
-    confirm_provider: true,
-    refill_policy: "automatic",
-  });
-  expect(calls.filter((c: any) => c.path.endsWith("/analyze"))).toHaveLength(0);
+  // One request starts the server job; the page itself neither saves the set nor starts dedup.
+  const sent = calls.filter((c: any) => c.body && !c.path.endsWith("/preview"));
+  expect(sent.map((c: any) => c.path.split("/").pop())).toEqual(["prompt-jobs"]);
+  expect(sent[0].body).toEqual({ topics: ["Chọn túi đi học"], activate: false });
   await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-review-1440.png", fullPage: true });
   // While the pairs wait for review the progress line says so; a disabled run card would only repeat it.
   await expect(
@@ -237,6 +233,35 @@ test("one action generates, saves and starts dedup exactly once", async ({
       page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     )
     .toBe(true);
+});
+
+test("a run started before a reload is shown and its result opens", async ({ page }) => {
+  await page.setContent('<html><body></body></html>');
+  await page.evaluate(() => Object.assign(window, { jobRunning: true }));
+  await mount(page, false, true);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  await expect(page.getByText(/Đang sinh câu hỏi cho \d chủ đề/)).toBeVisible();
+  // The topic form stays locked, so a second paid run cannot start.
+  await expect(page.getByRole("button", { name: "Tạo bộ câu hỏi", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-job-running-1440.png", fullPage: true });
+  await page.evaluate(() => Object.assign(window, { jobRunning: false }));
+  await expect(page.getByText("Cần bạn rà soát các cặp câu", { exact: true })).toBeVisible();
+  const calls = await page.evaluate(() => (window as any).workflowCalls);
+  expect(calls.filter((c: any) => c.body)).toHaveLength(0);
+});
+
+test("a failed run says why and offers one retry", async ({ page }) => {
+  await page.setContent('<html><body></body></html>');
+  await page.evaluate(() => Object.assign(window, { jobFailure: true }));
+  await mount(page, false, true);
+  await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
+  await page.getByLabel("Chủ đề được chọn").fill("Chọn túi đi học");
+  await page.getByRole("button", { name: "Tạo bộ câu hỏi", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Chưa tạo được bộ câu hỏi đạt chuẩn.");
+  await page.evaluate(() => Object.assign(window, { jobFailure: false }));
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByText("Cần bạn rà soát các cặp câu", { exact: true })).toBeVisible();
 });
 
 test("opening a saved workflow never starts provider calls automatically", async ({
@@ -255,24 +280,32 @@ test("opening a saved workflow never starts provider calls automatically", async
 });
 
 
-test('UC01 grades all 40 questions regardless of the selected question or filter', async ({page}) => {
+test('UC01 acceptance run needs confirmation and sends the token cap', async ({page}) => {
+  await page.setViewportSize({width:1366,height:900});
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(()=>Object.assign(window,{evaluation:'UC-01',evaluationLegacy:true,uc01Report:'',uc01Nav:[]}));
+  await page.addScriptTag({content:bundle});
+  await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
+  const start=page.getByRole('button',{name:'Chạy lượt nghiệm thu'});
+  await start.click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toContainText('Khoảng 200.000 token');
+  await expect(dialog).toContainText('300.000');
+  await dialog.getByRole('button',{name:'Hủy'}).click();
+  expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
+  await start.click();
+  await page.getByRole('dialog').getByRole('button',{name:'Chạy',exact:true}).click();
+  const calls=await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body));
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({path:'/api/admin/evaluations/brand-model/intent',body:{confirm_provider:true,include_scenarios:true,token_budget:300000}});
+});
+
+test('UC01 grading page links to the acceptance page instead of starting a run', async ({page}) => {
   await page.setContent('<div id="root"></div>');
   await page.evaluate(()=>Object.assign(window,{evaluation:'UC-01',evaluationLegacy:true,brandReader:true}));
   await page.addScriptTag({content:bundle});
-  await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
-  await page.getByRole('combobox',{name:'Lọc kết quả'}).selectOption('mismatch');
-  await page.getByRole('button',{name:'Bắt đầu chấm',exact:true}).click();
-  const calls=await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body));
-  expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatchObject({path:'/api/admin/evaluations/brand-model/intent',body:{confirm_provider:true,new_run:true,include_scenarios:true}});
-  await expect(page.getByRole('region',{name:'Chấm cả bộ'}).getByRole('checkbox')).toHaveCount(0);
-  await page.getByRole('combobox',{name:'Lọc kết quả'}).selectOption('all');
-  await page.locator('.brand-case-browser-list button').first().click();
-  await page.setViewportSize({width:1366,height:1000});
-  await page.mouse.move(0,0);
-  await page.screenshot({path:'.local/test-artifacts/brand-panels/batch-grading-UC01.png',fullPage:true});
-  await page.setViewportSize({width:390,height:844});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+  await expect(page.getByRole('link',{name:'Chạy lượt mới ở trang nghiệm thu'})).toHaveAttribute('href','#admin/evaluations/UC-01/nghiem-thu');
+  await expect(page.getByRole('button',{name:'Bắt đầu chấm',exact:true})).toHaveCount(0);
 });
 
 
@@ -290,6 +323,7 @@ test('batch progress disables duplicate starts and stops polling after completio
     };
   });
   await page.getByRole('button',{name:'Bắt đầu chấm',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Chấm',exact:true}).click();
   await expect(page.getByRole('progressbar')).toHaveAttribute('value','10');
   await expect(page.getByRole('button',{name:'Đang chấm…',exact:true})).toBeDisabled();
   await expect(page.getByRole('progressbar')).toHaveCount(0);
@@ -313,40 +347,79 @@ test('continuing a partial suite preserves completed predictions', async ({page}
   const resume=page.getByRole('button',{name:'Tiếp tục',exact:true});
   await expect(resume).toBeEnabled();
   await resume.click();
+  await page.getByRole('dialog').getByRole('button',{name:'Chấm',exact:true}).click();
   const calls=await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body));
   expect(calls).toHaveLength(1);
   expect(calls[0].body).toEqual({confirm_provider:true,new_run:false});
 });
 
 
-test('UC01 campaign separates processed scenarios from passing scenarios', async ({page}) => {
+test('UC01 acceptance page maps runs to the course criteria without model calls', async ({page}) => {
   await page.setViewportSize({width:1366,height:1000});
   await page.setContent('<div id="root"></div>');
-  await page.evaluate(()=>Object.assign(window,{evaluation:'UC-01',evaluationLegacy:true,brandReader:true}));
+  await page.evaluate(()=>Object.assign(window,{evaluation:'UC-01',evaluationLegacy:true,uc01Report:'',uc01Nav:[]}));
   await page.addScriptTag({content:bundle});
-  await page.getByRole('heading',{name:'UC-01 · 40 câu hỏi + 5 tình huống'}).waitFor();
-  await page.evaluate(()=> {
-    const original=window.fetch;
-    window.fetch=async (url,options)=> {
-      const response=await original(url,options); const value=await response.json();
-      value.campaign={id:'fixture',state:'completed',phase:'scenarios',intent_completed:40,scenarios_completed:5,scenarios_passed:1,token_budget:null,charged_tokens:12345,error:null,
-        scenarios:[{id:'full',status:'failed'},{id:'missing-products',status:'passed'},{id:'unverified-claim',status:'failed'},{id:'narrow-industry',status:'failed'},{id:'injection',status:'failed'}]};
-      value.scenario_details=value.campaign.scenarios.map((r:any)=>({id:r.id,available:true,scope:'Kiểm tra dữ liệu giả lập',input:{brief:'Brief mẫu',topics:['Sổ']},checks:[{id:'check',title:'Đối chiếu nguồn',expected:'Khớp brief',evidence:'Đoạn nguồn mẫu',passed:r.status==='passed'}],warnings:[],reasons:[],profile:{attributes:{name:'Thương hiệu mẫu'},missing_info:[],clarification_questions:[],provenance:[]},prompts:[],summary:{intent_counts:{}},pair_reviews:[],trace:[]}));
-      return new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
-    };
-  });
-  await page.getByRole('button',{name:'Tải lại',exact:true}).click();
   await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
-  const summary=page.getByRole('region',{name:'Kết quả lượt chấm UC01'});
-  await expect(summary).toContainText('40/40 đã chấm');
-  await expect(summary).toContainText('5/5 đã kiểm tra · 1 đạt');
-  await expect(summary.locator('.scenario-state').filter({hasText:'Chưa đạt'})).toHaveCount(4);
-  await summary.getByText('Brief đầy đủ',{exact:true}).click();
-  await expect(summary.getByText('Đoạn nguồn mẫu',{exact:false}).first()).toBeVisible();
-  await summary.getByText('Đầu vào · Brief và chủ đề',{exact:true}).first().click();
-  await expect(summary.getByText('Brief mẫu',{exact:true}).first()).toBeVisible();
-  await expect(summary.getByRole('button',{name:/chấm/i})).toHaveCount(0);
-  await page.screenshot({path:'.local/test-artifacts/brand-panels/scenario-evidence-detail.png',fullPage:true});
+  await page.evaluate(() => document.fonts.ready);
+  const criteria=page.getByRole('region',{name:'Tiêu chí của đề bài'});
+  await expect(criteria.getByRole('row',{name:/Không trùng ý/})).toContainText('Chưa đạt');
+  await expect(criteria.getByRole('row',{name:/Không trùng ý/})).toContainText('1/2 lượt');
+  await expect(criteria.getByRole('row',{name:/Đầu ra đúng schema/})).toContainText('2/2 lượt');
+  const runs=page.getByRole('region',{name:'Các lượt chạy'});
+  await expect(runs).toContainText('8/10 tình huống đạt (80%)');
+  await expect(runs.getByRole('row',{name:/Lượt 2 · 07\/12\/2026/})).toContainText('210.000');
+  await expect(runs.getByRole('row',{name:/Lượt 2/}).getByRole('cell').last()).toHaveText('Chưa có');
+  // Default case is the first failing one of the newest run.
+  const detail=page.getByRole('region',{name:'Chi tiết tình huống'});
+  await expect(detail.getByRole('tab',{name:'Brief đầy đủ'})).toHaveAttribute('aria-selected','true');
+  await expect(detail).toContainText('Chưa đủ 30 câu');
+  await expect(detail).not.toContainText('too_few_prompts');
+  await expect(detail).toContainText('0,931');
+  const dropped=detail.locator('.uc01-reasons[data-tone="notice"]');
+  await expect(detail.getByRole('heading',{name:'Câu tự bỏ do cùng câu trả lời'})).toBeVisible();
+  await expect(dropped).toContainText('Bỏ p-31, giữ p-20, cosine 0,84. Bộ rà cặp: Cùng so giá hai cỡ sổ.');
+  await expect(dropped).toContainText('p-31: Sổ A5 hay A6 rẻ hơn khi ghi hạn nộp?');
+  await detail.getByRole('button',{name:/Giao dịch 6/}).click();
+  await expect(detail.locator('.uc01-prompt-table tbody tr')).toHaveCount(6);
+  await runs.getByRole('row',{name:/Lượt 1 · 07\/12\/2026/}).getByRole('button',{name:'Thiếu sản phẩm: Đạt'}).click();
+  await expect(detail.getByRole('tab',{name:'Thiếu sản phẩm'})).toHaveAttribute('aria-selected','true');
+  await expect(detail).toContainText('sản phẩm, tên khác');
+  await expect(detail).toContainText('Thương hiệu bán những sản phẩm nào?');
+  expect(await page.evaluate(()=>(window as any).uc01Nav.at(-1))).toBe('admin/evaluations/UC-01/nghiem-thu/trial-scenario-uc01-20261207/missing-products');
+  await expect(page.getByRole('region',{name:'40 câu ý định'})).toContainText('Chưa kiểm chéo độc lập');
+  await page.mouse.move(0,0);
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance.png',fullPage:true});
+  expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
+});
+
+
+test('UC07 acceptance page reads scenarios and before/after measurements without model calls', async ({page}) => {
+  await page.setViewportSize({width:1366,height:1000});
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(()=>Object.assign(window,{evaluation:'UC-07',evaluationLegacy:true,uc07Report:'',uc01Nav:[]}));
+  await page.addScriptTag({content:bundle});
+  await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
+  await page.evaluate(() => document.fonts.ready);
+  const criteria=page.getByRole('region',{name:'Tiêu chí của đề bài'});
+  await expect(criteria.getByRole('row',{name:/Answer engine trên mini-web/})).toContainText('Chờ gói mini-web');
+  await expect(criteria.getByRole('row',{name:/Lỗi 429 và timeout/})).toContainText('Đạt');
+  await expect(criteria.getByRole('row',{name:/Nhận diện lượt nhắc/})).toContainText('Tình huống: 0/1 lượt');
+  await expect(criteria.getByRole('row',{name:/Đủ 5 chỉ số/})).toContainText('1 lần đo đủ 3 lần chạy');
+  // Default case is the failing one.
+  const detail=page.getByRole('region',{name:'Chi tiết tình huống'});
+  await expect(detail.getByRole('tab',{name:'Bí danh, không dấu, lỗi gõ'})).toHaveAttribute('aria-selected','true');
+  await expect(detail.locator('mark[data-entity=brand]')).toHaveText('Cửa Hàng Mẫu');
+  await detail.getByRole('tab',{name:'Lỗi 429 và timeout'}).click();
+  await expect(detail).toContainText('1 giây, 2 giây');
+  await expect(detail).toContainText('429 quá giới hạn, hết thời gian chờ');
+  const measure=page.getByRole('region',{name:'Lần đo Trước và Sau'});
+  await expect(measure.getByRole('row',{name:/Lượt nhắc/})).toContainText('1,5 ± 0,5');
+  await expect(measure.getByRole('row',{name:/Tỷ trọng lượt nhắc/})).toContainText('80% ± 10%');
+  await expect(measure.getByRole('row',{name:/Trích dẫn website/}).getByRole('cell').nth(2)).toHaveText('Chưa có');
+  await expect(page.getByRole('region',{name:'50 câu trả lời gán nhãn'})).toContainText('Chưa kiểm chéo độc lập');
+  await page.mouse.move(0,0);
+  await page.screenshot({path:'.local/test-artifacts/brand-panels/uc07-acceptance.png',fullPage:true});
+  expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
 });
 
 
@@ -450,4 +523,62 @@ test("UC07 results lead with a plain summary and a new run reuses the checklist"
   expect(run?.body).toMatchObject({ run_id: "run-1", confirm_provider: true, revision_id: "rev-1", prompt_ids: ["p1", "p2"], source_snapshot_ids: ["snap-1"], max_calls: 16, max_tokens: 168000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("B03 failure shows the rejected question and the review reason", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent('<html><body><div id="root"></div></body></html>');
+  await page.evaluate(() => Object.assign(window, { promptFailure: true }));
+  await page.addScriptTag({ content: bundle });
+  const panel = page.getByRole("region", { name: "Sinh và kiểm tra bộ câu hỏi" });
+  await panel.getByRole("textbox").first().fill("Chọn hạt cà phê để pha cold brew");
+  await panel.getByRole("button", { name: "Sinh bộ câu hỏi" }).click();
+  const issues = panel.locator(".prompt-issues > ul > li");
+  await expect(issues.nth(0)).toContainText("Câu thứ 2");
+  await expect(issues.nth(0)).toContainText("Đặt mua hạt cà phê pha cold brew ở đâu?");
+  await expect(issues.nth(0)).toContainText("Câu hỏi nơi bán nhưng chưa nêu cửa hàng nào.");
+  // An empty reason says so instead of leaving the row unexplained.
+  await expect(issues.nth(1)).toContainText("Làm sao hủy đơn hạt cà phê đã đặt?");
+  await expect(issues.nth(1)).toContainText("Model không ghi lý do.");
+});
+
+test("saved set after B04 shows how many questions each intent has", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent('<html><body><div id="root"></div></body></html>');
+  await page.evaluate(() => Object.assign(window, { promptPassed: true }));
+  await page.addScriptTag({ content: bundle });
+  await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") });
+  await page.addStyleTag({ content: fontCss });
+  await page.evaluate(() => document.fonts.ready);
+  const stats = page.getByRole("region", { name: "Thống kê bộ câu hỏi" });
+  const toggle = page.getByRole("button", { name: /^Thống kê/ });
+  await expect(stats).toHaveCount(0);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-stats-closed-1440.png" });
+  await toggle.click();
+  const intents = stats.locator(".prompt-summary-section > .prompt-summary-rows button");
+  await expect(intents).toHaveCount(4);
+  await expect(intents.locator(".prompt-summary-name")).toHaveText(["Tìm hiểu", "Điều hướng", "Cân nhắc mua", "Giao dịch"]);
+  const numbers = (await intents.locator(".prompt-summary-count").allTextContents()).map(Number);
+  expect(numbers.reduce((a, b) => a + b, 0)).toBe(30);
+  await expect(stats.locator(".prompt-summary-mention .prompt-summary-count")).toHaveText(/^\d+$/);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-final-counts-1440.png" });
+  // Beside the table when there is room, so a filter chosen here shows its rows at once.
+  const table = page.getByRole("region", { name: "Bảng câu hỏi" });
+  const beside = async () => (await stats.boundingBox())!.x >= (await table.boundingBox())!.x + (await table.boundingBox())!.width - 1;
+  expect(await beside()).toBe(true);
+  await intents.nth(1).click();
+  await expect(table.locator("tbody tr")).toHaveCount(numbers[1]);
+  await intents.nth(1).click();
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-stats-1100.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/questions-stats-390.png" });
+  expect(await beside()).toBe(false);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await stats.getByRole("button", { name: "Đóng thống kê" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(stats).toHaveCount(0);
+  await expect(toggle).toBeFocused();
 });

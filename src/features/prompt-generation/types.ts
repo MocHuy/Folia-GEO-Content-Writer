@@ -25,6 +25,10 @@ export interface RuleReport {
   detected_mentions?: { index: number; prompt_id: string; mentions_brand: boolean }[];
   semantic_quality: string;
   semantic_dedup: string;
+  /** Model-assisted review of the last attempt; reason is empty when every criterion passed. */
+  quality_review?: { judgments: { id: string; reason?: string }[] } | null;
+  /** Why the intent review call failed, one code per try (e.g. timeout_read). */
+  intent_review_causes?: string[];
 }
 export interface PromptSet {
     schema_version: string; id: string; version: number;
@@ -50,7 +54,10 @@ export interface PromptHandoff {
   integrated?: boolean;
   /** A set is saved and shown by Lọc trùng below: fold the topic form to one line, hide the pre-dedup table. */
   collapsed?: boolean;
-  onGenerated?: (result: PromptResult) => Promise<void>;
+  /** Starts the server job that generates, saves and dedups; the panel then only waits for it. */
+  start?: (topics: string[]) => void;
+  /** Why the last server job failed, with the rejected questions. */
+  failure?: PromptFailure;
   onProgress?: (phase: string) => void;
   onResultChange: (result: PromptResult | undefined) => void;
   savedSet?: PromptSet;
@@ -74,6 +81,8 @@ export interface PromptFailure {
   error: { code: string; message: string; issues: RuleIssue[];
     clarification_questions: { field: string; question: string }[] };
   attempts: number; repairs: number; report: RuleReport | null;
+  /** Rows of the last attempt; not saved, shown only to explain the issues. */
+  candidate_prompt_set?: { prompts: Prompt[] } | null;
 }
 export type PromptGenerator = (brand: BrandProfile, topics: string[]) => Promise<PromptResult | PromptFailure>;
 

@@ -4,10 +4,10 @@ import type { Workspace } from "../../types";
 
 export const MIN_PROMPTS_TO_WRITE = 30;
 
-type SavedPromptInput = {
-  origin?: string;
-  brand?: { name?: string; attributes?: { name?: string } };
-  prompt_set?: { prompts?: { text?: string }[] };
+type SavedDedupRun = {
+  status?: string;
+  input?: { origin?: string; brand?: { name?: string; attributes?: { name?: string } } };
+  result?: { prompt_set?: { prompts?: { text?: string }[] } | null };
 };
 
 type WordPressStatus = {
@@ -61,26 +61,28 @@ export function useNewsroomSetup(
     const brandName = (workspace?.brand?.name || "").trim().toLowerCase();
 
     Promise.allSettled([
-      api<SavedPromptInput[]>("/b04/inputs", { signal: controller.signal, headers }),
+      api<SavedDedupRun[]>("/b04/runs", { signal: controller.signal, headers }),
       api<unknown[]>("/content-calendars", { signal: controller.signal, headers }),
       api<WordPressStatus>("/wordpress", { signal: controller.signal, headers }),
     ]).then(([promptsRes, calendarsRes, wpRes]) => {
       if (controller.signal.aborted) return;
 
+      // Only a set that passed B04 (30 questions, cosine below 0.9) opens the gate, the same sets
+      // UC07 accepts for measurement; unfinished sets no longer add up across runs.
       if (promptsRes.status === "fulfilled" && Array.isArray(promptsRes.value)) {
-        const seen = new Set<string>();
-        for (const item of promptsRes.value) {
-          if (item.origin === "fixture") continue;
-          const itemBrand = (item.brand?.attributes?.name || item.brand?.name || "")
+        let best = 0;
+        for (const run of promptsRes.value) {
+          if (run.status !== "passed" || run.input?.origin === "fixture") continue;
+          const runBrand = (run.input?.brand?.attributes?.name || run.input?.brand?.name || "")
             .trim()
             .toLowerCase();
-          if (brandName && itemBrand && itemBrand !== brandName) continue;
-          for (const prompt of item.prompt_set?.prompts ?? []) {
-            const text = prompt?.text?.trim().toLowerCase();
-            if (text) seen.add(text);
-          }
+          if (brandName && runBrand && runBrand !== brandName) continue;
+          const texts = new Set((run.result?.prompt_set?.prompts ?? [])
+            .map((prompt) => prompt?.text?.trim().toLowerCase())
+            .filter(Boolean));
+          best = Math.max(best, texts.size);
         }
-        setPromptCount(seen.size);
+        setPromptCount(best);
       }
 
       if (calendarsRes.status === "fulfilled" && Array.isArray(calendarsRes.value)) {

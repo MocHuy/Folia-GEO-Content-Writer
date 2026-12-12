@@ -25,6 +25,10 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/b04/inputs", (route) => route.fulfill({ json: [
     { origin: "provider", prompt_set: { topics: ["Sản phẩm Sony"], prompts } },
   ] }));
+  // The 30-question gate counts only sets that passed B04.
+  await page.route("**/api/b04/runs", (route) => route.fulfill({ json: [
+    { status: "passed", input: { origin: "provider" }, result: { prompt_set: { topics: ["Sản phẩm Sony"], prompts } } },
+  ] }));
   await page.route("**/api/articles", (route) => route.request().method() === "POST"
     ? route.fulfill({ status: 400, json: { error: "Đã nhận payload kiểm thử ngoại tuyến." } })
     : route.continue());

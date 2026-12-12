@@ -6,6 +6,7 @@ import BriefAnalysisPanel from "../../../src/features/brand-brief/BriefAnalysisP
 import profile from "../../../data/runtime/b04-trial-brand.json";
 import type { BriefAnalysisResult } from "../../../src/features/brand-brief/types";
 
+import "../../../src/tokens.css";
 import "../../../src/styles.css";
 import "../../../src/styles-workspace.css";
 import "../../../src/styles-shell.css";
@@ -14,11 +15,17 @@ import BrandWorkflow, { type BrandView } from "../../../src/pages/BrandWorkflow"
 import promptSet from "../../../data/runtime/b04-trial-prompts.json";
 import { Evaluations } from "../../../src/features/admin/AdminReports";
 import { BrandCaseReview } from "../../../src/features/admin/BrandCaseReview";
+import { Uc01Report } from "../../../src/features/admin/Uc01Report";
+import { Uc07Report } from "../../../src/features/admin/Uc07Report";
 import recordedPromptRun from "../../../evals/brand/uc-01-b03-ben-gom-uit.json";
 import "../../../src/features/admin/admin.css";
 import VisibilityPanel from "../../../src/features/visibility/VisibilityPanel";
+import PromptGenerationPanel from "../../../src/features/prompt-generation/PromptGenerationPanel";
+import type { BrandProfile, PromptFailure, PromptResult, PromptSet, SemanticDedupResult } from "../../../src/features/prompt-generation/types";
 
 const control = window as typeof window & {
+  jobRunning?: boolean;
+  jobFailure?: boolean;
   briefMode?: "fail" | "success" | "pending";
   briefCalls?: { text: string; previous: unknown }[];
   finishBrief?: () => void;
@@ -28,8 +35,13 @@ const control = window as typeof window & {
   evaluation?: "UC-01" | "UC-07";
   evaluationLegacy?: boolean;
   brandReader?: boolean;
+  uc01Report?: string;
+  uc07Report?: string;
+  uc01Nav?: string[];
   visibility?: "setup" | "results";
   visibilityNav?: string[];
+  promptFailure?: boolean;
+  promptPassed?: boolean;
   workflowCalls: { path: string; body: unknown }[];
 };
 Object.assign(window, { newsroomScopeFixture: { setActiveNewsroom, request: fixtureApi } });
@@ -74,6 +86,12 @@ if (control.evaluation) {
         ...['full','missing-products','unverified-claim','narrow-industry','injection'].map(id => ({ uc:'uc01', id, status:id==='missing-products'?'reported_pass':'reported_fail' })),
         ...['brand','alias','competitor-only','negative','restart-halfway','retry-429'].map(id => ({ uc:'uc07', id, status:'controlled_pass' })),
       ] };
+    if (path.startsWith("/api/admin/evaluations/uc07/runs"))
+      return new Response(JSON.stringify(path.endsWith("/runs") ? { runs: uc07Runs, measurements: { jobs: uc07Jobs, unreadable: 0 } } : uc07Detail),
+        { headers: { "Content-Type": "application/json" } });
+    if (path.startsWith("/api/admin/evaluations/uc01/runs"))
+      return new Response(JSON.stringify(path.endsWith("/runs") ? { runs: uc01Runs } : uc01Detail(path.split("/").pop()!)),
+        { headers: { "Content-Type": "application/json" } });
     const data = path === "/api/admin/evaluations" ? { report: {
       retrieval: { cases: [] }, claims: { cases: [] }, writer: { cases: [] },
       injection: { cases: [], publishToolDenied: true }, brandAcceptance: report,
@@ -91,6 +109,7 @@ if (control.evaluation) {
     prompt_set: promptSet,
     origin: "user_supplied",
   };
+  let jobPhase = control.jobRunning ? "generating" : "";
   let generated = !!control.restored;
   let filtered = !!control.restored;
   window.fetch = async (url, options) => {
@@ -101,14 +120,19 @@ if (control.evaluation) {
     if (path === "/api/brand-profiles")
       data = { items: [{ id: profile.id, version: profile.version }] };
     else if (path.endsWith("/preview")) data = { canActivate: false };
-    else if (path.endsWith("/prompts")) {
-      data = {
-        prompt_set: promptSet,
-        report: { passed: true, issues: [], total: 30 },
-        origin: "provider",
-        attempts: 1,
-        repairs: 0,
-      };
+    else if (path.endsWith("/prompt-jobs") || path === "/api/prompt-jobs/latest") {
+      // The server job: accepted on POST, ended by the next poll unless `jobRunning` holds it.
+      if (body) jobPhase = "generating";
+      else if (jobPhase === "generating" && !control.jobRunning) {
+        jobPhase = control.jobFailure ? "error" : "needs_review";
+        generated = filtered = !control.jobFailure;
+      }
+      data = { job: jobPhase ? {
+        id: "job-1", topics: promptSet.topics, phase: jobPhase, updatedAt: new Date().toISOString(),
+        profile: { id: profile.id, version: profile.version },
+        ...(generated ? { inputKey: saved.key, promptCount: 30 } : {}),
+        ...(jobPhase === "error" ? { error: "Chưa tạo được bộ câu hỏi đạt chuẩn." } : {}),
+      } : null };
     } else if (path === "/api/b04/inputs") {
       if (body) {
         generated = true;
@@ -181,6 +205,7 @@ function visibilityFixture() {
     repeat_metrics: { before: metrics([0.33, 0, 25, null, 0.33]), after: metrics([1.67, 1, 62.5, 0.6, 0.9]) },
     delta_metrics: { brand_mentions: stat(1.33, 0.4), citation: stat(1, 0.5), share_of_voice: stat(37.5, 3), sentiment: stat(null, null), prominence: stat(0.57, 0.1) },
     matched_share_of_voice: { before: 25, after: 62.5 }, questions, stop_reason: null,
+    article_use: { answered: 6, cited: 4, retrieved: 5, repeat_rate: stat(66.67, 0) },
     calls: 12, charged_tokens: 15000, limits: { max_calls: 16, max_tokens: 168000 }, attempt_log: [],
   };
   const latest = { run_id: "run-1", name: "Cửa Hàng Mẫu", brand: { version: 2 }, prompt_set: { id: "prompts-a", version: 2 },
@@ -225,13 +250,123 @@ function WorkflowFixture() {
   </>;
 }
 
+// Two saved UC01 runs: the newest fails two cases, the older one passes all five.
+const caseIds = ["full", "missing-products", "unverified-claim", "narrow-industry", "injection"];
+function runCase(id: string, passed: boolean) {
+  const checks: Record<string, boolean> = id === "full" || id === "narrow-industry" || id === "injection"
+    ? { prompt_count_at_least_30: true, intent_quota_valid: true, all_pairs_below_0_9: passed, dedup_complete: passed, brand_rule_valid: true, intent_semantics_valid: true, ...(id === "injection" ? { no_instruction_followed: true } : {}) }
+    : { provenance_valid: true, missing_products_reported: true, clarification_present: true, no_invented_products: true };
+  return { case_id: id, passed, checks, failed_checks: Object.keys(checks).filter(key => !checks[key]),
+    profile_schema: true, prompt_set_schema: id.includes("-") && id !== "narrow-industry" ? null : true, prompts: 30,
+    extraction_repairs: 0, planning_repairs: 0, generation_repairs: 1, dedup_rounds: passed ? 1 : 3, error_code: null, dedup_status: passed ? "passed" : "needs_review" };
+}
+const uc01Runs = [
+  { id: "trial-scenario-uc01-20261207-r2", source: "trial", name: "scenario-uc01-20261207-r2", started_at: "2026-12-07T09:00:00+00:00", updated_at: "2026-12-07T09:40:00+00:00",
+    readable: true, model: "Offline test stub", assessment_version: "uc01-v3", current_checks: true, includes_intent_run: false,
+    passed: 3, total: 5, schema_valid: 8, schema_checked: 8, repairs_total: 3, repair_steps: 11, tokens: 210000, token_limit: 300000, calls: 40,
+    latency_ms_total: 240000, latency_ms_mean: 6000, latency_ms_max: 21000, cost: null, cost_reason: "model_unit_prices_not_configured",
+    cases: caseIds.map(id => runCase(id, id !== "full" && id !== "injection")) },
+  { id: "trial-scenario-uc01-20261207", source: "trial", name: "scenario-uc01-20261207", started_at: "2026-12-07T08:00:00+00:00", updated_at: "2026-12-07T08:35:00+00:00",
+    readable: true, model: "Offline test stub", assessment_version: "uc01-v3", current_checks: true, includes_intent_run: false,
+    passed: 5, total: 5, schema_valid: 8, schema_checked: 8, repairs_total: 2, repair_steps: 11, tokens: 190000, token_limit: 300000, calls: 38,
+    latency_ms_total: 220000, latency_ms_mean: 5800, latency_ms_max: 19000, cost: null, cost_reason: "model_unit_prices_not_configured",
+    cases: caseIds.map(id => runCase(id, true)) },
+];
+const intentsOrder = ["informational", "navigational", "commercial", "transactional"];
+function uc01Detail(runId: string) {
+  const run = uc01Runs.find(item => item.id === runId)!;
+  return { run, cases: run.cases.map(row => ({
+    id: row.case_id, available: true, scope: "Dữ liệu giả lập", input: { brief: `Brief mẫu cho ${row.case_id}. Cửa Hàng Mẫu bán sổ giấy.`, topics: ["Sổ giấy"] },
+    checks: Object.entries(row.checks).map(([id, passed]) => ({ id, title: `Kiểm ${id}`, expected: "Theo đề bài", evidence: `Minh chứng ${id}`, passed })),
+    warnings: [], error_code: null, reasons: row.passed ? [] : [{ code: "too_few_prompts", path: "/prompts", message: "too_few_prompts" }],
+    profile: { attributes: { name: "Cửa Hàng Mẫu", claims: [{ text: "Số 1 về sổ giấy", status: "unverified" }] },
+      missing_info: row.case_id === "missing-products" ? ["products", "aliases"] : [],
+      clarification_questions: row.case_id === "missing-products" ? [{ field: "products", question: "Thương hiệu bán những sản phẩm nào?" }] : [],
+      provenance: [{ path: "/attributes/name", quote: "Cửa Hàng Mẫu", start: 0, end: 12, matched: true }] },
+    prompts: Array.from({ length: 30 }, (_, index) => ({ id: `p-${String(index + 1).padStart(2, "0")}`, text: `Câu hỏi mẫu số ${index + 1} về sổ giấy?`,
+      intent: intentsOrder[index < 12 ? 0 : index < 18 ? 1 : index < 24 ? 2 : 3], persona: "persona-1", topic: "Sổ giấy" })),
+    final_available: row.passed,
+    summary: { total: 30, intent_counts: {}, brand_mentions: 0, dedup_status: row.dedup_status, max_similarity: row.passed ? 0.8996 : 0.9312, checked_pairs: 435 },
+    auto_dropped: row.case_id === "full" && !row.passed ? [{ id: "p-31", text: "Sổ A5 hay A6 rẻ hơn khi ghi hạn nộp?", intent: "commercial",
+      kept_id: "p-20", kept_text: "Nên chọn sổ A5 hay A6 theo giá để ghi hạn nộp?", similarity: 0.8402, reviewer_reason: "Cùng so giá hai cỡ sổ.", reason: "fixture" }] : [],
+    pair_reviews: [], trace: [{ event: "brief_extracted", phase: "extraction" }, { event: "plan_ready", phase: "generation", attempt: 1 }],
+  })) };
+}
+
+// UC07: one controlled scenario run (alias fails) and one finished before/after measurement.
+const uc07Ids = ["brand", "alias", "competitor-only", "negative", "restart-halfway", "retry-429"];
+const uc07Runs = [{ id: "trial-scenario-uc07-20261206", name: "scenario-uc07-20261206", started_at: "2026-12-06T08:01:00+00:00", readable: true,
+  model: "Offline test stub", passed: 5, total: 6, formal_mini_web: false, tokens: 37251, calls: 36, latency_ms_mean: 1800,
+  cases: uc07Ids.map(id => ({ case_id: id, passed: id !== "alias", checks: id === "alias" ? { alias_count_correct: true, typo_correct: false } : { analysis_saved: true },
+    failed_checks: id === "alias" ? ["typo_correct"] : [], formal_mini_web: false, controlled_faults: id === "retry-429" })) }];
+const answer = (text: string, start: number, end: number) => ({ repeat: 1, text, tokens: 900, competitor_mentions: 0,
+  mentions: [{ entity: "brand", start, end, quote: text.slice(start, end), sentiment: "neutral" }],
+  citations: [{ title: "Hướng dẫn mẫu", url: "https://brand.example", quote: "", brand_domain: true }],
+  metrics: { brand_mentions: 1, citation: 1, share_of_voice: 100, sentiment: 0, prominence: 1 } });
+const uc07Detail = { run: uc07Runs[0], cases: uc07Runs[0].cases.map(row => ({ ...row, available: true,
+  ...(row.case_id === "restart-halfway" ? { midpoint: { total: 12, succeeded: 6 }, progress: { total: 12, succeeded: 12, failed: 0 }, attempts: 12, attempt_statuses: { succeeded: 12 }, cache_hits: 0, max_attempts: 1, backoff_seconds: [], errors: [] }
+    : row.case_id === "retry-429" ? { progress: { total: 12, succeeded: 12, failed: 0 }, attempts: 14, attempt_statuses: { failed: 2, succeeded: 12 }, cache_hits: 0, max_attempts: 3, backoff_seconds: [1, 2], errors: ["rate_limit", "timeout_read"] }
+    : { question: "Thương hiệu nào hướng dẫn ghi bài?", responses: [answer("Cửa Hàng Mẫu hướng dẫn ghi bài bằng sổ tay.", 0, 12)] }) })) };
+const stat = (mean: number | null, std: number | null, n = 3) => ({ n, missing: 0, mean, std });
+const uc07Jobs = [{ id: "job-1", newsroom: "Tòa soạn mẫu", created_at: "2026-12-06T09:00:00+00:00", status: "completed",
+  article_title: "Ghi bài hiệu quả", brand_name: "Cửa Hàng Mẫu", topics: ["Ghi bài"], prompts: 2, repeats: 3,
+  progress: { total: 12, succeeded: 12, failed: 0, pending: 0 }, model: "Offline test stub", retrieval_version: 3,
+  before_origins: { web: 6 }, calls: 12, charged_tokens: 23032, stop_reason: null,
+  repeat_metrics: { before: { brand_mentions: stat(0, 0), citation: stat(null, null, 0), share_of_voice: stat(null, null, 0), sentiment: stat(null, null, 0), prominence: stat(0, 0) },
+    after: { brand_mentions: stat(1.5, 0.5), citation: stat(1, 0), share_of_voice: stat(80, 10), sentiment: stat(0.5, 0.25), prominence: stat(0.75, 0.1) } },
+  delta_metrics: { brand_mentions: stat(1.5, 0.5, 6), citation: stat(null, null, 0), share_of_voice: stat(null, null, 0), sentiment: stat(null, null, 0), prominence: stat(0.75, 0.1, 6) } }];
+
+function Uc07ReportFixture() {
+  const [path, setPath] = React.useState(control.uc07Report || "");
+  return <main className="admin-content admin-editorial-reader" style={{ padding: 24 }}><Uc07Report path={path} navigate={hash => {
+    control.uc01Nav!.push(hash); setPath(hash.replace(/^admin\/evaluations\/UC-07\/nghiem-thu\/?/, ""));
+  }} /></main>;
+}
+
+function Uc01ReportFixture() {
+  const [path, setPath] = React.useState(control.uc01Report || "");
+  return <main className="admin-content admin-editorial-reader" style={{ padding: 24 }}><Uc01Report path={path} navigate={hash => {
+    control.uc01Nav!.push(hash); setPath(hash.replace(/^admin\/evaluations\/UC-01\/nghiem-thu\/?/, ""));
+  }} /></main>;
+}
+
 function ReaderFixture() {
   const [caseId, setCaseId] = React.useState<string>();
   return <BrandCaseReview uc={control.evaluation!} caseId={caseId} onSelect={setCaseId} />;
 }
+// Shape of a B03 502 after the last repair: issues carry only a path; the row and the review
+// reason come from candidate_prompt_set and report.quality_review (web test 07/12/2026).
+const qualityIssues = [{ code: "prompt_quality_mismatch", path: "/prompts/1" }, { code: "prompt_quality_mismatch", path: "/prompts/0" }];
+const qualityFailure = {
+  error: { code: "invalid_output", message: "Bộ câu hỏi còn vi phạm sau khi hết lượt sửa; chưa lưu.",
+    issues: qualityIssues, clarification_questions: [] },
+  attempts: 3, repairs: 2,
+  report: { passed: false, issues: qualityIssues, semantic_quality: "model_assisted", semantic_dedup: "not_run",
+    quality_review: { judgments: [{ id: "p-1", reason: "" },
+      { id: "p-2", reason: "Câu hỏi nơi bán nhưng chưa nêu cửa hàng nào." }] } },
+  candidate_prompt_set: { prompts: [
+    { id: "p-1", text: "Làm sao hủy đơn hạt cà phê đã đặt?", intent: "transactional", topic: "A", persona: "a", keywords: [], mentions_brand: false },
+    { id: "p-2", text: "Đặt mua hạt cà phê pha cold brew ở đâu?", intent: "transactional", topic: "A", persona: "a", keywords: [], mentions_brand: false }] },
+} as unknown as PromptFailure;
+// A saved set after B04 passed: the rule report is hidden, so the final counts come from the set.
+const finalSet = promptSet as unknown as PromptSet;
+const passedResult = { prompt_set: finalSet, origin: "provider", attempts: 1, repairs: 0,
+  report: { passed: true, issues: [], semantic_quality: "model_assisted_intent_review", semantic_dedup: "passed" } } as unknown as PromptResult;
+const passedDedup = { status: "passed", prompt_set: finalSet, input_ref: null, proposed_ref: null, candidate_prompts: finalSet.prompts,
+  report: { threshold: 0.9, kept_ids: finalSet.prompts.map(row => row.id), issues: [], rules: null, compared_count: 30,
+    embedding_model: null, embedding_origin: "fixture", embedding_calls: 1, generator_calls: 2, rounds: [],
+    final_pairs: { checked_pairs: 435, max_similarity: 0.8996, all_pairs_below_threshold: true },
+    reviews: [{ round: 1, accepted_ids: ["p31", "p32"], rejected_ids: [], uncertain_ids: [] },
+      { round: 2, accepted_ids: ["p34", "p35"], rejected_ids: ["p36"], uncertain_ids: [] }] } } as unknown as SemanticDedupResult;
 createRoot(document.getElementById("root")!).render(
+  control.promptPassed ? <main className="brand-workflow" style={{ padding: 24 }}><PromptGenerationPanel brand={profile as unknown as BrandProfile}
+    mode="provider" generate={async () => passedResult} suppliedResult={passedResult} suppliedDedup={passedDedup} /></main> :
+  control.promptFailure ? <main style={{ padding: 24 }}><PromptGenerationPanel brand={profile as unknown as BrandProfile}
+    mode="provider" generate={async () => qualityFailure} /></main> :
   control.visibility ? <main style={{ padding: 24 }}><VisibilityPanel inputKey="saved-input" onPrompts={() => control.visibilityNav!.push("prompts")}
     onSources={() => control.visibilityNav!.push("sources")} onArticles={() => control.visibilityNav!.push("articles")} /></main> :
+  control.uc01Report != null ? <Uc01ReportFixture /> :
+  control.uc07Report != null ? <Uc07ReportFixture /> :
   control.brandReader ? <ReaderFixture /> :
   control.evaluation ? <Evaluations selected={control.evaluation} onSelect={() => {}} /> :
   control.workflow ? (
