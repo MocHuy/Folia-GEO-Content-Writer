@@ -1,0 +1,7 @@
+{
+  "url": "https://moit.gov.vn/robots.txt",
+  "checkedAt": "2026-12-10T15:51:20Z",
+  "status": 200,
+  "body": "User-agent: *\nHost: moit.gov.vn\nDisallow: /data/\nDisallow: /lib/\nDisallow: /packages/\nDisallow: /portals/\nDisallow: /pages/\nDisallow: /1/\nDisallow: /content/download/",
+  "sha256": "5416fb23b6b5ecd1b7f984fd7ef2c662506ace48f9caac98eef40a6a5a838b8a"
+}

@@ -1,0 +1,7 @@
+{
+  "url": "https://vietnamnet.vn/robots.txt",
+  "checkedAt": "2026-12-10T15:51:32Z",
+  "status": 200,
+  "body": "User-agent: * \nAllow: /\nDisallow: /tim-kiem?\nDisallow: /tim-kiem-\nDisallow: /sportapi\n\nUser-agent: Google-Extended\nAllow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Bingbot\nAllow: /\n\nSitemap: https://vietnamnet.vn/sitemap.xml\nSitemap: https://vietnamnet.vn/sitemap-categories.xml\nSitemap: https://vietnamnet.vn/sitemap-news.xml\nSitemap: https://vietnamnet.vn/sitemap-image.xml\nSitemap: https://vietnamnet.vn/sitemap-video.xml",
+  "sha256": "9904f4e9097a3990e40b59670eed7da8800d0af11c0d573f8b9e6ccb5b6cf54a"
+}

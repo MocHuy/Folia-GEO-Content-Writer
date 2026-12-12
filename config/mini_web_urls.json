@@ -1,0 +1,294 @@
+[
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/baby/breastfeeding-and-bottle-feeding/breastfeeding-and-lifestyle/diet/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/medicines/ferrous-sulfate/about-ferrous-sulfate/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/medicines/ferrous-sulfate/how-and-when-to-take-ferrous-sulfate/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/medicines/peppermint-oil/taking-peppermint-oil-with-other-medicines-and-herbal-supplements/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/medicines/warfarin/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/pregnancy/common-symptoms/vomiting-and-morning-sickness/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/pregnancy/keeping-well/foods-to-avoid/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/pregnancy/keeping-well/medicines/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/symptoms/feeling-sick-nausea/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/tests-and-treatments/herbal-medicines-and-complementary-therapies/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/consumers/consumer-updates/fda-101-dietary-supplements"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/consumers/consumer-updates/it-really-fda-approved"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/consumers/consumer-updates/mixing-medications-and-dietary-supplements-can-endanger-your-health"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/food/information-select-dietary-supplement-ingredients-and-other-substances/fda-warns-consumers-about-pure-and-highly-concentrated-caffeine"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/food/information-select-dietary-supplement-ingredients-and-other-substances/pure-and-highly-concentrated-caffeine"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/regulatory-information/search-fda-guidance-documents/guidance-industry-highly-concentrated-caffeine-dietary-supplements"
+  },
+  {
+    "topic": null,
+    "url": "https://www.who.int/tools/elena/interventions/caffeine-pregnancy"
+  },
+  {
+    "topic": null,
+    "url": "https://en.wikipedia.org/wiki/Python_(programming_language)"
+  },
+  {
+    "topic": null,
+    "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+  },
+  {
+    "topic": null,
+    "url": "https://vi.wikipedia.org/wiki/Tr%C3%AD_tu%E1%BB%87_nh%C3%A2n_t%E1%BA%A1o"
+  },
+  {
+    "topic": null,
+    "url": "https://viblo.asia/p/90-ngay-devops-ngay-1-gioi-thieu-38X4E5Ez4N2"
+  },
+  {
+    "topic": null,
+    "url": "https://viblo.asia/p/90-ngay-devops-ngay-2-trach-nhiem-cua-ky-su-devops-MkNLrO0aVgA"
+  },
+  {
+    "topic": null,
+    "url": "https://viblo.asia/p/tuyet-chieu-tim-ra-cac-cong-nghe-su-dung-trong-bat-ki-website-nao-trong-vong-1-not-nhac-bJzKmPkE59N"
+  },
+  {
+    "topic": null,
+    "url": "https://nguyenvanhieu.vn/chuyen-kieu-int-sang-string/"
+  },
+  {
+    "topic": null,
+    "url": "https://nguyenvanhieu.vn/on-thi-olympic-tin-hoc-acm-icpc/"
+  },
+  {
+    "topic": null,
+    "url": "https://nguyenvanhieu.vn/thuat-toan-sap-xep-bubble-sort/"
+  },
+  {
+    "topic": "coffee-tea",
+    "url": "https://en.wikipedia.org/wiki/Coffee"
+  },
+  {
+    "topic": "coffee-tea",
+    "url": "https://en.wikipedia.org/wiki/Tea"
+  },
+  {
+    "topic": "technology",
+    "url": "https://en.wikipedia.org/wiki/Computer_science"
+  },
+  {
+    "topic": "technology",
+    "url": "https://en.wikipedia.org/wiki/Algorithm"
+  },
+  {
+    "topic": "business",
+    "url": "https://en.wikipedia.org/wiki/Economics"
+  },
+  {
+    "topic": "agriculture",
+    "url": "https://en.wikipedia.org/wiki/Agriculture"
+  },
+  {
+    "topic": "agriculture",
+    "url": "https://en.wikipedia.org/wiki/Aquaculture"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-a/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-c/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-d/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/calcium/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/iron/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-e/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/vitamin-k/"
+  },
+  {
+    "topic": "nutrition",
+    "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/others/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.nhs.uk/conditions/heart-attack/"
+  },
+  {
+    "topic": null,
+    "url": "https://www.fda.gov/food/agricultural-biotechnology/how-gmos-are-regulated-united-states"
+  },
+  {
+    "topic": null,
+    "url": "https://vi.wikipedia.org/wiki/Nu%C3%B4i_tr%E1%BB%93ng_th%E1%BB%A7y_s%E1%BA%A3n"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-va-rui-ro-vi"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://vi.wikipedia.org/wiki/Atis%C3%B4"
+  },
+  {
+    "topic": "tea-nutrition-vi",
+    "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+  },
+  {
+    "topic": "news-policy-vi",
+    "url": "https://tuoitre.vn/tphcm-cong-nhan-29-xa-do-thi-dat-do-thi-loai-iii-100261210113621868.htm"
+  },
+  {
+    "topic": "culture-vi",
+    "url": "https://vietnamnet.vn/golden-disc-awards-co-cortis-hieuthuhai-ban-het-ve-dat-truoc-sau-42-phut-2583842.html"
+  },
+  {
+    "topic": "culture-vi",
+    "url": "https://vietnamnet.vn/tung-duong-phung-khanh-linh-2-the-he-1-khat-vong-tu-do-sang-tao-2583649.html"
+  },
+  {
+    "topic": "business-technology-vi",
+    "url": "https://vietnamnet.vn/ceo-jensen-huang-nhan-luong-1-usd-nam-nvidia-he-lo-chinh-sach-thuong-bat-thuong-2583677.html"
+  },
+  {
+    "topic": "consumer-vi",
+    "url": "https://vietnamnet.vn/dai-gia-ha-noi-tau-sieu-xe-ferrari-purosangue-gia-hon-39-ty-2579511.html"
+  },
+  {
+    "topic": "culture-vi",
+    "url": "https://tuoitre.vn/can-tho-co-tuyen-duong-mang-ten-nha-van-son-nam-va-nguyen-mau-nguoi-dep-tay-do-100261210145011906.htm"
+  },
+  {
+    "topic": "education-culture-vi",
+    "url": "https://tuoitre.vn/tphcm-dua-hon-184000-cuon-sach-den-168-xa-phuong-dac-khu-100261209140233459.htm"
+  },
+  {
+    "topic": "news-policy-vi",
+    "url": "https://tuoitre.vn/huong-dan-nguoi-dan-tham-quan-trien-lam-quoc-phong-quoc-te-viet-nam-tai-san-bay-gia-lam-100261210200516287.htm"
+  },
+  {
+    "topic": "energy-policy-vi",
+    "url": "https://moit.gov.vn/tin-tuc/tiet-kiem-nang-luong-chia-khoa-de-giam-ap-luc-cung-ung-dien.html"
+  },
+  {
+    "topic": "statistics-policy-vi",
+    "url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/2026/10/thong-cao-bao-chi-tinh-hinh-kinh-te-xa-hoi-quy-iii-va-9-thang-nam-2026/"
+  },
+  {
+    "topic": "science-education-vi",
+    "url": "https://tuoitre.vn/nghich-ly-bai-bao-khoa-hoc-ai-viet-ai-tong-hop-ai-phan-bien-10026121012223469.htm"
+  },
+  {
+    "topic": "health-education-vi",
+    "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+  },
+  {
+    "topic": "education-vi",
+    "url": "https://tuoitre.vn/giao-duc-can-doi-moi-nhung-dung-de-hoc-sinh-phai-lien-tuc-thich-nghi-10026111015321181.htm"
+  },
+  {
+    "topic": "education-vi",
+    "url": "https://tuoitre.vn/giao-duc-toan-dien-cho-tre-mam-non-hanh-trinh-gieo-mam-ben-bi-2026020408491367.htm"
+  },
+  {
+    "topic": "education-policy-vi",
+    "url": "https://tuoitre.vn/giai-quyet-dut-diem-tinh-trang-thieu-giao-vien-trong-nam-hoc-2026-2027-100261210072300518.htm"
+  },
+  {
+    "topic": "health-vi",
+    "url": "https://vnexpress.net/5-trend-cham-soc-suc-khoe-2026-co-the-khien-gan-than-duong-ruot-ganh-hoa-5154402.html"
+  },
+  {
+    "topic": "science-policy-vi",
+    "url": "https://vnexpress.net/bo-truong-vu-hai-quan-bai-toan-lon-cua-khoa-hoc-co-the-bat-dau-tu-mot-dieu-rat-gan-5153217.html"
+  },
+  {
+    "topic": "education-policy-vi",
+    "url": "https://vietnamnet.vn/6-chinh-sach-giao-duc-dang-chu-y-co-hieu-luc-tu-thang-12-2580310.html"
+  },
+  {
+    "topic": "agriculture-technology-vi",
+    "url": "https://baochinhphu.vn/dua-ai-den-gan-hon-voi-bai-toan-thuc-te-cua-nong-nghiep-10226100112300783.htm"
+  },
+  {
+    "topic": "agriculture-climate-vi",
+    "url": "https://vnexpress.net/con-tom-trong-ruong-lua-mien-tay-nhin-tu-ly-ruou-champagne-phap-5116135.html"
+  },
+  {
+    "topic": "culture-economy-vi",
+    "url": "https://tuoitre.vn/van-hoa-nguon-luc-noi-sinh-suc-manh-mem-cho-tang-truong-2-con-so-ben-vung-100260916214032731.htm"
+  }
+]
