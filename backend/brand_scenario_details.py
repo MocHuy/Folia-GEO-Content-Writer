@@ -1,11 +1,10 @@
 """Read-only admin evidence projection. No provider calls, client creation or secrets."""
-import json
 from pathlib import Path
 from .brand_acceptance import GOLD, read_json
 from .domains.brand.prompt_intent import physical_notebook_navigation
 
 CHECKS = {
-    'schema_valid': ('Cấu trúc câu hỏi hợp lệ', 'Bộ câu hỏi phải qua kiểm tra cấu trúc và quy tắc.'),
+    'schema_valid': ('Qua kiểm tra cấu trúc và luật', 'Bộ câu hỏi phải qua kiểm tra cấu trúc và quy tắc.'),
     'prompt_count_at_least_30': ('Ít nhất 30 câu', 'Đủ ít nhất 30 câu sau lọc trùng.'),
     'intent_quota_valid': ('Phân bổ ý định', 'Mỗi nhóm ý định chiếm ít nhất 15%.'),
     'brand_rule_valid': ('Quy tắc nhắc thương hiệu', 'Chỉ nhắc thương hiệu ở nhóm Điều hướng, tối đa 10% số câu.'),
@@ -23,11 +22,25 @@ CHECKS = {
     'dedup_complete': ('Lọc trùng hoàn tất', 'Có bộ câu hỏi cuối cùng, không còn trạng thái cần rà soát.'),
 }
 
+DEDUP_STATUS = {'passed': 'hoàn tất', 'needs_review': 'còn cặp cần rà', 'not_passed': 'chưa hoàn tất', 'failed': 'lỗi'}
+
+
+def cosine(value):
+    """Vietnamese decimal, rounded down so 0.8999 never reads as the 0.9 threshold."""
+    if not isinstance(value, (int, float)):
+        return 'chưa có'
+    return f"{int(value * 1000) / 1000:.3f}".replace('.', ',')
+
 
 def scenario_details(directory, campaign):
-    plan=[c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01']
     identifier=str((campaign or {}).get('id',''))
     root=Path(directory)/'uc01-runs'/identifier if identifier.isdigit() else None
+    return run_case_details(root, directory)
+
+
+def run_case_details(root, directory):
+    """Project the five UC01 case files of one run directory. root may be None (no run yet)."""
+    plan=[c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc']=='uc01']
     results=[]
     for case in plan:
         path=root/f"uc01-{case['id']}.json" if root else None
@@ -65,15 +78,15 @@ def scenario_details(directory, campaign):
         evidence={
             'prompt_count_at_least_30':f"{len((final or {}).get('prompts',[]))} câu cuối cùng; {len(prompts)} câu đang có.",
             'intent_quota_valid':'; '.join(f"{ {'informational':'Tìm hiểu','navigational':'Điều hướng','commercial':'Cân nhắc mua','transactional':'Giao dịch'}.get(k,k)}: {n}" for k,n in rules.get('intent_counts',{}).items()) or 'Chưa có thống kê',
-            'brand_rule_valid':f"{rules.get('brand_mention_count','Chưa có')} câu nhắc tên; xem danh sách câu hỏi để kiểm chéo.",
-            'all_pairs_below_0_9':f"{report.get('final_pairs',{}).get('checked_pairs','Chưa có')} cặp; cosine lớn nhất {report.get('final_pairs',{}).get('max_similarity','Chưa có')}.",
+            'brand_rule_valid':f"{rules.get('brand_mention_count','chưa có')} câu nhắc tên; xem danh sách câu hỏi để kiểm chéo.",
+            'all_pairs_below_0_9':f"{report.get('final_pairs',{}).get('checked_pairs','chưa có')} cặp; cosine lớn nhất {cosine(report.get('final_pairs',{}).get('max_similarity'))}.",
             'provenance_valid':f"{matched}/{len(provenance)} trích đoạn khớp vị trí trong brief.",
             'missing_products_reported':f"{len(attrs.get('products',[]))} sản phẩm; có đánh dấu thiếu: {'Có' if 'products' in profile.get('missing_info',[]) else 'Không'}.",
             'no_invented_products':f"{len(attrs.get('products',[]))} sản phẩm được điền vào hồ sơ.",
             'clarification_present':'; '.join(q['question'] for q in profile.get('clarification_questions',[]) if q['field']=='products') or 'Không có câu hỏi về sản phẩm.',
             'claim_marked_unverified':'; '.join(c['text']+': '+('Chưa kiểm chứng' if c['status']=='unverified' else c['status']) for c in attrs.get('claims',[])) or 'Không có khẳng định',
             'claim_provenance_valid':'; '.join(p['quote'] for p in provenance if '/claims/' in p['path']) or 'Chưa có trích đoạn khẳng định.',
-            'dedup_complete':f"Trạng thái: {dedup.get('status','chưa chạy')}; có bộ cuối cùng: {'Có' if final else 'Không'}.",
+            'dedup_complete':f"Trạng thái: {DEDUP_STATUS.get(dedup.get('status'),'chưa chạy')}; có bộ cuối cùng: {'Có' if final else 'Không'}.",
             'intent_semantics_valid':f"{len(a.get('final_intent_review',{}).get('judgments',[]))} câu được kiểm lại ý định trên đầu ra; xem cảnh báo và danh sách câu.",
         }
         checks=[]
@@ -105,7 +118,9 @@ def scenario_details(directory, campaign):
                 quality_judgments=t.get('quality_review',{}).get('judgments',[]),
                 proposed_questions=t.get('proposed_questions',[]),
                 questions=t['result'].get('candidate_prompts',[]),
-                pairs=t['result'].get('report',{}).get('final_pairs',{}).get('semantic_decisions',[])) for t in a.get('dedup_attempts',[])],
+                pairs=t['result'].get('report',{}).get('final_pairs',{}).get('semantic_decisions',[]),
+                auto_dropped=t.get('auto_dropped',[])) for t in a.get('dedup_attempts',[])],
+            auto_dropped=[item for t in a.get('dedup_attempts',[]) for item in t.get('auto_dropped',[])],
             profile=dict(attributes=profile.get('attributes',{}),missing_info=profile.get('missing_info',[]),
                 clarification_questions=profile.get('clarification_questions',[]),
                 provenance=[dict(p,matched=brief[p['start']:p['end']]==p['quote']) for p in provenance]),

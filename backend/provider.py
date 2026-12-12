@@ -30,7 +30,24 @@ from .llm.client import Client
 from .llm.config import resolve_llm_config
 
 
+def unit_price(config, model):
+    """USD per million tokens, entered by hand from the provider's price page; None when not set."""
+    try:
+        price = {"model": model, "input": float(config["MODEL_PRICE_INPUT"]), "output": float(config["MODEL_PRICE_OUTPUT"]),
+                 "source": str(config.get("MODEL_PRICE_SOURCE") or "").strip() or None}
+    except (KeyError, TypeError, ValueError):
+        return None
+    return price if all(math.isfinite(price[key]) and price[key] >= 0 for key in ("input", "output")) else None
+
+
 def configured_client(config, transport=None):
+    client = build_client(config, transport)
+    if client is not None:
+        client.unit_price = unit_price(config, client.model)
+    return client
+
+
+def build_client(config, transport=None):
     resolved = resolve_llm_config(config)
     if not resolved:
         return None

@@ -1,0 +1,6 @@
+FROM python:3.11-slim
+WORKDIR /app
+COPY data/mini-web-seed /seed
+COPY scripts/start_mini_web.py scripts/review_mini_web.py scripts/mini_web_ui.py ./scripts/
+EXPOSE 8801
+CMD ["python", "-u", "scripts/start_mini_web.py"]

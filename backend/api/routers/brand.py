@@ -1,4 +1,6 @@
 import asyncio
+import json
+from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -97,14 +99,61 @@ async def generate_brand_prompts(profile_id: str, version: int, request: Request
                                      f"brand-profiles/{profile_id}/versions/{version}", "GET", {}, user)
     try:
         # Same path as the UC01 acceptance trial: plan, intent review and quality review.
-        generated = await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client,
-                                            plan_with_model=True, review_quality=True)
-        brand_name = ((record["profile"].get("attributes") or {}).get("name") or "") if isinstance(record.get("profile"), dict) else ""
-        set_name = await asyncio.to_thread(suggest_prompt_set_name, body["topics"], brand_name, services.ai_client)
-        return {**generated, "suggestedSetName": set_name}
+        result = await asyncio.to_thread(generate_prompts, record["profile"], body["topics"], services.ai_client,
+                                         plan_with_model=True, review_quality=True)
     except PromptGenerationError as error:
         status = 503 if error.code == "client_unavailable" else 502 if error.attempts else 400
-        return JSONResponse(error.as_dict(), status_code=status)
+        failure = error.as_dict()
+        save_plan(getattr(request.app.state, "b03_plan_dir", None), profile_id, version, body["topics"], failure)
+        return JSONResponse(failure, status_code=status)
+    save_plan(getattr(request.app.state, "b03_plan_dir", None), profile_id, version, body["topics"], result)
+    brand_name = ((record["profile"].get("attributes") or {}).get("name") or "") if isinstance(record.get("profile"), dict) else ""
+    set_name = await asyncio.to_thread(suggest_prompt_set_name, body["topics"], brand_name, services.ai_client)
+    return {**result, "suggestedSetName": set_name}
+
+
+@router.post("/brand-profiles/{profile_id}/versions/{version}/prompt-jobs", status_code=202)
+async def start_prompt_job(profile_id: str, version: int, request: Request):
+    """Generate, save and dedup on the server; the page only follows the job."""
+    services = getattr(request.state, "services", request.app.state)
+    user = getattr(request.state, "user", None)
+    job = await asyncio.to_thread(services.prompt_jobs.start, profile_id, version, await parse_body(request), user)
+    return {"job": job}
+
+
+@router.get("/prompt-jobs/latest")
+async def latest_prompt_job(request: Request):
+    services = getattr(request.state, "services", request.app.state)
+    return {"job": await asyncio.to_thread(services.prompt_jobs.latest)}
+
+
+def save_plan(directory, profile_id, version, topics, result):
+    """Local copy of the B03 plan beside the workspace file; a failed write never fails the request.
+    A failed planning run keeps its last rejected plan and the issues of every attempt."""
+    report = result.get("report") if isinstance(result, dict) else None
+    plan = report.get("diversity_plan") if isinstance(report, dict) else None
+    failed = (result.get("planning") or {}).get("rejected_plan") if isinstance(result, dict) else None
+    if directory is None or not (plan or failed):
+        return None
+    stamp = datetime.now(timezone.utc)
+    prompts = (result.get("prompt_set") or result.get("candidate_prompt_set") or {}).get("prompts", [])
+    record = dict(saved_at=stamp.isoformat(), profile_id=profile_id, version=version, topics=topics,
+                  origin=result.get("origin"), plan=plan or failed,
+                  prompts=[{k: row.get(k) for k in ("id", "text", "intent", "topic", "persona")} for row in prompts])
+    if failed:
+        record.update(status="planning_failed", error=result.get("error"), trace=result.get("trace"))
+    elif result.get("error"):
+        record.update(status="generation_failed", error=result.get("error"), trace=result.get("trace"),
+                      quality_review=(report or {}).get("quality_review"))
+    else:
+        record["warnings"] = (result.get("planning") or {}).get("warnings", [])
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{stamp.strftime('%Y%m%dT%H%M%S%fZ')}-{profile_id}-v{version}.json"
+        target.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
+        return target
+    except OSError:
+        return None
 
 
 @router.post("/brand-profiles/{profile_id}/versions/{version}/website")

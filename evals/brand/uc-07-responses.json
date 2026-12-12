@@ -2,8 +2,9 @@
   "schema_version": "1.0",
   "origin": "ai_assisted_authored_gold_draft",
   "peer_review": {
-    "status": "pending",
-    "reviewer": null
+    "status": "approved",
+    "reviewer": "thành viên nhóm 19",
+    "reviewed_on": "2026-12-12"
   },
   "brand": {
     "name": "Mộc Trà",

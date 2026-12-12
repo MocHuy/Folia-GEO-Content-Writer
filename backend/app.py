@@ -18,6 +18,7 @@ from .storage.factory import get_workspace_store
 from .web import markdown, register_web_routes
 from .wordpress import WordPressConnection, register_wordpress_routes
 from .paths import ROOT
+from pathlib import Path
 from .research import ResearchService
 from .n5_api import N5API
 from .brand_profiles import BrandProfilesAPI
@@ -175,6 +176,17 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.b04 = b04
     app.state.visibility_jobs = visibility
     app.state.ai_client = ai_client
+    # B03 plans (axis and item per slot) are not part of the saved prompt set; keep a local copy
+    # next to the workspace file so a run can be reviewed afterwards.
+    # With PostgreSQL the workspace is a URL, so the copy goes to the project's ignored .local.
+    app.state.b03_plan_dir = (ROOT / '.local' / 'b03-plans' if '://' in str(data_file)
+                              else Path(str(data_file)).resolve().parent / 'b03-plans')
+    from .api.prompt_jobs import PromptJobs
+    from .api.routers.brand import save_plan
+    from .newsrooms import suggest_prompt_set_name
+    app.state.prompt_jobs = PromptJobs(
+        store, b04, brand_profiles, lambda: app.state.ai_client,
+        save_plan=lambda *plan: save_plan(app.state.b03_plan_dir, *plan), suggest_name=suggest_prompt_set_name)
     from .domains.editorial.calendar_model_eval import CalendarModelEvaluation
     from .domains.editorial.evaluation import EditorialEvaluation
     app.state.editorial_evaluation = EditorialEvaluation(ai_client)

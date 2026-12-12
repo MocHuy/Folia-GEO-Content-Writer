@@ -13,6 +13,7 @@ import {
   dismissBackgroundPromptJob,
   isBackgroundPromptRunning,
   retryBackgroundPromptJob,
+  startBackgroundPromptJob,
   useBackgroundPromptJob,
 } from "../features/prompt-generation/backgroundPromptJob";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
@@ -99,9 +100,13 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const [genPhase, setGenPhase] = useState("idle");
   const [phase, setPhase] = useState("idle");
   const [measureKey, setMeasureKey] = useState("");
-  const onDedupState = useCallback((state: string, key?: string) => {
+  const [topicCounts, setTopicCounts] = useState<Record<string, number>>();
+  // Topic chosen by clicking a topic chip or the table's topic filter; both stay in step.
+  const [topicFilter, setTopicFilter] = useState("");
+  const onDedupState = useCallback((state: string, key?: string, counts?: Record<string, number>) => {
     setPhase(state);
     setMeasureKey(key ?? "");
+    setTopicCounts(counts);
   }, []);
   const progressList = useRef<HTMLOListElement>(null);
 
@@ -110,8 +115,11 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const [candidate, setCandidate] = useState<PromptResult>();
   const [restoredPrompt, setRestoredPrompt] = useState<PromptResult>();
   const [input, setInput] = useState<{ key: string; promptSet: PromptSet }>();
+  useEffect(() => { setTopicFilter(""); }, [input?.key]);
   // Every generated set of the active profile is kept; one is shown at a time, or none while creating.
   const [sets, setSets] = useState<SavedSet[]>([]);
+  const setsRef = useRef(sets);
+  setsRef.current = sets;
   const [creating, setCreating] = useState(false);
   const [panelKey, setPanelKey] = useState(0);
   const [previousKey, setPreviousKey] = useState("");
@@ -148,15 +156,27 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
   useEffect(() => {
     const onUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{ roomId?: string }>).detail;
+      const detail = (event as CustomEvent<{ roomId?: string; inputKey?: string; topics?: string[] }>).detail;
       if (!detail?.roomId || detail.roomId === activeRoomId) {
+        if (detail?.inputKey) {
+          // Open the new set; the server already replaced the older one with the same topics.
+          const group = topicKey(detail.topics ?? []);
+          const replaced = setsRef.current.find(item => item.key !== detail.inputKey && topicKey(item.promptSet.topics) === group);
+          setReplacedNote(replaced ? `Đã thay bộ cũ “${setLabel(replaced)}” vì cùng chủ đề.` : "");
+          try { sessionStorage.setItem(resumeKey + ".set", detail.inputKey); } catch { /* Storage may be disabled. */ }
+          setCreating(false);
+          setCandidate(undefined);
+          setHandoffError("");
+          setMeasureKey("");
+          setMeasurementInput("");
+        }
         setLoadAttempt(value => value + 1);
         void onApplied().catch(() => {});
       }
     };
     window.addEventListener("folio:prompts-updated", onUpdated);
     return () => window.removeEventListener("folio:prompts-updated", onUpdated);
-  }, [activeRoomId, onApplied]);
+  }, [activeRoomId, onApplied, resumeKey]);
 
   useEffect(() => {
     if (view === "questions" && bgPromptJob?.phase === "done" && sets.length > 0) {
@@ -474,39 +494,12 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
     }
   }
 
-  async function generateAndFilter(result: PromptResult) {
-    if (!profile || transferLock.current) return;
-    transferLock.current = true;
-    setHandoffPending(true);
+  function startGeneration(topics: string[]) {
+    if (!profile) return;
+    setGenPhase("idle");
     setHandoffError("");
-    setGenPhase("done");
-    setPhase("filtering");
-    setMeasureKey("");
-    try {
-      const key = result.savedInputKey || (await savePromptInput(profile, result.prompt_set)).key;
-      setInput({ key, promptSet: result.prompt_set });
-      setSets(current => {
-        const group = topicKey(result.prompt_set.topics);
-        const replaced = current.find(item => item.key !== key && topicKey(item.promptSet.topics) === group);
-        setReplacedNote(replaced ? `Đã thay bộ cũ “${setLabel(replaced)}” vì cùng chủ đề.` : "");
-        return [{ key, promptSet: result.prompt_set, status: "filtering", name: replaced?.name },
-          ...current.filter(item => item.key !== key && topicKey(item.promptSet.topics) !== group)];
-      });
-      setCreating(false);
-      rememberSet(key);
-      setMeasurementInput("");
-      const config = await api<{ workflow_revision: string }>("/b04/config");
-      const run = await post<{ status: string }>("/b04/runs", { input_key: key,
-        request_id: "integrated-" + key.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 60), max_refills: 3, refill_policy: "automatic",
-        workflow_revision: config.workflow_revision, confirm_provider: true });
-      setPhase(run.status);
-    } catch (cause) {
-      setPhase("failed");
-      setHandoffError(cause instanceof Error ? cause.message : "Chưa hoàn tất lọc trùng. Bạn có thể tiếp tục từ tập đã lưu.");
-    } finally {
-      transferLock.current = false;
-      setHandoffPending(false);
-    }
+    setReplacedNote("");
+    void startBackgroundPromptJob({ roomId: activeRoomId, profile, topics });
   }
 
   if (restoring) return <p role="status">Đang tải tiến độ thương hiệu đã lưu…</p>;
@@ -514,7 +507,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const bgGenerating = bgPromptRunning && bgPromptJob?.phase !== "deduping";
   const bgDeduping = bgPromptRunning && bgPromptJob?.phase === "deduping";
   const generating = genPhase === "generating" || bgGenerating;
-  const generationFailed = genPhase === "failed";
+  const generationFailed = genPhase === "failed" || (!inputKey && bgPromptJob?.phase === "error");
   const filtering = !generating && (handoffPending || bgDeduping || phase === "filtering" || phase === "pending");
   const hasSet = !!inputKey && !generating;
   const dedupAttention = ["needs_review", "not_passed", "failed"].includes(phase);
@@ -591,7 +584,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
               </strong>
               <p>
                 {bgPromptRunning
-                  ? `Chủ đề: ${bgPromptJob.topics.join(", ")}. Bạn vẫn có thể làm việc ở mục khác, thanh tiến độ sẽ cập nhật trên thanh bên.`
+                  ? `Chủ đề: ${bgPromptJob.topics.join(", ")}. Việc này chạy trên máy chủ nên bạn có thể tải lại trang hoặc làm việc ở mục khác.`
                   : bgPromptJob.error || "Chưa hoàn tất sinh bộ câu hỏi."}
               </p>
             </div>
@@ -736,7 +729,8 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                   onClick={() => { setSetEdit(undefined); focusSetRow(); }}>Giữ lại</button>
               </div>}
               {setError && <p className="brand-sets-error" role="alert">{setError}</p>}
-              {!creating && replacedNote && <p className="brand-sets-note" role="status">{replacedNote}</p>}
+              {/* Said once the new set is saved, not while it is still being filtered. */}
+              {!creating && replacedNote && passed && <p className="brand-sets-note" role="status">{replacedNote}</p>}
             </div>}
             <div className={`brand-questions-bar${compactContext ? " is-compact-context" : ""}`}>
               {compactContext ? (
@@ -745,8 +739,11 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                     initialResult={restoredPrompt}
                     initialTopics={input?.promptSet.topics ?? []}
                     showTechnical={isAdmin}
+                    topicCounts={passed ? topicCounts : undefined}
+                    topicFilter={passed ? topicFilter : undefined}
+                    onTopicFilter={passed ? setTopicFilter : undefined}
                     compactHeaderRight={<div className="brand-compact-meta-right">{progressAndStatus}</div>}
-                    handoff={{ integrated: true, collapsed: true, onGenerated: generateAndFilter, onProgress: setGenPhase,
+                    handoff={{ integrated: true, collapsed: true, start: startGeneration, onProgress: setGenPhase,
                       onResultChange, open: openDedup, pending: handoffPending, error: handoffError,
                       savedSet: input?.promptSet }} />
                 </div>
@@ -759,13 +756,17 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                   initialResult={restoredPrompt}
                   initialTopics={!creating && sets.length === 0 ? (onboardingTopics.length > 0 ? onboardingTopics : (bgPromptJob?.topics ?? [])) : []}
                   showTechnical={isAdmin}
-                  handoff={{ integrated: true, collapsed: !!inputKey, onGenerated: generateAndFilter, onProgress: setGenPhase,
+                  existingSets={sets.filter(item => creating || item.key !== inputKey)
+                    .map(item => ({ label: setLabel(item), topics: item.promptSet.topics }))}
+                  handoff={{ integrated: true, collapsed: !!inputKey, start: startGeneration, onProgress: setGenPhase,
                     onResultChange, open: openDedup, pending: handoffPending, backgroundBusy: bgPromptRunning, error: handoffError,
+                    failure: bgPromptJob?.phase === "error" ? bgPromptJob.failure : undefined,
                     savedSet: input?.promptSet }} />
               </div>
             )}
             {inputKey && !generating && <div className="brand-workflow-filter">
-              <PromptDedup key={inputKey + "/" + String(handoffPending)} readOnly={false} inputKey={inputKey} onState={onDedupState} showTechnical={isAdmin} />
+              <PromptDedup key={inputKey + "/" + String(handoffPending)} readOnly={false} inputKey={inputKey} onState={onDedupState} showTechnical={isAdmin}
+                topicFilter={topicFilter} onTopicFilter={setTopicFilter} />
             </div>}
           </div>
           {original && !generating && !passed && <details className="brand-questions-origin">

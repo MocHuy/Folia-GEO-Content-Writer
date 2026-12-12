@@ -400,6 +400,14 @@
   border-radius: 0;
   max-height: calc(100dvh - 245px);
 }
+/* The sheet already frames the docked statistics panel, so it only needs its dividing line. */
+@container prompt-results (min-width: 1000px) {
+  .brand-workflow .brand-questions-sheet .prompt-summary {
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+  }
+}
 .brand-workflow .brand-questions-sheet .prompt-generation :is(th, td):first-child {
   padding-left: 18px;
 }
@@ -484,4 +492,44 @@
   border-radius: 999px;
   background: var(--accent);
   transition: width 0.35s ease;
+}
+
+/* A topic chip of a set that passed is a button: it filters the question table by that topic. */
+.brand-topics.is-compact .prompt-topic-summary li:has(> button) {
+  padding: 0;
+}
+.brand-topics.is-compact .prompt-topic-summary li:has(> button)::before {
+  display: none;
+}
+.brand-topics.is-compact .prompt-topic-summary li > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.brand-topics.is-compact .prompt-topic-summary li > button::before {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.brand-topics.is-compact .prompt-topic-summary li > button:hover {
+  background: var(--paper);
+}
+.brand-topics.is-compact .prompt-topic-summary li:has(> button[aria-pressed="true"]) {
+  border-color: var(--accent);
+}
+.brand-topics.is-compact .prompt-topic-summary li > button[aria-pressed="true"] {
+  background: var(--accent-pale);
 }

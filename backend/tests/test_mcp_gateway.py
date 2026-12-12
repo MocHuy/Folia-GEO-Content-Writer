@@ -127,8 +127,8 @@ def test_scope_invalid_args_cross_room_stale_and_secret_boundary(tmp_path):
             ]:
                 result = await client.call(tool, **args)
                 assert not result["ok"], (tool, result)
-            search = await client.call("kb_search", query="trà")
-            assert "n5-stub-token" not in json.dumps(search)
+            search = await client.call("kb_search", query="trà", articleId="a1")
+            assert search["data"]["chunks"] and "n5-stub-token" not in json.dumps(search)
             assert boundary.demo_remote.writes == 0
     asyncio.run(run())
     log = json.dumps(store.n5.audits())

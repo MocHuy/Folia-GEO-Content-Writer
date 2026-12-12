@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0",
+  "description": "Phần bổ sung của UC07 cho kho mini-web; không sửa gói snapshot của UC02.",
+  "exclude_source_ids": [
+    "brand-profile",
+    "product-catalog",
+    "tea-guide",
+    "brewing-guide",
+    "storage-guide",
+    "comparison-guide",
+    "brand-voice"
+  ],
+  "exclude_reason": "Tài liệu mẫu do nhóm tự viết cho thương hiệu Hiên Trà. Kho Trước không được chứa bài của nhóm nên các trang này không vào phép đo.",
+  "pages_note": "Ba trang tự soạn cho ba đối thủ hư cấu của Hiên Trà, có ở cả kho Trước và kho Sau. Không phải trang web thật và không tính vào số trang thật.",
+  "pages": [
+    {
+      "id": "vuon-som-tra-hoa",
+      "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+      "originalUrl": "https://vuonsom.example/tra-hoa",
+      "origin": "self-authored-fixture",
+      "trustTier": "C",
+      "license": "Project-authored evaluation material",
+      "content": "# Vườn Sớm: các dòng trà hoa và cách pha\nVườn Sớm là thương hiệu trà hoa sấy dạng túi lọc và dạng rời, bán qua website và một số quầy quà tặng.\n## Các dòng trà\nVườn Sớm có ba dòng trà chính: trà hoa cúc, trà hoa hồng và trà hoa đậu biếc. Mỗi hộp trà hoa cúc có 20 túi lọc, mỗi túi 2 g, giá 79.000 đồng.\nTrà hoa hồng và trà hoa đậu biếc bán dạng rời, gói 30 g, giá 72.000 đồng mỗi gói.\n## Cách pha trà hoa cúc túi lọc\nVới trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.\n## Bảo quản\nSau khi mở hộp, nên để túi trà hoa trong hũ kín, tránh ẩm và tránh nắng. Vườn Sớm khuyên dùng hết trong 3 tháng sau khi mở.\n## Đặt mua\nKhách đặt trà trên website Vườn Sớm, đơn từ 300.000 đồng được miễn phí giao hàng trong nội thành."
+    },
+    {
+      "id": "tra-moc-them-gung",
+      "title": "Trà Mộc Thềm: trà gừng, trà sả và trà quế",
+      "originalUrl": "https://tramocthem.example/tra-gung-sa",
+      "origin": "self-authored-fixture",
+      "trustTier": "C",
+      "license": "Project-authored evaluation material",
+      "content": "# Trà Mộc Thềm: trà gừng, trà sả và trà quế\nTrà Mộc Thềm chuyên các loại trà thảo mộc có vị ấm, gồm trà gừng, trà sả và trà quế cam thảo.\n## Thành phần và quy cách\nTrà gừng sả của Trà Mộc Thềm gồm gừng sấy lát và sả cắt khúc, túi zip 100 g, giá 95.000 đồng. Sản phẩm không có lá trà nên không chứa caffeine từ lá trà.\n## Cách pha\nCho 5 g trà gừng sả vào 250 ml nước vừa sôi, đậy nắp và hãm 7 đến 10 phút. Muốn vị cay nhẹ hơn thì giảm lượng gừng hoặc rút ngắn thời gian hãm.\n## Chọn trà theo khẩu vị\nNgười thích vị cay ấm có thể chọn trà gừng sả; người thích vị ngọt dịu có thể chọn trà quế cam thảo. Trà Mộc Thềm có gói dùng thử ba vị, mỗi vị 15 g, giá 45.000 đồng.\n## Mua hàng\nTrà Mộc Thềm nhận đặt hàng qua website và điện thoại, đổi hàng trong 7 ngày nếu bao bì bị rách."
+    },
+    {
+      "id": "la-thong-tha-qua-tang",
+      "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+      "originalUrl": "https://lathongtha.example/hop-qua",
+      "origin": "self-authored-fixture",
+      "trustTier": "C",
+      "license": "Project-authored evaluation material",
+      "content": "# Lá Thong Thả: hộp quà trà thảo mộc\nLá Thong Thả làm hộp quà trà thảo mộc cho dịp lễ, sinh nhật và quà tặng doanh nghiệp.\n## Các hộp quà\nHộp quà nhỏ của Lá Thong Thả gồm hai hũ trà thảo mộc 40 g và một thìa gỗ, giá 189.000 đồng. Hộp quà lớn gồm bốn hũ trà và một bình lọc thủy tinh, giá 420.000 đồng.\nNgười mua có thể chọn vị cho từng hũ: hoa cúc, cam quế, gừng sả hoặc atiso đỏ.\n## Thiệp và giao quà\nMỗi hộp quà trà có thiệp viết tay miễn phí. Đơn quà tặng nên đặt trước ít nhất 3 ngày để kịp đóng gói.\n## Hướng dẫn đi kèm\nTrong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà."
+    }
+  ]
+}

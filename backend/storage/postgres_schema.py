@@ -130,6 +130,12 @@ CREATE TABLE IF NOT EXISTS b04_set_meta (
     deleted INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS prompt_jobs (
+    id VARCHAR(64) PRIMARY KEY,
+    phase VARCHAR(32) NOT NULL,
+    data JSONB NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS raw_source_html (
     sha256 TEXT PRIMARY KEY,
     body BYTEA NOT NULL
@@ -203,7 +209,7 @@ POSTGRES_SCHEMA_SQL += USAGE_SCHEMA_SQL
 # equivalent in PostgreSQL, including databases created by the old init script.
 ORDERED_TABLES = (
     "n5_revisions", "n5_records", "n5_jobs", "n5_attempts",
-    "n5_brand_profiles", "b04_inputs", "b04_runs",
+    "n5_brand_profiles", "b04_inputs", "b04_runs", "prompt_jobs",
 )
 
 

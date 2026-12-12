@@ -349,6 +349,14 @@ class PromptDedupAPI:
             out['set_name'] = initial_name
         return out
 
+    def interrupt(self, token):
+        """Close the pending run of a job whose server stopped, so the set can be filtered again."""
+        with self.store.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            for run_id, raw in list(db.execute("SELECT id,data FROM b04_runs WHERE token=? AND status='pending'", (token,))):
+                run = dict(json.loads(raw), status='failed', error=dict(code='worker_interrupted'))
+                db.execute("UPDATE b04_runs SET status='failed',data=? WHERE id=?", (encode(run), run_id))
+
     def run(self,b,user):
         budget=b.get('max_refills',0)
         token=b.get('request_id','')
@@ -388,7 +396,8 @@ class PromptDedupAPI:
             if old:
                 previous = json.loads(old[0])
                 issues = (previous.get('result') or {}).get('report', {}).get('issues', [])
-                if previous['status'] != 'failed' or not any(i['code'] == 'embedding_failed' for i in issues):
+                cut = (previous.get('error') or {}).get('code') == 'worker_interrupted'
+                if previous['status'] != 'failed' or not (cut or any(i['code'] == 'embedding_failed' for i in issues)):
                     return previous
                 # A new click may retry an embedding failure. Replaying the same token
                 # still returns its original run and pending attempts still coalesce.

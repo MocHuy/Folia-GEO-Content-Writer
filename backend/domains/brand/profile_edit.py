@@ -4,7 +4,7 @@ import re
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from .brand_brief import LABELS, fact_leaves
+from .brand_brief import LABELS, clarification_question, fact_leaves
 from .brand_service import BrandDomainError, REQUIRED_BRAND_FIELDS
 
 LIMITS = {**{field: high for field, (_, high) in REQUIRED_BRAND_FIELDS.items()}, 'tagline': 160}
@@ -167,7 +167,7 @@ def edit_profile(previous, changes, source='edit'):
     for field, value in changed.items():
         if not value:
             document['missing_info'].append(field)
-            document['clarification_questions'].append(dict(field=field, question=f'Bạn có thể bổ sung {LABELS[field]} không?'))
+            document['clarification_questions'].append(clarification_question(field))
             continue
         for path, quote in fact_leaves(value, '/attributes/' + field):
             if path in covered:

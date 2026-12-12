@@ -1,6 +1,6 @@
 # Đặng Bá Đông: phần việc và báo cáo
 
-**GitHub:** `donguit2006`. **Phụ trách chính:** Domain 1, UC-01 và UC-07. Rà soát ngày 02/12/2026, code tích hợp qua PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60), commit `6d837ed`.
+**GitHub:** `donguit2006`. **Phụ trách chính:** Domain 1, UC-01 và UC-07. Cập nhật kết quả ngày 12/12/2026; lần rà code trước qua PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60), commit `6d837ed`.
 
 ## Báo cáo để đọc và trình bày
 
@@ -21,10 +21,10 @@ Trang chủ sau đăng nhập, hồ sơ và UI shell là khu vực có tham gia 
 
 ## Kết quả có thể báo cáo
 
-- Lượt intent được đối chiếu: **40/40**, nhãn còn chờ kiểm chéo.
-- Campaign UC01 `1796186149520757593`: **3/5** tình huống; brief đầy đủ và ngành hẹp còn lỗi. Đây là một lượt đã lưu, không phải cam kết mọi lần đều đạt 3/5 hoặc đã đạt 5/5.
+- 40 câu ý định, 12/12/2026: **39/40**, nhãn còn chờ kiểm chéo.
+- UC01, 12/12/2026, mỗi ca 3 lượt: **15/15** ca của 5 tình huống theo đề và **11/12** ca nhiều chủ đề. Đo trước các chỗ sửa cuối ngày; mẫu nhỏ nên không phải cam kết lượt nào cũng đạt.
 - Checkpoint UC07 được đối chiếu: **50/50 lượt nhắc**, **50/50 trích dẫn**, **49/50 sắc thái** trên 50 câu biên soạn. Chưa phải kết quả đo mini-web.
-- UC07 có **6/6 tình huống trên nguồn kiểm soát**. Mini-web chính thức vẫn thiếu 40 trang thật và 10 trang bẫy; cần bàn giao từ UC02 và kiểm chéo câu trả lời.
+- UC07 có **6/6 tình huống trên nguồn kiểm soát**. Đã nhận mini-web từ UC02 (73 trang thật, 10 trang bẫy) và nối vào phép đo; chưa đo bằng model thật trên đó, còn cần kiểm chéo nhãn.
 - Mốc tích hợp `4eaf148`: toàn repo 1.334 test backend đạt, 1 bỏ qua; build và eval offline đạt. Con số toàn repo không phải số test do cá nhân viết, không phải điểm chất lượng model.
 
 ## Chuẩn bị bảo vệ

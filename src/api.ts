@@ -63,5 +63,17 @@ export async function api<T>(
       : result.error?.message || "Không thể kết nối với máy chủ.", result);
   return result;
 }
+/** A file the server builds, such as a PDF. Errors still come back as JSON. */
+export async function apiFile(path: string): Promise<Blob> {
+  const expireSession = sessionExpiryHandler();
+  const response = await fetch(`/api${path}`, { headers: activeNewsroom ? { "X-Folio-Newsroom": activeNewsroom } : {} })
+    .catch(() => { throw new Error("Không kết nối được máy chủ. Hãy khởi động ứng dụng rồi thử lại."); });
+  if (response.status === 401) expireSession();
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw new ApiError(response.status, typeof problem.error === "string" ? problem.error : "Chưa tải được file.");
+  }
+  return response.blob();
+}
 export const post = <T>(path: string, data: unknown = {}) =>
   api<T>(path, { method: "POST", body: JSON.stringify(data) });

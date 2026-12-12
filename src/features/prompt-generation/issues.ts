@@ -1,4 +1,4 @@
-import type { RuleIssue } from "./types";
+import type { PromptFailure, RuleIssue } from "./types";
 
 /** Câu tiếng Việt cho mã kiểm tra B03/B04. Mã gốc chỉ hiện trong "Chi tiết kỹ thuật". */
 const issueText: Record<string, string> = {
@@ -32,6 +32,8 @@ const issueText: Record<string, string> = {
   compound_question: "Gộp nhiều câu hỏi trong một câu",
   appended_purpose_clause: "Gắn thêm đuôi mục đích gượng (ví dụ \"để tôi…\")",
   heading_style_question: "Viết như tiêu đề, chưa tự nhiên",
+  repeated_phrase: "Lặp lại một cụm từ liền nhau (ví dụ \"hạt cà phê nguyên cà phê\")",
+  topic_term_mismatch: "Câu hỏi về chủ đề khác trong bộ, không nói gì về chủ đề được gán",
   double_question_word: "Chồng hai từ hỏi trong một câu",
   question_too_long: "Câu dài hơn 32 từ",
   commercial_without_purchase_signal: "Câu Cân nhắc mua chưa nói việc mua, giá hoặc ngân sách",
@@ -46,8 +48,18 @@ const issueText: Record<string, string> = {
   planning_brand_budget: "Kế hoạch dùng quá hạn mức câu nhắc thương hiệu",
   planning_navigational_owner: "Vị trí điều hướng chưa nêu chủ thể cần tìm",
   planning_duplicate_goal: "Kế hoạch có hai mục tiêu trùng nhau",
+  planning_informational_overlap: "Hai khía cạnh tìm hiểu cùng chủ đề gần như giống nhau",
+  planning_axis_repeat: "Hai câu tìm hiểu cùng chủ đề dùng chung một trục khía cạnh",
+  planning_axis_missing: "Câu tìm hiểu trong kế hoạch chưa chọn trục khía cạnh",
+  planning_item_repeat: "Nhiều câu mua hoặc giao dịch cùng chủ đề xoay quanh một món",
+  planning_item_not_purchasable: "Câu mua hoặc giao dịch nhắm vào thứ không bán được",
+  planning_item_missing: "Câu mua hoặc giao dịch trong kế hoạch chưa ghi món được mua",
+  purchase_item_missing: "Câu mua hoặc giao dịch không nhắc món mà kế hoạch giao",
   planning_navigational_repeat: "Kế hoạch có hai câu điều hướng cùng đối thủ và cùng chủ đề",
   planning_transactional_repeat: "Kế hoạch có hai câu giao dịch cùng một hành động",
+  planning_transactional_competitor: "Kế hoạch giao dịch nhắc tên đối thủ",
+  planning_item_off_topic: "Kế hoạch giao món của chủ đề khác",
+  transactional_names_competitor: "Câu giao dịch nhắc tên đối thủ",
   planning_navigational_purpose: "Vị trí điều hướng gắn thêm vế mục đích \"để…\"",
   planning_empty_goal: "Kế hoạch có mục tiêu trống",
   planning_intent_below_minimum: "Kế hoạch thiếu câu cho một ý định",
@@ -100,12 +112,37 @@ export function issueWhere(issue: RuleIssue): string {
   return row ? `Câu thứ ${Number(row[1]) + 1}` : "";
 }
 
+/** Câu bị trượt và lý do bước rà chất lượng, khi lượt sinh không lưu được bộ câu hỏi. */
+export function failedRowDetail(issue: RuleIssue, failure: PromptFailure | null): { text: string; reason: string } | null {
+  const row = /^\/prompts\/(\d+)(?:\/|$)/.exec(issue.path);
+  const prompt = row ? failure?.candidate_prompt_set?.prompts?.[Number(row[1])] : undefined;
+  if (!prompt) return null;
+  const judgment = failure?.report?.quality_review?.judgments?.find(j => j.id === prompt.id);
+  const reason = issue.code === "prompt_quality_mismatch" ? judgment?.reason?.trim() || "Model không ghi lý do." : "";
+  return { text: prompt.text, reason };
+}
+
+/** Nguyên nhân bước rà ý định không chạy xong, theo từng lần thử. */
+export function intentReviewCause(codes: string[] | undefined): string {
+  const text = (code: string) => code.includes("timeout") ? "model không phản hồi kịp"
+    : code === "incomplete_output" ? "model bỏ sót câu"
+    : code === "invalid_output" || code.includes("invalid") ? "model trả kết quả sai định dạng"
+    : "lỗi khi gọi model";
+  return codes?.length ? `Đã thử ${codes.length} lần: ${[...new Set(codes.map(text))].join("; ")}.` : "";
+}
+
 /** Nhãn ngắn, không lặp, cho cột Vi phạm hoặc thông báo lỗi. */
 export function issueSummary(issues: Pick<RuleIssue, "code">[]): string {
   return [...new Set(issues.map(issue => issueLabel(issue.code)))].join("; ");
 }
 
 /** Cosine và ngưỡng: dấu phẩy thập phân, 2 đến 3 chữ số (0,90; 0,904). */
+/** Rounds down, so a maximum just under the threshold never reads as the threshold (0,8996 is 0,899). */
+export function formatBelow(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "chưa có";
+  return formatScore(Math.floor(value * 1000) / 1000);
+}
+
 export function formatScore(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "chưa có";
   return value.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
@@ -115,3 +152,14 @@ export function formatScore(value: number | null | undefined): string {
 export function formatPercent(ratio: number): string {
   return `${(ratio * 100).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
 }
+
+// A question added by hand is stored as "manual-" plus a 20-character hash; the full ID overflowed the
+// table's ID column (web B04 10/12/2026). Hand-added questions read t1, t2 in the order they appear in
+// the set; the full ID stays in the title. Without the order a short hash is shown.
+export const manualOrder = (ids: string[]) => [...new Set(ids.filter(id => id.startsWith("manual-")))];
+export function promptIdLabel(id: string, order: string[] = []): string {
+  if (!id.startsWith("manual-")) return id;
+  const index = order.indexOf(id);
+  return index >= 0 ? `t${index + 1}` : `t-${id.slice(7, 10)}`;
+}
+export const isManualPrompt = (id: string) => id.startsWith("manual-");

@@ -1,8 +1,10 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, sessionExpiryHandler } from "../../api";
 import type { BrandProfile } from "../brand-brief/types";
-import type { PromptResult } from "./types";
+import type { PromptFailure } from "./types";
 
+/** The server runs generation, saving and dedup (backend/api/prompt_jobs.py). This file only starts
+ * a run and mirrors its state, so a reload or another page never loses the result. */
 export type BackgroundPromptPhase =
   | "activating"
   | "generating"
@@ -11,22 +13,45 @@ export type BackgroundPromptPhase =
   | "needs_review"
   | "error";
 
+type ProfileRef = Pick<BrandProfile, "id" | "version">;
+
+interface ServerPromptJob {
+  id: string;
+  phase: BackgroundPromptPhase;
+  topics: string[];
+  profile: ProfileRef;
+  promptCount?: number;
+  inputKey?: string;
+  error?: string;
+  failure?: PromptFailure;
+  updatedAt: string;
+}
+
 export interface BackgroundPromptJob {
   roomId: string;
-  profile: BrandProfile;
+  /** Absent until the server has accepted the run. */
+  id?: string;
+  profile: ProfileRef;
   topics: string[];
+  /** Kept until the server accepts the run, so a retry after a lost request still applies the profile. */
+  activate?: boolean;
   phase: BackgroundPromptPhase;
   progress: number;
   label: string;
   promptCount?: number;
   inputKey?: string;
-  activated?: boolean;
   error?: string;
-  updatedAt: number;
+  failure?: PromptFailure;
 }
+
+const POLL_MS = 3000;
+/** An old failure is not announced again when the page opens days later. */
+const FAILURE_SHOWN_MS = 24 * 60 * 60 * 1000;
 
 const jobs = new Map<string, BackgroundPromptJob>();
 const listeners = new Set<() => void>();
+const loadedRooms = new Set<string>();
+const polls = new Map<string, number>();
 
 function notify() {
   for (const listener of listeners) listener();
@@ -34,13 +59,6 @@ function notify() {
 
 function setJob(roomId: string, next: BackgroundPromptJob) {
   jobs.set(roomId, next);
-  notify();
-}
-
-function updateJob(roomId: string, patch: Partial<BackgroundPromptJob>) {
-  const current = jobs.get(roomId);
-  if (!current) return;
-  jobs.set(roomId, { ...current, ...patch, updatedAt: Date.now() });
   notify();
 }
 
@@ -101,167 +119,119 @@ async function scopedRoomFetch<T>(
   return result as T;
 }
 
-async function runJob(roomId: string) {
-  const initial = jobs.get(roomId);
-  if (!initial) return;
-  const { profile, topics } = initial;
-  const versionPath = `/brand-profiles/${encodeURIComponent(profile.id)}/versions/${profile.version}`;
+const dismissedKey = (roomId: string) => `folio.promptJob.dismissed.${roomId}`;
 
-  let activated = Boolean(initial.activated);
-  let inputKey = initial.inputKey || "";
-  let promptCount = initial.promptCount || 0;
+function wasDismissed(roomId: string, id: string) {
+  try { return localStorage.getItem(dismissedKey(roomId)) === id; } catch { return false; }
+}
 
-  try {
-    if (!activated) {
-      updateJob(roomId, {
-        phase: "activating",
-        progress: 18,
-        label: "Đang kích hoạt hồ sơ…",
-        error: undefined,
-      });
-      try {
-        const preview = await scopedRoomFetch<{ canActivate: boolean; baseBrandHash: string }>(
-          roomId,
-          `${versionPath}/preview`,
-        );
-        if (preview.canActivate) {
-          await scopedRoomFetch(roomId, `${versionPath}/activate`, {
-            method: "POST",
-            body: JSON.stringify({
-              confirm: true,
-              expectedBrandHash: preview.baseBrandHash,
-            }),
-          });
-        }
-        activated = true;
-        updateJob(roomId, { activated: true });
-      } catch {
-        // Activation failure must not block prompt generation for the saved v1 profile.
-      }
-    }
-
-    if (!inputKey) {
-      updateJob(roomId, {
-        phase: "generating",
-        progress: 45,
-        label: `Đang sinh câu hỏi cho ${topics.length} chủ đề…`,
-        error: undefined,
-      });
-      let promptResult: PromptResult | undefined;
-      for (let attempt = 1; attempt <= 2; attempt += 1) {
-        try {
-          promptResult = await scopedRoomFetch<PromptResult>(roomId, `${versionPath}/prompts`, {
-            method: "POST",
-            body: JSON.stringify({ topics }),
-          });
-          break;
-        } catch (cause) {
-          const canRetry = attempt === 1 && cause instanceof ApiError && cause.status === 502;
-          if (!canRetry) throw cause;
-          updateJob(roomId, {
-            phase: "generating",
-            progress: 58,
-            label: "Đang thử lại sinh câu hỏi (lần 2)…",
-            error: undefined,
-          });
-        }
-      }
-      if (!promptResult || !promptResult.report?.passed || !promptResult.prompt_set?.prompts?.length) {
-        throw new Error(
-          "Bộ câu hỏi sinh ra chưa đạt đủ tiêu chí quy tắc. Bạn có thể thử lại trong mục Câu hỏi khách hàng.",
-        );
-      }
-      promptCount = promptResult.prompt_set.prompts.length;
-      const savedInput = await scopedRoomFetch<{ key: string }>(roomId, "/b04/inputs", {
-        method: "POST",
-        body: JSON.stringify({
-          brand: profile,
-          prompt_set: promptResult.prompt_set,
-          origin: "user_supplied",
-          ...(promptResult.suggestedSetName ? { set_name: promptResult.suggestedSetName } : {}),
-        }),
-      });
-      inputKey = savedInput.key;
-      updateJob(roomId, { inputKey, promptCount });
-    }
-
-    updateJob(roomId, {
-      phase: "deduping",
-      progress: 80,
-      label: `Đang lọc trùng ${promptCount || ""} câu hỏi…`.replace(/\s+/g, " "),
-      error: undefined,
-    });
-    const config = await scopedRoomFetch<{ workflow_revision: string }>(roomId, "/b04/config");
-    const run = await scopedRoomFetch<{ status: string }>(roomId, "/b04/runs", {
-      method: "POST",
-      body: JSON.stringify({
-        input_key: inputKey,
-        request_id: "onboarding-" + inputKey.replace(/[^A-Za-z0-9-]/g, "-").slice(0, 56),
-        max_refills: 3,
-        refill_policy: "automatic",
-        workflow_revision: config.workflow_revision,
-        confirm_provider: true,
-      }),
-    });
-
-    if (run.status === "passed") {
-      updateJob(roomId, {
-        phase: "done",
-        progress: 100,
-        label: promptCount > 0 ? `Đã lưu ${promptCount} câu hỏi` : "Đã lưu bộ câu hỏi",
-      });
-    } else {
-      updateJob(roomId, {
-        phase: "needs_review",
-        progress: 100,
-        label: "Cần rà soát lọc trùng",
-      });
-    }
-    window.dispatchEvent(new CustomEvent("folio:prompts-updated", { detail: { roomId } }));
-  } catch (cause) {
-    updateJob(roomId, {
-      phase: "error",
-      label: "Sinh câu hỏi bị gián đoạn",
-      error: extractMessage(cause, "Chưa hoàn tất sinh bộ câu hỏi khách hàng."),
-    });
+function describe(job: ServerPromptJob): Pick<BackgroundPromptJob, "progress" | "label"> {
+  const count = job.promptCount || 0;
+  switch (job.phase) {
+    case "activating": return { progress: 18, label: "Đang kích hoạt hồ sơ…" };
+    case "generating": return { progress: 45, label: `Đang sinh câu hỏi cho ${job.topics.length} chủ đề…` };
+    case "deduping": return { progress: 80, label: count ? `Đang lọc trùng ${count} câu hỏi…` : "Đang lọc trùng câu hỏi…" };
+    case "done": return { progress: 100, label: count ? `Đã lưu ${count} câu hỏi` : "Đã lưu bộ câu hỏi" };
+    case "needs_review": return { progress: 100, label: "Cần rà soát lọc trùng" };
+    default: return { progress: 100, label: "Sinh câu hỏi bị gián đoạn" };
   }
 }
 
-export function startBackgroundPromptJob({
-  roomId,
-  profile,
-  topics,
-}: {
+function applyServerJob(roomId: string, job: ServerPromptJob) {
+  const before = jobs.get(roomId);
+  const next: BackgroundPromptJob = {
+    roomId, id: job.id, profile: job.profile, topics: job.topics, phase: job.phase, ...describe(job),
+    promptCount: job.promptCount, inputKey: job.inputKey, error: job.error, failure: job.failure,
+  };
+  setJob(roomId, next);
+  if (isBackgroundPromptRunning(next)) {
+    schedulePoll(roomId);
+  } else if (isBackgroundPromptRunning(before) && job.inputKey) {
+    window.dispatchEvent(new CustomEvent("folio:prompts-updated", {
+      detail: { roomId, inputKey: job.inputKey, topics: job.topics },
+    }));
+  }
+}
+
+function schedulePoll(roomId: string) {
+  window.clearTimeout(polls.get(roomId));
+  polls.set(roomId, window.setTimeout(() => void poll(roomId), POLL_MS));
+}
+
+async function poll(roomId: string) {
+  const current = jobs.get(roomId);
+  if (!current?.id || !isBackgroundPromptRunning(current)) return;
+  try {
+    const { job } = await scopedRoomFetch<{ job: ServerPromptJob | null }>(roomId, "/prompt-jobs/latest");
+    // A retry or dismissal may have replaced the job while this request was in flight.
+    if (jobs.get(roomId)?.id !== current.id) return;
+    if (job) applyServerJob(roomId, job);
+    else if (jobs.delete(roomId)) notify();
+  } catch (cause) {
+    if (jobs.get(roomId)?.id !== current.id) return;
+    // Signed out or no longer a member. Anything else is a lost connection: the server keeps working.
+    if (cause instanceof ApiError && [401, 403, 404].includes(cause.status)) {
+      setJob(roomId, { ...current, phase: "error", label: "Không theo dõi được tiến độ", error: cause.message });
+      return;
+    }
+    schedulePoll(roomId);
+  }
+}
+
+/** Pick up a run that was started before this page was loaded. */
+async function loadLatest(roomId: string) {
+  if (loadedRooms.has(roomId) || jobs.has(roomId)) return;
+  loadedRooms.add(roomId);
+  try {
+    const { job } = await scopedRoomFetch<{ job: ServerPromptJob | null }>(roomId, "/prompt-jobs/latest");
+    if (!job || jobs.has(roomId)) return;
+    const running = !["done", "needs_review", "error"].includes(job.phase);
+    const recentFailure = job.phase === "error" && !wasDismissed(roomId, job.id) &&
+      Date.now() - Date.parse(job.updatedAt) < FAILURE_SHOWN_MS;
+    // A finished set is already in the saved list.
+    if (running || recentFailure) applyServerJob(roomId, job);
+  } catch {
+    loadedRooms.delete(roomId); // Read again the next time a page asks for it.
+  }
+}
+
+export async function startBackgroundPromptJob({ roomId, profile, topics, activate = false }: {
   roomId: string;
-  profile: BrandProfile;
+  profile: ProfileRef;
   topics: string[];
+  /** Apply the profile to the newsroom first (new newsroom). */
+  activate?: boolean;
 }) {
-  setJob(roomId, {
-    roomId,
-    profile,
-    topics,
-    phase: "activating",
-    progress: 12,
-    label: "Đang chuẩn bị sinh câu hỏi…",
-    updatedAt: Date.now(),
-  });
-  void runJob(roomId);
+  const local: BackgroundPromptJob = {
+    roomId, profile: { id: profile.id, version: profile.version }, topics, activate,
+    phase: "activating", progress: 12, label: "Đang chuẩn bị sinh câu hỏi…",
+  };
+  loadedRooms.add(roomId);
+  setJob(roomId, local);
+  try {
+    const { job } = await scopedRoomFetch<{ job: ServerPromptJob }>(
+      roomId,
+      `/brand-profiles/${encodeURIComponent(profile.id)}/versions/${profile.version}/prompt-jobs`,
+      { method: "POST", body: JSON.stringify({ topics, activate }) },
+    );
+    applyServerJob(roomId, job);
+  } catch (cause) {
+    setJob(roomId, {
+      ...local, phase: "error", progress: 100, label: "Sinh câu hỏi bị gián đoạn",
+      error: extractMessage(cause, "Chưa bắt đầu được việc sinh bộ câu hỏi."),
+    });
+  }
 }
 
 export function retryBackgroundPromptJob(roomId: string) {
   const current = jobs.get(roomId);
-  if (!current) return;
-  if (
-    current.phase === "activating" ||
-    current.phase === "generating" ||
-    current.phase === "deduping"
-  ) {
-    return;
-  }
-  void runJob(roomId);
+  if (!current || isBackgroundPromptRunning(current)) return;
+  void startBackgroundPromptJob({ roomId, profile: current.profile, topics: current.topics, activate: current.activate });
 }
 
 export function dismissBackgroundPromptJob(roomId: string) {
+  const id = jobs.get(roomId)?.id;
+  if (id) try { localStorage.setItem(dismissedKey(roomId), id); } catch { /* Storage may be disabled. */ }
   if (jobs.delete(roomId)) notify();
 }
 
@@ -277,6 +247,7 @@ function subscribe(listener: () => void) {
 }
 
 export function useBackgroundPromptJob(roomId?: string): BackgroundPromptJob | undefined {
+  useEffect(() => { if (roomId) void loadLatest(roomId); }, [roomId]);
   return useSyncExternalStore(
     subscribe,
     () => (roomId ? jobs.get(roomId) : undefined),

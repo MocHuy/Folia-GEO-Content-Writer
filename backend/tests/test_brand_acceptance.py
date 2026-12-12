@@ -39,7 +39,7 @@ def test_exported_packets_are_blinded_and_not_grouped_by_gold(name,kind):
     for row in packet['cases']:
         assert set(row) == ({'case_id','text','text_sha256'} if kind=='intent' else {'case_id','text','text_sha256','references'})
     assert [c['case_id'] for c in packet['cases']] != [c['id'] for c in gold['cases']]
-    assert gold['peer_review']['status'] == 'pending'
+    assert gold['peer_review']['status'] == 'approved' and 'peer_review' not in packet
 
 
 def test_partial_predictions_use_full_denominator_and_cannot_pass():
@@ -364,7 +364,7 @@ def test_combined_uc01_runs_40_then_all_five_publishes_each_and_keeps_lock(tmp_p
         calls.append(case['id'])
         return dict(uc='uc01',case_id=case['id'],measurement_kind='stub',checks={'fixture':case['id']=='missing-products'},artifacts=[])
     monkeypatch.setattr(trial,'uc01_case',scenario)
-    monkeypatch.setattr(trial,'publish_evidence',lambda rows:published.extend(rows))
+    monkeypatch.setattr(trial,'publish_evidence',lambda rows:published.extend(rows))  # must stay unused
     arguments=manager.reserve_full(True)
     from backend.api.errors import ApiError
     with pytest.raises(ApiError): manager.reserve('visibility',True)
@@ -372,12 +372,12 @@ def test_combined_uc01_runs_40_then_all_five_publishes_each_and_keeps_lock(tmp_p
     result=manager.status()['campaign']
     assert result['state']=='completed' and result['intent_completed']==40
     assert result['scenarios_completed']==5 and result['scenarios_passed']==1
-    assert len(published)==5 and len(calls)==6 and calls[-1]=='close'
+    assert not published and len(calls)==6 and calls[-1]=='close'
     assert manager.progress is None
     assert BrandModelEvaluation(Classifier(),manager.directory).status()['campaign']==result
     manager.run_full(*manager.reserve_full(True))
     assert manager.campaign['id']!=result['id']
-    assert len(manager.client.calls)==8 and len(published)==10
+    assert len(manager.client.calls)==8 and not published
     assert manager.campaign['scenarios_completed']==5
     assert len(list((manager.directory/'history').glob('intent-*.json')))==1
 
@@ -498,6 +498,37 @@ def test_uc01_runs_cheap_and_security_cases_before_prompt_generation(tmp_path,mo
     assert seen==order
 
 
+def test_multi_topic_suite_covers_several_industries_and_topics(monkeypatch,tmp_path):
+    # 12/12/2026: UC01 had only been measured on two brands with one topic each.
+    import backend.brand_scenario_trial as trial
+    cases=read_json(GOLD/trial.UC01_MULTI_SCENARIOS)['scenarios']
+    ids=[c['id'] for c in cases]
+    assert len(ids)==len(set(ids))>=4 and all(c['uc']=='uc01' for c in cases)
+    acceptance={c['id'] for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios']}
+    assert not set(ids)&acceptance  # Own output files, never mixed with acceptance evidence.
+    assert {c['industry'].split(':')[0] for c in cases}=={'hàng hóa','dịch vụ'}
+    assert len({c['industry'] for c in cases})>=3
+    assert {len(c['input']['topics']) for c in cases}=={2,3}
+    known={'schema_valid','prompt_count_at_least_30','intent_quota_valid','brand_rule_valid','all_pairs_below_0_9',
+           'provenance_valid','topic_valid','intent_semantics_valid','dedup_complete'}
+    assert all(set(c['expected_checks'])==known for c in cases)
+    assert all('hư cấu' in c['input']['brief'] for c in cases)
+    seen=[]
+    class Client: model='fixture'
+    monkeypatch.setattr(trial,'uc01_case',lambda case,*a:seen.append(case['id']) or dict(uc='uc01',case_id=case['id'],checks={}))
+    monkeypatch.setattr(trial,'save',lambda *a,**k:None)
+    trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS)
+    assert seen==ids
+
+
+def test_multi_topic_suite_is_never_published(monkeypatch,capsys):
+    import backend.brand_scenario_trial as trial
+    with pytest.raises(SystemExit):
+        trial.main(['--enable-provider','--token-budget','1000','--suite','uc01-multi','--publish-evidence',
+                    '--directory',str(ROOT/'.local'/'multi-guard')])
+    assert 'không công bố' in capsys.readouterr().err
+
+
 @pytest.mark.parametrize('budget,accepted',[('300000',True),('300001',False),('0',False)])
 def test_trial_cli_budget_cap_is_300k(monkeypatch,capsys,budget,accepted):
     import backend.brand_scenario_trial as trial
@@ -508,3 +539,115 @@ def test_trial_cli_budget_cap_is_300k(monkeypatch,capsys,budget,accepted):
     error=capsys.readouterr().err
     assert ('Chưa cấu hình client' in error)==accepted
     assert ('ngân sách 1-300000' in error)==(not accepted)
+
+
+def test_uc01_suite_can_run_a_subset_of_cases(monkeypatch,tmp_path):
+    # Runs 12/12/2026: the fourth multi-topic case was refused by the 300k token cap.
+    import backend.brand_scenario_trial as trial
+    seen=[]
+    class Client: model='fixture'
+    monkeypatch.setattr(trial,'uc01_case',lambda case,*a:seen.append(case['id']) or dict(uc='uc01',case_id=case['id'],checks={}))
+    monkeypatch.setattr(trial,'save',lambda *a,**k:None)
+    trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS,['multi-food-3-topics','multi-coffee-2-topics'])
+    assert seen==['multi-coffee-2-topics','multi-food-3-topics']
+    with pytest.raises(ValueError,match='multi-tea'):
+        trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS,['multi-tea'])
+
+
+def uc07_stubs(monkeypatch, *, refuse=False, seen=None):
+    """Stand in for the real runners: the admin run is tested here, the runners have their own tests."""
+    import backend.brand_scenario_trial as trial
+    import backend.domains.brand.mini_web as mini_web
+    monkeypatch.setattr(mini_web, 'mini_web_corpus', lambda: [dict(id='page')])
+    def write(directory, case_id):
+        path = Path(directory)/f'uc07-{case_id}.json'
+        path.write_text(json.dumps(dict(case_id=case_id, checks=dict(fixture=True))), encoding='utf-8')
+        return path
+    def answers(client, directory, *, mini_web, with_agent, after_case):
+        assert mini_web and with_agent
+        for case_id in ('brand', 'alias', 'competitor-only', 'negative'):
+            path = write(directory, case_id)
+            if refuse and case_id == 'alias':
+                client.ledger.data['refusals'] = [dict(name='stub')]
+            after_case(path)
+            if seen is not None: seen()
+    def state(client, directory, *, faults, mini_web):
+        assert mini_web
+        write(directory, 'retry-429' if faults else 'restart-halfway')
+    def labels(client, directory, *, after_case):
+        for _ in range(50): after_case()
+        (directory/'nhan-50-cau').mkdir()
+        (directory/'nhan-50-cau'/'ket-qua.json').write_text(json.dumps(dict(marker='new')), encoding='utf-8')
+    monkeypatch.setattr(trial, 'run_uc07_answers', answers)
+    monkeypatch.setattr(trial, 'run_uc07_state', state)
+    monkeypatch.setattr(trial, 'run_uc07_labels', labels)
+
+
+def test_uc07_run_covers_six_cases_then_labels_and_keeps_the_old_grading(tmp_path, monkeypatch):
+    from backend.api.errors import ApiError
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    blocked = []
+    def seen():
+        for start in (lambda: manager.reserve('intent', True), lambda: manager.reserve_uc07(True, 1000)):
+            with pytest.raises(ApiError): start()
+            blocked.append(manager.progress['suite'])
+    uc07_stubs(monkeypatch, seen=seen)
+    manager.directory.mkdir()
+    (manager.directory/'visibility.json').write_text(json.dumps(dict(marker='old')), encoding='utf-8')
+    manager.run_uc07(manager.reserve_uc07(True, 400_000))
+    result = manager.uc07_campaign
+    assert (result['state'], result['scenarios_completed'], result['labels_completed'], result['error']) == ('completed', 6, 50, None)
+    assert set(blocked) == {'uc07'} and manager.progress is None and not manager.client.calls
+    assert read_json(manager.directory/'visibility.json') == dict(marker='new')
+    assert [read_json(path) for path in (manager.directory/'history').glob('visibility-*.json')] == [dict(marker='old')]
+    assert len(list((manager.directory/'uc07-runs'/result['id']).glob('uc07-*.json'))) == 6
+
+
+def test_uc07_run_out_of_tokens_drops_the_cut_case_and_keeps_the_grading(tmp_path, monkeypatch):
+    uc07_stubs(monkeypatch, refuse=True)
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    manager.directory.mkdir()
+    (manager.directory/'visibility.json').write_text(json.dumps(dict(marker='old')), encoding='utf-8')
+    manager.run_uc07(manager.reserve_uc07(True, 1000))
+    result = manager.uc07_campaign
+    assert (result['state'], result['error'], result['scenarios_completed']) == ('interrupted', 'token_budget_exhausted', 1)
+    # The case the cap cut short is neither a pass nor a fail, so it leaves no file.
+    assert [path.name for path in (manager.directory/'uc07-runs'/result['id']).glob('uc07-*.json')] == ['uc07-brand.json']
+    assert read_json(manager.directory/'visibility.json') == dict(marker='old') and manager.progress is None
+
+
+def test_uc07_run_left_by_a_stopped_backend_is_reported_as_interrupted(tmp_path, monkeypatch):
+    uc07_stubs(monkeypatch)
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    manager.reserve_uc07(True, 1000)
+    reopened = BrandModelEvaluation(Classifier(), manager.directory)
+    assert reopened.uc07_campaign['state'] == 'interrupted' and reopened.progress is None
+    # A second app opened during the run must not rewrite the state of the run that is still going.
+    assert read_json(manager.directory/'uc07-campaign.json')['state'] == 'running'
+
+
+@pytest.mark.parametrize('confirmed,budget', [(False, 1000), (None, 1000), (True, 0), (True, True), (True, '1000'), (True, 400_001)])
+def test_uc07_run_needs_confirmation_and_a_valid_cap(tmp_path, monkeypatch, confirmed, budget):
+    from backend.api.errors import ApiError
+    uc07_stubs(monkeypatch)
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    with pytest.raises(ApiError): manager.reserve_uc07(confirmed, budget)
+    assert manager.progress is None and manager.uc07_campaign is None and not manager.client.calls
+
+
+def test_uc07_run_endpoint_is_admin_only(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app import create_app
+    uc07_stubs(monkeypatch)
+    app = create_app(tmp_path/'workspace.sqlite3', ai_client=None, tick_seconds=3600)
+    manager = app.state.brand_model_evaluation = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    endpoint = '/api/admin/evaluations/brand-model/uc07'
+    body = dict(confirm_provider=True, token_budget=400_000)
+    with TestClient(app, base_url='http://localhost') as client:
+        assert client.post(endpoint, json=body).status_code == 401
+        client.post('/api/auth/login', json=dict(username='user', password='123'))
+        assert client.post(endpoint, json=body).status_code == 403
+        client.post('/api/auth/login', json=dict(username='admin', password='123'))
+        assert client.post(endpoint, json={}).status_code == 400 and manager.uc07_campaign is None
+        assert client.post(endpoint, json=body).status_code == 202
+    assert manager.uc07_campaign['state'] == 'completed' and not manager.client.calls

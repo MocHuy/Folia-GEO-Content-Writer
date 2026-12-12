@@ -71,6 +71,7 @@ function sourceName(source: Profile["sources"][number] | undefined, brandName: s
   if (!source) return { label: "Nguồn không rõ" };
   const link = sourceLink(source.reference, brandName);
   if (link) return link;
+  if (source.reference === "onboarding:ai-suggestion") return { label: "AI gợi ý khi tạo tòa soạn, người dùng giữ lại" };
   if (source.kind === "brief") return { label: "Brief thương hiệu" };
   if (source.kind === "brand_kit") return { label: "Hồ sơ tòa soạn" };
   if (source.reference === "user:edit") return { label: "Chỉnh sửa thủ công" };

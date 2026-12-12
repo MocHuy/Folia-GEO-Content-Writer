@@ -551,6 +551,9 @@ export function PersonasStep({
         <label htmlFor={`${id}-competitor`} className="onboarding-field-title">
           Đối thủ cạnh tranh
         </label>
+        <p className="onboarding-topic-hint">
+          Tên AI gợi ý là đối thủ giả lập, không phải doanh nghiệp có thật. Thay bằng đối thủ thật nếu bạn muốn đo với họ.
+        </p>
         <div className="onboarding-topic-input-row">
           <input
             id={`${id}-competitor`}
@@ -873,6 +876,9 @@ export function PromptSetupStep({
           </div>
         </li>
       </ul>
+      {(genState === "active" || dedupState === "active") && (
+        <p className="onboarding-topic-hint">Giữ trang này mở đến khi lọc trùng xong; tải lại trang sẽ làm mất bộ đang sinh.</p>
+      )}
 
       {error && (
         <div className="onboarding-setup-error">

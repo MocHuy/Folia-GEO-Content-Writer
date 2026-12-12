@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   CalendarDays,
+  ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
   CircleAlert,
@@ -60,6 +61,7 @@ interface WorkspaceSidebarProps {
   onArticlePublish?: () => void;
   onArticleRestored?: () => Promise<void>;
   onSelectQuestions: () => void;
+  onSelectVisibility?: () => void;
   onOpenSources: () => void;
   onOpenCalendar: () => void;
   onOpenBrand: () => void;
@@ -95,6 +97,7 @@ export default function WorkspaceSidebar({
   onArticlePublish,
   onArticleRestored,
   onSelectQuestions,
+  onSelectVisibility,
   onOpenSources,
   onOpenCalendar,
   onOpenBrand,
@@ -312,8 +315,8 @@ export default function WorkspaceSidebar({
 
               <button
                 type="button"
-                className={`ws-nav-item${promptJob ? " ws-nav-questions" : ""}${activePage === "prompt-dedup" || activePage === "brand-visibility" ? " is-active" : ""}`}
-                aria-current={activePage === "prompt-dedup" || activePage === "brand-visibility" ? "page" : undefined}
+                className={`ws-nav-item${promptJob ? " ws-nav-questions" : ""}${activePage === "prompt-dedup" ? " is-active" : ""}`}
+                aria-current={activePage === "prompt-dedup" ? "page" : undefined}
                 aria-label="Câu hỏi khách hàng"
                 aria-description={promptJob && (promptJobRunning ? `${promptJob.label} ${promptJob.progress}%` : promptJob.label)}
                 onClick={navAction(onSelectQuestions)}
@@ -340,6 +343,18 @@ export default function WorkspaceSidebar({
                   </>
                 ) : <span>Câu hỏi khách hàng</span>}
               </button>
+
+              {canManageBrand && onSelectVisibility && (
+                <button
+                  type="button"
+                  className={`ws-nav-item${activePage === "brand-visibility" ? " is-active" : ""}`}
+                  aria-current={activePage === "brand-visibility" ? "page" : undefined}
+                  onClick={navAction(onSelectVisibility)}
+                >
+                  <ChartNoAxesColumnIncreasing size={15} aria-hidden="true" />
+                  <span>Đo độ hiện diện</span>
+                </button>
+              )}
             </div>
 
             {articleControls && (

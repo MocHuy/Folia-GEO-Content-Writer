@@ -37,7 +37,7 @@ QUESTIONS = {
         'Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?',
     ],
     'transactional': [
-        'Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?',
+        'Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?',
         'Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?',
         'Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?',
         'Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?',

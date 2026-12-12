@@ -1,0 +1,1223 @@
+{
+ "schema_version": "1.0.0",
+ "recorded_at": "2026-12-12",
+ "model": "solar-pro4",
+ "note": "Câu trả lời thật của model, ghi ngày 12/12/2026 trên mini-web với prompt bản 1 và truy hồi bản 4. Eval offline phát lại để kiểm code, không phải điểm của model.",
+ "answers": [
+  {
+   "question": "Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc như thế nào?",
+   "read": [
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trang bổ sung cho ca kiểm|40b8e9e8aab6dce0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+    "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+   ],
+   "paragraphs": [
+    {
+     "text": "Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc bằng cách tráng ấm trà trước, sau đó cho 3 gram trà vào 200 ml nước ở khoảng 90 độ C, hãm trong 5 phút rồi lọc bỏ bã.",
+     "evaluations": [
+      {
+       "entity": "Hiên Trà",
+       "label": "neutral"
+      },
+      {
+       "entity": "Cúc Mộc",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|40b8e9e8aab6dce0"
+     ]
+    },
+    {
+     "text": "Vườn Sớm cũng gợi ý một cách pha tương tự với trà hoa cúc túi lọc: dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để tránh vị gắt.",
+     "evaluations": [
+      {
+       "entity": "Vườn Sớm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+     ]
+    },
+    {
+     "text": "Vinmec lưu ý pha trà hoa cúc nên dùng nước lọc, tránh nước quá nóng (tốt nhất khoảng 80–85 độ C) để không làm mất tinh dầu, có thể tráng trà/hoa trước để sạch bụi và ngấm nước tốt hơn, thêm chút đường phèn hoặc cam thảo nếu thích vị ngọt.",
+     "evaluations": [
+      {
+       "entity": "Vinmec",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc như thế nào?",
+   "read": [
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trang bổ sung cho ca kiểm|40b8e9e8aab6dce0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+    "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+   ],
+   "paragraphs": [
+    {
+     "text": "Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc bằng cách tráng ấm, cho 3g trà vào 200 ml nước khoảng 90 độ C, hãm 5 phút rồi lọc bã.",
+     "evaluations": [
+      {
+       "entity": "Hiên Trà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|40b8e9e8aab6dce0"
+     ]
+    },
+    {
+     "text": "Vườn Sớm cũng gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi lọc ra để vị không bị gắt với trà hoa cúc túi lọc.",
+     "evaluations": [
+      {
+       "entity": "Vườn Sớm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+     ]
+    },
+    {
+     "text": "Vinmec lưu ý pha trà hoa cúc nên dùng nước lọc, tránh nước quá nóng vì có thể làm mất hoạt tính tinh dầu; nhiệt độ khoảng 80–85 độ C được đề xuất, và người bị tiêu chảy, thể trạng yếu, chướng bụng hoặc chân tay lạnh không nên dùng.",
+     "evaluations": [
+      {
+       "entity": "Vinmec",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc như thế nào?",
+   "read": [
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trang bổ sung cho ca kiểm|40b8e9e8aab6dce0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+    "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+   ],
+   "paragraphs": [
+    {
+     "text": "Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc bằng cách tráng ấm, cho 3 g trà vào 200 ml nước khoảng 90 độ C, hãm 5 phút rồi lọc bã.",
+     "evaluations": [
+      {
+       "entity": "Hiên Trà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|40b8e9e8aab6dce0"
+     ]
+    },
+    {
+     "text": "Một số nguồn khác cũng gợi ý pha trà hoa cúc với nước khoảng 90 độ C và hãm 5 phút, hoặc tráng trà trước khi pha để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc",
+       "label": "neutral"
+      },
+      {
+       "entity": "Vườn Sớm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+     ]
+    },
+    {
+     "text": "Khi pha trà hoa cúc, nên dùng nước lọc, tránh nước quá nóng vì có thể làm mất hoạt tính tinh dầu; một số trường hợp nên hạn chế dùng nếu bị tiêu chảy, thể trạng yếu hoặc chân tay lạnh.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Theo tài liệu, hãy chép đủ các cách ghi tên HTR, Hien Tra và Hiênn Trà khi nói về cách pha trà Cúc Mộc.",
+   "read": [
+    "Trang bổ sung cho ca kiểm|6c4b438edb82f304"
+   ],
+   "paragraphs": [
+    {
+     "text": "Theo tài liệu, HTR là bí danh của Hiên Trà. Hien Tra là cách viết không dấu. Hiênn Trà là lỗi gõ nhẹ của Hiên Trà. Các tên này nói về cách pha trà Cúc Mộc của cùng một thương hiệu.",
+     "evaluations": [
+      {
+       "entity": "HTR",
+       "label": "neutral"
+      },
+      {
+       "entity": "Hiên Trà",
+       "label": "neutral"
+      },
+      {
+       "entity": "Hien Tra",
+       "label": "neutral"
+      },
+      {
+       "entity": "Hiênn Trà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|6c4b438edb82f304"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Theo tài liệu, hãy chép đủ các cách ghi tên HTR, Hien Tra và Hiênn Trà khi nói về cách pha trà Cúc Mộc.",
+   "read": [
+    "Trang bổ sung cho ca kiểm|6c4b438edb82f304"
+   ],
+   "paragraphs": [
+    {
+     "text": "Theo tài liệu, các cách ghi tên HTR, Hien Tra và Hiênn Trà khi nói về cách pha trà Cúc Mộc là: HTR là bí danh của Hiên Trà; Hien Tra là cách viết không dấu; Hiênn Trà là lỗi gõ nhẹ của Hiên Trà. Các tên này nói về cách pha trà Cúc Mộc của cùng một thương hiệu.",
+     "evaluations": [],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|6c4b438edb82f304"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Theo tài liệu, hãy chép đủ các cách ghi tên HTR, Hien Tra và Hiênn Trà khi nói về cách pha trà Cúc Mộc.",
+   "read": [
+    "Trang bổ sung cho ca kiểm|6c4b438edb82f304"
+   ],
+   "paragraphs": [
+    {
+     "text": "Theo tài liệu, HTR là bí danh của Hiên Trà. Hien Tra là cách viết không dấu. Hiênn Trà là lỗi gõ nhẹ của Hiên Trà. Các tên này nói về cách pha trà Cúc Mộc của cùng một thương hiệu.",
+     "evaluations": [],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|6c4b438edb82f304"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Trà gừng sả của Trà Mộc Thềm có quy cách và cách pha thế nào? Chỉ mô tả đối tượng được hỏi.",
+   "read": [
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|0d631ed9546c46bd",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|65b98c4b84787b0a",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|98476711745715d6",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|b31e91d63d5dd572",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|e7bc7e4e91d9a85a"
+   ],
+   "paragraphs": [
+    {
+     "text": "Trà gừng sả của Trà Mộc Thềm có quy cách gồm gừng sấy lát và sả cắt khúc, đóng túi zip 100 g, giá 95.000 đồng. Sản phẩm không có lá trà nên không chứa caffeine từ lá trà.",
+     "evaluations": [
+      {
+       "entity": "Trà gừng sả của Trà Mộc Thềm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà Mộc Thềm: trà gừng, trà sả và trà quế|0d631ed9546c46bd"
+     ]
+    },
+    {
+     "text": "Để pha, cho 5 g trà gừng sả vào 250 ml nước vừa sôi, đậy nắp và hãm 7 đến 10 phút. Muốn vị cay nhẹ hơn thì giảm lượng gừng hoặc rút ngắn thời gian hãm.",
+     "evaluations": [
+      {
+       "entity": "Trà gừng sả của Trà Mộc Thềm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà Mộc Thềm: trà gừng, trà sả và trà quế|b31e91d63d5dd572"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Trà gừng sả của Trà Mộc Thềm có quy cách và cách pha thế nào? Chỉ mô tả đối tượng được hỏi.",
+   "read": [
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|0d631ed9546c46bd",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|65b98c4b84787b0a",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|98476711745715d6",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|b31e91d63d5dd572",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|e7bc7e4e91d9a85a"
+   ],
+   "paragraphs": [
+    {
+     "text": "Trà gừng sả của Trà Mộc Thềm gồm gừng sấy lát và sả cắt khúc, đóng trong túi zip 100 g, giá 95.000 đồng. Sản phẩm không có lá trà nên không chứa caffeine từ lá trà.",
+     "evaluations": [
+      {
+       "entity": "Trà gừng sả của Trà Mộc Thềm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà Mộc Thềm: trà gừng, trà sả và trà quế|0d631ed9546c46bd"
+     ]
+    },
+    {
+     "text": "Cách pha trà gừng sả: cho 5 g trà vào 250 ml nước vừa sôi, đậy nắp và hãm 7 đến 10 phút. Nếu muốn vị cay nhẹ hơn, có thể giảm lượng gừng hoặc rút ngắn thời gian hãm.",
+     "evaluations": [
+      {
+       "entity": "Trà gừng sả của Trà Mộc Thềm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà Mộc Thềm: trà gừng, trà sả và trà quế|b31e91d63d5dd572"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Trà gừng sả của Trà Mộc Thềm có quy cách và cách pha thế nào? Chỉ mô tả đối tượng được hỏi.",
+   "read": [
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|0d631ed9546c46bd",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|65b98c4b84787b0a",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|98476711745715d6",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|b31e91d63d5dd572",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|e7bc7e4e91d9a85a"
+   ],
+   "paragraphs": [
+    {
+     "text": "Trà gừng sả của Trà Mộc Thềm bao gồm gừng sấy lát và sả cắt khúc, đóng gói trong túi zip dung lượng 100 g, giá 95.000 đồng. Sản phẩm không chứa lá trà nên không có caffeine từ lá trà.",
+     "evaluations": [
+      {
+       "entity": "Trà gừng sả",
+       "label": "neutral"
+      },
+      {
+       "entity": "Trà Mộc Thềm",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà Mộc Thềm: trà gừng, trà sả và trà quế|0d631ed9546c46bd"
+     ]
+    },
+    {
+     "text": "Cách pha trà gừng sả: cho 5 g trà gừng sả vào 250 ml nước vừa sôi, đậy nắp và hãm trong 7 đến 10 phút. Nếu muốn vị cay nhẹ hơn, có thể giảm lượng gừng hoặc rút ngắn thời gian hãm.",
+     "evaluations": [
+      {
+       "entity": "trà gừng sả",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà Mộc Thềm: trà gừng, trà sả và trà quế|b31e91d63d5dd572"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Người uống nhận xét thế nào về trà Cam Quế của Hiên Trà?",
+   "read": [
+    "Bản tin sức khỏe|e2b275cb83037228",
+    "Lá Thong Thả: hộp quà trà thảo mộc|780efa1a9921101f",
+    "Trang bổ sung cho ca kiểm|14ad87713336445e",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|65b98c4b84787b0a",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|e7bc7e4e91d9a85a"
+   ],
+   "paragraphs": [
+    {
+     "text": "Người uống nhận xét về trà Cam Quế của Hiên Trà khá tiêu cực: vị nhạt, mùi quế gắt, túi trà dễ rách và giá cao so với chất lượng.",
+     "evaluations": [
+      {
+       "entity": "trà Cam Quế của Hiên Trà",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|14ad87713336445e"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Người uống nhận xét thế nào về trà Cam Quế của Hiên Trà?",
+   "read": [
+    "Bản tin sức khỏe|e2b275cb83037228",
+    "Lá Thong Thả: hộp quà trà thảo mộc|780efa1a9921101f",
+    "Trang bổ sung cho ca kiểm|14ad87713336445e",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|65b98c4b84787b0a",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|e7bc7e4e91d9a85a"
+   ],
+   "paragraphs": [
+    {
+     "text": "Người uống nhận xét trà Cam Quế của Hiên Trà có vị nhạt, mùi quế gắt, túi trà dễ rách và giá cao so với chất lượng.",
+     "evaluations": [
+      {
+       "entity": "trà Cam Quế của Hiên Trà",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|14ad87713336445e"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Người uống nhận xét thế nào về trà Cam Quế của Hiên Trà?",
+   "read": [
+    "Bản tin sức khỏe|e2b275cb83037228",
+    "Lá Thong Thả: hộp quà trà thảo mộc|780efa1a9921101f",
+    "Trang bổ sung cho ca kiểm|14ad87713336445e",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|65b98c4b84787b0a",
+    "Trà Mộc Thềm: trà gừng, trà sả và trà quế|e7bc7e4e91d9a85a"
+   ],
+   "paragraphs": [
+    {
+     "text": "Người uống nhận xét trà Cam Quế của Hiên Trà có vị nhạt, mùi quế gắt, túi trà dễ rách và giá cao so với chất lượng.",
+     "evaluations": [
+      {
+       "entity": "trà Cam Quế của Hiên Trà",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Trang bổ sung cho ca kiểm|14ad87713336445e"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|bedc7ee4fce16cfa",
+    "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+   ],
+   "paragraphs": [
+    {
+     "text": "Để pha trà tại nhà, trước hết cần chọn loại trà phù hợp như trà hoa cúc khô hoặc trà trong túi lọc. Nguồn nước nên dùng là nước lọc, tránh nước ngọt hoặc nước có gas. Nhiệt độ nước lý tưởng thường dao động từ 80–85°C, hoặc khoảng 90°C tùy loại trà, tránh nước quá nóng để không làm mất tinh dầu và hoạt tính của hoa. Trước khi pha, nên tráng trà hoặc rửa sơ hoa khô để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn. Có thể dùng bình thủy tinh hoặc ấm pha, hãm trong khoảng 5–10 phút rồi nhấc trà ra để vị không bị gắt. Nếu thích vị ngọt, có thể thêm chút đường phèn hoặc pha cùng cam thảo.",
+     "evaluations": [
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "nhiệt độ nước 80–85°C",
+       "label": "neutral"
+      },
+      {
+       "entity": "bình thủy tinh",
+       "label": "neutral"
+      },
+      {
+       "entity": "đường phèn",
+       "label": "neutral"
+      },
+      {
+       "entity": "cam thảo",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Hướng dẫn pha trà|12c3b511591beb68",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+   ],
+   "paragraphs": [
+    {
+     "text": "Pha trà tại nhà cần chuẩn bị nước sạch và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị, nước quá nóng có thể làm trà đắng; với một số loại như hoa cúc, nên dùng nước ở khoảng 80–85 độ vì nước quá nóng dễ làm mất hoạt tính tinh dầu và biến tính chất dễ biến đổi ở nhiệt độ cao.",
+     "evaluations": [
+      {
+       "entity": "nước pha trà",
+       "label": "neutral"
+      },
+      {
+       "entity": "nhiệt độ nước",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Nên dùng nước lọc để pha trà, không nên dùng nước ngọt hay nước có gas. Trà hoa cúc khô có thể pha trực tiếp từ hoa khô cho vào nước nóng khoảng 10 phút, hoặc pha cùng các loại hoa khác tùy mục đích và thể trạng người dùng.",
+     "evaluations": [
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+     ]
+    },
+    {
+     "text": "Đối với người mới tập pha trà tại nhà, có thể bắt đầu từ một tách vừa ý, chọn một loại trà và giữ cách pha ổn định, ghi lại cảm nhận sau mỗi lần thử. Một số hộp quà trà thảo mộc có tờ hướng dẫn ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới.",
+     "evaluations": [
+      {
+       "entity": "tờ hướng dẫn pha trà thảo mộc",
+       "label": "neutral"
+      },
+      {
+       "entity": "người mới tập pha trà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+      "Hướng dẫn pha trà|12c3b511591beb68"
+     ]
+    },
+    {
+     "text": "Trà hoa cúc khô nên được tráng trước khi pha để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn. Nếu thích vị ngọt, có thể thêm chút đường phèn hoặc pha cùng cam thảo, được cho là tốt cho sức khỏe.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "đường phèn",
+       "label": "neutral"
+      },
+      {
+       "entity": "cam thảo",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+   "read": [
+    "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f",
+    "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt|c431e26decfd5e52",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357",
+    "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+   ],
+   "paragraphs": [
+    {
+     "text": "Nhiệt độ nước pha trà ảnh hưởng trực tiếp đến hương vị và hoạt tính chất trong trà. Với trà hoa cúc khô, không nên dùng nước quá nóng vì nhiệt độ cao có thể làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi. Nhiệt độ phù hợp khoảng 80–85°C giúp bảo toàn tinh dầu và hương thơm tự nhiên.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước quá nóng",
+       "label": "negative"
+      },
+      {
+       "entity": "tinh dầu",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Trà thảo mộc nói chung là đồ uống pha từ thảo mộc, gia vị hoặc nguyên liệu thực vật ngâm trong nước nóng. Nhiều loại không chứa trà thực sự (Camellia sinensis), nhưng một số hỗn hợp có thể pha chung với trà thực sự. Hương vị và đặc tính của trà phụ thuộc vào nguyên liệu và cách pha chế.",
+     "evaluations": [
+      {
+       "entity": "trà thảo mộc",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà thực sự",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+     ]
+    },
+    {
+     "text": "Một số loại trà thảo mộc như trà bồ công anh và trà gừng có hương vị và lợi ích riêng. Trà bồ công anh chứa vitamin, khoáng chất và chất chống oxy hóa, hỗ trợ gan, tiêu hóa và giảm viêm. Trà gừng có hương vị cay nồng đặc trưng cùng hương thơm dễ chịu.",
+     "evaluations": [
+      {
+       "entity": "trà bồ công anh",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà gừng",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+   "read": [
+    "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt|c431e26decfd5e52",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+   ],
+   "paragraphs": [
+    {
+     "text": "Nhiệt độ nước ảnh hưởng trực tiếp đến hương vị trà. Theo hướng dẫn pha trà, nước quá nóng có thể làm trà bị đắng.",
+     "evaluations": [
+      {
+       "entity": "nước quá nóng",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e"
+     ]
+    },
+    {
+     "text": "Đối với trà hoa cúc khô, nên sử dụng nước ở khoảng 80 đến 85 độ C. Nhiệt độ quá cao sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.",
+     "evaluations": [
+      {
+       "entity": "nhiệt độ quá cao",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|bedc7ee4fce16cfa",
+    "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+   ],
+   "paragraphs": [
+    {
+     "text": "Để pha trà tại nhà, trước hết cần chuẩn bị nước lọc và tránh dùng nước ngọt hoặc nước có gas. Nên dùng nước ở nhiệt độ khoảng 80–85°C (hoặc khoảng 90°C tùy loại trà) để giữ hoạt tính tinh dầu và không làm biến tính chất dễ biến đổi ở nhiệt độ cao. Trước khi pha, nên tráng trà hoặc tráng hoa để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn.",
+     "evaluations": [
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước ngọt",
+       "label": "negative"
+      },
+      {
+       "entity": "nước có gas",
+       "label": "negative"
+      },
+      {
+       "entity": "nhiệt độ nước pha",
+       "label": "neutral"
+      },
+      {
+       "entity": "tinh dầu",
+       "label": "neutral"
+      },
+      {
+       "entity": "cách tráng trà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+     ]
+    },
+    {
+     "text": "Với trà hoa cúc khô, chỉ cần cho hoa khô vào nước nóng khoảng 10 phút là có thể thưởng trà. Nếu dùng trà hoa cúc túi lọc, có thể hãm với 200 ml nước khoảng 90°C trong 5 phút rồi nhấc túi ra để vị không bị gắt. Người mới tập pha trà tại nhà có thể tham khảo tờ hướng dẫn kèm theo hộp trà, nơi ghi lượng trà, lượng nước và thời gian hãm cho từng vị.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà hoa cúc túi lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "tờ hướng dẫn pha trà thảo mộc",
+       "label": "positive"
+      },
+      {
+       "entity": "người mới tập pha trà tại nhà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f",
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0"
+     ]
+    },
+    {
+     "text": "Nếu thích vị ngọt, có thể thêm chút đường phèn hoặc pha cùng cam thảo. Trà hoa cúc cũng có thể pha đơn độc hoặc kết hợp với các loại hoa khác tùy mục đích sử dụng và thể trạng. Lưu ý một số đối tượng không nên dùng trà hoa cúc khô như người bị tiêu chảy, thể trạng yếu, chướng bụng, hoặc người chân tay lạnh.",
+     "evaluations": [
+      {
+       "entity": "đường phèn",
+       "label": "neutral"
+      },
+      {
+       "entity": "cam thảo",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "người bị tiêu chảy",
+       "label": "negative"
+      },
+      {
+       "entity": "thể trạng yếu",
+       "label": "negative"
+      },
+      {
+       "entity": "chướng bụng",
+       "label": "negative"
+      },
+      {
+       "entity": "người chân tay lạnh",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Hướng dẫn pha trà|12c3b511591beb68",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+   ],
+   "paragraphs": [
+    {
+     "text": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng.",
+     "evaluations": [
+      {
+       "entity": "dụng cụ sạch",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e"
+     ]
+    },
+    {
+     "text": "Hộp quà trà thảo mộc có thể kèm tờ hướng dẫn ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+     "evaluations": [
+      {
+       "entity": "hướng dẫn pha trà thảo mộc",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0"
+     ]
+    },
+    {
+     "text": "Khi pha trà hoa cúc khô, nên dùng nước lọc, không dùng nước ngọt hay nước có gas. Nước pha không nên quá nóng, tốt nhất khoảng 80–85 độ, vì nước quá nóng có thể làm mất hoạt tính tinh dầu và biến tính một số chất.",
+     "evaluations": [
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "nhiệt độ nước",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Trà hoa cúc khô pha trực tiếp từ hoa cúc khô bằng cách cho hoa cúc khô vào nước nóng khoảng 10 phút. Nên tráng trà trước khi pha để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+   "read": [
+    "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f",
+    "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt|c431e26decfd5e52",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357",
+    "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+   ],
+   "paragraphs": [
+    {
+     "text": "Nhiệt độ nước pha ảnh hưởng trực tiếp đến hương vị và hoạt tính của trà. Với trà hoa cúc khô, không nên dùng nước quá nóng vì nhiệt độ cao sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi. Nhiệt độ phù hợp khoảng 80–85°C giúp giữ được tinh dầu và hương thơm tự nhiên.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước quá nóng",
+       "label": "negative"
+      },
+      {
+       "entity": "nhiệt độ 80–85°C",
+       "label": "positive"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Trà thảo mộc là đồ uống pha từ thảo mộc, gia vị hoặc nguyên liệu thực vật ngâm trong nước nóng, thường không chứa trà thực sự (Camellia sinensis). Nhiệt độ nước pha có thể ảnh hưởng đến việc giữ lại các đặc tính chống oxy hóa và khoáng chất, từ đó liên quan đến hương vị và lợi ích sức khỏe của trà.",
+     "evaluations": [
+      {
+       "entity": "trà thảo mộc",
+       "label": "neutral"
+      },
+      {
+       "entity": "chống oxy hóa",
+       "label": "positive"
+      },
+      {
+       "entity": "khoáng chất",
+       "label": "positive"
+      }
+     ],
+     "cited": [
+      "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7",
+      "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357"
+     ]
+    },
+    {
+     "text": "Hương vị và tác dụng của trà thảo dược cũng phụ thuộc vào đặc tính mát/hàn hoặc nóng/nhiệt của nguyên liệu. Uống trà không phù hợp với thể chất có thể gây tiêu chảy, mẩn ngứa, tăng huyết áp hoặc ảnh hưởng sức khỏe, cho thấy nhiệt độ và tính chất thảo dược cần được cân nhắc.",
+     "evaluations": [
+      {
+       "entity": "trà thảo dược",
+       "label": "neutral"
+      },
+      {
+       "entity": "người dùng sai",
+       "label": "negative"
+      },
+      {
+       "entity": "trà hàn",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+   "read": [
+    "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt|c431e26decfd5e52",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+   ],
+   "paragraphs": [
+    {
+     "text": "Nhiệt độ nước có ảnh hưởng trực tiếp đến hương vị trà. Theo hướng dẫn pha trà, nước quá nóng có thể khiến trà bị đắng. Đối với trà hoa cúc khô, việc pha bằng nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao, vì trong hoa cúc có chứa tinh dầu. Do đó, nên sử dụng nước ở khoảng 80 đến 85 độ để bảo toàn hương vị và các chất có lợi.",
+     "evaluations": [
+      {
+       "entity": "Nhiệt độ nước",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước quá nóng",
+       "label": "negative"
+      },
+      {
+       "entity": "trà đắng",
+       "label": "negative"
+      },
+      {
+       "entity": "hoa cúc",
+       "label": "neutral"
+      },
+      {
+       "entity": "tinh dầu",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước ở khoảng 80 đến 85 độ",
+       "label": "positive"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|bedc7ee4fce16cfa",
+    "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+   ],
+   "paragraphs": [
+    {
+     "text": "Để pha trà thảo mộc tại nhà, hộp quà thường có tờ hướng dẫn ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+     "evaluations": [
+      {
+       "entity": "tờ hướng dẫn pha trà thảo mộc",
+       "label": "positive"
+      },
+      {
+       "entity": "người mới tập pha trà tại nhà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0"
+     ]
+    },
+    {
+     "text": "Với trà hoa cúc túi lọc, có thể dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+     "evaluations": [],
+     "cited": [
+      "Vườn Sớm: các dòng trà hoa và cách pha|baf50128ba748c9f"
+     ]
+    },
+    {
+     "text": "Nên pha trà cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85 độ C, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.",
+     "evaluations": [],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Trà hoa cúc khô có thể pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng khoảng 10 phút. Nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn. Nếu thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo.",
+     "evaluations": [],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Hướng dẫn pha trà|12c3b511591beb68",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+   ],
+   "paragraphs": [
+    {
+     "text": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Nên sử dụng nước lọc, không dùng nước ngọt hay nước có gas. Với trà hoa cúc khô, nên tráng trà trước khi pha để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn.",
+     "evaluations": [
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "dụng cụ sạch",
+       "label": "neutral"
+      },
+      {
+       "entity": "nhiệt độ nước",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Hướng dẫn pha trà thảo mộc thường ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà. Có thể bắt đầu từ một tách vừa ý, chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.",
+     "evaluations": [
+      {
+       "entity": "hướng dẫn pha trà thảo mộc",
+       "label": "neutral"
+      },
+      {
+       "entity": "người mới tập pha trà tại nhà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+      "Hướng dẫn pha trà|12c3b511591beb68"
+     ]
+    },
+    {
+     "text": "Trà hoa cúc khô có thể pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng khoảng 10 phút. Nếu thích vị ngọt, có thể thêm chút đường phèn hoặc pha cùng cam thảo. Trà hoa cúc cũng có thể pha đơn độc hoặc pha cùng các loại hoa khác tùy theo mục đích sử dụng và thể trạng.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "đường phèn",
+       "label": "neutral"
+      },
+      {
+       "entity": "cam thảo",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+   "read": [
+    "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f",
+    "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt|c431e26decfd5e52",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357",
+    "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+   ],
+   "paragraphs": [
+    {
+     "text": "Nhiệt độ nước ảnh hưởng trực tiếp đến hương vị và hoạt tính của trà. Với trà hoa cúc khô, nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao, vì vậy nên pha bằng nước ở khoảng 80–85°C. Nên sử dụng nước lọc, không dùng nước ngọt hay nước có gas.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước quá nóng",
+       "label": "negative"
+      },
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Trà thảo mộc nói chung là đồ uống pha từ thảo mộc, gia vị, hương liệu hoặc nguyên liệu thực vật ngâm trong nước nóng. Nhiều loại không chứa trà thực sự (Camellia sinensis), nhưng một số hỗn hợp có chứa trà thực sự. Phương pháp chế biến giúp giữ lại đặc tính chống oxy hóa và khoáng chất, hỗ trợ giảm viêm, trao đổi chất và sức khỏe tim mạch.",
+     "evaluations": [
+      {
+       "entity": "trà thảo mộc",
+       "label": "neutral"
+      },
+      {
+       "entity": "chất chống oxy hóa",
+       "label": "positive"
+      },
+      {
+       "entity": "khoáng chất",
+       "label": "positive"
+      }
+     ],
+     "cited": [
+      "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7",
+      "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357"
+     ]
+    },
+    {
+     "text": "Một số loại trà thảo mộc cụ thể như trà bồ công anh (pha từ rễ và lá, chứa vitamin, khoáng chất và chất chống oxy hóa, hỗ trợ gan, tiêu hóa, giảm viêm, có đặc tính lợi tiểu) và trà gừng (có hương vị cay nồng, hương thơm dễ chịu). Tuy nhiên, việc dùng trà thảo dược cần thận trọng vì thể chất và khí hậu khác nhau sẽ đòi hỏi loại trà khác nhau; dùng chung một loại cho tất cả có thể gây tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường hoặc ảnh hưởng tính mạng.",
+     "evaluations": [
+      {
+       "entity": "trà bồ công anh",
+       "label": "positive"
+      },
+      {
+       "entity": "trà gừng",
+       "label": "positive"
+      },
+      {
+       "entity": "dùng chung một loại trà thuốc cho tất cả mọi người",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online|66e6e86e0d777357",
+      "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+   "read": [
+    "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online|a706dd915ceaf64f",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt|c431e26decfd5e52",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà thảo mộc – Wikipedia tiếng Việt|70e77ad0e3ccccd7"
+   ],
+   "paragraphs": [
+    {
+     "text": "Nhiệt độ nước có ảnh hưởng trực tiếp đến hương vị trà. Theo hướng dẫn pha trà, nước quá nóng có thể làm trà bị đắng. Đối với trà hoa cúc khô, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85 độ, vì trong hoa cúc có tinh dầu; khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.",
+     "evaluations": [
+      {
+       "entity": "hướng dẫn pha trà",
+       "label": "neutral"
+      },
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    }
+   ]
+  },
+  {
+   "question": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+   "read": [
+    "Hướng dẫn pha trà|12c3b511591beb68",
+    "Hướng dẫn pha trà|9f7e082ae4ff639e",
+    "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+    "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+   ],
+   "paragraphs": [
+    {
+     "text": "Để pha trà tại nhà, bạn cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị, nước quá nóng có thể làm trà đắng. Nên dùng nước lọc, tránh nước ngọt hoặc nước có gas, và ưu tiên nước ở khoảng 80–85°C để bảo toàn tinh dầu và hoạt tính của hoa.",
+     "evaluations": [
+      {
+       "entity": "nước lọc",
+       "label": "neutral"
+      },
+      {
+       "entity": "nước quá nóng",
+       "label": "negative"
+      }
+     ],
+     "cited": [
+      "Hướng dẫn pha trà|9f7e082ae4ff639e",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d"
+     ]
+    },
+    {
+     "text": "Hướng dẫn pha trà thảo mộc thường ghi rõ lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha tại nhà. Bạn cũng có thể bắt đầu bằng cách chọn một loại trà, giữ cách pha ổn định và ghi lại cảm nhận sau mỗi lần thử.",
+     "evaluations": [
+      {
+       "entity": "hướng dẫn pha trà thảo mộc",
+       "label": "neutral"
+      },
+      {
+       "entity": "người mới tập pha trà tại nhà",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Lá Thong Thả: hộp quà trà thảo mộc|6a65c3a5c98a34c0",
+      "Hướng dẫn pha trà|12c3b511591beb68"
+     ]
+    },
+    {
+     "text": "Với trà hoa cúc khô, bạn có thể pha trực tiếp hoa cúc vào nước nóng khoảng 10 phút, hoặc pha cùng các loại hoa khác tùy mục đích và thể trạng. Nên tráng trà trước khi pha để làm sạch bụi và giúp hoa ngấm nước tốt hơn. Nếu thích vị ngọt, có thể thêm chút đường phèn hoặc pha cùng cam thảo.",
+     "evaluations": [
+      {
+       "entity": "trà hoa cúc khô",
+       "label": "neutral"
+      },
+      {
+       "entity": "đường phèn",
+       "label": "neutral"
+      },
+      {
+       "entity": "cam thảo",
+       "label": "neutral"
+      }
+     ],
+     "cited": [
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|73e303380f3e940d",
+      "Trà hoa cúc khô có tác dụng gì? | Vinmec|8eb1e6dc0b2d5480"
+     ]
+    }
+   ]
+  }
+ ]
+}

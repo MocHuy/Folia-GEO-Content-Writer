@@ -264,7 +264,43 @@ async def start_brand_model(suite: str, request: Request, background_tasks: Back
         arguments=job.reserve_full(body.get('confirm_provider'),body.get('token_budget'))
         background_tasks.add_task(job.run_full,*arguments)
         return {'started':True}
+    if suite == 'uc07':
+        campaign = job.reserve_uc07(*((body.get('confirm_provider'), body.get('token_budget')) if isinstance(body, dict) else (False, None)))
+        background_tasks.add_task(job.run_uc07, campaign)
+        return {'started': True}
     arguments = job.reserve(suite, body.get('confirm_provider') if isinstance(body, dict) else False,
                             new_run=body.get('new_run') is True if isinstance(body,dict) else False)
     background_tasks.add_task(job.run, *arguments)
     return {'started': True}
+
+
+@router.get('/evaluations/uc01/runs')
+def uc01_runs():
+    """Every saved UC01 scenario run with section 6.2 metrics. Reads files only."""
+    from ...uc01_runs import list_runs
+    return {'runs': list_runs()}
+
+
+@router.get('/evaluations/uc01/runs/{run_id}')
+def uc01_run(run_id: str):
+    from ...uc01_runs import run_detail
+    detail = run_detail(run_id)
+    if detail is None:
+        raise ApiError(404, 'Không có lượt chạy UC01 này.')
+    return detail
+
+
+@router.get('/evaluations/uc07/runs')
+def uc07_runs(request: Request):
+    """Saved UC07 scenario runs and before/after measurements. Reads files and the workspace database only."""
+    from ...uc07_runs import list_measurements, list_scenario_runs
+    return {'runs': list_scenario_runs(), 'measurements': list_measurements(store=request.app.state.store)}
+
+
+@router.get('/evaluations/uc07/runs/{run_id}')
+def uc07_run(run_id: str):
+    from ...uc07_runs import run_detail
+    detail = run_detail(run_id)
+    if detail is None:
+        raise ApiError(404, 'Không có lượt chạy UC07 này.')
+    return detail

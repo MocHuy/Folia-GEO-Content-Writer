@@ -228,4 +228,6 @@ body button:disabled, body .button:disabled { opacity: .5; box-shadow: none; cur
   min-height: 36px;
 }
 
+.prompt-filters .prompt-filter-inline select { margin-top: 0; }
+
 .visibility-panel :is(select, input[type="number"]) { width: 100%; margin-top: .35rem; font: inherit; }

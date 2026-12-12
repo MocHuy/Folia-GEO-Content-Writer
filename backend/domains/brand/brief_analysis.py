@@ -5,6 +5,7 @@ Repair allowance is shared across routing and extraction, never per-stage.
 """
 import copy
 import json
+import re
 
 from .brand_brief import (BriefAnalysisError, MAX_REPAIRS, SOURCE_ID, FIELDS, SCALAR_FIELDS,
                           occurrences,
@@ -98,6 +99,22 @@ def labelled_segment_hints(segments):
         if labels and None not in labels:
             hints[segment['id']] = sorted(labels)
     return hints
+
+
+PERSONA_LABEL = re.compile(r'chan dung(?: khach hang)?(?: \d+)?')
+
+
+def unassigned_personas(assignments, segments):
+    """Issue when lines labelled "Chân dung 1: ..." exist but routing gave no persona at all.
+
+    Run 12/12/2026 rescue-r1a (1 of 188 stored routings): both persona lines were skipped, so B03
+    stopped asking for personas the brief already has."""
+    if any(row['field'] == 'personas' for row in assignments):
+        return []
+    lines = [s for s in segments if PERSONA_LABEL.fullmatch(source_label(s['text']) or '')
+             and s['text'].partition(':')[2].strip() and not unknown_information('personas', s['text'])
+             and not explicit_absence('personas', s['text'])]
+    return [dict(code='labelled_personas_missing', path='/assignments')] if lines else []
 
 
 def check_assignments(data, segments):
@@ -349,7 +366,7 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
         raise BriefAnalysisError('client_unavailable', 'Chưa cung cấp client phân tích brief.')
     segments = [dict(id=s['id'], text=safe[s['start']:s['end']]) for s in source_segments(brief)]
     schema, trace, usage, issues = routing_schema(segments), [], [], []
-    previous_assignments = None
+    previous_assignments, personas_asked = None, False
     source_labels = labelled_segment_hints(segments)
     if blocked:
         trace.append(dict(event='quarantined_sentences', count=len(blocked)))
@@ -383,6 +400,10 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
             if removed:
                 trace.append(dict(event='explicit_unknown_not_materialized', assignments=removed))
             assignments = check_assignments(candidate, segments)
+            # Asked once only, so a model that keeps skipping them leaves repairs for the extraction.
+            if attempt <= max_repairs and not personas_asked and (missing := unassigned_personas(assignments, segments)):
+                personas_asked = True
+                raise ContractError(missing)
         except (ContractError, ProviderError) as error:
             if isinstance(error, ProviderError) and error.code not in ('invalid_json', 'invalid_output', 'invalid_response', 'token_limit'):
                 raise BriefAnalysisError('provider_failed', 'Client phân loại thất bại; không tạo hồ sơ.', attempts=attempt, trace=trace) from None
@@ -396,6 +417,9 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
                     issue['explanation'] = ('Nguồn không xác nhận vắng mặt toàn trường. Nếu chưa biết/chưa xác định, '
                                             'bỏ assignment này khỏi routing; không đổi sang present. '
                                             'Hạn chế một loại claim không phải vắng mọi claims. Đọc binding và sửa tất cả lỗi.')
+                elif issue['code'] == 'labelled_personas_missing':
+                    issue['explanation'] = ('Nguồn có dòng ghi nhãn chân dung kèm nhu cầu nhưng chưa assignment nào là '
+                                            'personas. Thêm personas,present cho từng dòng đó; giữ các assignment đúng.')
             if invalid_candidate_observer is not None and isinstance(response, dict) and 'data' in response:
                 try:
                     invalid_candidate_observer(response['data'], attempt=attempt, issues=copy.deepcopy(issues))

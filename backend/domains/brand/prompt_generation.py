@@ -15,8 +15,10 @@ from ...contracts.brand_visibility import (
     PROMPTS, ContractError, obj, validate_contract, validate_structure,
 )
 from ...provider import ProviderError, safe_schema_issues
-from .prompt_diversity import coverage_plan, model_coverage_plan, CoveragePlanError, product_type_terms, term_mentioned
+from .prompt_diversity import (coverage_plan, model_coverage_plan, CoveragePlanError, product_type_terms,
+                               proper_name, term_mentioned)
 from .prompt_intent import INTENT_POLICY, WRITING_GUIDANCE, review_intents, intent_issues
+from .prompt_rescue import MAX_ROWS as MAX_RESCUE_ROWS, rescue_rows, rescue_target
 
 INTENTS = ('informational', 'navigational', 'commercial', 'transactional')
 MAX_REPAIRS = 2
@@ -38,6 +40,8 @@ một câu hỏi phù hợp chủ đề, không chép tên khía cạnh thành c
 Khía cạnh là hướng đặt câu hỏi, không xác nhận rằng thương hiệu có tính năng,
 trang, chính sách hay dịch vụ đó. Chỉ dùng đích điều hướng có căn cứ trong input.
 Nội dung câu hỏi phải đúng topic và aspect của slot, không chỉ gắn nhãn topic.
+Câu transactional không nhắc tên thương hiệu hay đối thủ trong competitors. Nếu cần nói nơi
+giao dịch, viết chung "cửa hàng" hoặc "trang bán hàng", không nêu tên website.
 Giữ phạm vi hẹp theo dòng sản phẩm và vấn đề cụ thể: điện thoại và tai nghe là
 hai nhánh khác nhau, độ bền điện thoại không bao gồm CRM hoặc chống ồn tai nghe.
 Không ghép các nhu cầu này vào một câu hỏi. Giữ nguyên nhãn topic đầu vào của slot.
@@ -49,11 +53,14 @@ thực sự cần thông tin khác. Thay số, tên kênh hay từ đồng nghĩ
 Bốn intent informational/navigational/commercial/
 transactional, mỗi intent >=15% của tổng prompt thực tế. Mỗi prompt có ID duy nhất,
 text tự nhiên có ích, đúng persona/topic đã chọn; keywords có nghĩa.
-Gán intent theo mục tiêu chính. informational hỏi kiến thức hoặc cách làm.
+Gán intent theo mục tiêu chính. informational hỏi kiến thức hoặc cách làm,
+không nêu mức giá hay số tiền của sản phẩm.
 navigational muốn mở một trang, tài liệu hay mục cụ thể đã xác định.
-Không dùng vị trí ô/cột trong sổ giấy làm đích navigational; đó là cách dùng.
+Không dùng vị trí một bộ phận trên chính sản phẩm (ô, cột, nút, ngăn...) làm đích navigational;
+đó là cách dùng.
 commercial nêu rõ quyết định chọn mua, so sánh các lựa chọn theo tiêu chí đánh đổi.
-Câu commercial phải nói thẳng việc mua ("nên mua loại nào", "đáng mua hơn", "chọn mua")
+Câu commercial phải nói thẳng việc mua ("nên mua loại nào", "đáng mua hơn", "chọn mua"),
+hỏi chọn lựa chọn nào hợp một nhu cầu ("<A> hay <B> nào phù hợp hơn cho <nhu cầu>?")
 hoặc lấy giá, ngân sách, nơi bán làm tiêu chí. "A hay B bền hơn?" hay "A và B khác nhau
 thế nào?" chỉ hỏi đặc điểm nên vẫn là informational, dù câu có từ so sánh; thêm
 "trước khi mua" vào cuối câu không đổi được ý định.
@@ -83,6 +90,19 @@ nói "trong website" hay "trên trang web" mà không nói website của ai. Ch�
 trong competitors; không tự chọn tổ chức, hiệp hội hay nền tảng khác. Không dùng
 domain trong website_domains thay cho tên brand. Câu hỏi đích nằm ở đâu, không
 khẳng định trang, mục hay tài liệu đó chắc chắn tồn tại.
+Slot navigational có owner: câu hỏi tìm trang trong aspect của đúng owner đó. Đưa nội dung cần
+xem vào tên trang và kết thúc ở từ hỏi: "Trang <nội dung> của <owner> ở đâu?", không viết
+"Trang sản phẩm của <owner> ở đâu để xem <nội dung>?".
+Câu commercial nêu các lựa chọn cụ thể cần cân nhắc; không viết chung "loại nào bền hơn" mà
+không nêu lựa chọn, và hai câu commercial không so cùng một cặp lựa chọn. Câu transactional
+hỏi cách hoàn tất một lần mua hay đặt dịch vụ theo aspect của slot, viết ở lúc đang đặt ("Đặt <món>
+online thì trả tiền khi nhận hàng thế nào?", "Đặt lịch <dịch vụ> online thì cần cọc trước không?"),
+không viết như đơn đã đặt ("Tôi đặt rồi...", "đã mua rồi").
+Mỗi câu tự đặt cách hỏi riêng như người thật gõ; không dùng một khuôn câu cho nhiều câu.
+Trong cùng một ý định, không quá hai câu có chung ba từ đầu. Viết đúng ngữ pháp tiếng Việt,
+không ghép nguyên cụm aspect vào câu nếu đọc lên không tự nhiên.
+Không lặp ý hay lặp từ trong một câu ("làm sao biết đã chín đã chín", "hộp đựng hộp kín"),
+không thêm cụm thừa không đổi nghĩa.
 Đặt từ hỏi tự nhiên trong câu. Không gắn đuôi giải thích mục đích sau từ hỏi như
 "là gì để biết...", "ở đâu để tôi mở nhanh..."; nếu cần ngữ cảnh, đưa lên đầu câu.
 Mỗi câu một nhu cầu, ngắn gọn như câu gõ vào ô chat (thường dưới 25 từ), không ghép
@@ -90,6 +110,9 @@ hai câu hỏi bằng "và cách..." hay "và dấu hiệu nào...". Ưu tiên h
 ("Làm sao...?", "Nên chọn A hay B...?", "... khác nhau thế nào?"); không viết dạng
 tiêu đề "Cách X là gì?", "Cách X để Y là gì?" hay "Cách X?" không có từ hỏi; không chồng
 hai dạng hỏi trong một câu như "A và B khác nhau thế nào, nên chọn loại nào?".
+Hỏi chuyện phổ biến mà nhiều khách hàng thật sự gặp. Gọi món, bộ phận, dịch vụ bằng tên có trong hồ sơ hoặc topic;
+không tự nêu một bộ phận hay sự cố kỹ thuật khi không chắc món đó có.
+Câu transactional kết thúc ngay sau từ hỏi, không thêm "để hoàn tất đơn" hay nhu cầu của persona.
 Dùng đúng thuật ngữ quen thuộc của ngành; không ghép từ lạ hoặc tự đặt tên dụng cụ.
 mentions_brand phải khớp text. Ghim đúng brand_profile id/version, giữ đúng topics.
 Không lặp text; không thêm số thứ tự để giả tạo câu khác. Không tuyên bố đã dedup
@@ -117,6 +140,7 @@ câu thay thế giống previous_text là lượt sửa thất bại. Khi commer
 đổi trọng tâm sang quyết định chọn mua và tiêu chí đánh đổi giữa các lựa chọn;
 không chỉ thêm chữ mua vào câu hỏi cách sử dụng. Không tự khẳng định giá/tính năng chưa có.
 Tránh trùng retained_questions. Chỉ sửa các câu được chỉ định, không sinh lại cả tập.
+Câu commercial thay thế so các lựa chọn khác với các câu commercial trong retained_questions.
 Không nhắc tên thương hiệu hoặc alias. brand_terms_to_avoid liệt kê cụm phải tránh
 trong câu thay thế. Riêng cụm trong attributes.product_type_terms được viết thường
 như tên loại sản phẩm; không viết hoa như tên riêng. Cụm khác: gọi sản phẩm bằng tên
@@ -155,25 +179,59 @@ def brand_product_terms(brand):
 def detects_brand(text, brand):
     terms = [brand['attributes']['name'], *brand['attributes']['aliases']]
     product_terms = brand_product_terms(brand)
-    return any(term_mentioned(text, t, t in product_terms) for t in terms)
+    return any(term_mentioned(text, t, t in product_terms or proper_name(t)) for t in terms)
 
 
+# Wording rules a real user's question must meet. Topic fit, the item bought and the options
+# compared are judged by the quality review, not by word lists (lean B03, 11/12/2026).
 FORM_ISSUE_CODES = frozenset({'persona_name_in_text', 'persona_role_in_text', 'not_a_question', 'question_too_long',
                               'double_question_word', 'heading_style_question', 'compound_question',
                               'appended_purpose_clause', 'navigational_without_target', 'brand_domain_in_text',
-                              'commercial_without_purchase_signal', 'repeated_rejected_text'})
-# The B03 instruction already requires commercial rows to state buying, price, budget or seller.
-# UC01 narrow-industry run 5 (05/12/2026): refill p-31 "... nào tiện lợi hơn khi may ...?" had
-# none and the final intent check read it as informational. The 10 commercial cases of the
-# 40-case intent set all match; older generated rows without a signal compare features only.
+                              'commercial_without_purchase_signal', 'repeated_rejected_text',
+                              'transactional_names_competitor', 'informational_with_price', 'impossible_syllable'})
+# B03 requires commercial rows to state buying, price, budget or seller (UC01 narrow run 5,
+# 05/12/2026: a row without one was read as informational by the final intent check).
+# Lean B03 run 12/12/2026: "Sổ kẻ dòng 40000 đồng hay sổ bỏ túi 25000 đồng ..." weighs two prices.
 PURCHASE_SIGNAL = re.compile(r'(?<!\w)(mua|giá|ngân sách|chi phí|tiền|bán|rẻ|đắt|khuyến mãi|ưu đãi'
-                             r'|đáng (đầu tư|bỏ))(?!\w)')
+                             r'|thuê|đăng ký|đặt (gói|lịch|dịch vụ|tiệm|chỗ)'
+                             r'|đáng (đầu tư|bỏ))(?!\w)|\d[\d.,]*\s*(?:đồng|đ|nghìn|ngàn|triệu|k)(?!\w)')
+# Choosing between options for a need is a buying decision even without "mua" ("<A> hay <B> nào
+# phù hợp hơn với người mới?"). Runs 12/12/2026 blocks-r1..r3: 4 of 8 failures and the food refill
+# were rejected on this form, and the label-blind review read it as commercial. A bare property
+# question ("<A> hay <B> bền hơn?") still lacks a buying signal.
+CHOICE_FOR_NEED = re.compile(r'(?<!\w)(nên chọn|chọn loại|phù hợp hơn|hợp hơn|tiết kiệm hơn|đáng chọn)(?!\w)')
+CHOICE_MARKER = re.compile(r'(?<!\w)(hay|nào)(?!\w)')
+
+
+def has_purchase_signal(folded):
+    return bool(PURCHASE_SIGNAL.search(folded) or (CHOICE_FOR_NEED.search(folded) and CHOICE_MARKER.search(folded)))
+
+
+# Run 12/12/2026 (fix-r2 full): three informational rows quoting "sổ kẻ dòng 40000 đồng" were read
+# as commercial by the final intent check. 8/766 stored informational rows had a price, all alike.
+PRICE_AMOUNT = re.compile(r'\d[\d.,]*\s*(?:đồng|đ|nghìn|ngàn|triệu|k)(?!\w)')
+# Vietnamese syllables ending in c, ch, p or t only take the sắc or nặng tone, so one with huyền,
+# hỏi or ngã is a misspelling. Run 12/12/2026 final-r1-food: "mỳt gừng" for "mứt gừng" in 6 rows,
+# all passed by the quality review. Matched those 6 of 4.971 stored texts and nothing else;
+# comparing with product names one letter apart mostly flagged correct text ("chọn sổ ở đâu").
+IMPOSSIBLE_TONES = frozenset('\u0300\u0309\u0303')
+
+
+def impossible_syllables(text):
+    return {word for word in re.findall(r'[^\W\d_]+', unicodedata.normalize('NFC', text).casefold())
+            if word.endswith(('c', 'ch', 'p', 't')) and IMPOSSIBLE_TONES & set(unicodedata.normalize('NFD', word))}
+
+
+# A navigational row ends at its question word; "để ..." after it adds a purpose (run fix-r3
+# narrow kept "trang sản phẩm nào để tìm ..." through both repairs). 30/352 stored rows matched,
+# all purpose tails. "Trang liên hệ của X để hỏi giá ở đâu?" names the page and is left alone.
+NAVIGATIONAL_PURPOSE = re.compile(r'(?<!\w)(nào|đâu)(?!\w).*(?<!\w)để(?!\w)')
 FIRST_PERSON = re.compile(r'(tôi|mình|em|tớ)\s+(là|đang là|vốn là)\s+(một\s+)?$')
 # A question word followed by a justification ("là gì để biết...") reads as a template tail.
 # "là bao lâu để cà phê đủ đậm" is natural (result, not purpose), so durations are left to review.
 PURPOSE_TAIL = re.compile(r'(?<!\w)(là gì|là những gì|gồm những gì|gồm có gì|gồm gì)\s*,?\s+để(?!\w)'
                           r'|(?<!\w)(ở đâu|ở phần nào|chỗ nào|như thế nào|thế nào|ra sao|là gì|nào)\s*,?\s+để\s+(tôi|mình|em)(?!\w)'
-                          # "Trang ... nằm ở đâu để mở đọc?" (6/6 navigational rows, About Coffee web test
+                          # "Trang ... nằm ở đâu để mở đọc?" (6/6 navigational rows, web test
                           # 05/12/2026). Only page verbs: "Nên mua hạt ở đâu để có hạt tươi?" is natural.
                           # 26/882 earlier texts matched, all location questions with a purpose tail.
                           r'|(?<!\w)(ở đâu|ở phần nào|ở mục nào|chỗ nào)\s*,?\s+để\s+(\w+\s+)?'
@@ -187,6 +245,12 @@ REPAIR_FIXES = {
     'appended_purpose_clause': ('Xóa phần giải thích mục đích sau từ hỏi ("để tôi...", "để mình...", '
                                 '"là gì để...", "ở đâu để mở đọc"); câu kết thúc ngay sau từ hỏi. Nếu mục đích cần cho ý định, '
                                 'đưa lên đầu câu, ví dụ "Muốn chọn mua..., nên...?".'),
+    # Lean B03 runs 12/12/2026: five navigational rows kept "... ở đâu để xem ..." through both
+    # repairs with the general step above; the page name carries the content instead.
+    'appended_purpose_clause_navigational': ('Đưa nội dung cần xem vào tên trang và kết thúc câu ngay sau "ở đâu", '
+                                             'ví dụ "Trang sản phẩm của <chủ thể> ở đâu để xem <nội dung>?" thành '
+                                             '"Trang <nội dung> của <chủ thể> nằm ở đâu?". Không thêm vế "để ..." '
+                                             'ở bất kỳ chỗ nào trong câu.'),
     'question_too_long': 'Rút gọn còn một câu hỏi dưới 25 từ.',
     'compound_question': 'Chỉ giữ một câu hỏi; bỏ vế sau ", và..." hoặc tách ý phụ thành tiêu chí trong cùng câu.',
     'double_question_word': ('Chỉ giữ một dạng hỏi; ví dụ "Nên chọn A hay B để...?" thì bỏ "là gì"; '
@@ -201,17 +265,31 @@ REPAIR_FIXES = {
     'repeated_rejected_text': ('Câu này trùng nguyên văn một câu đã bị loại ở lượt trước. Viết câu mới hoàn toàn '
                                'từ repair_goals, không chép lại câu nào trong rejected_texts.'),
     'commercial_without_purchase_signal': ('Câu Cân nhắc mua phải nói thẳng việc mua ("nên mua loại nào", '
-                                           '"đáng mua hơn") hoặc lấy giá, ngân sách, nơi bán làm tiêu chí; '
-                                           'không chỉ so sánh đặc tính hay cách dùng.'),
+                                           '"đáng mua hơn"), hỏi lựa chọn nào phù hợp hơn cho một nhu cầu '
+                                           'hoặc lấy giá, ngân sách, nơi bán làm tiêu chí; '
+                                           'không chỉ so sánh đặc tính hay cách dùng. Ví dụ "Cần <nhu cầu> thì nên '
+                                           'chọn <A> hay <B>?" thành "Cần <nhu cầu> thì nên mua <A> hay <B>?".'),
+    'informational_with_price': ('Câu Tìm hiểu không nêu mức giá; bỏ số tiền và chỉ hỏi đặc điểm hay cách '
+                                 'dùng, ví dụ "<A> 40000 đồng và <B> khác nhau gì về <đặc điểm>?" thành '
+                                 '"<A> và <B> khác nhau gì về <đặc điểm>?".'),
+    'impossible_syllable': ('Câu có chữ sai chính tả: tiếng kết thúc bằng c, ch, p, t không mang dấu huyền, hỏi '
+                            'hay ngã. Viết lại đúng chữ đó, chép đúng tên sản phẩm trong products và topic; '
+                            'giữ nguyên ý câu.'),
     'duplicate_text': 'Câu trùng nguyên văn một câu trong retained_questions; viết câu khác hẳn theo repair_goals.',
+    'transactional_names_competitor': ('Câu Giao dịch không nhắc tên đối thủ. Bỏ tên và "trên website của ..."; '
+                                       'giữ hành động và món của câu, chỉ hỏi cách tự thực hiện giao dịch.'),
     'brand_mention_not_allowed': ('Xóa tên riêng "{brand}" khỏi câu. Nếu tên này có trong product_type_terms '
                                   'thì được viết thường như tên loại sản phẩm; nếu không, gọi sản phẩm bằng tên cụ '
                                   'thể trong products hoặc danh từ chung ngắn gọn, không thay bằng cụm chung chung '
                                   'làm câu khó hiểu. Nếu là navigational, thay bằng nguyên văn tên một đối thủ '
                                   'trong competitors; không tự chọn tổ chức khác.'),
     'intent_semantic_mismatch': 'Viết lại cho đúng expected_intent theo instruction.',
-    'prompt_quality_mismatch': 'Sửa các tiêu chí đang fail hoặc uncertain trong quality_checks; quality_checks.reason chỉ ra chỗ sai cụ thể.',
-    'coverage_assignment_mismatch': 'Giữ đúng topic, persona và intent của vị trí.',
+    # Web run 10/12/2026: the reviewer failed six transactional questions for naming no seller; the
+    # repair added "trên website Mây Rang" to all six and the set broke the brand limit.
+    'prompt_quality_mismatch': ('Sửa các tiêu chí đang fail hoặc uncertain trong quality_checks; quality_checks.reason '
+                                'chỉ ra chỗ sai cụ thể. Câu transactional không cần nêu người bán: nếu reason đòi nơi '
+                                'giao dịch, viết chung "cửa hàng" hoặc "trang bán hàng", không thêm tên thương hiệu, '
+                                'tên đối thủ hay tên website.'),
 }
 # "Nên chọn A hay B ... là gì?" stacks two question forms (ungrammatical).
 DOUBLE_QUESTION = re.compile(r'(?<!\w)(hay|như thế nào|thế nào|ra sao|bao nhiêu|ở đâu)(?!\w).*(?<!\w)là gì\s*\?\s*$')
@@ -219,11 +297,26 @@ DOUBLE_QUESTION = re.compile(r'(?<!\w)(hay|như thế nào|thế nào|ra sao|bao
 PURPOSE_BEFORE_QUESTION = re.compile(r'(?<!\w)để(\s+\w+){3,}\s+là gì\s*\?\s*$')
 # "... không, và ... không?" joins two questions (UC01 full run 4, 05/12/2026).
 COMPOUND_QUESTION = re.compile(r'(?<!\w)(không|chưa|nào|gì|sao|đâu|bao nhiêu|thế nào|ra sao)\s*,\s*(và|còn|hay|rồi)(?!\w)')
-# "Cách thanh toán đơn hàng là gì?" reads like a heading, not a chat question (About Coffee
-# web test 05/12/2026: 5/6 transactional rows). 14/1.172 earlier texts matched, all headings.
+# "... có làm đổi vị không, mình cần che chắn hay dùng bình khóa kín?" asks a second question
+# after the comma without a joining word (web test 10/12/2026, p-04). 3/2.112 earlier texts
+# matched, all two questions. "Nên chọn loại nào, A hay B?" only lists the choices and stays.
+SECOND_QUESTION = re.compile(r'(?<!\w)(không|chưa|nào|gì|sao|đâu|bao nhiêu|bao lâu|thế nào|ra sao)\s*,\s*([^,?]+)\?\s*$')
+SECOND_QUESTION_WORD = re.compile(r'(?<!\w)(gì|nào|sao|đâu|bao nhiêu|bao lâu|thế nào|ra sao|không|chưa|hay)(?!\w)')
+
+
+def second_question(folded):
+    match = SECOND_QUESTION.search(folded)
+    if not match:
+        return False
+    words = {m.group(1) for m in SECOND_QUESTION_WORD.finditer(match.group(2))}
+    if not words:
+        return False
+    return not (match.group(1) in ('nào', 'gì') and words == {'hay'})
+# "Cách thanh toán đơn hàng là gì?" reads like a heading, not a chat question (Mây Rang
+# Web test 05/12/2026: 5/6 transactional rows). 14/1.172 earlier texts matched, all headings.
 HOW_HEADING = re.compile(r'^(cách|quy trình|các bước|thủ tục)(?!\w).*(?<!\w)là gì\s*\?\s*$')
 # "Cách đọc mức rang trên bao bì?" has no question word at all: a heading with "?" added
-# (About Coffee web test, 05/12/2026). 7/882 earlier texts matched, all headings.
+# (web test, 05/12/2026). 7/882 earlier texts matched, all headings.
 HEADING_START = re.compile(r'^(cách|quy trình|các bước|thủ tục|hướng dẫn|mẹo)(?!\w)')
 QUESTION_WORD = re.compile(r'(?<!\w)(gì|nào|sao|đâu|bao nhiêu|bao lâu|bao giờ|thế nào|ra sao|không|chưa|ai|mấy|hay|hả|nhỉ|chứ|à)(?!\w)')
 # "A và B khác nhau thế nào về giá nên chọn loại nào?" stacks a comparison and a choice
@@ -273,11 +366,19 @@ def persona_role_head(label):
     return ' '.join(words[:2]) if len(words) >= 2 else None
 
 
+ROLE_CLAUSE_WORDS = frozenset({'để', 'giúp', 'khi', 'nếu'})
+SPEAKER = re.compile(r'(?<!\w)(tôi|mình|em|tớ)(?!\w)')
+
+
 def persona_role_spans(text, personas):
-    """Third-person role as the subject: at the start of the text or of a clause after a comma.
+    """Third-person role as the subject: at the start of the text, of a clause after a comma, or
+    right after a clause word such as "để".
 
     "Sinh viên nên chọn..." and "Nếu hàng lỗi, sinh viên gửi..." are flagged; "Sổ nào hợp cho
     sinh viên?" and "Tôi là sinh viên" are not (descriptive personas such as UC01 "full").
+    B03 11/12/2026: "...trước khi mua như thế nào để sinh viên xác minh sản phẩm?" and "...để sinh
+    viên chọn mua?". In 1189 stored questions the role came mid-sentence 6 times; the two after
+    "để" were the only third-person subjects.
     """
     folded = unicodedata.normalize('NFC', text).casefold()
     found = []
@@ -287,18 +388,24 @@ def persona_role_spans(text, personas):
             continue
         for match in re.finditer(r'(?<!\w)' + re.escape(head) + r'(?!\w)', folded):
             before = folded[:match.start()].rstrip()
-            if (not before or before.endswith(',')) and not FIRST_PERSON.search(folded[:match.start()]):
+            # "Tôi mua nước để sinh viên trong lớp dùng": the speaker is someone else, so the role after
+            # a clause word counts only when the question has no first-person subject before it.
+            starts_clause = not before or before.endswith(',') or (
+                before.split()[-1] in ROLE_CLAUSE_WORDS and not SPEAKER.search(before))
+            if starts_clause and not FIRST_PERSON.search(folded[:match.start()]):
                 found.append(persona['id'])
                 break
     return found
 
 
-def brand_name_budget(plan, total):
-    """Server-chosen navigational slots that may name the brand (B03 limit: 10%)."""
+def brand_name_budget(plan, total, brand_name=None):
+    """Server-chosen navigational slots that may name the brand (B03 limit: 10%). A model plan
+    gives each navigational slot an owner; only the brand's own slots may name it."""
     plan = copy.deepcopy(plan)
     allowed = total // 10
     for slot in plan:
-        slot['brand_name_allowed'] = slot['intent'] == 'navigational' and allowed > 0
+        owned = slot.get('owner') == brand_name if 'owner' in slot else True
+        slot['brand_name_allowed'] = slot['intent'] == 'navigational' and owned and allowed > 0
         if slot['brand_name_allowed']:
             allowed -= 1
     return plan
@@ -339,7 +446,7 @@ def competitor_terms(brand):
 
 def has_listed_target(text, brand):
     """Navigational target the user declared: the brand or a competitor in the profile.
-    Model-chosen third parties were often invented ("Hội Cà phê Việt Nam", About Coffee
+    Model-chosen third parties were often invented ("Hội Cà phê Việt Nam", Mây Rang
     web test 05/12/2026) and cannot be verified offline, so only listed names count."""
     return detects_brand(text, brand) or any(term_mentioned(text, term) for term in competitor_terms(brand))
 
@@ -394,7 +501,7 @@ def third_party_topic_waiver(row, judgment, brand):
     useful_on_topic=fail because the page is not the brand's (6/6 such failures in About
     Coffee trials, 05/12/2026), and the repair then drops the target. Later runs (06/12/2026,
     2/9) failed all six such rows on intent and grounded_presuppositions instead ("trang không
-    thuộc About Coffee") while observing navigational; the repair then dropped the competitor or
+    thuộc Mây Rang") while observing navigational; the repair then dropped the competitor or
     named the brand, so the set failed. Waive those three criteria, only for a listed competitor
     target the reviewer itself saw as navigational; natural_clear still blocks."""
     if row['intent'] != 'navigational' or detects_brand(row['text'], brand) or not has_listed_target(row['text'], brand):
@@ -423,25 +530,36 @@ def quality_key(row):
     return (row['text'], row['intent'], row.get('topic'), row.get('persona'))
 
 
-def prompt_form_issues(rows, brand, start=0):
+def prompt_form_issues(rows, brand, start=0, topics=None, plan=None):
     """B03 form rules: a real user's question, without the persona label inside.
 
-    Kept out of check_prompt_set so stored and user-edited sets keep their rules.
+    Kept out of check_prompt_set so stored and user-edited sets keep their rules. topics and plan
+    are accepted for older callers; topic fit is judged by the quality review.
     """
     personas = brand['attributes']['personas']
     issues = []
+    # Only transactional rows need competitor names; some callers pass names as plain strings.
+    competitors = competitor_terms(brand) if any(row.get('intent') == 'transactional' for row in rows) else ()
+    # A spelling the user wrote (a name in the brief or topic) is kept.
+    own_words = impossible_syllables(json.dumps([brand['attributes'], brand.get('sources')],
+                                                ensure_ascii=False).replace('\\n', ' '))
     for i, row in enumerate(rows, start):
         path = f'/prompts/{i}/text'
+        if impossible_syllables(row['text']) - own_words - impossible_syllables(row.get('topic') or ''):
+            issues.append(issue('impossible_syllable', path, row['id']))
         if persona_name_spans(row['text'], personas):
             issues.append(issue('persona_name_in_text', path, row['id']))
         elif persona_role_spans(row['text'], personas):
             issues.append(issue('persona_role_in_text', path, row['id']))
         if not is_question(row['text']):
             issues.append(issue('not_a_question', path, row['id']))
-        if appended_purpose_clause(row['text']):
-            issues.append(issue('appended_purpose_clause', path, row['id']))
         folded = unicodedata.normalize('NFC', row['text']).casefold()
-        if COMPOUND_QUESTION.search(folded):
+        if appended_purpose_clause(row['text']) or (row['intent'] == 'navigational'
+                                                    and NAVIGATIONAL_PURPOSE.search(folded)):
+            issues.append(issue('appended_purpose_clause', path, row['id']))
+        if row['intent'] == 'informational' and PRICE_AMOUNT.search(folded):
+            issues.append(issue('informational_with_price', path, row['id']))
+        if COMPOUND_QUESTION.search(folded) or second_question(folded):
             issues.append(issue('compound_question', path, row['id']))
         if DOUBLE_QUESTION.search(folded) or STACKED_CHOICE.search(folded):
             issues.append(issue('double_question_word', path, row['id']))
@@ -454,9 +572,59 @@ def prompt_form_issues(rows, brand, start=0):
             issues.append(issue('brand_domain_in_text', path, row['id']))
         elif row['intent'] == 'navigational' and not has_listed_target(row['text'], brand):
             issues.append(issue('navigational_without_target', path, row['id']))
-        if row['intent'] == 'commercial' and not PURCHASE_SIGNAL.search(folded):
+        if row['intent'] == 'transactional' and any(term_mentioned(row['text'], term) for term in competitors):
+            issues.append(issue('transactional_names_competitor', path, row['id']))
+        if row['intent'] == 'commercial' and not has_purchase_signal(folded):
             issues.append(issue('commercial_without_purchase_signal', path, row['id']))
     return issues
+
+
+# "Đặt lịch sửa phanh online thì cần làm gì để xe chạy ổn định mỗi ngày?": the buyer's purpose is
+# already in the action. 116 of 688 stored transactional rows had such a tail (12/12/2026), nearly all
+# "để hoàn tất đơn", "để nhận ngay" or the persona's need. "Làm sao để đặt ...?" has no action before
+# the question word and is left alone, and so are the other intents ("bảo quản thế nào để tránh gỉ?").
+TRANSACTION_TAIL = re.compile(r'^((?:\S+\s+){4,}?(?:bước nào|như thế nào|thế nào|ra sao|làm sao|gì))\s*,?\s+'
+                              r'(?:để|nhằm|cho trường hợp|trong trường hợp)\s+[^?]+\?\s*$', re.I)
+
+
+def tidy_prompt_text(row, brand=None):
+    """Add the missing "?" to a text that already has a question word; returns the new text or None.
+
+    Web run 10/12/2026: six questions came without "?". A purpose tail after a transactional
+    question is cut as well; nothing is added or reworded. Brand or competitor phrases are not removed
+    here, the checks send them back to the model."""
+    text = ' '.join(row['text'].split())
+    if not is_question(text) and QUESTION_WORD.search(unicodedata.normalize('NFC', text).casefold()):
+        text = re.sub(r'[\s.!;:,…]+$', '', text) + '?'
+    # "..., làm sao để đặt?" after a comma is the whole question, not a tail.
+    if (row.get('intent') == 'transactional' and (cut := TRANSACTION_TAIL.match(unicodedata.normalize('NFC', text)))
+            and not re.search(r',\s*(làm\s+)?(sao|thế nào|như thế nào)$', cut.group(1), re.I)):
+        text = cut.group(1) + '?'
+    return text if text != row['text'] else None
+
+
+def tidy_prompt_rows(rows, brand, start=0):
+    """Apply tidy_prompt_text in place; returns the changed positions (0-based, offset by start)."""
+    changed = []
+    for index, row in enumerate(rows, start):
+        text = tidy_prompt_text(row, brand)
+        if text:
+            row['text'] = text
+            changed.append(index)
+    return changed
+
+
+# 136 stored sets up to 12/12/2026: 130 followed the plan exactly, 1 had 3 rows with another intent
+# and 5 had 18 (two questions per informational slot pushed the rest out of place, rescue-r2b).
+OFF_PLAN_ROWS = 6
+SLOT_ORDER_ERROR = ('Lần trước viết lệch kế hoạch: có slot được viết hai câu nên các câu sau sai vị trí. Viết đúng một '
+                    'câu cho mỗi slot: câu thứ i dành cho slot i, đúng intent và topic của slot đó.')
+
+
+def off_plan_positions(rows, plan):
+    """Positions whose own intent label differs from the plan, when too many to be single slips."""
+    off = [index + 1 for index, (row, slot) in enumerate(zip(rows, plan)) if row['intent'] != slot['intent']]
+    return off if len(off) >= OFF_PLAN_ROWS else []
 
 
 def issue(code, path, prompt_id=None):
@@ -681,11 +849,12 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                     provider_diagnostics=provider.diagnostics, provider_diagnostic_status=provider.diagnostic_status)
             raise PromptGenerationError('planning_failed', 'Chưa lập được kế hoạch sau giới hạn sửa. Xem lỗi chi tiết bên dưới.',
                 attempts=error.attempts, issues=error.issues, trace=error.trace, usage=error.usage,
-                planning=dict(calls=error.attempts, review_calls=error.review_calls, repairs=error.attempts-1, usage=error.usage), **details) from None
+                planning=dict(calls=error.attempts, review_calls=error.review_calls, repairs=error.attempts-1, usage=error.usage,
+                              **({'rejected_plan': error.slots} if error.slots else {})), **details) from None
         except Exception:
             raise PromptGenerationError('planning_failed', 'Chưa lập được kế hoạch khía cạnh phù hợp. Hãy thử lại.',
                 attempts=1, issues=[issue('planning_failed', '/coverage_plan')]) from None
-    diversity_plan = brand_name_budget(diversity_plan, len(diversity_plan))
+    diversity_plan = brand_name_budget(diversity_plan, len(diversity_plan), context['name'])
     set_id = 'prompts-' + uuid4().hex
     schema = copy.deepcopy(CANDIDATE_SCHEMA)
     fields = schema['properties']['prompts']['items']['properties']
@@ -699,33 +868,138 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
     fields['topic']['description'] = 'Chép nguyên văn một chủ đề trong topics đã chọn; không viết tắt hay lấy ký tự đầu.'
     schema['properties']['topics'] = {**schema['properties']['topics'], 'const': topics}
     schema['properties']['brand_profile'] = {**schema['properties']['brand_profile'], 'const': reference}
+    if plan_with_model:
+        # One question per planned slot, in order; the server binds the labels from the plan.
+        schema['properties']['prompts'].update(minItems=len(diversity_plan), maxItems=len(diversity_plan))
     trace, usage, issues, report = [], [], [], None
     value = None
     intent_cache, intent_review_calls, latest_intent_review = {}, 0, None
     rejected_intent_texts = {}
-    # Positions already sent to one repair. About Coffee web B03 (06/12/2026, twice in a row):
-    # the second repair of the same row kept growing the old text ("..., và người mới có thể
-    # thử nhỏ thế nào...?", 34 words) instead of writing a new question for the slot.
+    # Positions already sent to one repair. Web B03 (06/12/2026, twice in a row): the second repair
+    # of the same row kept growing the old text instead of writing a new question for the slot.
     repaired_once = set()
     # Every text a repair replaced, per position. UC01 B2 run 4 (06/12/2026): the fresh rewrite
-    # of p13 returned the exact text rejected one repair earlier, which was only caught by the
-    # same form rule again with no repair left. Name the repetition itself so the next repair
-    # gets a specific fix, and so it shows in the trace.
+    # of p13 returned the exact text rejected one repair earlier.
     replaced_texts = {}
     latest_quality_review = None
-    # Texts the quality review already accepted. Re-judging unchanged rows made the review
-    # flag a different, previously accepted row on each pass (UC01 full, 05/12/2026), so a
-    # repair could never converge. Only new or rewritten texts are reviewed again.
+    # Texts the quality review already accepted. Re-judging unchanged rows made the review flag a
+    # different, previously accepted row on each pass (UC01 full, 05/12/2026).
     quality_accepted = {}
-    # Planning and generation each get max_repairs. A shared budget let planning repairs
-    # leave generation with none, so intent, form and quality issues could never be fixed.
-    generation_repairs = max_repairs
-    for attempt in range(1, generation_repairs + 2):
+    provider_details = {}
+    transport_retried = plan_resent = False
+
+    def passed_result():
+        report['diversity_plan'] = diversity_plan
+        trace.append(dict(event='rules_passed', attempt=attempt))
+        return dict(prompt_set=value, report=report, attempts=attempt, repairs=attempt-1,
+                    **({'planning': planning, 'intent_review': dict(calls=intent_review_calls,
+                        judgments=latest_intent_review['judgments'])} if plan_with_model else {}),
+                    **({'quality_review': latest_quality_review} if review_quality else {}),
+                    usage=usage, trace=trace,
+                    origin='fixture' if getattr(client, 'origin', None) == 'fixture' else 'provider')
+
+    def settle_borderline_intents():
+        """Read every intent once more before passing the set and swap the rows the two readings disagree on.
+
+        Runs 12/12/2026 rescue-r3, plan-r1 and plan-r2: one question passed here and was read as another
+        intent by the next reader. Without a better option the set stays as it passed."""
+        nonlocal intent_review_calls
+        second = review_intents(value['prompts'], client, {})
+        intent_review_calls += second['calls']
+        usage.append(second['usage'])
+        if second['error']:
+            trace.append(dict(event='second_intent_reading_failed', attempt=attempt, causes=second['error']['causes']))
+            return
+        changed = intent_issues(second, '/prompts')
+        if not changed:
+            return
+        trace.append(dict(event='borderline_intents', attempt=attempt,
+                          positions=[int(item['path'].split('/')[2]) + 1 for item in changed]))
+        if len(changed) <= MAX_RESCUE_ROWS:
+            rescue_open_rows(changed)
+
+    def rescue_open_rows(open_issues=None):
+        """Swap the last failing questions for options that pass every check (prompt_rescue). Returns
+        whether the whole set passes; otherwise value and report stay as the last repair left them."""
+        nonlocal value, report, latest_intent_review, latest_quality_review, intent_review_calls
+        codes = {}
+        for item in open_issues or report['issues']:
+            codes.setdefault(int(item['path'].split('/')[2]), []).append(item['code'])
+        rows = value['prompts']
+        quality = {row['id']: row for row in (latest_quality_review or {}).get('judgments', [])}
+        needs = {row['id']: row['need'] for row in context['personas']}
+        targets = {}
+        for index, failed in codes.items():
+            slot = diversity_plan[index]
+            texts = list(dict.fromkeys([*rejected_intent_texts.get(index, []), rows[index]['text']]))
+            rejected = [dict(text=text) for text in texts]
+            rejected[-1].update(failed_checks=failed, reason=quality.get(rows[index]['id'], {}).get('reason', ''))
+            named = [code + '_navigational' if slot['intent'] == 'navigational' and code == 'appended_purpose_clause'
+                     else code for code in failed]
+            targets[index] = rescue_target(index + 1, slot, needs.get(slot['persona']), rejected,
+                                           repair_fixes(named, context['name']))
+
+        def row_issues(index, row):
+            tidy_prompt_rows([row], brand)
+            row['mentions_brand'] = detects_brand(row['text'], brand)
+            key = normalized(row['text'])
+            found = []
+            if key in {normalized(item['text']) for item in targets[index]['rejected']} | replaced_texts.get(index, set()):
+                found.append('repeated_rejected_text')
+            if any(key == normalized(other['text']) for place, other in enumerate(rows) if place != index):
+                found.append('duplicate_text')
+            if row['mentions_brand'] and not targets[index]['brand_name_allowed']:
+                found.append('brand_outside_navigational')
+            trial = dict(value, prompts=[row if place == index else other for place, other in enumerate(rows)])
+            path = f'/prompts/{index}'
+            found += [item['code'] for item in check_prompt_set(trial, brand, topics)['issues']
+                      if item['path'] == path or item['path'].startswith(path + '/')]
+            return list(dict.fromkeys(found + [item['code'] for item in prompt_form_issues([row], brand)]))
+
+        def quality_ok(row, judgment, accepted):
+            if accepted:
+                return judgment
+            if third_party_topic_waiver(row, judgment, brand) or unnamed_seller_transaction_waiver(row, judgment, brand):
+                return dict(judgment, waived=[k for k in QUALITY_CRITERIA if judgment.get(k) != 'pass'])
+            return None
+
+        chosen, used, rescue = rescue_rows(rows, targets, context, brand, topics, client,
+                                           {field: fields[field] for field in ('text', 'keywords')},
+                                           row_issues=row_issues, quality_ok=quality_ok, intent_cache=intent_cache)
+        usage.extend(used)
+        trace.append(dict(event='rescue', attempt=attempt, **rescue))
+        if set(chosen) != set(targets):
+            return False
+        final = dict(value, prompts=[chosen[index][0] if index in chosen else row for index, row in enumerate(rows)])
+        checked = check_prompt_set(final, brand, topics)
+        checked['issues'].extend(prompt_form_issues(final['prompts'], brand))
+        intents = review_intents(final['prompts'], client, intent_cache)  # All cached: no call.
+        checked['issues'].extend(intent_issues(intents, '/prompts'))
+        for row, judgment in chosen.values():
+            quality_accepted[quality_key(row)] = judgment
+        if checked['issues'] or any(quality_key(row) not in quality_accepted for row in final['prompts']):
+            return False
+        intent_review_calls += rescue['intent_calls']
+        value, latest_intent_review = final, intents
+        ids = [row['id'] for row in final['prompts']]
+        latest_quality_review = dict(latest_quality_review, status='accepted', accepted_ids=ids, rejected_ids=[],
+                                     uncertain_ids=[], rescued_ids=[rows[index]['id'] for index in sorted(chosen)],
+                                     judgments=[dict(quality_accepted[quality_key(row)], id=row['id'])
+                                                for row in final['prompts']],
+                                     waived_ids=[row['id'] for row in final['prompts']
+                                                 if quality_accepted[quality_key(row)].get('waived')])
+        checked.update(passed=True, semantic_quality='model_assisted_intent_review', intent_diagnostics=[],
+                       quality_review=copy.deepcopy(latest_quality_review))
+        report = checked
+        return True
+
+    # Planning and generation each get max_repairs: generation makes at most 1 + max_repairs calls,
+    # plus one resend of an unreadable reply.
+    for attempt in range(1, max_repairs + 2):
         provider_details = {}  # Metadata describes this attempt, never a stale previous failure.
         trace.append(dict(event='generate' if attempt == 1 else 'repair', attempt=attempt))
         payload = dict(brand_profile=reference, attributes=context, topics=topics,
-                       coverage_plan=diversity_plan,
-                       repair_issues=issues[:100])
+                       coverage_plan=diversity_plan, repair_issues=issues[:100])
         targets = []
         unchanged_targets = False
         request_schema = schema
@@ -737,15 +1011,16 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 max_mentions=report['total'] // 10,
                 mention_positions=[row['index'] + 1 for row in report['detected_mentions'] if row['mentions_brand']],
             )
-        if value and report.get('total') and issues and all(
-                i['code'] in brand_issue_codes | FORM_ISSUE_CODES | {'intent_semantic_mismatch','coverage_assignment_mismatch','prompt_quality_mismatch','duplicate_text'} for i in issues):
+        row_codes = brand_issue_codes | FORM_ISSUE_CODES | {'intent_semantic_mismatch', 'prompt_quality_mismatch',
+                                                            'duplicate_text'}
+        if value and report.get('total') and issues and all(i['code'] in row_codes for i in issues):
             positions = payload.get('brand_ratio_repair', {}).get('mention_positions', [])
             limit = report['total'] // 10
             invalid = [position - 1 for position in positions
                        if value['prompts'][position - 1]['intent'] != 'navigational']
             navigational = [position - 1 for position in positions
                             if value['prompts'][position - 1]['intent'] == 'navigational']
-            if plan_with_model and len(diversity_plan) == len(value['prompts']):
+            if plan_with_model:
                 # Excess mentions are those outside the server's brand slots, not simply the last ones.
                 allowed = [index for index in navigational if diversity_plan[index].get('brand_name_allowed')]
                 excess = [index for index in navigational if index not in allowed[:limit]]
@@ -756,22 +1031,18 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 if value['prompts'][index]['text'] not in rejected:
                     rejected.append(value['prompts'][index]['text'])
             semantic_targets = [int(i['path'].split('/')[2]) for i in issues if i['code'] == 'intent_semantic_mismatch']
-            binding_targets = [int(i['path'].split('/')[2]) for i in issues if i['code']=='coverage_assignment_mismatch']
-            quality_targets = [int(i['path'].split('/')[2]) for i in issues if i['code']=='prompt_quality_mismatch']
+            quality_targets = [int(i['path'].split('/')[2]) for i in issues if i['code'] == 'prompt_quality_mismatch']
             form_targets = [int(i['path'].split('/')[2]) for i in issues if i['code'] in FORM_ISSUE_CODES]
             # A full regeneration for one duplicated row brought new form issues each time (06/12/2026).
             duplicate_targets = [int(i['path'].split('/')[2]) for i in issues if i['code'] == 'duplicate_text']
-            targets = sorted(set(invalid + excess + semantic_targets + binding_targets + quality_targets + form_targets + duplicate_targets))
-            expected_bindings = {index:(diversity_plan[index] if plan_with_model and index<len(diversity_plan) else value['prompts'][index]) for index in targets}
-            payload['repair_targets'] = [
-                {field: expected_bindings[index][field] for field in ('intent', 'topic', 'persona')}
-                for index in targets
-            ]
+            targets = sorted(set(invalid + excess + semantic_targets + quality_targets + form_targets + duplicate_targets))
+            bindings = {index: (diversity_plan[index] if plan_with_model else value['prompts'][index]) for index in targets}
+            payload['repair_targets'] = [{field: bindings[index][field] for field in ('intent', 'topic', 'persona')}
+                                         for index in targets]
             payload['repair_positions'] = [index + 1 for index in targets]
             payload['repair_goals'] = [
-                {field: diversity_plan[index][field] for field in ('aspect', 'answer_goal', 'brand_name_allowed') if field in diversity_plan[index]}
-                if index < len(diversity_plan) else {} for index in targets
-            ]
+                {field: diversity_plan[index][field] for field in ('aspect', 'answer_goal', 'owner', 'brand_name_allowed')
+                 if field in diversity_plan[index]} if index < len(diversity_plan) else {} for index in targets]
             fresh = {index for index in targets if index in repaired_once}
             for index in fresh:
                 rejected = rejected_intent_texts.setdefault(index, [])
@@ -779,20 +1050,29 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                     rejected.append(value['prompts'][index]['text'])
             repaired_once.update(targets)
             judgments = {row['index']: row for row in (latest_intent_review or {}).get('judgments', [])}
-            quality_by_id = {row['id']:row for row in (latest_quality_review or {}).get('judgments',[])}
+            quality_by_id = {row['id']: row for row in (latest_quality_review or {}).get('judgments', [])}
+
+            def row_issue_codes(index):
+                return [i['code'] for i in issues if i['path'].startswith(f'/prompts/{index}/') or i['path'] == f'/prompts/{index}']
+
+            def row_fix_codes(index):
+                navigational = bindings[index]['intent'] == 'navigational'
+                return [code + '_navigational' if navigational and code == 'appended_purpose_clause' else code
+                        for code in row_issue_codes(index)]
             payload['repair_feedback'] = [dict(
                 position=index + 1, previous_text=None if index in fresh else value['prompts'][index]['text'],
                 rewrite_from_scratch=index in fresh,
-                expected_intent=expected_bindings[index]['intent'],
+                expected_intent=bindings[index]['intent'],
                 observed_intent=judgments.get(index, {}).get('observed_intent'),
                 reason=judgments.get(index, {}).get('reason', ''),
-                instruction=WRITING_GUIDANCE[expected_bindings[index]['intent']],
-                failed_checks=[i['code'] for i in issues if i['path'].startswith(f'/prompts/{index}/') or i['path']==f'/prompts/{index}'],
-                fixes=repair_fixes([i['code'] for i in issues if i['path'].startswith(f'/prompts/{index}/') or i['path']==f'/prompts/{index}']
-                                   + (['brand_mention_not_allowed'] if index in invalid + excess else []), context['name']),
-                quality_checks=quality_by_id.get(value['prompts'][index]['id'],{}),
-                rejected_texts=rejected_intent_texts.get(index, [])) for index in targets if plan_with_model or review_quality or index in semantic_targets or index in form_targets]
-            payload['brand_terms_to_avoid'] = [context['name'],*context['aliases']]
+                instruction=WRITING_GUIDANCE[bindings[index]['intent']],
+                failed_checks=row_issue_codes(index),
+                fixes=repair_fixes(row_fix_codes(index) + (['brand_mention_not_allowed'] if index in invalid + excess else []),
+                                   context['name']),
+                quality_checks=quality_by_id.get(value['prompts'][index]['id'], {}),
+                rejected_texts=rejected_intent_texts.get(index, [])) for index in targets
+                if plan_with_model or review_quality or index in semantic_targets or index in form_targets]
+            payload['brand_terms_to_avoid'] = [context['name'], *context['aliases']]
             payload['retained_questions'] = [row['text'] for index, row in enumerate(value['prompts']) if index not in targets]
             payload.pop('coverage_plan', None)  # repair_goals already contains the affected slots.
             request_schema = obj({'replacements': {
@@ -801,40 +1081,72 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
             }})
         user = json.dumps(payload, ensure_ascii=False)
         try:
-            response = client.json(system=(RATIO_REPAIR_SYSTEM if targets else SYSTEM) + '\n' + INTENT_POLICY if plan_with_model else (RATIO_REPAIR_SYSTEM if targets else SYSTEM), user=user,
+            system = RATIO_REPAIR_SYSTEM if targets else SYSTEM
+
+            def call_model():
+                return client.json(system=system + '\n' + INTENT_POLICY if plan_with_model else system, user=user,
                                    schema=copy.deepcopy(request_schema),
                                    name='brand_prompt_replacements' if targets else 'brand_prompt_set',
                                    maxTokens=min(4000, max(1000, len(targets) * 350)) if targets else 12000)
+            try:
+                response = call_model()
+            except ProviderError as error:
+                # Run 12/12/2026 (fix-r1 full): one unreadable reply used a whole repair and the
+                # set failed. Unreadable output is resent once per run; it carries no feedback.
+                # max_repairs=0 still means exactly one call.
+                if (error.code not in ('invalid_json', 'invalid_response') or transport_retried
+                        or max_repairs == 0):
+                    raise
+                transport_retried = True
+                trace.append(dict(event='transport_retry', attempt=attempt, provider_code=error.code))
+                response = call_model()
             if not isinstance(response, dict) or 'data' not in response:
                 raise ProviderError('invalid_response', 'Invalid client response')
             usage.append(copy.deepcopy(response.get('usage')))
             candidate = response['data']
             # Never copy model-controlled top-level metadata or unknown properties into a profile.
             from ...provider import validate
+            repeated = []
             if targets:
                 validate(request_schema, candidate)
                 unchanged_targets = all(normalized(replacement['text']) == normalized(value['prompts'][index]['text'])
                                         for index, replacement in zip(targets, candidate['replacements']))
-                repeated = []
-                # A row sent back for its plan binding may keep its text: the server fixes the labels,
-                # and form issues such as a missing purchase signal can come from the wrong label.
-                text_targets = set(invalid + excess + semantic_targets + quality_targets + form_targets
-                                   + duplicate_targets) - set(binding_targets)
                 for index, replacement in zip(targets, candidate['replacements']):
-                    if index not in text_targets:
-                        continue
                     seen = replaced_texts.setdefault(index, set())
                     seen.add(normalized(value['prompts'][index]['text']))
                     earlier = seen | {normalized(text) for text in rejected_intent_texts.get(index, [])}
                     if normalized(replacement['text']) in earlier:
                         repeated.append(index)
-                for index, replacement in zip(targets, candidate['replacements']):
                     value['prompts'][index].update(copy.deepcopy(replacement))
-                    if index in binding_targets:
-                        value['prompts'][index].update({k:expected_bindings[index][k] for k in ('intent','topic','persona')})
             else:
-                validate(CANDIDATE_SCHEMA, candidate)
+                validate(request_schema, candidate)
+                if plan_with_model and max_repairs and not plan_resent and (
+                        off := off_plan_positions(candidate['prompts'], diversity_plan)):
+                    # Counted once per run, like an unreadable reply: the set was not written to the plan,
+                    # so there is nothing to repair row by row.
+                    plan_resent = True
+                    trace.append(dict(event='off_plan_resend', attempt=attempt, positions=off))
+                    user = json.dumps(dict(payload, slot_order_error=SLOT_ORDER_ERROR), ensure_ascii=False)
+                    response = call_model()
+                    if not isinstance(response, dict) or 'data' not in response:
+                        raise ProviderError('invalid_response', 'Invalid client response')
+                    usage.append(copy.deepcopy(response.get('usage')))
+                    candidate = response['data']
+                    validate(request_schema, candidate)
                 value = dict(schema_version='1.0.0', id=set_id, version=1, errors=[], **copy.deepcopy(candidate))
+            if plan_with_model:
+                # The plan, not the model, decides each row's intent, topic and persona.
+                rebound = [index for index, row in enumerate(value['prompts'])
+                           if any(row[field] != diversity_plan[index][field] for field in ('intent', 'topic', 'persona'))]
+                for index in rebound:
+                    value['prompts'][index].update({field: diversity_plan[index][field]
+                                                    for field in ('intent', 'topic', 'persona')})
+                if rebound:
+                    trace.append(dict(event='labels_bound_from_plan', attempt=attempt,
+                                      positions=[index + 1 for index in rebound]))
+            tidied = tidy_prompt_rows(value['prompts'], brand)
+            if tidied:
+                trace.append(dict(event='text_tidied', attempt=attempt, positions=[index + 1 for index in tidied]))
             # The generated flag is derived from text. Keep the shared validator
             # strict for PromptSets received through other entry points.
             for row in value['prompts']:
@@ -842,90 +1154,77 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
             report = check_prompt_set(value, brand, topics)
             if 'total' in report and report['total'] is not None:
                 report['issues'].extend(prompt_form_issues(value['prompts'], brand))
-                if targets:
-                    report['issues'].extend(issue('repeated_rejected_text', f'/prompts/{index}/text',
-                                                  value['prompts'][index]['id']) for index in repeated)
+                report['issues'].extend(issue('repeated_rejected_text', f'/prompts/{index}/text',
+                                              value['prompts'][index]['id']) for index in repeated)
                 report['passed'] = not report['issues']
-            if plan_with_model:
-                for index, row in enumerate(value['prompts']):
-                    if index >= len(diversity_plan) or any(
-                        row[field] != diversity_plan[index][field] for field in ('topic', 'intent', 'persona')):
-                        report['issues'].append(issue('coverage_assignment_mismatch', f'/prompts/{index}'))
-                if len(value['prompts']) != len(diversity_plan):
-                    report['issues'].append(issue('coverage_count_mismatch', '/prompts'))
-                report['passed'] = not report['issues']
+            if plan_with_model and all(i['code'] in FORM_ISSUE_CODES for i in report['issues']):
                 # Form issues are wording only: review intent in the same attempt so every issue is
-                # repaired together. Web test 05/12/2026 spent both repairs on one form issue and
-                # found an intent mismatch only on the last attempt.
-                if all(i['code'] in FORM_ISSUE_CODES for i in report['issues']):
-                    latest_intent_review = review_intents(value['prompts'], client, intent_cache)
-                    intent_review_calls += latest_intent_review['calls']
-                    if latest_intent_review['calls']:
-                        usage.append(latest_intent_review['usage'])
-                    report['issues'].extend(intent_issues(latest_intent_review, '/prompts'))
-                    report['intent_diagnostics'] = []
-                    for judgment in latest_intent_review['judgments']:
-                        if judgment['expected_intent'] != judgment['observed_intent']:
-                            index = judgment['index']
-                            row = value['prompts'][index]
-                            report['intent_diagnostics'].append(dict(prompt_id=row['id'], text=row['text'], **judgment))
-                            rejected = rejected_intent_texts.setdefault(index, [])
-                            if row['text'] not in rejected:
-                                rejected.append(row['text'])
-                    report['passed'] = not report['issues']
-                    report['semantic_quality'] = 'model_assisted_intent_review'
-                    if latest_intent_review['error']:
-                        raise PromptGenerationError('intent_review_failed', 'Chưa kiểm tra được ý định; không lưu tập câu hỏi.',
-                            attempts=attempt, issues=report['issues'], report=report, trace=trace, usage=usage, planning=planning)
+                # repaired together (web test 05/12/2026 found an intent mismatch only at the end).
+                latest_intent_review = review_intents(value['prompts'], client, intent_cache)
+                intent_review_calls += latest_intent_review['calls']
+                if latest_intent_review['calls']:
+                    usage.append(latest_intent_review['usage'])
+                report['issues'].extend(intent_issues(latest_intent_review, '/prompts'))
+                report['intent_diagnostics'] = []
+                for judgment in latest_intent_review['judgments']:
+                    if judgment['expected_intent'] != judgment['observed_intent']:
+                        index = judgment['index']
+                        row = value['prompts'][index]
+                        report['intent_diagnostics'].append(dict(prompt_id=row['id'], text=row['text'], **judgment))
+                        rejected = rejected_intent_texts.setdefault(index, [])
+                        if row['text'] not in rejected:
+                            rejected.append(row['text'])
+                report['passed'] = not report['issues']
+                report['semantic_quality'] = 'model_assisted_intent_review'
+                if latest_intent_review['error']:
+                    # Codes only (timeout_read, invalid_output, ...), never model text.
+                    report['intent_review_causes'] = latest_intent_review['error'].get('causes', [])
+                    trace.append(dict(event='intent_review_failed', attempt=attempt,
+                                      causes=report['intent_review_causes']))
+                    raise PromptGenerationError('intent_review_failed', 'Chưa kiểm tra được ý định; không lưu tập câu hỏi.',
+                        attempts=attempt, issues=report['issues'], report=report, trace=trace, usage=usage, planning=planning)
             if review_quality and all(i['code'] in SEMANTIC_READY_CODES for i in report['issues']):
                 from .prompt_review import review_candidates
-                waived=[]
-                kept=[row for row in value['prompts'] if quality_key(row) in quality_accepted]
-                batch=[row for row in value['prompts'] if quality_key(row) not in quality_accepted]
+                kept = [row for row in value['prompts'] if quality_key(row) in quality_accepted]
+                batch = [row for row in value['prompts'] if quality_key(row) not in quality_accepted]
                 if batch:
-                    latest_quality_review=review_candidates(dict(attributes=context),kept,batch,client)
+                    latest_quality_review = review_candidates(dict(attributes=context), kept, batch, client)
                     usage.append(latest_quality_review.get('usage'))
                     if latest_quality_review['error']:
-                        report['quality_review']=copy.deepcopy(latest_quality_review)
-                        raise PromptGenerationError('quality_review_failed','Chưa kiểm tra được chất lượng câu hỏi.',
-                            attempts=attempt,issues=[issue('quality_review_failed','/prompts')],report=report,trace=trace,usage=usage,planning=planning,candidate=value)
-                    by_id={row['id']:row for row in batch}
+                        report['quality_review'] = copy.deepcopy(latest_quality_review)
+                        raise PromptGenerationError('quality_review_failed', 'Chưa kiểm tra được chất lượng câu hỏi.',
+                            attempts=attempt, issues=[issue('quality_review_failed', '/prompts')], report=report,
+                            trace=trace, usage=usage, planning=planning, candidate=value)
+                    by_id = {row['id']: row for row in batch}
                     for judgment in latest_quality_review['judgments']:
-                        row=by_id[judgment['id']]
+                        row = by_id[judgment['id']]
                         if judgment['id'] in latest_quality_review['accepted_ids']:
-                            quality_accepted[quality_key(row)]=judgment
-                        elif third_party_topic_waiver(row,judgment,brand):
-                            quality_accepted[quality_key(row)]=dict(judgment,waived=[k for k in QUALITY_CRITERIA if judgment.get(k)!='pass'])
-                            waived.append(row['id'])
-                        elif unnamed_seller_transaction_waiver(row,judgment,brand):
-                            quality_accepted[quality_key(row)]=dict(judgment,waived=[k for k in QUALITY_CRITERIA if judgment.get(k)!='pass'])
-                            waived.append(row['id'])
-                accepted={row['id'] for row in value['prompts'] if quality_key(row) in quality_accepted}
-                latest_quality_review=dict(latest_quality_review,
-                    judgments=[dict(quality_accepted[quality_key(row)],id=row['id']) if quality_key(row) in quality_accepted
-                               else next(j for j in latest_quality_review['judgments'] if j['id']==row['id'])
+                            quality_accepted[quality_key(row)] = judgment
+                        elif third_party_topic_waiver(row, judgment, brand) or unnamed_seller_transaction_waiver(row, judgment, brand):
+                            quality_accepted[quality_key(row)] = dict(
+                                judgment, waived=[k for k in QUALITY_CRITERIA if judgment.get(k) != 'pass'])
+                accepted = {row['id'] for row in value['prompts'] if quality_key(row) in quality_accepted}
+                latest_quality_review = dict(latest_quality_review,
+                    judgments=[dict(quality_accepted[quality_key(row)], id=row['id']) if quality_key(row) in quality_accepted
+                               else next(j for j in latest_quality_review['judgments'] if j['id'] == row['id'])
                                for row in value['prompts']],
                     accepted_ids=[row['id'] for row in value['prompts'] if row['id'] in accepted],
                     reused_ids=[row['id'] for row in kept],
                     waived_ids=[row['id'] for row in value['prompts']
-                                if quality_accepted.get(quality_key(row),{}).get('waived')])
-                report['quality_review']=copy.deepcopy(latest_quality_review)
-                for index,row in enumerate(value['prompts']):
+                                if quality_accepted.get(quality_key(row), {}).get('waived')])
+                report['quality_review'] = copy.deepcopy(latest_quality_review)
+                for index, row in enumerate(value['prompts']):
                     if row['id'] not in accepted:
-                        report['issues'].append(issue('prompt_quality_mismatch',f'/prompts/{index}'))
-                        rejected=rejected_intent_texts.setdefault(index,[])
-                        if row['text'] not in rejected: rejected.append(row['text'])
-                report['passed']=not report['issues']
+                        report['issues'].append(issue('prompt_quality_mismatch', f'/prompts/{index}'))
+                        rejected = rejected_intent_texts.setdefault(index, [])
+                        if row['text'] not in rejected:
+                            rejected.append(row['text'])
+                report['passed'] = not report['issues']
             issues = report['issues']
             if not issues:
-                report['diversity_plan'] = diversity_plan
-                trace.append(dict(event='rules_passed', attempt=attempt))
-                return dict(prompt_set=value, report=report, attempts=attempt, repairs=attempt-1,
-                            **({'planning': planning, 'intent_review': dict(calls=intent_review_calls,
-                                judgments=latest_intent_review['judgments'])} if plan_with_model else {}),
-                            **({'quality_review':latest_quality_review} if review_quality else {}),
-                            usage=usage, trace=trace,
-                            origin='fixture' if getattr(client, 'origin', None) == 'fixture' else 'provider')
+                if plan_with_model and review_quality and max_repairs:
+                    settle_borderline_intents()
+                return passed_result()
         except PromptGenerationError:
             raise
         except ProviderError as error:
@@ -951,9 +1250,17 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
             report['stopped_reason'] = 'unchanged_intent_repair'
             trace.append(dict(event='repair_no_change', attempt=attempt))
             break
+    # Wording, intent or quality problems on a few rows only: anything wider still fails the set.
+    if (plan_with_model and review_quality and max_repairs and value and report.get('total')
+            and all(i['code'] in SEMANTIC_READY_CODES | {'prompt_quality_mismatch'} for i in report['issues'])
+            and len({i['path'].split('/')[2] for i in report['issues']}) <= MAX_RESCUE_ROWS and rescue_open_rows()):
+        return passed_result()
     message = (f"Còn {len(report.get('intent_diagnostics', []))} câu chưa đúng ý định sau lượt sửa; chưa lưu bộ câu hỏi."
                if report.get('intent_diagnostics') and all(i['code'] == 'intent_semantic_mismatch' for i in report['issues'])
                else 'Bộ câu hỏi còn vi phạm sau khi hết lượt sửa; chưa lưu.')
+    if plan_with_model:
+        # Kept so the router can store the plan of a failed run beside the successful ones.
+        report['diversity_plan'] = diversity_plan
     raise PromptGenerationError('invalid_output', message,
                                 attempts=attempt, issues=report['issues'], report=report, trace=trace, usage=usage,
                                 planning=planning if plan_with_model else None, candidate=value,

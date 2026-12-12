@@ -1,15 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Download, Play, Plus, RefreshCw } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { ArrowRight, Check, ChevronDown, Download, Eye, EyeOff, Minus, Play, Plus, RefreshCw } from "lucide-react";
 import { api, post } from "../../api";
+import VisibilityReport from "./VisibilityReport";
+import { download, formatDate, labels, number, type Metric } from "./format";
 import "./visibility.css";
 
-const labels = {
-  brand_mentions: "Lượt nhắc thương hiệu",
-  citation: "Trích dẫn website thương hiệu",
-  share_of_voice: "Tỷ trọng lượt nhắc (SoV)",
-  sentiment: "Sắc thái",
-  prominence: "Độ nổi bật",
-} as const;
 const hints: Record<keyof typeof labels, string> = {
   brand_mentions: "Số lần AI nhắc tên thương hiệu trong một câu trả lời.",
   citation: "Số lần AI dẫn nguồn thuộc website thương hiệu.",
@@ -23,14 +18,18 @@ const statusLabels: Record<string, string> = {
 };
 const phaseLabels = { before: "Trước", after: "Sau" };
 const phaseHints = { before: "Chỉ có nguồn nền", after: "Có thêm bài viết" };
-type Metric = keyof typeof labels;
 type Phase = keyof typeof phaseLabels;
 type Stat = { mean: number | null; std: number | null; n: number; missing: number };
-type JobRow = { id: string; status: string; article_title: string; brand_name: string; created_at: string; topics?: string[] };
-type Source = { title: string; url: string | null; quote: string; chunk_id: string; brand_domain?: boolean };
+type JobRow = { id: string; status: string; article_title: string; brand_name: string; created_at: string; topics?: string[];
+  question_count?: number; corpus_kind?: "newsroom" | "mini_web"; hidden?: boolean };
+type Source = { title: string; url: string | null; quote: string; chunk_id: string; brand_domain?: boolean;
+  /** Passage id in the prompt (s1, s2, …) and, for a citation, the answer paragraph that used it. */
+  id?: string; paragraph?: number };
 type CorpusSource = {
   id: string; title: string; url: string | null; origin: string;
   snapshot_id: string | null; version: number | null;
+  /** Address made up for a mini-web run; there is no page to open. */
+  simulated_url?: boolean;
 };
 type TaskKey = { prompt_id: string; repeat: number; phase: Phase };
 type PromptInput = {
@@ -39,12 +38,15 @@ type PromptInput = {
 };
 type Options = {
   prompt_input: PromptInput | null;
-  /** Every passed set of the profile, newest first; older backends omit it. */
-  prompt_inputs?: PromptInput[];
+  /** Every passed set of the profile, newest first. */
+  prompt_inputs: PromptInput[];
   model: { name: string } | null;
-  sources?: CorpusSource[]; source_count: number; repeats: number;
+  sources: CorpusSource[]; repeats: number;
+  /** Frozen acceptance corpus; null when the package is missing. */
+  mini_web: { source_count: number; web_count: number } | null;
   articles: { id: string; title: string; status: string; revision_id: string }[];
 };
+type GroupCount = { named: number; answered: number };
 type Job = {
   analysis_revision?: number;
   config: {
@@ -60,47 +62,73 @@ type Job = {
   details: (TaskKey & { cache_attempt: string | null; analysis: {
     citations: Source[]; retrieved: Source[];
     mentions: { quote: string; start: number; end: number; sentiment: string; entity: string }[];
+    metrics?: Record<Metric, number | null>;
+    /** Present when a separate agent read the answer; code keeps its own count when they disagree. */
+    agent?: { status: "verified" | "needs_review" | "unavailable"; repairs: number; rounds: { issues: { message: string }[] }[] };
   } | null })[];
   missing: TaskKey[];
   corpus_manifest?: Record<Phase, CorpusSource[]>;
+  corpus_kind?: "newsroom" | "mini_web";
   article_title: string; brand_name: string; source_count: number; sample_source_count: number; topics?: string[];
   repeat_metrics: Record<Phase, Record<Metric, Stat>>;
-  delta_metrics: Record<Metric, Stat>;
-  metric_explanations?: Record<Phase, Partial<Record<Metric, string>>>;
+  /** Why a figure is missing or thin, per store; the server writes it. */
+  metric_explanations: Record<Phase, Partial<Record<Metric, string>>>;
   matched_share_of_voice: Record<Phase, number | null>;
+  /** Server count of After answers that cite or retrieve the measured revision, matched by snapshot id. */
+  article_use: { answered: number; cited: number; retrieved: number; repeat_rate: Stat };
   questions: Record<string, string>;
+  question_groups?: { group: string; label: string; prompt_ids: string[]; before: GroupCount; after: GroupCount }[];
+  analysis_agent?: { analysed: number; verified: number; first_try: number; needs_review: number; unavailable: number } | null;
+  pricing?: { input: number; output: number; source: string | null; cost: number | null; covered: number; total: number } | null;
   stop_reason: string | null;
   calls: number;
   charged_tokens: number;
   limits: { max_calls: number; max_tokens: number };
-  attempt_log: (TaskKey & { attempt_id: string; status: string; error: string | null; charged_tokens: number })[]; // ui-lint-ignore: TypeScript intersection, not display text.
+  attempt_log: (TaskKey & { attempt_id: string; status: string; error: string | null; charged_tokens: number;
+    stage?: "answer" | "analysis"; round?: number; started_at?: string | null; finished_at?: string | null })[]; // ui-lint-ignore: TypeScript intersection, not display text.
 };
 
-
-const number = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
-const pad = (value: number) => String(value).padStart(2, "0");
-/** dd/MM/yyyy HH:mm, as UI_RULES T6 asks. */
-const formatDate = (value: string) => {
-  const day = new Date(value);
-  return `${pad(day.getDate())}/${pad(day.getMonth() + 1)}/${day.getFullYear()} ${pad(day.getHours())}:${pad(day.getMinutes())}`;
-};
 const formatMetric = (value: number | null, suffix = "") => value === null ? "Chưa có" : number.format(value) + suffix;
 const keyFor = (item: TaskKey) => [item.prompt_id, item.phase, item.repeat].join("/");
 const active = (status?: string) => status === "pending" || status === "running";
 const sentimentLabels: Record<string, string> = { positive: "Tích cực", neutral: "Trung tính", negative: "Tiêu cực" };
 const attemptLabels: Record<string, string> = { succeeded: "Thành công", failed: "Lỗi", running: "Đang chạy", pending: "Đang chờ" };
 
-function metricReason(job: Job, phase: Phase, metric: Metric) {
-  const supplied = job.metric_explanations?.[phase]?.[metric];
-  if (supplied) return supplied;
-  if (metric === "sentiment" && job.result.metrics[phase].brand_mentions.mean === 0)
-    return "Không áp dụng: câu trả lời không nhắc thương hiệu.";
-  return job.repeat_metrics[phase][metric].mean === null ? "Chưa đủ dữ liệu cho chỉ số này." : null;
+/** Both stores side by side. A finished run shows the mean of its repeats, as the report does. Until then only
+ * questions answered in both stores count, so Before, After and the difference always come from the same pairs. */
+function comparison(job: Job) {
+  const total = job.config.prompt_ids.length * job.config.repeats;
+  const answered = new Map(job.details.flatMap(item => item.analysis?.metrics ? [[keyFor(item), item.analysis.metrics] as const] : []));
+  const pairs = job.details.filter(item => item.phase === "before").flatMap(item => {
+    const before = answered.get(keyFor(item)), after = answered.get(keyFor({ ...item, phase: "after" }));
+    return before && after ? [{ before, after }] : [];
+  });
+  const provisional = job.result.progress.succeeded < job.result.progress.total;
+  const value = (phase: Phase, metric: Metric) => {
+    if (!provisional) return job.repeat_metrics[phase][metric].mean;
+    if (metric === "share_of_voice") return pairs.length ? job.matched_share_of_voice[phase] : null;
+    const seen = pairs.map(pair => pair[phase][metric]).filter((item): item is number => item !== null);
+    return seen.length ? seen.reduce((sum, item) => sum + item, 0) / seen.length : null;
+  };
+  /** Whole counts behind the averages, from the same pairs. */
+  const sum = (phase: Phase, metric: Metric) => pairs.reduce((all, pair) => all + (pair[phase][metric] ?? 0), 0);
+  return { provisional, done: pairs.length, total, value, sum };
 }
+type Comparison = ReturnType<typeof comparison>;
+const round = (value: number) => Math.round(value * 100) / 100;
 
 /** The article under test has no website URL yet; it is recognised by its title in the run's source list. */
 function articleTitleOf(job: Job) {
   return job.corpus_manifest?.after.find(source => source.origin === "article_revision")?.title ?? job.article_title;
+}
+
+/** Self-written pages use reserved .example hosts, so a link to them would open nothing. */
+function openableUrl(url: string | null) {
+  try {
+    return url && !new URL(url).hostname.endsWith(".example") ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Display only: drop footnote markers like [4] and a leading list bullet copied from the page. */
@@ -121,53 +149,74 @@ function SourceList({ sources, article }: { sources: Source[]; article: string }
         <summary>
           <span className="vr-source-mark" aria-hidden="true">{group.title.trim().charAt(0).toUpperCase()}</span>
           <span className="vr-source-name">{group.title}</span>
-          {!group.url && group.title === article && <span className="vr-chip" data-tone="accent">Bài viết đang đo</span>}
+          {group.title === article && <span className="vr-chip" data-tone="accent">Bài viết đang đo</span>}
           <span className="vr-source-count">{group.items.length} đoạn</span>
           <ChevronDown size={14} aria-hidden="true" />
         </summary>
         <ol className="vr-passages">
           {group.items.map((source, index) => <li key={source.chunk_id + index}>{cleanQuote(source.quote)}</li>)}
         </ol>
-        {group.url && <a className="vr-link" href={group.url} target="_blank" rel="noreferrer">Mở trang nguồn</a>}
+        {group.title !== article && openableUrl(group.url) && <a className="vr-link" href={openableUrl(group.url)!} target="_blank" rel="noreferrer">Mở trang nguồn</a>}
       </details>
     </li>)}
   </ul>;
 }
 
-function downloadResults(job: Job) {
-  const blob = new Blob([JSON.stringify(job, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "uc07-" + job.config.id + ".json";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** Which answer paragraph used which passage read: one row per passage, one column per paragraph.
+ * A passage used by several paragraphs is counted once per paragraph, which is why the cited count
+ * can exceed the read count. Older saved answers without paragraph numbers show no map. */
+function CitationMap({ citations, retrieved, text, article }: { citations: Source[]; retrieved: Source[]; text: string; article: string }) {
+  if (!citations.length || citations.some(item => item.paragraph == null)) return null;
+  const paragraphs = text.split("\n\n");
+  const count = Math.max(paragraphs.length, ...citations.map(item => (item.paragraph ?? 0) + 1));
+  const columns = Array.from({ length: count }, (_, index) => index);
+  const keyOf = (item: Source) => item.id ?? item.chunk_id;
+  const used = (row: Source, column: number) => citations.some(item => keyOf(item) === keyOf(row) && item.paragraph === column);
+  const distinct = retrieved.filter(row => columns.some(column => used(row, column))).length;
+  return <figure className="vr-cite-map">
+    <table>
+      <caption className="sr-only">Đoạn văn nào của câu trả lời dùng đoạn nguồn nào</caption>
+      <thead><tr>
+        <th scope="col">Đoạn nguồn được đọc</th>
+        {columns.map(column => <th scope="col" key={column} title={paragraphs[column]?.slice(0, 160)}>Đoạn văn {column + 1}</th>)}
+        <th scope="col" className="vr-cite-total">Lượt</th>
+      </tr></thead>
+      <tbody>{retrieved.map((row, index) => {
+        const hits = columns.filter(column => used(row, column)).length;
+        return <tr key={keyOf(row) + index} data-used={hits ? "yes" : "no"}>
+          <th scope="row" title={cleanQuote(row.quote).slice(0, 200)}><span className="vr-cite-source">
+            <span className="vr-cite-id">{row.id ?? `s${index + 1}`}</span>
+            <span className="vr-cite-title">{row.title}</span>
+            {row.title === article && <span className="vr-chip" data-tone="accent">Bài viết đang đo</span>}
+          </span></th>
+          {columns.map(column => <td key={column}>{used(row, column)
+            ? <span className="vr-cite-dot" role="img" aria-label="Có trích" />
+            : <span className="vr-cite-none" aria-label="Không trích"><Minus size={12} aria-hidden="true" /></span>}</td>)}
+          <td className="vr-cite-total">{hits || "Không dùng"}</td>
+        </tr>; })}</tbody>
+    </table>
+    <figcaption>{citations.length} lượt trích, dùng {distinct}/{retrieved.length} đoạn đã đọc. Mỗi chấm là một lượt: đoạn nguồn được nhiều đoạn văn dùng thì đếm mỗi lần.</figcaption>
+  </figure>;
 }
 
 /** One plain sentence for a first reader: did the article change how often AI names the brand? */
-function summary(job: Job) {
-  const before = job.repeat_metrics.before.brand_mentions.mean;
-  const after = job.repeat_metrics.after.brand_mentions.mean;
+function summary(compare: Comparison) {
+  const before = compare.value("before", "brand_mentions"), after = compare.value("after", "brand_mentions");
   if (before === null || after === null) return null;
-  const trend = after > before ? "tăng" : after < before ? "giảm" : "không đổi";
-  return <>Sau khi thêm bài viết, lượt nhắc thương hiệu trung bình mỗi câu trả lời <strong>{trend}</strong>
-    {trend === "không đổi" ? <> ở mức <strong>{number.format(after)}</strong>.</>
-      : <> từ <strong>{number.format(before)}</strong> lên <strong>{number.format(after)}</strong>.</>}</>;
+  const [from, to] = [round(before), round(after)];
+  const trend = to > from ? "tăng" : to < from ? "giảm" : "không đổi";
+  return <>{compare.provisional ? <>Tạm tính trên <strong>{compare.done}/{compare.total}</strong> cặp: lượt</> : "Sau khi thêm bài viết, lượt"} nhắc thương hiệu trung bình mỗi câu trả lời <strong>{trend}</strong>
+    {trend === "không đổi" ? <> ở mức <strong>{number.format(to)}</strong>.</>
+      : <> từ <strong>{number.format(from)}</strong> {trend === "tăng" ? "lên" : "xuống"} <strong>{number.format(to)}</strong>.</>}</>;
 }
 
-/** Read straight from the stored answers: in how many answers with the article did AI cite it? */
-function articleUse(job: Job) {
-  const article = articleTitleOf(job);
-  const answered = job.details.filter(item => item.phase === "after" && item.analysis);
-  const cited = answered.filter(item => item.analysis!.citations.some(source => !source.url && source.title === article));
-  return { total: answered.length, cited: cited.length };
-}
-
-function Delta({ value, suffix }: { value: number | null; suffix: string }) {
-  if (value === null || value === 0) return <span className="vr-delta">Không đổi</span>;
-  const direction = value > 0 ? "up" : "down";
-  return <span className="visibility-delta vr-delta" data-direction={direction} title="Sau trừ Trước, chỉ tính các cặp lượt có dữ liệu ở cả hai kho.">
-    {value > 0 ? "+" : ""}{formatMetric(value, suffix)}
+/** Subtracts the rounded figures on screen, so a reader who checks the sum gets the same answer. */
+function Delta({ before, after, suffix }: { before: number | null; after: number | null; suffix: string }) {
+  if (before === null || after === null) return <span className="vr-delta">Chưa so được</span>;
+  const value = round(round(after) - round(before));
+  if (value === 0) return <span className="vr-delta">Không đổi</span>;
+  return <span className="visibility-delta vr-delta" data-direction={value > 0 ? "up" : "down"} data-tip={suffix ? `Sau trừ Trước: ${value > 0 ? "+" : ""}${formatMetric(value)} điểm phần trăm.` : "Sau trừ Trước."}>
+    {value > 0 ? "+" : ""}{formatMetric(suffix && Math.abs(value) >= 1 ? Math.round(value) : value, suffix)}
   </span>;
 }
 
@@ -180,35 +229,141 @@ function share(metric: Metric, value: number | null, peak: number) {
   return peak ? value / peak : 0;
 }
 
-function MetricRow({ job, metric }: { job: Job; metric: Metric }) {
-  const [before, after] = (["before", "after"] as const).map(phase => job.repeat_metrics[phase][metric]);
-  const [reasonBefore, reasonAfter] = (["before", "after"] as const).map(phase => metricReason(job, phase, metric));
-  const reason = reasonBefore && reasonBefore === reasonAfter ? reasonBefore : null;
+/** What the figure is measured against, for metrics that are not a plain count. */
+const scales: Partial<Record<Metric, string>> = {
+  share_of_voice: "So với đối thủ",
+  sentiment: "Thang -1 đến 1",
+  prominence: "Thang 0 đến 1",
+};
+
+function MetricRow({ job, metric, compare }: { job: Job; metric: Metric; compare: Comparison }) {
+  const before = compare.value("before", metric), after = compare.value("after", metric);
+  const empty = before === null && after === null;
   const suffix = metric === "share_of_voice" ? "%" : "";
-  const voice = job.matched_share_of_voice;
-  const delta = metric === "share_of_voice"
-    ? voice.before !== null && voice.after !== null ? voice.after - voice.before : null
-    : job.delta_metrics[metric].mean;
-  const peak = Math.max(before.mean ?? 0, after.mean ?? 0);
-  const tip = (phase: Phase) => {
-    const values = job.repeat_metrics[phase][metric];
-    return metricReason(job, phase, metric) ?? (values.std ? `±${formatMetric(values.std, suffix)} qua ${values.n} lượt` : `${values.n} lượt`);
-  };
-  return <li className="vr-metric" data-empty={reason ? "yes" : undefined}>
-    <span className="vr-metric-name" title={hints[metric]}>{labels[metric]}</span>
-    {reason ? <span className="vr-metric-na" title={reason}>Chưa tính, {metric === "sentiment" || metric === "share_of_voice" ? "chưa có lượt nhắc" : "chưa đủ dữ liệu"}</span> : <>
+  const peak = Math.max(before ?? 0, after ?? 0);
+  const counted = metric === "brand_mentions" || metric === "citation";
+  const tip = (phase: Phase) => compare.provisional ? `Tạm tính trên ${compare.done}/${compare.total} cặp câu trả lời.`
+    : job.metric_explanations[phase][metric] ?? `Trung bình của ${job.repeat_metrics[phase][metric].n} lượt.`;
+  return <li className="vr-metric" data-empty={empty ? "yes" : undefined}>
+    <span className="vr-metric-name" data-tip={hints[metric]}>{metric === "citation" ? "Trích dẫn website" : labels[metric]}
+      {!empty && (!counted || compare.done > 0) && <small>{counted
+        ? <>Tổng {number.format(compare.sum("before", metric))} <span aria-hidden="true">→</span><span className="sr-only">lên</span> {number.format(compare.sum("after", metric))} lần</>
+        : scales[metric]}</small>}</span>
+    {empty ? <span className="vr-metric-na">{compare.provisional && !compare.done ? "Đang chờ cặp câu trả lời đầu tiên"
+      : metric === "sentiment" || metric === "share_of_voice" ? "Chưa tính, chưa có lượt nhắc" : "Chưa tính, chưa đủ dữ liệu"}</span> : <>
       <span className="vr-bars" aria-hidden="true">
-        {([["before", before.mean], ["after", after.mean]] as const).map(([phase, value]) =>
+        {([["before", before], ["after", after]] as const).map(([phase, value]) =>
           <span key={phase} className="vr-bar" data-phase={phase}><i style={{ inlineSize: `${Math.max(0, Math.min(1, share(metric, value, peak))) * 100}%` }} /></span>)}
       </span>
       <span className="vr-metric-values">
-        <span title={tip("before")}><span className="sr-only">Trước: </span>{formatMetric(before.mean, suffix)}</span>
+        <span data-tip={tip("before")}><span className="sr-only">Trước: </span>{formatMetric(before, suffix)}</span>
         <ArrowRight size={12} aria-hidden="true" />
-        <strong title={tip("after")}><span className="sr-only">Sau: </span>{formatMetric(after.mean, suffix)}</strong>
+        <strong data-tip={tip("after")}><span className="sr-only">Sau: </span>{formatMetric(after, suffix)}</strong>
       </span>
-      <Delta value={delta} suffix={metric === "share_of_voice" ? " điểm %" : ""} />
+      <Delta before={before} after={after} suffix={suffix} />
     </>}
   </li>;
+}
+
+/** Middle and slowest call, from the saved call log. */
+function callTimes(log: Job["attempt_log"]) {
+  const seconds = log.flatMap(item => item.status === "succeeded" && item.started_at && item.finished_at
+    ? [(Date.parse(item.finished_at) - Date.parse(item.started_at)) / 1000] : []).sort((a, b) => a - b);
+  if (!seconds.length) return null;
+  const middle = seconds.length >> 1;
+  return { median: seconds.length % 2 ? seconds[middle] : (seconds[middle - 1] + seconds[middle]) / 2, slowest: seconds[seconds.length - 1] };
+}
+
+const corpusGroups: { label: string; match: (source: CorpusSource) => boolean }[] = [
+  { label: "Bài viết đang đo, chỉ ở kho Sau", match: source => source.origin === "article_revision" },
+  { label: "Trang tự soạn", match: source => source.origin === "self-authored-fixture" },
+  { label: "Trang web thật", match: source => source.origin === "mini_web" },
+  { label: "Tài liệu của tòa soạn", match: source => !["article_revision", "self-authored-fixture", "mini_web"].includes(source.origin) },
+];
+
+const money = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
+const stageLabel = (item: Job["attempt_log"][number]) => item.stage !== "analysis" ? "Trả lời"
+  : (item.round ?? 1) > 1 ? `Sửa phân tích lần ${item.round! - 1}` : "Phân tích";
+
+/** The questions of one group with how often each answer named the brand. Opens on hover, focus or click. */
+function GroupQuestions({ job, row, onOpenAnswer }: {
+  job: Job; row: NonNullable<Job["question_groups"]>[number]; onOpenAnswer: (promptId: string, repeat: number) => void;
+}) {
+  const [open, setOpen] = useState<"below" | "above" | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const show = (wait = 0) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const place = box.current?.getBoundingClientRect();
+      if (!place) return;
+      // Grow towards the side of the window that has more room.
+      setOpen(current => current ?? (window.innerHeight - place.bottom >= Math.min(420, place.top) ? "below" : "above"));
+    }, wait);
+  };
+  const hide = () => { window.clearTimeout(timer.current); setOpen(null); };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [open]);
+  const count = (id: string, phase: Phase) => {
+    const answers = job.details.filter(item => item.prompt_id === id && item.phase === phase && item.analysis);
+    return { named: answers.filter(item => item.analysis!.mentions.some(mention => mention.entity === "brand")).length, answered: answers.length };
+  };
+  return <div className="vr-group-name" ref={box} onMouseEnter={() => show(150)} onMouseLeave={hide}
+    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) hide(); }}>
+    <button type="button" className="vr-group-open" aria-expanded={!!open} onFocus={() => show()} onClick={() => show()}>
+      <strong>{row.label}</strong> <small>{row.prompt_ids.length} câu hỏi</small></button>
+    <p>Ví dụ: {job.questions[row.prompt_ids[0]]}</p>
+    {open && <div className="vr-group-card" data-side={open}><div>
+      <p className="vr-group-card-head"><span>Câu hỏi trong nhóm</span><span>Trước</span><span>Sau</span></p>
+      <ul aria-label={`Câu hỏi nhóm ${row.label}`}>{row.prompt_ids.map(id => {
+        const [before, after] = [count(id, "before"), count(id, "after")];
+        return <li key={id}><button type="button" onClick={() => onOpenAnswer(id, 1)}>
+          <span>{job.questions[id]}</span>
+          {([["Trước", before], ["Sau", after]] as const).map(([name, value]) => <span key={name} className="vr-group-card-count" data-named={value.named > 0 ? "yes" : undefined}>
+            <span className="sr-only">{name}: </span>{value.answered ? `${value.named}/${value.answered}` : "Chưa có"}</span>)}
+        </button></li>;
+      })}</ul>
+      <p className="vr-group-card-foot">Số câu trả lời có nhắc tên. Bấm một câu để xem câu trả lời.</p>
+    </div></div>}
+  </div>;
+}
+
+/** Where the change comes from: the groups that moved most come first, each with a real question as its example. */
+function Groups({ job, onOpenAnswer }: { job: Job; onOpenAnswer: (promptId: string, repeat: number) => void }) {
+  if (!job.question_groups?.length) return null;
+  const rate = (count: GroupCount) => count.answered ? count.named / count.answered : 0;
+  const gain = (row: { before: GroupCount; after: GroupCount }) => rate(row.after) - rate(row.before);
+  const rows = [...job.question_groups].sort((a, b) => gain(b) - gain(a));
+  return <section className="vr-groups" aria-label="Theo nhóm câu hỏi">
+    <header>
+      <h3>AI nhắc {job.brand_name} ở loại câu hỏi nào?</h3>
+      <p className="vr-muted">Đếm câu trả lời có nhắc tên, mỗi câu hỏi {job.config.repeats} lượt.</p>
+      <p className="vr-legend" aria-hidden="true"><span data-phase="before">Trước</span><span data-phase="after">Sau</span></p>
+    </header>
+    <ul>{rows.map(row => {
+      const added = row.after.named - row.before.named;
+      return <li key={row.group}>
+        <GroupQuestions job={job} row={row} onOpenAnswer={onOpenAnswer} />
+        <span className="vr-bars" aria-hidden="true">
+          {(["before", "after"] as const).map(phase => <span key={phase} className="vr-bar" data-phase={phase}>
+            <i style={{ inlineSize: `${100 * rate(row[phase])}%` }} /></span>)}
+        </span>
+        <span className="vr-metric-values">
+          <span><span className="sr-only">Trước: </span>{row.before.named}/{row.before.answered}</span>
+          <ArrowRight size={12} aria-hidden="true" />
+          <strong><span className="sr-only">Sau: </span>{row.after.named}/{row.after.answered}</strong>
+        </span>
+        {row.before.answered !== row.after.answered ? <span className="vr-delta">Chưa so được</span>
+          : added === 0 ? <span className="vr-delta">Không đổi</span>
+          : <span className="vr-delta" data-direction={added > 0 ? "up" : "down"} data-tip="Sau trừ Trước.">{added > 0 ? "+" : ""}{added}</span>}
+      </li>;
+    })}</ul>
+  </section>;
 }
 
 function Glossary({ job }: { job: Job }) {
@@ -224,12 +379,23 @@ function Glossary({ job }: { job: Job }) {
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
   }, []);
+  const spreads = (Object.keys(labels) as Metric[]).flatMap(metric => {
+    const [before, after] = (["before", "after"] as const).map(phase => job.repeat_metrics[phase][metric].std);
+    return before === null || after === null ? [] : [[labels[metric], formatMetric(before), formatMetric(after)]];
+  });
   return <details className="vr-glossary" ref={box}>
     <summary>Cách đọc</summary>
     <dl>
       {(Object.keys(labels) as Metric[]).map(metric => <div key={metric}><dt>{labels[metric]}</dt><dd>{hints[metric]}</dd></div>)}
-      <div><dt>Hai thanh</dt><dd>Thanh xám là kho Trước, thanh đất nung là kho Sau; mỗi số là trung bình {job.config.repeats} lượt hỏi.</dd></div>
-      <div><dt>Lưu ý</dt><dd>Bài chưa xuất bản chưa có URL, nên chưa tính là trích dẫn website.</dd></div>
+      <div><dt>Vì sao có số thập phân</dt><dd>Số lớn là trung bình trên mỗi câu trả lời. Ví dụ 3 lần nhắc trong 4 câu thì ghi 0,75. Dòng "Tổng" là số lần đếm được.</dd></div>
+      {spreads.length > 0 && <div><dt>Độ lệch chuẩn</dt><dd>Càng nhỏ thì {job.config.repeats} lượt đo càng giống nhau.
+        <table><thead><tr><th scope="col">Chỉ số</th><th scope="col">Trước</th><th scope="col">Sau</th></tr></thead>
+          <tbody>{spreads.map(([name, before, after]) => <tr key={name}><th scope="row">{name}</th><td>{before}</td><td>{after}</td></tr>)}</tbody></table></dd></div>}
+      <div><dt>Câu trả lời trích bài này</dt><dd>Đếm câu trả lời ở kho Sau có trích đúng bài đang đo.
+        {job.article_use.repeat_rate.mean !== null && <> Tính theo lượt, bài được trích ở trung bình {formatMetric(job.article_use.repeat_rate.mean, "%")} số câu.</>}
+        {" "}Khác chỉ số "Trích dẫn website thương hiệu", vốn đếm mọi nguồn thuộc tên miền thương hiệu.</dd></div>
+      <div><dt>Hai thanh</dt><dd>Thanh xám là kho Trước, thanh đất nung là kho Sau; mỗi số là trung bình {job.config.repeats} lượt hỏi. Khi chưa đo xong, số tạm tính chỉ dùng những câu đã có đủ trả lời ở cả hai kho.</dd></div>
+      <div><dt>Lưu ý</dt><dd>{job.corpus_kind === "mini_web" ? "Bài được đặt địa chỉ mô phỏng trên website thương hiệu, nên trích bài được tính là trích dẫn website." : "Bài chưa xuất bản chưa có URL, nên chưa tính là trích dẫn website."}</dd></div>
     </dl>
   </details>;
 }
@@ -253,6 +419,10 @@ function Answer({ job, phase, queryId, repeat, article }: { job: Job; phase: Pha
       {!!analysis?.mentions.length && <ul className="vr-mentions" aria-label="Lượt nhắc đã nhận diện">
         {analysis.mentions.map((item, index) => <li key={index}>{item.quote}: {sentimentLabels[item.sentiment]}</li>)}
       </ul>}
+      {analysis?.agent && analysis.agent.status !== "verified" && <details className="vr-review">
+        <summary>{analysis.agent.status === "unavailable" ? "Agent phân tích không trả lời, dùng số của bộ đếm" : "Agent phân tích và bộ đếm chưa khớp, cần xem lại"}</summary>
+        <ul>{analysis.agent.rounds[analysis.agent.rounds.length - 1]?.issues.map((item, index) => <li key={index}>{item.message}</li>)}</ul>
+      </details>}
       {analysis && <footer>
         <span className="vr-footer-label">Nguồn</span>
         <button type="button" aria-expanded={view === "cited"} onClick={() => toggle("cited")}>
@@ -262,45 +432,76 @@ function Answer({ job, phase, queryId, repeat, article }: { job: Job; phase: Pha
       </footer>}
       {analysis && view && <div className="vr-source-panel">
         <p>{view === "cited" ? "Đoạn AI dùng làm căn cứ cho câu trả lời." : "Đoạn AI được đọc trước khi trả lời, không nhất thiết dùng hết."}</p>
+        {view === "cited" && <CitationMap citations={analysis.citations} retrieved={analysis.retrieved}
+          text={task.response.text} article={article} />}
         <SourceList sources={view === "cited" ? analysis.citations : analysis.retrieved} article={article} />
       </div>}
     </> : <p className="vr-empty">{task?.errors[0] ? `${task.errors[0].message} (${task.errors[0].code})` : "Chưa có câu trả lời cho lượt này."}</p>}
   </section>;
 }
 
+type Tab = "groups" | "report" | "answers" | "technical";
+
 function Results({ job }: { job: Job }) {
   const progress = job.result.progress;
   const [queryId, setQueryId] = useState(job.config.prompt_ids[0]);
   const [repeat, setRepeat] = useState(1);
+  const inspect = useRef<HTMLElement>(null);
+  const tabList = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState(0);
+  const openAnswer = (promptId: string, turn: number) => {
+    setQueryId(promptId);
+    setRepeat(turn);
+    setPicked("answers");
+    setJump(value => value + 1);
+  };
+  useEffect(() => {
+    // After the answers tab is on screen: a hidden section can take neither focus nor scroll.
+    if (!jump) return;
+    inspect.current?.focus({ preventScroll: true });
+    tabList.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [jump]);
   const running = active(job.result.status);
-  const headline = summary(job);
-  const use = articleUse(job);
+  const compare = comparison(job);
+  const headline = summary(compare);
+  const times = callTimes(job.attempt_log);
+  const use = job.article_use;
   const article = articleTitleOf(job);
   const retrieval = job.config.retrieval;
-  const provider = job.result.origin === "provider";
   const manifest = job.corpus_manifest?.after ?? [];
+  const tabs = ([
+    ["groups", "Loại câu hỏi", !!job.question_groups?.length],
+    ["report", "Báo cáo", !running && job.details.length > 0],
+    ["answers", "Câu trả lời", true],
+    ["technical", "Chi tiết kỹ thuật", true],
+  ] as [Tab, string, boolean][]).filter(([, , ready]) => ready);
+  const [picked, setPicked] = useState<Tab>("groups");
+  const tab = tabs.some(([id]) => id === picked) ? picked : tabs[0][0];
+  // Every panel stays mounted, so a report in progress or a chosen question survives switching tabs.
+  const panel = (id: Tab) => ({ role: "tabpanel", id: `vr-panel-${id}`, "aria-labelledby": `vr-tab-${id}`, className: "vr-panel", hidden: tab !== id });
+  const moveTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = tabs[(tabs.findIndex(([id]) => id === tab) + step + tabs.length) % tabs.length][0];
+    setPicked(next);
+    document.getElementById(`vr-tab-${next}`)?.focus();
+  };
   return <div className="vr">
     <header className="vr-head">
-      <div className="vr-head-text">
-        <span className="vr-eyebrow">
-          <span className="visibility-status" data-status={job.result.status}>{statusLabels[job.result.status]}</span>
-          {formatDate(job.result.created_at)}
-        </span>
-        <h2>{job.article_title}</h2>
-        <p className="vr-meta">
-          {job.topics?.length ? <span>Bộ câu hỏi: {job.topics.join(", ")}</span> : null}
-          <span>{job.config.prompt_ids.length} câu, {job.config.repeats} lượt mỗi câu</span>
-        </p>
-      </div>
-      {!running && <button type="button" className="button button-secondary button-small" onClick={() => downloadResults(job)}>
-        <Download size={14} aria-hidden="true" /> Tải JSON
-      </button>}
+      <h2>{job.article_title}</h2>
+      <p className="vr-meta">
+        {job.result.status !== "completed" && <span className="visibility-status" data-status={job.result.status}>{statusLabels[job.result.status]}</span>}
+        {job.topics?.length ? <span>Bộ câu hỏi: {job.topics.join(", ")}</span> : null}
+        <span>{job.config.prompt_ids.length} câu, {job.config.repeats} lượt mỗi câu</span>
+        {job.corpus_kind === "mini_web" ? <span>Đo trên mini-web đóng băng: {job.source_count - job.sample_source_count} trang web thật, {job.sample_source_count} trang tự soạn</span>
+          : job.sample_source_count > 0 && <span>Kho có {job.sample_source_count} nguồn minh họa</span>}
+      </p>
     </header>
     {job.result.origin === "fixture" && <p className="visibility-notice">Dữ liệu mô phỏng dùng để thử luồng, không phải câu trả lời thật của AI.</p>}
-    {job.sample_source_count > 0 && <p className="visibility-notice">Kho có {job.sample_source_count} nguồn minh họa.</p>}
     {job.stop_reason === "budget" && <p className="visibility-notice">Lần đo đã dừng vì chạm giới hạn. Tăng giới hạn ở cuối trang để chạy tiếp.</p>}
     {job.stop_reason === "model_changed" && <p className="visibility-notice">Cần cấu hình lại model và phiên bản phép đo ban đầu để tiếp tục.</p>}
-    {job.stop_reason === "task_errors" && <p className="visibility-notice">Một số lượt hỏi không có câu trả lời. Chọn câu và lượt tương ứng bên dưới để xem lỗi.</p>}
+    {job.stop_reason === "task_errors" && <p className="visibility-notice">Một số lượt hỏi không có câu trả lời. Mở thẻ Câu trả lời, chọn câu và lượt tương ứng để xem lỗi.</p>}
     {(running || progress.failed > 0 || progress.pending > 0) && <div className="visibility-progress" role="status">
       <span>{running ? "Đang hỏi AI" : "Đã xử lý"} <strong>{progress.succeeded + progress.failed}/{progress.total} lượt</strong></span>
       <progress value={progress.succeeded + progress.failed} max={progress.total} aria-label="Tiến độ đo" />
@@ -310,89 +511,148 @@ function Results({ job }: { job: Job }) {
     <div className="vr-overview">
       <section className="vr-verdict" aria-label="Kết luận">
         <span className="vr-label">Kết luận</span>
-        {headline && <p className="visibility-summary">{headline}</p>}
+        <p className="visibility-summary">{headline ?? (running ? "Chưa có cặp câu trả lời nào để so sánh. Kết quả tạm tính sẽ hiện ở đây." : "Không có cặp câu trả lời nào đủ để kết luận.")}</p>
         <div className="vr-use">
-          <span className="vr-use-count"><strong>{use.cited}</strong>/{use.total}</span>
-          <span className="vr-use-text">câu trả lời có bài viết dẫn bài làm nguồn</span>
-          {use.total > 0 && use.total <= 30 && <span className="vr-dots" aria-hidden="true">
-            {Array.from({ length: use.total }, (_, i) => <i key={i} data-on={i < use.cited ? "yes" : undefined} />)}
-          </span>}
+          <span className="vr-use-count"><strong>{use.cited}</strong>/{use.answered}</span>
+          <span className="vr-use-text">câu trả lời ở kho Sau trích bài này làm nguồn</span>
+          {use.answered > 0 && <span className="vr-use-note">AI đọc thấy bài ở {use.retrieved}/{use.answered} câu trả lời.</span>}
         </div>
       </section>
       <section className="vr-metrics" aria-label="Chỉ số">
         <div className="vr-metrics-head">
-          <span className="vr-label">Chỉ số, trước và sau khi thêm bài</span>
+          <span className="vr-label">{compare.done && !compare.provisional ? `Trung bình trên ${compare.done} câu trả lời mỗi kho` : "Chỉ số, trước và sau khi thêm bài"}
+            {compare.provisional && compare.done > 0 && <span className="vr-chip" data-tone="accent">Tạm tính trên {compare.done}/{compare.total} cặp</span>}</span>
           <Glossary job={job} />
         </div>
         <ul className="vr-metric-list" role="region" aria-label="So sánh trước và sau" tabIndex={0}>
-          {(Object.keys(labels) as Metric[]).map(metric => <MetricRow key={metric} job={job} metric={metric} />)}
+          {(Object.keys(labels) as Metric[]).map(metric => <MetricRow key={metric} job={job} metric={metric} compare={compare} />)}
         </ul>
       </section>
     </div>
 
-    <section className="vr-inspect" aria-label="Đối chiếu câu trả lời">
+    <div className="vr-tabs" role="tablist" aria-label="Chi tiết lần đo" ref={tabList} onKeyDown={moveTab}>
+      {tabs.map(([id, name]) => <button type="button" role="tab" key={id} id={`vr-tab-${id}`} aria-selected={tab === id}
+        aria-controls={`vr-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setPicked(id)}>{name}</button>)}
+    </div>
+    {tabs.some(([id]) => id === "groups") && <div {...panel("groups")}><Groups job={job} onOpenAnswer={openAnswer} /></div>}
+    {tabs.some(([id]) => id === "report") && <div {...panel("report")}>
+      <VisibilityReport jobId={job.config.id} onOpenAnswer={openAnswer} /></div>}
+
+    <div {...panel("answers")}><section className="vr-inspect" aria-label="Đối chiếu câu trả lời" ref={inspect} tabIndex={-1}>
       {/* Turn and question stay in reach while reading two long answers side by side. */}
       <div className="vr-inspect-bar">
-        <div className="vr-inspect-head">
-          <h3>Câu trả lời của AI</h3>
-          <div className="vr-segment" role="group" aria-label="Lượt hỏi">
-            {Array.from({ length: job.config.repeats }, (_, i) => <button type="button" key={i}
-              aria-pressed={repeat === i + 1} onClick={() => setRepeat(i + 1)}>Lượt {i + 1}</button>)}
-          </div>
-        </div>
         <label className="vr-question"><span>Câu hỏi</span>
           <select value={queryId} onChange={event => setQueryId(event.target.value)}>
             {job.config.prompt_ids.map(id => <option value={id} key={id}>{job.questions[id]}</option>)}
           </select></label>
+        <div className="vr-segment" role="group" aria-label="Lượt hỏi">
+          {Array.from({ length: job.config.repeats }, (_, i) => <button type="button" key={i}
+            aria-pressed={repeat === i + 1} onClick={() => setRepeat(i + 1)}>Lượt {i + 1}</button>)}
+        </div>
       </div>
       <div className="vr-compare">
         {(["before", "after"] as const).map(phase => <Answer key={phase} job={job} phase={phase} queryId={queryId} repeat={repeat} article={article} />)}
       </div>
-    </section>
+    </section></div>
 
-    <details className="vr-technical">
-      <summary>Chi tiết kỹ thuật</summary>
+    <div {...panel("technical")}><div className="vr-technical">
       <dl className="vr-facts">
-        {provider && <div><dt>Model trả lời</dt><dd>{job.config.model.name}</dd></div>}
         <div><dt>Lượt gọi AI</dt><dd>{number.format(job.calls)}<span> trên {number.format(job.limits.max_calls)}</span></dd></div>
         <div><dt>Token đã dùng</dt><dd>{number.format(job.charged_tokens)}<span> trên {number.format(job.limits.max_tokens)}</span></dd></div>
+        {job.analysis_agent && <div><dt>Agent phân tích</dt><dd>{job.analysis_agent.verified}/{job.analysis_agent.analysed}<span> khớp bộ đếm
+          {job.analysis_agent.verified > job.analysis_agent.first_try && `, ${job.analysis_agent.verified - job.analysis_agent.first_try} nhờ tự sửa`}
+          {job.analysis_agent.needs_review > 0 && `, ${job.analysis_agent.needs_review} cần xem lại`}
+          {job.analysis_agent.unavailable > 0 && `, ${job.analysis_agent.unavailable} không trả lời`}</span></dd></div>}
+        <div><dt>Chi phí ước tính</dt><dd>{job.pricing?.cost == null ? <span>Chưa nhập đơn giá model</span> : <>{money.format(job.pricing.cost)} USD
+          <span>{job.pricing.covered < job.pricing.total ? `, tính trên ${job.pricing.covered}/${job.pricing.total} lượt biết đủ token` : ""}{job.pricing.source ? `. Đơn giá: ${job.pricing.source}` : ""}</span></>}</dd></div>
+        {times && <div><dt>Thời gian mỗi lượt gọi</dt><dd>{number.format(round(times.median))} giây<span>, chậm nhất {number.format(round(times.slowest))} giây</span></dd></div>}
         {job.result.usage.cache_hits > 0 && <div><dt>Dùng lại kết quả cũ</dt><dd>{job.result.usage.cache_hits} lượt</dd></div>}
         {retrieval?.implementation && <div><dt>Cách chọn đoạn nguồn</dt>
           <dd>BM25 bản {retrieval.implementation.version}{retrieval.top_k ? <span>, {retrieval.top_k} đoạn mỗi câu</span> : null}</dd></div>}
         {job.analysis_revision && <div><dt>Bộ nhận diện thương hiệu</dt><dd>Bản {job.analysis_revision}</dd></div>}
       </dl>
       {manifest.length > 0 && <>
-        <h4>Nguồn AI được đọc</h4>
-        <ul className="vr-corpus">
-          {manifest.map(source => <li key={source.id}>
-            {source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a> : <span>{source.title}</span>}
-            {source.origin === "article_revision" && <span className="vr-chip" data-tone="accent">Chỉ ở kho Sau</span>}
-            {source.origin === "self-authored-fixture" && <span className="vr-chip">Nguồn minh họa</span>}
-          </li>)}
-        </ul>
+        <h4>Nguồn AI được đọc ({manifest.length})</h4>
+        {corpusGroups.map(group => {
+          const items = manifest.filter(group.match);
+          return items.length > 0 && <details className="vr-corpus-group" key={group.label}>
+            <summary>{group.label} <span>{items.length}</span></summary>
+            <ul className="vr-corpus">
+              {items.map(source => <li key={source.id}>
+                {!source.simulated_url && openableUrl(source.url) ? <a href={openableUrl(source.url)!} target="_blank" rel="noreferrer">{source.title}</a> : source.title}
+              </li>)}
+            </ul>
+          </details>;
+        })}
       </>}
       {job.attempt_log.length > 0 && <details className="vr-log">
         <summary>Nhật ký từng lượt gọi ({job.attempt_log.length})</summary>
         <table>
-          <thead><tr><th scope="col">Câu</th><th scope="col">Kho</th><th scope="col">Lượt</th><th scope="col">Kết quả</th><th scope="col">Token</th></tr></thead>
+          <thead><tr><th scope="col">Câu</th><th scope="col">Kho</th><th scope="col">Lượt</th><th scope="col">Việc</th><th scope="col">Kết quả</th><th scope="col">Token</th></tr></thead>
           <tbody>{job.attempt_log.map(item => <tr key={item.attempt_id}>
-            <td>{item.prompt_id}</td><td>{phaseLabels[item.phase]}</td><td>{item.repeat}</td>
+            <td>{item.prompt_id}</td><td>{phaseLabels[item.phase]}</td><td>{item.repeat}</td><td>{stageLabel(item)}</td>
             <td>{item.error ?? attemptLabels[item.status] ?? item.status}</td><td>{number.format(item.charged_tokens)}</td>
           </tr>)}</tbody>
         </table>
       </details>}
       <p className="vr-muted">File JSON chứa đủ câu trả lời, nguồn và mã kiểm tra để đối chiếu lại lần đo.</p>
-    </details>
+    </div></div>
   </div>;
 }
 
-/** Saved runs as a two-line list: article, then question set, time and state. */
-function RunPicker({ runs, value, onChange }: { runs: JobRow[]; value: string; onChange: (id: string) => void }) {
+/** Facts that tell one saved run from another, read from the run itself. */
+function runFacts(job: Job): [string, string][] {
+  const { total, succeeded, failed } = job.result.progress;
+  const compare = comparison(job);
+  const before = compare.value("before", "brand_mentions"), after = compare.value("after", "brand_mentions");
+  return [
+    ["Cỡ lần đo", `${job.config.prompt_ids.length} câu hỏi, ${job.config.repeats} lượt mỗi câu`],
+    ["Tiến độ", `Xong ${succeeded}/${total} lượt${failed ? `, ${failed} lỗi` : ""}${job.stop_reason === "budget" ? ", dừng vì chạm giới hạn" : ""}`],
+    ["Nguồn nền", job.corpus_kind === "mini_web" ? `Mini-web, ${job.source_count} trang` : `Nguồn của tòa soạn, ${job.source_count} nguồn`],
+    ["Lượt nhắc", before === null || after === null ? "Chưa đủ dữ liệu"
+      : `${formatMetric(before)} lên ${formatMetric(after)}`.replace(" lên ", after < before ? " xuống " : after === before ? ", vẫn " : " lên ") + (compare.provisional ? " (tạm tính)" : "")],
+  ];
+}
+
+/** Saved runs under their article, each by time, state and size, with the facts of the one pointed at beside it. */
+function RunPicker({ runs, value, onChange, onHide }: {
+  runs: JobRow[]; value: string; onChange: (id: string) => void; onHide: (id: string, hidden: boolean) => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [busy, setBusy] = useState("");
+  const hiddenHead = useRef<HTMLLIElement>(null);
+  // The hidden runs open below the fold of the list, so bring them into view.
+  useEffect(() => {
+    // Scrolls the list only; scrollIntoView would move the whole page with it.
+    const head = hiddenHead.current, box = head?.parentElement;
+    if (showHidden && head && box) box.scrollTop += head.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, [showHidden]);
   const box = useRef<HTMLDivElement>(null);
   const current = runs.find(item => item.id === value);
+  const [pointed, setPointed] = useState("");
+  const [top, setTop] = useState(0);
+  const [facts, setFacts] = useState<Record<string, [string, string][] | "error">>({});
+  const shown = runs.find(item => item.id === pointed);
+  const known = facts[pointed];
+  const point = (id: string, row: HTMLElement) => {
+    setPointed(id);
+    setTop(row.getBoundingClientRect().top - (row.closest(".visibility-run-menu")?.getBoundingClientRect().top ?? 0));
+  };
   useEffect(() => {
-    if (!open) return;
+    if (!pointed || known) return;
+    // A short wait, so sweeping the pointer across the list does not load every run.
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      api<Job>(`/visibility/jobs/${pointed}`, { signal: controller.signal })
+        .then(job => setFacts(all => ({ ...all, [pointed]: runFacts(job) })))
+        .catch(() => { if (!controller.signal.aborted) setFacts(all => ({ ...all, [pointed]: "error" })); });
+    }, 150);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [pointed, known]);
+  useEffect(() => {
+    // Reopening reads again: a run may have moved on meanwhile.
+    if (!open) { setPointed(""); setFacts({}); setShowHidden(false); return; }
     const close = (event: MouseEvent | KeyboardEvent) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !box.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -400,30 +660,58 @@ function RunPicker({ runs, value, onChange }: { runs: JobRow[]; value: string; o
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
   }, [open]);
-  const line = (item: JobRow) => <>
-    <span className="visibility-run-title">{item.article_title}</span>
-    <span className="visibility-run-meta">
-      <span className="visibility-run-dot" data-status={item.status} aria-hidden="true" />
-      {statusLabels[item.status] ?? item.status}
-      <span>{formatDate(item.created_at)}</span>
-      {item.topics?.length ? <span>{item.topics.join(", ")}</span> : null}
-    </span>
-  </>;
+  const visible = runs.filter(item => !item.hidden), hidden = runs.filter(item => item.hidden);
+  const toggle = async (item: JobRow) => {
+    setBusy(item.id);
+    setPointed("");
+    await onHide(item.id, !item.hidden);
+    setBusy("");
+  };
+  const when = (item: JobRow) => <span className="visibility-run-title">{formatDate(item.created_at)}{item.id === runs[0].id && <small>Mới nhất</small>}</span>;
+  const state = (item: JobRow) => <><span className="visibility-run-dot" data-status={item.status} aria-hidden="true" />{statusLabels[item.status] ?? item.status}</>;
+  // Runs of one article differ by time and size, so the article is a heading and those two lead each line.
+  const list = (items: JobRow[]) => [...new Set(items.map(item => item.article_title))].map(title => <Fragment key={title}>
+    <li className="visibility-run-article">{title}</li>
+    {items.filter(item => item.article_title === title).map(item => <li key={item.id} className="visibility-run-row"
+      data-current={item.id === value ? "yes" : undefined} data-pointed={item.id === pointed ? "yes" : undefined}
+      onMouseEnter={event => point(item.id, event.currentTarget)} onFocus={event => point(item.id, event.currentTarget)}>
+      <button type="button" className="visibility-run-open" aria-current={item.id === value ? "true" : undefined}
+        aria-describedby={shown?.id === item.id ? "visibility-run-detail" : undefined} onClick={() => { onChange(item.id); setOpen(false); }}>
+        {when(item)}
+        <span className="visibility-run-meta">
+          {state(item)}
+          {item.question_count ? <span>{item.question_count} câu hỏi</span> : null}
+          {item.corpus_kind && <span>{item.corpus_kind === "mini_web" ? "Mini-web" : "Nguồn của tòa soạn"}</span>}
+        </span>
+      </button>
+      {!active(item.status) && <button type="button" className="visibility-run-hide" disabled={!!busy}
+        aria-label={`${item.hidden ? "Hiện lại" : "Ẩn"} lần đo ${formatDate(item.created_at)}`} onClick={() => void toggle(item)}>
+        {item.hidden ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}{item.hidden ? "Hiện lại" : "Ẩn"}</button>}
+    </li>)}
+  </Fragment>);
   return <div className="visibility-run-picker" ref={box}>
-    <span className="visibility-run-label" id="visibility-run-label">Lần đo <small>{runs.length} lần đã lưu</small></span>
-    <button type="button" className="visibility-run-trigger" aria-haspopup="listbox" aria-expanded={open}
-      aria-labelledby="visibility-run-label" onClick={() => setOpen(state => !state)}>
-      <span className="visibility-run-text">{current ? line(current) : <span className="visibility-run-title">{value ? "Lần đo vừa tạo" : "Chọn lần đo đã lưu"}</span>}</span>
+    <span className="visibility-run-label" id="visibility-run-label">Lần đo<span className="sr-only"> {visible.length} lần đã lưu</span></span>
+    <button type="button" className="visibility-run-trigger" aria-expanded={open}
+      aria-labelledby="visibility-run-label" aria-describedby="visibility-run-current" onClick={() => setOpen(state => !state)}>
+      <span className="visibility-run-text" id="visibility-run-current">{current ? <>{when(current)}<span className="visibility-run-meta">{state(current)}</span></>
+        : <span className="visibility-run-title">{value ? "Lần đo vừa tạo" : "Chọn lần đo đã lưu"}</span>}</span>
       <ChevronDown size={16} aria-hidden="true" />
     </button>
-    {open && <ul className="visibility-run-menu" role="listbox" aria-labelledby="visibility-run-label">
-      {runs.map(item => <li key={item.id} role="option" aria-selected={item.id === value} tabIndex={0}
-        onClick={() => { onChange(item.id); setOpen(false); }}
-        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onChange(item.id); setOpen(false); } }}>
-        <span className="visibility-run-text">{line(item)}</span>
-        {item.id === value && <Check size={14} aria-hidden="true" />}
-      </li>)}
-    </ul>}
+    {open && <div className="visibility-run-menu"><ul aria-label="Các lần đo đã lưu">
+      {list(visible)}
+      {showHidden && hidden.length > 0 && <><li className="visibility-run-hidden" ref={hiddenHead}>Đã ẩn</li>{list(hidden)}</>}
+    </ul>
+    {hidden.length > 0 && <button type="button" className="visibility-run-more" aria-expanded={showHidden} onClick={() => { setPointed(""); setShowHidden(value => !value); }}>
+      {showHidden ? "Thu các lần đã ẩn" : `Hiện các lần đã ẩn (${hidden.length})`}</button>}
+    {/* Beside the row under the pointer or the keyboard; below the list on narrow screens. */}
+    {shown && <dl className="visibility-run-detail" id="visibility-run-detail" style={{ "--run-top": `${top}px` } as CSSProperties}>
+      <div className="visibility-run-detail-head"><dt>Lần đo</dt><dd>{formatDate(shown.created_at)}</dd></div>
+      <div><dt>Bài viết</dt><dd>{shown.article_title}</dd></div>
+      {shown.topics?.length ? <div><dt>Bộ câu hỏi</dt><dd>{shown.topics.join(", ")}</dd></div> : null}
+      {known === "error" ? <div><dt>Kết quả</dt><dd>Chưa tải được</dd></div>
+        : (known ?? [["Cỡ lần đo", "Đang tải…"]]).map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}
+    </dl>}
+    </div>}
   </div>;
 }
 
@@ -451,6 +739,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   const [runId, setRunId] = useState("");
   const pickedFor = useRef<string | undefined>(undefined);
   const [sourceIds, setSourceIds] = useState<string[]>([]);
+  const [corpus, setCorpus] = useState<"newsroom" | "mini_web">("mini_web");
   const [reloadOptions, setReloadOptions] = useState(0);
   const [resumeCalls, setResumeCalls] = useState(0);
   const [resumeTokens, setResumeTokens] = useState(0);
@@ -459,19 +748,24 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
+  /** A failed read of the run on screen; the next read that works clears it. */
+  const [loadError, setLoadError] = useState("");
   const [setupOpen, setSetupOpen] = useState(false);
   const requestId = useRef<{ signature: string; id: string } | undefined>(undefined);
-  const promptSets = options?.prompt_inputs ?? (options?.prompt_input ? [options.prompt_input] : []);
+  const promptSets = options?.prompt_inputs ?? [];
   // A deleted default set leaves prompt_input empty; any remaining set can still be measured.
   const promptInput = promptSets.find(item => item.run_id === runId) ?? options?.prompt_input ?? promptSets[0] ?? null;
   const promptCount = promptInput?.prompts.length ?? 0;
-  const availableSources = options?.sources;
-  const selectedSamples = availableSources?.filter(source => source.snapshot_id &&
-    sourceIds.includes(source.snapshot_id) && source.origin === "self-authored-fixture").length ?? 0;
+  const availableSources = options?.sources ?? [];
+  const miniWeb = options?.mini_web ?? null;
+  const onMiniWeb = corpus === "mini_web" && !!miniWeb;
+  const selectedSamples = availableSources.filter(source => source.snapshot_id &&
+    sourceIds.includes(source.snapshot_id) && source.origin === "self-authored-fixture").length;
   const repeats = options?.repeats ?? 3;
   const total = (sample ? Math.min(2, promptCount) : promptCount) * repeats * 2;
   // Automatic ceiling with headroom for retries; a run that hits it can be resumed with higher limits.
-  const calls = total ? total + Math.max(4, Math.ceil(total / 3)) : 0;
+  // Each answer is read by the analysis agent, and either call may need another try.
+  const calls = total ? total * 2 + Math.max(6, Math.ceil(total / 2)) : 0;
   const tokens = total * 14_000;
 
   useEffect(() => {
@@ -490,18 +784,18 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
       // Reloading keeps the set the user picked; opening from another set picks that set.
       const keepPick = pickedFor.current === inputKey;
       pickedFor.current = inputKey;
-      setRunId(current => keepPick && (data.prompt_inputs ?? []).some(item => item.run_id === current)
-        ? current : data.prompt_input?.run_id ?? data.prompt_inputs?.[0]?.run_id ?? "");
-      setSourceIds((data.sources ?? []).flatMap(source => source.snapshot_id ? [source.snapshot_id] : []));
+      setRunId(current => keepPick && data.prompt_inputs.some(item => item.run_id === current)
+        ? current : data.prompt_input?.run_id ?? data.prompt_inputs[0]?.run_id ?? "");
+      setSourceIds(data.sources.flatMap(source => source.snapshot_id ? [source.snapshot_id] : []));
       setHistory(past);
-      setJobId(current => current || (past.find(item => active(item.status))?.id ?? past[0]?.id ?? ""));
+      setJobId(current => current || (past.find(item => active(item.status)) ?? past.find(item => !item.hidden))?.id || "");
       setArticle(current => data.articles.some(item => item.revision_id === current) ? current : (data.articles[0]?.revision_id ?? ""));
     }).catch(problem => { if (!signal.aborted) setError(problem.message); });
     return () => controller.abort();
   }, [inputKey, profile?.id, profile?.version, reloadOptions]);
 
-
   useEffect(() => {
+    setLoadError("");
     if (!jobId) return;
     const controller = new AbortController();
     let timer: number | undefined;
@@ -510,11 +804,13 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
         const detail = await api<Job>(`/visibility/jobs/${jobId}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setJob(detail);
-        if (active(detail.result.status)) timer = window.setTimeout(update, 1800);
+        setLoadError("");
+        // Each read carries the whole run, and one answer takes longer than this.
+        if (active(detail.result.status)) timer = window.setTimeout(update, 5000);
         else setHistory(await api<JobRow[]>("/visibility/jobs", { signal: controller.signal }));
       } catch (problem) {
         if (!controller.signal.aborted) {
-          setError(problem instanceof Error ? problem.message : "Chưa tải được lần đo.");
+          setLoadError(problem instanceof Error ? problem.message : "Chưa tải được lần đo.");
           timer = window.setTimeout(update, 4500);
         }
       }
@@ -533,6 +829,22 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     }
   }, [job?.stop_reason, job?.limits.max_calls, job?.limits.max_tokens, jobId]);
 
+  async function hide(id: string, hidden: boolean) {
+    setError("");
+    try {
+      await post(`/visibility/jobs/${id}/hidden`, { hidden });
+      const next = history.map(item => item.id === id ? { ...item, hidden } : item);
+      setHistory(next);
+      // Hiding the run on screen moves on to the newest one still listed.
+      if (hidden && id === jobId) {
+        setJob(undefined);
+        setJobId(next.find(item => !item.hidden)?.id ?? "");
+      }
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Chưa ẩn được lần đo.");
+    }
+  }
+
   async function start(resume = false) {
     if (busy || (!resume && !promptInput)) return;
     setBusy(true);
@@ -546,8 +858,8 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
         return;
       }
       const input = promptInput!;
-      const args = { ...budget, run_id: input.run_id, revision_id: article, confirm_provider: true,
-        ...(availableSources ? { source_snapshot_ids: sourceIds } : {}),
+      const args = { ...budget, run_id: input.run_id, revision_id: article, confirm_provider: true, analysis: "agent",
+        ...(onMiniWeb ? { corpus: "mini_web" } : { source_snapshot_ids: sourceIds }),
         ...(sample ? { prompt_ids: input.prompts.slice(0, 2).map(item => item.id) } : {}) };
       const signature = JSON.stringify(args);
       if (requestId.current?.signature !== signature) requestId.current = { signature, id: crypto.randomUUID() };
@@ -564,8 +876,8 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     }
   }
 
-  const sourceCount = availableSources ? sourceIds.length : options?.source_count ?? 0;
-  const storedSources = availableSources?.length ?? options?.source_count ?? 0;
+  const sourceCount = onMiniWeb ? miniWeb.source_count : sourceIds.length;
+  const storedSources = onMiniWeb ? miniWeb.source_count : availableSources.length;
   const running = active(job?.result.status);
   const blocker = !options ? "" : !promptInput ? "Cần một bộ câu hỏi đã lọc trùng."
     : !storedSources ? "Cần ít nhất một tài liệu trong Kho tri thức."
@@ -596,7 +908,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
         <li>
           <span className="visibility-flow-tag">Trước</span>
           <strong>Hỏi AI với nguồn nền</strong>
-          <small>AI trả lời {promptCount || "các"} câu hỏi khách hàng, chỉ dựa trên tài liệu đã có trong Kho tri thức.</small>
+          <small>AI trả lời {promptCount || "các"} câu hỏi khách hàng, chỉ dựa trên {onMiniWeb ? "các trang trong mini-web" : "tài liệu đã có trong Kho tri thức"}.</small>
         </li>
         <li aria-hidden="true" className="visibility-flow-arrow"><ArrowRight size={16} /></li>
         <li>
@@ -611,7 +923,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
           <small>Lượt nhắc thương hiệu, trích dẫn website, tỷ trọng so với đối thủ, sắc thái và độ nổi bật.</small>
         </li>
       </ol>
-      <p className="visibility-explainer-note">Mỗi câu được hỏi {repeats} lượt ở mỗi bên để giảm yếu tố ngẫu nhiên. Đây là phép đo mô phỏng trên kho tri thức của tòa soạn, không phải số liệu đo trực tiếp trên ChatGPT, Gemini hay Google.</p>
+      <p className="visibility-explainer-note">Mỗi câu được hỏi {repeats} lượt ở mỗi bên để giảm yếu tố ngẫu nhiên. Đây là phép đo mô phỏng trên {onMiniWeb ? "mini-web đóng băng" : "kho tri thức của tòa soạn"}, không phải số liệu đo trực tiếp trên ChatGPT, Gemini hay Google.</p>
     </div>
     <ol className="visibility-steps">
       <Step index={1} done={!!promptInput} title="Bộ câu hỏi khách hàng"
@@ -632,8 +944,15 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
       <Step index={2} done={sourceCount > 0} title="Nguồn nền"
         action={!storedSources && onSources && <button type="button" className="button button-secondary button-small" onClick={onSources}>
           Mở Kho tri thức <ArrowRight size={14} aria-hidden="true" /></button>}>
-        {!storedSources ? <span>Kho tri thức đang trống. Thêm vài tài liệu về thương hiệu và đối thủ để AI có thông tin nền.</span>
-          : availableSources ? <>
+        {miniWeb && <div className="visibility-scope" role="radiogroup" aria-label="Kho nguồn nền">
+          <label><input type="radio" name="visibility-corpus" checked={onMiniWeb} onChange={() => setCorpus("mini_web")} />
+            <span><strong>Mini-web nghiệm thu</strong><small>{miniWeb.source_count} trang đóng băng, {miniWeb.web_count} trang web thật</small></span></label>
+          <label><input type="radio" name="visibility-corpus" checked={!onMiniWeb} onChange={() => setCorpus("newsroom")} />
+            <span><strong>Nguồn của tòa soạn</strong><small>Tài liệu thương hiệu và nguồn đã thu thập cho bài</small></span></label>
+        </div>}
+        {onMiniWeb ? <small>Dùng trọn bộ cho cả hai kho. Bài viết được đặt trên website thương hiệu trong mini-web, đây là địa chỉ mô phỏng.</small>
+          : !storedSources ? <span>Kho tri thức đang trống. Thêm vài tài liệu về thương hiệu và đối thủ để AI có thông tin nền.</span>
+          : <>
             <span>Dùng {sourceIds.length}/{availableSources.length} nguồn cho cả hai kho{selectedSamples ? `, ${selectedSamples} nguồn minh họa` : ""}</span>
             <details className="visibility-detail">
               <summary>Chọn nguồn</summary>
@@ -651,7 +970,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
                 })}
               </ul>
             </details>
-          </> : <span>Dùng toàn bộ {options.source_count} nguồn đã lưu.</span>}
+          </>}
       </Step>
       <Step index={3} done={!!article} title="Bài viết cần đo"
         action={!options.articles.length && onArticles && <button type="button" className="button button-secondary button-small" onClick={onArticles}>
@@ -673,7 +992,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
             <label><input type="radio" name="visibility-scope" checked={!sample} onChange={() => setSample(false)} />
               <span><strong>Toàn bộ</strong><small>{promptCount} câu đã lọc trùng</small></span></label>
           </div>
-          <small>{total} lượt hỏi AI: mỗi câu {repeats} lượt ở kho Trước và {repeats} lượt ở kho Sau.</small>
+          <small>{total} lượt hỏi AI: mỗi câu {repeats} lượt ở kho Trước và {repeats} lượt ở kho Sau. Một agent khác đọc lại từng câu trả lời để phân tích, nên số lời gọi khoảng gấp đôi.</small>
         </> : <span>Chọn sau khi có bộ câu hỏi.</span>}
       </Step>
     </ol>
@@ -686,15 +1005,20 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   </section>;
 
   return <section className="visibility-panel" aria-label="Đo độ hiện diện AI">
-    {error && <p className="visibility-notice" role="alert">{error}</p>}
+    {(error || loadError) && <p className="visibility-notice" role="alert">{error || loadError}</p>}
     {!options && !error && <p role="status" className="visibility-muted">Đang tải cấu hình…</p>}
     {!!history.length && !showSetup && <div className="visibility-toolbar">
-      <RunPicker runs={history} value={jobId} onChange={id => { setJob(undefined); setJobId(id); }} />
-      <button type="button" className="button button-primary" disabled={!options} onClick={() => setSetupOpen(true)}>
-        <Plus size={15} aria-hidden="true" /> Lần đo mới
-      </button>
+      <RunPicker runs={history} value={jobId} onChange={id => { if (id !== jobId) { setJob(undefined); setJobId(id); } }} onHide={hide} />
+      <div className="visibility-result-actions">
+        {job && !running && <button type="button" className="button button-secondary" onClick={() => download(JSON.stringify(job, null, 2), "application/json", `uc07-${job.config.id}.json`)}>
+          <Download size={14} aria-hidden="true" /> Tải JSON</button>}
+        <button type="button" className="button button-primary" disabled={!options} onClick={() => setSetupOpen(true)}>
+          <Plus size={15} aria-hidden="true" /> Lần đo mới
+        </button>
+      </div>
     </div>}
     {showSetup && setup}
+    {!showSetup && !jobId && !!history.length && <p className="visibility-muted">Các lần đo đều đã ẩn. Mở danh sách Lần đo để hiện lại.</p>}
     {!showSetup && jobId && !job && <p role="status" className="visibility-muted">Đang tải lần đo…</p>}
     {!showSetup && job && <section className="visibility-card" aria-label="Kết quả lần đo">
       <Results key={jobId} job={job} />

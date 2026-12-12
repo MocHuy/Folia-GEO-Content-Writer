@@ -1,0 +1,228 @@
+{
+  "target": 95,
+  "collected": 90,
+  "failures": [
+    {
+      "id": "bvhttdl.gov.vn-binh-chon-10-su-kien-van-hoa-the-thao-va-du-lich-tieu-bieu-nam-2026-20260228171221794.htm-95f5399be1",
+      "url": "https://bvhttdl.gov.vn/binh-chon-10-su-kien-van-hoa-the-thao-va-du-lich-tieu-bieu-nam-2026-20260228171221794.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-bo-mon-roller-lan-dau-tien-gop-mat-tai-dai-hoi-the-thao-toan-quoc-lan-x-20260228171221776.htm-d15692ac25",
+      "url": "https://bvhttdl.gov.vn/bo-mon-roller-lan-dau-tien-gop-mat-tai-dai-hoi-the-thao-toan-quoc-lan-x-20260228171221776.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-dien-anh-viet-nam-phat-huy-ban-sac-mo-rong-ket-noi-quoc-te-20260228171221779.htm-2b6fe089ea",
+      "url": "https://bvhttdl.gov.vn/dien-anh-viet-nam-phat-huy-ban-sac-mo-rong-ket-noi-quoc-te-20260228171221779.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-hai-phong-gan-2000-hoat-dong-huong-ung-ngay-van-hoa-viet-nam-20260228171221783.htm-78ccd438a0",
+      "url": "https://bvhttdl.gov.vn/hai-phong-gan-2000-hoat-dong-huong-ung-ngay-van-hoa-viet-nam-20260228171221783.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-khai-mac-lien-hoan-phim-quoc-te-ha-noi-lan-thu-viii-nam-2026-20260228171221758.htm-d03d5e4e4d",
+      "url": "https://bvhttdl.gov.vn/khai-mac-lien-hoan-phim-quoc-te-ha-noi-lan-thu-viii-nam-2026-20260228171221758.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-tang-cuong-lien-ket-giua-xuat-ban-in-phat-hanh-thu-vien-va-van-hoc-tao-chuoi-gia-tri-phat-trien-20260228171221786.htm-5ff65e7d70",
+      "url": "https://bvhttdl.gov.vn/tang-cuong-lien-ket-giua-xuat-ban-in-phat-hanh-thu-vien-va-van-hoc-tao-chuoi-gia-tri-phat-trien-20260228171221786.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-tu-de-xuat-sang-kien-toan-cau-den-cam-ket-hanh-dong-vi-van-hoa-va-phat-trien-ben-vung-20260228171221812.htm-0cf46cd961",
+      "url": "https://bvhttdl.gov.vn/tu-de-xuat-sang-kien-toan-cau-den-cam-ket-hanh-dong-vi-van-hoa-va-phat-trien-ben-vung-20260228171221812.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "bvhttdl.gov.vn-unesco-ho-tro-xay-dung-ke-hoach-quan-ly-rui-ro-cho-pho-co-hoi-an-20260228171221784.htm-b75500663f",
+      "url": "https://bvhttdl.gov.vn/unesco-ho-tro-xay-dung-ke-hoach-quan-ly-rui-ro-cho-pho-co-hoi-an-20260228171221784.htm",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "www.fda.gov-consumers-consumer-updates-spilling-beans-how-much-caffeine-too-much-c340a74881",
+      "url": "https://www.fda.gov/consumers/consumer-updates/spilling-beans-how-much-caffeine-too-much",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: captions_lost"
+    },
+    {
+      "id": "www.cdc.gov-breastfeeding-special-circumstances-hcp-diet-micronutrients-maternal-diet.html-dbf0f7342b",
+      "url": "https://www.cdc.gov/breastfeeding-special-circumstances/hcp/diet-micronutrients/maternal-diet.html",
+      "code": "robots_unavailable",
+      "message": "Không xác nhận được quyền thu thập theo robots.txt của trang."
+    },
+    {
+      "id": "www.cdc.gov-healthy-weight-growth-water-healthy-drinks-index.html-3399bb6c53",
+      "url": "https://www.cdc.gov/healthy-weight-growth/water-healthy-drinks/index.html",
+      "code": "robots_unavailable",
+      "message": "Không xác nhận được quyền thu thập theo robots.txt của trang."
+    },
+    {
+      "id": "www.cdc.gov-infant-toddler-nutrition-foods-and-drinks-foods-and-drinks-to-avoid-or-limit.html-54d8a8754b",
+      "url": "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/foods-and-drinks-to-avoid-or-limit.html",
+      "code": "robots_unavailable",
+      "message": "Không xác nhận được quyền thu thập theo robots.txt của trang."
+    },
+    {
+      "id": "www.cdc.gov-niosh-work-hour-training-for-nurses-longhours-mod6-04.html-fb9d6c0c50",
+      "url": "https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod6/04.html",
+      "code": "robots_unavailable",
+      "message": "Không xác nhận được quyền thu thập theo robots.txt của trang."
+    },
+    {
+      "id": "www.cdc.gov-niosh-work-hour-training-for-nurses-longhours-mod6-11.html-41787ed154",
+      "url": "https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod6/11.html",
+      "code": "robots_unavailable",
+      "message": "Không xác nhận được quyền thu thập theo robots.txt của trang."
+    },
+    {
+      "id": "www.cdc.gov-niosh-work-hour-training-for-nurses-longhours-mod6-12.html-00b038f69a",
+      "url": "https://www.cdc.gov/niosh/work-hour-training-for-nurses/longhours/mod6/12.html",
+      "code": "robots_unavailable",
+      "message": "Không xác nhận được quyền thu thập theo robots.txt của trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-bot-ca-thi-truong-the-gioi-fao-nuoi-trong-thuy-san-2026-tang-3-6-giua-ap-luc-chi-phi-thuc-an-38919.html-057e20d567",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/bot-ca/thi-truong-the-gioi/fao-nuoi-trong-thuy-san-2026-tang-3-6-giua-ap-luc-chi-phi-thuc-an-38919.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-ca-ro-phi-xuat-nhap-khau-ca-ro-phi-viet-nam-sang-nhat-ban-tang-truong-nhanh-tu-khi-vao-phan-khuc-sushi-sashi-3dd9d0f3ff",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/ca-ro-phi/xuat-nhap-khau/ca-ro-phi-viet-nam-sang-nhat-ban-tang-truong-nhanh-tu-khi-vao-phan-khuc-sushi-sashimi-38910.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-ca-tra-nguyen-lieu-mo-hinh-nuoi-ca-tra-5-ha-tai-dong-thap-dat-san-luong-khoang-3-000-tan-nam-38903.html-6bc5737037",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/ca-tra/nguyen-lieu/mo-hinh-nuoi-ca-tra-5-ha-tai-dong-thap-dat-san-luong-khoang-3-000-tan-nam-38903.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-tin-tong-hop-xuat-nhap-khau-vasep-thuc-day-hop-tac-thuy-san-viet-nam-tho-nhi-ky-mo-rong-co-hoi-tiep-can-thi--4e44de7bf9",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/tin-tong-hop/xuat-nhap-khau/vasep-thuc-day-hop-tac-thuy-san-viet-nam-tho-nhi-ky-mo-rong-co-hoi-tiep-can-thi-truong-halal-38913.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-tin-tong-hop-xuat-nhap-khau-xuat-khau-thuy-san-thang-11-duy-tri-da-tang-ca-nam-huong-toi-12-5-ty-usd-38886.h-9146228c41",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/tin-tong-hop/xuat-nhap-khau/xuat-khau-thuy-san-thang-11-duy-tri-da-tang-ca-nam-huong-toi-12-5-ty-usd-38886.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-tom-an-do-xuat-khau-tom-an-do-tang-nhe-thi-truong-my-phuc-hoi-manh-38911.html-b9ceba372f",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/tom/an-do/xuat-khau-tom-an-do-tang-nhe-thi-truong-my-phuc-hoi-manh-38911.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "vasep.com.vn-san-pham-xuat-khau-tom-xuat-nhap-khau-xuat-khau-tom-2027-tang-truong-khong-the-chi-dua-vao-san-luong-38915.html-075a00ce34",
+      "url": "https://vasep.com.vn/san-pham-xuat-khau/tom/xuat-nhap-khau/xuat-khau-tom-2027-tang-truong-khong-the-chi-dua-vao-san-luong-38915.html",
+      "code": "fetch_empty",
+      "message": "Trang chưa có đủ văn bản để làm nguồn; không dùng snippet thay nội dung trang."
+    },
+    {
+      "id": "en.wikipedia.org-wiki-Artificial-intelligence-aef977fc21",
+      "url": "https://en.wikipedia.org/wiki/Artificial_intelligence",
+      "code": "fetch_size",
+      "message": "Trang nguồn vượt giới hạn tải 1,5 MB."
+    },
+    {
+      "id": "en.wikipedia.org-wiki-Education-ff684fd959",
+      "url": "https://en.wikipedia.org/wiki/Education",
+      "code": "fetch_size",
+      "message": "Trang nguồn vượt giới hạn tải 1,5 MB."
+    },
+    {
+      "id": "www.nhs.uk-conditions-vitamins-and-minerals-b-vitamins-24493c8671",
+      "url": "https://www.nhs.uk/conditions/vitamins-and-minerals/b-vitamins/",
+      "code": "fetch_http",
+      "message": "Trang nguồn không cho tải nội dung (HTTP 404)."
+    },
+    {
+      "id": "www.who.int-foodsafety-publications-biotech-20questions-en-index.html-3d8fdb73f3",
+      "url": "https://www.who.int/foodsafety/publications/biotech/20questions/en/index.html",
+      "code": "fetch_http",
+      "message": "Trang nguồn không cho tải nội dung (HTTP 404)."
+    },
+    {
+      "id": "en.wikipedia.org-w-index.php-92ff575562",
+      "url": "https://en.wikipedia.org/w/index.php?title=Aquaculture&mobileaction=toggle_view_mobile",
+      "code": "robots_blocked",
+      "message": "robots.txt không cho phép trình thu thập này tải trang ngay lúc này."
+    },
+    {
+      "id": "thanhnien.vn-bac-si-chia-se-nhung-loi-ich-tuyet-voi-cua-tra-ky-cuc-ngay-xuan-185240206095129094.htm-f2910c72c6",
+      "url": "https://thanhnien.vn/bac-si-chia-se-nhung-loi-ich-tuyet-voi-cua-tra-ky-cuc-ngay-xuan-185240206095129094.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    },
+    {
+      "id": "thanhnien.vn-uong-tra-nao-de-giam-bot-cang-thang-1851407067.htm-bd6b5b0db1",
+      "url": "https://thanhnien.vn/uong-tra-nao-de-giam-bot-cang-thang-1851407067.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    },
+    {
+      "id": "vnpa.moh.gov.vn-bo-y-te-ban-hanh-ke-hoach-thuc-hien-chuong-trinh-cham-soc-suc-khoe-nguoi-cao-tuoi-den-nam-2030-d9591.html-76b597453e",
+      "url": "https://vnpa.moh.gov.vn/bo-y-te-ban-hanh-ke-hoach-thuc-hien-chuong-trinh-cham-soc-suc-khoe-nguoi-cao-tuoi-den-nam-2030-d9591.html",
+      "code": "blocked_url",
+      "message": "URL không hợp lệ: cần HTTPS, không chứa tài khoản và chỉ dùng cổng 443."
+    },
+    {
+      "id": "tphcm.baophinhphu.vn-tphcm-lay-y-kien-du-thao-chinh-sach-ho-tro-giao-duc-toan-dien-101261116112425163.htm-9f09831aa6",
+      "url": "https://tphcm.baophinhphu.vn/tphcm-lay-y-kien-du-thao-chinh-sach-ho-tro-giao-duc-toan-dien-101261116112425163.htm",
+      "code": "blocked_url",
+      "message": "URL không hợp lệ: cần HTTPS, không chứa tài khoản và chỉ dùng cổng 443."
+    },
+    {
+      "id": "vnpa.moh.gov.vn-hoan-thien-chinh-sach-cham-soc-nguoi-cao-tuoi-trong-boi-canh-gia-hoa-dan-so-nhung-diem-moi-tu-quyet-dinh-so-1116-qd-ttg-d741-6e11c401ce",
+      "url": "https://vnpa.moh.gov.vn/hoan-thien-chinh-sach-cham-soc-nguoi-cao-tuoi-trong-boi-canh-gia-hoa-dan-so-nhung-diem-moi-tu-quyet-dinh-so-1116-qd-ttg-d7413.html",
+      "code": "blocked_url",
+      "message": "URL không hợp lệ: cần HTTPS, không chứa tài khoản và chỉ dùng cổng 443."
+    },
+    {
+      "id": "thanhnien.vn-doi-moi-giao-duc-co-the-bat-dau-tu-nhung-dieu-nho-18526090616304741.htm-3403adabe5",
+      "url": "https://thanhnien.vn/doi-moi-giao-duc-co-the-bat-dau-tu-nhung-dieu-nho-18526090616304741.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    },
+    {
+      "id": "thanhnien.vn-4-tru-cot-cua-giao-duc-viet-nam-thoi-ai-185260912152039495.htm-1e2b95bd99",
+      "url": "https://thanhnien.vn/4-tru-cot-cua-giao-duc-viet-nam-thoi-ai-185260912152039495.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    },
+    {
+      "id": "thanhnien.vn-nguoi-tre-dang-can-dan-von-suc-khoe-185260806181240014.htm-266364cb85",
+      "url": "https://thanhnien.vn/nguoi-tre-dang-can-dan-von-suc-khoe-185260806181240014.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    },
+    {
+      "id": "thanhnien.vn-do-hieu-qua-do-thi-thong-minh-bang-chat-luong-song-thay-vi-chay-dua-cong-nghe-185261202225223268.htm-309e0d1f57",
+      "url": "https://thanhnien.vn/do-hieu-qua-do-thi-thong-minh-bang-chat-luong-song-thay-vi-chay-dua-cong-nghe-185261202225223268.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    },
+    {
+      "id": "thanhnien.vn-cong-nghe-sinh-hoc-va-ky-thuat-moi-truong-trong-ky-nguyen-so-kien-tao-phat-trien-ben-vung-185261113122800864.htm-9840a1fa5c",
+      "url": "https://thanhnien.vn/cong-nghe-sinh-hoc-va-ky-thuat-moi-truong-trong-ky-nguyen-so-kien-tao-phat-trien-ben-vung-185261113122800864.htm",
+      "code": "fetch_incomplete",
+      "message": "Nội dung nguồn chưa đầy đủ: storage_restricted"
+    }
+  ]
+}

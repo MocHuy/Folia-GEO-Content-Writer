@@ -78,6 +78,32 @@ services:
       - ./vite.config.ts:/app/vite.config.ts:z
       - /app/node_modules
 
+  miniweb:
+    build:
+      context: .
+      dockerfile: Dockerfile.miniweb
+    container_name: folio-test-miniweb
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8801/', timeout=5).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    ports:
+      - "127.0.0.1:8801:8801"
+    volumes:
+      - type: bind
+        source: ./.local/mini-web
+        target: /snapshots
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./.local/mini-web-evaluator
+        target: /evaluator
+        bind:
+          create_host_path: true
+
 volumes:
   folio_pgdata:
   folio_runtime:
