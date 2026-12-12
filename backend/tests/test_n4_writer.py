@@ -332,6 +332,68 @@ def test_long_answer_first_becomes_an_editorial_finding():
     article = {**run_demo(), **materialize_draft(expanded, data['sources'])}
     assert any(i['rule_id'] == 'geo-answer-first' for i in validate_article(article)['issues'])
 
+def numeric_case(*tiers):
+    """Web sources of the given tiers, each quoting the number; the draft cites all of them."""
+    data = sample()
+    first = data['sources'][0]
+    first.update(domain='blog-0.example', trustTier=tiers[0], origin='web')
+    first['chunks'][0]['quote'] += ' Pha 250 ml nước.'
+    for i, tier in enumerate(tiers[1:], 1):
+        extra = copy.deepcopy(first)
+        extra.update(id=f'extra-{i}', domain=f'blog-{i}.example', trustTier=tier, snapshotId=f'snapshot-{i}')
+        extra['chunks'][0].update(id=f'extra-chunk-{i}', sourceId=extra['id'])
+        data['sources'].append(extra)
+    raw = draft_output(data['draft'])
+    raw['sections']['prepare']['paragraphs'][0] = {
+        'text': 'Dùng 250 ml nước.',
+        'citations': [{'sourceId': s['id'], 'chunkId': s['chunks'][0]['id']} for s in data['sources']]}
+    return data, raw
+
+
+@pytest.mark.parametrize('tiers, passes', [
+    (('C',), False), (('B',), False), (('C', 'B'), False), (('B', 'C'), False),
+    (('A',), True), (('B', 'B'), True), (('C', 'A'), True)])
+def test_writer_numbers_need_tier_a_or_two_independent_tier_b_citations(tiers, passes):
+    data, raw = numeric_case(*tiers)
+    gaps = [{'text': 'Dùng 250 ml nước.', 'abstainReason': 'tier_insufficient', 'verdict': 'unverifiable'}]
+    if passes:
+        assert expand_draft(raw, data['outline'], data['sources'], gaps)
+        return
+    with pytest.raises(ProviderError) as error:
+        expand_draft(raw, data['outline'], data['sources'], gaps)
+    assert error.value.details[0]['rule'] == 'numeric_tier'
+    assert error.value.details[0]['path'] == 'sections.prepare.paragraphs.0.text'
+    assert 'bỏ hẳn con số' in error.value.details[0]['expected']
+
+
+def test_writer_numeric_tier_guard_ignores_sentences_without_digits():
+    data, raw = numeric_case('C')
+    raw['sections']['prepare']['paragraphs'][0] = {'text': 'Dùng nước vừa đủ.', 'citations': []}
+    assert expand_draft(raw, data['outline'], data['sources'])
+
+
+def test_excerpt_may_not_copy_a_body_sentence():
+    data = sample()
+    raw = draft_output(data['draft'])
+    copied = raw['sections']['prepare']['answer_first']['text']
+    raw['excerpt']['text'] = copied
+    with pytest.raises(ProviderError) as error:
+        expand_draft(raw, data['outline'], data['sources'])
+    assert error.value.details[0]['rule'] == 'excerpt_duplicate'
+    raw['excerpt']['text'] = 'Bài gợi ý cách chọn cốc và chuẩn bị dụng cụ gọn gàng.'
+    assert expand_draft(raw, data['outline'], data['sources'])
+
+
+def test_repair_ignores_cited_tier_a_without_the_number_even_in_faq():
+    data, raw = numeric_case('A')
+    block = raw['sections']['prepare']['paragraphs'][0]
+    raw['faq']['faq-2'].update(text='Có thể dùng khoảng 250 ml nước.', citations=block['citations'])
+    block['text'] = 'Chọn lượng nước theo khẩu vị.'
+    data['sources'][0]['chunks'][0]['quote'] = 'Có thể dùng 100 ml.'
+    with pytest.raises(ProviderError) as error:
+        expand_draft(raw, data['outline'], data['sources'], [{'text': 'Dùng 250 ml.', 'abstainReason': 'tier_insufficient'}])
+    assert error.value.details[0]['path'] == 'faq.faq-2.text'
+
 
 def test_numeric_guard_does_not_trust_quarantined_chunks():
     data = sample()

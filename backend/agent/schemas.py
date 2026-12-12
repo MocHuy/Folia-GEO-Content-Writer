@@ -42,6 +42,7 @@ def checking_schema(batch, allowed):
     props['verdict']['type'] = 'string'
     evidence_ids = list(dict.fromkeys(chunk['id'] for chunks in allowed.values() for chunk in chunks))
     props['evidenceIds'] = {'type': 'array', 'items': {'type': 'string'}}
+    props['assessments']['maxItems'] = max((len(chunks) for chunks in allowed.values()), default=0)
     if evidence_ids:
         props['evidenceIds']['items']['enum'] = evidence_ids
     else:

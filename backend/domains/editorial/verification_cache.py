@@ -7,7 +7,8 @@ invalidates all entries, including newly discovered contradictory evidence.
 import copy
 from ...shared.crypto_utils import digest, evidence_hash
 
-CACHE_VERSION = 1
+# Bump when a claim-level decision rule changes, so reused units never keep results from an older rule.
+CACHE_VERSION = 2
 
 
 def signature(article, unit, common):

@@ -229,6 +229,7 @@
 .evidence-assessment dl > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 4px; border-bottom: 1px solid var(--line); }
 .evidence-assessment dd { margin: 0; white-space: nowrap; }
 .evidence-assessment dd[data-status="pass"] { color: var(--green); }
+.evidence-assessment dd[data-status="partial"] { color: var(--amber); }
 .evidence-assessment dd[data-status="fail"] { color: var(--red); }
 .evidence-assessment-item { padding-block: 8px; border-bottom: 1px solid var(--line); }
 .evidence-inspector .evidence-correction { display: grid; gap: 2px; }

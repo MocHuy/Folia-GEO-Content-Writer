@@ -115,6 +115,15 @@ def are_sources_independent(chunks: List[Dict[str, Any]]) -> bool:
     return len(seen_domains) >= 2 and len(seen_snapshots) >= 2
 
 
+def numerical_tier_sufficient(chunks):
+    """Only call with passages providing support for this quantity."""
+    from itertools import combinations
+    tiers = [(c, resolve_trust_tier(c)[0]) for c in chunks]
+    return (any(t == 'A' for _, t in tiers) or
+            any(left['sourceId'] != right['sourceId'] and are_sources_independent([left, right])
+                for left, right in combinations([c for c, t in tiers if t == 'B'], 2)))
+
+
 def extract_quantities_and_units(text: str) -> List[Dict[str, Any]]:
     """Extract numbers, years, percentages, and units for semantic comparison."""
     results = []

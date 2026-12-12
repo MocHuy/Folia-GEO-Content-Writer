@@ -143,8 +143,9 @@ export interface ClaimEvidenceItem {
   chunkId: string;
   sourceId: string;
   snapshotId: string;
+  origin?: string;
   originalUrl?: string | null;
-  domain: string;
+  domain?: string;
   trustTier?: TrustTier | null;
   quote: string;
   startOffset: number;
@@ -178,9 +179,9 @@ export interface Claim {
   explanation?: string;
   evidenceAssessment?: {
     method: string;
-    metrics: Record<string, "pass" | "fail" | "unknown">;
+    metrics: Record<string, "pass" | "partial" | "fail" | "unknown">;
     items: { evidenceId: string; sourceId: string; quote: string; reason: string;
-      relation: "entails" | "refutes" | "neutral"; tier: string;
+      relation: "entails" | "refutes" | "neutral"; tier: string | null;
       currency: "pass" | "fail" | "unknown"; publishedAt?: string | null }[];
   };
   evidenceIds?: string[];

@@ -202,6 +202,53 @@ def validate_source_limits(value, sources):
                             details=errors[:8], output=value)
 
 
+def validate_numeric_repair(value, sources, claims):
+    """Catch previously rejected quantities before accepting a retry, not all digits in a first draft."""
+    from .evidence_assessment import number_tokens
+    from .evidence_policy import numerical_tier_sufficient
+    gaps = [(number_tokens(c['text']), {r['evidenceId'] for r in (c.get('evidenceAssessment') or {}).get('items', [])
+                                        if r['relation'] != 'entails'}) for c in claims
+            if c.get('abstainReason') == 'tier_insufficient' and c.get('verdict') != 'supported']
+    if not gaps:
+        return
+    bank = {(s['id'], c['id']): {**c, 'sourceId': s['id'],
+                                 **{k: s[k] for k in ('domain', 'snapshotId', 'effectiveTrustTier', 'trustTier') if k in s}}
+            for s in sources for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')}
+
+    def visit(node, path):
+        if isinstance(node, list):
+            for i, child in enumerate(node):
+                visit(child, path + [str(i)])
+        elif isinstance(node, dict):
+            for key, child in node.items():
+                if key in {'citations', 'research_requests', 'missing_info'}:
+                    continue
+                if isinstance(child, str) and key in {'text', 'heading', 'title', 'meta_description', 'question'}:
+                    cited = [bank[pair] for r in node.get('citations', [])
+                             if (pair := (r['sourceId'], r['chunkId'])) in bank]
+                    for sentence in re.split(r'(?<=[.!?])\s+', child):
+                        nums = number_tokens(' '.join(words(sentence)))
+                        for rejected, neutral in gaps:
+                            if nums & rejected and not numerical_tier_sufficient([
+                                    c for c in cited if c['id'] not in neutral and nums <= number_tokens(c['quote'])]):
+                                raise ProviderError('invalid_output', 'Số liệu đã bị báo thiếu Tier vẫn còn trong bản sửa.',
+                                    details=[{'path': '.'.join(path + [key]), 'rule': 'numeric_tier',
+                                              'expected': 'Trích nguồn A hoặc hai nguồn B độc lập có số liệu; nếu không, '
+                                                          'bỏ hẳn con số, không rào đón.'}], output=value)
+                else:
+                    visit(child, path + [key])
+    visit(value, [])
+
+
+def validate_excerpt_is_summary(value, opening_id):
+    opening = value['sections'].get(opening_id, {}).get('answer_first', {}).get('text', '')
+    excerpt = value.get('excerpt', {}).get('text', '')
+    if opening and excerpt and words(opening) == words(excerpt):
+        raise ProviderError('invalid_output', 'Excerpt chép nguyên đoạn mở đầu.', output=value,
+                            details=[{'path': 'excerpt.text', 'rule': 'excerpt_duplicate',
+                                      'expected': 'Viết tóm tắt riêng, không chép answer_first.'}])
+
+
 def _norm_block(text):
     return ' '.join(words(text))
 
@@ -222,7 +269,7 @@ def expand_sections(value, sections):
     return result
 
 
-def expand_draft(value, outline, sources):
+def expand_draft(value, outline, sources, repair_claims=()):
     validate(draft_request_schema(outline, sources), value, 'Writer response')
     validate_source_limits(value, sources)
     draft = {key: copy.deepcopy(outline[key]) for key in ['title', 'meta_description', 'primary_keyword', 'secondary_keywords']}
@@ -234,6 +281,8 @@ def expand_draft(value, outline, sources):
                      'answer': {key: copy.deepcopy(value['faq'][f'faq-{i + 1}'][key]) for key in ['text', 'citations']}}
                     for i, item in enumerate(outline['faq'])]
     draft.update(faq_intro=copy.deepcopy(value['faq_intro']), missing_info=copy.deepcopy(value['missing_info']))
+    validate_numeric_repair(value, sources, repair_claims)
+    validate_excerpt_is_summary(value, outline['sections'][0]['id'])
     return validate_draft(draft, outline, sources)
 
 

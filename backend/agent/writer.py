@@ -29,7 +29,7 @@ def model_context(article, node):
     editor = copy.deepcopy(article.get('writerFeedback'))
     if editor:
         editor['items'] = [item for item in editor.get('items', []) if not item['passed']]
-    claims = [{key: copy.deepcopy(claim[key]) for key in ['id', 'text', 'verdict', 'explanation', 'action', 'location', 'evidenceAssessment', 'suggestedCorrection'] if key in claim}
+    claims = [{key: copy.deepcopy(claim[key]) for key in ['id', 'text', 'verdict', 'explanation', 'action', 'location', 'abstainReason', 'evidenceAssessment', 'suggestedCorrection'] if key in claim}
               for claim in article.get('claims', []) if claim.get('verdict') != 'supported']
     continuity = {'goal': {'topic': article['title'], 'intent': article.get('intent', 'informational'),
                            'target_prompt_ids': [p['id'] for p in article.get('targetPrompts', [])]},
@@ -267,6 +267,13 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'Phân biệt cùng model, bật/tắt ANC, một lần sạc và tổng kèm hộp; '
         'nếu chưa giải thích được khác biệt thì nêu giới hạn từng nguồn hoặc bỏ kết luận chung. '
         'Không lặp nguyên câu giữa đoạn văn, answer_first và danh sách. '
+        'excerpt là bản tóm tắt viết riêng, không chép nguyên câu từ đoạn mở đầu hay answer_first. '
+        'Khi chỉ dựa vào hồ sơ thương hiệu, ghi “Theo hồ sơ thương hiệu”, nêu tên bộ hoặc sản phẩm và '
+        'thành phần có trong description hoặc products.detail. Không dùng hồ sơ để chứng minh số liệu '
+        'hay công dụng; tách hoặc bỏ phần đó nếu thiếu nguồn ngoài. Không tạo mã nguồn web cho hồ sơ. '
+        'Mỗi câu có chữ số phải trích một nguồn trustTier A hoặc hai nguồn trustTier B khác domain, '
+        'cả hai trực tiếp nêu con số đó. Nếu không đủ, bỏ hẳn con số và viết định tính; '
+        'không giữ số rồi thêm từ rào đón như khoảng, thường, có thể. '
         'Khi nguồn mô tả một mẫu sản phẩm hoặc phiên bản cụ thể, PHẢI giữ tên mẫu trong câu nêu đặc điểm '
         '(ví dụ Xperia 10 VI, Xperia XZ Premium, Xperia 1 VIII, A6700). Không gộp tính năng của nhiều mẫu '
         'thành đặc điểm chung cho thương hiệu hoặc cả dòng sản phẩm. '
@@ -283,6 +290,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
     if batch_size is None and len(all_sections) > 2:
         batch_size = 2
 
+    repair_claims = context['feedback']['claims']
     if not batch_size or batch_size >= len(all_sections):
         raw = call(
             'writer', editorial_instruction + 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
@@ -318,8 +326,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
              'location_map': previous['locations'] if previous else {},
              'feedback': context['feedback']},
             draft_request_schema(outline, sources), 'geo_draft', 10000,
-            validate_output=lambda value: expand_draft(value, outline, sources))
-        raw = expand_draft(raw, outline, sources)
+            validate_output=lambda value: expand_draft(value, outline, sources, repair_claims))
+        raw = expand_draft(raw, outline, sources, repair_claims)
     else:
         num_sections = len(all_sections)
         section_batches = [all_sections[i:i + batch_size] for i in range(0, num_sections, batch_size)]
@@ -405,10 +413,12 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             if is_last:
                 batch_tokens += 500 * len(outline['faq'])
             batch_tokens = min(14000, batch_tokens)
-            from .writer_contracts import expand_sections, validate_source_limits
+            from .writer_contracts import expand_sections, validate_excerpt_is_summary, validate_numeric_repair, validate_source_limits
 
             def validate_batch(value):
                 validate_source_limits(value, sources)
+                validate_numeric_repair(value, sources, repair_claims)
+                validate_excerpt_is_summary(value, all_sections[0]['id'])
                 expand_sections(value, batch_sections)
 
             batch_result = call(
@@ -453,7 +463,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             **faq_part,
             'missing_info': list(dict.fromkeys(accumulated_missing_info)),
         }
-        raw = expand_draft(combined_raw, outline, sources)
+        raw = expand_draft(combined_raw, outline, sources, repair_claims)
 
     if edited_outline:
         raw['title'] = outline['title']

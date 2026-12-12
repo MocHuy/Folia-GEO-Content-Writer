@@ -50,7 +50,7 @@ const evidenceCriteria: Record<string, string> = {
   currency: "Phù hợp thời điểm", consistency: "Nhất quán giữa nguồn", citationBinding: "Trích dẫn tại câu",
   tierSufficiency: "Đủ nguồn theo quy tắc Tier",
 };
-const evidenceStatus = { pass: "Đạt", fail: "Chưa đạt", unknown: "Chưa rõ" };
+const evidenceStatus = { pass: "Đạt", partial: "Đạt một phần", fail: "Chưa đạt", unknown: "Chưa rõ" };
 
 export default function EvidenceInspector({
   article,
@@ -268,8 +268,9 @@ export default function EvidenceInspector({
                 ))}</dl>
                 {claim.evidenceAssessment.items.map((item) => (
                   <div key={item.evidenceId} className="evidence-assessment-item">
-                    <strong>{sources.find((s) => s.id === item.sourceId)?.title || "Chưa có tên nguồn"}</strong>
-                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"}, Tier {item.tier}</p>
+                    <strong>{claim.evidence?.some(ev => ev.sourceId === item.sourceId && ev.origin === "article_brand_snapshot")
+                      ? "Theo hồ sơ thương hiệu" : sources.find((s) => s.id === item.sourceId)?.title || "Chưa có tên nguồn"}</strong>
+                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"}{item.tier && `, Tier ${item.tier}`}</p>
                     <ClampText>{item.reason}</ClampText>
                   </div>
                 ))}
@@ -315,7 +316,7 @@ export default function EvidenceInspector({
                           </span>
                         )}
                         {!src && (
-                          <span className="evidence-location">{ev.domain || "Nguồn nội bộ"}</span>
+                          <span className="evidence-location">{ev.origin === "article_brand_snapshot" ? "Theo hồ sơ thương hiệu" : ev.domain || "Nguồn nội bộ"}</span>
                         )}
                       </div>
                       <ClampText as="blockquote">{ev.quote}</ClampText>

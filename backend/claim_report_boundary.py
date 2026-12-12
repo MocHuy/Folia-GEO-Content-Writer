@@ -37,13 +37,18 @@ def grounding_errors(article, claims):
     from .agent.evidence_policy import are_sources_independent, resolve_trust_tier
     bank = {c['id']: {**c, 'origin': s.get('origin'), 'domain': s.get('domain', c.get('domain'))}
             for s in article.get('evidenceSources', []) for c in s.get('chunks', [])}
+    from .agent.brand_evidence import brand_chunks, matches_profile
+    profile_bank = {p['id']: p for p in brand_chunks(article)}
     errors = []
     for claim in claims:
         if claim.get('verdict') != 'supported':
             continue
         ids = claim.get('evidenceIds', [])
-        chunks = [bank[i] for i in ids if i in bank]
-        if not chunks or len(chunks) != len(ids):
+        profile = [profile_bank[i] for i in ids if i in profile_bank]
+        if any(p not in claim.get('evidence', []) or not matches_profile(claim, article, p) for p in profile):
+            errors.append('Mô tả sản phẩm không khớp hồ sơ thương hiệu của bài.')
+        chunks = [bank[i] for i in ids if i in bank and i not in profile_bank]
+        if not ids or len(chunks) + len(profile) != len(ids):
             errors.append('Claim thiếu bằng chứng trong snapshot hiện tại.')
             continue
         if article.get('engine') == 'ai' and any(c.get('origin') != 'web' for c in chunks):

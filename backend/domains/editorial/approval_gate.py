@@ -60,6 +60,8 @@ def reasons(a):
     if r["claims"] != a.get("claims"):
         errors.append("Claim hiển thị không khớp báo cáo.")
     bank = {c["id"]: c for s in a.get("evidenceSources", []) for c in s.get("chunks", [])}
+    from ...agent.brand_evidence import brand_chunks
+    bank.update({p['id']: p for p in brand_chunks(a)})
     for c in r["claims"]:
         if c["verdict"] != "supported":
             continue

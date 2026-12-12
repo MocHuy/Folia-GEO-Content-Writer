@@ -12,6 +12,7 @@ from .retrieval import tokens
 from .schemas import extraction_schema, checking_schema
 from .writing import draft_issues
 from .evidence_assessment import assess_claim
+from .brand_evidence import brand_chunks, matches_profile
 
 def cover(actual, expected):
     if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != set(expected):
@@ -146,11 +147,15 @@ def advance_verification(a, call, limit):
         bank = [{**c, **{k: s[k] for k in ('domain', 'snapshotId', 'effectiveTrustTier', 'trustTier', 'publishedAt') if k in s}}
                 for s in a['evidenceSources'] for c in s['chunks'] if not c['security']['suspicious']]
         allowed = {}
+        profile = brand_chunks(a)
         table_context = {u['id']: u['context'] for u in r['units'] if u['category'] == 'table'}
         for c in batch:
             words = set(tokens(c['text']))
             ranked = sorted(bank, key=lambda b: (-len(words.intersection(tokens(b['quote']))), b['id']))
-            allowed[c['id']] = [b for b in ranked if words.intersection(tokens(b['quote']))][:6]
+            web = [b for b in ranked if words.intersection(tokens(b['quote']))][:6]
+            # Keep all existing candidates, including possible refutations. Add only the matching profile entry.
+            entry = next((p for p in profile if matches_profile(c, a, p)), None)
+            allowed[c['id']] = web + ([entry] if entry else [])
         while True:
             try:
                 raw = call(
@@ -162,6 +167,9 @@ def advance_verification(a, call, limit):
                     'Trả assessments cho mỗi evidenceId đã chọn đúng một lần: entails, refutes hoặc neutral; '
                     'đánh giá subject/predicate/quantity/scope riêng cho từng đoạn, kèm reason. '
                     'Chọn cả nguồn hỗ trợ và nguồn bác bỏ nếu có, không chỉ tìm cách xác nhận câu đã viết. '
+                    'Đoạn origin=article_brand_snapshot là hồ sơ tự công bố, không phải nguồn web độc lập. '
+                    'Chỉ chọn entails cho mô tả thành phần hoặc cách đóng gói đúng sản phẩm. Không dùng cho '
+                    'số liệu, lợi ích, tính năng, hướng dẫn hay so sánh; nếu câu trộn cả hai thì không xác nhận. '
                     'Hai khoảng số liệu từ các bài tổng quan khác nhau không tự động bác bỏ nhau; '
                     'chỉ refutes khi cùng mẫu sản phẩm, phép đo và điều kiện mà kết quả loại trừ nhau. '
                     'currency=unknown khi không có ngày; fail khi thời điểm nguồn không phù hợp câu đang xét; '

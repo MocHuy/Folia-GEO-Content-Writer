@@ -88,6 +88,38 @@ def test_missing_citation_binding_cannot_pass_even_with_two_b_sources():
     assert result['verdict'] == 'supported'
     assert result['evidenceAssessment']['metrics']['currency'] == 'unknown'
 
+def test_qualitative_claim_passes_on_cited_chunk_when_another_supporting_chunk_is_uncited():
+    claim = {**CLAIM, 'text': 'Tai nghe Alpha phát nhạc liên tục.', 'claimType': 'qualitative'}
+    bank = chunks(source('one'), source('two'))
+    article = {'writerContractVersion': 1, 'citations': [
+        {'location': 'content.0.paragraphs.0', 'sourceId': 'one', 'chunkId': bank[0]['id']}]}
+    result = assess_claim(claim, output(bank), bank, article=article)
+    assert result['verdict'] == 'supported'
+    assert result['abstainReason'] is None
+    assert result['evidenceAssessment']['metrics']['citationBinding'] == 'partial'
+    assert 'chưa được trích' in result['explanation']
+
+
+def test_numerical_claim_passes_on_one_cited_tier_a_chunk_despite_an_uncited_one():
+    bank = chunks(source('one', tier='A'), source('two'))
+    article = {'writerContractVersion': 1, 'citations': [
+        {'location': 'content.0.paragraphs.0', 'sourceId': 'one', 'chunkId': bank[0]['id']}]}
+    result = assess_claim(CLAIM, output(bank), bank, article=article)
+    assert result['verdict'] == 'supported'
+    assert result['evidenceAssessment']['metrics']['citationBinding'] == 'partial'
+
+
+def test_citing_a_chunk_the_checker_did_not_accept_still_fails():
+    bank = chunks(source('one', tier='A'), source('two', 'Tai nghe Alpha có hỗ trợ sạc nhanh.'))
+    article = {'writerContractVersion': 1, 'citations': [
+        {'location': 'content.0.paragraphs.0', 'sourceId': 'two', 'chunkId': bank[1]['id']}]}
+    result = assess_claim(CLAIM, output(bank, ['entails', 'neutral']), bank, article=article)
+    assert result['verdict'] == 'unverifiable'
+    assert result['abstainReason'] == 'citation_mismatch'
+    assert result['evidenceAssessment']['metrics']['citationBinding'] == 'fail'
+
+
+
 
 @pytest.mark.parametrize('relation', ['same_domain', 'same_snapshot'])
 def test_duplicate_provenance_is_not_two_independent_b_sources(relation):

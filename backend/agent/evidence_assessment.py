@@ -1,8 +1,9 @@
 """Claim-level evidence decisions. The rubric is a product rule, not a trust score."""
 import re
 
-from .evidence_policy import are_sources_independent, detect_scope_mismatch, resolve_trust_tier, negation_conflict
+from .evidence_policy import are_sources_independent, detect_scope_mismatch, numerical_tier_sufficient, resolve_trust_tier, negation_conflict
 from .retrieval import assess_evidence
+from .brand_evidence import LABEL, brand_chunks, is_brand_chunk, matches_profile
 
 
 def number_tokens(text):
@@ -60,11 +61,15 @@ def assess_claim(claim, output, candidates, *, article=None):
         if relation == 'refutes' and overlapping_ranges(claim['text'], chunk['quote']) and not negation_conflict(claim['text'], chunk['quote']):
             relation = 'neutral'
             detail_reason = 'Các khoảng số liệu giao nhau; riêng khác biệt này chưa chứng minh khẳng định bị bác bỏ.'
+        if is_brand_chunk(chunk) and (relation != 'entails' or not judgment or not article
+                or chunk not in brand_chunks(article) or not matches_profile(claim, article, chunk)):
+            # Profile is neither independent evidence nor a way to refute an outside source.
+            continue
         if relation == 'entails':
             supports.append(chunk)
         elif relation == 'refutes':
             refutes.append(chunk)
-        tier = resolve_trust_tier(chunk)[0]
+        tier = None if is_brand_chunk(chunk) else resolve_trust_tier(chunk)[0]
         published = chunk.get('publishedAt', chunk.get('metadata', {}).get('publishedAt'))
         rows.append({'evidenceId': chunk['id'], 'sourceId': chunk['sourceId'], 'quote': chunk['quote'],
                      'relation': relation, 'tier': tier,
@@ -74,8 +79,8 @@ def assess_claim(claim, output, candidates, *, article=None):
 
     numerical = claim.get('claimType') == 'numerical' or bool(re.search(r'\d', claim['text']))
     a = [e for e in supports if resolve_trust_tier(e)[0] == 'A']
-    b = [e for e in supports if resolve_trust_tier(e)[0] == 'B']
-    sufficient_tier = not numerical or bool(a) or are_sources_independent(b)
+    sufficient_tier = not numerical or numerical_tier_sufficient(supports)
+    bound_supports = supports
     reason = None
     if supports and refutes:
         verdict, reason = 'unverifiable', 'evidence_conflict'
@@ -94,17 +99,25 @@ def assess_claim(claim, output, candidates, *, article=None):
     pairs = citation_pairs(article, claim) if article is not None else None
     binding = 'unknown'
     if pairs is not None and article.get('writerContractVersion'):
-        binding = 'pass' if supports and all((e['sourceId'], e['id']) in pairs for e in supports) else 'fail'
-        if verdict == 'supported' and binding != 'pass':
+        # The claim passes on the passages it cites. A supporting passage the checker found but the
+        # sentence did not cite is only a hint to cite it; it must not lower an adequately cited claim.
+        cited = [e for e in supports if is_brand_chunk(e) or (e['sourceId'], e['id']) in pairs]
+        bound_supports = cited
+        cited_sufficient = bool(cited) and (not numerical or numerical_tier_sufficient(cited))
+        binding = 'pass' if cited and len(cited) == len(supports) else 'partial' if cited_sufficient else 'fail'
+        if verdict == 'supported' and not cited_sufficient:
             verdict, reason = 'unverifiable', 'citation_mismatch'
             explanation = 'Đã tìm thấy bằng chứng hỗ trợ nhưng trích dẫn tại câu chưa trỏ đủ các đoạn nguồn dùng để kết luận.'
+        elif verdict == 'supported' and binding == 'partial':
+            explanation += ' Còn đoạn nguồn hỗ trợ chưa được trích tại câu; có thể thêm để người đọc đối chiếu.'
+    bound_ids = {e['id'] for e in bound_supports}
+    dates = [r['currency'] for r in rows if r['evidenceId'] in bound_ids]
     metrics = {
         'directSupport': 'pass' if supports else 'fail',
         'scope': 'pass' if supports else 'unknown',
         'independence': 'pass' if are_sources_independent(supports) else 'fail' if numerical and not a else 'unknown',
-        'tierSufficiency': 'pass' if sufficient_tier and supports else 'fail',
-        'currency': ('fail' if any(r['currency'] == 'fail' for r in rows if r['relation'] == 'entails') else
-                     'pass' if supports and all(r['currency'] == 'pass' for r in rows if r['relation'] == 'entails') else 'unknown'),
+        'tierSufficiency': 'pass' if bound_supports and (not numerical or numerical_tier_sufficient(bound_supports)) else 'fail',
+        'currency': 'fail' if 'fail' in dates else 'pass' if dates and set(dates) == {'pass'} else 'unknown',
         'consistency': 'fail' if supports and refutes else 'pass' if supports or refutes else 'unknown',
         'citationBinding': binding,
     }
@@ -112,7 +125,12 @@ def assess_claim(claim, output, candidates, *, article=None):
         verdict, reason = 'unverifiable', 'time_scope_mismatch'
         explanation = 'Bằng chứng chưa phù hợp mốc thời gian của khẳng định; cần giới hạn phạm vi hoặc bổ sung nguồn.'
     relations = {r['evidenceId']: r['relation'] for r in rows}
-    selected.sort(key=lambda e: {'entails': 0, 'refutes': 1, 'neutral': 2}[relations[e['id']]])
+    selected = [e for e in selected if e['id'] in relations]
+    selected.sort(key=lambda e: ({'entails': 0, 'refutes': 1, 'neutral': 2}[relations[e['id']]],
+                                 not is_brand_chunk(e) and pairs is not None and (e['sourceId'], e['id']) not in pairs,
+                                 is_brand_chunk(e)))
+    if verdict == 'supported' and any(is_brand_chunk(e) for e in supports):
+        explanation = LABEL + ': hồ sơ mô tả thành phần của sản phẩm, không xác nhận công dụng. ' + explanation
     return {'verdict': verdict, 'abstainReason': reason, 'explanation': explanation,
             'evidenceAssessment': {'method': 'claim-evidence-rubric-v1', 'metrics': metrics, 'items': rows},
             'checks': output['checks'], 'evidence': selected, 'evidenceIds': [e['id'] for e in selected],
