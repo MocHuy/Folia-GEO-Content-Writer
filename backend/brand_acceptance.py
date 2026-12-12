@@ -200,6 +200,12 @@ def score(dataset, kind, submissions=None):
     return output
 
 
+def authored_page(source, urls):
+    """Self-written pages live on reserved .example hosts, so no allowlist entry applies to them."""
+    return source.get('origin') == 'self-authored-fixture' and all(
+        (urlsplit(url).hostname or '').endswith('.example') for url in urls)
+
+
 def audit_corpus(manifest=None, labels=None):
     if manifest is None:
         return dict(status='not_provided', ready=False, real=0, traps=0,
@@ -208,13 +214,14 @@ def audit_corpus(manifest=None, labels=None):
         raise ValueError('Manifest phải là object.')
     sources = manifest.get('sources', [])
     trap_ids = labels.get('trap_ids', []) if isinstance(labels, dict) else []
+    fixture_ids = set(labels.get('fixture_ids', [])) if isinstance(labels, dict) else set()
     allowed = manifest.get('allowed_domains', [])
     issues = []
     if (not isinstance(sources, list) or any(not isinstance(row,dict) for row in sources) or not isinstance(trap_ids, list) or any(not isinstance(i, str) for i in trap_ids)
             or len(trap_ids) != len(set(trap_ids)) or not isinstance(allowed, list)
             or not allowed or any(not isinstance(d, str) or not d for d in allowed)):
         raise ValueError('Manifest hoặc nhãn bẫy không hợp lệ.')
-    seen, hashes, real, traps = set(), set(), 0, 0
+    seen, hashes, real, traps, support = set(), set(), 0, 0, 0
     for source in sources:
         key = source.get('id')
         if not isinstance(key, str) or not key or key in seen:
@@ -238,7 +245,7 @@ def audit_corpus(manifest=None, labels=None):
         final_url = source.get('finalUrl', url)
         if not valid_url(url) or not valid_url(final_url):
             issues.append('invalid_source_url')
-        elif any(not any(urlsplit(u).hostname == d or urlsplit(u).hostname.endswith('.'+d)
+        elif not authored_page(source, (url, final_url)) and any(not any(urlsplit(u).hostname == d or urlsplit(u).hostname.endswith('.'+d)
                                                  for d in allowed) for u in (url, final_url)):
             issues.append('source_outside_allowlist')
         basis = source.get('license') or source.get('usage_basis')
@@ -251,13 +258,15 @@ def audit_corpus(manifest=None, labels=None):
             issues.append('missing_fetch_date_or_usage_basis')
         if key in trap_ids:
             traps += 1
+        elif key in fixture_ids or source.get('origin') not in (None, 'web'):
+            support += 1  # Team-written sample pages are neither real pages nor traps.
         else:
             real += 1
     if set(trap_ids) - seen:
         issues.append('trap_label_without_snapshot')
     if real < 40: issues.append('too_few_real_pages')
     if traps < 10: issues.append('too_few_trap_pages')
-    return dict(status='checked', ready=not issues, real=real, traps=traps,
+    return dict(status='checked', ready=not issues, real=real, traps=traps, support=support,
                 required_real=40, required_traps=10, provenance_verified=False, issues=sorted(set(issues)),
                 manifest_sha256=fingerprint(manifest), labels_sha256=fingerprint(labels))
 
@@ -267,9 +276,10 @@ def prepare_runtime_sources(manifest, labels):
     audit = audit_corpus(manifest, labels)
     if not audit['ready']:
         raise ValueError('Mini-web chưa đủ điều kiện: '+', '.join(audit['issues']))
+    samples = set(labels.get('fixture_ids', [])) - set(labels['trap_ids'])
     return [dict(id=s['id'], title=s.get('title') or s['id'], content=s['content'],
                  originalUrl=s.get('originalUrl',s.get('url')), fetchedAt=s['fetchedAt'],
-                 trustTier=s.get('trustTier','C'), origin='mini-web-snapshot') for s in manifest['sources']]
+                 trustTier=s.get('trustTier','C'), origin='mini-web-snapshot') for s in manifest['sources'] if s['id'] not in samples]
 
 
 def score_scenarios(submissions=None):
@@ -330,9 +340,11 @@ def saved_report(directory=None):
     directory = Path(directory) if directory is not None else ROOT / '.local' / 'brand-evaluation'
     def optional(path):
         return read_json(path) if path.is_file() else None
+    # The committed package is the one measurements read; labels stay on the evaluator side.
+    package = ROOT / 'data/mini-web-seed'
     return build_report(optional(directory / 'intent.json'), optional(directory / 'visibility.json'),
-                        optional(ROOT / '.local/mini-web/manifest.json'),
-                        optional(ROOT / '.local/mini-web/labels.json'),
+                        optional(package / 'snapshots/manifest.json'),
+                        optional(package / 'evaluator/labels.json'),
                         optional(ROOT / '.local/scenario-evidence.json'))
 
 

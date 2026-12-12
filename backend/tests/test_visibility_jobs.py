@@ -9,7 +9,7 @@ from backend.api.visibility_jobs import VisibilityJobs, article_body
 from backend.app import create_app
 from backend.contracts.brand_visibility import validate_contract
 from backend.contracts.llm_contracts import ProviderError
-from backend.domains.brand.visibility import analyze, mention_spans, recount_artifact, metric_explanations
+from backend.domains.brand.visibility import analyze, article_use, mention_spans, recount_artifact, metric_explanations
 from backend.store import TEMPLATE
 from backend.tests.test_b04_workspace import Vectors, data
 
@@ -30,7 +30,7 @@ class Chat:
             raise error
         article = next((source for source in payload["sources"] if source["title"] == "Pha trà tại nhà"), None)
         source = article or next(iter(payload["sources"]), None)
-        return {"data": {"paragraphs": [{
+        return {"data": {"coverage": "full", "missing": "", "paragraphs": [{
             "text": "Mộc Trà Test N61 đưa ra một gợi ý hữu ích." if article else "Nên rửa dụng cụ trước khi pha trà.",
             "evaluations": [{"entity": "Mộc Trà Test N61", "label": "positive"}] if article else [],
             "source_ids": [source["id"]] if source else [],
@@ -109,7 +109,9 @@ def test_options_list_every_passed_prompt_set_and_keep_the_requested_one(tmp_pat
     assert chosen["prompt_input"]["run_id"] == first["id"]
     assert len(chosen["prompt_inputs"]) == 2
     job_id = app.state.visibility_jobs.create({**request, "request_id": "uc07-older-set"}, user)["id"]
-    assert app.state.visibility_jobs.list_jobs()[0]["topics"] == data()["prompt_set"]["topics"]
+    listed = app.state.visibility_jobs.list_jobs()[0]
+    assert listed["topics"] == data()["prompt_set"]["topics"]
+    assert listed["question_count"] >= 1 and listed["corpus_kind"] == "newsroom"
     assert app.state.visibility_jobs.detail(job_id)["topics"] == data()["prompt_set"]["topics"]
 
     # A named set shows its name; a deleted set leaves the picker and cannot start a run,
@@ -139,8 +141,6 @@ def test_retrieval_uses_content_coverage_not_shared_title_or_dates():
     assert 'Ít nước hơn' in selected[0]['quote']
     empty, payload, _ = engine.prepare('Lượng nước pha cà phê phin?', sources[:1])
     assert empty == [] and json.loads(payload)['sources'] == []
-    legacy, _, _ = engine.prepare('Cà phê phin?', sources[:1], retrieval_version=1)
-    assert legacy  # Existing jobs retain their original title-based retrieval policy.
 
 
 def test_retrieval_deduplicates_quotes_and_preserves_unaccented_query_support():
@@ -179,7 +179,8 @@ def test_measurement_restart_reuses_six_completed_tasks_and_exact_snapshots(tmp_
         db.execute('UPDATE visibility_jobs SET data=? WHERE id=?', (json.dumps(raw), job))
     with app.state.store.atomic_change():
         app.state.store.state["sources"].clear()
-        app.state.store.state["articles"][0]["content"] = "Thay đổi sau khi bắt đầu."
+        app.state.store.state["articles"][0]["content"] = [
+            {"id": "intro", "heading": "Sửa sau khi đo", "level": 2, "paragraphs": ["Thay đổi sau khi bắt đầu."]}]
     restarted = create_app(path, ai_client=chat)
     worker = VisibilityJobs(restarted.state.store, chat, clock=clock)
     final = poll(worker, job, clock)
@@ -255,6 +256,11 @@ def test_full_batch_keeps_selected_corpus_and_resumes_without_duplicate_calls(tm
     assert final["corpus_manifest"]["after"][:-1] == [baseline]
     assert final["corpus_manifest"]["after"][-1]["id"] == request["revision_id"]
     assert final["calls"] == len(chat.requests) == 180
+    use = final["article_use"]
+    assert use["answered"] == 90
+    # The stub cites the article whenever retrieval hands it over, so both counts agree here.
+    assert 0 < use["cited"] == use["retrieved"] <= 90
+    assert use["repeat_rate"]["n"] == 3
     assert len({(entry["prompt_id"], entry["phase"], entry["repeat"]) for entry in final["attempt_log"]}) == 180
     assert {entry["attempt_id"] for entry in midway["attempt_log"]} <= {entry["attempt_id"] for entry in final["attempt_log"]}
     assert all(source["title"] != "Nguồn ngoài phép đo" for payload in chat.requests for source in payload["sources"])
@@ -306,10 +312,26 @@ def test_visibility_routes_keep_jobs_and_permission_in_newsroom(tmp_path):
     assert client.post("/api/visibility/jobs", json={**request, "confirm_provider": False}, headers=headers).status_code == 400
     job = client.post("/api/visibility/jobs", json=request, headers=headers)
     assert job.status_code == 202, job.text
-    assert client.get("/api/visibility/jobs", headers=headers).json()[0]["id"] == job.json()["id"]
+    listed = client.get("/api/visibility/jobs", headers=headers).json()[0]
+    assert listed["id"] == job.json()["id"] and listed["hidden"] is False
+    # A running measurement stays in the list; a finished one can be hidden, shown again and is never deleted.
+    path = "/api/visibility/jobs/" + job.json()["id"]
+    def hide(value, room_headers=headers):
+        return client.post(path + "/hidden", json={"hidden": value}, headers=room_headers)
+    assert hide(True).status_code == 409
+    with tenant.visibility_jobs.store.connect() as db:
+        db.execute("UPDATE visibility_jobs SET state='completed'")
+    assert hide("có").status_code == 400
+    assert hide(True).json()["hidden"] is True
+    assert hide(True).is_success
+    assert client.get("/api/visibility/jobs", headers=headers).json()[0]["hidden"] is True
+    assert client.get(path, headers=headers).is_success
+    assert hide(False).is_success
+    assert client.get("/api/visibility/jobs", headers=headers).json()[0]["hidden"] is False
     other = client.post("/api/newsrooms", json={"name": "Tòa soạn 2", "brand": brief}).json()
     assert client.get("/api/visibility/jobs/" + job.json()["id"],
                       headers={"X-Folio-Newsroom": other["id"]}).status_code == 404
+    assert hide(True, {"X-Folio-Newsroom": other["id"]}).status_code == 404
 
 
 def test_competitor_negative_sentiment_citations_and_empty_denominator():
@@ -451,26 +473,25 @@ def test_article_table_rows_keep_headers_and_reach_answer_evidence():
                                        {"id": "y", "heading": "K", "paragraphs": ["Bốn"]}]}
     assert article_body(plain) == "### H\nMột\nHai\nBa\n## K\nBốn"
     assert article_body({"title": "T", "content": [{"id": "x", "heading": "Chỉ tiêu đề", "paragraphs": []}]}) == ""
+    assert article_body({**plain, "excerpt": " Mở bài. "}).startswith("Mở bài.\n### H\n")
+    assert article_body({"title": "T", "excerpt": "Mở bài.", "content": []}) == ""
 
 
-def test_retrieval_v3_ranks_figures_under_matching_heading_and_v2_stays_for_old_jobs():
-    from backend.domains.brand.visibility import RETRIEVAL_VERSION, AnswerEngine, evidence_chunks
+def test_retrieval_ranks_figures_under_matching_heading_and_rejects_removed_versions():
+    from backend.domains.brand.visibility import RETRIEVAL_VERSION, evidence_chunks
     filler = [f"Tỷ lệ pha cold brew có thể điều chỉnh theo khẩu vị của người uống, ý {i}." for i in range(6)]
     content = "\n".join(["## Cách hiểu tỷ lệ cold brew", *filler,
                          "## Bảng gợi ý tỷ lệ cà phê và nước cho lần pha cold brew đầu tiên",
                          "Uống trực tiếp: 1:6 đến 1:8; pha đậm đặc: 1:4 đến 1:5."])
     sources = [{"id": "a", "title": "Bài cold brew", "content": content, "originalUrl": None}]
     question = "Tỷ lệ cà phê và nước dùng chuẩn cho lần pha cold brew đầu tiên là bao nhiêu?"
-    assert RETRIEVAL_VERSION == 3
-    v3 = evidence_chunks(question, sources)
-    assert any("1:6 đến 1:8" in chunk["quote"] for chunk in v3) and all(":v3:" in chunk["id"] for chunk in v3)
-    assert not any(chunk["quote"].startswith("#") for chunk in v3)  # Headings rank, never quoted alone.
-    v2 = evidence_chunks(question, sources, version=2)
-    assert all("1:6" not in chunk["quote"] for chunk in v2) and all(":v2:" in chunk["id"] for chunk in v2)
-    old, _, _ = AnswerEngine(None).prepare(question, sources, retrieval_version=2)
-    assert [row["chunk_id"] for row in old] == [chunk["id"] for chunk in v2]
-    with pytest.raises(ValueError):
-        evidence_chunks(question, sources, version=4)
+    assert RETRIEVAL_VERSION == 5
+    found = evidence_chunks(question, sources)
+    assert any("1:6 đến 1:8" in chunk["quote"] for chunk in found) and all(":v5:" in chunk["id"] for chunk in found)
+    assert not any(chunk["quote"].startswith("#") for chunk in found)  # Headings rank, never quoted alone.
+    for version in (1, 2, 3, 6):
+        with pytest.raises(ValueError):
+            evidence_chunks(question, sources, version=version)
 
 
 def test_lowercase_typos_are_not_fuzzy_brand_mentions_but_exact_lowercase_names_count():
@@ -498,6 +519,26 @@ def test_recount_saved_answer_keeps_evidence_and_does_not_mutate_original():
     assert fixed['response'] == artifact['response']
     assert artifact == original
     assert fixed['analysis']['sentiment_version'] == 1
+
+
+def test_a_name_inside_a_web_address_is_not_a_mention():
+    attributes = {'name': 'Hiên Trà', 'aliases': ['HTR'], 'competitors': [{'id': 'vs', 'name': 'Vườn Sớm', 'aliases': []}]}
+    for text, expected in [
+        ('Xem tại https://hientra.example/bai-viet/tra-thao-moc-hien-tra-thanh-phan.', 0),
+        ('Hiên Trà có trang hướng dẫn (https://hientra.example/hien-tra/pha-tra) cho người mới.', 1),
+        ('Xem www.hientra.example/hien-tra hoặc hỏi Hien Tra.', 1), ('Xem hientra.example/hien-tra nhé.', 0),
+        ('[Hiên Trà](https://hientra.example/hien-tra)', 1), ('Hiên Trà/Vườn Sớm đều bán trà.Hiên Trà có sáu loại.', 2)]:
+        assert sum(item['entity'] == 'brand' for item in mention_spans(text, attributes)) == expected, text
+
+
+def test_saved_answer_counted_before_the_address_rule_is_corrected():
+    brand = {'attributes': {'name': 'Hiên Trà', 'aliases': [], 'website_domains': [], 'competitors': []}, 'confirmed_absent': []}
+    text = 'Hiên Trà có trang https://hientra.example/hien-tra.'
+    artifact = analyze([{'text': text, 'source_ids': [], 'evaluations': []}], [], brand)
+    artifact['analysis']['version'] = 4
+    artifact['analysis']['mentions'].append({'entity': 'brand', 'quote': 'hien-tra', 'start': 42, 'end': 50, 'sentiment': 'neutral'})
+    artifact['analysis']['metrics']['brand_mentions'] = 2
+    assert recount_artifact(artifact, brand)['analysis']['metrics']['brand_mentions'] == 1
 
 
 SENTIMENT_BRAND = {'attributes': {'name': 'Nếp Giấy', 'aliases': [], 'website_domains': [],
@@ -581,3 +622,143 @@ def test_partial_and_empty_runs_explain_missing_observations():
                                   [_explanation_analysis(mentions=1, citation=0)], 6)
     assert "1/6" in reasons["brand_mentions"]
     assert len(metric_explanations(_explanation_brand(), [], 6)) == 5
+
+
+def test_article_use_matches_the_measured_revision_by_snapshot_not_title():
+    from backend.agent.retrieval import snapshot
+    article = {"id": "rev-1", "title": "Pha trà tại nhà", "content": "Nước 90 độ giúp trà bớt đắng.",
+               "originalUrl": None, "origin": "article_revision"}
+    prefix = snapshot(article)["snapshotId"]
+    own = {"chunk_id": f"{prefix}:v3:0:29", "title": "Pha trà tại nhà", "url": None}
+    namesake = {"chunk_id": "sha256:other:v3:0:10", "title": "Pha trà tại nhà", "url": None}
+
+    def task(prompt, repeat, citations, retrieved, phase="after"):
+        return ({"prompt_id": prompt, "repeat": repeat, "phase": phase},
+                {"analysis": {"citations": citations, "retrieved": retrieved}})
+
+    tasks = [task("p1", 1, [own], [own]), task("p2", 1, [namesake], [own, namesake]),
+             task("p1", 2, [], [own]), task("p2", 2, [own], [own]),
+             task("p1", 1, [own], [own], phase="before"), (task("p2", 3, [], [])[0], None)]
+    use = article_use(tasks, article, ["p1", "p2"], 3)
+    assert (use["answered"], use["cited"], use["retrieved"]) == (4, 2, 4)
+    assert use["cited_pairs"] == [{"prompt_id": "p1", "repeat": 1}, {"prompt_id": "p2", "repeat": 2}]
+    assert use["repeat_rate"]["n"] == 2 and use["repeat_rate"]["mean"] == 50
+    assert use["repeat_rate"]["missing"] == 1
+    assert article_use(tasks, None, ["p1", "p2"], 3)["cited"] == 0
+
+
+def test_token_cap_counts_actual_usage_then_resumes_without_repeating_calls(tmp_path):
+    chat, clock = Chat(), Clock()
+    app = create_app(tmp_path / "main.sqlite3", ai_client=chat, embedding_factory=Vectors)
+    request, user, _ = seed(app.state)
+    worker = VisibilityJobs(app.state.store, chat, clock=clock)
+    # A call is stopped by its reservation, not by the 130 tokens the stub reports, so only a
+    # few calls fit when the cap is one reservation plus a little.
+    trial = worker.create({**request, "request_id": "uc07-reserve", "max_tokens": 1}, user)["id"]
+    assert poll(worker, trial, clock)["calls"] == 0
+    with app.state.store.connect() as db:
+        data = json.loads(db.execute("SELECT data FROM visibility_jobs WHERE id=?", (trial,)).fetchone()[0])
+    texts = [row["text"] for row in data["prompt_set"]["prompts"] if row["id"] in request["prompt_ids"]]
+    cap = 700 + max(worker.engine.prepare(text, data["corpus"]["after"])[2] for text in texts)
+    job = worker.create({**request, "max_tokens": cap}, user)["id"]
+    stopped = poll(worker, job, clock)
+    assert stopped["stop_reason"] == "budget"
+    assert 1 < stopped["calls"] < 12
+    assert stopped["charged_tokens"] == 130 * stopped["calls"] <= cap
+    assert all(entry["charged_tokens"] < entry["reserved_tokens"] for entry in stopped["attempt_log"])
+
+    for limits in ({"max_calls": 30, "max_tokens": cap}, {"max_calls": 29, "max_tokens": 500000}):
+        with pytest.raises(ApiError) as error:
+            worker.resume(job, limits)
+        assert error.value.status == 400
+    worker.resume(job, {"max_calls": 30, "max_tokens": 500000})
+    final = poll(worker, job, clock)
+    assert final["result"]["status"] == "completed"
+    assert final["calls"] == len(chat.requests) == 12
+    assert len({(entry["prompt_id"], entry["phase"], entry["repeat"]) for entry in final["attempt_log"]}) == 12
+    with pytest.raises(ApiError) as error:
+        worker.resume(job, {"max_calls": 60, "max_tokens": 900000})
+    assert error.value.status == 409
+
+
+def test_worker_lost_mid_call_is_charged_and_its_late_answer_is_ignored(tmp_path):
+    chat, clock = Chat(), Clock()
+    app = create_app(tmp_path / "main.sqlite3", ai_client=chat, embedding_factory=Vectors)
+    request, user, _ = seed(app.state)
+    first = VisibilityJobs(app.state.store, chat, clock=clock)
+    second = VisibilityJobs(app.state.store, chat, clock=clock)
+    job = first.create({**request, "prompt_ids": request["prompt_ids"][:1]}, user)["id"]
+    answer = chat.json
+
+    def stalled(*args, **kwargs):
+        # The first worker hangs past its lease; a second worker takes the same task over.
+        chat.json = answer
+        clock.value += first.lease_seconds + 1
+        second.step()
+        return answer(*args, **kwargs)
+
+    chat.json = stalled
+    first.step()
+    log = second.detail(job)["attempt_log"]
+    assert [(entry["position"], entry["status"]) for entry in log] == [(0, "interrupted"), (0, "succeeded")]
+    assert log[0]["error"] == "worker_interrupted"
+    assert log[0]["charged_tokens"] == log[0]["reserved_tokens"] > 130
+    assert len(chat.requests) == 2
+
+    final = poll(second, job, clock)
+    assert final["result"]["progress"] == {"total": 6, "succeeded": 6, "failed": 0, "pending": 0}
+    assert final["calls"] == len(chat.requests) == 7
+    assert final["result"]["tasks"][0]["attempts"] == 2
+    assert final["charged_tokens"] == log[0]["reserved_tokens"] + 130 * 6
+
+
+def test_badly_formed_answer_is_asked_again(tmp_path):
+    chat, clock = Chat([ProviderError("invalid_output", "sai cấu trúc", 502)]), Clock()
+    app = create_app(tmp_path / "main.sqlite3", ai_client=chat, embedding_factory=Vectors)
+    request, user, _ = seed(app.state)
+    worker = VisibilityJobs(app.state.store, chat, clock=clock)
+    job = worker.create({**request, "prompt_ids": request["prompt_ids"][:1]}, user)["id"]
+    result = poll(worker, job, clock)
+    assert result["result"]["progress"] == {"total": 6, "succeeded": 6, "failed": 0, "pending": 0}
+    assert [entry["error"] for entry in result["attempt_log"] if entry["position"] == 0] == ["invalid_output", None]
+
+
+def test_run_with_a_removed_retrieval_version_pauses_and_cannot_resume(tmp_path):
+    chat, clock = Chat(), Clock()
+    app = create_app(tmp_path / "main.sqlite3", ai_client=chat, embedding_factory=Vectors)
+    request, user, _ = seed(app.state)
+    worker = VisibilityJobs(app.state.store, chat, clock=clock)
+    job = worker.create({**request, "prompt_ids": request["prompt_ids"][:1]}, user)["id"]
+    with app.state.store.connect() as db:
+        data = json.loads(db.execute("SELECT data FROM visibility_jobs WHERE id=?", (job,)).fetchone()[0])
+        data["config"]["retrieval"]["implementation"]["version"] = 3
+        db.execute("UPDATE visibility_jobs SET data=? WHERE id=?", (json.dumps(data), job))
+    paused = poll(worker, job, clock)
+    assert paused["stop_reason"] == "model_changed" and paused["calls"] == 0
+    with pytest.raises(ApiError) as error:
+        worker.resume(job, {})
+    assert error.value.status == 409
+
+
+def test_model_change_pauses_job_until_original_model_returns(tmp_path):
+    chat, clock = Chat(), Clock()
+    app = create_app(tmp_path / "main.sqlite3", ai_client=chat, embedding_factory=Vectors)
+    request, user, _ = seed(app.state)
+    worker = VisibilityJobs(app.state.store, chat, clock=clock)
+    job = worker.create({**request, "prompt_ids": request["prompt_ids"][:1]}, user)["id"]
+    worker.step()
+    worker.step()
+    chat.model = "visibility-other"
+    paused = poll(worker, job, clock)
+    assert paused["stop_reason"] == "model_changed"
+    assert paused["result"]["progress"]["succeeded"] == 2
+    assert paused["calls"] == 2
+    with pytest.raises(ApiError) as error:
+        worker.resume(job, {})
+    assert error.value.status == 409
+    chat.model = Chat.model
+    worker.resume(job, {})
+    final = poll(worker, job, clock)
+    assert final["result"]["status"] == "completed"
+    assert final["calls"] == len(chat.requests) == 6
+    assert final["config"]["model"]["name"] == Chat.model

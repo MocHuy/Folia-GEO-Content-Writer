@@ -21,6 +21,8 @@ Chỉ mở trang, lọc, tìm kiếm, chọn câu hoặc tải lại kết quả
 | [uc-01-intents.json](uc-01-intents.json) | 40 câu biên soạn, 10 câu/intent. Chỉ đo bộ phân loại intent, không thay chấm bám hồ sơ/độ tự nhiên hoặc B04. |
 | [uc-07-responses.json](uc-07-responses.json) | 50 câu trả lời biên soạn với nhãn số lượt nhắc, số lượt/tập URL trích dẫn và sắc thái. URL `.example` là dữ liệu thử, không phải bằng chứng đã tải trang thật. |
 | [uc-07-mentions.json](uc-07-mentions.json) | Bộ 50 câu cũ kiểm riêng mention offline. Không dùng điểm bộ này thay điểm ba nhãn của bộ mới. |
+| [uc-07-retrieval-holdout.json](uc-07-retrieval-holdout.json) | 40 câu kiểm riêng bước tìm nguồn trên mini-web, kèm đoạn cần tìm. Không trùng 30 câu đã đo, không đưa vào runtime. |
+| [uc-07-replay.json](uc-07-replay.json) | 25 câu trả lời thật của model ghi ngày 12/12/2026. `npm run eval` phát lại để chạy 6 tình huống UC07 mà không gọi model; kết quả chấm code, không chấm model. |
 | [acceptance-scenarios.json](acceptance-scenarios.json) | Kế hoạch 5 tình huống UC01 và 6 UC07, gồm đầu vào và expected checks. Đây không phải kết quả đã chạy. |
 | [uc01-multi-topic-scenarios.json](uc01-multi-topic-scenarios.json) | 4 tình huống UC01 trên nhiều ngành (cà phê, sửa xe đạp, đồ ăn làm quà, sổ tay), mỗi bộ 2 hoặc 3 chủ đề. Chạy bằng `--suite uc01-multi`; tách khỏi kịch bản nghiệm thu và không công bố. Đây không phải kết quả đã chạy. |
 | [Manifest mẫu](mini-web-manifest.example.json), [nhãn bẫy mẫu](mini-web-labels.example.json) | Khung bàn giao UC02; ví dụ rỗng không đủ điều kiện nghiệm thu. |
@@ -48,8 +50,9 @@ Kết quả mới nhất:
 | 40 câu ý định, 12/12/2026 | 39/40, 8.358 token | Model `solar-pro4`, nhãn chưa kiểm chéo. |
 | 5 kịch bản UC01, 12/12/2026 | 15/15 ca qua 3 lượt | Đo trước các chỗ sửa cuối ngày, xem [bảng hồi quy](../../docs/domains/01-brand-and-visibility/hoi-quy-uc01.md). |
 | 4 kịch bản nhiều chủ đề, 12/12/2026 | 11/12 ca qua 3 lượt | Như trên. |
-| 50 câu trả lời UC07, 06/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 49/50 sắc thái | Nhãn chưa kiểm chéo. |
-| 6 tình huống UC07, 06/12/2026 | 6/6, 37.251 token | Nguồn kiểm soát, chưa phải mini-web. |
+| 50 câu trả lời UC07, 12/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 50/50 sắc thái, 6.051 token | Nhãn chưa kiểm chéo. Ngày 06/12/2026 sắc thái đạt 49/50. |
+| 6 tình huống UC07, 12/12/2026 | 6/6, 141.977 token | Mini-web, có agent phân tích. Ngày 06/12/2026 đạt 6/6 trên nguồn kiểm soát. |
+| 30 câu UC07 Trước và Sau, 12/12/2026 | 180/180 tác vụ, lượt nhắc 0,19 lên 0,77 | Mini-web 86 trang, xem [báo cáo UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md). |
 
 Bảng dưới là kết quả cũ ngày 02/12/2026, giữ để so sánh.
 
@@ -61,7 +64,7 @@ Bảng dưới là kết quả cũ ngày 02/12/2026, giữ để so sánh.
 | `.local/scenario-trial-20261202/summary.json` | UC01 1/5 ở đợt ban đầu; UC07 6/6 trên nguồn kiểm soát; 195.183/200.000 token dùng chung | Ledger của một đợt lịch sử, không phải tổng hoặc trần mọi campaign sau đó. |
 | Mention offline trên code hiện tại | 50/50, 0 gọi provider | Số 49/50 trước đây thuộc bộ nhận diện cũ; không thay số của checkpoint response mới. |
 
-Các số chỉ thuộc gói local đang được rà. Docker và máy khác có thể lưu lượt khác; cần đối chiếu ID/hash/model/policy thay vì chọn số cao nhất. Chưa có mini-web UC02 đủ điều kiện; hai bộ gold còn pending nên `primary_metric_eligible=false`, `acceptance_ready=false`. Scorer không chứng nhận nguồn gốc API hay thay giảng viên quyết định nghiệm thu.
+Các số chỉ thuộc gói local đang được rà. Docker và máy khác có thể lưu lượt khác; cần đối chiếu ID/hash/model/policy thay vì chọn số cao nhất. Gói mini-web UC02 đã đủ số lượng (73 trang thật, 10 trang bẫy); hai bộ gold còn pending nên `primary_metric_eligible=false`, `acceptance_ready=false`. Scorer không chứng nhận nguồn gốc API hay thay giảng viên quyết định nghiệm thu.
 
 ## 5. Xuất đầu vào và chấm offline
 
@@ -88,10 +91,10 @@ ID trùng/lạ, hash không khớp hoặc giá trị sai định dạng bị t�
 Manifest runtime có `allowed_domains`, `sources`; mỗi source có `id`, `title`, `originalUrl` hoặc `url`, `content` đã làm sạch, `fetchedAt` ISO-8601, `license` hoặc `usage_basis`; tùy chọn `finalUrl`, `trustTier`. Cần 40 trang thật khác nội dung và 10 trang bẫy do nhóm biên soạn. Nhãn evaluator chứa `trap_ids` ở file riêng. Không gắn `expected`, `gold`, `is_trap`, `flagged` hoặc `kind=trap` vào nguồn runtime.
 
 ```powershell
-python -m backend.brand_acceptance --mini-web-manifest .local/mini-web/manifest.json --corpus-labels .local/mini-web/labels.json --runtime-sources-output .local/mini-web/runtime-sources.json --output .local/uc01-uc07-acceptance.json
+python -m backend.brand_acceptance --mini-web-manifest data/mini-web-seed/snapshots/manifest.json --corpus-labels data/mini-web-seed/evaluator/labels.json --runtime-sources-output .local/mini-web/runtime-sources.json --output .local/uc01-uc07-acceptance.json
 ```
 
-Validator kiểm số lượng, allowlist, metadata và nội dung trùng; không tự chứng nhận robots/quyền sử dụng hay việc tải thật. Adapter xuất nguồn không kèm nhãn, không tự nhập workspace. Sau bàn giao, chọn đúng snapshot trong tòa soạn; kho Trước không có bài nhóm, kho Sau thêm revision bài, cùng cấu hình. Chạy ít nhất 3 lần/câu/kho và lưu câu trả lời, nguồn, lỗi/retry/cache, ledger, cấu hình và kết quả kiểm chéo.
+Validator kiểm số lượng, allowlist, metadata và nội dung trùng; không tự chứng nhận robots/quyền sử dụng hay việc tải thật. Adapter xuất nguồn không kèm nhãn, không tự nhập workspace. Trong tòa soạn, chọn **Mini-web nghiệm thu** ở bước Nguồn nền; sáu tình huống chạy trên mini-web bằng `python -m backend.brand_scenario_trial --enable-provider --suite uc07 --corpus mini-web --token-budget <số token>`, có gọi model. Kho Trước không có bài nhóm, kho Sau thêm revision bài, cùng cấu hình. Chạy ít nhất 3 lần/câu/kho và lưu câu trả lời, nguồn, lỗi/retry/cache, ledger, cấu hình và kết quả kiểm chéo.
 
 Scenario evidence gồm `uc`, `case_id`, `measurement_kind` (`stub`/`recorded_outputs`), bool `checks`, `artifacts`; có thể có `evidence_scope=controlled_corpus`. Evaluator kiểm đường dẫn/file/hash và đủ check, không suy ra trace chắc chắn đúng chỉ từ việc file tồn tại. `fixture_pass`, `controlled_pass`, `reported_pass` là các phạm vi khác nhau; kể cả `reported_pass` vẫn chưa là xác nhận độc lập. Không tự điền pass cho ca chưa chạy.
 

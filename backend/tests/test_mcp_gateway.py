@@ -70,7 +70,8 @@ def test_five_tools_protocol_draft_only_and_idempotency(tmp_path):
             resources = await session.list_resources()
             for resource in resources.resources:
                 assert await client.read(resource.uri)
-            assert (await client.call("kb_search", query="trà"))["data"]["chunks"]
+            # Fixture sources belong to article a1; without articleId only brand material is searched.
+            assert (await client.call("kb_search", query="trà", articleId="a1"))["data"]["chunks"]
             fetched = await client.call("fetch_url", url="https://en.wikipedia.org/tea")
             assert fetched["ok"], fetched
             assert "rawHtml" not in fetched["data"]["source"]
@@ -125,8 +126,8 @@ def test_scope_invalid_args_cross_room_stale_and_secret_boundary(tmp_path):
             ]:
                 result = await client.call(tool, **args)
                 assert not result["ok"], (tool, result)
-            search = await client.call("kb_search", query="trà")
-            assert "n5-stub-token" not in json.dumps(search)
+            search = await client.call("kb_search", query="trà", articleId="a1")
+            assert search["data"]["chunks"] and "n5-stub-token" not in json.dumps(search)
             assert boundary.demo_remote.writes == 0
     asyncio.run(run())
     log = json.dumps(store.n5.audits())

@@ -264,6 +264,10 @@ async def start_brand_model(suite: str, request: Request, background_tasks: Back
         arguments=job.reserve_full(body.get('confirm_provider'),body.get('token_budget'))
         background_tasks.add_task(job.run_full,*arguments)
         return {'started':True}
+    if suite == 'uc07':
+        campaign = job.reserve_uc07(*((body.get('confirm_provider'), body.get('token_budget')) if isinstance(body, dict) else (False, None)))
+        background_tasks.add_task(job.run_uc07, campaign)
+        return {'started': True}
     arguments = job.reserve(suite, body.get('confirm_provider') if isinstance(body, dict) else False,
                             new_run=body.get('new_run') is True if isinstance(body,dict) else False)
     background_tasks.add_task(job.run, *arguments)
@@ -287,10 +291,10 @@ def uc01_run(run_id: str):
 
 
 @router.get('/evaluations/uc07/runs')
-def uc07_runs():
-    """Saved UC07 scenario runs and before/after measurements. Reads files and SQLite only."""
+def uc07_runs(request: Request):
+    """Saved UC07 scenario runs and before/after measurements. Reads files and the workspace database only."""
     from ...uc07_runs import list_measurements, list_scenario_runs
-    return {'runs': list_scenario_runs(), 'measurements': list_measurements()}
+    return {'runs': list_scenario_runs(), 'measurements': list_measurements(store=request.app.state.store)}
 
 
 @router.get('/evaluations/uc07/runs/{run_id}')

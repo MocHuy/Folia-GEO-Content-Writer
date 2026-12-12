@@ -11,6 +11,7 @@ from .domains.brand.visibility import mention_spans
 from .domains.editorial.eval_calendar import evaluate_calendar
 from .domains.editorial.validators import validate_article
 from .eval_publishing import evaluate_publishing
+from .eval_visibility_replay import evaluate_visibility_replay
 from .eval_authoring import evaluate_refresh
 from .n4_demo import run_demo
 from .paths import EDITORIAL_EVAL_CASES, EVAL_REPORT, ROOT
@@ -107,6 +108,7 @@ def main():
     EVAL_REPORT.parent.mkdir(exist_ok=True)
     publishing = evaluate_publishing(EVAL_REPORT.parent)
     report.update(publishing)
+    report['visibilityReplay'] = evaluate_visibility_replay(EVAL_REPORT.parent)
     with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
         pending = Path(directory) / EVAL_REPORT.name
         pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -114,7 +116,7 @@ def main():
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if (not report['visibilityMentions']['passed']
             or any(report[key]['passed'] != report[key]['total']
-                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', *publishing))):
+                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', 'visibilityReplay', *publishing))):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

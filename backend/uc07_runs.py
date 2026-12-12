@@ -1,10 +1,12 @@
-"""Read-only UC07 evidence index for the admin acceptance page. Reads files and SQLite only.
+"""Read-only UC07 evidence index for the admin acceptance page. Reads files and the workspace database only.
 
-- Scenario runs: .local/scenario-uc07-* written by backend.brand_scenario_trial --suite uc07.
+- Scenario runs: .local/scenario-uc07-* written by backend.brand_scenario_trial --suite uc07, and
+  .local/brand-evaluation/uc07-runs/<id> started from the admin page.
 - Before/after measurements: visibility_jobs in the global store and every newsroom store,
   opened read-only and projected with the same code as the newsroom page.
 Never creates a client, never calls a model or search provider.
 """
+import re
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,12 +18,14 @@ from .uc01_runs import _iso
 
 CASES = ('brand', 'alias', 'competitor-only', 'negative', 'restart-halfway', 'retry-429')
 ANSWER_CASES = CASES[:4]
+SHARED_SPACE = 'Không gian chung'
 
 
 def run_directories(root=None):
     local = Path(root or ROOT) / '.local'
-    return [(f'trial-{path.name}', path) for path in sorted(local.glob('scenario-uc07-*'))
-            if path.is_dir() and (path / 'budget.json').is_file()]
+    found = [(f'trial-{path.name}', path) for path in sorted(local.glob('scenario-uc07-*'))]
+    found += [(f'web-{path.name}', path) for path in sorted((local / 'brand-evaluation' / 'uc07-runs').glob('*')) if path.name.isdigit()]
+    return [(run_id, path) for run_id, path in found if path.is_dir() and (path / 'budget.json').is_file()]
 
 
 def _case_summary(case):
@@ -30,18 +34,23 @@ def _case_summary(case):
 
 
 def summarize_run(run_id, path):
+    from .brand_scenario_trial import uc07_setup
     stamps = [item.stat().st_mtime for item in path.iterdir() if item.is_file()]
-    base = dict(id=run_id, name=path.name, started_at=_iso(min(stamps)), updated_at=_iso(max(stamps)))
+    web = run_id.startswith('web-')
+    base = dict(id=run_id, source='web' if web else 'trial', name=path.name,
+                started_at=_iso(int(path.name) / 1e9 if web else min(stamps)), updated_at=_iso(max(stamps)))
     try:
         raw = {case: _read(path / f'uc07-{case}.json') for case in CASES if (path / f'uc07-{case}.json').is_file()}
         cases = [_case_summary(value) for value in raw.values()]
         budget = _read(path / 'budget.json')
     except (OSError, ValueError, KeyError, TypeError):
         return dict(base, readable=False)
-    _, _, stats = call_stats(budget.get('calls', []))
+    _, latencies, stats = call_stats(budget.get('calls', []))
     models = {raw[case].get('model') for case in ANSWER_CASES if case in raw}
     models.discard(None)
-    return dict(base, **stats, readable=True, cases=cases, passed=sum(case['passed'] for case in cases), total=len(cases),
+    # Runs saved before the setup was recorded count as made with an older one.
+    setups = [raw[case].get('setup') for case in ANSWER_CASES if case in raw]
+    return dict(base, **stats, latency_ms_total=sum(latencies), readable=True, current_setup=bool(setups) and all(setup == uc07_setup() for setup in setups), cases=cases, passed=sum(case['passed'] for case in cases), total=len(cases),
                 formal_mini_web=any(case['formal_mini_web'] for case in cases),
                 model=sorted(models)[0] if len(models) == 1 else None,
                 tokens=budget.get('charged'), token_limit=budget.get('limit'))
@@ -116,6 +125,41 @@ class _ReadOnlyStore:
             db.close()
 
 
+class _ReadOnlySchema:
+    """One PostgreSQL schema, in sessions the server itself refuses to write from."""
+
+    def __init__(self, dsn, schema=None):
+        self.dsn, self.schema = dsn, schema
+
+    def options(self):
+        from psycopg.conninfo import conninfo_to_dict
+        parts = [conninfo_to_dict(self.dsn).get('options') or '', '-c default_transaction_read_only=on']
+        if self.schema:
+            parts.append(f'-c search_path={self.schema}')
+        return ' '.join(part for part in parts if part)
+
+    @contextmanager
+    def connect(self):
+        import psycopg
+        from psycopg.types.json import set_json_loads
+        from .storage.postgres_schema import PostgresConnection
+        with psycopg.connect(self.dsn, connect_timeout=5, options=self.options()) as connection:
+            set_json_loads(lambda value: value.decode('utf-8'), context=connection)
+            yield PostgresConnection(connection)
+
+
+def _postgres_stores(dsn):
+    """Global schema, then every newsroom schema that already holds measurements."""
+    main = _ReadOnlySchema(dsn)
+    with main.connect() as db:
+        names = dict(db.execute('SELECT id,name FROM newsrooms').fetchall())
+        schemas = {row[0] for row in db.execute(
+            "SELECT table_schema FROM information_schema.tables WHERE table_name='visibility_jobs'").fetchall()}
+    rooms = [(name, _ReadOnlySchema(dsn, f'folio_newsroom_{room}')) for room, name in names.items()
+             if re.fullmatch(r'[0-9a-f]{32}', room) and f'folio_newsroom_{room}' in schemas]
+    return [(SHARED_SPACE, main), *rooms]
+
+
 def _newsroom_names(global_db):
     try:
         with _ReadOnlyStore(global_db).connect() as db:
@@ -150,25 +194,35 @@ def summarize_job(detail, newsroom):
         article_use=detail.get('article_use'))
 
 
-def list_measurements(root=None):
-    from .api.visibility_jobs import VisibilityJobs
+def _sqlite_stores(root):
     local = Path(root or ROOT) / '.local'
     global_db = local / 'workspace.sqlite3'
     names = _newsroom_names(global_db) if global_db.is_file() else {}
-    stores = ([(None, global_db)] if global_db.is_file() else []) + \
-        [(path.stem, path) for path in sorted((local / 'newsrooms').glob('*.sqlite3'))]
+    return ([(SHARED_SPACE, _ReadOnlyStore(global_db))] if global_db.is_file() else []) + \
+        [(names.get(path.stem), _ReadOnlyStore(path)) for path in sorted((local / 'newsrooms').glob('*.sqlite3'))]
+
+
+def list_measurements(root=None, store=None):
+    """Measurements of the running app: its PostgreSQL schemas when it uses them, else the SQLite files."""
+    from .api.visibility_jobs import VisibilityJobs
+    stores = _postgres_stores(store.dsn) if getattr(store, 'managed_schema', False) else _sqlite_stores(root)
     jobs, unreadable = [], 0
-    for room, path in stores:
+    for newsroom, source in stores:
         reader = VisibilityJobs.__new__(VisibilityJobs)
-        reader.store = _ReadOnlyStore(path)
+        reader.store, reader.client = source, None
         try:
-            with reader.store.connect() as db:
+            with source.connect() as db:
                 ids = [row[0] for row in db.execute('SELECT id FROM visibility_jobs ORDER BY created_at DESC')]
-        except sqlite3.Error:
+        except sqlite3.Error:  # an older file without measurements
             continue
+        try:
+            with source.connect() as db:
+                db.execute('SELECT 1 FROM visibility_traces LIMIT 1').fetchone()
+        except Exception:  # a newsroom not opened since traces were added; this reader may not create the table
+            reader.has_traces = False
         for job_id in ids:
             try:
-                jobs.append(summarize_job(reader.detail(job_id), names.get(room) if room else 'Không gian chung'))
+                jobs.append(summarize_job(reader.detail(job_id), newsroom))
             except Exception:  # one broken job must not hide the others
                 unreadable += 1
     jobs.sort(key=lambda job: job.get('created_at') or '', reverse=True)

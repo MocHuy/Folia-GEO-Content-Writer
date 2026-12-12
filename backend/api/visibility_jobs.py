@@ -11,9 +11,13 @@ from ..agent.article_text import blocks
 from ..contracts.brand_visibility import ref, validate_contract
 from ..contracts.llm_contracts import ProviderError
 from ..domains.brand.visibility import (
-    ANALYSIS_VERSION, MAX_OUTPUT, PHASES, SYSTEM_HASH, TOP_K, RETRIEVAL_VERSION, AnswerEngine,
-    corpus_entry, host, summarize, recount_artifact, metric_explanations,
+    ANALYSIS_VERSION, MAX_OUTPUT, PHASES, SYSTEM_VERSION, TOP_K, RETRIEVAL_VERSION, RETRIEVAL_VERSIONS, AnswerEngine,
+    corpus_entry, host, summarize, recount_artifact, article_use, metric_explanations, single_call, system_hash,
 )
+from ..domains.brand import visibility_analysis as agent
+from ..domains.brand.visibility_report import grouped
+from .visibility_reports import SCHEMA as REPORT_SCHEMA, VisibilityReports
+from ..domains.brand.mini_web import mini_web_corpus, simulated_article_url
 from ..n5_repository import encode, revision_data
 from .prompt_dedup import set_meta
 from ..runtime import ACTIVE
@@ -36,13 +40,23 @@ SCHEMA = (
         FOREIGN KEY(job_id, position) REFERENCES visibility_tasks(job_id, position))""",
     """CREATE TABLE IF NOT EXISTS visibility_cache (
         key TEXT PRIMARY KEY, attempt_id TEXT NOT NULL, data TEXT NOT NULL)""",
+    # Large shared corpora are stored once by content hash; jobs keep page metadata only.
+    """CREATE TABLE IF NOT EXISTS visibility_corpora (
+        key TEXT PRIMARY KEY, data TEXT NOT NULL)""",
+    # What each call was for, its tokens and what the verifier said. Older calls have no row.
+    """CREATE TABLE IF NOT EXISTS visibility_traces (
+        attempt_id TEXT PRIMARY KEY REFERENCES visibility_attempts(id), data TEXT NOT NULL)""",
+    # Runs taken out of the newsroom's list. The run itself stays and can be listed again.
+    """CREATE TABLE IF NOT EXISTS visibility_hidden (
+        job_id TEXT PRIMARY KEY REFERENCES visibility_jobs(id), hidden_at TEXT NOT NULL)""",
     """CREATE INDEX IF NOT EXISTS visibility_ready ON visibility_jobs(state, lease_until, created_at)""",
     """CREATE INDEX IF NOT EXISTS visibility_attempt_task ON visibility_attempts(job_id, position)""",
 )
 REPEATS = 3
 MAX_RETRIES = 3
 MAX_PROMPTS = 100
-MAX_CALLS = MAX_PROMPTS * REPEATS * len(PHASES) * (MAX_RETRIES + 1)
+# One answer plus, with the analysis agent, a first analysis and its repairs.
+MAX_CALLS = MAX_PROMPTS * REPEATS * len(PHASES) * (MAX_RETRIES + 1) * (2 + agent.MAX_REPAIRS)
 MAX_TOKENS = 40_000_000
 RETRY_AFTER = 1
 REQUEST_ID = re.compile(r"[A-Za-z0-9-]{8,80}")
@@ -71,6 +85,7 @@ def source_manifest(entry):
         "id": entry["id"], "title": entry["title"], "url": url if host(url) else None,
         "origin": entry["origin"], "snapshot_id": entry.get("source_snapshot"),
         "version": entry.get("source_version"),
+        **({"simulated_url": True} if entry.get("simulated_url") else {}),
     }
 
 
@@ -106,8 +121,11 @@ def article_body(article):
             sections.append((path, value.strip()))
     if not any(not path.endswith(".heading") for path, _ in sections):
         return ""
-    return "\n".join(value if isinstance(value, str) else table_row(article, path, value)
-                     for path, value in sections)
+    # Readers see the opening paragraph above the first heading, so it is measured too.
+    excerpt = article.get("excerpt")
+    opening = [excerpt.strip()] if isinstance(excerpt, str) and excerpt.strip() else []
+    return "\n".join(opening + [value if isinstance(value, str) else table_row(article, path, value)
+                                for path, value in sections])
 
 
 def table_row(article, path, cells):
@@ -119,20 +137,30 @@ def table_row(article, path, cells):
         for k, text in cells)
 
 
+def task_cost(price, usage):
+    """USD for one task, or None when a call did not report its tokens. Prices are per million tokens."""
+    if usage["input_tokens"] is None or usage["output_tokens"] is None:
+        return None
+    return (usage["input_tokens"] * price["input"] + usage["output_tokens"] * price["output"]) / 1_000_000
+
+
 def count_usage(value):
     return value if type(value) is int and value > 0 else None
 
 
 class VisibilityJobs:
+    has_traces = True  # False only for the read-only admin reader on a store not opened since traces exist.
+
     def __init__(self, store, client, *, clock=time.time):
         self.store = store
         self.client = client
         self.engine = AnswerEngine(client)
         self.clock = clock
+        self.reports = VisibilityReports(self)
         self.lease_seconds = max(240, 4 * getattr(client, "read_timeout", 120) + 60)
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            for query in SCHEMA:
+            for query in (*SCHEMA, *REPORT_SCHEMA):
                 db.execute(query)
 
     def model(self):
@@ -292,6 +320,7 @@ class VisibilityJobs:
                     available[same[0]] = chosen
                 else:
                     available.insert(0, chosen)
+        mini_web = mini_web_corpus()
         return {"model": self.model(), "prompt_input": chosen, "prompt_inputs": available,
                 "sources": [source_manifest(item) for item in corpora],
                 "source_count": len(corpora), "sample_source_count": sum(
@@ -299,6 +328,8 @@ class VisibilityJobs:
                 "articles": [{"id": article["id"], "title": article["title"],
                               "status": article["status"], "revision_id": version["revisionId"]}
                              for article, version in self.articles()],
+                "mini_web": {"source_count": len(mini_web), "web_count": sum(
+                    item["origin"] == "mini_web" for item in mini_web)} if mini_web else None,
                 "repeats": REPEATS}
 
     def create(self, body, user):
@@ -309,6 +340,9 @@ class VisibilityJobs:
                 or not isinstance(run_id, str) or not isinstance(revision_id, str)):
             raise ApiError(400, "Thiếu lượt B04, phiên bản bài viết hoặc mã yêu cầu.")
         budget = budgets(body)
+        if body.get("analysis") not in (None, "agent"):
+            raise ApiError(400, "Cách phân tích không hợp lệ.")
+        use_agent = body.get("analysis") == "agent"
         owner = user["username"]
         signature = digest(body, sort_keys=True)
         with self.store.connect() as db:
@@ -341,7 +375,12 @@ class VisibilityJobs:
             if not content:
                 raise ApiError(409, "Phiên bản bài viết chưa có nội dung để đo.")
             article_url = self.article_url(db, revision_id)
-            baseline = self.base_corpus(db, article)
+            use_mini_web = body.get("corpus") == "mini_web"
+            if body.get("corpus") not in (None, "newsroom", "mini_web") or (use_mini_web and "source_snapshot_ids" in body):
+                raise ApiError(400, "Kho nguồn không hợp lệ. Mini-web luôn được dùng trọn bộ.")
+            baseline = mini_web_corpus() if use_mini_web else self.base_corpus(db, article)
+            if use_mini_web and not baseline:
+                raise ApiError(409, "Chưa có gói mini-web trong dự án.")
             if not baseline:
                 raise ApiError(409, "Chưa có nguồn nền. Hãy chọn nguồn riêng cho bài hoặc thu thập tài liệu thương hiệu.")
             if "source_snapshot_ids" in body:
@@ -356,6 +395,8 @@ class VisibilityJobs:
                     raise ApiError(409, "Nguồn đã thay đổi hoặc không thể dùng cho kho Trước. Tải lại cấu hình để chọn nguồn.")
             article_source = {"id": revision_id, "title": article["title"], "content": content,
                               "originalUrl": article_url, "origin": "article_revision"}
+            if use_mini_web and not article_url and (simulated := simulated_article_url(brand, article["title"])):
+                article_source.update(originalUrl=simulated, simulated_url=True)
             corpus = {"before": baseline, "after": [*baseline, article_source]}
             job_id, stamp = str(uuid4()), now()
             article_ref = {"id": revision_id, "version": max(1, article.get("contentVersion", 1))}
@@ -364,7 +405,7 @@ class VisibilityJobs:
                 "id": job_id, "version": 1, "schema_version": "1.0.0",
                 "brand_profile": ref(brand), "prompt_set": ref(prompts), "prompt_ids": selected,
                 "mode": "mini_web_llm_retrieval", "model": model,
-                "system_prompt": {"reference": {"id": "visibility-answer", "version": 1}, "content_sha256": SYSTEM_HASH},
+                "system_prompt": {"reference": {"id": "visibility-answer", "version": SYSTEM_VERSION}, "content_sha256": system_hash()},
                 "retrieval": {"implementation": {"id": "bm25", "version": RETRIEVAL_VERSION}, "top_k": TOP_K,
                               "chunker": {"id": "source-snapshot", "version": 1}, "embedding_model": None},
                 "corpora": {phase: {
@@ -372,18 +413,29 @@ class VisibilityJobs:
                     "index": {"id": "bm25-" + hashes[phase], "version": RETRIEVAL_VERSION},
                     "article_revisions": [article_ref] if phase == "after" else [],
                 } for phase in PHASES},
-                "repeats": REPEATS, "analysis_policy": {"id": "visibility-analysis", "version": ANALYSIS_VERSION},
+                "repeats": REPEATS, "analysis_policy": dict(agent.AGENT) if use_agent else {"id": "visibility-analysis", "version": ANALYSIS_VERSION},
                 "budget": budget, "retry": {"max_retries": MAX_RETRIES, "backoff_seconds": RETRY_AFTER},
             }
             validate_contract("MeasurementConfig", config, brand=brand, prompts=prompts)
-            snapshot_data = {"config": config, "limits": budget, "request_hash": signature, "corpus": corpus,
+            stored = {"corpus": corpus}
+            if use_mini_web:
+                db.execute("INSERT INTO visibility_corpora (key,data) VALUES (?,?) ON CONFLICT DO NOTHING",
+                           (hashes["before"], encode({entry["id"]: entry["content"] for entry in baseline})))
+                light = [{key: value for key, value in entry.items() if key != "content"} for entry in baseline]
+                stored = {"corpus": {"before": light, "after": [*light, article_source]},
+                          "corpus_key": hashes["before"], "corpus_kind": "mini_web"}
+            snapshot_data = {"config": config, "limits": budget, "request_hash": signature, **stored,
                              "brand": brand, "prompt_set": prompts, "run_id": run["id"],
                              "article_title": article["title"], "article_revision": revision_id,
                              "stopped_reason": None,
+                             **({"agent_sha256": agent.AGENT_HASH} if use_agent else {}),
                              "origin": "fixture" if getattr(self.client, "origin", None) == "fixture" else "provider"}
             db.execute("INSERT INTO visibility_jobs (id,owner,request_id,state,created_at,data) VALUES (?,?,?,?,?,?)",
                        (job_id, owner, token, "pending", stamp, encode(snapshot_data)))
-            shared_key = digest([model, config["system_prompt"], config["retrieval"], config["analysis_policy"],
+            # Answers do not depend on who analyses or counts them, so this part of the key stays fixed;
+            # a cached answer is recounted when it is read, and analyses have their own cache key.
+            answer_policy = {"id": "visibility-analysis", "version": 4}
+            shared_key = digest([model, config["system_prompt"], config["retrieval"], answer_policy,
                                  brand, prompts, snapshot_data["origin"]], sort_keys=True)
             rows = []
             for repeat in range(1, REPEATS + 1):
@@ -394,6 +446,15 @@ class VisibilityJobs:
                         rows.append((job_id, len(rows), "pending", key, encode(task)))
             db.executemany("INSERT INTO visibility_tasks (job_id,position,state,cache_key,data) VALUES (?,?,?,?,?)", rows)
         return {"id": job_id}
+
+    @staticmethod
+    def phase_corpus(db, data, phase):
+        """Full entries for one phase; mini-web page texts come from the shared store."""
+        entries = data["corpus"][phase]
+        if not data.get("corpus_key"):
+            return entries
+        texts = json.loads(db.execute("SELECT data FROM visibility_corpora WHERE key=?", (data["corpus_key"],)).fetchone()[0])
+        return [entry if "content" in entry else dict(entry, content=texts[entry["id"]]) for entry in entries]
 
     @staticmethod
     def publication_jobs(db):
@@ -411,11 +472,28 @@ class VisibilityJobs:
 
     def list_jobs(self):
         with self.store.connect() as db:
-            return [{"id": row[0], "status": row[1], "created_at": row[2],
+            hidden = {row[0] for row in db.execute("SELECT job_id FROM visibility_hidden")}
+            return [{"id": row[0], "status": row[1], "created_at": row[2], "hidden": row[0] in hidden,
                      "article_title": data["article_title"], "brand_name": data["brand"]["attributes"]["name"],
-                     "topics": data["prompt_set"]["topics"]}
+                     "topics": data["prompt_set"]["topics"],
+                     "question_count": len(data["config"]["prompt_ids"]), "corpus_kind": data.get("corpus_kind", "newsroom")}
                     for row in db.execute("SELECT id,state,created_at,data FROM visibility_jobs ORDER BY created_at DESC,id DESC LIMIT 100")
                     for data in (json.loads(row[3]),)]
+
+    def set_hidden(self, job_id, body):
+        if type(body.get("hidden")) is not bool:
+            raise ApiError(400, "Chọn ẩn hoặc hiện lần đo.")
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT state FROM visibility_jobs WHERE id=?", (job_id,)).fetchone()
+            if not row:
+                raise ApiError(404, "Không tìm thấy lần đo trong tòa soạn.")
+            if body["hidden"] and row[0] in ("running", "pending"):
+                raise ApiError(409, "Lần đo đang chạy. Chờ xong rồi ẩn.")
+            db.execute("DELETE FROM visibility_hidden WHERE job_id=?", (job_id,))
+            if body["hidden"]:
+                db.execute("INSERT INTO visibility_hidden(job_id,hidden_at) VALUES(?,?)", (job_id, now()))
+        return {"id": job_id, "hidden": body["hidden"]}
 
     def detail(self, job_id):
         with self.store.connect() as db:
@@ -427,12 +505,14 @@ class VisibilityJobs:
             data = json.loads(raw)
             rows = [(state, json.loads(task)) for state, task in db.execute(
                 "SELECT state,data FROM visibility_tasks WHERE job_id=? ORDER BY position", (job_id,))]
+            trace, join = ("t.data", "LEFT JOIN visibility_traces t ON t.attempt_id=a.id ") if self.has_traces else ("NULL", "")
             attempt_rows = list(db.execute(
-                "SELECT id,position,status,code,started_at,finished_at,reserved,charged FROM visibility_attempts "
-                "WHERE job_id=? ORDER BY started_at,id", (job_id,)))
+                f"SELECT a.id,a.position,a.status,a.code,a.started_at,a.finished_at,a.reserved,a.charged,{trace} "
+                f"FROM visibility_attempts a {join}"
+                "WHERE a.job_id=? ORDER BY a.started_at,a.id", (job_id,)))
         logs = [{"attempt_id": row[0], "position": row[1], "status": row[2], "error": row[3],
                  "started_at": row[4], "finished_at": row[5], "reserved_tokens": row[6],
-                 "charged_tokens": row[7]} for row in attempt_rows]
+                 "charged_tokens": row[7], "stage": "answer", **json.loads(row[8] or "{}")} for row in attempt_rows]
         for entry in logs:
             entry.update({k: rows[entry["position"]][1][k] for k in ("prompt_id", "phase", "repeat")})
         config, brand, prompts = (data[key] for key in ("config", "brand", "prompt_set"))
@@ -454,6 +534,10 @@ class VisibilityJobs:
             details.append(dict(base, analysis=artifact["analysis"] if artifact else None, cache_attempt=cached))
         terminal_artifacts = [(item, item.get("artifact")) for _, item in rows]
         metrics, repeat_metrics, deltas, matched_voice = summarize(terminal_artifacts, config["prompt_ids"], config["repeats"])
+        pricing = self.pricing(config, tasks)
+        if pricing:
+            for task in tasks:
+                task["usage"] = dict(task["usage"], cost=task_cost(pricing, task["usage"]))
         usage = {"currency": "USD"}
         for key in ("provider_calls", "cache_hits", "input_tokens", "output_tokens", "cost"):
             parts = [task["usage"][key] for task in tasks]
@@ -471,15 +555,52 @@ class VisibilityJobs:
                     brand, [entry["analysis"] for entry in details
                             if entry["phase"] == phase and entry["analysis"]],
                     len(config["prompt_ids"]) * config["repeats"]) for phase in PHASES},
+                "analysis_agent": self.agent_summary(data, details),
+                "pricing": pricing,
+                "question_groups": grouped(
+                    {row["id"]: row["text"] for row in prompts["prompts"] if row["id"] in config["prompt_ids"]}, details, brand["attributes"],
+                    next((item["content"] for item in data["corpus"]["after"] if item["origin"] == "article_revision"), "")),
                 "attempt_log": logs, "repeat_metrics": repeat_metrics, "delta_metrics": deltas,
                 "matched_share_of_voice": matched_voice, "stop_reason": stopped, "limits": data["limits"],
+                "article_use": article_use(
+                    terminal_artifacts,
+                    next((item for item in data["corpus"]["after"] if item["origin"] == "article_revision"), None),
+                    config["prompt_ids"], config["repeats"]),
                 "calls": len(logs), "charged_tokens": sum(item["charged_tokens"] for item in logs),
                 "article_title": data["article_title"], "brand_name": brand["attributes"]["name"],
                 "corpus_manifest": {phase: [source_manifest(item) for item in data["corpus"][phase]] for phase in PHASES},
                 "source_count": len(data["corpus"]["before"]),
+                "corpus_kind": data.get("corpus_kind", "newsroom"),
                 "sample_source_count": sum(item["origin"] == "self-authored-fixture" for item in data["corpus"]["before"]),
                 "questions": {row["id"]: row["text"] for row in prompts["prompts"]},
                 "topics": prompts["topics"]}
+
+    def article_text(self, job_id):
+        """The measured article revision, as the After corpus holds it."""
+        with self.store.connect() as db:
+            data = json.loads(db.execute("SELECT data FROM visibility_jobs WHERE id=?", (job_id,)).fetchone()[0])
+        return next(item["content"] for item in data["corpus"]["after"] if item["origin"] == "article_revision")
+
+    def pricing(self, config, tasks):
+        """Cost at the unit price configured now, over the tasks whose tokens are all known."""
+        price = getattr(self.client, "unit_price", None)
+        if not isinstance(price, dict) or price["model"] != config["model"]["name"]:
+            return None
+        costs = [task_cost(price, task["usage"]) for task in tasks]
+        known = [cost for cost in costs if cost is not None]
+        return {**price, "currency": "USD", "cost": sum(known) if known else None, "covered": len(known), "total": len(costs)}
+
+    @staticmethod
+    def agent_summary(data, details):
+        """How often the analysis agent agreed with the code, or None when the job does not use it."""
+        if not data.get("agent_sha256"):
+            return None
+        traces = [item["analysis"]["agent"] for item in details if item["analysis"]]
+        return {**data["config"]["analysis_policy"], "max_repairs": agent.MAX_REPAIRS, "analysed": len(traces),
+                "verified": sum(item["status"] == "verified" for item in traces),
+                "first_try": sum(item["status"] == "verified" and not item["repairs"] for item in traces),
+                "needs_review": sum(item["status"] == "needs_review" for item in traces),
+                "unavailable": sum(item["status"] == "unavailable" for item in traces)}
 
     def resume(self, job_id, body):
         with self.store.connect() as db:
@@ -494,7 +615,7 @@ class VisibilityJobs:
             if state != "partial" or data["stopped_reason"] not in ("budget", "model_changed"):
                 raise ApiError(409, "Lần đo này đã xử lý hết các tác vụ.")
             if not self.configuration_current(data):
-                raise ApiError(409, "Cấu hình lại model ban đầu để chạy tiếp.")
+                raise ApiError(409, "Model hoặc phiên bản phép đo đã đổi nên chưa chạy tiếp được. Cấu hình lại model ban đầu, hoặc tạo lần đo mới.")
             if data["stopped_reason"] == "budget":
                 limits = budgets(body)
                 existing = data["limits"]
@@ -509,11 +630,19 @@ class VisibilityJobs:
     def configuration_current(self, data):
         config = data["config"]
         current_origin = "fixture" if getattr(self.client, "origin", None) == "fixture" else "provider"
-        return (current_origin == data["origin"] and self.model() == config["model"] and SYSTEM_HASH == config["system_prompt"]["content_sha256"]
+        return (current_origin == data["origin"] and self.model() == config["model"]
+                and system_hash(config["system_prompt"]["reference"]["version"]) == config["system_prompt"]["content_sha256"]
+                and config["retrieval"]["implementation"]["version"] in RETRIEVAL_VERSIONS
+                and data.get("agent_sha256") in (None, agent.AGENT_HASH)
                 and config["analysis_policy"]["version"] in range(1, ANALYSIS_VERSION + 1))
 
     def step(self):
-        """Process at most one call; lease + short transactions fence late responses."""
+        """Process at most one call, a waiting report first: it is short and someone is waiting for it."""
+        if not self.reports.step():
+            self.measure_step()
+
+    def measure_step(self):
+        """One measurement call; lease + short transactions fence late responses."""
         timestamp = self.clock()
         lease = str(uuid4())
         with self.store.connect() as db:
@@ -531,26 +660,39 @@ class VisibilityJobs:
             data, task = json.loads(raw), json.loads(task_raw)
             db.execute("UPDATE visibility_attempts SET status='interrupted',code='worker_interrupted',finished_at=? "
                        "WHERE job_id=? AND status='in_flight'", (now(), job_id))
-            cache = db.execute("SELECT attempt_id,data FROM visibility_cache WHERE key=?", (cache_key,)).fetchone()
+            analysing = "draft" in task
+            if analysing:
+                cache_key = self.analysis_key(data, task["draft"])
+            cache = None if task.get("rounds") else db.execute(
+                "SELECT attempt_id,data FROM visibility_cache WHERE key=?", (cache_key,)).fetchone()
             if cache:
-                self.finish_task(db, job_id, position, task, artifact=json.loads(cache[1]), cache_attempt=cache[0])
+                self.advance(db, job_id, position, data, task, recount_artifact(json.loads(cache[1]), data["brand"]), cache_attempt=cache[0])
                 self.release(db, job_id, data)
                 return
             if not self.configuration_current(data):
                 self.release(db, job_id, data, "model_changed")
                 return
             if task.get("attempts", 0) >= 1 + MAX_RETRIES:
-                self.finish_task(db, job_id, position, task, code="interrupted_retry_limit")
+                if analysing:  # The answer is already paid for: keep it with the code's own count.
+                    self.close_analysis(db, job_id, position, data, task, "interrupted_retry_limit")
+                else:
+                    self.finish_task(db, job_id, position, task, code="interrupted_retry_limit")
                 self.release(db, job_id, data)
                 return
             db.execute("UPDATE visibility_jobs SET state='running',lease=?,lease_until=? WHERE id=?",
                        (lease, timestamp + self.lease_seconds, job_id))
         provider_id = str(uuid4())
         usage, artifact, code, retryable = {}, None, None, False
+        if analysing:
+            self.analyse(job_id, position, lease, provider_id, data, task, cache_key)
+            return
         try:
             question = next(row["text"] for row in data["prompt_set"]["prompts"] if row["id"] == task["prompt_id"])
-            chunks, user, reservation = self.engine.prepare(question, data["corpus"][task["phase"]],
-                retrieval_version=data['config']['retrieval']['implementation']['version'])
+            with self.store.connect() as db:
+                sources = self.phase_corpus(db, data, task["phase"])
+            chunks, user, reservation = self.engine.prepare(question, sources,
+                retrieval_version=data["config"]["retrieval"]["implementation"]["version"],
+                system_version=data["config"]["system_prompt"]["reference"]["version"])
         except Exception:
             code = "retrieval_failed"
         if code is None:
@@ -558,22 +700,15 @@ class VisibilityJobs:
                 db.execute("BEGIN IMMEDIATE")
                 if not self.owns(db, job_id, lease):
                     return
-                calls, charged = db.execute(
-                    "SELECT COUNT(*),COALESCE(SUM(charged),0) FROM visibility_attempts WHERE job_id=?", (job_id,),
-                ).fetchone()
-                if calls >= data["limits"]["max_calls"] or charged + reservation > data["limits"]["max_tokens"]:
-                    self.release(db, job_id, data, "budget")
+                if not self.start_call(db, job_id, position, data, task, provider_id, reservation, {"stage": "answer"}):
                     return
-                task["attempts"] = task.get("attempts", 0) + 1
-                db.execute("UPDATE visibility_tasks SET data=? WHERE job_id=? AND position=?",
-                           (encode(task), job_id, position))
-                db.execute("INSERT INTO visibility_attempts (id,job_id,position,started_at,status,reserved,charged) "
-                           "VALUES (?,?,?,?,?,?,?)", (provider_id, job_id, position, now(), "in_flight", reservation, reservation))
             try:
-                artifact, usage = self.engine.answer(user, chunks, data["brand"])
+                artifact, usage = self.engine.answer(
+                    user, chunks, data["brand"], system_version=data["config"]["system_prompt"]["reference"]["version"])
             except ProviderError as error:
                 code = error.code
-                retryable = error.http_status == 429 or error.code.startswith("timeout")
+                # A badly formed answer is worth another try: the model rarely repeats it.
+                retryable = self.retryable(error) or code in ("invalid_output", "invalid_json", "invalid_citation")
             except Exception:
                 code = "provider_failed"
         with self.store.connect() as db:
@@ -581,17 +716,115 @@ class VisibilityJobs:
             if not self.owns(db, job_id, lease):
                 return
             if code != "retrieval_failed":
-                charge = count_usage(usage.get("totalTokens")) or reservation
-                db.execute("UPDATE visibility_attempts SET status=?,code=?,charged=?,finished_at=? WHERE id=?",
-                           ("failed" if code else "succeeded", code, charge, now(), provider_id))
+                self.end_call(db, provider_id, reservation, usage, code, {"stage": "answer"})
             if retryable and task["attempts"] <= MAX_RETRIES:
-                db.execute("UPDATE visibility_tasks SET ready_at=? WHERE job_id=? AND position=?",
-                           (self.clock() + RETRY_AFTER * (2 ** (task["attempts"] - 1)), job_id, position))
+                self.back_off(db, job_id, position, task)
             else:
                 if artifact:
                     db.execute("INSERT INTO visibility_cache (key,attempt_id,data) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                                (cache_key, provider_id, encode(artifact)))
-                self.finish_task(db, job_id, position, task, artifact=artifact, code=code, usage=usage)
+                self.advance(db, job_id, position, data, task, artifact, code=code)
+            self.release(db, job_id, data)
+
+    @staticmethod
+    def retryable(error):
+        return error.http_status == 429 or error.code.startswith("timeout")
+
+    def start_call(self, db, job_id, position, data, task, attempt_id, reservation, trace):
+        """Record a call before making it, or stop the job when it would pass a limit."""
+        calls, charged = db.execute(
+            "SELECT COUNT(*),COALESCE(SUM(charged),0) FROM visibility_attempts WHERE job_id=?", (job_id,),
+        ).fetchone()
+        if calls >= data["limits"]["max_calls"] or charged + reservation > data["limits"]["max_tokens"]:
+            self.release(db, job_id, data, "budget")
+            return False
+        task["attempts"] = task.get("attempts", 0) + 1
+        db.execute("UPDATE visibility_tasks SET data=? WHERE job_id=? AND position=?", (encode(task), job_id, position))
+        db.execute("INSERT INTO visibility_attempts (id,job_id,position,started_at,status,reserved,charged) "
+                   "VALUES (?,?,?,?,?,?,?)", (attempt_id, job_id, position, now(), "in_flight", reservation, reservation))
+        db.execute("INSERT INTO visibility_traces (attempt_id,data) VALUES (?,?)", (attempt_id, encode(trace)))
+        return True
+
+    @staticmethod
+    def end_call(db, attempt_id, reservation, usage, code, trace):
+        db.execute("UPDATE visibility_attempts SET status=?,code=?,charged=?,finished_at=? WHERE id=?",
+                   ("failed" if code else "succeeded", code, count_usage(usage.get("totalTokens")) or reservation, now(), attempt_id))
+        db.execute("UPDATE visibility_traces SET data=? WHERE attempt_id=?", (encode(dict(
+            trace, input_tokens=count_usage(usage.get("inputTokens")), output_tokens=count_usage(usage.get("outputTokens")))), attempt_id))
+
+    def back_off(self, db, job_id, position, task):
+        db.execute("UPDATE visibility_tasks SET ready_at=? WHERE job_id=? AND position=?",
+                   (self.clock() + RETRY_AFTER * (2 ** (task["attempts"] - 1)), job_id, position))
+
+    @staticmethod
+    def analysis_key(data, draft):
+        # chunk_id starts with the page snapshot, so the same text over other pages is analysed again.
+        return digest(["analysis", data["agent_sha256"], data["config"]["model"], data["brand"], data["origin"],
+                       draft["response"]["sha256"], draft["analysis"]["citations"], draft["analysis"]["mentions"]], sort_keys=True)
+
+    def advance(self, db, job_id, position, data, task, artifact, *, code=None, cache_attempt=None):
+        """An answer waits for the analysis agent when the job uses one; anything else is final."""
+        analysing = "draft" in task
+        if artifact and data.get("agent_sha256") and not analysing:
+            task.update(draft=artifact, answer_attempts=task.get("attempts", 0), attempts=0, cached=[cache_attempt] if cache_attempt else [])
+            db.execute("UPDATE visibility_tasks SET data=?,ready_at=0 WHERE job_id=? AND position=?", (encode(task), job_id, position))
+            return
+        if analysing:
+            # Keep this job's own answer, and only take the analysis from the cache.
+            artifact = dict(task["draft"], analysis=dict(artifact["analysis"], retrieved=task["draft"]["analysis"]["retrieved"]))
+            cached = [*task.pop("cached", []), *([cache_attempt] if cache_attempt else [])]
+            task["attempts"] = task.pop("answer_attempts", 0) + task.get("attempts", 0) + task.pop("earlier_attempts", 0)
+            for key in ("draft", "rounds"):
+                task.pop(key, None)
+            self.finish_task(db, job_id, position, task, artifact=artifact, cache_attempt=cached[0] if cached else None, cache_hits=len(cached))
+            return
+        self.finish_task(db, job_id, position, task, artifact=artifact, code=code, cache_attempt=cache_attempt)
+
+    def close_analysis(self, db, job_id, position, data, task, code):
+        rounds = [*task.get("rounds", []), agent.failed_round(code)]
+        self.advance(db, job_id, position, data, task, agent.merge(task["draft"], data["brand"], rounds))
+
+    def analyse(self, job_id, position, lease, attempt_id, data, task, cache_key):
+        """One round of the analysis agent. Every round is saved, so a restart continues from it."""
+        draft, brand, rounds = task["draft"], data["brand"], task.get("rounds", [])
+        trace = {"stage": "analysis", "round": len(rounds) + 1}
+        reserved = agent.reservation(draft, brand, rounds)
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not self.owns(db, job_id, lease) or not self.start_call(db, job_id, position, data, task, attempt_id, reserved, trace):
+                return
+        output, usage, code, retryable, issues, failed = None, {}, None, False, [], None
+        try:
+            output, usage = agent.ask(self.client, draft, brand, rounds, **single_call(self.client))
+            issues = agent.verify(output, draft, brand)
+        except ProviderError as error:
+            output, code, retryable = None, error.code, self.retryable(error)
+            failed = agent.failed_round(code, error)
+        except Exception:
+            output, code = None, "invalid_analysis"
+            failed = agent.failed_round(code)
+        if failed and not retryable:
+            issues = failed["issues"]
+        with self.store.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not self.owns(db, job_id, lease):
+                return
+            self.end_call(db, attempt_id, reserved, usage, code, dict(trace, issues=issues))
+            if retryable and task["attempts"] <= MAX_RETRIES:
+                self.back_off(db, job_id, position, task)
+            elif retryable:
+                self.close_analysis(db, job_id, position, data, task, code)
+            else:
+                rounds = [*rounds, failed or {"output": output, "issues": issues}]
+                if agent.finished(rounds):
+                    artifact = agent.merge(draft, brand, rounds)
+                    if artifact["analysis"]["agent"]["status"] != "unavailable":
+                        db.execute("INSERT INTO visibility_cache (key,attempt_id,data) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                                   (cache_key, attempt_id, encode(artifact)))
+                    self.advance(db, job_id, position, data, task, artifact)
+                else:
+                    task.update(rounds=rounds, earlier_attempts=task.get("earlier_attempts", 0) + task["attempts"], attempts=0)
+                    db.execute("UPDATE visibility_tasks SET data=? WHERE job_id=? AND position=?", (encode(task), job_id, position))
             self.release(db, job_id, data)
 
     @staticmethod
@@ -599,15 +832,19 @@ class VisibilityJobs:
         return bool(db.execute("SELECT 1 FROM visibility_jobs WHERE id=? AND lease=?", (job_id, lease)).fetchone())
 
     @staticmethod
-    def finish_task(db, job_id, position, task, *, artifact=None, code=None, usage=None, cache_attempt=None):
-        logs = [row[0] for row in db.execute(
-            "SELECT status FROM visibility_attempts WHERE job_id=? AND position=?", (job_id, position))]
-        usage = usage or {}
+    def finish_task(db, job_id, position, task, *, artifact=None, code=None, cache_attempt=None, cache_hits=None):
+        # A call without reported tokens makes the task's total unknown, never zero.
+        logs = [json.loads(row[0] or "{}") for row in db.execute(
+            "SELECT t.data FROM visibility_attempts a LEFT JOIN visibility_traces t ON t.attempt_id=a.id "
+            "WHERE a.job_id=? AND a.position=?", (job_id, position))]
+
+        def total(key):
+            parts = [row.get(key) for row in logs]
+            return None if None in parts else sum(parts)
+
         task["usage"] = {
-            "provider_calls": len(logs), "cache_hits": int(cache_attempt is not None), "currency": "USD",
-            "input_tokens": 0 if not logs else count_usage(usage.get("inputTokens")) if logs == ["succeeded"] else None,
-            "output_tokens": 0 if not logs else count_usage(usage.get("outputTokens")) if logs == ["succeeded"] else None,
-            "cost": None,
+            "provider_calls": len(logs), "cache_hits": int(cache_attempt is not None) if cache_hits is None else cache_hits,
+            "currency": "USD", "input_tokens": total("input_tokens"), "output_tokens": total("output_tokens"), "cost": None,
         }
         if artifact:
             task["artifact"] = artifact

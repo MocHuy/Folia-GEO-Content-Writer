@@ -16,6 +16,9 @@ from .domains.brand.visibility import analyze, ANALYSIS_VERSION, SENTIMENT_POLIC
 from .brand_acceptance import text_hash, fingerprint
 
 
+UC07_TOKEN_CAP = 400_000
+
+
 def packet_rows(packet, response=False):
     rows = packet['cases']
     fields = {'case_id','text','text_sha256'} | ({'references'} if response else set())
@@ -142,16 +145,12 @@ class BrandModelEvaluation:
         from .brand_acceptance import ROOT
         self.client = client
         self.embedding_factory = embedding_factory
-        self.campaign = None
         self.directory = Path(directory) if directory is not None else ROOT / '.local/brand-evaluation'
         self.lock = Lock()
         self.progress = None
-        path = self.directory/'uc01-campaign.json'
-        if path.is_file():
-            self.campaign = json.loads(path.read_text(encoding='utf-8'))
-            if self.campaign['state'] == 'running':
-                self.campaign.update(state='interrupted', error='worker_interrupted')
-                self._save('uc01-campaign',self.campaign)
+        self.campaign = self._last_campaign('uc01-campaign')
+        # The UC07 run started from the admin page, kept apart from the UC01 one.
+        self.uc07_campaign = self._last_campaign('uc07-campaign')
 
     def status(self):
         from .brand_acceptance import saved_report
@@ -177,7 +176,7 @@ class BrandModelEvaluation:
                 intent_outdated=bool(intent_saved and intent_saved.get('evaluation_policy') != evaluation_policy({}))
             except (OSError, ValueError, KeyError, TypeError):
                 raise ApiError(503, 'Chưa đọc được minh chứng UC01/UC07. Kiểm tra file báo cáo và phiên bản dữ liệu.') from None
-            return dict(report=report, campaign=self.campaign, progress=self.progress, outdated={'intent': intent_outdated, 'visibility': outdated},
+            return dict(report=report, campaign=self.campaign, uc07_campaign=self.uc07_campaign, progress=self.progress, outdated={'intent': intent_outdated, 'visibility': outdated},
                         unavailable=None if self.client else 'Chưa cấu hình model.',
                         model=getattr(self.client, 'model', None))
 
@@ -201,10 +200,7 @@ class BrandModelEvaluation:
                 if previous is not None:
                     score(gold, suite, previous)
                     if new_run is True or previous.get('evaluation_policy') != evaluation_policy(packet):
-                        history = self.directory / 'history'
-                        history.mkdir(parents=True, exist_ok=True)
-                        archive = history / f'{suite}-{time.time_ns()}.json'
-                        archive.write_text(json.dumps(previous, ensure_ascii=False, indent=2), encoding='utf-8')
+                        self._archive(suite, previous)
                         previous = None
                 if previous is not None:
                     output = envelope(packet, self.client)
@@ -338,6 +334,93 @@ class BrandModelEvaluation:
             finally:
                 with self.lock:
                     self.progress=None
+
+    def reserve_uc07(self, confirmed, token_budget):
+        from .api.errors import ApiError
+        from .domains.brand.mini_web import mini_web_corpus
+        if confirmed is not True:
+            raise ApiError(400, 'Cần xác nhận gửi bộ dữ liệu đánh giá tới model.')
+        if type(token_budget) is not int or not 1 <= token_budget <= UC07_TOKEN_CAP:
+            raise ApiError(400, f'Trần token phải từ 1 đến {UC07_TOKEN_CAP}.')
+        if not self.client:
+            raise ApiError(503, 'Chưa cấu hình model.')
+        if not mini_web_corpus():
+            raise ApiError(409, 'Chưa có gói mini-web trong dự án.')
+        with self.lock:
+            if self.progress is not None:
+                raise ApiError(409, 'Đang có một lượt đánh giá UC01/UC07.')
+            campaign = dict(id=str(time.time_ns()), state='running', phase='scenarios', scenarios_completed=0, labels_completed=0,
+                            token_budget=token_budget, charged_tokens=0, error=None)
+            self.directory.mkdir(parents=True, exist_ok=True)
+            self._save('uc07-campaign', campaign)
+            self.uc07_campaign = campaign
+            self.progress = dict(suite='uc07', phase='scenarios', completed=0, total=6)
+        return campaign
+
+    def run_uc07(self, campaign):
+        """Six mini-web scenarios, then the 50 labelled answers through the analysis agent."""
+        from .brand_scenario_trial import BudgetClient, TokenLedger, run_uc07_answers, run_uc07_labels, run_uc07_state
+        directory = self.directory/'uc07-runs'/campaign['id']
+        ledger = None
+
+        def checkpoint():
+            campaign['charged_tokens'] = ledger.data['charged'] if ledger else 0
+            with self.lock:
+                self.uc07_campaign = campaign.copy()
+                self.progress = dict(suite='uc07', phase=campaign['phase'], total=6 if campaign['phase'] == 'scenarios' else 50,
+                                     completed=campaign['scenarios_completed' if campaign['phase'] == 'scenarios' else 'labels_completed'])
+                self._save('uc07-campaign', campaign)
+
+        def case_done(path=None):
+            if ledger.data.get('refusals'):
+                # A case cut short by the token cap is neither a pass nor a fail.
+                if path:
+                    path.unlink(missing_ok=True)
+                raise RuntimeError('token_budget_exhausted')
+            campaign['scenarios_completed' if path else 'labels_completed'] += 1
+            checkpoint()
+
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            ledger = TokenLedger(directory/'budget.json', campaign['token_budget'])
+            client = BudgetClient(self.client, ledger, directory/'calls')
+            run_uc07_answers(client, directory, mini_web=True, with_agent=True, after_case=case_done)
+            for faults, name in ((False, 'restart-halfway'), (True, 'retry-429')):
+                run_uc07_state(client, directory, faults=faults, mini_web=True)
+                case_done(directory/f'uc07-{name}.json')
+            campaign['phase'] = 'labels'
+            checkpoint()
+            run_uc07_labels(client, directory, after_case=case_done)
+            output = json.loads((directory/'nhan-50-cau'/'ket-qua.json').read_text(encoding='utf-8'))
+            path = self.directory/'visibility.json'
+            if path.is_file():
+                self._archive('visibility', json.loads(path.read_text(encoding='utf-8')))
+            self._save('visibility', output)
+            campaign['state'] = 'completed'
+        except Exception as error:
+            refused = ledger and ledger.data.get('refusals')
+            campaign.update(state='interrupted', error='token_budget_exhausted' if refused else getattr(error, 'code', 'evaluation_failed'))
+        finally:
+            try:
+                checkpoint()
+            finally:
+                with self.lock:
+                    self.progress = None
+
+    def _last_campaign(self, name):
+        path = self.directory/f'{name}.json'
+        if not path.is_file():
+            return None
+        campaign = json.loads(path.read_text(encoding='utf-8'))
+        if campaign['state'] == 'running':
+            # Kept in memory only: UC07 case 5 builds a second app while the real run is still going.
+            campaign.update(state='interrupted', error='worker_interrupted')
+        return campaign
+
+    def _archive(self, suite, output):
+        history = self.directory / 'history'
+        history.mkdir(parents=True, exist_ok=True)
+        (history / f'{suite}-{time.time_ns()}.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
 
     def _save(self, suite, output):
         path = self.directory / (suite + '.json')

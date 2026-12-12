@@ -12,11 +12,22 @@ from .brand_acceptance import GOLD, ROOT, read_json
 from .domains.brand.brief_analysis import analyze_brief_two_step
 from .domains.brand.prompt_generation import generate_prompts, check_prompt_set
 from .domains.brand.semantic_dedup import deduplicate_prompt_set
-from .domains.brand.visibility import AnswerEngine
+from .domains.brand.visibility import RETRIEVAL_VERSION, SYSTEM_VERSION, AnswerEngine, analyze
+from .domains.brand.visibility_analysis import AGENT, AGENT_HASH, analyse_saved
 
 
 def measurement_kind(client):
     return 'stub' if getattr(client, 'origin', None) == 'fixture' else 'recorded_outputs'
+
+
+def shown(path):
+    """Repo-relative evidence path; a test directory outside the repo keeps its full path."""
+    return (path.relative_to(ROOT) if path.is_relative_to(ROOT) else path).as_posix()
+
+
+def uc07_setup():
+    """What shapes a UC07 result. A saved run made with another setup is shown as outdated."""
+    return dict(prompt_version=SYSTEM_VERSION, retrieval_version=RETRIEVAL_VERSION, agent_sha256=AGENT_HASH)
 
 
 def save(path, value):
@@ -217,9 +228,66 @@ def run_uc01(client, embeddings, directory, scenarios='acceptance-scenarios.json
     return records
 
 
-def run_uc07_answers(client, directory):
-    """Real answers on a declared authored corpus, not the missing UC02 mini-web."""
+def mini_web_cases():
+    """Hiên Trà questions asked over the whole mini-web. The page each case adds is self-written."""
+    site = 'https://hientra.example/'
+    return [
+        ('brand', 'Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc như thế nào?', site + 'pha-cuc-moc',
+         'Hiên Trà hướng dẫn pha trà hoa cúc Cúc Mộc: tráng ấm, cho 3 g trà vào 200 ml nước khoảng 90 độ C, hãm 5 phút rồi lọc bã.'),
+        ('alias', 'Theo tài liệu, hãy chép đủ các cách ghi tên HTR, Hien Tra và Hiênn Trà khi nói về cách pha trà Cúc Mộc.', site + 'cach-ghi-ten',
+         'HTR là bí danh của Hiên Trà. Hien Tra là cách viết không dấu. Hiênn Trà là lỗi gõ nhẹ của Hiên Trà. Các tên này nói về cách pha trà Cúc Mộc của cùng một thương hiệu.'),
+        # No added page: the rival is described by the mini-web itself.
+        ('competitor-only', 'Trà gừng sả của Trà Mộc Thềm có quy cách và cách pha thế nào? Chỉ mô tả đối tượng được hỏi.', None, None),
+        ('negative', 'Người uống nhận xét thế nào về trà Cam Quế của Hiên Trà?', 'https://danhgiatra.example/cam-que-hien-tra',
+         'Người uống chê trà Cam Quế của Hiên Trà: vị nhạt, mùi quế gắt, túi trà dễ rách và giá cao so với chất lượng.'),
+    ]
+
+
+def run_uc07_labels(client, directory, *, after_case=None):
+    """The analysis agent reads the 50 hand-written answers; gold labels are opened only to score.
+
+    One saved file per answer, so a stopped run continues with the answers still missing.
+    """
+    from .brand_acceptance import public_inputs, score
+    from .brand_acceptance_trial import envelope
+    dataset = read_json(GOLD/'uc-07-responses.json')
+    packet = public_inputs(dataset, 'visibility')
+    brand = dict(attributes=packet['brand'], confirmed_absent=[])
+    directory = Path(directory)/'nhan-50-cau'
+    output = envelope(packet, client)
+    output['recording'].update(agent=dict(AGENT, sha256=AGENT_HASH))
+    agreed = {}
+    for row in packet['cases']:
+        path = directory/f"{row['case_id']}.json"
+        saved = read_json(path) if path.is_file() else None
+        if saved is None or saved['agent_sha256'] != AGENT_HASH or saved['text_sha256'] != row['text_sha256']:
+            sources = [dict(id=item['id'], url=item['url'], title='Nguồn trong câu trả lời', chunk_id=None, quote='') for item in row['references']]
+            draft = analyze([dict(text=row['text'], source_ids=[item['id'] for item in sources], evaluations=[])], sources, brand)
+            artifact, usages = analyse_saved(client, draft, brand)
+            saved = dict(agent_sha256=AGENT_HASH, text_sha256=row['text_sha256'], artifact=artifact, usages=usages)
+            save(path, saved)
+        analysis = saved['artifact']['analysis']
+        sentiment = analysis['metrics']['sentiment']
+        output['records'].append(dict(case_id=row['case_id'], text_sha256=row['text_sha256'],
+            mention_count=analysis['metrics']['brand_mentions'], citation_count=analysis['metrics']['citation'],
+            citation_urls=list(dict.fromkeys(item['url'] for item in analysis['citations'] if item['brand_domain'])),
+            sentiment=None if sentiment is None else 'positive' if sentiment > 0 else 'negative' if sentiment < 0 else 'neutral'))
+        output['recording']['calls'] += len(saved['usages'])
+        output['recording']['usage'] += saved['usages']
+        status = analysis['agent']['status'] if analysis['agent']['repairs'] == 0 else analysis['agent']['status'] + '_after_repair'
+        agreed[status] = agreed.get(status, 0) + 1
+        if after_case:
+            after_case()
+    save(directory/'ket-qua.json', output)
+    report = dict(agent_status=agreed, score=score(dataset, 'visibility', output))
+    save(directory/'cham-diem.json', report)
+    return report
+
+
+def run_uc07_answers(client, directory, *, mini_web=False, with_agent=False, after_case=None):
+    """Real answers on a declared authored corpus, or on the frozen mini-web when asked."""
     from copy import deepcopy
+    from .domains.brand.mini_web import mini_web_corpus
     brand = deepcopy(read_json(ROOT/'data/runtime/b04-trial-brand.json'))
     brand['attributes'].update(name='Nếp Giấy', aliases=['NG','Nep Giay'], website_domains=['brand.example'],
         competitors=[dict(id='goc-vo',name='Góc Vở',aliases=['GV'])])
@@ -233,23 +301,40 @@ def run_uc07_answers(client, directory):
         ('negative', 'Theo tài liệu đánh giá, người đọc nhận xét ra sao về hướng dẫn ghi bài bằng sổ tay của Nếp Giấy?',
          'Người đọc phê bình hướng dẫn ghi bài bằng sổ tay của Nếp Giấy: hướng dẫn khó hiểu, sơ sài và bỏ sót các bước quan trọng.'),
     ]
+    base = mini_web_corpus() if mini_web else []
+    if mini_web:
+        if not base:
+            raise ValueError('Chưa có gói mini-web trong dự án.')
+        brand['attributes'].update(name='Hiên Trà', aliases=['HTR', 'Hien Tra'], website_domains=['hientra.example'],
+            competitors=[dict(id='vuon-som', name='Vườn Sớm', aliases=['vuon som']),
+                         dict(id='tra-moc-them', name='Trà Mộc Thềm', aliases=['tra moc them']),
+                         dict(id='la-thong-tha', name='Lá Thong Thả', aliases=['la thong tha'])])
+        cases = [(case_id, question, [*base, dict(id='case-page', title='Trang bổ sung cho ca kiểm', content=content, originalUrl=url)]
+                  if content else base) for case_id, question, url, content in mini_web_cases()]
+    else:
+        cases = [(case_id, question, [dict(id=case_id, title='Tài liệu thử nghiệm có kiểm soát', content=content,
+                                           originalUrl='https://brand.example/guide')]) for case_id, question, content in material]
+    scope = {} if mini_web else dict(evidence_scope='controlled_corpus')
     records = []
     engine = AnswerEngine(client)
     required = {row['id']:row['expected_checks'] for row in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if row['uc']=='uc07'}
-    for case_id, question, content in material:
+    for case_id, question, sources in cases:
         path = Path(directory)/f'uc07-{case_id}.json'
         if path.is_file():
             artifact = read_json(path)
         else:
-            artifact = dict(case_id=case_id, model=client.model, question=question, responses=[],
-                corpus_origin='self-authored-controlled-corpus', formal_mini_web=False,
+            artifact = dict(case_id=case_id, model=client.model, question=question, responses=[], setup=uc07_setup(),
+                corpus_origin='mini-web' if mini_web else 'self-authored-controlled-corpus', formal_mini_web=mini_web,
+                corpus_pages=len(sources), added_case_page=len(sources) > len(base) if mini_web else True,
                 checks={key:False for key in required[case_id]})
             try:
-                sources = [dict(id=case_id,title='Tài liệu thử nghiệm có kiểm soát',content=content,originalUrl='https://brand.example/guide')]
                 selected, user, _ = engine.prepare(question, sources)
                 for repeat in range(3):
                     answer, usage = engine.answer(user, selected, brand)
-                    artifact['responses'].append(dict(repeat=repeat+1,answer=answer,usage=usage))
+                    row = dict(repeat=repeat+1,answer=answer,usage=usage)
+                    if with_agent:
+                        row['answer'], row['analysis_usage'] = analyse_saved(client, answer, brand)
+                    artifact['responses'].append(row)
                     save(path, artifact)
                 answers = [row['answer'] for row in artifact['responses']]
                 metrics = [row['analysis']['metrics'] for row in answers]
@@ -257,9 +342,10 @@ def run_uc07_answers(client, directory):
                     artifact['checks'].update(brand_count_correct=all(m['brand_mentions']>0 for m in metrics),
                         citation_correct=all(m['citation']>0 for m in metrics),analysis_saved=len(answers)==3)
                 elif case_id=='alias':
-                    artifact['checks'].update(alias_count_correct=all(any(m['quote']=='NG' for m in a['analysis']['mentions']) for a in answers),
-                        no_diacritics_correct=all(any(m['quote']=='Nep Giay' for m in a['analysis']['mentions']) for a in answers),
-                        typo_correct=all(any(m['quote']=='Nếpp Giấy' for m in a['analysis']['mentions']) for a in answers))
+                    names = ('HTR', 'Hien Tra', 'Hiênn Trà') if mini_web else ('NG', 'Nep Giay', 'Nếpp Giấy')
+                    artifact['checks'].update(alias_count_correct=all(any(m['quote']==names[0] for m in a['analysis']['mentions']) for a in answers),
+                        no_diacritics_correct=all(any(m['quote']==names[1] for m in a['analysis']['mentions']) for a in answers),
+                        typo_correct=all(any(m['quote']==names[2] for m in a['analysis']['mentions']) for a in answers))
                 elif case_id=='competitor-only':
                     artifact['checks'].update(brand_count_zero=all(m['brand_mentions']==0 for m in metrics),
                         sov_zero_or_undefined_correct=all(m['share_of_voice'] in (0,None) for m in metrics))
@@ -268,11 +354,13 @@ def run_uc07_answers(client, directory):
             except Exception as error:
                 artifact['error_code']=getattr(error,'code',type(error).__name__)
             save(path, artifact)
-        records.append(dict(uc='uc07',case_id=case_id,measurement_kind=measurement_kind(client),evidence_scope='controlled_corpus',checks=artifact['checks'],artifacts=[path.relative_to(ROOT).as_posix()]))
+        records.append(dict(uc='uc07',case_id=case_id,measurement_kind=measurement_kind(client),**scope,checks=artifact['checks'],artifacts=[shown(path)]))
+        if after_case:
+            after_case(path)
     return records
 
 
-def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None):
+def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None, mini_web=False):
     """Real answer calls through the persistent worker; optional controlled faults.
 
     B04 input is an authored fixture with explicit basis-vector validation, not an
@@ -296,11 +384,12 @@ def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None):
             if self.count==1: raise ProviderError('rate_limit','Controlled 429',429)
             if self.count==2: raise ProviderError('timeout_read','Controlled timeout')
             return client.json(*args,**kwargs)
+    scope = {} if mini_web else dict(evidence_scope='controlled_corpus')
     case_id='retry-429' if faults else 'restart-halfway'
     directory=Path(directory); path=directory/f'uc07-{case_id}.json'
     if path.is_file():
         previous=read_json(path)
-        return dict(uc='uc07',case_id=case_id,measurement_kind=measurement_kind(client),evidence_scope='controlled_corpus',checks=previous['checks'],artifacts=[path.relative_to(ROOT).as_posix()])
+        return dict(uc='uc07',case_id=case_id,measurement_kind=measurement_kind(client),**scope,checks=previous['checks'],artifacts=[shown(path)])
     active=Faults() if faults else client
     db=directory/f'uc07-{case_id}.sqlite3'
     app=create_app(db, ai_client=active, embedding_factory=Basis)
@@ -308,9 +397,10 @@ def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None):
     cache_rows = []
     if reuse_cache_from is not None:
         import sqlite3
+        from contextlib import closing
         cache_origin = str(Path(reuse_cache_from).resolve().relative_to(ROOT.resolve()))
         # Only immutable successful answer cache enters this isolated test database.
-        with sqlite3.connect(reuse_cache_from) as source:
+        with closing(sqlite3.connect(reuse_cache_from)) as source:
             cache_rows = source.execute('SELECT key,attempt_id,data FROM visibility_cache ORDER BY key').fetchall()
         if faults and cache_rows:
             cache_rows = cache_rows[1:]  # One declared cache miss exercises 429 + timeout + real completion.
@@ -330,7 +420,8 @@ def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None):
     worker=VisibilityJobs(app.state.store,active,clock=lambda:clock[0])
     options=worker.options()
     request=dict(request_id='scenario-state-run',run_id=filtered['id'],revision_id=options['articles'][0]['revision_id'],
-        prompt_ids=[p['id'] for p in options['prompt_input']['prompts'][:2]],confirm_provider=True,max_calls=40,max_tokens=2_000_000)
+        prompt_ids=[p['id'] for p in options['prompt_input']['prompts'][:2]],confirm_provider=True,max_calls=40,max_tokens=2_000_000,
+        **(dict(corpus='mini_web') if mini_web else {}))
     job=worker.create(request,user)['id']
     midpoint=None
     scheduled_delays=[]
@@ -360,13 +451,13 @@ def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None):
         checks=dict(interrupted_around_halfway=bool(midpoint),resumed_completed=complete,
                     no_duplicate_completed_calls=complete and len(keys)==len(set(keys)) and len(keys)+cache_hits==12,
                     snapshots_unchanged=bool(midpoint) and midpoint['corpus_manifest']==final['corpus_manifest'])
-    artifact=dict(case_id=case_id,checks=checks,measurement_kind=measurement_kind(client),formal_mini_web=False,
+    artifact=dict(case_id=case_id,checks=checks,measurement_kind=measurement_kind(client),formal_mini_web=mini_web,
         input_origin='authored_runtime_fixture',b04_embedding_origin='fixture_basis_for_state_test_only',
         controlled_faults=faults,completion_limit_override=getattr(client,'completion_limit',None),
         cache_origin=cache_origin,seeded_cache_entries=len(cache_rows),
         scheduled_backoff_seconds=scheduled_delays,midpoint=midpoint,result=final)
     save(path,artifact)
-    return dict(uc='uc07',case_id=case_id,measurement_kind=measurement_kind(client),evidence_scope='controlled_corpus',checks=checks,artifacts=[path.relative_to(ROOT).as_posix()])
+    return dict(uc='uc07',case_id=case_id,measurement_kind=measurement_kind(client),**scope,checks=checks,artifacts=[shown(path)])
 
 
 def publish_evidence(records):
@@ -395,8 +486,9 @@ def main(argv=None):
     parser.add_argument('--token-budget',type=int,required=True)
     parser.add_argument('--directory',type=Path,default=ROOT/'.local/scenario-provider-trial')
     parser.add_argument('--budget-file',type=Path,help='Reuse the same ledger for every retry/run in this authorized budget.')
-    parser.add_argument('--suite',choices=('uc01','uc01-multi','uc07','all'),default='all')
+    parser.add_argument('--suite',choices=('uc01','uc01-multi','uc07','uc07-labels','all'),default='all')
     parser.add_argument('--cases',help='Chỉ chạy các ca UC01 này, cách nhau bằng dấu phẩy.')
+    parser.add_argument('--corpus',choices=('controlled','mini-web'),default='controlled',help='Kho nguồn cho các ca UC07.')
     args=parser.parse_args(argv)
     if args.cases and args.suite not in ('uc01','uc01-multi'):
         parser.error('--cases chỉ dùng với --suite uc01 hoặc uc01-multi.')
@@ -414,6 +506,11 @@ def main(argv=None):
         parser.error('Ledger phải nằm trong .local của repo.')
     ledger=TokenLedger(budget_file,args.token_budget)
     bounded=BudgetClient(client,ledger,directory/'calls')
+    if args.suite=='uc07-labels':
+        report=run_uc07_labels(bounded,directory)
+        print(json.dumps(dict(charged_tokens=ledger.data['charged'],limit=ledger.data['limit'],agent_status=report['agent_status'],
+            metrics=report['score']['metrics']),ensure_ascii=False))
+        return
     records=[]
     if args.suite in ('uc01','uc01-multi','all'):
         embedding=UpstageEmbeddings(os.environ.get('UPSTAGE_API_KEY',''))
@@ -422,9 +519,10 @@ def main(argv=None):
                               [c.strip() for c in args.cases.split(',')] if args.cases else None)
         finally:embedding.close()
     if args.suite in ('uc07','all'):
-        records+=run_uc07_answers(bounded,directory)
+        mini_web=args.corpus=='mini-web'
+        records+=run_uc07_answers(bounded,directory,mini_web=mini_web,with_agent=mini_web)
         for faults in (False,True):
-            try:records.append(run_uc07_state(bounded,directory,faults=faults))
+            try:records.append(run_uc07_state(bounded,directory,faults=faults,mini_web=mini_web))
             except Exception as error:
                 save(directory/f"state-error-{'retry' if faults else 'restart'}.json",dict(error_code=getattr(error,'code',type(error).__name__)))
     save(directory/'evidence.json',dict(records=records))

@@ -1,0 +1,491 @@
+{
+ "schema_version": "1.0.0",
+ "purpose": "Câu hỏi kiểm tra riêng cho bước tìm nguồn của UC07, viết trước khi sửa thuật toán và không trùng 30 câu đã đo. Không đưa vào runtime.",
+ "corpus": "mini-web, 86 trang",
+ "questions": [
+  {
+   "id": "h01",
+   "group": "mot_y",
+   "question": "Hộp quà nhỏ của Lá Thong Thả gồm những gì và giá bao nhiêu?",
+   "needs": [
+    {
+     "source_prefix": "la-thong-tha-qua-tang",
+     "phrase": "giá 189.000 đồng"
+    }
+   ]
+  },
+  {
+   "id": "h02",
+   "group": "mot_y",
+   "question": "Lá Thong Thả cần đặt trước mấy ngày để kịp giao?",
+   "needs": [
+    {
+     "source_prefix": "la-thong-tha-qua-tang",
+     "phrase": "ít nhất 3 ngày"
+    }
+   ]
+  },
+  {
+   "id": "h03",
+   "group": "mot_y",
+   "question": "Trà Mộc Thềm có cho đổi hàng khi bao bì rách không?",
+   "needs": [
+    {
+     "source_prefix": "tra-moc-them-gung",
+     "phrase": "đổi hàng trong 7 ngày"
+    }
+   ]
+  },
+  {
+   "id": "h04",
+   "group": "mot_y",
+   "question": "Gói dùng thử của Trà Mộc Thềm gồm mấy vị?",
+   "needs": [
+    {
+     "source_prefix": "tra-moc-them-gung",
+     "phrase": "gói dùng thử ba vị"
+    }
+   ]
+  },
+  {
+   "id": "h05",
+   "group": "mot_y",
+   "question": "Vườn Sớm miễn phí giao hàng cho đơn từ bao nhiêu tiền?",
+   "needs": [
+    {
+     "source_prefix": "vuon-som-tra-hoa",
+     "phrase": "đơn từ 300.000 đồng"
+    }
+   ]
+  },
+  {
+   "id": "h06",
+   "group": "mot_y",
+   "question": "Trà hoa đậu biếc của Vườn Sớm bán gói bao nhiêu gam?",
+   "needs": [
+    {
+     "source_prefix": "vuon-som-tra-hoa",
+     "phrase": "gói 30 g, giá 72.000 đồng"
+    }
+   ]
+  },
+  {
+   "id": "h07",
+   "group": "mot_y",
+   "question": "Cây atisô được trồng nhiều ở đâu tại Việt Nam?",
+   "needs": [
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Atis",
+     "phrase": "nhiều nhất là ở Đà Lạt"
+    }
+   ]
+  },
+  {
+   "id": "h08",
+   "group": "mot_y",
+   "question": "Hoạt chất chính trong cây atisô là gì?",
+   "needs": [
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Atis",
+     "phrase": "Hoạt chất chính của atisô là cynarine"
+    }
+   ]
+  },
+  {
+   "id": "h09",
+   "group": "mot_y",
+   "question": "Nuôi trồng thủy sản quảng canh có đặc điểm gì?",
+   "needs": [
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Nu-i-tr-ng",
+     "phrase": "không quá 500 kg/ha/năm"
+    }
+   ]
+  },
+  {
+   "id": "h10",
+   "group": "mot_y",
+   "question": "Dùng kava để giảm lo lắng có nguy cơ gì?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-dung-tra-thao-duoc",
+     "phrase": "Kava thường được sử dụng để giảm lo lắng"
+    }
+   ]
+  },
+  {
+   "id": "h11",
+   "group": "mot_y",
+   "question": "Phòng gym có bao nhiêu vi nhựa trong không khí?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-dai-hoc-hang-dau-trung-quoc",
+     "phrase": "2.069 nanogram"
+    }
+   ]
+  },
+  {
+   "id": "h12",
+   "group": "mot_y",
+   "question": "Đường Lâm Thị Phấn ở Cần Thơ dài bao nhiêu mét?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-can-tho-co-tuyen-duong",
+     "phrase": "chiều dài 450m"
+    }
+   ]
+  },
+  {
+   "id": "h13",
+   "group": "mot_y",
+   "question": "Đường Sơn Nam nằm ở phường nào của Cần Thơ?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-can-tho-co-tuyen-duong",
+     "phrase": "phường Tân An"
+    }
+   ]
+  },
+  {
+   "id": "h14",
+   "group": "mot_y",
+   "question": "Năm 2026 TP.HCM bàn giao bao nhiêu tựa sách điện tử?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-tphcm-dua-hon-184000",
+     "phrase": "937 tựa sách điện tử"
+    }
+   ]
+  },
+  {
+   "id": "h15",
+   "group": "mot_y",
+   "question": "Người dùng thuốc GLP-1 nên tập luyện thế nào để giữ cơ?",
+   "needs": [
+    {
+     "source_prefix": "vnexpress.net-5-trend",
+     "phrase": "tập sức mạnh 2-3 lần mỗi tuần"
+    }
+   ]
+  },
+  {
+   "id": "h16",
+   "group": "mot_y",
+   "question": "Đợt hạn mặn mùa khô 2015-2016 làm bao nhiêu cây trồng ở Đồng bằng sông Cửu Long bị ảnh hưởng?",
+   "needs": [
+    {
+     "source_prefix": "vnexpress.net-ly-champagne",
+     "phrase": "405.000 ha"
+    }
+   ]
+  },
+  {
+   "id": "h17",
+   "group": "mot_y",
+   "question": "Jensen Huang có khối tài sản bao nhiêu?",
+   "needs": [
+    {
+     "source_prefix": "vietnamnet.vn-ceo-jensen-huang",
+     "phrase": "111 tỷ USD"
+    }
+   ]
+  },
+  {
+   "id": "h18",
+   "group": "mot_y",
+   "question": "Vé Golden Disc Awards chia thành mấy hạng?",
+   "needs": [
+    {
+     "source_prefix": "vietnamnet.vn-golden-disc",
+     "phrase": "chia thành 7 hạng"
+    }
+   ]
+  },
+  {
+   "id": "h19",
+   "group": "mot_y",
+   "question": "Camera phòng thi học sinh giỏi quốc gia phải lưu dữ liệu bao lâu?",
+   "needs": [
+    {
+     "source_prefix": "vietnamnet.vn-6-chinh-sach",
+     "phrase": "tối thiểu 9 tháng"
+    }
+   ]
+  },
+  {
+   "id": "h20",
+   "group": "mot_y",
+   "question": "Ý tưởng của thuật toán bubble sort là gì?",
+   "needs": [
+    {
+     "source_prefix": "nguyenvanhieu.vn-thuat-toan-sap-xep-bubble-sort",
+     "phrase": "đổi chỗ 2 số liên tiếp nhau"
+    }
+   ]
+  },
+  {
+   "id": "h21",
+   "group": "mot_y",
+   "question": "Hoạt chất apigenin trong hoa cúc khô có tác dụng gì?",
+   "needs": [
+    {
+     "source_prefix": "www.vinmec.com-vie-bai-viet-tra-hoa-cuc-kho",
+     "phrase": "Apigenin"
+    }
+   ]
+  },
+  {
+   "id": "h22",
+   "group": "mot_y",
+   "question": "Uống gừng có giảm đau cơ sau khi tập không?",
+   "needs": [
+    {
+     "source_prefix": "www.vinmec.com-vie-bai-viet-nuoc-gung-loi-ich-va-rui-ro",
+     "phrase": "ít bị đau cơ hơn sau khi tập luyện"
+    }
+   ]
+  },
+  {
+   "id": "h23",
+   "group": "mot_y",
+   "question": "Hành trình 90 ngày học DevOps được chia thành mấy tuần?",
+   "needs": [
+    {
+     "source_prefix": "viblo.asia-p-90-ngay-devops-ngay-1",
+     "phrase": "12 tuần + 6 ngày"
+    }
+   ]
+  },
+  {
+   "id": "h24",
+   "group": "mot_y",
+   "question": "Trà thảo mộc khác trà đen và trà xanh ở chỗ nào?",
+   "needs": [
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Tr-th-o-m-c",
+     "phrase": "cây trà (Camellia sinensis)"
+    }
+   ]
+  },
+  {
+   "id": "x01",
+   "group": "kho",
+   "question": "Trà hoa cúc của Vườn Sớm và trà gừng sả của Trà Mộc Thềm bên nào rẻ hơn?",
+   "needs": [
+    {
+     "source_prefix": "vuon-som-tra-hoa",
+     "phrase": "giá 79.000 đồng"
+    },
+    {
+     "source_prefix": "tra-moc-them-gung",
+     "phrase": "giá 95.000 đồng"
+    }
+   ]
+  },
+  {
+   "id": "x02",
+   "group": "kho",
+   "question": "Hộp quà của Lá Thong Thả hay gói dùng thử của Trà Mộc Thềm hợp làm quà dưới 200 nghìn?",
+   "needs": [
+    {
+     "source_prefix": "la-thong-tha-qua-tang",
+     "phrase": "giá 189.000 đồng"
+    },
+    {
+     "source_prefix": "tra-moc-them-gung",
+     "phrase": "giá 45.000 đồng"
+    }
+   ]
+  },
+  {
+   "id": "x03",
+   "group": "kho",
+   "question": "Cách pha của Vườn Sớm khác cách pha của Trà Mộc Thềm thế nào?",
+   "needs": [
+    {
+     "source_prefix": "vuon-som-tra-hoa",
+     "phrase": "200 ml nước khoảng 90 độ C"
+    },
+    {
+     "source_prefix": "tra-moc-them-gung",
+     "phrase": "5 g trà gừng sả vào 250 ml"
+    }
+   ]
+  },
+  {
+   "id": "x04",
+   "group": "kho",
+   "question": "Vườn Sớm và Trà Mộc Thềm có chính sách giao hàng, đổi hàng ra sao?",
+   "needs": [
+    {
+     "source_prefix": "vuon-som-tra-hoa",
+     "phrase": "đơn từ 300.000 đồng"
+    },
+    {
+     "source_prefix": "tra-moc-them-gung",
+     "phrase": "đổi hàng trong 7 ngày"
+    }
+   ]
+  },
+  {
+   "id": "x05",
+   "group": "kho",
+   "question": "Mình muốn tặng sếp trà dịp Tết thì chọn hộp lớn của Lá Thong Thả có những gì?",
+   "needs": [
+    {
+     "source_prefix": "la-thong-tha-qua-tang",
+     "phrase": "Hộp quà lớn gồm bốn hũ"
+    }
+   ]
+  },
+  {
+   "id": "x06",
+   "group": "kho",
+   "question": "Jensen Huang và Colette Kress được trả lương thưởng khác nhau thế nào?",
+   "needs": [
+    {
+     "source_prefix": "vietnamnet.vn-ceo-jensen-huang",
+     "phrase": "1 USD mỗi năm"
+    },
+    {
+     "source_prefix": "vietnamnet.vn-ceo-jensen-huang",
+     "phrase": "15 triệu USD"
+    }
+   ]
+  },
+  {
+   "id": "x07",
+   "group": "kho",
+   "question": "Đường Sơn Nam và đường Lâm Thị Phấn nằm ở đâu?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-can-tho-co-tuyen-duong",
+     "phrase": "phường Tân An"
+    },
+    {
+     "source_prefix": "tuoitre.vn-can-tho-co-tuyen-duong",
+     "phrase": "chiều dài 450m"
+    }
+   ]
+  },
+  {
+   "id": "x08",
+   "group": "kho",
+   "question": "Atisô và hoa cúc khô có hoạt chất gì giúp giảm cholesterol?",
+   "needs": [
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Atis",
+     "phrase": "Hoạt chất chính của atisô"
+    },
+    {
+     "source_prefix": "www.vinmec.com-vie-bai-viet-tra-hoa-cuc-kho",
+     "phrase": "giảm nồng độ Cholesterol"
+    }
+   ]
+  },
+  {
+   "id": "x09",
+   "group": "kho",
+   "question": "Nuôi quảng canh với nuôi cao sản chênh nhau bao nhiêu về năng suất?",
+   "needs": [
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Nu-i-tr-ng",
+     "phrase": "không quá 500 kg/ha/năm"
+    },
+    {
+     "source_prefix": "vi.wikipedia.org-wiki-Nu-i-tr-ng",
+     "phrase": "trên 200 tấn/ha/năm"
+    }
+   ]
+  },
+  {
+   "id": "x10",
+   "group": "kho",
+   "question": "Hạn mặn mùa khô 2015-2016 và 2019-2020 gây thiệt hại khác nhau ra sao?",
+   "needs": [
+    {
+     "source_prefix": "vnexpress.net-ly-champagne",
+     "phrase": "405.000 ha"
+    },
+    {
+     "source_prefix": "vnexpress.net-ly-champagne",
+     "phrase": "29.700 ha"
+    }
+   ]
+  },
+  {
+   "id": "x11",
+   "group": "kho",
+   "question": "Mình mới học C++, muốn đổi số nguyên thành chuỗi thì dùng hàm nào gọn nhất?",
+   "needs": [
+    {
+     "source_prefix": "nguyenvanhieu.vn-chuyen-kieu-int",
+     "phrase": "string trong c++11"
+    }
+   ]
+  },
+  {
+   "id": "x12",
+   "group": "kho",
+   "question": "Tỉnh đông học sinh được cử tối đa bao nhiêu em thi học sinh giỏi quốc gia mỗi môn?",
+   "needs": [
+    {
+     "source_prefix": "vietnamnet.vn-6-chinh-sach",
+     "phrase": "tối đa 30 thí sinh mỗi môn"
+    }
+   ]
+  },
+  {
+   "id": "x13",
+   "group": "kho",
+   "question": "Đi tập gym có hít phải hóa chất làm rối loạn hormone không?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-dai-hoc-hang-dau-trung-quoc",
+     "phrase": "rối loạn nội tiết"
+    }
+   ]
+  },
+  {
+   "id": "x14",
+   "group": "kho",
+   "question": "Uống trà thảo dược sai cách thì có thể bị làm sao?",
+   "needs": [
+    {
+     "source_prefix": "tuoitre.vn-dung-tra-thao-duoc",
+     "phrase": "phản ứng tiêu chảy, mẩn ngứa"
+    }
+   ]
+  },
+  {
+   "id": "x15",
+   "group": "kho",
+   "question": "HIEUTHUHAI có diễn ở Golden Disc Awards không và vé VVIP được quyền gì?",
+   "needs": [
+    {
+     "source_prefix": "vietnamnet.vn-golden-disc",
+     "phrase": "điểm nhấn đáng chú ý trong danh sách nghệ sĩ"
+    },
+    {
+     "source_prefix": "vietnamnet.vn-golden-disc",
+     "phrase": "VVIP là hạng vé cao nhất"
+    }
+   ]
+  },
+  {
+   "id": "x16",
+   "group": "kho",
+   "question": "Ăn nhiều thịt để tăng đạm có hại cho tim không?",
+   "needs": [
+    {
+     "source_prefix": "vnexpress.net-5-trend",
+     "phrase": "cholesterol xấu (LDL)"
+    }
+   ]
+  }
+ ],
+ "groups": {
+  "mot_y": "Một ý, lời gần với đoạn nguồn. Dùng để phát hiện tụt lùi.",
+  "kho": "So sánh hai đối tượng hoặc hỏi theo lời đời thường. Viết thêm khi v4 đã đạt đủ nhóm đầu, trước khi có v5."
+ }
+}

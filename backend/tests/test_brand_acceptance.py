@@ -39,7 +39,7 @@ def test_exported_packets_are_blinded_and_not_grouped_by_gold(name,kind):
     for row in packet['cases']:
         assert set(row) == ({'case_id','text','text_sha256'} if kind=='intent' else {'case_id','text','text_sha256','references'})
     assert [c['case_id'] for c in packet['cases']] != [c['id'] for c in gold['cases']]
-    assert gold['peer_review']['status'] == 'pending'
+    assert gold['peer_review']['status'] == 'approved' and 'peer_review' not in packet
 
 
 def test_partial_predictions_use_full_denominator_and_cannot_pass():
@@ -552,3 +552,102 @@ def test_uc01_suite_can_run_a_subset_of_cases(monkeypatch,tmp_path):
     assert seen==['multi-coffee-2-topics','multi-food-3-topics']
     with pytest.raises(ValueError,match='multi-tea'):
         trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS,['multi-tea'])
+
+
+def uc07_stubs(monkeypatch, *, refuse=False, seen=None):
+    """Stand in for the real runners: the admin run is tested here, the runners have their own tests."""
+    import backend.brand_scenario_trial as trial
+    import backend.domains.brand.mini_web as mini_web
+    monkeypatch.setattr(mini_web, 'mini_web_corpus', lambda: [dict(id='page')])
+    def write(directory, case_id):
+        path = Path(directory)/f'uc07-{case_id}.json'
+        path.write_text(json.dumps(dict(case_id=case_id, checks=dict(fixture=True))), encoding='utf-8')
+        return path
+    def answers(client, directory, *, mini_web, with_agent, after_case):
+        assert mini_web and with_agent
+        for case_id in ('brand', 'alias', 'competitor-only', 'negative'):
+            path = write(directory, case_id)
+            if refuse and case_id == 'alias':
+                client.ledger.data['refusals'] = [dict(name='stub')]
+            after_case(path)
+            if seen is not None: seen()
+    def state(client, directory, *, faults, mini_web):
+        assert mini_web
+        write(directory, 'retry-429' if faults else 'restart-halfway')
+    def labels(client, directory, *, after_case):
+        for _ in range(50): after_case()
+        (directory/'nhan-50-cau').mkdir()
+        (directory/'nhan-50-cau'/'ket-qua.json').write_text(json.dumps(dict(marker='new')), encoding='utf-8')
+    monkeypatch.setattr(trial, 'run_uc07_answers', answers)
+    monkeypatch.setattr(trial, 'run_uc07_state', state)
+    monkeypatch.setattr(trial, 'run_uc07_labels', labels)
+
+
+def test_uc07_run_covers_six_cases_then_labels_and_keeps_the_old_grading(tmp_path, monkeypatch):
+    from backend.api.errors import ApiError
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    blocked = []
+    def seen():
+        for start in (lambda: manager.reserve('intent', True), lambda: manager.reserve_uc07(True, 1000)):
+            with pytest.raises(ApiError): start()
+            blocked.append(manager.progress['suite'])
+    uc07_stubs(monkeypatch, seen=seen)
+    manager.directory.mkdir()
+    (manager.directory/'visibility.json').write_text(json.dumps(dict(marker='old')), encoding='utf-8')
+    manager.run_uc07(manager.reserve_uc07(True, 400_000))
+    result = manager.uc07_campaign
+    assert (result['state'], result['scenarios_completed'], result['labels_completed'], result['error']) == ('completed', 6, 50, None)
+    assert set(blocked) == {'uc07'} and manager.progress is None and not manager.client.calls
+    assert read_json(manager.directory/'visibility.json') == dict(marker='new')
+    assert [read_json(path) for path in (manager.directory/'history').glob('visibility-*.json')] == [dict(marker='old')]
+    assert len(list((manager.directory/'uc07-runs'/result['id']).glob('uc07-*.json'))) == 6
+
+
+def test_uc07_run_out_of_tokens_drops_the_cut_case_and_keeps_the_grading(tmp_path, monkeypatch):
+    uc07_stubs(monkeypatch, refuse=True)
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    manager.directory.mkdir()
+    (manager.directory/'visibility.json').write_text(json.dumps(dict(marker='old')), encoding='utf-8')
+    manager.run_uc07(manager.reserve_uc07(True, 1000))
+    result = manager.uc07_campaign
+    assert (result['state'], result['error'], result['scenarios_completed']) == ('interrupted', 'token_budget_exhausted', 1)
+    # The case the cap cut short is neither a pass nor a fail, so it leaves no file.
+    assert [path.name for path in (manager.directory/'uc07-runs'/result['id']).glob('uc07-*.json')] == ['uc07-brand.json']
+    assert read_json(manager.directory/'visibility.json') == dict(marker='old') and manager.progress is None
+
+
+def test_uc07_run_left_by_a_stopped_backend_is_reported_as_interrupted(tmp_path, monkeypatch):
+    uc07_stubs(monkeypatch)
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    manager.reserve_uc07(True, 1000)
+    reopened = BrandModelEvaluation(Classifier(), manager.directory)
+    assert reopened.uc07_campaign['state'] == 'interrupted' and reopened.progress is None
+    # A second app opened during the run must not rewrite the state of the run that is still going.
+    assert read_json(manager.directory/'uc07-campaign.json')['state'] == 'running'
+
+
+@pytest.mark.parametrize('confirmed,budget', [(False, 1000), (None, 1000), (True, 0), (True, True), (True, '1000'), (True, 400_001)])
+def test_uc07_run_needs_confirmation_and_a_valid_cap(tmp_path, monkeypatch, confirmed, budget):
+    from backend.api.errors import ApiError
+    uc07_stubs(monkeypatch)
+    manager = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    with pytest.raises(ApiError): manager.reserve_uc07(confirmed, budget)
+    assert manager.progress is None and manager.uc07_campaign is None and not manager.client.calls
+
+
+def test_uc07_run_endpoint_is_admin_only(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from backend.app import create_app
+    uc07_stubs(monkeypatch)
+    app = create_app(tmp_path/'workspace.sqlite3', ai_client=None, tick_seconds=3600)
+    manager = app.state.brand_model_evaluation = BrandModelEvaluation(Classifier(), tmp_path/'reports')
+    endpoint = '/api/admin/evaluations/brand-model/uc07'
+    body = dict(confirm_provider=True, token_budget=400_000)
+    with TestClient(app, base_url='http://localhost') as client:
+        assert client.post(endpoint, json=body).status_code == 401
+        client.post('/api/auth/login', json=dict(username='user', password='123'))
+        assert client.post(endpoint, json=body).status_code == 403
+        client.post('/api/auth/login', json=dict(username='admin', password='123'))
+        assert client.post(endpoint, json={}).status_code == 400 and manager.uc07_campaign is None
+        assert client.post(endpoint, json=body).status_code == 202
+    assert manager.uc07_campaign['state'] == 'completed' and not manager.client.calls
