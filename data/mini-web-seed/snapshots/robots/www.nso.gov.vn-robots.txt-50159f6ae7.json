@@ -1,0 +1,7 @@
+{
+  "url": "https://www.nso.gov.vn/robots.txt",
+  "checkedAt": "2026-12-10T15:51:22Z",
+  "status": 200,
+  "body": "User-agent: Teleport\nDisallow: /\n\nUser-agent: TeleportPro\nDisallow: /\n\nUser-agent: EmailCollector\nDisallow: /\n\nUser-agent: EmailSiphon\nDisallow: /\n\nUser-agent: WebBandit\nDisallow: /\n\nUser-agent: WebZIP\nDisallow: /\n\nUser-agent: WebReaper\nDisallow: /\n\nUser-agent: WebStripper\nDisallow: /\n\nUser-agent: Web Downloader\nDisallow: /\n\nUser-agent: WebCopier\nDisallow: /\n\nUser-agent: Offline Explorer Pro\nDisallow: /\n\nUser-agent: Offline Explorer\nDisallow: /\n\nUser-agent: HTTrack Website Copier\nDisallow: /\n\nUser-agent: Offline Commander\nDisallow: /\n\nUser-agent: Leech\nDisallow: /\n\nUser-agent: WebSnake\nDisallow: /\n\nUser-agent: BlackWidow\nDisallow: /\n\nUser-agent: HTTP Weazel\nDisallow: /\nUser-agent: *\nDisallow: /wp-admin/\nDisallow: /readme.html\nDisallow: /license.txt\nDisallow: /wp-admin/admin-ajax.php\nDisallow: /wp-admin/images/*\n\n",
+  "sha256": "3942c3a9fb4fd5d914197c771dc3768194f3da07d75c49e2d001368da6af0509"
+}

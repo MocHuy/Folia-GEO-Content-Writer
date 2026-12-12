@@ -1,0 +1,7 @@
+{
+  "url": "https://tuoitre.vn/robots.txt",
+  "checkedAt": "2026-12-10T15:55:12Z",
+  "status": 200,
+  "body": "﻿User-agent: *\nAllow: /\nSitemap: https://tuoitre.vn/sitemaps/index.rss\nSitemap: https://tuoitre.vn/sitemaps/latest-news.rss\nSitemap: https://tuoitre.vn/sitemaps/googlenews.ashx\nSitemap: https://tuoitre.vn/sitemaps/video.rss\nDisallow: /tim-kiem.htm\nDisallow: /print/\nDisallow: /web_js/login/login_sso.js\nDisallow: /web_js/livesport-signal.js\nDisallow: /mob_js/login/login_sso.js\nDisallow: /mob_js/livesport-signal.js\nDisallow: /ImageView.aspx\nDisallow: /ajax-box-mua-sam/",
+  "sha256": "f30227724848cb04e9711bebcc9a97042af5025d84f6e4be52a4ef6effc86f7e"
+}

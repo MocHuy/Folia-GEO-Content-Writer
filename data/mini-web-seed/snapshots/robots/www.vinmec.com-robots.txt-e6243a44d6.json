@@ -1,0 +1,7 @@
+{
+  "url": "https://www.vinmec.com/robots.txt",
+  "checkedAt": "2026-12-10T15:12:51Z",
+  "status": 200,
+  "body": "User-agent: *\nDisallow: /wp-admin/\nDisallow: /vi/dang-nhap/\nDisallow: /en/dang-nhap/\nDisallow: /vi/dang-ky/\nDisallow: /en/dang-ky/\nDisallow: /vie/dang-nhap/\nDisallow: /eng/dang-nhap/\nDisallow: /vie/dang-ky/\nDisallow: /eng/dang-ky/\nAllow: /*.js$\nAllow: /*.css$\nAllow: /",
+  "sha256": "c51870d319dc8a2ca3e484c062340372ad484c7b7bfcbd7578481fdb1b8ed68f"
+}

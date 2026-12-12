@@ -1,0 +1,29 @@
+[Chú thích: GS Robert Kozma mang đến nhiều góc nhìn về AI trong việc nghiên cứu và viết các bài báo khoa học - Ảnh: TRỌNG NHÂN]
+GS Robert Kozma, Đại học Memphis (Mỹ) và Đại học Óbuda (Hungary), vừa nêu nghịch lý này tại Hội thảo Công nghệ số thông minh và hệ thống thông tin do Trường đại học Quốc tế, Đại học Quốc gia TP.HCM tổ chức ngày 10-12.
+## Khi AI làm thay cả người viết lẫn người đọc
+GS Robert Kozma hiện là Tổng biên tập Acta Polytechnica Hungarica (tạp chí Bách khoa Hungary). Ông cũng từng giữ vị trí Tổng biên tập IEEE Transactions on Systems, Man, and Cybernetics: Systems (tạp chí IEEE về Hệ thống, Con người và Điều khiển học, chuyên ngành hệ thống) giai đoạn 2020-2025.
+Từ kinh nghiệm biên tập, ông nhận thấy AI đang giúp các nhà nghiên cứu làm việc hiệu quả hơn. Tuy nhiên, ông cũng gặp không ít trường hợp sử dụng AI không đúng quy định, cả trong các bản thảo gửi đăng lẫn hoạt động phản biện.
+TIN LIÊN QUAN
+Ông gọi đây là một nghịch lý: AI được sử dụng để viết những bài báo dài. Người đọc không đọc hết lại nhờ AI tóm tắt, sau đó tiếp tục dùng AI để đọc phần nội dung đã được rút gọn. Như vậy, AI tham gia từ khâu tạo ra văn bản đến xử lý và xem xét chính văn bản đó.
+Điều khiến ông trăn trở là vai trò của con người trong quy trình này nằm ở đâu? Nếu giao cả việc viết lẫn đọc cho AI, nhà nghiên cứu và người phản biện sẽ trực tiếp đọc bài báo, xem xét nội dung đến mức nào?
+"Bản thân tôi cũng chưa có giải pháp", ông thừa nhận.
+Tuy nhiên, GS Robert Kozma mong muốn AI trở thành công cụ hỗ trợ con người, phục vụ lợi ích của con người. "Chúng ta cần tìm cách để con người không bị gạt ra ngoài", ông nói.
+## Người học cần hiểu công nghệ thay vì chỉ biết sử dụng
+[Chú thích: AI ngày càng tham gia sâu vào các hoạt động nghiên cứu - Ảnh: YALE NEWS]
+Tại hội thảo, một khách tham dự đặt câu hỏi: Nếu AI có thể hỗ trợ từ khâu đặt câu hỏi, xử lý tài liệu đến thực hiện nghiên cứu, người học sẽ tiếp thu được gì nếu không tự mình trải qua thất bại và tìm cách giải quyết khó khăn?
+Trả lời vấn đề này, GS Robert Kozma kể rằng trước đây, khi giảng dạy về mạng nơron và các hệ thống nâng cao, ông từng yêu cầu sinh viên tự viết mã cho một số thuật toán học cơ bản. Qua đó, người học có thể hiểu cách các thuật toán vận hành.
+Theo ông, sinh viên cần được tiếp xúc với nền tảng của mỗi công nghệ. Nếu chỉ sử dụng công cụ ở mức vận dụng, người học có thể làm theo một bộ công thức để nhận kết quả nhưng không hiểu cơ chế hoạt động phía sau.
+"Các em không hiểu điều gì đang diễn ra. Các em chỉ bấm vài nút, và điều đó không tốt", ông nói.
+GS Robert Kozma đánh giá cao khả năng sử dụng thành thạo các công cụ công nghệ, nhưng cho rằng sinh viên vẫn cần xây dựng năng lực từ những kiến thức cơ bản. Vì vậy, giảng viên phải tìm cách bảo đảm người học trải qua quá trình này, dù các em có thể muốn đi đường tắt.
+Với những đồ án môn học có sử dụng AI, ông gợi ý giảng viên nên yêu cầu sinh viên trả lời trực tiếp các câu hỏi về sản phẩm đã nộp. Chẳng hạn, giảng viên có thể chọn một nội dung ở trang thứ hai của bài làm và đặt câu hỏi ngay tại chỗ.
+Ông liên hệ với hình thức thi mà mình từng trải qua, trong đó giáo sư đặt câu hỏi và người học phải trực tiếp trả lời, viết đáp án. Theo ông, hình thức trao đổi này cần được bổ sung vào hoạt động đánh giá để xác định sinh viên thực sự hiểu đến đâu những nội dung trong sản phẩm của mình.
+## Làm sao để công nghệ phục vụ con người?
+[Chú thích: TS Nguyễn Quốc Chính - Hiệu trưởng Trường đại học Quốc tế - phát biểu khai mạc hội thảo - Ảnh: TRỌNG NHÂN]
+Hội thảo Công nghệ số thông minh và hệ thống thông tin có sự tham gia của 7 diễn giả đến từ nhiều quốc gia và vùng lãnh thổ, với các bài trình bày về AI, khoa học dữ liệu, hệ thống thông tin và công nghệ số.
+Đây cũng là hoạt động khởi động cho Hội nghị quốc tế IDTIS 2027, dự kiến diễn ra từ ngày 1 đến 3-11-2027 tại Trường đại học Quốc tế, Đại học Quốc gia TP.HCM.
+Phát biểu khai mạc hội thảo, TS Nguyễn Quốc Chính - Hiệu trưởng nhà trường - đặt ra những vấn đề cần sự hợp tác giữa các nhóm nghiên cứu: "Làm thế nào để các hệ thống thông minh đáng tin cậy hơn? Làm thế nào để biến dữ liệu thành tri thức và bảo đảm công nghệ phục vụ con người?".
+Theo ông, một cơ sở giáo dục hay một quốc gia khó có thể tự giải quyết những vấn đề này. Thay vào đó, cần có sự hợp tác lâu dài giữa các nhà khoa học quốc tế với đồng nghiệp và nhà nghiên cứu Việt Nam.
+Qua đó, các cơ sở giáo dục đại học có thể nâng cao chất lượng đào tạo, nghiên cứu theo chuẩn quốc tế, đồng thời đưa kết quả nghiên cứu vào ứng dụng để phục vụ xã hội.
+Doanh nghiệp Mỹ tham gia phát triển hạ tầng trí tuệ nhân tạo AI ở Đà Nẵng
+Đà Nẵng đề nghị đẩy nhanh tiến độ triển khai dự án trung tâm dữ liệu phục vụ trí tuệ nhân tạo tại Khu công nghệ cao Đà Nẵng, đồng thời nghiên cứu mở rộng dự án với tổng vốn đầu tư dự kiến khoảng 1,2 tỉ USD.
+Đọc tiếp Về trang Chủ đề

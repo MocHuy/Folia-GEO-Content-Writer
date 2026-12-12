@@ -1,0 +1,7 @@
+{
+  "url": "https://thanhnien.vn/robots.txt",
+  "checkedAt": "2026-12-10T15:55:08Z",
+  "status": 200,
+  "body": "User-agent: *\nAllow: /\nDisallow: /tim-kiem.htm\nSitemap: https://thanhnien.vn/sitemap.xml\nSitemap: https://thanhnien.vn/google-news-sitemap.xml\n",
+  "sha256": "4a913a7991a6f1f5c0ece3c1e798e4c541e398f8f33e8743e8f10eb3e66d4345"
+}
