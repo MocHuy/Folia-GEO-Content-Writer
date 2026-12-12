@@ -4,7 +4,7 @@ Xem [bản đồ use case](../architecture/use-case-map.md) để lần theo API
 
 | UC | Phụ trách | Trạng thái trong repo | Kiểm thử tham khảo |
 | --- | --- | --- | --- |
-| UC-01 · Phân tích thương hiệu và sinh prompt | Đông | Có B02/B03/B04 và eval; checkpoint 40/40 intent trên nhãn nháp, lượt năm tình huống được đối chiếu đạt 3/5, chưa nghiệm thu. | [Báo cáo UC01](../domains/01-brand-and-visibility/bao-cao-uc-01.md), [test B04](../../backend/tests/test_b04_workspace.py) |
+| UC-01 · Phân tích thương hiệu và sinh prompt | Đông | Có B02/B03/B04 và eval; ngày 12/12/2026 đạt 15/15 ca của 5 kịch bản và 11/12 ca nhiều chủ đề; chưa chấm tay, nhãn ý định chờ kiểm chéo, chưa nghiệm thu. | [Báo cáo UC01](../domains/01-brand-and-visibility/bao-cao-uc-01.md), [test B04](../../backend/tests/test_b04_workspace.py) |
 | UC-02 · Nghiên cứu nguồn và kho tri thức | Dương | Có tìm, thu thập, lưu snapshot và truy xuất nguồn. | [Nghiên cứu](../../backend/tests/test_research.py), [Snapshot](../../backend/tests/test_source_snapshots.py), [Truy xuất](../../backend/tests/test_retrieval_service.py) |
 | UC-03 · Dàn ý và viết bài GEO | Quỳnh | Có luồng từ dàn ý đến bản thảo. | [Writer](../../backend/tests/test_n4_writer.py), [Workflow](../../backend/tests/test_n4_live.py) |
 | UC-04 · Kiểm chứng thông tin | Dương | Có trích xuất khẳng định, kiểm chứng và báo cáo bằng chứng. | [Fact-checker](../../backend/tests/test_factcheck_m1.py), [Báo cáo](../../backend/tests/test_verification_contract.py) |

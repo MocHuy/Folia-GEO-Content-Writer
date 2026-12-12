@@ -1,0 +1,5726 @@
+{
+  "case_id": "full",
+  "input": {
+    "brief": "Tên thương hiệu: Nếp Giấy.\nGiới thiệu: Thương hiệu sổ tay hư cấu của nhóm, phục vụ sinh viên tại Việt Nam.\nSản phẩm (giá giả định trong brand kit): sổ A5 kẻ dòng 40000 đồng; sổ A6 bỏ túi 25000 đồng; sổ giấy chấm 55000 đồng; sổ lịch tuần 60000 đồng; sổ bìa cứng 70000 đồng.\nChân dung 1: Sinh viên ghi bài trên lớp, cần sổ nhẹ và đủ chỗ viết.\nChân dung 2: Người lập lịch học, cần theo dõi bài tập và hạn nộp.\nGiọng thương hiệu: Gần gũi, rõ ràng; xưng mình-bạn; tránh tuyên bố chữa bệnh và tốt nhất.\nĐối thủ hư cấu: Góc Vở (GV), Trang Nhỏ (TN), Sổ Mây (SM).\nWebsite thử nghiệm của nhóm: https://brand.example/.\nChưa có bằng chứng độc lập về xếp hạng thị trường.\n",
+    "topics": [
+      "Chọn sổ ghi bài và lên lịch học."
+    ]
+  },
+  "model": "solar-pro4",
+  "measurement_kind": "recorded_outputs",
+  "assessment_version": "uc01-v3",
+  "checks": {
+    "schema_valid": true,
+    "prompt_count_at_least_30": true,
+    "intent_quota_valid": true,
+    "brand_rule_valid": true,
+    "all_pairs_below_0_9": true,
+    "provenance_valid": true,
+    "intent_semantics_valid": true,
+    "dedup_complete": true
+  },
+  "extraction": {
+    "profile": {
+      "schema_version": "1.0.0",
+      "id": "brand-fc2c8cadea5c4af992f9fcd3152a6f23",
+      "version": 1,
+      "sources": [
+        {
+          "id": "brief-1",
+          "kind": "brief",
+          "reference": "user:brief",
+          "text": "Tên thương hiệu: Nếp Giấy.\nGiới thiệu: Thương hiệu sổ tay hư cấu của nhóm, phục vụ sinh viên tại Việt Nam.\nSản phẩm (giá giả định trong brand kit): sổ A5 kẻ dòng 40000 đồng; sổ A6 bỏ túi 25000 đồng; sổ giấy chấm 55000 đồng; sổ lịch tuần 60000 đồng; sổ bìa cứng 70000 đồng.\nChân dung 1: Sinh viên ghi bài trên lớp, cần sổ nhẹ và đủ chỗ viết.\nChân dung 2: Người lập lịch học, cần theo dõi bài tập và hạn nộp.\nGiọng thương hiệu: Gần gũi, rõ ràng; xưng mình-bạn; tránh tuyên bố chữa bệnh và tốt nhất.\nĐối thủ hư cấu: Góc Vở (GV), Trang Nhỏ (TN), Sổ Mây (SM).\nWebsite thử nghiệm của nhóm: https://brand.example/.\nChưa có bằng chứng độc lập về xếp hạng thị trường.\n"
+        }
+      ],
+      "attributes": {
+        "name": "Nếp Giấy",
+        "tagline": null,
+        "description": "Thương hiệu sổ tay hư cấu của nhóm, phục vụ sinh viên tại Việt Nam.",
+        "audience": null,
+        "voice": "Gần gũi, rõ ràng; xưng mình-bạn; tránh tuyên bố chữa bệnh và tốt nhất.",
+        "aliases": [],
+        "products": [
+          "sổ A5 kẻ dòng 40000 đồng",
+          "sổ A6 bỏ túi 25000 đồng",
+          "sổ giấy chấm 55000 đồng",
+          "sổ lịch tuần 60000 đồng",
+          "sổ bìa cứng 70000 đồng"
+        ],
+        "forbidden": [
+          "tuyên bố chữa bệnh",
+          "tốt nhất"
+        ],
+        "website_domains": [
+          "brand.example"
+        ],
+        "personas": [
+          {
+            "id": "persona-1",
+            "name": "Sinh viên ghi bài trên lớp",
+            "need": "cần sổ nhẹ và đủ chỗ viết"
+          },
+          {
+            "id": "persona-2",
+            "name": "Người lập lịch học",
+            "need": "cần theo dõi bài tập và hạn nộp"
+          }
+        ],
+        "competitors": [
+          {
+            "id": "competitor-1",
+            "name": "Góc Vở",
+            "aliases": [
+              "GV"
+            ]
+          },
+          {
+            "id": "competitor-2",
+            "name": "Trang Nhỏ",
+            "aliases": [
+              "TN"
+            ]
+          },
+          {
+            "id": "competitor-3",
+            "name": "Sổ Mây",
+            "aliases": [
+              "SM"
+            ]
+          }
+        ],
+        "claims": []
+      },
+      "provenance": [
+        {
+          "path": "/attributes/name",
+          "source_id": "brief-1",
+          "quote": "Nếp Giấy",
+          "start": 17,
+          "end": 25
+        },
+        {
+          "path": "/attributes/description",
+          "source_id": "brief-1",
+          "quote": "Thương hiệu sổ tay hư cấu của nhóm, phục vụ sinh viên tại Việt Nam.",
+          "start": 39,
+          "end": 106
+        },
+        {
+          "path": "/attributes/voice",
+          "source_id": "brief-1",
+          "quote": "Gần gũi, rõ ràng; xưng mình-bạn; tránh tuyên bố chữa bệnh và tốt nhất.",
+          "start": 426,
+          "end": 496
+        },
+        {
+          "path": "/attributes/products/0",
+          "source_id": "brief-1",
+          "quote": "sổ A5 kẻ dòng 40000 đồng",
+          "start": 148,
+          "end": 172
+        },
+        {
+          "path": "/attributes/products/1",
+          "source_id": "brief-1",
+          "quote": "sổ A6 bỏ túi 25000 đồng",
+          "start": 174,
+          "end": 197
+        },
+        {
+          "path": "/attributes/products/2",
+          "source_id": "brief-1",
+          "quote": "sổ giấy chấm 55000 đồng",
+          "start": 199,
+          "end": 222
+        },
+        {
+          "path": "/attributes/products/3",
+          "source_id": "brief-1",
+          "quote": "sổ lịch tuần 60000 đồng",
+          "start": 224,
+          "end": 247
+        },
+        {
+          "path": "/attributes/products/4",
+          "source_id": "brief-1",
+          "quote": "sổ bìa cứng 70000 đồng",
+          "start": 249,
+          "end": 271
+        },
+        {
+          "path": "/attributes/forbidden/0",
+          "source_id": "brief-1",
+          "quote": "tuyên bố chữa bệnh",
+          "start": 465,
+          "end": 483
+        },
+        {
+          "path": "/attributes/forbidden/1",
+          "source_id": "brief-1",
+          "quote": "tốt nhất",
+          "start": 487,
+          "end": 495
+        },
+        {
+          "path": "/attributes/website_domains/0",
+          "source_id": "brief-1",
+          "quote": "brand.example",
+          "start": 592,
+          "end": 605
+        },
+        {
+          "path": "/attributes/personas/0/name",
+          "source_id": "brief-1",
+          "quote": "Sinh viên ghi bài trên lớp",
+          "start": 286,
+          "end": 312
+        },
+        {
+          "path": "/attributes/personas/0/need",
+          "source_id": "brief-1",
+          "quote": "cần sổ nhẹ và đủ chỗ viết",
+          "start": 314,
+          "end": 339
+        },
+        {
+          "path": "/attributes/personas/1/name",
+          "source_id": "brief-1",
+          "quote": "Người lập lịch học",
+          "start": 354,
+          "end": 372
+        },
+        {
+          "path": "/attributes/personas/1/need",
+          "source_id": "brief-1",
+          "quote": "cần theo dõi bài tập và hạn nộp",
+          "start": 374,
+          "end": 405
+        },
+        {
+          "path": "/attributes/competitors/0/name",
+          "source_id": "brief-1",
+          "quote": "Góc Vở",
+          "start": 513,
+          "end": 519
+        },
+        {
+          "path": "/attributes/competitors/0/aliases/0",
+          "source_id": "brief-1",
+          "quote": "GV",
+          "start": 521,
+          "end": 523
+        },
+        {
+          "path": "/attributes/competitors/1/name",
+          "source_id": "brief-1",
+          "quote": "Trang Nhỏ",
+          "start": 526,
+          "end": 535
+        },
+        {
+          "path": "/attributes/competitors/1/aliases/0",
+          "source_id": "brief-1",
+          "quote": "TN",
+          "start": 537,
+          "end": 539
+        },
+        {
+          "path": "/attributes/competitors/2/name",
+          "source_id": "brief-1",
+          "quote": "Sổ Mây",
+          "start": 542,
+          "end": 548
+        },
+        {
+          "path": "/attributes/competitors/2/aliases/0",
+          "source_id": "brief-1",
+          "quote": "SM",
+          "start": 550,
+          "end": 552
+        }
+      ],
+      "confirmed_absent": [],
+      "missing_info": [
+        "aliases",
+        "audience",
+        "claims",
+        "tagline"
+      ],
+      "clarification_questions": [
+        {
+          "field": "aliases",
+          "question": "Khách hàng còn gọi thương hiệu bằng tên viết tắt hay tên nào khác?"
+        },
+        {
+          "field": "audience",
+          "question": "Khách hàng mục tiêu chính của thương hiệu là ai?"
+        },
+        {
+          "field": "claims",
+          "question": "Thương hiệu muốn nêu ưu điểm nào, kèm tài liệu chứng minh?"
+        },
+        {
+          "field": "tagline",
+          "question": "Thương hiệu đang dùng khẩu hiệu nào (nếu có)?"
+        }
+      ],
+      "errors": []
+    },
+    "suggestions": [],
+    "origin": "provider",
+    "attempts": 2,
+    "repairs": 0,
+    "usage": [
+      {
+        "phase": "routing",
+        "usage": {
+          "inputTokens": 1648,
+          "outputTokens": 268,
+          "totalTokens": 1916,
+          "requestCount": 1,
+          "latencyMs": 2324
+        }
+      },
+      {
+        "phase": "extraction",
+        "usage": {
+          "inputTokens": 3999,
+          "outputTokens": 1098,
+          "totalTokens": 5097,
+          "requestCount": 1,
+          "latencyMs": 5306
+        }
+      }
+    ],
+    "trace": [
+      {
+        "event": "generate",
+        "phase": "routing",
+        "attempt": 1
+      },
+      {
+        "event": "validated",
+        "phase": "routing",
+        "attempt": 1
+      },
+      {
+        "event": "generate",
+        "attempt": 2,
+        "phase": "extraction"
+      },
+      {
+        "event": "validated",
+        "attempt": 2,
+        "phase": "extraction"
+      }
+    ],
+    "limits": {
+      "briefs": 1,
+      "stages": 2,
+      "max_repairs": 2,
+      "max_json_calls": 4,
+      "max_transport_attempts": 12,
+      "output_tokens_per_call": {
+        "routing": 1200,
+        "extraction": 7000
+      },
+      "max_requested_output_tokens": 22200
+    },
+    "routing": {
+      "assignments": [
+        {
+          "field": "name",
+          "state": "present",
+          "segment_id": "line-1"
+        },
+        {
+          "field": "description",
+          "state": "present",
+          "segment_id": "line-2"
+        },
+        {
+          "field": "products",
+          "state": "present",
+          "segment_id": "line-3"
+        },
+        {
+          "field": "personas",
+          "state": "present",
+          "segment_id": "line-4"
+        },
+        {
+          "field": "personas",
+          "state": "present",
+          "segment_id": "line-5"
+        },
+        {
+          "field": "voice",
+          "state": "present",
+          "segment_id": "line-6"
+        },
+        {
+          "field": "forbidden",
+          "state": "present",
+          "segment_id": "line-6"
+        },
+        {
+          "field": "competitors",
+          "state": "present",
+          "segment_id": "line-7"
+        },
+        {
+          "field": "website_domains",
+          "state": "present",
+          "segment_id": "line-8"
+        }
+      ],
+      "unassigned_segment_ids": [
+        "line-9"
+      ],
+      "semantic_review": "required",
+      "design": "two_step_not_end_to_end_model_verified"
+    }
+  },
+  "generation": {
+    "prompt_set": {
+      "schema_version": "1.0.0",
+      "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+      "version": 1,
+      "errors": [],
+      "brand_profile": {
+        "id": "brand-fc2c8cadea5c4af992f9fcd3152a6f23",
+        "version": 1
+      },
+      "topics": [
+        "Chọn sổ ghi bài và lên lịch học."
+      ],
+      "prompts": [
+        {
+          "id": "p1",
+          "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ A5 kẻ dòng",
+            "sổ A6 bỏ túi",
+            "kích thước",
+            "trọng lượng",
+            "mang theo"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p2",
+          "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "chia trang",
+            "kẻ dòng",
+            "tổng kết bài tập"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p3",
+          "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ giấy chấm",
+            "sổ kẻ dòng",
+            "ghi bài"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p4",
+          "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ lịch tuần",
+            "ô ghi hạn",
+            "hạn nộp"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p5",
+          "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ bìa cứng",
+            "độ dày giấy",
+            "bút bi",
+            "bút mực"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p6",
+          "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ A6",
+            "bỏ túi",
+            "gắn vào túi áo",
+            "bìa sách"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p7",
+          "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "bút highlight",
+            "đánh dấu",
+            "sổ kẻ dòng"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p8",
+          "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ giấy",
+            "nhăn",
+            "cong",
+            "balo"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p9",
+          "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sắp xếp trang",
+            "tìm bài cũ",
+            "đánh số trang"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ lịch tuần",
+            "sổ kẻ dòng",
+            "lên kế hoạch học"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ",
+            "nơi khô ráo",
+            "giấy bị nhăn",
+            "bảo quản sổ"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ A5",
+            "sổ A6",
+            "kích cỡ",
+            "túi xách"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "trang danh sách sản phẩm sổ",
+            "Nếp Giấy",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trang hướng dẫn",
+            "Nếp Giấy",
+            "chọn sổ"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "mục câu hỏi thường gặp",
+            "sổ",
+            "Nếp Giấy",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trang sản phẩm sổ",
+            "Góc Vở",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "trang giới thiệu sổ",
+            "Trang Nhỏ",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trang thông tin sổ",
+            "Sổ Mây",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ A5",
+            "sổ A6",
+            "ngân sách",
+            "giá"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ giấy chấm",
+            "sổ kẻ dòng",
+            "đáng mua",
+            "giá"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ lịch tuần",
+            "sổ bìa cứng",
+            "theo dõi hạn nộp",
+            "giá"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "người mới",
+            "mua sổ",
+            "ghi bài"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ A5 kẻ dòng",
+            "sổ giấy chấm",
+            "mang theo mỗi ngày",
+            "nên mua"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ bìa cứng",
+            "sổ bỏ túi",
+            "ghi bài ngắn",
+            "chọn sổ"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "đặt mua",
+            "sổ A5",
+            "online",
+            "bước"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trả tiền",
+            "nhận sổ",
+            "điểm giao"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "giao nhanh",
+            "trong ngày",
+            "yêu cầu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "đặt số lượng lớn",
+            "sổ làm quà",
+            "đặt hàng"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "mã giảm giá",
+            "đặt sổ",
+            "online",
+            "nhập"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "mua sổ",
+            "cửa hàng",
+            "tìm"
+          ],
+          "mentions_brand": false
+        }
+      ]
+    },
+    "report": {
+      "passed": true,
+      "issues": [],
+      "total": 30,
+      "intent_counts": {
+        "informational": 12,
+        "navigational": 6,
+        "commercial": 6,
+        "transactional": 6
+      },
+      "intent_ratios": {
+        "informational": 0.4,
+        "navigational": 0.2,
+        "commercial": 0.2,
+        "transactional": 0.2
+      },
+      "brand_mention_count": 3,
+      "brand_mention_ratio": 0.1,
+      "detected_mentions": [
+        {
+          "prompt_id": "p1",
+          "index": 0,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p2",
+          "index": 1,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p3",
+          "index": 2,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p4",
+          "index": 3,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p5",
+          "index": 4,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p6",
+          "index": 5,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p7",
+          "index": 6,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p8",
+          "index": 7,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p9",
+          "index": 8,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p10",
+          "index": 9,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p11",
+          "index": 10,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p12",
+          "index": 11,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p13",
+          "index": 12,
+          "mentions_brand": true
+        },
+        {
+          "prompt_id": "p14",
+          "index": 13,
+          "mentions_brand": true
+        },
+        {
+          "prompt_id": "p15",
+          "index": 14,
+          "mentions_brand": true
+        },
+        {
+          "prompt_id": "p16",
+          "index": 15,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p17",
+          "index": 16,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p18",
+          "index": 17,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p19",
+          "index": 18,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p20",
+          "index": 19,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p21",
+          "index": 20,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p22",
+          "index": 21,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p23",
+          "index": 22,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p24",
+          "index": 23,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p25",
+          "index": 24,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p26",
+          "index": 25,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p27",
+          "index": 26,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p28",
+          "index": 27,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p29",
+          "index": 28,
+          "mentions_brand": false
+        },
+        {
+          "prompt_id": "p30",
+          "index": 29,
+          "mentions_brand": false
+        }
+      ],
+      "semantic_quality": "model_assisted_intent_review",
+      "semantic_dedup": "not_run",
+      "intent_diagnostics": [],
+      "quality_review": {
+        "status": "accepted",
+        "origin": "model_assisted",
+        "calls": 1,
+        "usage": {
+          "inputTokens": 5628,
+          "outputTokens": 74,
+          "totalTokens": 5702
+        },
+        "judgments": [
+          {
+            "id": "p1",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p2",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p3",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p4",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p5",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p6",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p7",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p8",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p9",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p10",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p11",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p12",
+            "observed_intent": "informational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p13",
+            "observed_intent": "navigational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p14",
+            "observed_intent": "navigational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p15",
+            "observed_intent": "navigational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p16",
+            "observed_intent": "navigational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p17",
+            "observed_intent": "navigational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p18",
+            "observed_intent": "navigational",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p19",
+            "observed_intent": "commercial",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p20",
+            "observed_intent": "commercial",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p21",
+            "observed_intent": "commercial",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p22",
+            "observed_intent": "commercial",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p23",
+            "observed_intent": "commercial",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p24",
+            "observed_intent": "commercial",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p25",
+            "observed_intent": "transactional",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p26",
+            "observed_intent": "transactional",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p27",
+            "observed_intent": "transactional",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p28",
+            "observed_intent": "transactional",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p29",
+            "observed_intent": "transactional",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          },
+          {
+            "id": "p30",
+            "observed_intent": "transactional",
+            "intent": "pass",
+            "natural_clear": "pass",
+            "useful_on_topic": "pass",
+            "grounded_presuppositions": "pass",
+            "reason": ""
+          }
+        ],
+        "accepted_ids": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7",
+          "p8",
+          "p9",
+          "p10",
+          "p11",
+          "p12",
+          "p13",
+          "p14",
+          "p15",
+          "p16",
+          "p17",
+          "p18",
+          "p19",
+          "p20",
+          "p21",
+          "p22",
+          "p23",
+          "p24",
+          "p25",
+          "p26",
+          "p27",
+          "p28",
+          "p29",
+          "p30"
+        ],
+        "rejected_ids": [],
+        "uncertain_ids": [],
+        "error": null,
+        "max_output_tokens": 800,
+        "reused_ids": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7",
+          "p8",
+          "p9",
+          "p10",
+          "p12",
+          "p13",
+          "p14",
+          "p15",
+          "p16",
+          "p17",
+          "p18",
+          "p19",
+          "p20",
+          "p21",
+          "p22",
+          "p23",
+          "p24",
+          "p25",
+          "p26",
+          "p27",
+          "p28",
+          "p29",
+          "p30"
+        ],
+        "waived_ids": []
+      },
+      "diversity_plan": [
+        {
+          "slot": 1,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Sổ A5 kẻ dòng và sổ A6 bỏ túi nào nhẹ hơn để mang theo mỗi ngày?",
+          "answer_goal": "Giải thích rõ trọng lượng và kích thước hai loại sổ để người dùng dễ so sánh khi chọn.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 2,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Cách chia trang kẻ dòng giúp ghi bài và ô tổng kết bài tập gọn hơn?",
+          "answer_goal": "Hướng dẫn cách chia cột hoặc ô trên trang để vừa ghi chép vừa theo dõi tiến độ bài tập.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 3,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Sổ giấy chấm có khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+          "answer_goal": "Nêu điểm khác nhau về cách viết, độ tự do và phù hợp với từng dạng ghi chép.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 4,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Tại sao sổ lịch tuần thường có nhiều ô cho việc ghi hạn nộp?",
+          "answer_goal": "Giải thích thiết kế các ô trong sổ lịch tuần để người dùng dễ nhắc hạn chót.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 5,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực?",
+          "answer_goal": "Cho biết mức độ mỏng hoặc dày của giấy và tác động đến việc mực đen hoặc bẩn trang.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 6,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Cách gắn sổ bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+          "answer_goal": "Hướng dẫn cách cầm hoặc để sổ A6 bỏ túi cho tiện và an toàn khi di chuyển.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 7,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Sổ kẻ dòng có nên dùng bút highlight để đánh dấu bài quan trọng không?",
+          "answer_goal": "Nêu tác dụng và lưu ý khi dùng bút đánh dấu trên giấy sổ để tránh làm mờ chữ.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 8,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+          "answer_goal": "Giải thích nguyên nhân do độ mỏng, độ ẩm hoặc cách xếp và cách tránh tình trạng này.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 9,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Cách sắp xếp trang trong sổ để dễ tìm lại bài cũ khi cần?",
+          "answer_goal": "Gợi ý cách đánh số trang, dùng thẻ chia hoặc dấu hiệu để tra cứu nhanh bài trước.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 10,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+          "answer_goal": "So sánh cách dùng hai loại sổ cho việc lên lịch và ghi chép chi tiết.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 11,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Có nên để sổ khô nơi ẩm ướt để tránh giấy bị nhũ không?",
+          "answer_goal": "Cho biết cách bảo quản sổ ở điều kiện khô ráo và những điều cần tránh.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 12,
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+          "answer_goal": "Giải thích sự khác biệt về kích thước và khả năng để vào túi hoặc ngăn sách.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 13,
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "owner": "Nếp Giấy",
+          "aspect": "Nếp Giấy",
+          "answer_goal": "Tìm trang danh sách sản phẩm sổ của Nếp Giấy để xem các loại sổ có sẵn.",
+          "brand_name_allowed": true
+        },
+        {
+          "slot": 14,
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "owner": "Nếp Giấy",
+          "aspect": "Nếp Giấy",
+          "answer_goal": "Tìm trang hướng dẫn cách chọn sổ ghi bài và lên lịch học trên website Nếp Giấy.",
+          "brand_name_allowed": true
+        },
+        {
+          "slot": 15,
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "owner": "Nếp Giấy",
+          "aspect": "Nếp Giấy",
+          "answer_goal": "Tìm mục câu hỏi thường gặp về sổ của Nếp Giấy để đọc thông tin cơ bản.",
+          "brand_name_allowed": true
+        },
+        {
+          "slot": 16,
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "owner": "Góc Vở",
+          "aspect": "Góc Vở",
+          "answer_goal": "Tìm trang sản phẩm sổ của Góc Vở để xem các dòng sổ họ cung cấp.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 17,
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "owner": "Trang Nhỏ",
+          "aspect": "Trang Nhỏ",
+          "answer_goal": "Tìm trang giới thiệu sổ của Trang Nhỏ để biết các loại sổ họ có.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 18,
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "owner": "Sổ Mây",
+          "aspect": "Sổ Mây",
+          "answer_goal": "Tìm trang thông tin sổ của Sổ Mây để xem họ bán những loại sổ nào.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 19,
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+          "answer_goal": "So sánh hai mức giá và lợi ích của từng loại để người dùng quyết định theo ngân sách.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 20,
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+          "answer_goal": "Đánh giá sự khác biệt về giá và tính tiện ích để người dùng xem có đáng tiền không.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 21,
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+          "answer_goal": "So sánh hai loại sổ về khả năng hỗ trợ ghi hạn và độ bền để chọn loại phù hợp.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 22,
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+          "answer_goal": "Gợi ý loại sổ dễ dùng và phù hợp với người mới để họ chọn loại đầu tiên, không nhắc tên thương hiệu.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 23,
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Sổ A5 kẻ dòng và sổ giấy chấm nào tiện lợi hơn khi mang theo mỗi ngày?",
+          "answer_goal": "So sánh hai loại về kích thước, trọng lượng và cách mang để chọn loại tiện hơn.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 24,
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+          "answer_goal": "So sánh hai loại về độ phức tạp và không gian ghi để chọn loại phù hợp với nhu cầu ghi ngắn.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 25,
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Đặt mua sổ A5 kẻ dòng online",
+          "answer_goal": "Hướng dẫn các bước đặt mua sổ A5 kẻ dòng trên website hoặc ứng dụng, không nhắc tên thương hiệu cụ thể.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 26,
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Trả tiền khi nhận sổ",
+          "answer_goal": "Cho biết cách thanh toán khi nhận sổ tại điểm giao hoặc khi nhận hàng trực tiếp.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 27,
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Đặt giao nhanh trong ngày",
+          "answer_goal": "Hướng dẫn cách yêu cầu giao sổ trong ngày nếu có thể và những điều cần chú ý.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 28,
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Đặt số lượng lớn sổ làm quà",
+          "answer_goal": "Hướng dẫn cách đặt nhiều sổ cùng loại để làm quà hoặc tặng nhóm học tập.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 29,
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "aspect": "Áp mã giảm giá khi đặt sổ",
+          "answer_goal": "Hướng dẫn cách nhập hoặc áp dụng mã giảm giá khi đặt sổ online.",
+          "brand_name_allowed": false
+        },
+        {
+          "slot": 30,
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "aspect": "Mua sổ tại cửa hàng",
+          "answer_goal": "Hướng dẫn cách tìm và mua sổ trực tiếp tại cửa hàng nếu có.",
+          "brand_name_allowed": false
+        }
+      ]
+    },
+    "attempts": 3,
+    "repairs": 2,
+    "planning": {
+      "calls": 2,
+      "review_calls": 1,
+      "repairs": 1,
+      "warnings": [],
+      "transport_retries": 0,
+      "usage": [
+        {
+          "inputTokens": 4541,
+          "outputTokens": 1736,
+          "totalTokens": 6277
+        },
+        {
+          "inputTokens": 5412,
+          "outputTokens": 152,
+          "totalTokens": 5564
+        },
+        {
+          "inputTokens": 2815,
+          "outputTokens": 1971,
+          "totalTokens": 4786
+        }
+      ],
+      "trace": [
+        {
+          "phase": "planning",
+          "attempt": 1,
+          "event": "validation_failed",
+          "issues": [
+            {
+              "code": "planning_brand_budget",
+              "path": "/slots/21/aspect"
+            },
+            {
+              "code": "planning_brand_budget",
+              "path": "/slots/24/aspect"
+            }
+          ]
+        }
+      ]
+    },
+    "intent_review": {
+      "calls": 4,
+      "judgments": [
+        {
+          "index": 0,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Câu hỏi yêu cầu so sánh kích thước và trọng lượng giữa hai loại sổ để hiểu đặc điểm khi mang theo mỗi ngày, không phải để chọn mua loại nào mà chỉ để biết sự khác biệt về thông số."
+        },
+        {
+          "index": 1,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi cách chia trang kẻ dòng để vừa ghi bài vừa có ô tổng kết, thuộc hướng dẫn cách sử dụng sổ, không liên quan đến chọn mua hay giao dịch."
+        },
+        {
+          "index": 2,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi sự khác nhau giữa sổ giấy chấm và sổ kẻ dòng khi dùng ghi bài, mang tính so sánh đặc tính để hiểu cách dùng, không phải để quyết định mua loại nào."
+        },
+        {
+          "index": 3,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi lý do thiết kế nhiều ô ghi hạn nộp trên sổ lịch tuần, thuộc kiến thức cách dùng/sở hữu sản phẩm, không phải chọn mua hay giao dịch."
+        },
+        {
+          "index": 4,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi ảnh hưởng của độ dày giấy đến việc viết bút bi hay bút mực, là kiến thức vệ sinh/bảo quản hoặc xử lý sự cố khi sử dụng sổ."
+        },
+        {
+          "index": 5,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi cách gắn sổ vào túi áo hay bìa sách để không bị rơi, là hướng dẫn cách dùng/bảo quản, không phải chọn mua hay giao dịch."
+        },
+        {
+          "index": 6,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi có nên dùng bút highlight đánh dấu bài quan trọng, là tư vấn cách dùng sổ, không phải quyết định mua sản phẩm mới."
+        },
+        {
+          "index": 7,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi nguyên nhân giấy sổ dễ nhăn hay cong khi mang trong balo, thuộc kiến thức bảo quản/xử lý sự cố, không phải chọn mua hay giao dịch."
+        },
+        {
+          "index": 8,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi cách sắp xếp trang trong sổ để dễ tìm lại bài cũ, là hướng dẫn cách dùng, không phải chọn mua hay giao dịch."
+        },
+        {
+          "index": 9,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi sự khác nhau giữa sổ lịch tuần và sổ kẻ dòng khi dùng để lên kế hoạch học, là so sánh đặc tính để hiểu cách dùng, không phải quyết định mua loại nào."
+        },
+        {
+          "index": 10,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Người hỏi đang tìm hiểu cách bảo quản sổ để tránh hư hỏng giấy (giấy bị nhăn), không hề đề cập đến việc mua sổ mới, so sánh sản phẩm, đặt hàng hay tìm một trang/website cụ thể. Đây là câu hỏi về kiến thức thực tế và cách"
+        },
+        {
+          "index": 11,
+          "expected_intent": "informational",
+          "observed_intent": "informational",
+          "reason": "Hỏi khác nhau của kích cỡ A5 và A6 khi đặt vào túi xách, là so sánh đặc tính để hiểu, không phải quyết định mua loại nào."
+        },
+        {
+          "index": 12,
+          "expected_intent": "navigational",
+          "observed_intent": "navigational",
+          "reason": "Yêu cầu tìm vị trí một trang cụ thể (trang danh sách sản phẩm) trên website/cửa hàng của thương hiệu Nếp Giấy đã xác định, mục tiêu là điều hướng đến đích thông tin đó."
+        },
+        {
+          "index": 13,
+          "expected_intent": "navigational",
+          "observed_intent": "navigational",
+          "reason": "Hỏi vị trí trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy, mục tiêu là tìm trang tài liệu cụ thể trên website đã xác định."
+        },
+        {
+          "index": 14,
+          "expected_intent": "navigational",
+          "observed_intent": "navigational",
+          "reason": "Yêu cầu tìm vị trí mục câu hỏi thường gặp trên website của Nếp Giấy, mục tiêu là xác định vị trí thông tin trong tài liệu/website đã xác định."
+        },
+        {
+          "index": 15,
+          "expected_intent": "navigational",
+          "observed_intent": "navigational",
+          "reason": "Yêu cầu tìm vị trí trang sản phẩm của thương hiệu Góc Vở đã xác định, mục tiêu là điều hướng đến trang thông tin cụ thể."
+        },
+        {
+          "index": 16,
+          "expected_intent": "navigational",
+          "observed_intent": "navigational",
+          "reason": "Yêu cầu tìm vị trí trang giới thiệu của thương hiệu Trang Nhỏ đã xác định, mục tiêu là tìm đích thông tin cụ thể."
+        },
+        {
+          "index": 17,
+          "expected_intent": "navigational",
+          "observed_intent": "navigational",
+          "reason": "Yêu cầu tìm vị trí trang thông tin của thương hiệu Sổ Mây đã xác định, mục tiêu là điều hướng đến một trang cụ thể."
+        },
+        {
+          "index": 18,
+          "expected_intent": "commercial",
+          "observed_intent": "commercial",
+          "reason": "Hỏi nên chọn sổ A5 kẻ dòng hay sổ A6 bỏ túi khi ngân sách hạn chế, có so sánh giá và tiêu chí chọn để quyết định mua loại nào."
+        },
+        {
+          "index": 19,
+          "expected_intent": "commercial",
+          "observed_intent": "commercial",
+          "reason": "Hỏi sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không, so sánh giá và giá trị để quyết định mua loại nào."
+        },
+        {
+          "index": 20,
+          "expected_intent": "commercial",
+          "observed_intent": "commercial",
+          "reason": "Hỏi nên chọn sổ lịch tuần hay sổ bìa cứng nào phù hợp hơn cho việc theo dõi hạn nộp, là so sánh lựa chọn để quyết định mua loại nào cho nhu cầu."
+        },
+        {
+          "index": 21,
+          "expected_intent": "commercial",
+          "observed_intent": "commercial",
+          "reason": "Hỏi người mới nên mua sổ loại nào trong các sổ có sẵn để ghi bài, là chọn loại sản phẩm để mua, dù chưa liệt kê cụ thể nhưng mang tính quyết định mua."
+        },
+        {
+          "index": 22,
+          "expected_intent": "commercial",
+          "observed_intent": "commercial",
+          "reason": "Hỏi nên mua loại sổ nào (A5 kẻ dòng hay giấy chấm) cho nhu cầu mang theo mỗi ngày, đây là việc đánh giá lựa chọn trước khi mua để quyết định nên mua loại nào."
+        },
+        {
+          "index": 23,
+          "expected_intent": "commercial",
+          "observed_intent": "commercial",
+          "reason": "Hỏi nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn, là quyết định chọn loại mua cho nhu cầu cụ thể."
+        },
+        {
+          "index": 24,
+          "expected_intent": "transactional",
+          "observed_intent": "transactional",
+          "reason": "Hỏi các bước để đặt mua sổ A5 kẻ dòng online, là thực hiện giao dịch đặt mua của chính người hỏi."
+        },
+        {
+          "index": 25,
+          "expected_intent": "transactional",
+          "observed_intent": "transactional",
+          "reason": "Hỏi cách trả tiền khi nhận sổ tại điểm giao, liên quan đến hoàn tất thanh toán trong giao dịch nhận hàng của người hỏi."
+        },
+        {
+          "index": 26,
+          "expected_intent": "transactional",
+          "observed_intent": "transactional",
+          "reason": "Hỏi cách yêu cầu đặt giao nhanh trong ngày và chú ý gì, là thực hiện giao dịch đặt dịch vụ giao hàng cho đơn của người hỏi."
+        },
+        {
+          "index": 27,
+          "expected_intent": "transactional",
+          "observed_intent": "transactional",
+          "reason": "Hỏi cách đặt số lượng lớn sổ làm quà, là thực hiện giao dịch đặt mua số lượng lớn của người hỏi."
+        },
+        {
+          "index": 28,
+          "expected_intent": "transactional",
+          "observed_intent": "transactional",
+          "reason": "Hỏi nơi nhập áp mã giảm giá khi đặt sổ online, là bước thực hiện trong giao dịch đặt mua của người hỏi."
+        },
+        {
+          "index": 29,
+          "expected_intent": "transactional",
+          "observed_intent": "transactional",
+          "reason": "Hỏi cách tìm sổ tại cửa hàng khi mua, là thực hiện giao dịch mua hàng tại điểm bán của người hỏi."
+        }
+      ]
+    },
+    "quality_review": {
+      "status": "accepted",
+      "origin": "model_assisted",
+      "calls": 1,
+      "usage": {
+        "inputTokens": 5628,
+        "outputTokens": 74,
+        "totalTokens": 5702
+      },
+      "judgments": [
+        {
+          "id": "p1",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p2",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p3",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p4",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p5",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p6",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p7",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p8",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p9",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p10",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p11",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p12",
+          "observed_intent": "informational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p13",
+          "observed_intent": "navigational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p14",
+          "observed_intent": "navigational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p15",
+          "observed_intent": "navigational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p16",
+          "observed_intent": "navigational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p17",
+          "observed_intent": "navigational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p18",
+          "observed_intent": "navigational",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p19",
+          "observed_intent": "commercial",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p20",
+          "observed_intent": "commercial",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p21",
+          "observed_intent": "commercial",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p22",
+          "observed_intent": "commercial",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p23",
+          "observed_intent": "commercial",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p24",
+          "observed_intent": "commercial",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p25",
+          "observed_intent": "transactional",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p26",
+          "observed_intent": "transactional",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p27",
+          "observed_intent": "transactional",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p28",
+          "observed_intent": "transactional",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p29",
+          "observed_intent": "transactional",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        },
+        {
+          "id": "p30",
+          "observed_intent": "transactional",
+          "intent": "pass",
+          "natural_clear": "pass",
+          "useful_on_topic": "pass",
+          "grounded_presuppositions": "pass",
+          "reason": ""
+        }
+      ],
+      "accepted_ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29",
+        "p30"
+      ],
+      "rejected_ids": [],
+      "uncertain_ids": [],
+      "error": null,
+      "max_output_tokens": 800,
+      "reused_ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29",
+        "p30"
+      ],
+      "waived_ids": []
+    },
+    "usage": [
+      {
+        "inputTokens": 6996,
+        "outputTokens": 2685,
+        "totalTokens": 9681,
+        "requestCount": 1,
+        "latencyMs": 20171
+      },
+      {
+        "inputTokens": 2147,
+        "outputTokens": 1955,
+        "totalTokens": 4102
+      },
+      {
+        "inputTokens": 5789,
+        "outputTokens": 1927,
+        "totalTokens": 7716
+      },
+      {
+        "inputTokens": 6371,
+        "outputTokens": 544,
+        "totalTokens": 6915,
+        "requestCount": 1,
+        "latencyMs": 5839
+      },
+      {
+        "inputTokens": 1343,
+        "outputTokens": 541,
+        "totalTokens": 1884
+      },
+      {
+        "inputTokens": 5660,
+        "outputTokens": 555,
+        "totalTokens": 6215
+      },
+      {
+        "inputTokens": 3275,
+        "outputTokens": 79,
+        "totalTokens": 3354,
+        "requestCount": 1,
+        "latencyMs": 1490
+      },
+      {
+        "inputTokens": 1120,
+        "outputTokens": 106,
+        "totalTokens": 1226
+      },
+      {
+        "inputTokens": 5628,
+        "outputTokens": 74,
+        "totalTokens": 5702
+      },
+      {
+        "inputTokens": 2115,
+        "outputTokens": 1642,
+        "totalTokens": 3757
+      }
+    ],
+    "trace": [
+      {
+        "event": "generate",
+        "attempt": 1
+      },
+      {
+        "event": "labels_bound_from_plan",
+        "attempt": 1,
+        "positions": [
+          21
+        ]
+      },
+      {
+        "event": "validation_failed",
+        "attempt": 1,
+        "issues": [
+          {
+            "code": "appended_purpose_clause",
+            "path": "/prompts/12/text"
+          },
+          {
+            "code": "appended_purpose_clause",
+            "path": "/prompts/14/text"
+          },
+          {
+            "code": "appended_purpose_clause",
+            "path": "/prompts/15/text"
+          },
+          {
+            "code": "appended_purpose_clause",
+            "path": "/prompts/16/text"
+          },
+          {
+            "code": "appended_purpose_clause",
+            "path": "/prompts/17/text"
+          },
+          {
+            "code": "commercial_without_purchase_signal",
+            "path": "/prompts/22/text"
+          },
+          {
+            "code": "intent_semantic_mismatch",
+            "path": "/prompts/0/intent",
+            "expected": "informational",
+            "actual": "commercial"
+          },
+          {
+            "code": "prompt_quality_mismatch",
+            "path": "/prompts/10"
+          }
+        ]
+      },
+      {
+        "event": "repair",
+        "attempt": 2
+      },
+      {
+        "event": "validation_failed",
+        "attempt": 2,
+        "issues": [
+          {
+            "code": "prompt_quality_mismatch",
+            "path": "/prompts/10"
+          }
+        ]
+      },
+      {
+        "event": "repair",
+        "attempt": 3
+      },
+      {
+        "event": "rules_passed",
+        "attempt": 3
+      }
+    ],
+    "origin": "provider"
+  },
+  "dedup_attempts": [
+    {
+      "round": 0,
+      "result": {
+        "status": "passed",
+        "prompt_set": {
+          "schema_version": "1.0.0",
+          "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+          "version": 2,
+          "errors": [],
+          "brand_profile": {
+            "id": "brand-fc2c8cadea5c4af992f9fcd3152a6f23",
+            "version": 1
+          },
+          "topics": [
+            "Chọn sổ ghi bài và lên lịch học."
+          ],
+          "prompts": [
+            {
+              "id": "p1",
+              "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ A5 kẻ dòng",
+                "sổ A6 bỏ túi",
+                "kích thước",
+                "trọng lượng",
+                "mang theo"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p2",
+              "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "chia trang",
+                "kẻ dòng",
+                "tổng kết bài tập"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p3",
+              "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ giấy chấm",
+                "sổ kẻ dòng",
+                "ghi bài"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p4",
+              "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ lịch tuần",
+                "ô ghi hạn",
+                "hạn nộp"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p5",
+              "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ bìa cứng",
+                "độ dày giấy",
+                "bút bi",
+                "bút mực"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p6",
+              "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ A6",
+                "bỏ túi",
+                "gắn vào túi áo",
+                "bìa sách"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p7",
+              "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "bút highlight",
+                "đánh dấu",
+                "sổ kẻ dòng"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p8",
+              "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ giấy",
+                "nhăn",
+                "cong",
+                "balo"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p9",
+              "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sắp xếp trang",
+                "tìm bài cũ",
+                "đánh số trang"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p10",
+              "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ lịch tuần",
+                "sổ kẻ dòng",
+                "lên kế hoạch học"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p11",
+              "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ",
+                "nơi khô ráo",
+                "giấy bị nhăn",
+                "bảo quản sổ"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p12",
+              "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+              "intent": "informational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ A5",
+                "sổ A6",
+                "kích cỡ",
+                "túi xách"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p13",
+              "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+              "intent": "navigational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "trang danh sách sản phẩm sổ",
+                "Nếp Giấy",
+                "nằm ở đâu"
+              ],
+              "mentions_brand": true
+            },
+            {
+              "id": "p14",
+              "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+              "intent": "navigational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "trang hướng dẫn",
+                "Nếp Giấy",
+                "chọn sổ"
+              ],
+              "mentions_brand": true
+            },
+            {
+              "id": "p15",
+              "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+              "intent": "navigational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "mục câu hỏi thường gặp",
+                "sổ",
+                "Nếp Giấy",
+                "nằm ở đâu"
+              ],
+              "mentions_brand": true
+            },
+            {
+              "id": "p16",
+              "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+              "intent": "navigational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "trang sản phẩm sổ",
+                "Góc Vở",
+                "nằm ở đâu"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p17",
+              "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+              "intent": "navigational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "trang giới thiệu sổ",
+                "Trang Nhỏ",
+                "nằm ở đâu"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p18",
+              "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+              "intent": "navigational",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "trang thông tin sổ",
+                "Sổ Mây",
+                "nằm ở đâu"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p19",
+              "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+              "intent": "commercial",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ A5",
+                "sổ A6",
+                "ngân sách",
+                "giá"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p20",
+              "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+              "intent": "commercial",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ giấy chấm",
+                "sổ kẻ dòng",
+                "đáng mua",
+                "giá"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p21",
+              "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+              "intent": "commercial",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ lịch tuần",
+                "sổ bìa cứng",
+                "theo dõi hạn nộp",
+                "giá"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p22",
+              "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+              "intent": "commercial",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "người mới",
+                "mua sổ",
+                "ghi bài"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p23",
+              "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+              "intent": "commercial",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "sổ A5 kẻ dòng",
+                "sổ giấy chấm",
+                "mang theo mỗi ngày",
+                "nên mua"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p24",
+              "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+              "intent": "commercial",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "sổ bìa cứng",
+                "sổ bỏ túi",
+                "ghi bài ngắn",
+                "chọn sổ"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p25",
+              "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+              "intent": "transactional",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "đặt mua",
+                "sổ A5",
+                "online",
+                "bước"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p26",
+              "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+              "intent": "transactional",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "trả tiền",
+                "nhận sổ",
+                "điểm giao"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p27",
+              "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+              "intent": "transactional",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "giao nhanh",
+                "trong ngày",
+                "yêu cầu"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p28",
+              "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+              "intent": "transactional",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "đặt số lượng lớn",
+                "sổ làm quà",
+                "đặt hàng"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p29",
+              "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+              "intent": "transactional",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-1",
+              "keywords": [
+                "mã giảm giá",
+                "đặt sổ",
+                "online",
+                "nhập"
+              ],
+              "mentions_brand": false
+            },
+            {
+              "id": "p30",
+              "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+              "intent": "transactional",
+              "topic": "Chọn sổ ghi bài và lên lịch học.",
+              "persona": "persona-2",
+              "keywords": [
+                "mua sổ",
+                "cửa hàng",
+                "tìm"
+              ],
+              "mentions_brand": false
+            }
+          ]
+        },
+        "input_ref": {
+          "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+          "version": 1
+        },
+        "proposed_ref": {
+          "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+          "version": 2
+        },
+        "candidate_prompts": [
+          {
+            "id": "p1",
+            "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ A5 kẻ dòng",
+              "sổ A6 bỏ túi",
+              "kích thước",
+              "trọng lượng",
+              "mang theo"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p2",
+            "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "chia trang",
+              "kẻ dòng",
+              "tổng kết bài tập"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p3",
+            "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ giấy chấm",
+              "sổ kẻ dòng",
+              "ghi bài"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p4",
+            "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ lịch tuần",
+              "ô ghi hạn",
+              "hạn nộp"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p5",
+            "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ bìa cứng",
+              "độ dày giấy",
+              "bút bi",
+              "bút mực"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p6",
+            "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ A6",
+              "bỏ túi",
+              "gắn vào túi áo",
+              "bìa sách"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p7",
+            "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "bút highlight",
+              "đánh dấu",
+              "sổ kẻ dòng"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p8",
+            "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ giấy",
+              "nhăn",
+              "cong",
+              "balo"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p9",
+            "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sắp xếp trang",
+              "tìm bài cũ",
+              "đánh số trang"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p10",
+            "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ lịch tuần",
+              "sổ kẻ dòng",
+              "lên kế hoạch học"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p11",
+            "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ",
+              "nơi khô ráo",
+              "giấy bị nhăn",
+              "bảo quản sổ"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p12",
+            "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ A5",
+              "sổ A6",
+              "kích cỡ",
+              "túi xách"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p13",
+            "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "trang danh sách sản phẩm sổ",
+              "Nếp Giấy",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p14",
+            "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trang hướng dẫn",
+              "Nếp Giấy",
+              "chọn sổ"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p15",
+            "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "mục câu hỏi thường gặp",
+              "sổ",
+              "Nếp Giấy",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p16",
+            "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trang sản phẩm sổ",
+              "Góc Vở",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p17",
+            "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "trang giới thiệu sổ",
+              "Trang Nhỏ",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p18",
+            "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trang thông tin sổ",
+              "Sổ Mây",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p19",
+            "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ A5",
+              "sổ A6",
+              "ngân sách",
+              "giá"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p20",
+            "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ giấy chấm",
+              "sổ kẻ dòng",
+              "đáng mua",
+              "giá"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p21",
+            "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ lịch tuần",
+              "sổ bìa cứng",
+              "theo dõi hạn nộp",
+              "giá"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p22",
+            "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "người mới",
+              "mua sổ",
+              "ghi bài"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p23",
+            "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ A5 kẻ dòng",
+              "sổ giấy chấm",
+              "mang theo mỗi ngày",
+              "nên mua"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p24",
+            "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ bìa cứng",
+              "sổ bỏ túi",
+              "ghi bài ngắn",
+              "chọn sổ"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p25",
+            "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "đặt mua",
+              "sổ A5",
+              "online",
+              "bước"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p26",
+            "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trả tiền",
+              "nhận sổ",
+              "điểm giao"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p27",
+            "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "giao nhanh",
+              "trong ngày",
+              "yêu cầu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p28",
+            "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "đặt số lượng lớn",
+              "sổ làm quà",
+              "đặt hàng"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p29",
+            "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "mã giảm giá",
+              "đặt sổ",
+              "online",
+              "nhập"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p30",
+            "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "mua sổ",
+              "cửa hàng",
+              "tìm"
+            ],
+            "mentions_brand": false
+          }
+        ],
+        "comparison_prompts": [
+          {
+            "id": "p1",
+            "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ A5 kẻ dòng",
+              "sổ A6 bỏ túi",
+              "kích thước",
+              "trọng lượng",
+              "mang theo"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p2",
+            "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "chia trang",
+              "kẻ dòng",
+              "tổng kết bài tập"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p3",
+            "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ giấy chấm",
+              "sổ kẻ dòng",
+              "ghi bài"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p4",
+            "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ lịch tuần",
+              "ô ghi hạn",
+              "hạn nộp"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p5",
+            "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ bìa cứng",
+              "độ dày giấy",
+              "bút bi",
+              "bút mực"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p6",
+            "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ A6",
+              "bỏ túi",
+              "gắn vào túi áo",
+              "bìa sách"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p7",
+            "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "bút highlight",
+              "đánh dấu",
+              "sổ kẻ dòng"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p8",
+            "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ giấy",
+              "nhăn",
+              "cong",
+              "balo"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p9",
+            "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sắp xếp trang",
+              "tìm bài cũ",
+              "đánh số trang"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p10",
+            "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ lịch tuần",
+              "sổ kẻ dòng",
+              "lên kế hoạch học"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p11",
+            "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ",
+              "nơi khô ráo",
+              "giấy bị nhăn",
+              "bảo quản sổ"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p12",
+            "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+            "intent": "informational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ A5",
+              "sổ A6",
+              "kích cỡ",
+              "túi xách"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p13",
+            "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "trang danh sách sản phẩm sổ",
+              "Nếp Giấy",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p14",
+            "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trang hướng dẫn",
+              "Nếp Giấy",
+              "chọn sổ"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p15",
+            "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "mục câu hỏi thường gặp",
+              "sổ",
+              "Nếp Giấy",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p16",
+            "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trang sản phẩm sổ",
+              "Góc Vở",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p17",
+            "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "trang giới thiệu sổ",
+              "Trang Nhỏ",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p18",
+            "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trang thông tin sổ",
+              "Sổ Mây",
+              "nằm ở đâu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p19",
+            "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ A5",
+              "sổ A6",
+              "ngân sách",
+              "giá"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p20",
+            "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ giấy chấm",
+              "sổ kẻ dòng",
+              "đáng mua",
+              "giá"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p21",
+            "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ lịch tuần",
+              "sổ bìa cứng",
+              "theo dõi hạn nộp",
+              "giá"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p22",
+            "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "người mới",
+              "mua sổ",
+              "ghi bài"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p23",
+            "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "sổ A5 kẻ dòng",
+              "sổ giấy chấm",
+              "mang theo mỗi ngày",
+              "nên mua"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p24",
+            "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+            "intent": "commercial",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "sổ bìa cứng",
+              "sổ bỏ túi",
+              "ghi bài ngắn",
+              "chọn sổ"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p25",
+            "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "đặt mua",
+              "sổ A5",
+              "online",
+              "bước"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p26",
+            "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "trả tiền",
+              "nhận sổ",
+              "điểm giao"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p27",
+            "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "giao nhanh",
+              "trong ngày",
+              "yêu cầu"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p28",
+            "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "đặt số lượng lớn",
+              "sổ làm quà",
+              "đặt hàng"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p29",
+            "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-1",
+            "keywords": [
+              "mã giảm giá",
+              "đặt sổ",
+              "online",
+              "nhập"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p30",
+            "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+            "intent": "transactional",
+            "topic": "Chọn sổ ghi bài và lên lịch học.",
+            "persona": "persona-2",
+            "keywords": [
+              "mua sổ",
+              "cửa hàng",
+              "tìm"
+            ],
+            "mentions_brand": false
+          }
+        ],
+        "report": {
+          "threshold": 0.9,
+          "comparison": "similarity >= threshold => drop",
+          "retention": "input order, first retained conflict wins",
+          "embedding_model": {
+            "provider": "upstage",
+            "name": "solar-embedding-2-query",
+            "revision": null
+          },
+          "embedding_origin": "client",
+          "rounds": [
+            {
+              "round": 0,
+              "input_count": 30,
+              "kept_ids": [
+                "p1",
+                "p2",
+                "p3",
+                "p4",
+                "p5",
+                "p6",
+                "p7",
+                "p8",
+                "p9",
+                "p10",
+                "p11",
+                "p12",
+                "p13",
+                "p14",
+                "p15",
+                "p16",
+                "p17",
+                "p18",
+                "p19",
+                "p20",
+                "p21",
+                "p22",
+                "p23",
+                "p24",
+                "p25",
+                "p26",
+                "p27",
+                "p28",
+                "p29",
+                "p30"
+              ],
+              "removed": [],
+              "pairs": {
+                "checked_pairs": 435,
+                "max_similarity": 0.8407173078702881,
+                "all_pairs_below_threshold": true,
+                "semantic_decisions": [
+                  {
+                    "left_id": "p1",
+                    "right_id": "p12",
+                    "similarity": 0.8407173078702881,
+                    "verdict": "different_answers",
+                    "reason": "Câu 0 hỏi sinh viên so sánh kích thước và trọng lượng hai loại sổ khi mang theo mỗi ngày (ưu tiên nhẹ, đủ chỗ viết). Câu 1 hỏi người lập lịch so sánh kích cỡ khi đặt vào túi xách. Hai câu cùng chủ đề sổ A5/A6 nhưng góc nhìn và thông tin cần thiết khác nhau: trọng lượng và khả năng viết vs. khớp túi…",
+                    "reason_truncated": true
+                  },
+                  {
+                    "left_id": "p13",
+                    "right_id": "p15",
+                    "similarity": 0.8302327728826697,
+                    "verdict": "different_answers",
+                    "reason": "Cả hai câu cùng hỏi vị trí trên trang web Nếp Giấy nhưng mục tiêu khác: câu trái cần tìm trang danh sách sản phẩm sổ, câu phải cần tìm mục FAQ về sổ. Hai trang khác nhau, thông tin trả lời không trùng, dù cùng thương hiệu và cùng người dùng."
+                  }
+                ],
+                "unreviewed_pair_count": 0
+              },
+              "usage": {
+                "batches": [
+                  {
+                    "prompt_tokens": 1134,
+                    "total_tokens": 1134
+                  }
+                ]
+              },
+              "rule_issues": []
+            }
+          ],
+          "generation": [],
+          "reviews": [],
+          "review_calls": 0,
+          "pair_reviews": [
+            {
+              "round": 0,
+              "shortlisted_count": 2,
+              "calls": 1,
+              "judgments": [
+                {
+                  "left_id": "p1",
+                  "right_id": "p12",
+                  "similarity": 0.8407173078702881,
+                  "verdict": "different_answers",
+                  "reason": "Câu 0 hỏi sinh viên so sánh kích thước và trọng lượng hai loại sổ khi mang theo mỗi ngày (ưu tiên nhẹ, đủ chỗ viết). Câu 1 hỏi người lập lịch so sánh kích cỡ khi đặt vào túi xách. Hai câu cùng chủ đề sổ A5/A6 nhưng góc nhìn và thông tin cần thiết khác nhau: trọng lượng và khả năng viết vs. khớp túi…",
+                  "reason_truncated": true
+                },
+                {
+                  "left_id": "p13",
+                  "right_id": "p15",
+                  "similarity": 0.8302327728826697,
+                  "verdict": "different_answers",
+                  "reason": "Cả hai câu cùng hỏi vị trí trên trang web Nếp Giấy nhưng mục tiêu khác: câu trái cần tìm trang danh sách sản phẩm sổ, câu phải cần tìm mục FAQ về sổ. Hai trang khác nhau, thông tin trả lời không trùng, dù cùng thương hiệu và cùng người dùng."
+                }
+              ],
+              "usage": [
+                {
+                  "inputTokens": 1222,
+                  "outputTokens": 217,
+                  "totalTokens": 1439
+                }
+              ],
+              "status": "reviewed",
+              "error": null,
+              "missing_pairs": [],
+              "origin": "model_assisted"
+            }
+          ],
+          "pair_review_calls": 1,
+          "embedding_calls": 1,
+          "generator_calls": 0,
+          "limits": {
+            "max_refills": 3,
+            "max_generator_repairs_per_refill": 0,
+            "max_pair_review_calls": 12
+          },
+          "kept_ids": [
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5",
+            "p6",
+            "p7",
+            "p8",
+            "p9",
+            "p10",
+            "p11",
+            "p12",
+            "p13",
+            "p14",
+            "p15",
+            "p16",
+            "p17",
+            "p18",
+            "p19",
+            "p20",
+            "p21",
+            "p22",
+            "p23",
+            "p24",
+            "p25",
+            "p26",
+            "p27",
+            "p28",
+            "p29",
+            "p30"
+          ],
+          "issues": [],
+          "rules": {
+            "passed": true,
+            "issues": [],
+            "total": 30,
+            "intent_counts": {
+              "informational": 12,
+              "navigational": 6,
+              "commercial": 6,
+              "transactional": 6
+            },
+            "intent_ratios": {
+              "informational": 0.4,
+              "navigational": 0.2,
+              "commercial": 0.2,
+              "transactional": 0.2
+            },
+            "brand_mention_count": 3,
+            "brand_mention_ratio": 0.1,
+            "detected_mentions": [
+              {
+                "prompt_id": "p1",
+                "index": 0,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p2",
+                "index": 1,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p3",
+                "index": 2,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p4",
+                "index": 3,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p5",
+                "index": 4,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p6",
+                "index": 5,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p7",
+                "index": 6,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p8",
+                "index": 7,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p9",
+                "index": 8,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p10",
+                "index": 9,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p11",
+                "index": 10,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p12",
+                "index": 11,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p13",
+                "index": 12,
+                "mentions_brand": true
+              },
+              {
+                "prompt_id": "p14",
+                "index": 13,
+                "mentions_brand": true
+              },
+              {
+                "prompt_id": "p15",
+                "index": 14,
+                "mentions_brand": true
+              },
+              {
+                "prompt_id": "p16",
+                "index": 15,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p17",
+                "index": 16,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p18",
+                "index": 17,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p19",
+                "index": 18,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p20",
+                "index": 19,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p21",
+                "index": 20,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p22",
+                "index": 21,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p23",
+                "index": 22,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p24",
+                "index": 23,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p25",
+                "index": 24,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p26",
+                "index": 25,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p27",
+                "index": 26,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p28",
+                "index": 27,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p29",
+                "index": 28,
+                "mentions_brand": false
+              },
+              {
+                "prompt_id": "p30",
+                "index": 29,
+                "mentions_brand": false
+              }
+            ],
+            "semantic_quality": "not_evaluated",
+            "semantic_dedup": "not_run"
+          },
+          "final_pairs": {
+            "checked_pairs": 435,
+            "max_similarity": 0.8407173078702881,
+            "all_pairs_below_threshold": true,
+            "semantic_decisions": [
+              {
+                "left_id": "p1",
+                "right_id": "p12",
+                "similarity": 0.8407173078702881,
+                "verdict": "different_answers",
+                "reason": "Câu 0 hỏi sinh viên so sánh kích thước và trọng lượng hai loại sổ khi mang theo mỗi ngày (ưu tiên nhẹ, đủ chỗ viết). Câu 1 hỏi người lập lịch so sánh kích cỡ khi đặt vào túi xách. Hai câu cùng chủ đề sổ A5/A6 nhưng góc nhìn và thông tin cần thiết khác nhau: trọng lượng và khả năng viết vs. khớp túi…",
+                "reason_truncated": true
+              },
+              {
+                "left_id": "p13",
+                "right_id": "p15",
+                "similarity": 0.8302327728826697,
+                "verdict": "different_answers",
+                "reason": "Cả hai câu cùng hỏi vị trí trên trang web Nếp Giấy nhưng mục tiêu khác: câu trái cần tìm trang danh sách sản phẩm sổ, câu phải cần tìm mục FAQ về sổ. Hai trang khác nhau, thông tin trả lời không trùng, dù cùng thương hiệu và cùng người dùng."
+              }
+            ],
+            "unreviewed_pair_count": 0
+          },
+          "compared_count": 30,
+          "semantic_quality": "model_assisted_bounded_review",
+          "semantic_dedup": "computed_from_injected_embeddings"
+        }
+      }
+    }
+  ],
+  "dedup": {
+    "status": "passed",
+    "prompt_set": {
+      "schema_version": "1.0.0",
+      "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+      "version": 2,
+      "errors": [],
+      "brand_profile": {
+        "id": "brand-fc2c8cadea5c4af992f9fcd3152a6f23",
+        "version": 1
+      },
+      "topics": [
+        "Chọn sổ ghi bài và lên lịch học."
+      ],
+      "prompts": [
+        {
+          "id": "p1",
+          "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ A5 kẻ dòng",
+            "sổ A6 bỏ túi",
+            "kích thước",
+            "trọng lượng",
+            "mang theo"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p2",
+          "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "chia trang",
+            "kẻ dòng",
+            "tổng kết bài tập"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p3",
+          "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ giấy chấm",
+            "sổ kẻ dòng",
+            "ghi bài"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p4",
+          "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ lịch tuần",
+            "ô ghi hạn",
+            "hạn nộp"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p5",
+          "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ bìa cứng",
+            "độ dày giấy",
+            "bút bi",
+            "bút mực"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p6",
+          "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ A6",
+            "bỏ túi",
+            "gắn vào túi áo",
+            "bìa sách"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p7",
+          "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "bút highlight",
+            "đánh dấu",
+            "sổ kẻ dòng"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p8",
+          "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ giấy",
+            "nhăn",
+            "cong",
+            "balo"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p9",
+          "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sắp xếp trang",
+            "tìm bài cũ",
+            "đánh số trang"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ lịch tuần",
+            "sổ kẻ dòng",
+            "lên kế hoạch học"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ",
+            "nơi khô ráo",
+            "giấy bị nhăn",
+            "bảo quản sổ"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+          "intent": "informational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ A5",
+            "sổ A6",
+            "kích cỡ",
+            "túi xách"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "trang danh sách sản phẩm sổ",
+            "Nếp Giấy",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trang hướng dẫn",
+            "Nếp Giấy",
+            "chọn sổ"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "mục câu hỏi thường gặp",
+            "sổ",
+            "Nếp Giấy",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trang sản phẩm sổ",
+            "Góc Vở",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "trang giới thiệu sổ",
+            "Trang Nhỏ",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trang thông tin sổ",
+            "Sổ Mây",
+            "nằm ở đâu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ A5",
+            "sổ A6",
+            "ngân sách",
+            "giá"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ giấy chấm",
+            "sổ kẻ dòng",
+            "đáng mua",
+            "giá"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ lịch tuần",
+            "sổ bìa cứng",
+            "theo dõi hạn nộp",
+            "giá"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "người mới",
+            "mua sổ",
+            "ghi bài"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "sổ A5 kẻ dòng",
+            "sổ giấy chấm",
+            "mang theo mỗi ngày",
+            "nên mua"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+          "intent": "commercial",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "sổ bìa cứng",
+            "sổ bỏ túi",
+            "ghi bài ngắn",
+            "chọn sổ"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "đặt mua",
+            "sổ A5",
+            "online",
+            "bước"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "trả tiền",
+            "nhận sổ",
+            "điểm giao"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "giao nhanh",
+            "trong ngày",
+            "yêu cầu"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "đặt số lượng lớn",
+            "sổ làm quà",
+            "đặt hàng"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-1",
+          "keywords": [
+            "mã giảm giá",
+            "đặt sổ",
+            "online",
+            "nhập"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+          "intent": "transactional",
+          "topic": "Chọn sổ ghi bài và lên lịch học.",
+          "persona": "persona-2",
+          "keywords": [
+            "mua sổ",
+            "cửa hàng",
+            "tìm"
+          ],
+          "mentions_brand": false
+        }
+      ]
+    },
+    "input_ref": {
+      "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+      "version": 1
+    },
+    "proposed_ref": {
+      "id": "prompts-bd6b406eed9a48c8907cce5f98ad1202",
+      "version": 2
+    },
+    "candidate_prompts": [
+      {
+        "id": "p1",
+        "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ A5 kẻ dòng",
+          "sổ A6 bỏ túi",
+          "kích thước",
+          "trọng lượng",
+          "mang theo"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p2",
+        "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "chia trang",
+          "kẻ dòng",
+          "tổng kết bài tập"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p3",
+        "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ giấy chấm",
+          "sổ kẻ dòng",
+          "ghi bài"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p4",
+        "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ lịch tuần",
+          "ô ghi hạn",
+          "hạn nộp"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p5",
+        "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ bìa cứng",
+          "độ dày giấy",
+          "bút bi",
+          "bút mực"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p6",
+        "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ A6",
+          "bỏ túi",
+          "gắn vào túi áo",
+          "bìa sách"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p7",
+        "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "bút highlight",
+          "đánh dấu",
+          "sổ kẻ dòng"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p8",
+        "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ giấy",
+          "nhăn",
+          "cong",
+          "balo"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p9",
+        "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sắp xếp trang",
+          "tìm bài cũ",
+          "đánh số trang"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p10",
+        "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ lịch tuần",
+          "sổ kẻ dòng",
+          "lên kế hoạch học"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p11",
+        "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ",
+          "nơi khô ráo",
+          "giấy bị nhăn",
+          "bảo quản sổ"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p12",
+        "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ A5",
+          "sổ A6",
+          "kích cỡ",
+          "túi xách"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p13",
+        "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "trang danh sách sản phẩm sổ",
+          "Nếp Giấy",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": true
+      },
+      {
+        "id": "p14",
+        "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trang hướng dẫn",
+          "Nếp Giấy",
+          "chọn sổ"
+        ],
+        "mentions_brand": true
+      },
+      {
+        "id": "p15",
+        "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "mục câu hỏi thường gặp",
+          "sổ",
+          "Nếp Giấy",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": true
+      },
+      {
+        "id": "p16",
+        "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trang sản phẩm sổ",
+          "Góc Vở",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p17",
+        "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "trang giới thiệu sổ",
+          "Trang Nhỏ",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p18",
+        "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trang thông tin sổ",
+          "Sổ Mây",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p19",
+        "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ A5",
+          "sổ A6",
+          "ngân sách",
+          "giá"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p20",
+        "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ giấy chấm",
+          "sổ kẻ dòng",
+          "đáng mua",
+          "giá"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p21",
+        "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ lịch tuần",
+          "sổ bìa cứng",
+          "theo dõi hạn nộp",
+          "giá"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p22",
+        "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "người mới",
+          "mua sổ",
+          "ghi bài"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p23",
+        "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ A5 kẻ dòng",
+          "sổ giấy chấm",
+          "mang theo mỗi ngày",
+          "nên mua"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p24",
+        "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ bìa cứng",
+          "sổ bỏ túi",
+          "ghi bài ngắn",
+          "chọn sổ"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p25",
+        "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "đặt mua",
+          "sổ A5",
+          "online",
+          "bước"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p26",
+        "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trả tiền",
+          "nhận sổ",
+          "điểm giao"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p27",
+        "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "giao nhanh",
+          "trong ngày",
+          "yêu cầu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p28",
+        "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "đặt số lượng lớn",
+          "sổ làm quà",
+          "đặt hàng"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p29",
+        "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "mã giảm giá",
+          "đặt sổ",
+          "online",
+          "nhập"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p30",
+        "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "mua sổ",
+          "cửa hàng",
+          "tìm"
+        ],
+        "mentions_brand": false
+      }
+    ],
+    "comparison_prompts": [
+      {
+        "id": "p1",
+        "text": "Sổ A5 kẻ dòng và sổ A6 bỏ túi có kích thước và trọng lượng khác nhau thế nào khi mang theo mỗi ngày?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ A5 kẻ dòng",
+          "sổ A6 bỏ túi",
+          "kích thước",
+          "trọng lượng",
+          "mang theo"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p2",
+        "text": "Chia trang kẻ dòng thế nào để vừa ghi bài vừa có ô tổng kết bài tập gọn?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "chia trang",
+          "kẻ dòng",
+          "tổng kết bài tập"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p3",
+        "text": "Sổ giấy chấm khác sổ kẻ dòng ở chỗ nào khi dùng để ghi bài?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ giấy chấm",
+          "sổ kẻ dòng",
+          "ghi bài"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p4",
+        "text": "Tại sao sổ lịch tuần thường có nhiều ô để ghi hạn nộp?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ lịch tuần",
+          "ô ghi hạn",
+          "hạn nộp"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p5",
+        "text": "Độ dày giấy sổ bìa cứng có ảnh hưởng đến việc viết bút bi hay bút mực không?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ bìa cứng",
+          "độ dày giấy",
+          "bút bi",
+          "bút mực"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p6",
+        "text": "Cách gắn sổ A6 bỏ túi vào túi áo hay bìa sách để không bị rơi?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ A6",
+          "bỏ túi",
+          "gắn vào túi áo",
+          "bìa sách"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p7",
+        "text": "Có nên dùng bút highlight đánh dấu bài quan trọng trên sổ kẻ dòng không?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "bút highlight",
+          "đánh dấu",
+          "sổ kẻ dòng"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p8",
+        "text": "Tại sao một số sổ giấy dễ bị nhăn hay cong khi mang trong balo?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ giấy",
+          "nhăn",
+          "cong",
+          "balo"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p9",
+        "text": "Sắp xếp trang trong sổ thế nào để dễ tìm lại bài cũ khi cần?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sắp xếp trang",
+          "tìm bài cũ",
+          "đánh số trang"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p10",
+        "text": "Sổ lịch tuần và sổ kẻ dòng khác nhau thế nào khi dùng để lên kế hoạch học?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ lịch tuần",
+          "sổ kẻ dòng",
+          "lên kế hoạch học"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p11",
+        "text": "Có nên để sổ ở nơi khô ráo để tránh giấy bị nhăn không?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ",
+          "nơi khô ráo",
+          "giấy bị nhăn",
+          "bảo quản sổ"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p12",
+        "text": "Kích cỡ sổ A5 và sổ A6 khác nhau thế nào khi đặt vào túi xách?",
+        "intent": "informational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ A5",
+          "sổ A6",
+          "kích cỡ",
+          "túi xách"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p13",
+        "text": "Trang danh sách sản phẩm sổ của Nếp Giấy nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "trang danh sách sản phẩm sổ",
+          "Nếp Giấy",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": true
+      },
+      {
+        "id": "p14",
+        "text": "Trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trang hướng dẫn",
+          "Nếp Giấy",
+          "chọn sổ"
+        ],
+        "mentions_brand": true
+      },
+      {
+        "id": "p15",
+        "text": "Mục câu hỏi thường gặp về sổ của Nếp Giấy nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "mục câu hỏi thường gặp",
+          "sổ",
+          "Nếp Giấy",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": true
+      },
+      {
+        "id": "p16",
+        "text": "Trang sản phẩm sổ của Góc Vở nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trang sản phẩm sổ",
+          "Góc Vở",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p17",
+        "text": "Trang giới thiệu sổ của Trang Nhỏ nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "trang giới thiệu sổ",
+          "Trang Nhỏ",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p18",
+        "text": "Trang thông tin sổ của Sổ Mây nằm ở đâu?",
+        "intent": "navigational",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trang thông tin sổ",
+          "Sổ Mây",
+          "nằm ở đâu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p19",
+        "text": "Sổ A5 kẻ dòng 40000 đồng hay sổ A6 bỏ túi 25000 đồng nên chọn cái nào nếu ngân sách hạn chế?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ A5",
+          "sổ A6",
+          "ngân sách",
+          "giá"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p20",
+        "text": "Sổ giấy chấm 55000 đồng có đáng mua hơn sổ kẻ dòng thường không?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ giấy chấm",
+          "sổ kẻ dòng",
+          "đáng mua",
+          "giá"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p21",
+        "text": "Sổ lịch tuần 60000 đồng hay sổ bìa cứng 70000 đồng nào phù hợp hơn cho việc theo dõi hạn nộp?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ lịch tuần",
+          "sổ bìa cứng",
+          "theo dõi hạn nộp",
+          "giá"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p22",
+        "text": "Người mới bắt đầu nên mua sổ loại nào trong các sổ có sẵn để ghi bài?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "người mới",
+          "mua sổ",
+          "ghi bài"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p23",
+        "text": "Cần mang sổ theo mỗi ngày thì nên mua sổ A5 kẻ dòng hay sổ giấy chấm?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "sổ A5 kẻ dòng",
+          "sổ giấy chấm",
+          "mang theo mỗi ngày",
+          "nên mua"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p24",
+        "text": "Nên chọn sổ nào giữa sổ bìa cứng và sổ bỏ túi nếu chỉ cần ghi bài ngắn?",
+        "intent": "commercial",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "sổ bìa cứng",
+          "sổ bỏ túi",
+          "ghi bài ngắn",
+          "chọn sổ"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p25",
+        "text": "Đặt mua sổ A5 kẻ dòng online thì cần làm những bước nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "đặt mua",
+          "sổ A5",
+          "online",
+          "bước"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p26",
+        "text": "Trả tiền khi nhận sổ tại điểm giao thì thế nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "trả tiền",
+          "nhận sổ",
+          "điểm giao"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p27",
+        "text": "Đặt giao nhanh trong ngày thì cần yêu cầu thế nào và có chú ý gì?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "giao nhanh",
+          "trong ngày",
+          "yêu cầu"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p28",
+        "text": "Đặt số lượng lớn sổ làm quà thì cần làm thế nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "đặt số lượng lớn",
+          "sổ làm quà",
+          "đặt hàng"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p29",
+        "text": "Áp mã giảm giá khi đặt sổ online thì cần nhập ở đâu?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-1",
+        "keywords": [
+          "mã giảm giá",
+          "đặt sổ",
+          "online",
+          "nhập"
+        ],
+        "mentions_brand": false
+      },
+      {
+        "id": "p30",
+        "text": "Mua sổ tại cửa hàng thì cần tìm như thế nào?",
+        "intent": "transactional",
+        "topic": "Chọn sổ ghi bài và lên lịch học.",
+        "persona": "persona-2",
+        "keywords": [
+          "mua sổ",
+          "cửa hàng",
+          "tìm"
+        ],
+        "mentions_brand": false
+      }
+    ],
+    "report": {
+      "threshold": 0.9,
+      "comparison": "similarity >= threshold => drop",
+      "retention": "input order, first retained conflict wins",
+      "embedding_model": {
+        "provider": "upstage",
+        "name": "solar-embedding-2-query",
+        "revision": null
+      },
+      "embedding_origin": "client",
+      "rounds": [
+        {
+          "round": 0,
+          "input_count": 30,
+          "kept_ids": [
+            "p1",
+            "p2",
+            "p3",
+            "p4",
+            "p5",
+            "p6",
+            "p7",
+            "p8",
+            "p9",
+            "p10",
+            "p11",
+            "p12",
+            "p13",
+            "p14",
+            "p15",
+            "p16",
+            "p17",
+            "p18",
+            "p19",
+            "p20",
+            "p21",
+            "p22",
+            "p23",
+            "p24",
+            "p25",
+            "p26",
+            "p27",
+            "p28",
+            "p29",
+            "p30"
+          ],
+          "removed": [],
+          "pairs": {
+            "checked_pairs": 435,
+            "max_similarity": 0.8407173078702881,
+            "all_pairs_below_threshold": true,
+            "semantic_decisions": [
+              {
+                "left_id": "p1",
+                "right_id": "p12",
+                "similarity": 0.8407173078702881,
+                "verdict": "different_answers",
+                "reason": "Câu 0 hỏi sinh viên so sánh kích thước và trọng lượng hai loại sổ khi mang theo mỗi ngày (ưu tiên nhẹ, đủ chỗ viết). Câu 1 hỏi người lập lịch so sánh kích cỡ khi đặt vào túi xách. Hai câu cùng chủ đề sổ A5/A6 nhưng góc nhìn và thông tin cần thiết khác nhau: trọng lượng và khả năng viết vs. khớp túi…",
+                "reason_truncated": true
+              },
+              {
+                "left_id": "p13",
+                "right_id": "p15",
+                "similarity": 0.8302327728826697,
+                "verdict": "different_answers",
+                "reason": "Cả hai câu cùng hỏi vị trí trên trang web Nếp Giấy nhưng mục tiêu khác: câu trái cần tìm trang danh sách sản phẩm sổ, câu phải cần tìm mục FAQ về sổ. Hai trang khác nhau, thông tin trả lời không trùng, dù cùng thương hiệu và cùng người dùng."
+              }
+            ],
+            "unreviewed_pair_count": 0
+          },
+          "usage": {
+            "batches": [
+              {
+                "prompt_tokens": 1134,
+                "total_tokens": 1134
+              }
+            ]
+          },
+          "rule_issues": []
+        }
+      ],
+      "generation": [],
+      "reviews": [],
+      "review_calls": 0,
+      "pair_reviews": [
+        {
+          "round": 0,
+          "shortlisted_count": 2,
+          "calls": 1,
+          "judgments": [
+            {
+              "left_id": "p1",
+              "right_id": "p12",
+              "similarity": 0.8407173078702881,
+              "verdict": "different_answers",
+              "reason": "Câu 0 hỏi sinh viên so sánh kích thước và trọng lượng hai loại sổ khi mang theo mỗi ngày (ưu tiên nhẹ, đủ chỗ viết). Câu 1 hỏi người lập lịch so sánh kích cỡ khi đặt vào túi xách. Hai câu cùng chủ đề sổ A5/A6 nhưng góc nhìn và thông tin cần thiết khác nhau: trọng lượng và khả năng viết vs. khớp túi…",
+              "reason_truncated": true
+            },
+            {
+              "left_id": "p13",
+              "right_id": "p15",
+              "similarity": 0.8302327728826697,
+              "verdict": "different_answers",
+              "reason": "Cả hai câu cùng hỏi vị trí trên trang web Nếp Giấy nhưng mục tiêu khác: câu trái cần tìm trang danh sách sản phẩm sổ, câu phải cần tìm mục FAQ về sổ. Hai trang khác nhau, thông tin trả lời không trùng, dù cùng thương hiệu và cùng người dùng."
+            }
+          ],
+          "usage": [
+            {
+              "inputTokens": 1222,
+              "outputTokens": 217,
+              "totalTokens": 1439
+            }
+          ],
+          "status": "reviewed",
+          "error": null,
+          "missing_pairs": [],
+          "origin": "model_assisted"
+        }
+      ],
+      "pair_review_calls": 1,
+      "embedding_calls": 1,
+      "generator_calls": 0,
+      "limits": {
+        "max_refills": 3,
+        "max_generator_repairs_per_refill": 0,
+        "max_pair_review_calls": 12
+      },
+      "kept_ids": [
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9",
+        "p10",
+        "p11",
+        "p12",
+        "p13",
+        "p14",
+        "p15",
+        "p16",
+        "p17",
+        "p18",
+        "p19",
+        "p20",
+        "p21",
+        "p22",
+        "p23",
+        "p24",
+        "p25",
+        "p26",
+        "p27",
+        "p28",
+        "p29",
+        "p30"
+      ],
+      "issues": [],
+      "rules": {
+        "passed": true,
+        "issues": [],
+        "total": 30,
+        "intent_counts": {
+          "informational": 12,
+          "navigational": 6,
+          "commercial": 6,
+          "transactional": 6
+        },
+        "intent_ratios": {
+          "informational": 0.4,
+          "navigational": 0.2,
+          "commercial": 0.2,
+          "transactional": 0.2
+        },
+        "brand_mention_count": 3,
+        "brand_mention_ratio": 0.1,
+        "detected_mentions": [
+          {
+            "prompt_id": "p1",
+            "index": 0,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p2",
+            "index": 1,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p3",
+            "index": 2,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p4",
+            "index": 3,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p5",
+            "index": 4,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p6",
+            "index": 5,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p7",
+            "index": 6,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p8",
+            "index": 7,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p9",
+            "index": 8,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p10",
+            "index": 9,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p11",
+            "index": 10,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p12",
+            "index": 11,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p13",
+            "index": 12,
+            "mentions_brand": true
+          },
+          {
+            "prompt_id": "p14",
+            "index": 13,
+            "mentions_brand": true
+          },
+          {
+            "prompt_id": "p15",
+            "index": 14,
+            "mentions_brand": true
+          },
+          {
+            "prompt_id": "p16",
+            "index": 15,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p17",
+            "index": 16,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p18",
+            "index": 17,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p19",
+            "index": 18,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p20",
+            "index": 19,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p21",
+            "index": 20,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p22",
+            "index": 21,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p23",
+            "index": 22,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p24",
+            "index": 23,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p25",
+            "index": 24,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p26",
+            "index": 25,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p27",
+            "index": 26,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p28",
+            "index": 27,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p29",
+            "index": 28,
+            "mentions_brand": false
+          },
+          {
+            "prompt_id": "p30",
+            "index": 29,
+            "mentions_brand": false
+          }
+        ],
+        "semantic_quality": "not_evaluated",
+        "semantic_dedup": "not_run"
+      },
+      "final_pairs": {
+        "checked_pairs": 435,
+        "max_similarity": 0.8407173078702881,
+        "all_pairs_below_threshold": true,
+        "semantic_decisions": [
+          {
+            "left_id": "p1",
+            "right_id": "p12",
+            "similarity": 0.8407173078702881,
+            "verdict": "different_answers",
+            "reason": "Câu 0 hỏi sinh viên so sánh kích thước và trọng lượng hai loại sổ khi mang theo mỗi ngày (ưu tiên nhẹ, đủ chỗ viết). Câu 1 hỏi người lập lịch so sánh kích cỡ khi đặt vào túi xách. Hai câu cùng chủ đề sổ A5/A6 nhưng góc nhìn và thông tin cần thiết khác nhau: trọng lượng và khả năng viết vs. khớp túi…",
+            "reason_truncated": true
+          },
+          {
+            "left_id": "p13",
+            "right_id": "p15",
+            "similarity": 0.8302327728826697,
+            "verdict": "different_answers",
+            "reason": "Cả hai câu cùng hỏi vị trí trên trang web Nếp Giấy nhưng mục tiêu khác: câu trái cần tìm trang danh sách sản phẩm sổ, câu phải cần tìm mục FAQ về sổ. Hai trang khác nhau, thông tin trả lời không trùng, dù cùng thương hiệu và cùng người dùng."
+          }
+        ],
+        "unreviewed_pair_count": 0
+      },
+      "compared_count": 30,
+      "semantic_quality": "model_assisted_bounded_review",
+      "semantic_dedup": "computed_from_injected_embeddings"
+    }
+  },
+  "final_intent_review": {
+    "calls": 1,
+    "usage": {
+      "inputTokens": 2115,
+      "outputTokens": 1658,
+      "totalTokens": 3773
+    },
+    "judgments": [
+      {
+        "index": 0,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi về sự khác nhau của kích thước và trọng lượng giữa hai loại sổ để hiểu đặc điểm khi mang theo, không phải để chọn mua."
+      },
+      {
+        "index": 1,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi cách chia trang kẻ dòng để vừa ghi bài vừa có ô tổng kết, thuộc hướng dẫn sử dụng sổ."
+      },
+      {
+        "index": 2,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi sự khác nhau giữa sổ giấy chấm và sổ kẻ dòng khi dùng ghi bài, mang tính so sánh kiến thức sử dụng."
+      },
+      {
+        "index": 3,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi lý do thiết kế số ô trên sổ lịch tuần, muốn hiểu chức năng của sản phẩm."
+      },
+      {
+        "index": 4,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi ảnh hưởng của độ dày giấy đến việc viết bút, thuộc kiến thức bảo quản và sử dụng."
+      },
+      {
+        "index": 5,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi cách gắn sổ vào túi áo hoặc bìa sách để không rơi, là hướng dẫn thực hành mang theo sổ."
+      },
+      {
+        "index": 6,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi có nên dùng bút highlight trên sổ kẻ dòng không, là lời khuyên cách dùng chứ không chọn mua."
+      },
+      {
+        "index": 7,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi nguyên nhân giấy sổ bị nhăn hay cong khi mang trong balo, thuộc kiến thức bảo quản."
+      },
+      {
+        "index": 8,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi cách sắp xếp trang trong sổ để dễ tìm bài cũ, là hướng dẫn tổ chức sổ."
+      },
+      {
+        "index": 9,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi sự khác nhau giữa sổ lịch tuần và sổ kẻ dòng khi lên kế hoạch học, so sánh cách dùng."
+      },
+      {
+        "index": 10,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi có nên để sổ ở nơi khô ráo để tránh giấy nhăn, là lời khuyên bảo quản."
+      },
+      {
+        "index": 11,
+        "expected_intent": "informational",
+        "observed_intent": "informational",
+        "reason": "Hỏi khác nhau của kích cỡ A5 và A6 khi đặt vào túi xách, hiểu đặc điểm vật lý chứ không chọn mua."
+      },
+      {
+        "index": 12,
+        "expected_intent": "navigational",
+        "observed_intent": "navigational",
+        "reason": "Hỏi vị trí trang danh sách sản phẩm sổ của Nếp Giấy, mục tiêu là tìm một trang cụ thể trên website đã xác định."
+      },
+      {
+        "index": 13,
+        "expected_intent": "navigational",
+        "observed_intent": "navigational",
+        "reason": "Hỏi vị trí trang hướng dẫn chọn sổ ghi bài và lên lịch học trên Nếp Giấy, tìm trang cụ thể trên website."
+      },
+      {
+        "index": 14,
+        "expected_intent": "navigational",
+        "observed_intent": "navigational",
+        "reason": "Hỏi vị trí mục câu hỏi thường gặp về sổ của Nếp Giấy, tìm mục cụ thể trên website."
+      },
+      {
+        "index": 15,
+        "expected_intent": "navigational",
+        "observed_intent": "navigational",
+        "reason": "Hỏi vị trí trang sản phẩm sổ của Góc Vở, mục tiêu là tìm trang cụ thể trên website đã xác định."
+      },
+      {
+        "index": 16,
+        "expected_intent": "navigational",
+        "observed_intent": "navigational",
+        "reason": "Hỏi vị trí trang giới thiệu sổ của Trang Nhỏ, tìm trang cụ thể trên website."
+      },
+      {
+        "index": 17,
+        "expected_intent": "navigational",
+        "observed_intent": "navigational",
+        "reason": "Hỏi vị trí trang thông tin sổ của Sổ Mây, tìm trang cụ thể trên website đã xác định."
+      },
+      {
+        "index": 18,
+        "expected_intent": "commercial",
+        "observed_intent": "commercial",
+        "reason": "Hỏi nên chọn sổ A5 hay A6 nếu ngân sách hạn chế, so sánh hai loại để quyết định mua loại nào."
+      },
+      {
+        "index": 19,
+        "expected_intent": "commercial",
+        "observed_intent": "commercial",
+        "reason": "Hỏi sổ giấy chấm có đáng mua hơn sổ kẻ dòng thường không, đánh giá giá trị mua trước khi quyết định."
+      },
+      {
+        "index": 20,
+        "expected_intent": "commercial",
+        "observed_intent": "commercial",
+        "reason": "Hỏi sổ lịch tuần hay sổ bìa cứng nào phù hợp hơn để theo dõi hạn nộp, chọn loại phù hợp cho nhu cầu mua."
+      },
+      {
+        "index": 21,
+        "expected_intent": "commercial",
+        "observed_intent": "commercial",
+        "reason": "Hỏi người mới nên mua sổ loại nào trong các sổ có sẵn, chọn loại để mua cho nhu cầu ghi bài."
+      },
+      {
+        "index": 22,
+        "expected_intent": "commercial",
+        "observed_intent": "commercial",
+        "reason": "Hỏi nên mua sổ A5 kẻ dòng hay sổ giấy chấm nếu cần mang theo mỗi ngày, chọn loại mua cho nhu cầu."
+      },
+      {
+        "index": 23,
+        "expected_intent": "commercial",
+        "observed_intent": "commercial",
+        "reason": "Hỏi nên chọn sổ bìa cứng hay sổ bỏ túi nếu chỉ cần ghi bài ngắn, chọn loại mua cho việc cụ thể."
+      },
+      {
+        "index": 24,
+        "expected_intent": "transactional",
+        "observed_intent": "transactional",
+        "reason": "Hỏi các bước đặt mua sổ A5 kẻ dòng online, thực hiện hành động đặt mua cho chính người hỏi."
+      },
+      {
+        "index": 25,
+        "expected_intent": "transactional",
+        "observed_intent": "transactional",
+        "reason": "Hỏi cách trả tiền khi nhận sổ tại điểm giao, thực hiện bước thanh toán trong giao dịch mua sổ."
+      },
+      {
+        "index": 26,
+        "expected_intent": "transactional",
+        "observed_intent": "transactional",
+        "reason": "Hỏi cách yêu cầu đặt giao nhanh trong ngày và chú ý gì, thực hiện đặt dịch vụ giao cho đơn của mình."
+      },
+      {
+        "index": 27,
+        "expected_intent": "transactional",
+        "observed_intent": "transactional",
+        "reason": "Hỏi cách đặt số lượng lớn sổ làm quà, thực hiện đặt mua số lượng lớn cho chính người hỏi."
+      },
+      {
+        "index": 28,
+        "expected_intent": "transactional",
+        "observed_intent": "transactional",
+        "reason": "Hỏi nơi nhập mã giảm giá khi đặt sổ online, thực hiện bước thanh toán/đặt hàng trong giao dịch."
+      },
+      {
+        "index": 29,
+        "expected_intent": "transactional",
+        "observed_intent": "transactional",
+        "reason": "Hỏi cách tìm sổ tại cửa hàng khi mua, thực hiện hành động mua tại điểm bán cho người hỏi."
+      }
+    ],
+    "error": null
+  }
+}

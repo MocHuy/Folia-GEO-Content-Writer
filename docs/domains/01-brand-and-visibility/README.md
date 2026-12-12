@@ -1,13 +1,13 @@
 # Domain 1: Thương hiệu và AI Visibility
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 02/12/2026 sau khi PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60) được merge vào `main` (`6d837ed`).
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). UC-01 cập nhật 12/12/2026; phần còn lại cập nhật 02/12/2026 sau khi PR [#60](https://github.com/se373agenticengineering/nhom-19/pull/60) được merge vào `main` (`6d837ed`).
 
 | UC | Chức năng hiện có | Kiểm chứng và giới hạn |
 | --- | --- | --- |
-| UC-01 | Phân tích brief có provenance, lưu hồ sơ, sinh câu hỏi B03 và lọc trùng B04 trong tòa soạn. | Có bộ 40 câu intent và năm tình huống. Lượt `1796186149520757593` đạt 40/40 intent, 3/5 tình huống; năm lượt chạy lệnh ngày 05/12/2026 đạt 2/5 đến 4/5; ngày 06/12/2026 lượt 5 đạt 5/5 sau bốn lượt 3/5 đến 4/5. Mới một lượt đạt, nhãn còn chờ kiểm chéo. |
+| UC-01 | Phân tích brief có provenance, lưu hồ sơ, sinh câu hỏi B03 và lọc trùng B04 trong tòa soạn. | Ngày 12/12/2026, 3 lượt trên cùng bản code: bộ 5 kịch bản đạt 15/15 ca, bộ nhiều ngành và nhiều chủ đề đạt 11/12. Chưa chấm tay chất lượng câu; 40 câu ý định đạt 39/40, nhãn chờ kiểm chéo. |
 | UC-07 | LLM và retrieval trên hai kho Trước/Sau cố định; 5 chỉ số, batch, cache, ledger và tiếp tục. | Bộ 50 câu mẫu có kết quả 50/50 nhắc, 50/50 trích dẫn, 49/50 sắc thái trong checkpoint được rà. Chưa có mini-web nghiệm thu. |
 
-[Báo cáo UC01](bao-cao-uc-01.md) · [Báo cáo UC07](bao-cao-uc-07.md) · [Bàn giao kỹ thuật](n61-handoff.md) · [Báo cáo cá nhân](../../members/donguit2006/README.md) · [Hướng dẫn eval](../../../evals/brand/README.md).
+[Tóm tắt UC01](tom-tat-uc01.md) · [Báo cáo UC01](bao-cao-uc-01.md) · [Kiến trúc và chế độ lỗi UC01](kien-truc-uc01.md) · [Bảng hồi quy UC01](hoi-quy-uc01.md) · [Phiếu chấm tay UC01](cham-tay-uc01-20261212.md) · [Báo cáo UC07](bao-cao-uc-07.md) · [Bàn giao kỹ thuật](n61-handoff.md) · [Báo cáo cá nhân](../../members/donguit2006/README.md) · [Hướng dẫn eval](../../../evals/brand/README.md).
 
 ## Bản đồ mã nguồn
 

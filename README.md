@@ -89,7 +89,8 @@ Folia hỗ trợ làm việc cá nhân và cộng tác trong cùng một tòa so
 ### 2. Dành Cho Người Tạo Nội Dung & Cộng Tác Viên (Writer Experience)
 
 - **Trợ lý lập kế hoạch nội dung:** Phân tích hồ sơ nhận diện thương hiệu (Brand Voice, thông điệp cốt lõi, từ khóa cấm) và sinh 30 prompt tìm kiếm định hướng nội dung (UC-01).
-- **Rà soát & Lọc trùng prompt (Prompt Dedup):** Thuật toán đối chiếu khoảng cách ngữ nghĩa nhằm loại bỏ các câu hỏi trùng lặp trước khi bắt đầu tạo bài viết (UC-07).
+- **Rà soát & Lọc trùng prompt (Prompt Dedup):** Thuật toán đối chiếu khoảng cách ngữ nghĩa nhằm loại bỏ các câu hỏi trùng lặp trước khi bắt đầu tạo bài viết (UC-01, bước B04).
+- **Đo độ hiện diện AI (AI Visibility):** Cho LLM trả lời bộ câu hỏi trên hai kho nguồn Trước và Sau khi có bài, đo 5 chỉ số: lượt nhắc, trích dẫn, thị phần nhắc (SoV), sắc thái và độ nổi bật của thương hiệu (UC-07).
 - **Không gian soạn thảo cộng tác cùng AI:**
   - Soạn thảo bản thảo tự do hoặc yêu cầu AI tạo nháp nhanh theo cấu trúc GEO (UC-03).
   - Tự động sinh cấu trúc dữ liệu JSON-LD Schema (Article, FAQPage) sẵn sàng nhúng vào website (UC-06).
