@@ -1,11 +1,15 @@
 """Section 6.2 metrics for saved UC01 scenario runs. Reads files only; never calls a model.
 
 Usage: python -m backend.uc01_metrics <run_dir> [<run_dir> ...]
+       python -m backend.uc01_metrics --sets <run_dir> [<run_dir> ...]
 A run directory is the output of backend.brand_scenario_trial (uc01-*.json, budget.json).
-Cost is not computed: model unit prices are not configured in this project.
+--sets sums up the question sets of the runs: direct and waived reviews, repairs, refills, tokens and, when
+MODEL_PRICE_INPUT and MODEL_PRICE_OUTPUT (USD per million tokens) are set, cost.
 """
 import json
+import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 from .brand_acceptance import read_json
@@ -93,10 +97,59 @@ def run_metrics(run_dir):
     )
 
 
+def set_calls(calls):
+    """Ledger calls of each question set, in order: from its first plan call to the next brief. Runs go
+    through their cases one after another; cases that only read a brief have no set."""
+    sets, current = [], None
+    for call in calls:
+        if call['name'].startswith('brand_brief'):
+            current = None
+        elif call['name'] == 'brand_prompt_plan' and current is None:
+            sets.append(current := [])
+        if current is not None:
+            current.append(call)
+    return sets
+
+
+def set_stats(run_dirs, price=None):
+    """Question sets from saved files only. Reviews and repairs cover sets that passed B03; tokens cover every
+    set that was started, so a failed one is not hidden."""
+    rows, tokens = [], []
+    for run_dir in map(Path, run_dirs):
+        for path in sorted(run_dir.glob('uc01-*.json')):
+            case = read_json(path)
+            generation, dedup = case.get('generation') or {}, (case.get('dedup') or {}).get('report') or {}
+            if generation.get('quality_review') and generation.get('prompt_set'):
+                rows.append((generation, dedup))
+        for calls in set_calls(read_json(run_dir / 'budget.json')['calls']):
+            used = [call['usage'] for call in calls if call.get('usage')]
+            tokens.append([sum(item.get(key) or 0 for item in used) for key in ('inputTokens', 'outputTokens')])
+    judgments = [row for generation, _ in rows for row in generation['quality_review']['judgments']]
+    waived = [row for row in judgments if row.get('waived')]
+
+    def mean(values, digits=2):
+        return round(sum(values) / len(values), digits) if values else None
+    return dict(sets=len(rows), questions=len(judgments), accepted_directly=len(judgments) - len(waived), waived=len(waived),
+                waived_criteria=dict(Counter(key for row in waived for key in row['waived'])),
+                plan_repairs_mean=mean([generation['planning']['repairs'] for generation, _ in rows]),
+                question_repairs_mean=mean([generation['repairs'] for generation, _ in rows]),
+                rescued_sets=sum(any(step['event'] == 'rescue' for step in generation['trace']) for generation, _ in rows),
+                refilled_sets=sum(bool(dedup.get('generator_calls')) for _, dedup in rows),
+                started_sets=len(tokens), tokens_mean=mean([sum(pair) for pair in tokens], 0),
+                cost_mean_usd=mean([(pair[0] * price['input'] + pair[1] * price['output']) / 1e6 for pair in tokens], 4) if price else None)
+
+
 def main(argv):
-    if not argv:
+    if not argv or argv == ['--sets']:
         print(__doc__)
         return 2
+    if argv[0] == '--sets':
+        try:
+            price = dict(input=float(os.environ['MODEL_PRICE_INPUT']), output=float(os.environ['MODEL_PRICE_OUTPUT']))
+        except (KeyError, ValueError):
+            price = None
+        print(json.dumps(set_stats(argv[1:], price), ensure_ascii=False, indent=2))
+        return 0
     print(json.dumps([run_metrics(path) for path in argv], ensure_ascii=False, indent=2))
     return 0
 

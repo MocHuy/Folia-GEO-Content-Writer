@@ -11,10 +11,14 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from .errors import ApiError
-from ..domains.brand.prompt_generation import PromptGenerationError, generate_prompts
+from ..domains.brand.prompt_generation import PromptGenerationError, content_failure, generate_prompts, off_topic_buying
 
 LOGGER = logging.getLogger(__name__)
 RUNNING = ('activating', 'generating', 'deduping')
+# A set that fails its checks is written again from a new plan before the job gives up (13/12/2026: 3 of 6
+# trial sets stopped). The checks are the same. Only content that fell short counts (content_failure): a reply
+# that breaks its schema gets two corrections and is then reported, as the assignment asks.
+RESTARTS = 1
 INTERRUPTED = 'Máy chủ khởi động lại khi đang sinh câu hỏi nên lượt này dừng giữa chừng. Bấm Thử lại để sinh lại.'
 
 
@@ -92,7 +96,7 @@ class PromptJobs:
             if job['phase'] == 'activating':
                 self.activate(path, user)
                 self.update(job, phase='generating')
-            result = generate_prompts(profile, job['topics'], self.client(), plan_with_model=True, review_quality=True)
+            result = self.generate(job, profile)
             self.keep_plan(job, result)
             self.finish(job, profile, result, user)
         except PromptGenerationError as error:
@@ -114,6 +118,21 @@ class PromptJobs:
                 if self.active == job['id']:
                     self.active = None
 
+    def generate(self, job, profile):
+        avoid = []
+        while True:
+            try:
+                return generate_prompts(profile, job['topics'], self.client(), plan_with_model=True, review_quality=True,
+                                        avoid_buying=avoid)
+            except PromptGenerationError as error:
+                failure = error.as_dict()
+                if not content_failure(failure) or job.get('restarts', 0) >= RESTARTS:
+                    raise
+                # The new plan keeps buying questions away from topics that could not hold them.
+                avoid = off_topic_buying(failure)
+                self.keep_plan(job, failure)
+                self.update(job, restarts=job.get('restarts', 0) + 1)
+
     def activate(self, path, user):
         try:
             preview = self.brand_profiles.dispatch(path + '/preview', 'GET', {}, user)
@@ -133,9 +152,9 @@ class PromptJobs:
             brand=profile, prompt_set=result['prompt_set'], origin='user_supplied',
             **(dict(set_name=name) if name else {})), user)
         self.update(job, phase='deduping', inputKey=saved['key'], promptCount=len(prompts))
-        run = self.b04.dispatch('b04/runs', 'POST', dict(
+        run = self.b04.run(dict(
             input_key=saved['key'], request_id='job-' + job['id'], max_refills=3, refill_policy='automatic',
-            confirm_provider=True), user)
+            confirm_provider=True), user, fresh=True)
         self.update(job, phase='done' if run['status'] == 'passed' else 'needs_review')
 
     def keep_plan(self, job, result):

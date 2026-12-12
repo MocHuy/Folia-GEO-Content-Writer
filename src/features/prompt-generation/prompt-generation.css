@@ -632,6 +632,14 @@
   text-wrap: balance;
 }
 
+.prompt-row-persona-role {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .prompt-generation :is(th, td) {
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);

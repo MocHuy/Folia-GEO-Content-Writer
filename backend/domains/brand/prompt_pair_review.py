@@ -5,6 +5,7 @@ import json
 from ...contracts.brand_visibility import obj
 from ...provider import validate
 from ...contracts.llm_contracts import ProviderError, safe_schema_issues
+from .prompt_generation import declared_owners_in
 
 MAX_PAIRS = 36
 BATCH_SIZE = 12
@@ -60,11 +61,18 @@ def shortlist_pairs(rows, vectors, cosine, suggested):
     return list(chosen.values()), len(ordered)
 
 
-def review_pairs(rows, pairs, client, cache, *, personas=()):
+def review_pairs(rows, pairs, client, cache, *, personas=(), brand=None):
     by_id = {row['id']: row for row in rows}
     # Recheck saved decisions too: a resumed run must obey the current guard.
     def guard(pair):
         left, right = by_id[pair['left_id']], by_id[pair['right_id']]
+        # Two pages of two different brands are two answers. 13/12/2026: "Trang hướng dẫn pha trà của
+        # Hiên Trà" and "... của Trà Mộc Thềm" were judged one answer in two of eight sets.
+        if brand and pair.get('verdict') == 'same_answer' and left.get('intent') == right.get('intent') == 'navigational':
+            owners = [set(declared_owners_in(row['text'], brand)) for row in (left, right)]
+            if all(owners) and not owners[0] & owners[1]:
+                pair.update(verdict='different_answers', model_verdict='same_answer', guard='different_owners',
+                            reason='Hai câu tìm trang của hai thương hiệu khác nhau.')
         if (pair.get('verdict') == 'same_answer' and left.get('intent') and right.get('intent')
                 and left['intent'] != right['intent']):
             pair.update(verdict='uncertain', model_verdict='same_answer',

@@ -96,14 +96,14 @@ def test_quality_review_does_not_rejudge_accepted_unchanged_rows():
     assert result['quality_review']['accepted_ids']==[r['id'] for r in result['prompt_set']['prompts']]
 
 
-def topic_reviewer(fail_ids, criterion='useful_on_topic'):
+def topic_reviewer(fail_ids, criterion='useful_on_topic', reason=''):
     class Reviewer(IntentStub):
         def json(self,**kwargs):
             if kwargs['name']=='prompt_quality_review':
                 rows=json.loads(kwargs['user'])['candidates']
                 judgments=[dict(id=r['id'],observed_intent=r['intent'],**{k:'pass' for k in CRITERIA}) for r in rows]
                 for j in judgments:
-                    if j['id'] in fail_ids: j[criterion]='fail'
+                    if j['id'] in fail_ids: j.update({criterion:'fail','reason':reason})
                 return dict(data=dict(judgments=judgments))
             return super().json(**kwargs)
     return Reviewer
@@ -113,7 +113,8 @@ def test_third_party_navigational_topic_fail_is_waived_and_recorded():
     # Web test (05/12/2026): every quality failure on third-party navigational
     # questions was useful_on_topic; the repair then removed the target.
     value,groups,labels=setup_case();candidate=copy.deepcopy({k:value[k] for k in ('brand_profile','topics','prompts')})
-    client=topic_reviewer({'p16'})(dict(groups=groups),candidate,labels=labels)
+    # The waiver reads the reviewer's reason since 13/12/2026 (test_prompt_waivers.py).
+    client=topic_reviewer({'p16'},reason='Lệch topic vì trang không thuộc Mộc Trà.')(dict(groups=groups),candidate,labels=labels)
     result=generate_prompts(demo_brand(),TOPICS,client,plan_with_model=True,review_quality=True)
     assert result['report']['passed'] and result['repairs']==0
     assert result['quality_review']['waived_ids']==['p16']
@@ -191,8 +192,13 @@ def test_unnamed_seller_transaction_fail_is_waived_and_recorded():
     # Web trials (06/12/2026): the reviewer failed every transactional question for
     # naming no seller, against its own policy, while observing transactional.
     value,groups,labels=setup_case();candidate=copy.deepcopy({k:value[k] for k in ('brand_profile','topics','prompts')})
-    ids={'p25','p26','p27','p28','p29','p30'}
-    result=generate_prompts(demo_brand(),TOPICS,seller_reviewer(ids)(dict(groups=groups),candidate,labels=labels),
+    # p28 returns goods already bought; since 13/12/2026 that one is repaired, never waived.
+    ids={'p25','p26','p27','p29','p30'}
+    brand=demo_brand();brand['attributes']['products']=['trà'];brand['missing_info'].remove('products')
+    brand['clarification_questions']=[row for row in brand['clarification_questions'] if row['field']!='products']
+    start=brand['sources'][0]['text'].index('trà')
+    brand['provenance'].append(dict(path='/attributes/products/0',source_id='brief-1',quote='trà',start=start,end=start+3))
+    result=generate_prompts(brand,TOPICS,seller_reviewer(ids)(dict(groups=groups),candidate,labels=labels),
                             plan_with_model=True,review_quality=True)
     assert result['report']['passed'] and result['repairs']==0
     assert set(result['quality_review']['waived_ids'])==ids
@@ -247,6 +253,7 @@ def test_third_party_waiver_covers_intent_and_grounding_but_not_wording(extra,wa
                 judgments=[dict(id=r['id'],observed_intent=r['intent'],reason='',**{k:'pass' for k in CRITERIA}) for r in rows]
                 for j in judgments:
                     if j['id']=='p16':
+                        j['reason']='Không nêu website của Lá Xanh; trang không thuộc Mộc Trà.'
                         for k in ('intent','grounded_presuppositions',*extra): j[k]='fail'
                 return dict(data=dict(judgments=judgments))
             return super().json(**kwargs)
