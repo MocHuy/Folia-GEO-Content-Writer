@@ -1094,7 +1094,7 @@ export default function ArticleDetail({
               </section>
               {showActivity && (
                 <div className="article-side-column">
-                  {live && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
+                  {(live || showRefreshControl) && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
                     <div className="article-quick-actions" role="toolbar" aria-label="Thao tác bản thảo">
                       {showRunningActions && (
                         <div key="running" className="article-quick-group is-pop">

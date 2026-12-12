@@ -34,6 +34,8 @@ def _published_fixture(tmp_path):
     article = next(item for item in app.state.store.state["articles"] if item["id"] == "a3")
     web_source = copy.deepcopy(next(item for item in app.state.store.state["sources"] if item["id"] == "tea-guide"))
     web_source.update(id="refresh-web", origin="web", originalUrl="https://example.org/tea-guide")
+    from backend.domains.knowledge.source_retrieval import snapshot
+    web_source = snapshot({k: v for k, v in web_source.items() if k not in ('snapshotId', 'chunks', 'contentHash')})
     app.state.store.state["sources"].append(web_source)
     for source in article.get("evidenceSources", []):
         source["updatedAt"] = "2024-01-01T00:00:00Z"

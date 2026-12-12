@@ -341,6 +341,7 @@ export interface RefreshChange {
 }
 
 export interface RefreshProposal {
+  additionalSources?: Pick<Source, 'id' | 'title' | 'originalUrl' | 'snapshotId'>[];
   origin?: 'ai';
   model?: string;
   scope?: 'all' | 'selected';

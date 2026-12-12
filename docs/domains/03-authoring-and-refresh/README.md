@@ -11,6 +11,16 @@
 
 Khi bàn giao UC-03 và UC-08, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
 
+Cập nhật UC08 ngày 12/12/2026: `backend/domains/authoring/refresh_sources.py` quản lý nguồn riêng của đề xuất,
+gồm lựa chọn snapshot cùng tòa soạn, kiểm nguồn an toàn theo policy knowledge, đọc URL ngoài workspace lock
+và áp dụng membership sau duyệt. `GET /api/articles/{id}/refresh-sources` trả danh sách nguồn được phép chọn;
+`POST /api/articles/{id}/refresh` với `mode=ai` nhận `savedSources: [{sourceId, snapshotId}]` và `sourceUrls: [URL]`.
+Giữ API gắn nguồn thông thường chặn bài published; đường UC08 không sửa bài hoặc nguồn đang dùng khi chờ.
+`refresh_service.py` lưu snapshot nội dung/nguồn cũ và gắn nguồn vào bản sao trước khi áp dụng.
+`backend/n5_repository.py` giữ evidence và membership trong revision để khôi phục đúng nguồn.
+API chịu trách nhiệm quyền writer/reviewer, kiểm phiên bản và policy trước khi duyệt;
+domain knowledge tiếp tục chịu trách nhiệm tải URL, domain policy và lưu snapshot. Không bỏ module cũ của knowledge.
+
 Cập nhật UC03 ngày 11/12/2026: `src/features/articles/ArticleComposer.tsx` cho chọn chế độ nguồn,
 kiểm nguồn dùng chung đã lưu và lưu nháp để gắn nguồn riêng trước khi chạy. Không tự nhập nguồn của bài khác.
 `backend/agent/workflow.py` tiếp tục dùng `sources_for_article` để giới hạn nguồn theo bài và thương hiệu;

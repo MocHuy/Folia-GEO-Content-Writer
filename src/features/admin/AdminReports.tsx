@@ -480,7 +480,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           {detail.id === "UC-08" && <>
             <p className="role-context"><strong>Phụ trách</strong> · wuindapoet</p>
             <p className="role-context">Dữ liệu mẫu offline, 0 lượt gọi dịch vụ AI. Kiểm hợp đồng đầu ra bằng model giả lập và quyền máy chủ.
-              Chưa đo chất lượng AI thật, chưa kiểm liên kết trực tiếp hoặc nghiệm thu luồng bổ sung nguồn mới cho bài đã đăng.</p>
+              Có ca duyệt và từ chối snapshot nguồn mới. Chưa đo chất lượng AI thật hoặc kiểm liên kết trực tiếp.</p>
             {!rows?.length && !loading && !error && <p className="role-context">Chạy npm run eval rồi tải lại để xem kết quả UC08.</p>}
           </>}
           {!!rows?.length && <>
