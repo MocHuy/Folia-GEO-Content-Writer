@@ -1,6 +1,6 @@
 # Eval UC01 và UC07
 
-Cập nhật 02/12/2026 theo code tích hợp `6d837ed`. [Báo cáo UC01](../../docs/domains/01-brand-and-visibility/bao-cao-uc-01.md) và [UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md) trình bày yêu cầu đồ án, phần đã làm và việc còn lại. Thư mục này chứa dữ liệu evaluator, không phải nguồn đưa vào agent/retriever.
+Cập nhật 12/12/2026. [Báo cáo UC01](../../docs/domains/01-brand-and-visibility/bao-cao-uc-01.md) và [UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md) trình bày yêu cầu đồ án, phần đã làm và việc còn lại. Thư mục này chứa dữ liệu evaluator, không phải nguồn đưa vào agent/retriever.
 
 ## 1. Ba loại kiểm tra
 
@@ -22,6 +22,7 @@ Chỉ mở trang, lọc, tìm kiếm, chọn câu hoặc tải lại kết quả
 | [uc-07-responses.json](uc-07-responses.json) | 50 câu trả lời biên soạn với nhãn số lượt nhắc, số lượt/tập URL trích dẫn và sắc thái. URL `.example` là dữ liệu thử, không phải bằng chứng đã tải trang thật. |
 | [uc-07-mentions.json](uc-07-mentions.json) | Bộ 50 câu cũ kiểm riêng mention offline. Không dùng điểm bộ này thay điểm ba nhãn của bộ mới. |
 | [acceptance-scenarios.json](acceptance-scenarios.json) | Kế hoạch 5 tình huống UC01 và 6 UC07, gồm đầu vào và expected checks. Đây không phải kết quả đã chạy. |
+| [uc01-multi-topic-scenarios.json](uc01-multi-topic-scenarios.json) | 4 tình huống UC01 trên nhiều ngành (cà phê, sửa xe đạp, đồ ăn làm quà, sổ tay), mỗi bộ 2 hoặc 3 chủ đề. Chạy bằng `--suite uc01-multi`; tách khỏi kịch bản nghiệm thu và không công bố. Đây không phải kết quả đã chạy. |
 | [Manifest mẫu](mini-web-manifest.example.json), [nhãn bẫy mẫu](mini-web-labels.example.json) | Khung bàn giao UC02; ví dụ rỗng không đủ điều kiện nghiệm thu. |
 
 Hai bộ nhãn mới có `origin=ai_assisted_authored_gold_draft`, `peer_review.status=pending`. Người kiểm chéo cần đọc input và định nghĩa nhãn trước khi xem dự đoán, tự gán nhãn, ghi ID bất đồng, thống nhất lý do rồi lưu reviewer/kết quả duyệt. Không sửa nhãn chỉ để khớp model.
@@ -38,7 +39,19 @@ Accuracy hiện là tỷ lệ **ca khớp nhãn** trên toàn bộ 40/50 ca, g�
 
 Kết quả lưu trong `.local/brand-evaluation/intent.json`, `visibility.json`, `history/`. Campaign UC01 có `uc01-campaign.json` và `.local/brand-evaluation/uc01-runs/<id>/` chứa campaign, artifact, calls và ledger. Lượt mới giữ lịch sử; kết quả cũ không tự được nâng thành kết quả của chính sách mới. Đổi chính sách/dataset/model có thể khiến checkpoint không đủ điều kiện tiếp tục.
 
-## 4. Kết quả được đối chiếu ngày 02/12/2026
+## 4. Kết quả
+
+Kết quả mới nhất:
+
+| Phần đo | Kết quả | Phạm vi |
+| --- | --- | --- |
+| 40 câu ý định, 12/12/2026 | 39/40, 8.358 token | Model `solar-pro4`, nhãn chưa kiểm chéo. |
+| 5 kịch bản UC01, 12/12/2026 | 15/15 ca qua 3 lượt | Đo trước các chỗ sửa cuối ngày, xem [bảng hồi quy](../../docs/domains/01-brand-and-visibility/hoi-quy-uc01.md). |
+| 4 kịch bản nhiều chủ đề, 12/12/2026 | 11/12 ca qua 3 lượt | Như trên. |
+| 50 câu trả lời UC07, 06/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 49/50 sắc thái | Nhãn chưa kiểm chéo. |
+| 6 tình huống UC07, 06/12/2026 | 6/6, 37.251 token | Nguồn kiểm soát, chưa phải mini-web. |
+
+Bảng dưới là kết quả cũ ngày 02/12/2026, giữ để so sánh.
 
 | Nguồn | Kết quả | Phạm vi |
 | --- | --- | --- |
@@ -90,7 +103,7 @@ Scenario evidence gồm `uc`, `case_id`, `measurement_kind` (`stub`/`recorded_ou
 python -m backend.brand_scenario_trial --enable-provider --token-budget 200000 --directory .local/scenario-run --budget-file .local/scenario-run/budget.json --suite all --publish-evidence
 ```
 
-CLI này nhận trần 1-200.000 token theo code hiện tại; khác với eval admin không đặt trần tổng token. Khi thử lại trong thư mục khác của cùng đợt ngân sách, dùng lại `--budget-file`, không tạo ledger mới để vượt hạn mức; không chạy hai runner đồng thời trên cùng ledger. Kết quả đã có trong cùng thư mục, kể cả thất bại, được đọc lại.
+CLI này nhận trần 1-300.000 token theo code hiện tại; khác với eval admin không đặt trần tổng token. Khi thử lại trong thư mục khác của cùng đợt ngân sách, dùng lại `--budget-file`, không tạo ledger mới để vượt hạn mức; không chạy hai runner đồng thời trên cùng ledger. Kết quả đã có trong cùng thư mục, kể cả thất bại, được đọc lại.
 
 Ledger dự trù trước, hoàn lại theo usage nếu có và giữ dự trù khi usage thiếu hoặc bị ngắt. UC01 v3 lưu candidate bị từ chối, retry vận chuyển và các lượt sửa cặp trong `dedup_attempts`; không tạo xác nhận của con người để ép B04 đạt. Đợt đầu 195.183/200.000 đã dừng; những campaign sau có ledger riêng, không cộng lẫn thành một kết quả.
 

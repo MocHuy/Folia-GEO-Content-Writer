@@ -12,6 +12,8 @@ import { Agents } from "./Agents";
 import { EditorialCaseReview, editorialCaseHash } from "./EditorialCaseReview";
 import { CalendarModelEvaluation } from "./CalendarModelEvaluation";
 import { BrandCaseReview } from "./BrandCaseReview";
+import { Uc01Report } from "./Uc01Report";
+import { Uc07Report } from "./Uc07Report";
 import "./admin.css";
 
 const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
@@ -22,7 +24,7 @@ const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
   { id: "evaluations", name: "Đánh giá UC", icon: ClipboardCheck },
 ];
 
-export default function AdminWorkspace({ page, usageLog, evaluationId, editorialCaseId, calendarMemory, brandReview, brandCaseId, username, navigate, onLogout, toast }: {
+export default function AdminWorkspace({ page, usageLog, evaluationId, editorialCaseId, calendarMemory, brandReview, brandCaseId, acceptance, username, navigate, onLogout, toast }: {
   page: AdminPage;
   usageLog?: boolean;
   evaluationId?: string;
@@ -30,6 +32,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
   calendarMemory?: boolean;
   brandReview?: boolean;
   brandCaseId?: string;
+  acceptance?: string;
   username: string;
   navigate: (hash: string) => void;
   onLogout: () => void;
@@ -61,7 +64,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
             </button>
           </div>
         </header>
-        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview ? " admin-editorial-reader" : ""}${page === "usage" ? " admin-usage-content" : ""}`} tabIndex={-1}>
+        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview || acceptance != null ? " admin-editorial-reader" : ""}${page === "usage" ? " admin-usage-content" : ""}`} tabIndex={-1}>
           <nav className="admin-breadcrumb" aria-label="Đường dẫn điều hướng">
             <span>Quản trị</span><ChevronRight size={12} aria-hidden="true" />
             {readingUsageLog ? <><a href="#admin/usage">{title}</a><ChevronRight size={12} aria-hidden="true" />
@@ -76,6 +79,8 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
           {page === "evaluations" && (editorialCaseId
             ? <EditorialCaseReview key={editorialCaseId} caseId={editorialCaseId}
                 onSelect={(id) => navigate(editorialCaseHash(id))} />
+            : acceptance != null && evaluationId === "UC-01" ? <Uc01Report path={acceptance} navigate={navigate} />
+            : acceptance != null && evaluationId === "UC-07" ? <Uc07Report path={acceptance} navigate={navigate} />
             : brandReview && (evaluationId === "UC-01" || evaluationId === "UC-07")
               ? <BrandCaseReview uc={evaluationId} caseId={brandCaseId} onSelect={id => navigate(`admin/evaluations/${evaluationId}/doi-chieu/${id}`)} />
             : calendarMemory ? <CalendarModelEvaluation />

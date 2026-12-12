@@ -364,7 +364,7 @@ def test_combined_uc01_runs_40_then_all_five_publishes_each_and_keeps_lock(tmp_p
         calls.append(case['id'])
         return dict(uc='uc01',case_id=case['id'],measurement_kind='stub',checks={'fixture':case['id']=='missing-products'},artifacts=[])
     monkeypatch.setattr(trial,'uc01_case',scenario)
-    monkeypatch.setattr(trial,'publish_evidence',lambda rows:published.extend(rows))
+    monkeypatch.setattr(trial,'publish_evidence',lambda rows:published.extend(rows))  # must stay unused
     arguments=manager.reserve_full(True)
     from backend.api.errors import ApiError
     with pytest.raises(ApiError): manager.reserve('visibility',True)
@@ -372,12 +372,12 @@ def test_combined_uc01_runs_40_then_all_five_publishes_each_and_keeps_lock(tmp_p
     result=manager.status()['campaign']
     assert result['state']=='completed' and result['intent_completed']==40
     assert result['scenarios_completed']==5 and result['scenarios_passed']==1
-    assert len(published)==5 and len(calls)==6 and calls[-1]=='close'
+    assert not published and len(calls)==6 and calls[-1]=='close'
     assert manager.progress is None
     assert BrandModelEvaluation(Classifier(),manager.directory).status()['campaign']==result
     manager.run_full(*manager.reserve_full(True))
     assert manager.campaign['id']!=result['id']
-    assert len(manager.client.calls)==8 and len(published)==10
+    assert len(manager.client.calls)==8 and not published
     assert manager.campaign['scenarios_completed']==5
     assert len(list((manager.directory/'history').glob('intent-*.json')))==1
 
@@ -498,6 +498,37 @@ def test_uc01_runs_cheap_and_security_cases_before_prompt_generation(tmp_path,mo
     assert seen==order
 
 
+def test_multi_topic_suite_covers_several_industries_and_topics(monkeypatch,tmp_path):
+    # 12/12/2026: UC01 had only been measured on two brands with one topic each.
+    import backend.brand_scenario_trial as trial
+    cases=read_json(GOLD/trial.UC01_MULTI_SCENARIOS)['scenarios']
+    ids=[c['id'] for c in cases]
+    assert len(ids)==len(set(ids))>=4 and all(c['uc']=='uc01' for c in cases)
+    acceptance={c['id'] for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios']}
+    assert not set(ids)&acceptance  # Own output files, never mixed with acceptance evidence.
+    assert {c['industry'].split(':')[0] for c in cases}=={'hàng hóa','dịch vụ'}
+    assert len({c['industry'] for c in cases})>=3
+    assert {len(c['input']['topics']) for c in cases}=={2,3}
+    known={'schema_valid','prompt_count_at_least_30','intent_quota_valid','brand_rule_valid','all_pairs_below_0_9',
+           'provenance_valid','topic_valid','intent_semantics_valid','dedup_complete'}
+    assert all(set(c['expected_checks'])==known for c in cases)
+    assert all('hư cấu' in c['input']['brief'] for c in cases)
+    seen=[]
+    class Client: model='fixture'
+    monkeypatch.setattr(trial,'uc01_case',lambda case,*a:seen.append(case['id']) or dict(uc='uc01',case_id=case['id'],checks={}))
+    monkeypatch.setattr(trial,'save',lambda *a,**k:None)
+    trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS)
+    assert seen==ids
+
+
+def test_multi_topic_suite_is_never_published(monkeypatch,capsys):
+    import backend.brand_scenario_trial as trial
+    with pytest.raises(SystemExit):
+        trial.main(['--enable-provider','--token-budget','1000','--suite','uc01-multi','--publish-evidence',
+                    '--directory',str(ROOT/'.local'/'multi-guard')])
+    assert 'không công bố' in capsys.readouterr().err
+
+
 @pytest.mark.parametrize('budget,accepted',[('300000',True),('300001',False),('0',False)])
 def test_trial_cli_budget_cap_is_300k(monkeypatch,capsys,budget,accepted):
     import backend.brand_scenario_trial as trial
@@ -508,3 +539,16 @@ def test_trial_cli_budget_cap_is_300k(monkeypatch,capsys,budget,accepted):
     error=capsys.readouterr().err
     assert ('Chưa cấu hình client' in error)==accepted
     assert ('ngân sách 1-300000' in error)==(not accepted)
+
+
+def test_uc01_suite_can_run_a_subset_of_cases(monkeypatch,tmp_path):
+    # Runs 12/12/2026: the fourth multi-topic case was refused by the 300k token cap.
+    import backend.brand_scenario_trial as trial
+    seen=[]
+    class Client: model='fixture'
+    monkeypatch.setattr(trial,'uc01_case',lambda case,*a:seen.append(case['id']) or dict(uc='uc01',case_id=case['id'],checks={}))
+    monkeypatch.setattr(trial,'save',lambda *a,**k:None)
+    trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS,['multi-food-3-topics','multi-coffee-2-topics'])
+    assert seen==['multi-coffee-2-topics','multi-food-3-topics']
+    with pytest.raises(ValueError,match='multi-tea'):
+        trial.run_uc01(Client(),None,tmp_path,trial.UC01_MULTI_SCENARIOS,['multi-tea'])

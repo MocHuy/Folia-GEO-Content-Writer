@@ -1,8 +1,12 @@
-import { ScenarioEvidence } from "./ScenarioEvidence";
 import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { post } from "../../api";
 import { useAdminData } from "./useAdminData";
+import { Modal } from "../../components";
+import { uc01ReportHash } from "./Uc01Report";
+import { uc07ReportHash } from "./Uc07Report";
+import { formatTime } from "./uc01-report-model";
+import "./uc01-report.css";
 import type { BenchmarkCase, BrandEvaluationStatus } from "./BrandModelEvaluation";
 
 const names: Record<string, string> = {
@@ -39,6 +43,7 @@ export function BrandCaseReview({ uc, caseId, onSelect }: {
   const [query, setQuery] = useState("");
   const [batchStarting, setBatchStarting] = useState(false);
   const [batchError, setBatchError] = useState("");
+  const [confirm, setConfirm] = useState<"new" | "resume" | null>(null);
   const suite = uc === "UC-01" ? "intent" : "visibility";
   useEffect(() => {
     if (!data?.progress) return;
@@ -54,48 +59,63 @@ export function BrandCaseReview({ uc, caseId, onSelect }: {
   async function startBatch(resume = false) {
     setBatchStarting(true); setBatchError("");
     try {
-      await post(`/admin/evaluations/brand-model/${suite}`, { confirm_provider: true, new_run: !resume, ...(uc === "UC-01" ? {include_scenarios:true} : {}) });
+      await post(`/admin/evaluations/brand-model/${suite}`, { confirm_provider: true, new_run: !resume });
     } catch (cause) { setBatchError(cause instanceof Error ? cause.message : "Chưa bắt đầu được lượt chấm."); }
     finally { setBatchStarting(false); refresh(); }
   }
-  const campaign = uc === "UC-01" ? data?.campaign : null;
   const matched = cases.filter(item => state(item) === "Khớp nhãn").length;
   const mismatch = cases.filter(item => state(item) === "Lệch nhãn").length;
   const expected = row?.expected as Values | undefined;
   const predicted = row?.predicted as Values | undefined;
   return <section aria-label={`Đối chiếu ${uc}`} className="brand-grading-page">
     <div className="brand-grading-topline">
-      <a className="editorial-reader-back" href={`#admin/evaluations/${uc}`}><ArrowLeft size={16} />Kết quả {uc}</a>
+      <a className="editorial-reader-back" href={`#${uc === "UC-01" ? uc01ReportHash : uc07ReportHash}`}><ArrowLeft size={16} />Nghiệm thu {uc}</a>
       <span>{matched}/{cases.length} khớp nhãn · {mismatch} lệch · {cases.length - matched - mismatch} chưa chấm</span>
       <button className="icon-button" title="Tải lại" aria-label="Tải lại" disabled={loading} onClick={refresh}><RefreshCw size={16} /></button>
     </div>
     {error && <p className="error-inline" role="alert">{error}</p>}
     {loading && !data && <p role="status">Đang tải kết quả đã lưu…</p>}
-    {score && <section className="brand-batch-bar" aria-label="Chấm cả bộ">
-      <div className="brand-batch-intro"><h1>{uc} · {uc==="UC-01" ? "40 câu hỏi + 5 tình huống" : "50 câu trả lời"}</h1>
-        <p>{uc==="UC-01" ? "Một lượt gồm 40 câu ý định và 5 tình huống nghiệm thu. Mở từng tình huống để xem phạm vi, đầu ra và minh chứng." : "Chạy AI trên toàn bộ bộ dữ liệu và đối chiếu với nhãn chuẩn. Kết quả từng câu được xem bên dưới."}</p>
-        <p className="brand-batch-meta">{score.submitted}/{score.total} đã chấm · {score.recording.recorded_at ? new Date(score.recording.recorded_at).toLocaleString("vi-VN") : "Chưa có lượt chấm"}{score.measurement_kind==='stub' && ' · Client giả lập'}</p>
+    {score && uc === "UC-01" && <section className="brand-batch-bar" aria-label="Lượt chấm 40 câu">
+      <div className="brand-batch-intro"><h1>UC-01 · 40 câu ý định</h1>
+        <p className="brand-batch-meta">{score.submitted}/{score.total} đã chấm · {score.recording.recorded_at ? formatTime(score.recording.recorded_at) : "Chưa có lượt chấm"}{score.measurement_kind==='stub' && ' · Client giả lập'}</p>
+      </div>
+      <div className="brand-batch-action">
+        <a className="button button-secondary" href={`#${uc01ReportHash}`}>Chạy lượt mới ở trang nghiệm thu</a>
+        <small>Một lượt nghiệm thu chấm lại 40 câu này rồi chạy 5 tình huống.</small>
+      </div>
+      {data.progress && <div className="brand-batch-progress" role="status"><progress max={data.progress.total} value={data.progress.completed} />
+        {data.progress.phase === "scenarios" ? `Đang chạy tình huống ${data.progress.completed + 1}/5` : `Đang chấm ${data.progress.completed}/${data.progress.total} câu`}</div>}
+    </section>}
+    {score && uc === "UC-07" && <section className="brand-batch-bar" aria-label="Chấm cả bộ">
+      <div className="brand-batch-intro"><h1>UC-07 · 50 câu trả lời</h1>
+        <p>Chạy AI trên toàn bộ bộ dữ liệu và đối chiếu với nhãn chuẩn. Kết quả từng câu được xem bên dưới.</p>
+        <p className="brand-batch-meta">{score.submitted}/{score.total} đã chấm · {score.recording.recorded_at ? formatTime(score.recording.recorded_at) : "Chưa có lượt chấm"}{score.measurement_kind==='stub' && ' · Client giả lập'}</p>
       </div>
       <div className="brand-batch-action">
         <button className="button button-primary" disabled={batchStarting || !!data.progress || loading || !!data.unavailable || !!error}
-          onClick={() => void startBatch()}>{batchStarting || data.progress?.suite===suite ? "Đang chấm…" : "Bắt đầu chấm"}</button>
-        {uc!=="UC-01" && score.submitted > 0 && score.submitted < score.total && <button className="button button-secondary" disabled={batchStarting || !!data.progress || loading || !!data.unavailable}
-          onClick={() => void startBatch(true)}>Tiếp tục</button>}
+          onClick={() => setConfirm("new")}>{batchStarting || data.progress?.suite===suite ? "Đang chấm…" : "Bắt đầu chấm"}</button>
+        {score.submitted > 0 && score.submitted < score.total && <button className="button button-secondary" disabled={batchStarting || !!data.progress || loading || !!data.unavailable}
+          onClick={() => setConfirm("resume")}>Tiếp tục</button>}
         <small>Mỗi lần chấm tạo một báo cáo mới; báo cáo cũ được giữ lại.</small>
       </div>
-      {uc!=="UC-01" && !data.progress && score.submitted < score.total && (score.submitted > 0 || score.status === "recording_error") &&
+      {!data.progress && score.submitted < score.total && (score.submitted > 0 || score.status === "recording_error") &&
         <p className="brand-batch-notice" role="status">Lượt chấm chưa hoàn tất. {score.submitted > 0 ? "Bấm Tiếp tục để chấm phần còn thiếu, hoặc Bắt đầu chấm để tạo lượt mới." : "Bấm Bắt đầu chấm để thử lại."}</p>}
       {batchError && <p className="error-inline" role="alert">{batchError}</p>}
       {data.unavailable && <p className="error-inline" role="alert">{data.unavailable}</p>}
       {data.progress && <div className="brand-batch-progress" role="status"><progress max={data.progress.total} value={data.progress.completed} />
-        {data.progress.suite==="intent" && data.progress.total===5 ? `Đang kiểm tra tình huống ${data.progress.completed}/5` : `Đang chấm ${data.progress.suite === "intent" ? "UC01" : "UC07"} · ${data.progress.completed}/${data.progress.total} câu`}</div>}
-    </section>}
-    {campaign && <section className="brand-campaign-summary" aria-label="Kết quả lượt chấm UC01">
-      <div><strong>40 câu ý định</strong><span>{campaign.state==='running' && campaign.phase==='intent' && data?.progress?.suite==='intent' ? data.progress.completed : campaign.intent_completed}/40 đã chấm</span></div>
-      <div><strong>5 tình huống nghiệm thu</strong><span>{campaign.scenarios_completed}/5 đã kiểm tra · {campaign.scenarios_passed} đạt theo lượt đã lưu</span></div>
-      <p>{campaign.state==='running' ? "Đang chạy" : campaign.state==='completed' ? "Đã hoàn tất kiểm tra" : "Lượt kiểm tra bị gián đoạn"} · {campaign.charged_tokens.toLocaleString('vi-VN')} token{campaign.token_budget != null && ` / ${campaign.token_budget.toLocaleString('vi-VN')}`}</p>
-      <ScenarioEvidence items={data?.scenario_details || []} states={campaign.scenarios} />
-      {campaign.state==='interrupted' && <p role="alert">{campaign.error==='token_budget_exhausted' ? 'Đã dừng theo trần token. Tình huống chưa chạy xong chưa được kết luận đạt/trượt.' : 'Lượt này chưa chạy xong. Kết quả đã xử lý được giữ lại; Bắt đầu chấm sẽ tạo lượt mới.'}</p>}
+        {`Đang chấm ${data.progress.suite === "intent" ? "UC-01" : "UC-07"} · ${data.progress.completed}/${data.progress.total} câu`}</div>}
+      <Modal open={confirm !== null} onOpenChange={open => { if (!open) setConfirm(null); }} title={confirm === "resume" ? "Chấm tiếp UC-07" : "Chấm lại UC-07"}
+        description="Gửi các câu trả lời trong bộ đánh giá tới model đã cấu hình. Nhãn chuẩn không được gửi.">
+        <dl className="uc01-confirm">
+          <div><dt>Số câu</dt><dd>{confirm === "resume" ? `${score.total - score.submitted} câu còn thiếu` : `${score.total} câu, theo lô 10 câu`}</dd></div>
+          <div><dt>Model</dt><dd>{data.model || "Chưa cấu hình"}</dd></div>
+          <div><dt>Lượt cũ</dt><dd>{confirm === "resume" ? "Giữ các câu đã chấm, chỉ chấm phần còn thiếu." : "Báo cáo hiện tại được lưu vào lịch sử."}</dd></div>
+        </dl>
+        <div className="modal-actions">
+          <button type="button" className="button button-secondary" onClick={() => setConfirm(null)}>Hủy</button>
+          <button type="button" className="button button-primary" onClick={() => { const resume = confirm === "resume"; setConfirm(null); void startBatch(resume); }}>Chấm</button>
+        </div>
+      </Modal>
     </section>}
     {score && <div className="brand-review-workspace">
       <aside className="brand-case-browser" aria-label="Danh sách ca kiểm tra">
@@ -145,7 +165,7 @@ export function BrandCaseReview({ uc, caseId, onSelect }: {
             <details className="brand-review-help"><summary>Về ca kiểm tra này</summary>
               <p>{uc==="UC-01" ? row.rationale || "Kiểm tra mục đích của câu hỏi." : "URL được biên soạn cho bộ kiểm thử, không xác nhận nội dung trang thật."}</p>
               {uc==="UC-07" && <p className="brand-case-citations">URL đối chiếu: {expected?.citation_urls?.join(", ") || "Không có"}</p>}
-              <p>Chọn câu chỉ để xem kết quả. Nút chấm ở đầu trang luôn chạy cả bộ; nhãn đối chiếu không được gửi tới AI.</p>
+              <p>Chọn câu chỉ để xem kết quả. {uc === "UC-01" ? "Lượt chấm chạy từ trang nghiệm thu" : "Nút chấm ở đầu trang luôn chạy cả bộ"}; nhãn đối chiếu không được gửi tới AI.</p>
             </details>
           </section>
         </> : <p className="brand-review-empty" role="status">Không có ca phù hợp với bộ lọc. Chọn “Tất cả ca” hoặc đổi từ tìm kiếm.</p>}

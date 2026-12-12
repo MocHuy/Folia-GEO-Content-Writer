@@ -69,7 +69,7 @@ def run_intents(packet, client, *, previous=None):
     rows = [row for row in rows if row['case_id'] not in complete]
     start = time.perf_counter()
     # Expected intents here are inert placeholders: review_intents sends only text to the classifier.
-    result = review_intents([dict(text=row['text'], intent='informational') for row in rows], client, {})
+    result = review_intents([dict(text=row['text'], intent='informational') for row in rows], client, {}, retries=0)
     output['recording'].update(calls=result['calls'], latency_ms=(time.perf_counter()-start)*1000)
     output['recording']['usage'] = [result['usage']] if result['usage'] else []
     output['error'] = result['error']
@@ -177,9 +177,7 @@ class BrandModelEvaluation:
                 intent_outdated=bool(intent_saved and intent_saved.get('evaluation_policy') != evaluation_policy({}))
             except (OSError, ValueError, KeyError, TypeError):
                 raise ApiError(503, 'Chưa đọc được minh chứng UC01/UC07. Kiểm tra file báo cáo và phiên bản dữ liệu.') from None
-            from .brand_scenario_details import scenario_details
-            details=scenario_details(self.directory,self.campaign)
-            return dict(report=report, scenario_details=details, campaign=self.campaign, progress=self.progress, outdated={'intent': intent_outdated, 'visibility': outdated},
+            return dict(report=report, campaign=self.campaign, progress=self.progress, outdated={'intent': intent_outdated, 'visibility': outdated},
                         unavailable=None if self.client else 'Chưa cấu hình model.',
                         model=getattr(self.client, 'model', None))
 
@@ -284,7 +282,7 @@ class BrandModelEvaluation:
 
     def run_full(self, arguments, campaign):
         from .brand_acceptance import GOLD, read_json
-        from .brand_scenario_trial import TokenLedger, BudgetClient, BudgetEmbeddings, uc01_case, uc01_run_order, publish_evidence, save
+        from .brand_scenario_trial import TokenLedger, BudgetClient, BudgetEmbeddings, uc01_case, uc01_run_order, save
         directory=self.directory/'uc01-runs'/campaign['id']
         ledger=None
         embedding=None
@@ -320,7 +318,8 @@ class BrandModelEvaluation:
                     campaign.update(state='interrupted',error='token_budget_exhausted')
                     break
                 item['status']='passed' if all(record['checks'].values()) else 'failed'
-                publish_evidence([record])
+                # Results stay in this run's directory. Publishing to .local/scenario-evidence.json
+                # merges cases across runs, so it is left to an explicit, reviewed step.
                 campaign['scenarios_completed']+=1
                 campaign['scenarios_passed']+=int(item['status']=='passed')
                 checkpoint()

@@ -144,7 +144,7 @@ def uc01_case(case, client, embeddings, directory):
             candidate = prompts or dict(generated['prompt_set'],prompts=dedup.get('candidate_prompts') or generated['prompt_set']['prompts'])
             report = check_prompt_set(candidate, brand, case['input']['topics'])
             from .domains.brand.prompt_intent import review_intents, intent_issues
-            semantic = review_intents(candidate['prompts'],client,{})
+            semantic = review_intents(candidate['prompts'],client,{},retries=0)
             artifact['final_intent_review'] = semantic
             from .domains.brand.brand_brief import quarantine
             _, blocked = quarantine(case['input']['brief'])
@@ -187,10 +187,23 @@ def uc01_run_order(cases):
     return sorted(cases, key=rank)
 
 
-def run_uc01(client, embeddings, directory):
+# Several industries and 2-3 topics per set (12/12/2026). Kept apart from acceptance-scenarios.json so
+# the five acceptance cases and their scoring stay comparable across runs.
+UC01_MULTI_SCENARIOS = 'uc01-multi-topic-scenarios.json'
+
+
+def run_uc01(client, embeddings, directory, scenarios='acceptance-scenarios.json', cases=None):
     directory = Path(directory)
     records = []
-    for case in uc01_run_order([c for c in read_json(GOLD/'acceptance-scenarios.json')['scenarios'] if c['uc'] == 'uc01']):
+    plan = [c for c in read_json(GOLD/scenarios)['scenarios'] if c['uc'] == 'uc01']
+    if cases is not None:
+        # Runs 12/12/2026: four multi-topic cases need about 330k tokens, over the 300k cap of one
+        # call, so the last case was refused. A suite can be split across several calls.
+        unknown = set(cases) - {c['id'] for c in plan}
+        if unknown or not cases:
+            raise ValueError('Ca không có trong bộ kịch bản: ' + ', '.join(sorted(unknown)))
+        plan = [c for c in plan if c['id'] in cases]
+    for case in uc01_run_order(plan):
         path = directory/f"uc01-{case['id']}.json"
         if path.is_file():
             previous = read_json(path)
@@ -382,8 +395,13 @@ def main(argv=None):
     parser.add_argument('--token-budget',type=int,required=True)
     parser.add_argument('--directory',type=Path,default=ROOT/'.local/scenario-provider-trial')
     parser.add_argument('--budget-file',type=Path,help='Reuse the same ledger for every retry/run in this authorized budget.')
-    parser.add_argument('--suite',choices=('uc01','uc07','all'),default='all')
+    parser.add_argument('--suite',choices=('uc01','uc01-multi','uc07','all'),default='all')
+    parser.add_argument('--cases',help='Chỉ chạy các ca UC01 này, cách nhau bằng dấu phẩy.')
     args=parser.parse_args(argv)
+    if args.cases and args.suite not in ('uc01','uc01-multi'):
+        parser.error('--cases chỉ dùng với --suite uc01 hoặc uc01-multi.')
+    if args.suite=='uc01-multi' and args.publish_evidence:
+        parser.error('Bộ nhiều chủ đề không thuộc kịch bản nghiệm thu nên không công bố.')
     if not args.enable_provider or not 1 <= args.token_budget <= MAX_CLI_BUDGET:
         parser.error(f'Cần --enable-provider và ngân sách 1-{MAX_CLI_BUDGET} token đã được cho phép.')
     directory=args.directory.resolve()
@@ -397,9 +415,11 @@ def main(argv=None):
     ledger=TokenLedger(budget_file,args.token_budget)
     bounded=BudgetClient(client,ledger,directory/'calls')
     records=[]
-    if args.suite in ('uc01','all'):
+    if args.suite in ('uc01','uc01-multi','all'):
         embedding=UpstageEmbeddings(os.environ.get('UPSTAGE_API_KEY',''))
-        try:records+=run_uc01(bounded,BudgetEmbeddings(embedding,ledger),directory)
+        try:records+=run_uc01(bounded,BudgetEmbeddings(embedding,ledger),directory,
+                              UC01_MULTI_SCENARIOS if args.suite=='uc01-multi' else 'acceptance-scenarios.json',
+                              [c.strip() for c in args.cases.split(',')] if args.cases else None)
         finally:embedding.close()
     if args.suite in ('uc07','all'):
         records+=run_uc07_answers(bounded,directory)

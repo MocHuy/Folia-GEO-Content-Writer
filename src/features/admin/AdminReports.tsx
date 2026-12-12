@@ -6,8 +6,11 @@ import { calendarMemoryHash } from "./CalendarModelEvaluation";
 import { useAdminData } from "./useAdminData";
 import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptSet, RuleIssue } from "../prompt-generation/types";
-import { BrandModelEvaluation, type BrandAcceptanceReport } from "./BrandModelEvaluation";
 import { OperationRunDetails } from '../operations/OperationLog';
+import type { BrandAcceptanceReport } from "./BrandModelEvaluation";
+import { Uc07Summary } from "./Uc07Report";
+import { Uc01Summary } from "./Uc01Report";
+import { formatPercent } from "../prompt-generation/issues";
 
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
@@ -134,8 +137,11 @@ const domains = [
 ];
 
 const useCases = [
-  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "Kiểm luật B03 · chấm 40 câu ý định · 5 tình huống nghiệm thu",
-    tests: ["Đối chiếu dữ kiện trích từ brief với đáp án.", "Kiểm luật B03 và chấm riêng intent, độ bám hồ sơ, độ tự nhiên.", "Đánh giá lọc trùng ngữ nghĩa trong B04."] },
+  { id: "UC-01", title: "Thương hiệu và prompt", domain: "brand", coverage: "5 tình huống nghiệm thu qua nhiều lượt · 40 câu ý định",
+    tests: ["Chạy 5 brief tự tạo qua trích xuất hồ sơ, sinh câu hỏi và lọc trùng; kiểm 6 tiêu chí của đề bài bằng luật trên từng lượt.",
+      "Chấm 40 câu có nhãn ý định do nhóm soạn, ngưỡng 80%; nhãn chuẩn chờ kiểm chéo độc lập.",
+      "Ghi số liệu mục 6.2 mỗi lượt: tỷ lệ đúng schema, số lần sửa, token, độ trễ. Chưa quy đổi chi phí.",
+      "Độ tự nhiên và độ bám hồ sơ không chấm tự động; thành viên chấm riêng bằng phiếu chất lượng."] },
   { id: "UC-02", title: "Tìm nguồn", domain: "knowledge", coverage: "Có bộ truy xuất offline",
     tests: ["Kiểm nguồn mong đợi có xuất hiện trong 5 kết quả đầu.", "Đối chiếu đoạn trích với snapshot và kiểm cách xử lý nguồn không hợp lệ."] },
   { id: "UC-03", title: "Dàn ý và viết bài", domain: "authoring", coverage: "Có ca kiểm quy tắc bản thảo",
@@ -151,8 +157,11 @@ const useCases = [
   { id: "UC-06", title: "Sinh và kiểm tra JSON-LD", domain: "publishing", coverage: "Validator JSON-LD trên dữ liệu mẫu",
     tests: ["Sinh Article và Organization. Chỉ thêm FAQPage hoặc HowTo khi có nội dung tương ứng.",
       "Kiểm FAQ nguyên văn, thứ tự các bước, ký tự đặc biệt và ngày sửa. Từ chối trường không có nguồn và giới hạn hai lần sửa."] },
-  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "Nhận diện offline · chấm 50 câu trả lời · kiểm kê mini-web và 6 tình huống",
-    tests: ["Kiểm nhận diện thương hiệu trong câu trả lời.", "So lượt nhắc, trích dẫn, tỷ trọng, sắc thái và vị trí trước và sau."] },
+  { id: "UC-07", title: "AI Visibility", domain: "brand", coverage: "6 tình huống · lần đo Trước và Sau · 50 câu trả lời gán nhãn",
+    tests: ["Chạy 6 tình huống trên nguồn kiểm soát: nhắc thương hiệu, bí danh, chỉ đối thủ, sắc thái tiêu cực, ngắt và tiếp tục, lỗi 429 tiêm có chủ đích.",
+      "Đọc các lần đo Trước và Sau trong tòa soạn: 5 chỉ số, trung bình và độ lệch chuẩn qua các lần chạy.",
+      "Chấm bộ phân tích trên 50 câu trả lời hư cấu có nhãn, ngưỡng lượt nhắc 90%; nhãn chờ kiểm chéo.",
+      "Chưa có gói mini-web nghiệm thu từ UC02; các số hiện có chưa phải đo trên mini-web."] },
   { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Luồng làm mới và duyệt · dữ liệu mẫu offline",
     tests: ["Kiểm số liệu cũ và liên kết lỗi theo metadata mẫu.",
       "Kiểm diff toàn bài hoặc phần được chọn, giữ bài trong lúc chờ duyệt.",
@@ -426,10 +435,10 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                 </button></td>
                 <td>{coverage}</td>
                 <td>{id === "UC-01" && data?.report?.brandAcceptance ? <>
-                  <strong>{data.report.brandAcceptance.uc01.metrics.intent.accuracy == null ? "Chưa chấm intent" : `Intent: ${(data.report.brandAcceptance.uc01.metrics.intent.accuracy * 100).toFixed(1)}%`}</strong>
+                  <strong>{data.report.brandAcceptance.uc01.metrics.intent.accuracy == null ? "Chưa chấm intent" : `Ý định: ${formatPercent(data.report.brandAcceptance.uc01.metrics.intent.accuracy)}`}</strong>
                   <div className="role-context">{data.report.brandAcceptance.uc01.submitted}/{data.report.brandAcceptance.uc01.total} câu đã chấm</div>
                 </> : id === "UC-07" && data?.report?.brandAcceptance ? <>
-                  <strong>{data.report.brandAcceptance.uc07.metrics.mention.accuracy == null ? "Chưa chấm nhận diện" : `Nhận diện: ${(data.report.brandAcceptance.uc07.metrics.mention.accuracy * 100).toFixed(1)}%`}</strong>
+                  <strong>{data.report.brandAcceptance.uc07.metrics.mention.accuracy == null ? "Chưa chấm nhận diện" : `Nhận diện: ${formatPercent(data.report.brandAcceptance.uc07.metrics.mention.accuracy)}`}</strong>
                   <div className="role-context">{data.report.brandAcceptance.uc07.submitted}/{data.report.brandAcceptance.uc07.total} câu đã chấm</div>
                 </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;
@@ -452,7 +461,10 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           </p> : !loading && !error && <p className="role-context">{publishing ? "Chưa có kết quả offline cho UC này. Chạy npm run eval rồi tải lại." : "Chưa có kết quả đánh giá."}</p>)}
           {detail.id !== "UC-01" && detail.id !== "UC-07" && <>
             <h3>Loại kiểm thử</h3><ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></>}
-          {(detail.id === "UC-01" || detail.id === "UC-07") && <BrandModelEvaluation key={detail.id} uc={detail.id} onRunChange={refresh} />}
+          {detail.id === "UC-01" && <Uc01Summary intentAccuracy={data?.report?.brandAcceptance?.uc01.metrics.intent.accuracy ?? null}
+            intentSubmitted={data?.report?.brandAcceptance?.uc01.submitted ?? 0} />}
+          {detail.id === "UC-07" && <Uc07Summary mentionAccuracy={data?.report?.brandAcceptance?.uc07.metrics.mention.accuracy ?? null}
+            submitted={data?.report?.brandAcceptance?.uc07.submitted ?? 0} />}
           {(detail.id === "UC-01" || detail.id === "UC-07") && <details className="brand-eval-fold"><summary>Phạm vi đánh giá {detail.id}</summary>
             <ul>{detail.tests.map((test) => <li key={test}>{test}</li>)}</ul></details>}
           {detail.id === "UC-07" && !!data?.report?.visibilityMentions?.cases.length && <details className="brand-eval-fold">

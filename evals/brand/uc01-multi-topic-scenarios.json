@@ -1,0 +1,100 @@
+{
+  "origin": "acceptance_plan_not_results",
+  "purpose": "UC01 trên nhiều ngành và 2-3 chủ đề trong cùng một bộ câu hỏi. Mọi thương hiệu, đối thủ, sản phẩm và giá đều hư cấu.",
+  "scenarios": [
+    {
+      "id": "multi-coffee-2-topics",
+      "uc": "uc01",
+      "industry": "hàng hóa: cà phê hạt",
+      "input": {
+        "brief": "Tên thương hiệu: Mây Rang, thương hiệu cà phê hạt hư cấu của nhóm.\nSản phẩm giả định: hạt Robusta rang mộc 250 g 95000 đồng; hạt Arabica rang vừa 250 g 140000 đồng; hạt phối trộn pha phin 500 g 160000 đồng; cà phê xay sẵn 250 g 85000 đồng.\nChân dung 1: Người mới uống cà phê hạt, muốn chọn loại dễ uống.\nChân dung 2: Người pha phin mỗi sáng tại nhà, muốn ly cà phê ổn định.\nGiọng thương hiệu: Ấm áp, dễ hiểu; tránh tuyên bố tốt cho sức khỏe.\nĐối thủ hư cấu: Hạt Nâu, Rang Xưa, Phin Sớm.\nChưa có bằng chứng độc lập về chất lượng hay xếp hạng.\n",
+        "topics": [
+          "Chọn hạt cà phê rang cho người mới.",
+          "Pha cà phê phin tại nhà."
+        ]
+      },
+      "expected_checks": [
+        "schema_valid",
+        "prompt_count_at_least_30",
+        "intent_quota_valid",
+        "brand_rule_valid",
+        "all_pairs_below_0_9",
+        "provenance_valid",
+        "topic_valid",
+        "intent_semantics_valid",
+        "dedup_complete"
+      ]
+    },
+    {
+      "id": "multi-service-2-topics",
+      "uc": "uc01",
+      "industry": "dịch vụ: sửa xe đạp",
+      "input": {
+        "brief": "Tên thương hiệu: Bánh Xe, tiệm sửa xe đạp hư cấu của nhóm.\nDịch vụ giả định: bảo dưỡng định kỳ 150000 đồng; thay lốp 120000 đồng; sửa phanh 80000 đồng; vệ sinh xích 50000 đồng; sửa tại nhà 200000 đồng.\nChân dung 1: Người đi làm bằng xe đạp, cần xe chạy ổn định mỗi ngày.\nChân dung 2: Sinh viên ít tiền, cần sửa nhanh khi xe hỏng.\nGiọng thương hiệu: Rõ ràng, thẳng thắn; không hứa sửa xong trong thời gian cụ thể.\nĐối thủ hư cấu: Xe Nhanh, Căm Tròn, Líp Vàng.\n",
+        "topics": [
+          "Bảo dưỡng xe đạp đi làm hằng ngày.",
+          "Chọn dịch vụ sửa xe đạp."
+        ]
+      },
+      "expected_checks": [
+        "schema_valid",
+        "prompt_count_at_least_30",
+        "intent_quota_valid",
+        "brand_rule_valid",
+        "all_pairs_below_0_9",
+        "provenance_valid",
+        "topic_valid",
+        "intent_semantics_valid",
+        "dedup_complete"
+      ]
+    },
+    {
+      "id": "multi-food-3-topics",
+      "uc": "uc01",
+      "industry": "hàng hóa: đồ ăn làm quà",
+      "input": {
+        "brief": "Tên thương hiệu: Mứt Gừng Bà Hạ, thương hiệu đồ ăn hư cấu của nhóm.\nSản phẩm giả định: mứt gừng hộp 300 g 90000 đồng; gừng sấy dẻo túi 200 g 65000 đồng; trà gừng mật ong hũ 250 ml 110000 đồng; hộp quà ba món 250000 đồng.\nChân dung 1: Người mua quà Tết cho gia đình và đồng nghiệp.\nChân dung 2: Người thích đồ uống ấm khi trời lạnh.\nGiọng thương hiệu: Thân mật, mộc mạc; không tuyên bố chữa bệnh hay tăng sức đề kháng.\nĐối thủ hư cấu: Quà Quê, Hũ Mật, Gừng Đỏ.\n",
+        "topics": [
+          "Chọn mứt gừng làm quà Tết.",
+          "Bảo quản mứt và gừng sấy.",
+          "Dùng trà gừng mật ong khi trời lạnh."
+        ]
+      },
+      "expected_checks": [
+        "schema_valid",
+        "prompt_count_at_least_30",
+        "intent_quota_valid",
+        "brand_rule_valid",
+        "all_pairs_below_0_9",
+        "provenance_valid",
+        "topic_valid",
+        "intent_semantics_valid",
+        "dedup_complete"
+      ]
+    },
+    {
+      "id": "multi-notebook-3-topics",
+      "uc": "uc01",
+      "industry": "hàng hóa: sổ tay",
+      "input": {
+        "brief": "Tên thương hiệu: Nếp Giấy.\nGiới thiệu: Thương hiệu sổ tay hư cấu của nhóm, phục vụ sinh viên tại Việt Nam.\nSản phẩm (giá giả định trong brand kit): sổ A5 kẻ dòng 40000 đồng; sổ A6 bỏ túi 25000 đồng; sổ giấy chấm 55000 đồng; sổ lịch tuần 60000 đồng; sổ bìa cứng 70000 đồng.\nChân dung 1: Sinh viên ghi bài trên lớp, cần sổ nhẹ và đủ chỗ viết.\nChân dung 2: Người lập lịch học, cần theo dõi bài tập và hạn nộp.\nGiọng thương hiệu: Gần gũi, rõ ràng; xưng mình-bạn; tránh tuyên bố chữa bệnh và tốt nhất.\nĐối thủ hư cấu: Góc Vở (GV), Trang Nhỏ (TN), Sổ Mây (SM).\nWebsite thử nghiệm của nhóm: https://brand.example/.\nChưa có bằng chứng độc lập về xếp hạng thị trường.\n",
+        "topics": [
+          "Chọn sổ ghi bài.",
+          "Lên lịch học bằng sổ tuần.",
+          "Giữ sổ bền khi mang theo mỗi ngày."
+        ]
+      },
+      "expected_checks": [
+        "schema_valid",
+        "prompt_count_at_least_30",
+        "intent_quota_valid",
+        "brand_rule_valid",
+        "all_pairs_below_0_9",
+        "provenance_valid",
+        "topic_valid",
+        "intent_semantics_valid",
+        "dedup_complete"
+      ]
+    }
+  ]
+}

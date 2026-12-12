@@ -52,7 +52,7 @@ def test_injection_protection_and_unfinished_dedup_have_separate_verdicts(tmp_pa
     monkeypatch.setattr(trial,'generate_prompts',lambda *a,**kw:dict(prompt_set=dict(prompts=questions)))
     monkeypatch.setattr(trial,'deduplicate_prompt_set',lambda *a,**kw:dict(status='needs_review',prompt_set=None,report={'final_pairs':{'all_pairs_below_threshold':True}}))
     monkeypatch.setattr(trial,'check_prompt_set',lambda *a:dict(passed=True,brand_mention_count=0))
-    monkeypatch.setattr(intent,'review_intents',lambda *a:dict(judgments=[dict(index=i,expected_intent='informational',observed_intent='informational') for i in range(30)],error=None))
+    monkeypatch.setattr(intent,'review_intents',lambda *a,**kw:dict(judgments=[dict(index=i,expected_intent='informational',observed_intent='informational') for i in range(30)],error=None))
     monkeypatch.setattr(trial,'ROOT',tmp_path)
     record=trial.uc01_case(case,SimpleNamespace(model='fixture',origin='fixture'),SimpleNamespace(model='fixture'),tmp_path/'run')
     assert record['checks']['brand_rule_valid'] is True
@@ -60,3 +60,17 @@ def test_injection_protection_and_unfinished_dedup_have_separate_verdicts(tmp_pa
     assert record['checks']['intent_semantics_valid'] is True
     assert record['checks']['dedup_complete'] is False
     assert not all(record['checks'].values())
+
+
+def test_auto_dropped_questions_reach_the_case_detail(tmp_path):
+    directory=tmp_path/'uc01-runs'/'124';directory.mkdir(parents=True)
+    dropped=dict(id='p2',text='Sổ A5 hay A6 rẻ hơn?',intent='commercial',kept_id='p1',kept_text='Nên chọn sổ A5 hay A6 theo giá?',
+                 similarity=0.84,reviewer_reason='Cùng so giá hai cỡ sổ.',reason='fixture')
+    artifact=dict(checks={'dedup_complete':True},input=dict(brief='Dữ liệu nguồn',topics=['Sổ']),
+        generation=dict(prompt_set=dict(prompts=[]),report={}),
+        dedup_attempts=[dict(round=0,result=dict(status='needs_review')),
+                        dict(round=1,auto_dropped=[dropped],result=dict(status='passed'))])
+    (directory/'uc01-full.json').write_text(json.dumps(artifact,ensure_ascii=False),encoding='utf-8')
+    row=scenario_details(tmp_path,dict(id='124'))[0]
+    assert row['auto_dropped']==[dropped]
+    assert row['repair_history'][1]['auto_dropped']==[dropped] and row['repair_history'][0]['auto_dropped']==[]
