@@ -3,7 +3,7 @@
   "origin": "fixture",
   "provider_calls": 0,
   "input_ref": {
-    "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+    "id": "prompts-c46dbb032e7d468a82824406a10583f6",
     "version": 1
   },
   "cases": {
@@ -11,7 +11,7 @@
       "status": "passed",
       "prompt_set": {
         "schema_version": "1.0.0",
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 2,
         "errors": [],
         "brand_profile": {
@@ -288,7 +288,7 @@
           },
           {
             "id": "p25",
-            "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+            "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
             "intent": "transactional",
             "topic": "Pha trà tại nhà",
             "persona": "home",
@@ -355,11 +355,11 @@
         ]
       },
       "input_ref": {
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 1
       },
       "proposed_ref": {
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 2
       },
       "candidate_prompts": [
@@ -629,7 +629,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -961,7 +961,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -1314,11 +1314,11 @@
       "status": "not_passed",
       "prompt_set": null,
       "input_ref": {
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 1
       },
       "proposed_ref": {
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 2
       },
       "candidate_prompts": [
@@ -1577,7 +1577,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -1909,7 +1909,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -2292,7 +2292,7 @@
       "status": "passed",
       "prompt_set": {
         "schema_version": "1.0.0",
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 2,
         "errors": [],
         "brand_profile": {
@@ -2558,7 +2558,7 @@
           },
           {
             "id": "p25",
-            "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+            "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
             "intent": "transactional",
             "topic": "Pha trà tại nhà",
             "persona": "home",
@@ -2636,11 +2636,11 @@
         ]
       },
       "input_ref": {
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 1
       },
       "proposed_ref": {
-        "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
         "version": 2
       },
       "candidate_prompts": [
@@ -2899,7 +2899,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -3242,7 +3242,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",

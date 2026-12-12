@@ -6,7 +6,6 @@ injects an authorized embedding client and (only if needed) a B03 JSON client.
 import copy
 import math
 import re
-from typing import Protocol
 
 from ...contracts.brand_visibility import ContractError, validate_contract
 from .prompt_generation import (MAX_PROMPTS, PromptGenerationError, check_prompt_set,
@@ -39,11 +38,6 @@ def same_purchase_pattern(left, right):
     return any(re.search(r'(?<!\w)' + re.escape(' '.join(words[i:i + 3])) + r'(?!\w)', second)
                for i in range(len(words) - 2))
 REPAIRABLE_RULES = {'too_few_prompts', 'intent_below_minimum', 'brand_ratio_exceeded', 'duplicate_text'}
-
-
-class EmbeddingClient(Protocol):
-    def embed(self, texts: list[str]) -> dict:
-        """Return {vectors: ordered list[list[number]], model: {provider,name,revision}, usage?: dict}."""
 
 
 class DedupError(ValueError):
@@ -229,7 +223,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     report['generation'].append(dict(round=round_index, status='failed', code=error.code,
                         issues=[dict(code=i['code'], path=i['path']) for i in error.issues], usage=error.usage, plan=plan))
                     # Rejected texts are kept for diagnosis and so the next round avoids them
-                    # (About Coffee web B04, 06/12/2026: only codes were stored).
+                    # (web B04, 06/12/2026: only codes were stored).
                     remember_rejected(report['generation'][-1], getattr(error, 'rejected', None),
                                       removed_by_id, excluded_texts, reserved_ids)
                     report['issues'].extend(error.issues)
@@ -330,8 +324,9 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 report['semantic_quality'] = 'model_assisted_bounded_review'
                 unresolved_pairs = review['status'] != 'reviewed' or any(
                     judgment['verdict'] in ('same_answer', 'uncertain') for judgment in review['judgments'])
-                # Only cosine >= 0.9 removes a row. Model judgments below that
-                # threshold require a human choice and never mutate the candidate set.
+                # Only cosine >= 0.9 removes a row here. Model judgments below that
+                # threshold never mutate the candidate set: a person decides, or, in the
+                # unattended UC01 run, dedup_with_conflict_repair drops same_answer pairs.
                 pairs['semantic_decisions'] = copy.deepcopy(review['judgments'])
                 selected_keys = {frozenset((pair['left_id'], pair['right_id'])) for pair in selected}
                 pending = []
@@ -345,6 +340,26 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 pairs['semantic_decisions'].extend(pending)
                 pairs['unreviewed_pair_count'] = len(pending)
                 unresolved_pairs = unresolved_pairs or bool(pending)
+                # A refill row the reviewer judged one answer with an older row is ours, not the
+                # user's: drop it and refill again while rounds remain (web B04 10/12/2026: p-34
+                # repeated p-07 and p-19 and the user had to choose). Uncertain pairs still wait.
+                if unresolved_pairs and round_index and round_index < max_refills \
+                        and review['status'] == 'reviewed' and report['reviews'] \
+                        and report['reviews'][-1]['round'] == round_index:
+                    fresh = set(report['reviews'][-1]['quality_accepted_ids'])
+                    open_pairs = [j for j in pairs['semantic_decisions'] if j['verdict'] in ('same_answer', 'uncertain')]
+                    # The intent guard turns same_answer into uncertain to protect a person's row;
+                    # a fresh refill row is not one, so the model's own verdict counts here.
+                    if open_pairs and all(j.get('model_verdict', j['verdict']) == 'same_answer'
+                                          and len(fresh & {j['left_id'], j['right_id']}) == 1 for j in open_pairs):
+                        drop = {j['left_id'] if j['left_id'] in fresh else j['right_id'] for j in open_pairs}
+                        for row in rows:
+                            if row['id'] in drop:
+                                removed_by_id[row['id']] = copy.deepcopy(row)
+                                excluded_texts.add(normalized(row['text']))
+                        rows = [row for row in rows if row['id'] not in drop]
+                        report['reviews'][-1]['repeats_retained_ids'] = sorted(drop)
+                        unresolved_pairs = False
                 for pair in pairs.get('review_pairs', []):
                     decision = pair_cache.get((pair['left_id'], pair['right_id']))
                     if decision:

@@ -4,7 +4,7 @@ import re
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from .brand_brief import FIELDS, LABELS, SCALAR_FIELDS, fact_leaves
+from .brand_brief import FIELDS, LABELS, SCALAR_FIELDS, clarification_question, fact_leaves
 
 
 def forbidden_terms(brand):
@@ -15,7 +15,12 @@ def forbidden_terms(brand):
     return list(dict.fromkeys(term for term in terms if term))
 
 
-def workspace_profile(brand):
+SUGGESTION_SOURCE = dict(id='newsroom-suggestion', kind='brand_kit', reference='onboarding:ai-suggestion')
+
+
+def workspace_profile(brand, suggested=None):
+    """`suggested` names the personas and competitors an AI proposed during onboarding and the user
+    kept unchanged. They get their own source, so the profile does not present them as typed facts."""
     attrs = {field: brand.get(field) or None for field in SCALAR_FIELDS}
     attrs.update(
         aliases=copy.deepcopy(brand.get('aliases', [])),
@@ -32,26 +37,39 @@ def workspace_profile(brand):
         host = urlsplit(brand['website']).hostname
         if host:
             attrs['website_domains'] = [host]
-    parts, evidence, offset = [], [], 0
+    suggested = suggested or {}
+    marked = {f'/attributes/{field}/{index}' for field in ('personas', 'competitors')
+              for index, row in enumerate(attrs[field]) if row['name'] in set(suggested.get(field) or [])}
+    texts = {'newsroom-brand': [], SUGGESTION_SOURCE['id']: []}
+    offsets = {key: 0 for key in texts}
+    evidence = []
     for field in FIELDS:
         leaves = list(fact_leaves(attrs[field], '/attributes/' + field))
         if not leaves:
             continue
-        line = LABELS[field] + ': '
-        for index, (path, value) in enumerate(leaves):
-            if index:
-                line += '; '
-            start = offset + len(line)
-            evidence.append(dict(path=path, source_id='newsroom-brand', quote=value, start=start, end=start + len(value)))
-            line += value
-        line += '\n'
-        parts.append(line)
-        offset += len(line)
+        for source_id in texts:
+            own = [(path, value) for path, value in leaves
+                   if (source_id == SUGGESTION_SOURCE['id']) == any(path.startswith(mark + '/') for mark in marked)]
+            if not own:
+                continue
+            line = LABELS[field] + ': '
+            for index, (path, value) in enumerate(own):
+                if index:
+                    line += '; '
+                start = offsets[source_id] + len(line)
+                evidence.append(dict(path=path, source_id=source_id, quote=value, start=start, end=start + len(value)))
+                line += value
+            line += '\n'
+            texts[source_id].append(line)
+            offsets[source_id] += len(line)
+    sources = [dict(id='newsroom-brand', kind='brand_kit', reference='workspace:brand', text=''.join(texts['newsroom-brand']))]
+    if texts[SUGGESTION_SOURCE['id']]:
+        sources.append(dict(SUGGESTION_SOURCE, text=''.join(texts[SUGGESTION_SOURCE['id']])))
     missing = [field for field in FIELDS if not attrs[field]]
     return dict(
         schema_version='1.0.0', id='brand-' + uuid4().hex, version=1,
         attributes=attrs, provenance=evidence,
-        sources=[dict(id='newsroom-brand', kind='brand_kit', reference='workspace:brand', text=''.join(parts))],
+        sources=sources,
         missing_info=missing, confirmed_absent=[], errors=[],
-        clarification_questions=[dict(field=field, question=f'Bạn có thể bổ sung {LABELS[field]} không?') for field in missing],
+        clarification_questions=[clarification_question(field) for field in missing],
     )

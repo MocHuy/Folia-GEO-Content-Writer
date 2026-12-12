@@ -9,11 +9,22 @@ from backend.domains.brand.prompt_diversity import coverage_plan
 from backend.domains.brand.prompt_pair_review import review_pairs, MAX_PAIRS
 from backend.prompt_generation import generate_prompts
 from backend.prompt_generation import PromptGenerationError
+from backend.domains.brand.prompt_generation import tidy_prompt_text
 from backend.prompt_generation_demo import demo_brand, TOPICS
 from backend.semantic_dedup import deduplicate_prompt_set
 from backend.semantic_dedup_demo import FixtureReview
-from backend.tests.test_prompt_generation import Stub
+from backend.tests.test_prompt_generation import Stub, DEMO_ITEMS
 from backend.tests.test_semantic_dedup import Vectors, Generator, MODEL, prompt_set
+
+
+# Answer goals of slots the server rebuilds from their frame (rebuild_slot).
+FRAME_GOALS = (('Trả lời cụ thể', 'informational'), ('Cho biết', 'navigational'),
+               ('So sánh các lựa chọn', 'commercial'), ('So sánh hai loại', 'commercial'),
+               ('Các bước tự', 'transactional'))
+
+
+def frame_intent(goal):
+    return next(intent for prefix, intent in FRAME_GOALS if goal.startswith(prefix))
 
 
 class IntentStub(Stub):
@@ -27,9 +38,13 @@ class IntentStub(Stub):
             return super().json(**kwargs)
         request = json.loads(kwargs['user'])
         self.intent_calls.append(request)
+        # The server cuts the purpose tail of a transactional question before this call.
+        for text, intent in [row for row in self.labels.items() if row[1] == 'transactional']:
+            if cut := tidy_prompt_text(dict(text=text, intent=intent)):
+                self.labels.setdefault(cut, intent)
         assert all('intent' not in row and 'topic' not in row for row in request['items'])
         return {'data': {'judgments': [dict(item=row['item'],
-            observed_intent=self.labels[row.get('text', row.get('answer_goal'))],
+            observed_intent=self.labels.get(row.get('text', row.get('answer_goal'))) or frame_intent(row['answer_goal']),
             reason='Phân loại giả lập được viết cho ca kiểm thử.') for row in request['items']]}}
 
 
@@ -164,37 +179,6 @@ def test_refill_keeps_good_candidates_and_only_replaces_failed_subset():
     assert all('topic' not in target and 'suggested_topic' in target for target in second['coverage_targets'])
 
 
-def test_model_plan_is_called_once_and_generation_repairs_wrong_slot_binding():
-    value = prompt_set()
-    candidate = {key: value[key] for key in ('brand_profile', 'topics', 'prompts')}
-    slots = [dict(slot=index+1, topic=row['topic'], persona=row['persona'], intent=row['intent'],
-        aspect='Khía cạnh cụ thể của Lá Xanh ' + str(index+1), answer_goal='Nội dung trả lời riêng ' + str(index+1))
-        for index, row in enumerate(value['prompts'])]
-    bad = copy.deepcopy(candidate)
-    bad['prompts'][0]['intent'] = 'commercial'
-    groups = {intent: [{key: row[key] for key in ('topic', 'persona', 'aspect', 'answer_goal')}
-                       for row in slots if row['intent'] == intent]
-              for intent in ('informational', 'navigational', 'commercial', 'transactional')}
-    labels = {row['answer_goal']: row['intent'] for row in slots}
-    labels.update({row['text']: row['intent'] for row in value['prompts']})
-    client = IntentStub(dict(groups=groups), bad, dict(replacements=[{k:candidate['prompts'][0][k] for k in ('text','keywords')}]), labels=labels)
-    result = generate_prompts(demo_brand(), TOPICS, client, plan_with_model=True)
-    assert [row['name'] for row in client.calls] == ['brand_prompt_plan', 'brand_prompt_set', 'brand_prompt_replacements']
-    assert result['planning']['calls'] == 1 and result['repairs'] == 1
-    # The server adds its brand-name budget to each planned slot.
-    assert [{k: v for k, v in row.items() if k != 'brand_name_allowed'} for row in result['report']['diversity_plan']] == slots
-    assert sum(row['brand_name_allowed'] for row in result['report']['diversity_plan']) == 3
-    assert any(row['code'] == 'coverage_assignment_mismatch'
-               for row in json.loads(client.calls[2]['user'])['repair_issues'])
-
-    repaired=json.loads(client.calls[2]['user'])
-    assert repaired['repair_positions']==[1]
-    assert repaired['repair_targets'][0]['intent']=='informational'
-    assert result['prompt_set']['prompts'][0]['intent']=='informational'
-    assert bad['prompts'][0]['intent']=='commercial'
-    assert result['prompt_set']['prompts'][1:]==candidate['prompts'][1:]
-
-
 @pytest.mark.parametrize('budget', [0, 1, 2])
 def test_invalid_model_plan_stops_before_question_generation(budget):
     client = Stub(dict(slots=[]))
@@ -229,7 +213,7 @@ def test_small_refill_reserve_can_recover_despite_one_rejected_candidate():
 
 def test_grouped_planning_rejects_missing_transactional_goals_then_repairs():
     from backend.domains.brand.prompt_diversity import model_coverage_plan, PLAN_COUNTS
-    groups = {intent: [dict(topic=TOPICS[0], persona='home', aspect=f'Aspect {intent} {index} của Lá Xanh',
+    groups = {intent: [dict(topic=TOPICS[0], persona='home', aspect=f'Aspect {intent} {index}' + ('' if intent == 'transactional' else ' pha trà của Lá Xanh'),
                            answer_goal=f'Goal {intent} {index}') for index in range(count)]
               for intent, count in PLAN_COUNTS.items()}
     short = copy.deepcopy(groups)
@@ -242,28 +226,16 @@ def test_grouped_planning_rejects_missing_transactional_goals_then_repairs():
     assert metadata['calls'] == 2 and metadata['repairs'] == 1
     request = json.loads(client.calls[1]['user'])
     assert request['required_counts'] == PLAN_COUNTS
-    assert request['observed_intent_counts']['transactional'] == 5
     assert any('transactional' in issue['path'] for issue in request['repair_issues'])
     assert client.calls[0]['schema']['properties']['groups']['properties']['transactional']['minItems'] == 6
     assert all('intent' not in row for group in groups.values() for row in group)
 
 
-def test_grouped_planning_does_not_accept_duplicate_goals():
-    from backend.domains.brand.prompt_diversity import model_coverage_plan, PLAN_COUNTS, CoveragePlanError
-    groups = {intent: [dict(topic=TOPICS[0], persona='home', aspect=f'Aspect {index} của Lá Xanh',
-                           answer_goal='Cùng một mục tiêu') for index in range(count)]
-              for intent, count in PLAN_COUNTS.items()}
-    client = Stub(dict(groups=groups))
-    with pytest.raises(CoveragePlanError) as error:
-        model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=0)
-    assert any(issue['code'] == 'planning_duplicate_goal' for issue in error.value.issues)
-    assert len(client.calls) == 1
-
-
-
 def authored_groups():
     from backend.domains.brand.prompt_diversity import PLAN_COUNTS
-    return {intent: [dict(topic=TOPICS[0], persona='home', aspect=f'Aspect {intent} {index} của Lá Xanh',
+    # Transactional slots name no competitor (planning_transactional_competitor).
+    return {intent: [dict(topic=TOPICS[0], persona='home',
+                          aspect=f'Aspect {intent} {index}' + ('' if intent == 'transactional' else ' pha trà của Lá Xanh'),
                           answer_goal=f'Goal {intent} {index}') for index in range(count)]
             for intent, count in PLAN_COUNTS.items()}
 
@@ -283,6 +255,7 @@ def test_plan_repairs_only_wrong_intent_goal_and_reuses_other_classifications():
     request = json.loads(client.calls[1]['user'])
     assert len(request['repair_slots']) == 1 and len(request['retained_goals']) == 29
     assert request['repair_issues'][0]['actual'] == 'informational'
+    # Every slot is written by the model, so all 30 are reviewed once; the repair adds one.
     assert [len(call['items']) for call in client.intent_calls] == [30, 1]
     assert metadata['review_calls'] == 2 and metadata['repairs'] == 1
     assert groups['commercial'][0]['answer_goal'] != replacement['answer_goal']
@@ -291,7 +264,7 @@ def test_plan_repairs_only_wrong_intent_goal_and_reuses_other_classifications():
 def test_generated_intent_drift_is_repaired_without_rewriting_good_questions():
     from backend.prompt_generation_demo import demo_candidate
     candidate = demo_candidate()
-    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Aspect {index} của Lá Xanh',
+    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Aspect {index}' + ('' if intent == 'transactional' else ' pha trà của Lá Xanh'),
                            answer_goal=f'Goal {index}') for index, row in enumerate(candidate['prompts']) if row['intent'] == intent]
               for intent in ('informational', 'navigational', 'commercial', 'transactional')}
     labels = {row['answer_goal']: intent for intent, group in groups.items() for row in group}
@@ -350,7 +323,6 @@ def test_refill_report_only_accepts_candidate_after_pair_review():
     assert report['pending_ids'] == report['quality_accepted_ids']
     assert report['novelty_status'] == 'needs_review'
     assert report['quality_status'] == 'accepted' and report['status'] == 'needs_review'
-
 
 
 def test_pair_review_resume_only_calls_remaining_five_pairs_and_sanitizes_error():
@@ -420,7 +392,6 @@ def test_invalid_pair_schema_exposes_safe_path_without_provider_output():
     assert 'output' not in result['error']
 
 
-
 def test_cross_intent_pair_is_kept_in_provisional_set():
     value = prompt_set()
     # The embedding fixture nominates only this pair; they have different intents.
@@ -434,7 +405,6 @@ def test_cross_intent_pair_is_kept_in_provisional_set():
     assert not result['report']['rounds'][0]['removed']
 
 
-
 def test_old_same_intent_duplicate_cache_requires_confirmation_without_model_call():
     rows = [dict(id='a', intent='informational'), dict(id='b', intent='informational')]
     pair = dict(left_id='a', right_id='b', similarity=0.81)
@@ -443,7 +413,6 @@ def test_old_same_intent_duplicate_cache_requires_confirmation_without_model_cal
     assert result['calls'] == 0 and not reviewer.requests
     assert result['judgments'][0]['verdict'] == 'uncertain'
     assert result['judgments'][0]['guard'] == 'stale_pair_policy'
-
 
 
 def test_pair_cache_outside_current_shortlist_cannot_remove_a_question():
@@ -476,7 +445,6 @@ def test_unified_cosine_boundaries_control_removal_and_model_review(score, expec
     assert all(pair['similarity'] >= 0.9 for round_ in result['report']['rounds'] for pair in round_['removed'])
 
 
-
 def test_pairs_outside_model_budget_remain_visible_and_block_saving():
     import math
     value = prompt_set()
@@ -497,7 +465,7 @@ def test_pairs_outside_model_budget_remain_visible_and_block_saving():
 def test_five_commercial_questions_receive_feedback_and_unchanged_repair_stops_early(unchanged):
     from backend.prompt_generation_demo import demo_candidate
     candidate = demo_candidate()
-    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Aspect {index} của Lá Xanh',
+    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Aspect {index}' + ('' if intent == 'transactional' else ' pha trà của Lá Xanh'),
                            answer_goal=f'Goal {index}') for index, row in enumerate(candidate['prompts']) if row['intent'] == intent]
               for intent in ('informational', 'navigational', 'commercial', 'transactional')}
     labels = {row['answer_goal']: intent for intent, group in groups.items() for row in group}
@@ -506,7 +474,9 @@ def test_five_commercial_questions_receive_feedback_and_unchanged_repair_stops_e
     indices = list(range(18, 23))
     for index in indices:
         # "mua" keeps the form rule commercial_without_purchase_signal out of this intent test.
-        bad['prompts'][index]['text'] = f'Thong tin dac diem su dung rieng cho cau {index} khi mua la gi?'
+        # The planned item stays in the text so only the intent check fails.
+        item = DEMO_ITEMS['commercial'][index - 18]
+        bad['prompts'][index]['text'] = f'Thong tin dac diem su dung rieng cho {item} cau {index} khi mua la gi?'
         labels[bad['prompts'][index]['text']] = 'informational'
     replacements = [{key: (bad if unchanged else candidate)['prompts'][index][key] for key in ('text', 'keywords')} for index in indices]
     client = IntentStub(dict(groups=groups), bad, dict(replacements=replacements), labels=labels)
@@ -530,7 +500,6 @@ def test_five_commercial_questions_receive_feedback_and_unchanged_repair_stops_e
     assert len(client.calls) == 3
 
 
-
 def test_human_confirmation_cannot_bypass_strict_cosine_acceptance():
     value = prompt_set()
     a,b = value['prompts'][:2]
@@ -540,26 +509,6 @@ def test_human_confirmation_cannot_bypass_strict_cosine_acceptance():
     assert result['status'] != 'passed' and result['prompt_set'] is None
     assert len(result['candidate_prompts']) == 29
     assert result['report']['final_pairs']['all_pairs_below_threshold'] is True
-
-
-def test_duplicate_goal_repair_keeps_the_other_29_slots_and_rechecks_intent():
-    from backend.domains.brand.prompt_diversity import model_coverage_plan
-    groups = authored_groups()
-    groups['informational'][1].update({k: groups['informational'][0][k] for k in ('aspect', 'answer_goal')})
-    replacement = dict(groups['informational'][1],answer_goal='Mục tiêu thay thế riêng biệt về cách sử dụng.')
-    labels = {row['answer_goal']:intent for intent,rows in groups.items() for row in rows}
-    labels[replacement['answer_goal']] = 'informational'
-    client = IntentStub(dict(groups=groups),dict(replacements=[replacement]),labels=labels)
-    slots,meta = model_coverage_plan(demo_brand()['attributes'],TOPICS,client,max_repairs=1)
-    assert [call['name'] for call in client.calls] == ['brand_prompt_plan','brand_prompt_plan_replacements']
-    payload = json.loads(client.calls[1]['user'])
-    assert len(payload['repair_slots']) == 1 and payload['repair_slots'][0]['slot'] == 2
-    assert len(payload['retained_goals']) == 29 and meta['repairs'] == 1
-    assert slots[1]['answer_goal'] == replacement['answer_goal']
-    original = [row for rows in groups.values() for row in rows]
-    assert all(row['answer_goal'] == original[i]['answer_goal'] for i,row in enumerate(slots) if i != 1)
-    assert sum(len(call['items']) for call in client.intent_calls) == 30
-
 
 
 def test_coverage_plan_retries_read_timeout_within_shared_attempt_limit():
@@ -607,7 +556,7 @@ def test_planning_prompt_has_no_industry_specific_example():
 
 
 def test_refill_plan_skips_balancing_intent_to_avoid():
-    # About Coffee web B04 (05/12/2026): 29 kept rows, brand budget used up; the third
+    # Web B04 (05/12/2026): 29 kept rows, brand budget used up; the third
     # balancing slot was navigational and every refill named the brand or lost the target.
     topics = ['Chọn hạt', 'Pha chế', 'Mua online']
     counts = dict(commercial=6, navigational=6, informational=12, transactional=5)
@@ -621,89 +570,193 @@ def test_refill_plan_skips_balancing_intent_to_avoid():
     assert [row['intent'] for row in required] == ['navigational']
 
 
-def test_initial_plan_prompt_states_commercial_purchase_rule():
-    # Web trials 05/12/2026: 6/9 runs planned commercial goals as "hiểu khác biệt để chọn",
-    # which the intent review rejected; the rule was only sent on repair.
-    from backend.domains.brand.prompt_diversity import PLANNING_SYSTEM
-    assert 'Slot commercial là quyết định chọn MUA' in PLANNING_SYSTEM
-    assert '"hiểu khác biệt để chọn' in PLANNING_SYSTEM
-
-
-def test_duplicate_goal_repair_names_the_twin_slot():
-    # Web trial 06/12/2026: slot 17 copied slot 13 and came back unchanged on every repair.
-    from backend.domains.brand.prompt_diversity import model_coverage_plan, PLAN_COUNTS
-    groups, index = {}, 0
-    for intent, count in PLAN_COUNTS.items():
-        groups[intent] = []
-        for _ in range(count):
-            groups[intent].append(dict(topic=TOPICS[index % len(TOPICS)], persona='home',
-                                       aspect=f'Aspect {index} của Lá Xanh', answer_goal=f'Goal {index}'))
-            index += 1
-    twin = copy.deepcopy(groups)
-    twin['informational'][2] = copy.deepcopy(twin['informational'][0])
-    labels = {row['answer_goal']: intent for intent, group in groups.items() for row in group}
-    fixed = dict(groups['informational'][2])
-    client = IntentStub(dict(groups=twin), dict(replacements=[fixed]), labels=labels)
-    slots, metadata = model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=1)
-    request = json.loads(client.calls[1]['user'])
-    feedback = request['repair_feedback'][0]
-    assert feedback['position'] == 3 and feedback['failed_checks'] == ['planning_duplicate_goal']
-    assert feedback['fixes'][0].startswith('Mục tiêu này trùng nguyên văn vị trí 1.')
-    assert slots[2]['answer_goal'] == fixed['answer_goal']
-
-
 def nav_slots(owners_topics):
     slots = [dict(intent='informational', topic=t, persona='p', aspect=f'Khía cạnh {i}', answer_goal=f'Mục tiêu {i}')
              for i, t in enumerate(['A', 'B'] * 6)]
     for i, (owner, topic) in enumerate(owners_topics):
-        slots.append(dict(intent='navigational', topic=topic, persona='p',
+        slots.append(dict(intent='navigational', topic=topic, persona='p', owner=owner,
                           aspect=f'Trang {i} của {owner}', answer_goal=f'Mở trang {i}'))
     return slots
 
 
-def test_navigational_slots_do_not_repeat_owner_and_topic_when_targets_suffice():
-    # About Coffee web B03 (06/12/2026): p13 and p17 both asked for Trung Nguyên Legend's
-    # brewing guide in one topic; 4 competitors x 2 topics leave room for 6 distinct slots.
-    from backend.domains.brand.prompt_diversity import navigational_repeat_issues
-    groups = [['Trung Nguyên Legend', 'Trung Nguyen Legend'], ['Là Việt Coffee'], ['Shin Cà Phê'], ['The Coffee House']]
-    pairs = [('Trung Nguyên Legend', 'A'), ('Là Việt Coffee', 'B'), ('Shin Cà Phê', 'B'), ('The Coffee House', 'A'),
-             ('Trung Nguyen Legend', 'A'), ('The Coffee House', 'B')]
-    slots = nav_slots(pairs)
-    navigational = [i for i, r in enumerate(slots) if r['intent'] == 'navigational']
-    issues = navigational_repeat_issues(slots, navigational, ['A', 'B'], ['About Coffee'], [], groups)
-    # Topic A already has Trung Nguyên and The Coffee House; Là Việt is used once overall, Shin once.
-    assert issues == [dict(code='planning_navigational_repeat', path=f'/slots/{navigational[4]}/aspect',
-                           expected=navigational[0] + 1, owner='Là Việt Coffee')]
-    # One competitor and one topic cannot give 6 distinct targets: repeats are allowed.
-    assert navigational_repeat_issues(slots, navigational, ['A'], ['About Coffee'], [], groups[:1]) == []
+@pytest.mark.parametrize('text', [
+    'Trang chọn hạt cà phê để pha cold brew của Đồi Nâu Legend ở đâu?',
+    'Nên chọn hạt rang mức nào để pha cold brew?',
+])
+def test_topic_purpose_phrase_passes_question_form_rules(text):
+    from backend.domains.brand.prompt_generation import prompt_form_issues
+    from backend.prompt_generation_demo import demo_brand
+    brand = demo_brand()
+    brand['attributes']['competitors'] = ['Đồi Nâu Legend']
+    codes = {i['code'] for i in prompt_form_issues([dict(id='p1', text=text, intent='informational')], brand)}
+    assert not codes & {'appended_purpose_clause', 'heading_style_question', 'double_question_word'}
 
 
-def test_navigational_repeat_is_repairable_with_plain_fix():
-    from backend.domains.brand.prompt_diversity import PLAN_FIXES
-    text = PLAN_FIXES['planning_navigational_repeat'].format(expected=14, owner='Shin Cà Phê', brand='X')
-    assert '"Shin Cà Phê"' in text and 'vị trí 14' in text
+def test_distinct_transactional_actions_pass():
+    from backend.domains.brand.prompt_diversity import transactional_repeat_issues
+    aspects = ['Đặt mua sổ A5', 'Thanh toán đơn sổ A6', 'Hủy đơn đặt sổ chấm', 'Theo dõi đơn sổ lịch tuần',
+               'Gửi yêu cầu đổi trả sổ bìa cứng', 'Đổi địa chỉ giao cho đơn sổ A5']
+    assert transactional_repeat_issues([dict(intent='transactional', aspect=a) for a in aspects]) == []
 
 
-def test_navigational_aspect_with_purpose_tail_is_flagged():
-    # UC01 B2 run 4, full brief: "Tìm trang chủ của Góc Vở để xem các loại sổ ghi bài" was
-    # copied into p13 and the purpose tail survived both question repairs.
-    from backend.domains.brand.prompt_diversity import check_coverage_slots, navigational_purpose, PLAN_FIXES
-    slots = nav_slots([('Góc Vở', 'A'), ('Sổ Mây', 'B'), ('Trang Nhỏ', 'A'), ('Góc Vở', 'B'), ('Sổ Mây', 'A'), ('Trang Nhỏ', 'B')])
-    navigational = [i for i, r in enumerate(slots) if r['intent'] == 'navigational']
-    slots[navigational[3]]['aspect'] = 'Tìm trang chủ của Góc Vở để xem các loại sổ ghi bài'
-    issues = check_coverage_slots(slots, ['A', 'B'], competitor_names=['Góc Vở', 'Sổ Mây', 'Trang Nhỏ'])
-    assert [i for i in issues if i['code'] == 'planning_navigational_purpose'] == [
-        dict(code='planning_navigational_purpose', path=f'/slots/{navigational[3]}/aspect')]
-    # A method ("cách để") and non-navigational purposes are left alone.
-    assert not navigational_purpose('Tìm trang hướng dẫn cách để bột không ẩm của Sổ Mây')
-    slots[0]['aspect'] = 'Cách bảo quản sổ giấy để không bị nhăn'
-    assert not any(i['path'] == '/slots/0/aspect' for i in check_coverage_slots(slots, ['A', 'B'],
-                   competitor_names=['Góc Vở', 'Sổ Mây', 'Trang Nhỏ']))
-    assert '"để ..."' in PLAN_FIXES['planning_navigational_purpose']
+def test_informational_aspects_with_the_same_option_pair_are_flagged():
+    # Web B03 11/12/2026: "Mức xay thô hay mịn phù hợp" and "So sánh độ xay thô và mịn" shared
+    # 2 of 6 words (Jaccard 0.33) yet asked the same thing.
+    from backend.domains.brand.prompt_diversity import informational_overlap_issues, contrast_pairs
+    topic = 'Độ xay cà phê cho cold brew'
+    rows = [dict(intent='informational', topic=topic, aspect=a) for a in (
+        'Mức xay thô hay mịn phù hợp cho cold brew', 'Tỉ lệ cà phê và nước cho cold brew',
+        'So sánh độ xay thô và mịn cho cold brew')]
+    assert informational_overlap_issues(rows) == [
+        dict(code='planning_informational_overlap', path='/slots/2/aspect', expected=1)]
+    # Words of the topic name are not options: "cà phê và nước" keeps only non-topic words.
+    assert contrast_pairs(rows[1]['aspect'], topic) == set()
+    # Another topic may reuse the pair.
+    rows[2]['topic'] = 'Bảo quản cold brew sau khi pha'
+    assert informational_overlap_issues(rows) == []
+
+
+def test_informational_aspects_that_only_swap_a_product_are_flagged():
+    from backend.domains.brand.prompt_diversity import informational_overlap_issues, PLAN_FIXES
+    topic = 'Thay nút áo'
+    rows = [dict(intent='informational', topic=topic, aspect=a) for a in (
+        'Cách đo đường kính lỗ khuy để chọn nút gốm 4 lỗ cho áo',
+        'Cách đo đường kính lỗ khuy để chọn nút gốm dẹt cho áo',
+        'Phân biệt nút phủ men và nút mộc về độ bền khi giặt')]
+    assert informational_overlap_issues(rows) == [
+        dict(code='planning_informational_overlap', path='/slots/1/aspect', expected=1)]
+    # The same words in another topic or another intent are not an overlap.
+    rows[1]['topic'] = 'Khác'
+    assert informational_overlap_issues(rows) == []
+    rows[1].update(topic=topic, intent='commercial')
+    assert informational_overlap_issues(rows) == []
+    assert '{expected}' in PLAN_FIXES['planning_informational_overlap']
+
+
+def test_an_aspect_held_inside_another_of_the_same_topic_is_an_overlap():
+    from backend.domains.brand.prompt_diversity import informational_overlap_issues
+    topic = 'Bảo quản cold brew sau khi pha'
+    rows = [dict(intent='informational', topic=topic, aspect='Phương pháp bảo quản cold brew trong bình kín kín'),
+            dict(intent='informational', topic=topic, aspect='Thời gian cold brew có thể dùng sau khi pha'),
+            dict(intent='informational', topic=topic, aspect='Cách bảo quản cold brew trong bình kín')]
+    assert informational_overlap_issues(rows) == [
+        dict(code='planning_informational_overlap', path='/slots/2/aspect', expected=1)]
+    # Two short aspects that are equal after numbers are dropped keep the old size rule.
+    same = [dict(intent='informational', topic=topic, aspect=f'Khía cạnh {i}') for i in range(3)]
+    assert informational_overlap_issues(same) == []
+
+
+def test_repaired_slot_that_drifts_to_another_intent_is_caught_while_a_repair_is_left():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan
+    # Fifth web run 10/12/2026: a repair turned two commercial slots into page lookups; the
+    # intent review ran only on the last attempt and the whole B03 run stopped.
+    groups = authored_groups()
+    labels = {row['answer_goal']: intent for intent, rows in groups.items() for row in rows}
+    labels[groups['informational'][1]['answer_goal']] = 'commercial'
+    drifted = dict(groups['informational'][1], aspect='Tìm trang câu hỏi thường gặp của một đối thủ',
+                   answer_goal='Chỉ ra trang câu hỏi thường gặp trên website của một đối thủ.')
+    fixed_info = dict(groups['informational'][1], aspect='Cách kiểm tra lá trà còn thơm sau nhiều tuần',
+                      answer_goal='Giải thích các dấu hiệu cho biết lá trà còn giữ mùi thơm.')
+    labels.update({drifted['answer_goal']: 'navigational', fixed_info['answer_goal']: 'informational'})
+    client = IntentStub(dict(groups=groups), dict(replacements=[drifted]), dict(replacements=[fixed_info]), labels=labels)
+    slots, meta = model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=2)
+    assert meta['repairs'] == 2 and slots[1]['answer_goal'] == fixed_info['answer_goal']
+    second = [t for t in meta['trace'] if t.get('attempt') == 2 and t.get('event') == 'validation_failed'][0]
+    assert {i['code'] for i in second['issues']} == {'intent_semantic_mismatch'}
+
+
+def test_prompts_sent_to_the_model_carry_no_product_of_one_industry():
+    # 11/12/2026: "bình thủy tinh và bình nhựa" in the writer prompt; 19 of 289 stored buying
+    # questions compared glass and plastic, across coffee and bottled water sets.
+    import re
+    from backend.domains.brand.prompt_diversity import PLANNING_SYSTEM, PLAN_FIXES
+    from backend.domains.brand.prompt_generation import SYSTEM, RATIO_REPAIR_SYSTEM, REPAIR_FIXES
+    from backend.domains.brand.prompt_intent import INTENT_POLICY, WRITING_GUIDANCE
+    text = ' '.join([PLANNING_SYSTEM, SYSTEM, RATIO_REPAIR_SYSTEM, INTENT_POLICY, *PLAN_FIXES.values(),
+                     *REPAIR_FIXES.values(), *WRITING_GUIDANCE.values()]).casefold()
+    for word in ('thủy tinh', 'cold brew', 'phin', 'cà phê', 'mức rang', 'hạt', 'máy xay', 'trang công thức'):
+        assert not re.search(r'(?<!\w)' + word + r'(?!\w)', text), word
+
+
+@pytest.mark.parametrize('topic, choosing', [
+    ('Chọn kem chống nắng cho da dầu', True), ('Lựa chọn sổ tay cho ghi chép hằng ngày', True),
+    ('Mua máy lọc nước cho căn hộ nhỏ', True), ('So sánh tai nghe có dây cho học trực tuyến', True),
+    ('Bảo quản sổ giấy khỏi ẩm', False), ('Thay lõi lọc máy lọc nước', False), ('Chọnlọc', False),
+])
+def test_choosing_topics_keep_only_axes_about_the_choice(topic, choosing):
+    # B03 11/12/2026: "Nhiệt độ phòng khi pha ảnh hưởng thế nào đến việc chọn hạt cà phê pha sáng?".
+    from backend.domains.brand.prompt_diversity import topic_axes, INFORMATIONAL_AXES, OFF_CHOICE_AXES
+    axes = topic_axes(topic)
+    assert (not OFF_CHOICE_AXES & set(axes)) == choosing
+    assert len(axes) == (len(INFORMATIONAL_AXES) - len(OFF_CHOICE_AXES) if choosing else len(INFORMATIONAL_AXES))
+
+
+
+
+def test_model_plan_is_called_once_and_labels_are_bound_from_the_plan():
+    value = prompt_set()
+    candidate = {key: value[key] for key in ('brand_profile', 'topics', 'prompts')}
+    slots = [dict(slot=index+1, topic=row['topic'], persona=row['persona'], intent=row['intent'],
+        aspect=('Khía cạnh' if row['intent'] == 'transactional' else 'Khía cạnh pha trà của Lá Xanh')
+               + f': mục{index+1}a mục{index+1}b mục{index+1}c', answer_goal='Nội dung trả lời riêng ' + str(index+1))
+        for index, row in enumerate(value['prompts'])]
+    bad = copy.deepcopy(candidate)
+    bad['prompts'][0]['intent'] = 'commercial'
+    groups = {intent: [{key: row[key] for key in ('aspect', 'answer_goal')} for row in slots if row['intent'] == intent]
+              for intent in ('informational', 'navigational', 'commercial', 'transactional')}
+    labels = {row['answer_goal']: row['intent'] for row in slots}
+    labels.update({row['text']: row['intent'] for row in value['prompts']})
+    client = IntentStub(dict(groups=groups), bad, labels=labels)
+    result = generate_prompts(demo_brand(), TOPICS, client, plan_with_model=True)
+    assert [row['name'] for row in client.calls] == ['brand_prompt_plan', 'brand_prompt_set']
+    assert result['planning']['calls'] == 1 and result['repairs'] == 0
+    plan = result['report']['diversity_plan']
+    # The model wrote every goal; the server added slot numbers, owners and the brand budget.
+    assert [row['answer_goal'] for row in plan] == [row['answer_goal'] for row in slots]
+    assert [row['slot'] for row in plan] == list(range(1, 31))
+    assert [row.get('owner') for row in plan if row['intent'] == 'navigational'] == ['Mộc Trà'] * 3 + ['Lá Xanh'] * 3
+    assert sum(row['brand_name_allowed'] for row in plan) == 3
+    assert not any(key in row for row in plan for key in ('axis', 'item', 'action', 'criterion', 'question_form', 'source'))
+    assert result['prompt_set']['prompts'][0]['intent'] == 'informational'
+    assert bad['prompts'][0]['intent'] == 'commercial'
+    assert result['prompt_set']['prompts'][1:] == candidate['prompts'][1:]
+    request = json.loads(client.calls[0]['user'])
+    assert request['suggested_actions'] and request['commercial_criteria'] and request['informational_ideas']
+    assert all(set(row) <= {'slot', 'intent', 'topic', 'persona', 'persona_need', 'owner'}
+               for group in request['slots'].values() for row in group)
+
+
+def test_duplicate_plan_goals_get_a_repair_and_are_never_rewritten_by_the_server():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan, CoveragePlanError, PLAN_COUNTS
+    groups = {intent: [dict(aspect=f'Aspect {index}' + (' pha trà của Lá Xanh' if intent == 'navigational' else ' pha trà'),
+                            answer_goal=f'Goal {intent} {index}') for index in range(count)]
+              for intent, count in PLAN_COUNTS.items()}
+    groups['informational'][1] = dict(groups['informational'][0])
+    labels = {row['answer_goal']: intent for intent, rows in groups.items() for row in rows}
+    labels['Mục tiêu khác'] = 'informational'
+    client = IntentStub(dict(groups=groups), labels=labels)
+    with pytest.raises(CoveragePlanError) as failure:
+        model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=0)
+    assert len(client.calls) == 1 and failure.value.slots[1]['aspect'] == groups['informational'][0]['aspect']
+    assert dict(code='planning_duplicate_goal', path='/slots/1/answer_goal', expected=1) in failure.value.issues
+    replacement = dict(aspect='Aspect riêng pha trà', answer_goal='Mục tiêu khác')
+    client = IntentStub(dict(groups=groups), dict(replacements=[replacement]), labels=labels)
+    slots, meta = model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=1)
+    assert meta['repairs'] == 1 and slots[1]['aspect'] == replacement['aspect']
+    request = json.loads(client.calls[1]['user'])
+    assert request['repair_feedback'][0]['failed_checks'] == ['planning_duplicate_goal']
+
+
+def test_initial_plan_prompt_states_commercial_purchase_rule():
+    # Web trials 05/12/2026: 6/9 runs planned commercial goals as "hiểu khác biệt để chọn",
+    # which the intent review rejected; the rule was only sent on repair.
+    from backend.domains.brand.prompt_diversity import PLANNING_SYSTEM
+    assert 'commercial: quyết định chọn mua' in PLANNING_SYSTEM and 'nói thẳng việc mua' in PLANNING_SYSTEM
+    assert '"hiểu khác biệt để chọn' in PLANNING_SYSTEM
 
 
 def test_transactional_slots_with_the_same_action_are_flagged_with_a_free_action():
-    # About Coffee web B03 (06/12/2026): p-025/p-027 both asked where to order and p-026/p-028
+    # Web B03 (06/12/2026): p-025/p-027 both asked where to order and p-026/p-028
     # both how to pay; only the product differed.
     from backend.domains.brand.prompt_diversity import check_coverage_slots, transactional_action, PLAN_FIXES
     slots = nav_slots([('Góc Vở', 'A'), ('Sổ Mây', 'B'), ('Trang Nhỏ', 'A'), ('Góc Vở', 'B'), ('Sổ Mây', 'A'), ('Trang Nhỏ', 'B')])
@@ -713,13 +766,13 @@ def test_transactional_slots_with_the_same_action_are_flagged_with_a_free_action
     start = len(slots)
     slots += [dict(intent='transactional', topic='AB'[i % 2], persona='p', aspect=a, answer_goal=f'Giao dịch {i}')
               for i, a in enumerate(aspects)]
-    issues = [i for i in check_coverage_slots(slots, ['A', 'B'], competitor_names=['Góc Vở', 'Sổ Mây', 'Trang Nhỏ'])
+    issues = [i for i in check_coverage_slots(slots, ['A', 'B'], (), (), [['Góc Vở'], ['Sổ Mây'], ['Trang Nhỏ']])
               if i['code'] == 'planning_transactional_repeat']
     assert issues == [
         dict(code='planning_transactional_repeat', path=f'/slots/{start + 2}/aspect', expected=start + 1,
-             used='đặt mua', action='hủy đơn'),
+             used='đặt mua', action='đặt giao nhanh trong ngày'),
         dict(code='planning_transactional_repeat', path=f'/slots/{start + 3}/aspect', expected=start + 2,
-             used='thanh toán', action='đổi địa chỉ hoặc thời gian giao')]
+             used='thanh toán', action='đặt số lượng lớn')]
     # Priority: an order mentioned inside another action does not count as ordering.
     assert transactional_action('Hủy đơn đặt sổ giấy chấm') == 'hủy đơn'
     assert transactional_action('Thanh toán đơn đặt mua nút gốm 4 lỗ') == 'thanh toán'
@@ -730,8 +783,263 @@ def test_transactional_slots_with_the_same_action_are_flagged_with_a_free_action
     assert 'Vị trí 25' in text and '"hủy đơn"' in text
 
 
-def test_distinct_transactional_actions_pass():
+def test_transactional_slots_and_questions_do_not_name_a_competitor():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan
+    from backend.domains.brand.prompt_generation import prompt_form_issues, tidy_prompt_text
+    # Fifth web run 10/12/2026: all six transactional slots ordered "trên website của <đối thủ>".
+    groups = authored_groups()
+    groups['transactional'][0]['aspect'] = 'Đặt mua ấm trà trên website của Lá Xanh'
+    replacement = dict(aspect='Đặt mua ấm trà qua mạng', answer_goal=groups['transactional'][0]['answer_goal'])
+    labels = {row['answer_goal']: intent for intent, rows in groups.items() for row in rows}
+    client = IntentStub(dict(groups=groups), dict(replacements=[replacement]), labels=labels)
+    slots, meta = model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=2)
+    assert slots[24]['aspect'] == replacement['aspect'] and meta['repairs'] == 1
+    request = json.loads(client.calls[1]['user'])
+    assert request['repair_feedback'][0]['failed_checks'] == ['planning_transactional_competitor']
+    brand = demo_brand()
+    rows = [dict(id='p-25', intent='transactional', topic=TOPICS[0], text='Làm sao hủy đơn đặt ấm trà trên website của Lá Xanh?'),
+            dict(id='p-26', intent='transactional', topic=TOPICS[0], text='Làm sao hủy đơn đặt ấm trà chưa giao?'),
+            dict(id='p-14', intent='navigational', topic=TOPICS[0], text='Trang hướng dẫn pha trà của Lá Xanh ở đâu?')]
+    assert [i['prompt_id'] for i in prompt_form_issues(rows, brand) if i['code'] == 'transactional_names_competitor'] == ['p-25']
+    # The server no longer removes the name itself; the repair rewrites the question.
+    assert tidy_prompt_text(rows[0], brand) is None
+
+
+@pytest.mark.parametrize('products,kind', [
+    (['Sửa xe đạp'], 'service'), (['Bảo dưỡng xe máy', 'Thuê xe đạp'], 'service'),
+    (['Sổ A5 kẻ dòng'], 'goods'), (['Dầu gội thảo mộc', 'Kem chăm sóc da'], 'goods'),
+    (['Khóa học pha chế', 'Hạt cà phê rang'], 'mixed'),
+    (['bảo dưỡng định kỳ', 'thay lốp', 'sửa phanh', 'vệ sinh xích'], 'service'),
+    (['Bàn chải vệ sinh', 'Thay thế mực bút'], 'goods'),
+])
+def test_offer_kind_reads_what_the_brand_sells(products, kind):
+    from backend.domains.brand.prompt_diversity import offer_kind
+    assert offer_kind(dict(products=products)) == kind
+
+
+def test_service_brand_gets_service_actions_without_delivery():
+    # Multi-industry check 12/12/2026: goods actions ("đặt giao nhanh") do not fit a repair shop.
+    from backend.domains.brand.prompt_diversity import (purchase_suggestions, transactional_action,
+                                                        SERVICE_ACTIONS, transactional_repeat_issues)
+    actions, criteria = purchase_suggestions(dict(products=['Sửa xe đạp']))
+    assert actions == SERVICE_ACTIONS and 'thời gian thực hiện' in criteria
+    assert not {'đặt giao nhanh', 'đặt số lượng lớn', 'mua tại cửa hàng'} & {transactional_action(a) for a in actions}
+    assert len({transactional_action(a) for a in actions}) == len(actions)
+    slots = [dict(intent='transactional', aspect='đặt lịch hẹn sửa phanh'),
+             dict(intent='transactional', aspect='đặt lịch hẹn thay lốp')]
+    issue = transactional_repeat_issues(slots, actions)[0]
+    assert issue['used'] == 'đặt lịch hẹn' and issue['action'] == 'đặt cọc trước'
+    # No products named: the description decides.
+    assert purchase_suggestions(dict(products=[], description='Tiệm sửa xe đạp'))[0] == SERVICE_ACTIONS
+
+
+def test_plan_request_shows_suggestions_for_the_brand_kind():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan, SERVICE_ACTIONS
+
+    class Stop(Exception):
+        pass
+
+    class Client:
+        def json(self, **kwargs):
+            raise Stop(json.loads(kwargs['user']))
+
+    context = dict(name='Bánh Xe', aliases=[], products=['Sửa xe đạp'], description=None,
+                   competitors=[dict(id='c1', name='Xe Nhanh', aliases=[])],
+                   personas=[dict(id='p1', name='Người đi làm', need='Xe chạy ổn định')], product_type_terms=[])
+    with pytest.raises(Stop) as sent:
+        model_coverage_plan(context, ['Giữ xe đạp chạy êm'], Client())
+    payload = sent.value.args[0]
+    assert payload['suggested_actions'] == list(SERVICE_ACTIONS)
+    assert 'gói hoặc loại dịch vụ' in payload['commercial_criteria']
+
+
+def test_buying_slots_go_to_buying_topics_when_there_are_some():
+    # Multi-topic check 12/12/2026: buying questions under a storage topic do not fit it.
+    from backend.domains.brand.prompt_diversity import slot_skeleton, buying_topic
+    context = dict(name='B', aliases=[], products=[], personas=[dict(id='p1', need='x'), dict(id='p2', need='y')],
+                   competitors=[dict(id=f'c{i}', name=n, aliases=[]) for i, n in enumerate(['Q', 'H', 'G'])])
+    topics = ['Chọn mứt gừng làm quà Tết.', 'Bảo quản mứt và gừng sấy.', 'Dùng trà gừng khi trời lạnh.']
+    assert [buying_topic(t) for t in topics] == [True, False, False]
+    slots = slot_skeleton(context, topics)
+    assert {r['topic'] for r in slots if r['intent'] in ('commercial', 'transactional')} == {topics[0]}
+    assert Counter(r['topic'] for r in slots if r['intent'] == 'informational') == {t: 4 for t in topics}
+    assert Counter(r['persona'] for r in slots if r['intent'] == 'transactional') == {'p1': 3, 'p2': 3}
+    # No buying topic: every topic keeps its share.
+    plain = slot_skeleton(context, ['Pha phin tại nhà.', 'Bảo quản hạt.'])
+    assert Counter(r['topic'] for r in plain if r['intent'] == 'commercial') == {'Pha phin tại nhà.': 3,
+                                                                                 'Bảo quản hạt.': 3}
+
+
+def test_multi_topic_slots_come_in_topic_blocks():
+    # Runs 12/12/2026: the planner wrote topic by topic while slots rotated T1, T2, T3, T1...
+    from backend.domains.brand.prompt_diversity import slot_skeleton
+    context = dict(name='B', aliases=[], products=[], personas=[dict(id='p1', need='x'), dict(id='p2', need='y')],
+                   competitors=[dict(id=f'c{i}', name=n, aliases=[]) for i, n in enumerate(['Q', 'H', 'G'])])
+    topics = ['Chọn A.', 'Bảo quản B.', 'Dùng C.']
+    slots = slot_skeleton(context, topics)
+    informational = [r['topic'] for r in slots if r['intent'] == 'informational']
+    assert informational == [topics[0]] * 4 + [topics[1]] * 4 + [topics[2]] * 4
+    assert all(Counter(r['persona'] for r in slots if r['intent'] == 'informational' and r['topic'] == t)
+               == {'p1': 2, 'p2': 2} for t in topics)
+    # Navigational slots still rotate, so the brand's three pages cover every topic.
+    assert [r['topic'] for r in slots if r['intent'] == 'navigational'][:3] == topics
+    # One topic: the persona still alternates as before.
+    single = slot_skeleton(context, ['Chọn A.'])
+    assert [r['persona'] for r in single if r['intent'] == 'informational'][:4] == ['p1', 'p2', 'p1', 'p2']
+
+
+def test_capitalised_brand_name_is_not_its_everyday_lowercase_phrase():
+    # Runs 12/12/2026 blocks-r1a and r2a: the service brand Bánh Xe failed planning_brand_budget
+    # on plain aspects about wheels ("vệ sinh bánh xe sau khi đi mưa").
+    from backend.domains.brand.prompt_diversity import check_coverage_slots, plan_mentions, proper_name
+    assert proper_name('Bánh Xe') and not proper_name('banhxe')
+    assert not plan_mentions('Cách vệ sinh bánh xe sau khi đi mưa', ['Bánh Xe'])
+    assert not plan_mentions('Bánh xe kêu khi đạp thì làm sao', ['Bánh Xe'])
+    assert plan_mentions('Bảng giá thay lốp của Bánh Xe', ['Bánh Xe'])
+    assert plan_mentions('Tiệm BÁNH XE có sửa tại nhà không', ['Bánh Xe'])
+    # Run 12/12/2026 v3-r1-food: the model lowered one word of the name and the question passed.
+    assert plan_mentions('Mứt gừng Bà Hạ khác mứt gừng khác thế nào', ['Mứt Gừng Bà Hạ'])
+    assert not plan_mentions('Mứt gừng bà hạ nhiệt thế nào', ['Mứt Gừng Bà Hạ'])
+    # A name written without capitals cannot be told apart and is matched ignoring case.
+    assert plan_mentions('Trang của Banhxe ở đâu', ['banhxe'])
+    slots = [dict(intent='informational', topic='A', persona='p', aspect='Cách vệ sinh bánh xe sau khi đi mưa',
+                  answer_goal='Giữ bánh xe không gỉ.'),
+             dict(intent='informational', topic='A', persona='p', aspect='Dịch vụ của Bánh Xe gồm những gì',
+                  answer_goal='Liệt kê dịch vụ.')]
+    codes = [(i['code'], i['path']) for i in check_coverage_slots(slots, ['A'], ['Bánh Xe'])
+             if i['code'] == 'planning_brand_budget']
+    assert codes == [('planning_brand_budget', '/slots/1/aspect')]
+
+
+THREE_TOPICS = ['Chọn ấm pha trà.', 'Bảo quản trà khô.', 'Pha trà khi trời lạnh.']
+
+
+def echoed_groups(context, topics):
+    """A plan whose items name the slot and topic they were written for, all in place."""
+    from backend.domains.brand.prompt_diversity import slot_skeleton, PLAN_COUNTS
+    groups = {intent: [] for intent in PLAN_COUNTS}
+    for row in slot_skeleton(context, topics):
+        number, intent = row['slot'], row['intent']
+        owner = f' của {row["owner"]}' if row.get('owner') else ''
+        groups[intent].append(dict(slot=number, topic=row['topic'], aspect=f'Aspect {intent} {number}{owner}',
+                                   answer_goal=f'Goal {intent} {number}'))
+    return groups
+
+
+def goal_labels(*groups):
+    return {row['answer_goal']: intent for group in groups for intent, rows in group.items() for row in rows}
+
+
+def test_items_written_out_of_topic_order_are_moved_without_a_repair():
+    # Run 12/12/2026 sig-r2b: two aspects per topic in turn while the slots came in blocks of four.
+    from backend.domains.brand.prompt_diversity import model_coverage_plan
+    context = demo_brand()['attributes']
+    groups = echoed_groups(context, THREE_TOPICS)
+    rows = groups['informational']
+    order = [0, 1, 4, 5, 8, 9, 2, 3, 6, 7, 10, 11]
+    groups['informational'] = [dict(rows[source], slot=position + 1) for position, source in enumerate(order)]
+    written_for = {row['aspect']: row['topic'] for row in groups['informational']}
+    client = IntentStub(dict(groups=groups), labels=goal_labels(groups))
+    slots, meta = model_coverage_plan(context, THREE_TOPICS, client, max_repairs=0)
+    assert meta['calls'] == 1 and meta['repairs'] == 0
+    assert all(row['topic'] == written_for[row['aspect']] for row in slots[:12])
+    assert Counter(row['topic'] for row in slots[:12]) == {topic: 4 for topic in THREE_TOPICS}
+    assert [row['slot'] for row in slots] == list(range(1, 31))
+    assert [t['event'] for t in meta['trace']] == ['slots_reordered_by_topic']
+
+
+def test_too_many_items_for_one_topic_are_sent_back_for_that_slot_only():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan
+    context = demo_brand()['attributes']
+    groups = echoed_groups(context, THREE_TOPICS)
+    fixed = dict(groups['informational'][5])
+    groups['informational'][5].update(topic=THREE_TOPICS[0], aspect='Aspect ấm đất')
+    still_wrong = dict(fixed, topic=THREE_TOPICS[2], aspect='Aspect trời lạnh')
+    client = IntentStub(dict(groups=groups), dict(replacements=[still_wrong]), dict(replacements=[fixed]),
+                        labels=goal_labels(groups))
+    slots, meta = model_coverage_plan(context, THREE_TOPICS, client, max_repairs=2)
+    assert meta['repairs'] == 2 and slots[5]['topic'] == THREE_TOPICS[1] and slots[5]['aspect'] == fixed['aspect']
+    request = json.loads(client.calls[1]['user'])
+    assert [row['slot'] for row in request['repair_slots']] == [6]
+    assert request['repair_feedback'][0]['failed_checks'] == ['planning_topic_mismatch']
+    assert all(topic in request['repair_feedback'][0]['fixes'][0] for topic in THREE_TOPICS[:2])
+    assert json.loads(client.calls[2]['user'])['repair_issues'] == [
+        dict(code='planning_topic_mismatch', path='/slots/5/aspect', used=THREE_TOPICS[2])]
+
+
+def test_repairs_returned_in_another_order_follow_their_slot_number():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan
+    context = demo_brand()['attributes']
+    good = echoed_groups(context, THREE_TOPICS)
+    groups = copy.deepcopy(good)
+    for index in (1, 5):
+        groups['informational'][index]['aspect'] = '...'
+    client = IntentStub(dict(groups=groups),
+                        dict(replacements=[good['informational'][5], good['informational'][1]]), labels=goal_labels(good))
+    slots, meta = model_coverage_plan(context, THREE_TOPICS, client, max_repairs=1)
+    assert meta['repairs'] == 1
+    assert [slots[i]['aspect'] for i in (1, 5)] == [good['informational'][i]['aspect'] for i in (1, 5)]
+
+
+def test_navigational_item_moves_only_to_a_slot_of_the_owner_it_names():
+    from backend.domains.brand.prompt_diversity import place_by_topic
+    skeleton = [dict(slot=1, intent='navigational', topic='A', owner='Lá Xanh'),
+                dict(slot=2, intent='navigational', topic='B', owner='Mộc Trà'),
+                dict(slot=3, intent='navigational', topic='A', owner='Mộc Trà')]
+    written = [dict(slot=2, topic='A', aspect='Trang của Mộc Trà', answer_goal='1'),
+               dict(slot=3, topic='B', aspect='Trang khác của Mộc Trà', answer_goal='2'),
+               dict(slot=1, topic='A', aspect='Trang của Lá Xanh', answer_goal='3')]
+    slots, strays = place_by_topic(skeleton, written)
+    assert [row['answer_goal'] for row in slots] == ['3', '2', '1'] and strays == {}
+
+
+def test_one_topic_plan_keeps_the_short_output():
+    from backend.domains.brand.prompt_diversity import model_coverage_plan, TOPIC_ECHO_SYSTEM
+    groups = authored_groups()
+    for topics, plan, echoed in ((TOPICS[:1], groups, False),
+                                 (THREE_TOPICS, echoed_groups(demo_brand()['attributes'], THREE_TOPICS), True)):
+        client = IntentStub(dict(groups=plan), labels=goal_labels(plan))
+        model_coverage_plan(demo_brand()['attributes'], topics, client, max_repairs=0)
+        item = client.calls[0]['schema']['properties']['groups']['properties']['informational']['items']
+        assert (TOPIC_ECHO_SYSTEM in client.calls[0]['system']) is echoed
+        assert list(item['properties'])[:2] == (['slot', 'topic'] if echoed else ['aspect', 'answer_goal'])
+
+
+def test_words_of_the_topic_are_not_a_purchase_action():
+    # Run 12/12/2026 plan-r2: "làm quà" in the topic made every buying aspect one repeated action.
     from backend.domains.brand.prompt_diversity import transactional_repeat_issues
-    aspects = ['Đặt mua sổ A5', 'Thanh toán đơn sổ A6', 'Hủy đơn đặt sổ chấm', 'Theo dõi đơn sổ lịch tuần',
-               'Gửi yêu cầu đổi trả sổ bìa cứng', 'Đổi địa chỉ giao cho đơn sổ A5']
-    assert transactional_repeat_issues([dict(intent='transactional', aspect=a) for a in aspects]) == []
+    topic = 'Chọn mứt gừng làm quà Tết.'
+    aspects = ['Đặt giao nhanh trong ngày cho mứt gừng làm quà Tết', 'Áp mã giảm giá khi mua mứt gừng làm quà Tết',
+               'Mua mứt gừng làm quà Tết tại cửa hàng']
+    slots = [dict(intent='transactional', topic=topic, aspect=aspect) for aspect in aspects]
+    assert transactional_repeat_issues(slots) == []
+    slots.append(dict(slots[0], aspect='Giao nhanh hộp quà ba món'))
+    assert [issue['path'] for issue in transactional_repeat_issues(slots)] == ['/slots/3/aspect']
+    # Under another topic a gift is still an action of its own.
+    gifts = [dict(intent='transactional', topic='Chọn ấm', aspect=f'Đặt {item} làm quà') for item in ('ấm', 'chén')]
+    assert len(transactional_repeat_issues(gifts)) == 1
+
+
+def test_owner_named_only_in_the_goal_is_enough_unless_the_aspect_names_someone_else():
+    from backend.domains.brand.prompt_diversity import check_coverage_slots
+    row = dict(intent='navigational', topic='T', persona='p', owner='Hạt Nâu', aspect='Hướng dẫn pha phin',
+               answer_goal='Tìm tài liệu của Hạt Nâu về pha phin.')
+    def owner_issues(**change):
+        return [i for i in check_coverage_slots([dict(row, **change)], ['T'], ['Mây Rang'], (),
+                                                [['Hạt Nâu'], ['Phin Sớm']]) if i['code'] == 'planning_navigational_owner']
+    assert owner_issues() == []
+    assert owner_issues(aspect='Hướng dẫn pha phin của Phin Sớm') and owner_issues(answer_goal='Tìm tài liệu pha phin.')
+
+
+def test_one_topic_repairs_follow_the_slot_they_name():
+    # Run 12/12/2026 plan-r2 injection: replacements came back in another order and swapped intents.
+    from backend.domains.brand.prompt_diversity import model_coverage_plan
+    good = authored_groups()
+    groups = copy.deepcopy(good)
+    groups['informational'][2]['aspect'] = groups['transactional'][1]['aspect'] = '...'
+    swapped = [dict(good['transactional'][1], slot=26), dict(good['informational'][2], slot=3)]
+    client = IntentStub(dict(groups=groups), dict(replacements=swapped), labels=goal_labels(good))
+    slots, meta = model_coverage_plan(demo_brand()['attributes'], TOPICS, client, max_repairs=1)
+    assert meta['repairs'] == 1
+    assert slots[2]['aspect'] == good['informational'][2]['aspect']
+    assert slots[25]['aspect'] == good['transactional'][1]['aspect']

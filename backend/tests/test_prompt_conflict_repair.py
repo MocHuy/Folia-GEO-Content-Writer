@@ -210,15 +210,17 @@ def test_unchanged_rewrite_is_retried_with_feedback():
     assert writer.rewrites[1]['rejected_rewrites'][0]['text']==old
 
 
-def test_retries_share_the_two_repair_limit():
+def test_rejected_rewrites_stop_after_three_retries():
     value=prompt_set();seen=[]
     writer=SequenceWriter(['Ấm gốm hay ấm sứ bền hơn khi pha trà mỗi ngày?'])
     result,history=dedup_with_conflict_repair(value,demo_brand(),SimpleNamespace(model='fixture'),writer,
         deduplicator=recording_dedup(seen,99))
-    assert len(writer.rewrites)==2 and len(seen)==1
+    assert len(writer.rewrites)==4 and len(seen)==1
     assert result['status']=='needs_review'
+    # Every rejected text is sent back, not only the last one.
+    assert len(writer.rewrites[3]['rejected_rewrites'])==3
     assert history[0]['rewrite_error']=='conflict_replacement_form'
-    assert len(history[0]['rejected_rewrites'])==2
+    assert len(history[0]['rejected_rewrites'])==4
 
 
 def test_rewrite_of_a_set_short_after_cosine_drop_is_accepted():
@@ -261,3 +263,114 @@ def test_similar_retained_is_not_stored_in_the_revised_set():
     value=prompt_set();writer=Writer()
     revised,_=rewrite_conflicts(value,demo_brand(),writer,[conflict(value)])
     assert all('similar_retained' not in row for row in revised['prompts'])
+
+
+def waiting(rows, decisions, review_status='reviewed'):
+    """A B04 result stopped at pair review, shaped like deduplicate_prompt_set's."""
+    return dict(status='needs_review', prompt_set=None, candidate_prompts=copy.deepcopy(rows),
+                report=dict(issues=[dict(code='semantic_pairs_need_review', path='/prompts')],
+                            pair_reviews=[dict(status=review_status)],
+                            final_pairs=dict(semantic_decisions=decisions)))
+
+
+def pair(rows, left, right, verdict='same_answer', similarity=0.84):
+    return dict(left_id=rows[left]['id'], right_id=rows[right]['id'], verdict=verdict,
+                similarity=similarity, reason=f'Fixture {verdict}')
+
+
+def test_same_answer_pair_left_after_rewrites_drops_the_later_question_and_refills():
+    # UC01 runs r6 to r8 (07/12/2026): B04 stopped at same_answer pairs below cosine 0.9.
+    value = prompt_set(); rows = value['prompts']; calls = []
+    def dedup(current, brand, embedding, **kwargs):
+        calls.append(dict(current=copy.deepcopy(current), kwargs=copy.deepcopy(kwargs)))
+        if len(calls) == 1:
+            # p0/p1 same answer; p2/p3 judged different and stays cached.
+            return waiting(current['prompts'], [pair(rows, 1, 0), pair(rows, 2, 3, 'different_answers')])
+        return dict(status='passed', prompt_set=current, candidate_prompts=current['prompts'],
+                    report=dict(issues=[], final_pairs=dict(semantic_decisions=[])))
+    result, history = dedup_with_conflict_repair(value, demo_brand(), SimpleNamespace(model='fixture'), Writer(),
+                                                 deduplicator=dedup, max_repairs=0)
+    assert result['status'] == 'passed' and len(calls) == 2
+    later, earlier = rows[1]['id'], rows[0]['id']
+    second = calls[1]
+    assert [r['id'] for r in second['current']['prompts']] == [r['id'] for r in rows if r['id'] != later]
+    assert [r['id'] for r in second['kwargs']['excluded_prompts']] == [later]
+    assert second['kwargs']['max_refills'] == 3
+    seeded = {(s['left_id'], s['right_id']) for s in second['kwargs']['pair_cache_seed']}
+    assert seeded == {(rows[2]['id'], rows[3]['id']), (rows[3]['id'], rows[2]['id'])}
+    dropped = history[-1]['auto_dropped']
+    assert [(d['id'], d['kept_id']) for d in dropped] == [(later, earlier)]
+    assert dropped[0]['text'] == rows[1]['text'] and dropped[0]['reviewer_reason'] == 'Fixture same_answer'
+    assert value['prompts'] == rows  # input untouched
+
+
+@pytest.mark.parametrize('decisions,review_status', [
+    (lambda rows: [pair(rows, 0, 1), pair(rows, 2, 3, 'uncertain')], 'reviewed'),
+    (lambda rows: [pair(rows, 0, 1)], 'failed'),
+])
+def test_uncertain_pairs_or_an_incomplete_review_still_wait_for_a_person(decisions, review_status):
+    value = prompt_set(); calls = []
+    def dedup(current, *args, **kwargs):
+        calls.append(current)
+        return waiting(current['prompts'], decisions(current['prompts']), review_status)
+    result, history = dedup_with_conflict_repair(value, demo_brand(), SimpleNamespace(model='fixture'), Writer(),
+                                                 deduplicator=dedup, max_repairs=0)
+    assert len(calls) == 1 and result['status'] == 'needs_review'
+    assert not any('auto_dropped' in step for step in history)
+
+
+def test_auto_drop_rounds_are_bounded_and_excluded_questions_accumulate():
+    value = prompt_set(); calls = []
+    def dedup(current, *args, **kwargs):
+        calls.append(copy.deepcopy(kwargs))
+        return waiting(current['prompts'], [pair(current['prompts'], 0, 1)])
+    result, history = dedup_with_conflict_repair(value, demo_brand(), SimpleNamespace(model='fixture'), Writer(),
+                                                 deduplicator=dedup, max_repairs=0)
+    assert len(calls) == 3 and result['status'] == 'needs_review'
+    assert len(calls[2]['excluded_prompts']) == 2
+    assert sum(len(step.get('auto_dropped', [])) for step in history) == 2
+    with pytest.raises(ValueError, match='invalid_auto_drop_limit'):
+        dedup_with_conflict_repair(value, demo_brand(), SimpleNamespace(model='fixture'), Writer(),
+                                   deduplicator=dedup, max_drops=3)
+
+
+def test_same_answer_chain_drops_one_question_per_overlapping_pair():
+    from backend.domains.brand.prompt_conflict_repair import same_answer_drops
+    rows = prompt_set()['prompts']
+    # A~B and B~C: dropping B (later than A) already separates C.
+    drops = same_answer_drops(rows, [pair(rows, 1, 2, similarity=0.82), pair(rows, 0, 1, similarity=0.86)])
+    assert [(d['id'], d['kept_id']) for d in drops] == [(rows[1]['id'], rows[0]['id'])]
+    # Order inside a pair does not matter: the earlier row is always kept.
+    drops = same_answer_drops(rows, [pair(rows, 5, 3)])
+    assert [(d['id'], d['kept_id']) for d in drops] == [(rows[5]['id'], rows[3]['id'])]
+
+
+def test_every_dedup_pass_asks_for_spare_refill_candidates():
+    # Runs 12/12/2026 echo: without spares one rejected candidate cost a whole refill round.
+    seen = []
+
+    def dedup(value, brand, embeddings, **kwargs):
+        seen.append(kwargs['refill_reserve'])
+        return dict(status='passed', prompt_set=value, candidate_prompts=value['prompts'], report={})
+
+    dedup_with_conflict_repair(prompt_set(), demo_brand(), SimpleNamespace(model='fixture'), None, deduplicator=dedup)
+    assert seen == [2]
+
+
+def test_rewrite_refused_by_the_quality_review_is_retried_with_its_reason():
+    # Run 12/12/2026 plan-r1 food: one refused rewrite ended the repair with a rewrite still left.
+    class Once(SequenceWriter):
+        reviews=0
+        def json(self,**kwargs):
+            result=super().json(**kwargs)
+            if kwargs['name']=='prompt_quality_review':
+                self.reviews+=1
+                if self.reviews==1:
+                    result['data']['judgments'][0].update(natural_clear='fail',reason='Câu gượng.')
+            return result
+    value=prompt_set();seen=[]
+    writer=Once(['Nên mua ấm gốm hay ấm sứ cho bếp nhỏ của mình?','Với ngân sách dưới 300 nghìn, nên mua ấm gốm hay ấm sứ?'])
+    result,history=dedup_with_conflict_repair(value,demo_brand(),SimpleNamespace(model='fixture'),writer,
+        deduplicator=recording_dedup(seen,2))
+    assert result['status']=='passed' and 'rewrite_error' not in history[0]
+    assert writer.rewrites[1]['rejected_rewrites'][0]['problems']==['Câu gượng.']

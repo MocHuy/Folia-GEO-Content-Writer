@@ -125,7 +125,7 @@
   "result": {
     "prompt_set": {
       "schema_version": "1.0.0",
-      "id": "prompts-40e3e17073244b6c9e39fdd0fa5a9297",
+      "id": "prompts-c46dbb032e7d468a82824406a10583f6",
       "version": 1,
       "errors": [],
       "brand_profile": {
@@ -402,7 +402,7 @@
         },
         {
           "id": "p25",
-          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào để gửi đơn hàng?",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
           "intent": "transactional",
           "topic": "Pha trà tại nhà",
           "persona": "home",
@@ -817,8 +817,8 @@
           "topic": "Pha trà tại nhà",
           "persona": "home",
           "intent": "transactional",
-          "aspect": "áp dụng điều kiện đổi trả cho đơn hàng",
-          "answer_goal": "Một câu trả lời riêng về áp dụng điều kiện đổi trả cho đơn hàng, gắn với nhu cầu: Học cách pha trà",
+          "aspect": "dùng mã giảm giá khi đặt",
+          "answer_goal": "Một câu trả lời riêng về dùng mã giảm giá khi đặt, gắn với nhu cầu: Học cách pha trà",
           "brand_name_allowed": false
         },
         {
@@ -889,8 +889,8 @@
           "topic": "Pha trà tại nhà",
           "persona": "home",
           "intent": "transactional",
-          "aspect": "yêu cầu hỗ trợ cho giao dịch đang thực hiện",
-          "answer_goal": "Một câu trả lời riêng về yêu cầu hỗ trợ cho giao dịch đang thực hiện, gắn với nhu cầu: Học cách pha trà",
+          "aspect": "đặt với thời hạn nhận hàng cụ thể",
+          "answer_goal": "Một câu trả lời riêng về đặt với thời hạn nhận hàng cụ thể, gắn với nhu cầu: Học cách pha trà",
           "brand_name_allowed": false
         },
         {

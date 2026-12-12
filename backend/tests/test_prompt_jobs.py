@@ -1,0 +1,135 @@
+"""Generation, saving and dedup as one server job, with stub clients and no network."""
+import json
+import threading
+
+import pytest
+
+from backend.prompt_generation_demo import TOPICS, demo_brand
+from backend.tests.test_brand_profile_api import login, make_client, path, save
+from backend.tests.test_prompt_generation_api import RecordingClient
+
+LATEST = '/api/prompt-jobs/latest'
+
+
+class HeldClient(RecordingClient):
+    """Waits on the first call so a test can look at the job while it runs."""
+
+    def __init__(self):
+        super().__init__()
+        self.reached, self.release = threading.Event(), threading.Event()
+
+    def json(self, **kwargs):
+        self.reached.set()
+        assert self.release.wait(20)
+        return super().json(**kwargs)
+
+
+@pytest.fixture
+def room(tmp_path):
+    app, client = make_client(tmp_path)
+    profile = demo_brand()
+    save(client, profile)
+    runs = []
+
+    def dedup(body, user):
+        runs.append(body)
+        return dict(id='run-1', status='passed')
+    app.state.b04.run = dedup
+    return app, client, profile, runs
+
+
+def start(client, profile, **body):
+    return client.post(path(profile) + '/prompt-jobs', json={'topics': TOPICS, **body})
+
+
+def wait(app):
+    app.state.prompt_jobs.thread.join(30)
+    assert not app.state.prompt_jobs.thread.is_alive()
+
+
+def test_job_finishes_without_the_page_and_saves_once(room):
+    app, client, profile, runs = room
+    assert client.get(LATEST).json() == {'job': None}
+    stub = app.state.ai_client = HeldClient()
+    first = start(client, profile)
+    assert first.status_code == 202, first.text
+    assert stub.reached.wait(20)
+    # A reload, another page or a second click sees the same run.
+    assert client.get(LATEST).json()['job']['phase'] == 'generating'
+    assert start(client, profile).json()['job']['id'] == first.json()['job']['id']
+    stub.release.set()
+    wait(app)
+
+    job = client.get(LATEST).json()['job']
+    assert (job['phase'], job['promptCount'], job['topics']) == ('done', 30, TOPICS)
+    inputs = client.get('/api/b04/inputs').json()
+    assert [row['key'] for row in inputs] == [job['inputKey']]
+    assert inputs[0]['set_name']
+    assert len(runs) == 1 and runs[0]['input_key'] == job['inputKey'] and runs[0]['confirm_provider'] is True
+
+
+def test_dedup_error_keeps_the_saved_set(room):
+    app, client, profile, _ = room
+    app.state.ai_client = RecordingClient()
+
+    def broken(body, user):
+        raise RuntimeError('embedding down')
+    app.state.b04.run = broken
+    start(client, profile)
+    wait(app)
+    job = client.get(LATEST).json()['job']
+    assert job['phase'] == 'needs_review' and 'embedding down' not in json.dumps(job)
+    assert len(client.get('/api/b04/inputs').json()) == 1
+
+
+def test_failed_generation_reports_its_reason_and_can_be_retried(room):
+    app, client, profile, runs = room
+    start(client, profile)  # No model configured.
+    wait(app)
+    job = client.get(LATEST).json()['job']
+    assert job['phase'] == 'error' and job['failure']['error']['code'] == 'client_unavailable'
+    assert job['error'] == job['failure']['error']['message'] and runs == []
+    app.state.ai_client = RecordingClient()
+    assert start(client, profile).json()['job']['id'] != job['id']
+    wait(app)
+    assert client.get(LATEST).json()['job']['phase'] == 'done'
+
+
+def test_run_cut_by_a_restart_is_reported(room):
+    app, client, profile, _ = room
+    jobs = app.state.prompt_jobs
+
+    def left_behind(**fields):
+        job = dict(id='old-' + str(len(fields)), topics=TOPICS, profile=dict(id=profile['id'], version=1), **fields)
+        with app.state.store.connect() as db:
+            db.execute('INSERT INTO prompt_jobs (id,phase,data) VALUES (?,?,?)', (job['id'], job['phase'], json.dumps(job)))
+    left_behind(phase='generating')
+    job = client.get(LATEST).json()['job']
+    assert job['phase'] == 'error' and 'khởi động lại' in job['error']
+
+    # Cut while filtering: the set stays and its filtering can be started again.
+    app.state.ai_client = RecordingClient()
+    start(client, profile)
+    wait(app)
+    key = client.get(LATEST).json()['job']['inputKey']
+    with app.state.store.connect() as db:
+        db.execute("INSERT INTO b04_runs (id,owner,token,fingerprint,input_key,status,data) VALUES ('r','admin','job-old-2','f',?,'pending',?)",
+                   (key, json.dumps(dict(id='r', status='pending', input_key=key))))
+    left_behind(phase='deduping', inputKey=key)
+    assert client.get(LATEST).json()['job']['phase'] == 'needs_review'
+    with app.state.store.connect() as db:
+        status, data = db.execute("SELECT status,data FROM b04_runs WHERE id='r'").fetchone()
+    assert status == 'failed' and json.loads(data)['error']['code'] == 'worker_interrupted'
+    assert jobs.active is None
+
+
+def test_start_checks_role_topics_and_profile(room):
+    app, client, profile, _ = room
+    stub = app.state.ai_client = RecordingClient()
+    for topics in ([], ['a'] * 4, [' '], 'trà', ['x' * 161]):
+        assert start(client, profile, topics=topics).status_code == 400
+    assert start(client, profile, brand=profile).status_code == 400
+    assert start(client, {**profile, 'version': 2}).status_code == 404
+    login(client, 'writer')
+    assert start(client, profile).status_code == 403
+    assert stub.requests == [] and client.get(LATEST).json() == {'job': None}

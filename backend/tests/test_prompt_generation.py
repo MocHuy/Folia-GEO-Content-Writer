@@ -2,6 +2,7 @@
 import copy
 import json
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 import httpx
@@ -14,6 +15,43 @@ from backend.prompt_generation_demo import TOPICS, demo_brand, demo_candidate, r
 from backend.provider import Client, ProviderError
 
 
+# Item words some fixtures put in buying questions so sets read differently.
+DEMO_ITEMS = dict(commercial=('ấm', 'ấm', 'cân', 'bộ dụng cụ', 'bình', 'gói'),
+                  transactional=('ấm', 'cân', 'gói', 'dụng cụ', 'bộ pha', 'trà'))
+FIXTURE_ITEMS = ('ấm', 'chén', 'khay', 'hộp', 'muỗng', 'lọ', 'nồi', 'phin', 'cốc', 'thìa', 'đĩa', 'giỏ')
+
+
+def fill_plan_axes(kwargs, data):
+    """Plan fixtures written when the model also returned topic, persona, axis and item: the lean
+    plan (11/12/2026) takes only aspect and answer_goal per slot, the server owns the rest. With
+    several topics the schema also asks for slot and topic (12/12/2026); those stay."""
+    if not isinstance(data, dict):
+        return data
+    keep = ('aspect', 'answer_goal')
+    if kwargs.get('name') == 'brand_prompt_plan':
+        keep = tuple(kwargs['schema']['properties']['groups']['properties']['informational']['items']['properties'])
+    elif kwargs.get('name') == 'brand_prompt_plan_replacements':
+        keep = tuple(kwargs['schema']['properties']['replacements']['items']['properties'])
+    if kwargs.get('name') == 'brand_prompt_plan' and isinstance(data.get('groups'), dict):
+        data['groups'] = {intent: [{k: row[k] for k in keep if k in row} if isinstance(row, dict) else row
+                                   for row in rows] if isinstance(rows, list) else rows
+                          for intent, rows in data['groups'].items()}
+        # Older fixtures chose the owner of each page themselves. Where a fixture names a declared
+        # owner, it now names the one the server assigned to that slot.
+        request = json.loads(kwargs['user'])
+        owners = [request['attributes']['name'], *(row['name'] for row in request['attributes'].get('competitors', []))]
+        for row, slot in zip(data['groups'].get('navigational') or [], request.get('slots', {}).get('navigational', [])):
+            if isinstance(row, dict) and isinstance(row.get('aspect'), str) and slot.get('owner') not in row['aspect']:
+                named = next((owner for owner in owners if owner in row['aspect']), None)
+                if named:
+                    row['aspect'] = row['aspect'].replace(named, slot['owner'])
+    if kwargs.get('name') == 'brand_prompt_plan_replacements' and isinstance(data.get('replacements'), list):
+        slots = [row['slot'] for row in json.loads(kwargs['user'])['repair_slots']]
+        data['replacements'] = [{k: dict(row, slot=row.get('slot', slot))[k] for k in keep if k == 'slot' or k in row}
+                                if isinstance(row, dict) else row for row, slot in zip(data['replacements'], slots)]
+    return data
+
+
 class Stub:
     origin = 'fixture'
 
@@ -24,7 +62,7 @@ class Stub:
         self.calls.append(copy.deepcopy(kwargs))
         value = self.outputs[min(len(self.calls)-1,len(self.outputs)-1)]
         if isinstance(value,Exception): raise value
-        return dict(data=copy.deepcopy(value),usage=None)
+        return dict(data=fill_plan_axes(kwargs, copy.deepcopy(value)),usage=None)
 
 
 def prompt_set(candidate=None):
@@ -331,10 +369,26 @@ def test_repairs_stop_and_never_return_failed_candidate_as_valid():
 
 def test_two_repairs_can_succeed_and_inputs_are_unchanged():
     b = demo_brand(); before = copy.deepcopy(b)
-    c = Stub({},ProviderError('invalid_json','private upstream payload'),demo_candidate())
+    c = Stub({},{},demo_candidate())
     r = generate_prompts(b,TOPICS,c)
     assert r['attempts'] == 3 and r['repairs'] == 2 and r['report']['passed']
-    assert 'private upstream' not in c.calls[2]['user'] and b == before
+    assert b == before
+
+
+def test_unreadable_reply_is_resent_once_without_using_a_repair():
+    # Run 12/12/2026 (fix-r1 full): one invalid_json reply used a whole repair.
+    c = Stub({},ProviderError('invalid_json','private upstream payload'),demo_candidate())
+    r = generate_prompts(demo_brand(),TOPICS,c)
+    assert r['attempts'] == 2 and r['repairs'] == 1 and r['report']['passed'] and len(c.calls) == 3
+    assert c.calls[1]['user'] == c.calls[2]['user'] and 'private upstream' not in c.calls[2]['user']
+    assert [e['provider_code'] for e in r['trace'] if e['event'] == 'transport_retry'] == ['invalid_json']
+
+
+def test_unreadable_reply_is_resent_only_once_per_run():
+    bad = ProviderError('invalid_json','private upstream payload')
+    c = Stub(bad,bad,bad,demo_candidate())
+    r = generate_prompts(demo_brand(),TOPICS,c)
+    assert r['attempts'] == 3 and len(c.calls) == 4
 
 
 @pytest.mark.parametrize('bad', [None,[],{},dict(prompts='secret')])
@@ -542,14 +596,14 @@ def test_refill_without_brand_budget_asks_for_no_navigational_slot():
     ('Người pha trà, mới bắt đầu', 'Người pha trà nên chọn ấm nào?', False),  # Description, not a name.
 ])
 def test_persona_label_with_description_flags_leading_name(label, text, flagged):
-    # Labels match the B01 shape seen in the About Coffee web trial on 05/12/2026.
+    # Labels match the B01 shape seen in the web trial on 05/12/2026.
     from backend.domains.brand.prompt_generation import persona_name_spans
     assert bool(persona_name_spans(text, [dict(id='p', name=label, need='x')])) is flagged
 
 
 def coffee_brand(**extra):
-    # Attribute shape of the About Coffee web trial (05/12/2026); only fields the form rules read.
-    return {'attributes': dict(name='About Coffee', aliases=[], competitors=[], website_domains=['www.aboutcoffee.org'],
+    # Attribute shape of the web trial (05/12/2026); only fields the form rules read.
+    return {'attributes': dict(name='Mây Rang', aliases=[], competitors=[], website_domains=['www.mayrang.example'],
                                personas=[dict(id='persona-1', name='Minh, nhân viên văn phòng mới tập pha cà phê', need='x')],
                                **extra)}
 
@@ -562,14 +616,15 @@ def form_codes(text, intent='navigational', brand=None):
 
 @pytest.mark.parametrize('text,codes', [
     # Observed in the web trial: generic site with no owner.
-    ('Mục hướng dẫn pha cà phê phin nằm ở đâu trong website để mình mở đọc ngay?', ['navigational_without_target']),
+    ('Mục hướng dẫn pha cà phê phin nằm ở đâu trong website để mình mở đọc ngay?',
+     ['appended_purpose_clause', 'navigational_without_target']),
     ('Trang web chia sẻ kiến thức pha cà phê có mục chọn hạt rang nhẹ nằm ở phần nào?', ['navigational_without_target']),
-    ('Mục hướng dẫn pha phin trên website About Coffee nằm ở đâu?', []),
+    ('Mục hướng dẫn pha phin trên website Mây Rang nằm ở đâu?', []),
     # Named but not declared in the profile: models invented such owners ("Hội Cà phê Việt
-    # Nam", About Coffee web test 05/12/2026), so only the brand or a competitor counts.
+    # Nam", web test 05/12/2026), so only the brand or a competitor counts.
     ('Trang hướng dẫn tỷ lệ pha của SCA nằm ở đâu?', ['navigational_without_target']),
     ('Kênh YouTube chính thức của hiệp hội cà phê Việt Nam ở đâu?', ['navigational_without_target']),
-    ('Mục hướng dẫn pha phin trên aboutcoffee.org nằm ở đâu?', ['brand_domain_in_text']),
+    ('Mục hướng dẫn pha phin trên mayrang.example nằm ở đâu?', ['brand_domain_in_text']),
 ])
 def test_navigational_needs_named_owner(text, codes):
     assert form_codes(text) == codes
@@ -587,15 +642,103 @@ def test_navigational_competitor_is_a_named_target():
     ('Thời gian chờ phin là bao lâu để cà phê vừa đủ đậm?', False),
     ('Cần làm gì để giữ hạt cà phê tươi lâu?', False),
     ('Pha phin như thế nào để không bị đắng?', False),
-    # About Coffee web test with competitors (05/12/2026): 6/6 navigational rows.
-    ('Trang hướng dẫn pha cà phê của Shin Cà Phê ở đâu để mở đọc?', True),
-    ('Trang chọn hạt cà phê của The Coffee House nằm ở đâu để xem bảng giá?', True),
-    ('Trang hướng dẫn pha cà phê của Shin Cà Phê ở đâu?', False),
+    # Web test with competitors (05/12/2026): 6/6 navigational rows.
+    ('Trang hướng dẫn pha cà phê của Sóng Cà Phê ở đâu để mở đọc?', True),
+    ('Trang chọn hạt cà phê của Nhà Rang Nhỏ nằm ở đâu để xem bảng giá?', True),
+    ('Trang hướng dẫn pha cà phê của Sóng Cà Phê ở đâu?', False),
     ('Nên mua hạt cà phê ở đâu để có hạt tươi?', False),
     ('Bột cà phê đã xay nên để ở đâu để tránh ẩm?', False),
 ])
 def test_appended_purpose_clause(text, flagged):
     assert ('appended_purpose_clause' in form_codes(text, intent='informational')) is flagged
+
+
+def test_intent_review_keeps_a_wordy_reason_trimmed():
+    # A teammate's run (07/12/2026) failed with intent_review_failed; a reason over the old
+    # 220-character schema bound voided the whole review. It is now trimmed instead.
+    from backend.domains.brand.prompt_intent import review_intents, REASON_LIMIT
+
+    class Wordy:
+        def json(self, **kwargs):
+            return {'data': {'judgments': [{'item': 0, 'observed_intent': 'informational', 'reason': 'Dài ' * 200}]}}
+
+    review = review_intents([{'text': 'Giấy dày bao nhiêu thì không thấm mực?', 'intent': 'informational'}], Wordy(), {})
+    assert review['error'] is None and review['calls'] == 1
+    assert len(review['judgments'][0]['reason']) <= REASON_LIMIT
+
+
+def test_intent_review_retries_once_then_reports_causes():
+    from backend.domains.brand.prompt_intent import review_intents
+    from backend.provider import ProviderError
+    row = {'text': 'Giấy dày bao nhiêu thì không thấm mực?', 'intent': 'informational'}
+
+    class FlakyThenGood:
+        calls = 0
+
+        def json(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise ProviderError('timeout_read', 'Hết thời gian chờ.')
+            return {'data': {'judgments': [{'item': 0, 'observed_intent': 'informational', 'reason': 'Hỏi cách làm.'}]},
+                    'usage': {'inputTokens': 10, 'outputTokens': 5, 'totalTokens': 15}}
+
+    review = review_intents([row], FlakyThenGood(), {})
+    assert review['error'] is None and review['calls'] == 2
+    assert review['attempt_errors'] == ['timeout_read'] and review['usage']['totalTokens'] == 15
+
+    class Incomplete:
+        def json(self, **kwargs):
+            return {'data': {'judgments': []}}
+
+    failed = review_intents([row], Incomplete(), {})
+    assert failed['calls'] == 2 and failed['error'] == {'code': 'intent_review_failed',
+                                                         'causes': ['invalid_output', 'invalid_output']}
+
+
+def test_quality_review_points_out_unmarked_words():
+    # Web test 07/12/2026, p1 "cà phê giong" passed the review; the reviewer now sees the word.
+    from backend.prompt_review import review_candidates
+
+    class Capture:
+        def json(self, **kwargs):
+            self.user = json.loads(kwargs['user'])
+            ids = [row['id'] for row in self.user['candidates']]
+            judgments = [dict(id=i, observed_intent='informational', intent='pass', natural_clear='pass',
+                              useful_on_topic='pass', grounded_presuppositions='pass', reason='') for i in ids]
+            return dict(data=dict(judgments=judgments))
+
+    brand = dict(attributes=dict(name='Mây Rang', competitors=['Đồi Nâu Legend']))
+    batch = [dict(id='p1', intent='informational', text='Tỷ lệ gram cà phê giong và nước để pha cold brew?'),
+             dict(id='p2', intent='informational', text='Nên xay cà phê mịn hay thô để pha phin?'),
+             dict(id='p3', intent='informational', text='Trang của Doi Nau ở đâu?')]
+    client = Capture()
+    review_candidates(brand, [], batch, client)
+    sent = {row['id']: row.get('unmarked_words') for row in client.user['candidates']}
+    assert sent == {'p1': ['giong'], 'p2': None, 'p3': ['doi', 'nau']}
+    assert 'unmarked_words' not in batch[0]  # Only the review payload carries the hint.
+
+
+def test_quality_review_points_out_foreign_words_outside_the_profile_and_topics():
+    # B03 11/12/2026: "Nên xay cà phê ngay trước khi pha cold brew để giữ aroma không?" passed review.
+    from backend.prompt_review import review_candidates, SYSTEM
+
+    class Capture:
+        def json(self, **kwargs):
+            self.user = json.loads(kwargs['user'])
+            return dict(data=dict(judgments=[dict(id=row['id'], observed_intent='informational', intent='pass',
+                natural_clear='pass', useful_on_topic='pass', grounded_presuppositions='pass', reason='')
+                for row in self.user['candidates']]))
+
+    brand = dict(attributes=dict(name='Mây Rang', competitors=['Đồi Nâu Legend']))
+    batch = [dict(id='p1', intent='informational', topic='Độ xay cho cold brew',
+                  text='Nên xay cà phê ngay trước khi pha cold brew để giữ aroma không?'),
+             dict(id='p2', intent='navigational', topic='Độ xay cho cold brew',
+                  text='Trang độ xay cho cold brew của Đồi Nâu Legend ở đâu?')]
+    client = Capture()
+    review_candidates(brand, [], batch, client)
+    # Topic and profile words ("cold brew", "Legend") are known; the reviewer decides on the rest.
+    assert {row['id']: row.get('foreign_words') for row in client.user['candidates']} == {'p1': ['aroma'], 'p2': None}
+    assert 'foreign_words' in SYSTEM and 'hương thơm' in SYSTEM
 
 
 def test_form_rules_are_not_applied_to_informational_targets():
@@ -646,7 +789,7 @@ def test_generation_payload_carries_brand_budget():
 
 
 @pytest.mark.parametrize('text,flagged', [
-    # Observed in the About Coffee web trial after persona names were removed.
+    # Observed in the web trial after persona names were removed.
     ('Sinh viên thực hiện thanh toán cho đơn đặt hạt cà phê như thế nào?', True),
     ('Nhân viên văn phòng hủy đơn đặt hạt cà phê như thế nào?', False),  # Other persona's role.
     ('Tôi là sinh viên, nên chọn hạt rang nhẹ hay rang đậm?', False),
@@ -658,45 +801,34 @@ def test_persona_role_in_third_person(text, flagged):
     assert bool(persona_role_spans(text, personas)) is flagged
 
 
-def test_planning_rejects_brand_in_navigational_slots_beyond_budget():
-    from backend.domains.brand.prompt_diversity import check_coverage_slots
-    slots = [dict(intent=intent, topic='T', persona='p', aspect=f'Khía cạnh {i}', answer_goal=f'Mục tiêu {i}')
-             for i, intent in enumerate(['informational'] * 12 + ['navigational'] * 6 + ['commercial'] * 6 + ['transactional'] * 6)]
-    for index in (12, 15):  # First is within the budget of 3, second is not.
-        slots[index]['aspect'] = f'Tìm mục chọn hạt {index} trên website About Coffee'
-    slots[16]['aspect'] = 'Tìm trang so sánh mức rang của Perfect Daily Grind'
-    issues = check_coverage_slots(slots, ['T'], ['About Coffee'], competitor_names=['Perfect Daily Grind'])
-    # Slot 17 has no named owner: the generator would fall back to the brand.
-    assert issues == [dict(code='planning_brand_budget', path='/slots/15/aspect'),
-                      dict(code='planning_navigational_owner', path='/slots/17/aspect')]
-    # An owner outside the declared competitors is not accepted either.
-    assert dict(code='planning_navigational_owner', path='/slots/16/aspect') in check_coverage_slots(
-        slots, ['T'], ['About Coffee'])
-
-
 def test_brand_repair_targets_slots_outside_server_budget():
     # Brand in navigational slots 13, 14, 16, 17 (1-based); the server budget is 13-15.
     # The old rule repaired the last mention only (17); both 16 and 17 are outside the budget.
     value = sized([12, 6, 6, 6])
     for index in (12, 13, 15, 16):
         value['prompts'][index]['text'] = value['prompts'][index]['text'].replace(' của Lá Xanh?', ' của Mộc Trà?')
+    # Buying rows name a distinct planned item, so only the brand budget needs repair.
+    for offset, index in enumerate(range(18, 30)):
+        value['prompts'][index]['text'] = value['prompts'][index]['text'].replace(' về pha trà', f' về {FIXTURE_ITEMS[offset]} pha trà')
     first = {key: value[key] for key in ('brand_profile', 'topics', 'prompts')}
-    labels = {f'Khía cạnh {i} của Lá Xanh': row['intent'] for i, row in enumerate(first['prompts'])}
+    labels = {f'Khía cạnh {i}' + ('' if row['intent'] == 'transactional' else ' pha trà của Lá Xanh'): row['intent'] for i, row in enumerate(first['prompts'])}
     labels.update({row['text']: row['intent'] for row in first['prompts']})
     replacement = 'Trang hướng dẫn pha trà của Lá Xanh Việt ở đâu?'
     labels.update({f'{replacement[:-9]} {n} ở đâu?': 'navigational' for n in range(3)})
-    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Khía cạnh {i} của Lá Xanh',
+    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Khía cạnh {i}' + ('' if intent == 'transactional' else ' pha trà của Lá Xanh'),
                             answer_goal=f'Mục tiêu {i}')
                        for i, row in enumerate(first['prompts']) if row['intent'] == intent] for intent in INTENTS}
+    for offset, row in enumerate(groups['commercial'] + groups['transactional']):
+        row['item'] = FIXTURE_ITEMS[offset]
 
     class Client(Stub):
         def json(self, **kwargs):
             self.calls.append(copy.deepcopy(kwargs))
             request = json.loads(kwargs['user'])
             if kwargs['name'] == 'brand_prompt_plan':
-                return dict(data={'groups': groups}, usage=None)
+                return dict(data=fill_plan_axes(kwargs, {'groups': copy.deepcopy(groups)}), usage=None)
             if kwargs['name'] == 'prompt_intent_review':
-                return dict(data={'judgments': [dict(item=row['item'], observed_intent=labels[row.get('text', row.get('aspect'))],
+                return dict(data={'judgments': [dict(item=row['item'], observed_intent=labels.get(row.get('text', row.get('aspect'))) or labels[row['aspect'].replace('Mộc Trà', 'Lá Xanh')],
                                                      reason='Nhãn fixture.') for row in request['items']]}, usage=None)
             if kwargs['name'] == 'brand_prompt_set':
                 return dict(data=copy.deepcopy(first), usage=None)
@@ -713,8 +845,8 @@ def test_brand_repair_targets_slots_outside_server_budget():
 
 
 @pytest.mark.parametrize('text,flagged', [
-    # Observed in the second About Coffee web trial (05/12/2026).
-    ('Trang hướng dẫn pha cà phê trên About Coffee nằm ở đâu để tôi mở nhanh?', True),
+    # Observed in the second web trial (05/12/2026).
+    ('Trang hướng dẫn pha cà phê trên Mây Rang nằm ở đâu để tôi mở nhanh?', True),
     ('Hạt rang nhẹ và rang trung khác nhau như thế nào để tôi quyết định mua?', True),
     ('Pha phin như thế nào để cà phê không bị đắng?', False),
     ('Tỷ lệ bột và nước là bao nhiêu để pha vừa đậm?', False),
@@ -735,7 +867,7 @@ def test_planning_repair_receives_reviewer_reason_and_rejected_goals():
     from backend.domains.brand.prompt_generation import prepare_inputs
     context = prepare_inputs(demo_brand(), TOPICS)
     persona = context['personas'][0]['id']
-    groups = {intent: [dict(topic=TOPICS[0], persona=persona, aspect=f'{intent} {i} của Lá Xanh', answer_goal=f'Mục tiêu {intent} {i}')
+    groups = {intent: [dict(topic=TOPICS[0], persona=persona, aspect=f'{intent} {i}' + ('' if intent == 'transactional' else ' pha trà của Lá Xanh'), answer_goal=f'Mục tiêu {intent} {i}')
                        for i in range(count)] for intent, count in PLAN_COUNTS.items()}
 
     class Client:
@@ -748,15 +880,15 @@ def test_planning_repair_receives_reviewer_reason_and_rejected_goals():
             self.calls.append(kwargs)
             request = json.loads(kwargs['user'])
             if kwargs['name'] == 'brand_prompt_plan':
-                return dict(data={'groups': groups}, usage=None)
+                return dict(data=fill_plan_axes(kwargs, {'groups': copy.deepcopy(groups)}), usage=None)
             if kwargs['name'] == 'brand_prompt_plan_replacements':
-                return dict(data={'replacements': [dict(topic=r['topic'], persona=r['persona'], aspect='commercial sửa',
+                return dict(data=fill_plan_axes(kwargs, {'replacements': [dict(topic=r['topic'], persona=r['persona'], aspect='commercial sửa',
                                                         answer_goal='Chọn mua giữa hai nơi bán')
-                                                   for r in request['repair_slots']]}, usage=None)
+                                                   for r in request['repair_slots']]}), usage=None)
             judgments = []
             for row in request['items']:
                 intent = row['aspect'].split(' ')[0]
-                wrong = row['aspect'] == 'commercial 0 của Lá Xanh'
+                wrong = row['aspect'] == 'commercial 0 pha trà của Lá Xanh'
                 judgments.append(dict(item=row['item'], observed_intent='informational' if wrong else intent,
                                       reason='Chỉ giải thích đặc điểm.' if wrong else 'Đúng.'))
             return dict(data={'judgments': judgments}, usage=None)
@@ -766,14 +898,15 @@ def test_planning_repair_receives_reviewer_reason_and_rejected_goals():
     repair = json.loads(next(c['user'] for c in client.calls if c['name'] == 'brand_prompt_plan_replacements'))
     feedback = repair['repair_feedback'][0]
     assert feedback['observed_intent'] == 'informational' and feedback['reason'] == 'Chỉ giải thích đặc điểm.'
-    assert feedback['rejected_goals'] == [dict(aspect='commercial 0 của Lá Xanh', answer_goal='Mục tiêu commercial 0')]
+    assert feedback['rejected_goals'] == [dict(aspect='commercial 0 pha trà của Lá Xanh',
+                                               answer_goal='Mục tiêu commercial 0')]
     assert feedback['instruction'] and planning['repairs'] == 1
 
 
 def test_repair_fixes_explain_codes_in_plain_language():
     from backend.domains.brand.prompt_generation import repair_fixes
-    fixes = repair_fixes(['appended_purpose_clause', 'b01.brand_intent', 'brand_outside_navigational'], 'About Coffee')
-    assert len(fixes) == 2 and 'để tôi' in fixes[0] and '"About Coffee"' in fixes[1]
+    fixes = repair_fixes(['appended_purpose_clause', 'b01.brand_intent', 'brand_outside_navigational'], 'Mây Rang')
+    assert len(fixes) == 2 and 'để tôi' in fixes[0] and '"Mây Rang"' in fixes[1]
     assert repair_fixes(['unknown_code'], 'X') == []
 
 
@@ -789,18 +922,18 @@ def test_targeted_repair_payload_carries_fixes():
 
 
 @pytest.mark.parametrize('text,code', [
-    # Observed in About Coffee web trials 14 and 16 (05/12/2026).
+    # Observed in web trials 14 and 16 (05/12/2026).
     ('Nên chọn mua hạt rang nhẹ hay rang đậm để pha cà phê sữa đá là gì?', 'double_question_word'),
     ('Cách hủy đơn hàng hạt cà phê chưa được giao để ngừng mua hàng là gì?', 'heading_style_question'),
     ('Pha cà phê đen ít đường để thử vị gốc của hạt như thế nào?', None),
     ('Cách bảo quản bột cà phê để giữ hương là gì?', 'heading_style_question'),
-    # About Coffee web test (05/12/2026): transactional rows written as headings.
+    # Web test (05/12/2026): transactional rows written as headings.
     ('Cách thực hiện thanh toán cho đơn hàng hạt cà phê đã chọn là gì?', 'heading_style_question'),
     ('Làm sao thanh toán cho đơn hàng hạt cà phê đã chọn?', None),
     ('Phương pháp pha lọc thủ công đơn giản dành cho người mới là gì?', None),
     ('Tỷ lệ cà phê và nước phổ biến khi pha phin là bao nhiêu?', None),
     ('Nên chọn hạt rang nhẹ hay rang đậm để pha cà phê sữa đá?', None),
-    # About Coffee web test with competitors (05/12/2026): comparison stacked on a choice,
+    # Web test with competitors (05/12/2026): comparison stacked on a choice,
     # and headings with "?" but no question word.
     ('Hạt rang nhẹ và rang đậm khác nhau thế nào về giá và hương vị nên chọn loại nào?', 'double_question_word'),
     ('Hạt cà phê phun và hạt phin theo mức rang khác nhau thế nào nên mua loại nào?', 'double_question_word'),
@@ -828,26 +961,6 @@ def test_descriptive_persona_role_only_flags_subject(text, flagged):
     assert bool(persona_role_spans(text, personas)) is flagged
 
 
-def test_uc01_narrow_industry_plan_rejects_brand_equal_to_product_type():
-    # Reproduces UC01 narrow-industry: brand "Nút Gốm" is also the product type in the topic.
-    from backend.domains.brand.prompt_diversity import check_coverage_slots
-    intents = ['informational'] * 12 + ['navigational'] * 6 + ['commercial'] * 6 + ['transactional'] * 6
-    slots = [dict(intent=intent, topic='T', persona='p', aspect=f'Khía cạnh {i} của Hội May',
-                  answer_goal=f'Mục tiêu {i}') for i, intent in enumerate(intents)]
-    slots[0]['aspect'] = 'Cách chọn nút gốm vừa lỗ khuy'
-    slots[12]['aspect'] = 'Tìm trang nút gốm của Nút Gốm'  # Inside the brand budget.
-    slots[20]['answer_goal'] = 'So sánh giá nút gốm phủ men và nút mộc'
-    slots[21]['answer_goal'] = 'So sánh nút của Nút Gốm và Nút Lá'
-    # Not a product type: any case counts.
-    issues = check_coverage_slots(slots, ['T'], ['Nút Gốm'], competitor_names=['Hội May'])
-    assert issues == [dict(code='planning_brand_budget', path='/slots/0/aspect'),
-                      dict(code='planning_brand_budget', path='/slots/20/aspect'),
-                      dict(code='planning_brand_budget', path='/slots/21/aspect')]
-    # Product type (decision 05/12/2026): lowercase is the product, only "Nút Gốm" is the brand.
-    issues = check_coverage_slots(slots, ['T'], ['Nút Gốm'], ['Nút Gốm'], ['Hội May'])
-    assert issues == [dict(code='planning_brand_budget', path='/slots/21/aspect')]
-
-
 NARROW_BRIEF = 'Tên thương hiệu: Nút Gốm, thương hiệu hư cấu làm nút gốm thủ công để may áo.'
 
 
@@ -866,58 +979,16 @@ def test_brand_equal_to_product_type_counts_only_proper_name(text, mentioned):
     assert detects_brand(text, brand) is mentioned
 
 
-def test_brand_not_used_as_product_type_still_ignores_case():
+def test_capitalised_brand_counts_only_in_its_written_form():
+    # Decision 12/12/2026 (Bánh Xe runs): a name written with capitals is the brand only in that
+    # form or all capitals, even when the user's data never uses the lowercase phrase.
     from backend.domains.brand.prompt_generation import detects_brand, brand_product_terms, prepare_inputs
     brand = demo_brand()
     brand['attributes'].update(name='Nút Gốm', aliases=[])
     assert brand_product_terms(brand) == []
-    assert detects_brand('Làm sao chọn nút gốm vừa lỗ khuy?', brand)
+    assert not detects_brand('Làm sao chọn nút gốm vừa lỗ khuy?', brand)
+    assert detects_brand('Nút Gốm có bán nút 4 lỗ không?', brand)
     assert prepare_inputs(brand, TOPICS)['product_type_terms'] == []
-
-
-def test_uc01_full_brief_binding_repair_keeps_generation_budget_after_planning_repairs():
-    # Reproduces UC01 "full": coverage_assignment_mismatch at /prompts/11 after the limit, because
-    # planning had used the shared repair budget. Planning now uses two repairs and generation
-    # still repairs the wrong binding.
-    value = sized([12, 6, 6, 6])
-    first = copy.deepcopy({key: value[key] for key in ('brand_profile', 'topics', 'prompts')})
-    first['prompts'][11] = dict(first['prompts'][11], intent='commercial')  # Wrong binding for slot 12.
-    labels = {f'Khía cạnh {i} của Lá Xanh': row['intent'] for i, row in enumerate(value['prompts'])}
-    labels.update({row['text']: row['intent'] for row in value['prompts']})
-    labels['Khía cạnh sửa của Lá Xanh'] = 'informational'
-    replacement = 'Pha trà ô long ở nhiệt độ bao nhiêu thì không chát?'
-    labels[replacement] = 'informational'
-    groups = {intent: [dict(topic=row['topic'], persona=row['persona'], aspect=f'Khía cạnh {i} của Lá Xanh',
-                            answer_goal=f'Mục tiêu {i}')
-                       for i, row in enumerate(value['prompts']) if row['intent'] == intent] for intent in INTENTS}
-    groups['informational'][0] = dict(groups['informational'][0], aspect=groups['informational'][1]['aspect'],
-                                      answer_goal='Mục tiêu 1')  # Duplicate aspect and goal.
-    plan_repairs = []
-
-    class Client(Stub):
-        def json(self, **kwargs):
-            self.calls.append(copy.deepcopy(kwargs))
-            request = json.loads(kwargs['user'])
-            if kwargs['name'] == 'brand_prompt_plan':
-                return dict(data={'groups': groups}, usage=None)
-            if kwargs['name'] == 'brand_prompt_plan_replacements':
-                plan_repairs.append(request)
-                # First repair returns the duplicate again; the second one fixes it.
-                first_repair = len(plan_repairs) == 1
-                goal = 'Mục tiêu 1' if first_repair else 'Mục tiêu mới'
-                aspect = groups['informational'][1]['aspect'] if first_repair else 'Khía cạnh sửa của Lá Xanh'
-                return dict(data={'replacements': [dict(topic=r['topic'], persona=r['persona'],
-                    aspect=aspect, answer_goal=goal) for r in request['repair_slots']]}, usage=None)
-            if kwargs['name'] == 'prompt_intent_review':
-                return dict(data={'judgments': [dict(item=row['item'], observed_intent=labels[row.get('text', row.get('aspect'))],
-                                                     reason='Nhãn fixture.') for row in request['items']]}, usage=None)
-            if kwargs['name'] == 'brand_prompt_set':
-                return dict(data=copy.deepcopy(first), usage=None)
-            return dict(data={'replacements': [{'text': replacement, 'keywords': ['trà']}]}, usage=None)
-
-    result = generate_prompts(demo_brand(), TOPICS, Client(), plan_with_model=True)
-    assert result['planning']['repairs'] == 2 and result['repairs'] == 1
-    assert result['report']['passed'] and result['prompt_set']['prompts'][11]['intent'] == 'informational'
 
 
 def test_competitors_reach_the_model_for_navigational_owners():
@@ -948,20 +1019,6 @@ def test_compound_question_is_a_form_issue(text, flagged):
     assert ('compound_question' in form_codes(text, intent='commercial')) is flagged
 
 
-def test_uc01_narrow_plan_flags_same_goal_for_another_persona():
-    # UC01 narrow run 4: the repair copied navigational slots 13-15 into 16-18 with other personas.
-    from backend.domains.brand.prompt_diversity import check_coverage_slots
-    intents = ['informational'] * 12 + ['navigational'] * 6 + ['commercial'] * 6 + ['transactional'] * 6
-    slots = [dict(intent=intent, topic='T', persona='p1' if i % 2 else 'p2', aspect=f'Khía cạnh {i} của Hội May',
-                  answer_goal=f'Mục tiêu {i}') for i, intent in enumerate(intents)]
-    slots[15] = dict(slots[12], persona='p9')
-    # About Coffee web test (05/12/2026): a shared generic goal with different pages is valid.
-    for index in (13, 14):
-        slots[index]['answer_goal'] = 'Giúp người dùng mở đúng trang cần tìm.'
-    codes = [(i['code'], i['path']) for i in check_coverage_slots(slots, ['T'], competitor_names=['Hội May'])]
-    assert codes == [('planning_duplicate_goal', '/slots/15/answer_goal')]
-
-
 def test_generation_without_competitors_stops_before_any_model_call():
     # >=15% navigational with <=10% brand mentions needs third-party targets; only declared
     # competitors count, so a profile without them cannot pass and must not spend tokens.
@@ -984,37 +1041,15 @@ def test_navigational_target_must_be_a_listed_competitor():
 
 
 def about_coffee_slots():
-    # Shape of the About Coffee web set (05/12/2026): persona-1 had no commercial or
+    # Shape of the web set (05/12/2026): persona-1 had no commercial or
     # transactional slot and all six transactional slots used one topic.
     topics = ['Cách pha cà phê ngon tại nhà', 'Chọn hạt cà phê theo mức rang']
     plan = ([('informational', topics[0], 'persona-1')] * 6 + [('informational', topics[1], 'persona-2')] * 6
             + [('navigational', topics[0], 'persona-1')] * 4 + [('navigational', topics[1], 'persona-2')] * 2
             + [('commercial', topics[1], 'persona-2')] * 6 + [('transactional', topics[1], 'persona-2')] * 6)
-    slots = [dict(intent=intent, topic=topic, persona=persona, aspect=f'Khía cạnh {i} của Lá Xanh',
+    slots = [dict(intent=intent, topic=topic, persona=persona, aspect=f'Khía cạnh {i}' + ('' if intent == 'transactional' else ' của Lá Xanh'),
                   answer_goal=f'Mục tiêu {i}') for i, (intent, topic, persona) in enumerate(plan)]
     return topics, slots
-
-
-def test_plan_spreads_personas_and_topics_inside_each_intent():
-    from backend.domains.brand.prompt_diversity import check_coverage_slots
-    topics, slots = about_coffee_slots()
-    issues = check_coverage_slots(slots, topics, ['About Coffee'], competitor_names=['Lá Xanh'],
-                                  personas=['persona-1', 'persona-2'])
-    flagged = {(i['code'], i['path'], i['expected']) for i in issues}
-    # 6 slots and 2 choices: at least 2 each. The last surplus slots are moved.
-    assert flagged == {('planning_persona_unbalanced', f'/slots/{i}/persona', 'persona-1') for i in (22, 23, 28, 29)} | {
-        ('planning_topic_unbalanced', f'/slots/{i}/topic', topics[0]) for i in (22, 23, 28, 29)}
-    for issue in issues:
-        index, key = int(issue['path'].split('/')[2]), issue['path'].split('/')[3]
-        slots[index][key] = issue['expected']
-    assert check_coverage_slots(slots, topics, ['About Coffee'], competitor_names=['Lá Xanh'],
-                                personas=['persona-1', 'persona-2']) == []
-
-
-def test_balance_repair_fix_names_the_expected_persona():
-    from backend.domains.brand.prompt_diversity import PLAN_FIXES
-    assert 'persona-1' in PLAN_FIXES['planning_persona_unbalanced'].format(brand='X', expected='persona-1')
-    assert 'Chọn hạt' in PLAN_FIXES['planning_topic_unbalanced'].format(brand='X', expected='Chọn hạt')
 
 
 def test_intent_review_policy_treats_unbranded_purchase_choice_as_commercial():
@@ -1031,7 +1066,8 @@ def test_intent_review_policy_treats_unbranded_purchase_choice_as_commercial():
     system = client.kwargs['system']
     assert 'Không cần nêu thương hiệu hay nhà bán' in system and 'ngân sách hoặc "có đáng mua"' in system
     assert 'vẫn là informational' in system
-    assert 'commercial không cần đặt hàng' in system and '"Người mới nên mua phin loại nào?"' in system
+    # Placeholders, not one industry's products: the policy also reaches the question writer.
+    assert 'commercial không cần đặt hàng' in system and '"Người mới nên mua <món> loại nào?"' in system
     assert 'commercial' not in client.kwargs['user']  # label-blind: proposed intent is never sent
     assert review['judgments'][0]['observed_intent'] == 'commercial'
 
@@ -1056,7 +1092,6 @@ def test_commercial_rows_must_state_buying_price_or_budget(text, flagged):
 
 
 def test_refill_rejects_commercial_candidate_without_purchase_signal():
-    import json as _json
     from backend.domains.brand.prompt_refill import generate_refill_candidates
     value = sized([12, 6, 6, 6])
     index = next(i for i, p in enumerate(value['prompts']) if p['intent'] == 'commercial')
@@ -1082,7 +1117,7 @@ def refill_call(batch, kept, brand=None, deficits=None):
 
 
 def test_refill_keeps_valid_candidates_when_one_fails():
-    # About Coffee web B04 (06/12/2026): one bad row per batch discarded every valid one, 3 rounds.
+    # Web B04 (06/12/2026): one bad row per batch discarded every valid one, 3 rounds.
     value = sized([12, 6, 6, 6]); kept = value['prompts'][:28]
     good = dict(copy.deepcopy(value['prompts'][28]), id='new-1', text='Giao trà tới nhà thì đổi địa chỉ nhận thế nào?')
     bad = dict(copy.deepcopy(value['prompts'][29]), id='new-2', text='Hướng dẫn đặt trà online.')
@@ -1133,7 +1168,7 @@ def test_refill_balancing_restores_planned_intent_shares():
 
 
 def test_second_repair_of_same_row_is_a_fresh_rewrite():
-    # About Coffee web B03 (06/12/2026, two runs): the second repair grew the same row into a
+    # Web B03 (06/12/2026, two runs): the second repair grew the same row into a
     # 34-word compound question. A row still failing after one repair is rewritten from the slot.
     first = demo_candidate()
     first['prompts'][5]['text'] = 'Hướng dẫn ủ trà xanh đúng nhiệt độ.'
@@ -1183,3 +1218,373 @@ def test_fresh_rewrite_repeating_an_earlier_text_fails_with_the_repetition_named
 
     codes = {i['code'] for i in caught.value.issues if i['path'] == '/prompts/5/text'}
     assert 'repeated_rejected_text' in codes
+
+
+def test_quality_review_sees_all_selected_topics_and_logic_rule():
+    from backend.domains.brand.prompt_review import SYSTEM, review_candidates
+
+    class Capture:
+        def json(self, **kw):
+            self.user = json.loads(kw['user'])
+            ids = [row['id'] for row in self.user['candidates']]
+            return dict(data=dict(judgments=[dict(id=i, observed_intent='informational', intent='pass',
+                natural_clear='pass', useful_on_topic='pass', grounded_presuppositions='pass', reason='') for i in ids]))
+
+    client = Capture()
+    kept = [dict(id='p1', intent='informational', topic='Tỷ lệ pha', text='Pha theo tỷ lệ nào?')]
+    batch = [dict(id='p2', intent='informational', topic='Chọn hạt', text='Nên chọn hạt rang mức nào?')]
+    review_candidates(dict(attributes=dict(name='Mây Rang')), kept, batch, client)
+    assert client.user['selected_topics'] == ['Chọn hạt', 'Tỷ lệ pha']
+    assert 'selected_topics' in SYSTEM and 'sai trình tự' in SYSTEM
+
+
+def test_refill_commercial_slot_gets_a_product_pair_not_yet_compared():
+    # Scenario run 07/12/2026, full brief, round 4: refill repeated "sổ lịch tuần hay sổ kẻ dòng".
+    from backend.domains.brand.prompt_refill import commercial_choices, mentioned_products, product_cores
+    products = ['sổ A5 kẻ dòng 40000 đồng', 'sổ A6 bỏ túi 25000 đồng', 'sổ giấy chấm 55000 đồng',
+                'sổ lịch tuần 60000 đồng', 'sổ bìa cứng 70000 đồng']
+    texts = ['Nên mua sổ nào nhẹ hơn giữa sổ A5 kẻ dòng và sổ A6 bỏ túi?',
+             'Sổ nào đáng mua hơn nếu ngân sách hạn chế giữa sổ A6 bỏ túi và sổ giấy chấm?',
+             'Có nên mua sổ bìa cứng hay sổ lịch tuần nếu chỉ cần ghi bài?',
+             'Nên mua sổ nào để theo dõi hạn nộp giữa sổ lịch tuần và sổ kẻ dòng?',
+             'Nên mua sổ bỏ túi hay sổ bìa cứng nếu cần ghi bài nhiều môn trong tuần?']
+    rows = [dict(intent='commercial', text=text) for text in texts]
+    cores = product_cores(products)
+    assert cores[0] == ('sổ A5 kẻ dòng', {'a5', 'kẻ', 'dòng'})
+    assert mentioned_products(texts[4], cores) == ['sổ A6 bỏ túi', 'sổ bìa cứng']  # "trong tuần" is not a product.
+    assert commercial_choices(rows, products, 2) == [['sổ A5 kẻ dòng', 'sổ giấy chấm'], ['sổ giấy chấm', 'sổ lịch tuần']]
+    assert commercial_choices(rows, products[:1], 2) == [] and commercial_choices(rows, products, 0) == []
+
+
+def test_refill_payload_carries_target_choices(monkeypatch):
+    import json as _json
+    from backend.domains.brand.prompt_refill import generate_refill_candidates
+    value = sized([12, 6, 6, 6])
+    index = next(i for i, p in enumerate(value['prompts']) if p['intent'] == 'commercial')
+    kept = value['prompts'][:index] + value['prompts'][index + 1:]
+    import backend.domains.brand.prompt_refill as refill
+    original = refill.prepare_inputs
+    products = ['ấm gốm 300000 đồng', 'ấm thủy tinh 250000 đồng', 'ấm sứ 200000 đồng']
+    monkeypatch.setattr(refill, 'prepare_inputs', lambda *a: dict(original(*a), products=products))
+    brand = demo_brand()
+    client = Stub({'prompts': [dict(copy.deepcopy(value['prompts'][index]), id='new-1')]})
+    deficits = dict(minimum_by_intent={**{intent: 0 for intent in INTENTS}, 'commercial': 1}, max_new_brand_mentions=0)
+    generate_refill_candidates(brand, TOPICS, kept, client, count=1, deficits=deficits,
+                               reserved_ids=[p['id'] for p in value['prompts']])
+    targets = _json.loads(client.calls[0]['user'])['coverage_targets']
+    commercial = [t for t in targets if t['intent'] == 'commercial']
+    assert commercial and all(len(t['target_choices']) == 2 for t in commercial)
+    assert 'target_choices' in client.calls[0]['system']
+
+
+def test_unmarked_word_hint_skips_real_toneless_words():
+    from backend.domains.brand.prompt_review import SYSTEM, unmarked_words
+    # Scenario run 07/12/2026, round 5: "nhăn nheo" failed quality review as "uncertain".
+    assert unmarked_words('Sau khi sổ bị ướt mưa, nên phơi như thế nào để giảm nhăn nheo?', set()) == []
+    assert 'giong' in unmarked_words('Tỷ lệ gram cà phê giong và nước để pha cold brew?', set())
+    assert 'không chấm uncertain chỉ vì' in SYSTEM
+
+
+STORAGE = 'Bảo quản cold brew sau khi pha'
+GRIND = 'Độ xay cà phê cho cold brew'
+
+
+def topic_codes(text, topic, topics=(STORAGE, GRIND), brand=None):
+    from backend.domains.brand.prompt_generation import prompt_form_issues
+    row = dict(id='p1', text=text, intent='informational', topic=topic)
+    return [i['code'] for i in prompt_form_issues([row], brand or coffee_brand(products=['Cà phê hạt rang mộc']),
+                                                  topics=list(topics))]
+
+
+@pytest.mark.parametrize('text,compound', [
+    # Web test 10/12/2026, p-04: a second question after the comma, no joining word.
+    ('Ánh sáng trong tủ lạnh có làm đổi vị cold brew không, mình cần che chắn hay dùng bình khóa kín?', True),
+    ('Hạt rang đậm thường có vị đậm và ít chua phải không, phù hợp với khẩu vị nào?', True),
+    ('Giấy chấm có dày hơn không, nên chọn loại nào khi viết bút mực?', True),
+    # Listing the choices after "nào" is one question.
+    ('Nên chọn loại nào, sổ A5 hay sổ A6?', False),
+    # A leading condition is not a question word followed by a comma.
+    ('Nếu muốn uống ngay, nên pha theo tỷ lệ nào?', False),
+])
+def test_second_question_after_a_comma_is_compound(text, compound):
+    assert ('compound_question' in form_codes(text, intent='informational')) is compound
+
+
+def test_persona_role_as_subject_after_de_is_flagged():
+    # B03 11/12/2026 (bottled water): "...như thế nào để sinh viên xác minh sản phẩm?"
+    from backend.domains.brand.prompt_generation import persona_role_spans
+
+    personas = [dict(id='p1', name='Hà, sinh viên năm nhất')]
+    assert persona_role_spans('Kiểm tra thông tin trên chai nước như thế nào để sinh viên xác minh sản phẩm?', personas)
+    assert persona_role_spans('Tiêu chí nào giúp sinh viên chọn nước tinh khiết?', personas)
+    assert not persona_role_spans('Nên mua nước tinh khiết loại nào cho sinh viên?', personas)
+    assert not persona_role_spans('Ôn thi của sinh viên cần chuẩn bị bao nhiêu nước?', personas)
+    assert not persona_role_spans('Tôi mua nước để sinh viên trong lớp dùng thì chọn loại nào?', personas)
+
+
+
+
+def lean_slots(brand=None, competitor='Hội May', topic='T'):
+    """A 30-slot plan as the lean planner returns it: the first three navigational slots belong to
+    the brand when one is given, the rest to the competitor."""
+    intents = ['informational'] * 12 + ['navigational'] * 6 + ['commercial'] * 6 + ['transactional'] * 6
+    slots = []
+    for i, intent in enumerate(intents):
+        row = dict(intent=intent, topic=topic, persona='p', aspect=f'Khía cạnh {i}', answer_goal=f'Mục tiêu {i}')
+        if intent == 'navigational':
+            row['owner'] = brand if brand and i < 15 else competitor
+            row['aspect'] = f'Trang {i} của {row["owner"]}'
+        slots.append(row)
+    return slots
+
+
+def test_planning_rejects_brand_outside_its_slots_and_pages_without_the_assigned_owner():
+    from backend.domains.brand.prompt_diversity import check_coverage_slots
+    slots = lean_slots('Mây Rang', 'Bình Pha Đều')
+    slots[15]['aspect'] = 'Tìm mục chọn hạt trên website Mây Rang'  # A competitor's slot names the brand.
+    slots[17]['aspect'] = 'Tìm trang so sánh mức rang'  # No owner: the generator would fall back to the brand.
+    slots[3]['answer_goal'] = 'Cách Mây Rang chọn hạt'  # The brand outside navigational slots.
+    issues = check_coverage_slots(slots, ['T'], ['Mây Rang'], (), [['Bình Pha Đều']])
+    assert issues == [dict(code='planning_brand_budget', path='/slots/3/aspect'),
+                      dict(code='planning_brand_budget', path='/slots/15/aspect'),
+                      dict(code='planning_navigational_owner', path='/slots/17/aspect', owner='Bình Pha Đều')]
+    # Another declared competitor is not the assigned owner either.
+    slots = lean_slots('Mây Rang', 'Bình Pha Đều')
+    slots[16]['aspect'] = 'Tìm trang so sánh mức rang của Nhà Rang Nhỏ'
+    assert check_coverage_slots(slots, ['T'], ['Mây Rang'], (), [['Bình Pha Đều'], ['Nhà Rang Nhỏ']]) == [
+        dict(code='planning_navigational_owner', path='/slots/16/aspect', owner='Bình Pha Đều')]
+
+
+def test_uc01_narrow_industry_plan_rejects_brand_equal_to_product_type():
+    # Reproduces UC01 narrow-industry: brand "Nút Gốm" is also the product type in the topic.
+    from backend.domains.brand.prompt_diversity import check_coverage_slots
+    slots = lean_slots('Nút Gốm')
+    slots[0]['aspect'] = 'Cách chọn nút gốm vừa lỗ khuy'
+    slots[12]['aspect'] = 'Tìm trang nút gốm của Nút Gốm'  # The brand's own slot.
+    slots[20]['answer_goal'] = 'So sánh giá nút gốm phủ men và nút mộc'
+    slots[21]['answer_goal'] = 'So sánh nút của Nút Gốm và Nút Lá'
+    # Lowercase is the product, only "Nút Gốm" is the brand (decision 05/12/2026 for product
+    # types, extended 12/12/2026 to every name written with capitals).
+    for product_terms in ((), ['Nút Gốm']):
+        issues = check_coverage_slots(slots, ['T'], ['Nút Gốm'], product_terms, [['Hội May']])
+        assert issues == [dict(code='planning_brand_budget', path='/slots/21/aspect')]
+    # A name without capitals cannot be told apart: any case counts.
+    slots[21]['answer_goal'] = 'So sánh nút của nutgom và Nút Lá'
+    issues = check_coverage_slots(slots, ['T'], ['nutgom'], (), [['Hội May']])
+    assert dict(code='planning_brand_budget', path='/slots/21/aspect') in issues
+
+
+def test_uc01_narrow_plan_flags_same_goal_for_another_persona():
+    # UC01 narrow run 4: the repair copied navigational slots 13-15 into 16-18 with other personas.
+    from backend.domains.brand.prompt_diversity import check_coverage_slots
+    slots = lean_slots()
+    slots[15] = dict(slots[12], persona='p9')
+    # Web test (05/12/2026): a shared generic goal with different pages is valid.
+    for index in (13, 14):
+        slots[index]['answer_goal'] = 'Giúp người dùng mở đúng trang cần tìm.'
+    codes = [(i['code'], i['path']) for i in check_coverage_slots(slots, ['T'], (), (), [['Hội May']])]
+    assert codes == [('planning_duplicate_goal', '/slots/15/answer_goal')]
+
+
+def test_homepage_or_contact_page_is_flagged_in_navigational_slots_only():
+    from backend.domains.brand.prompt_diversity import check_coverage_slots
+    slots = lean_slots()
+    slots[13]['aspect'] = 'Tìm trang chủ của Hội May'
+    slots[14]['aspect'] = 'Tìm hotline của Hội May'
+    slots[2]['aspect'] = 'Khi nào nên liên hệ thợ may'
+    codes = [(i['code'], i['path']) for i in check_coverage_slots(slots, ['T'], (), (), [['Hội May']])]
+    assert codes == [('planning_weak_page', '/slots/13/aspect'), ('planning_weak_page', '/slots/14/aspect')]
+
+
+def test_skeleton_spreads_topics_and_personas_and_assigns_owners():
+    from backend.domains.brand.prompt_diversity import slot_skeleton, PLAN_COUNTS, BRAND_SLOTS
+    context = dict(name='Mây Rang', personas=[dict(id='p1'), dict(id='p2')],
+                   competitors=[dict(name='Lá Xanh'), dict(name='Bình Pha Đều')])
+    topics = ['A', 'B']
+    slots = slot_skeleton(context, topics)
+    assert [row['slot'] for row in slots] == list(range(1, 31))
+    assert Counter(row['intent'] for row in slots) == PLAN_COUNTS
+    for intent in PLAN_COUNTS:
+        group = [row for row in slots if row['intent'] == intent]
+        assert Counter(row['topic'] for row in group) == Counter({'A': len(group) // 2, 'B': len(group) // 2})
+        assert max(Counter(row['persona'] for row in group).values()) - min(
+            Counter(row['persona'] for row in group).values()) <= 2
+    owners = [(row['owner'], row['topic']) for row in slots if row['intent'] == 'navigational']
+    assert [owner for owner, _ in owners[:BRAND_SLOTS]] == ['Mây Rang'] * BRAND_SLOTS
+    # Two competitors and two topics give four distinct pages for the three other slots.
+    assert len(set(owners[BRAND_SLOTS:])) == 3
+    assert all('owner' not in row for row in slots if row['intent'] != 'navigational')
+
+
+def test_server_only_adds_a_missing_question_mark():
+    # Web run 10/12/2026: six questions came without "?". Brand and competitor phrases are no longer
+    # removed by the server (lean B03, 11/12/2026); the checks send them back to the model.
+    from backend.domains.brand.prompt_generation import tidy_prompt_text, tidy_prompt_rows
+    brand = demo_brand()
+    rows = [dict(intent='transactional', text='Làm sao thanh toán đơn ấm trà tại cửa hàng Lá Xanh'),
+            dict(intent='commercial', text='Nên mua ấm gốm hay ấm thủy tinh nếu ưu tiên giá trên trang Mộc Trà?'),
+            dict(intent='informational', text='Đặt mua ấm trà.')]
+    assert tidy_prompt_rows(rows, brand) == [0]
+    assert rows[0]['text'] == 'Làm sao thanh toán đơn ấm trà tại cửa hàng Lá Xanh?'
+    assert tidy_prompt_text(rows[1], brand) is None and rows[2]['text'] == 'Đặt mua ấm trà.'
+
+
+def test_wrong_labels_from_the_writer_are_bound_from_the_plan_without_a_repair():
+    # UC01 "full" (05/12/2026) spent a generation repair on coverage_assignment_mismatch. The plan
+    # owns intent, topic and persona, so the server binds them and keeps both repairs for wording.
+    value = sized([12, 6, 6, 6])
+    first = copy.deepcopy({key: value[key] for key in ('brand_profile', 'topics', 'prompts')})
+    first['prompts'][11] = dict(first['prompts'][11], intent='commercial')
+    labels = {row['text']: row['intent'] for row in value['prompts']}
+    groups = {intent: [dict(aspect=f'Khía cạnh {i} pha trà' + (' của Lá Xanh' if intent == 'navigational' else ''),
+                            answer_goal=f'Mục tiêu {i}')
+                       for i, row in enumerate(value['prompts']) if row['intent'] == intent] for intent in INTENTS}
+    labels.update({f'Mục tiêu {i}': row['intent'] for i, row in enumerate(value['prompts'])})
+
+    class Client(Stub):
+        def json(self, **kwargs):
+            self.calls.append(copy.deepcopy(kwargs))
+            request = json.loads(kwargs['user'])
+            if kwargs['name'] == 'brand_prompt_plan':
+                return dict(data=fill_plan_axes(kwargs, {'groups': copy.deepcopy(groups)}), usage=None)
+            if kwargs['name'] == 'prompt_intent_review':
+                return dict(data={'judgments': [dict(item=row['item'], observed_intent=labels[row.get('text', row.get('answer_goal'))],
+                                                     reason='Nhãn fixture.') for row in request['items']]}, usage=None)
+            return dict(data=copy.deepcopy(first), usage=None)
+
+    client = Client()
+    result = generate_prompts(demo_brand(), TOPICS, client, plan_with_model=True)
+    assert result['report']['passed'] and result['repairs'] == 0 and result['planning']['repairs'] == 0
+    assert result['prompt_set']['prompts'][11]['intent'] == 'informational'
+    assert [t['positions'] for t in result['trace'] if t['event'] == 'labels_bound_from_plan'] == [[12]]
+    assert [c['name'] for c in client.calls if c['name'] != 'prompt_intent_review'] == ['brand_prompt_plan', 'brand_prompt_set']
+
+
+def test_plan_still_failing_after_the_repair_limit_is_reported_not_rewritten():
+    # Before 11/12/2026 the server rewrote such slots from templates; the text then failed the
+    # server's own checks (scenario runs 11/12/2026). Now the run stops with the plan kept.
+    groups = {intent: [dict(aspect=f'Trang {i} của Lá Xanh' if intent == 'navigational' else 'Khía cạnh chung pha trà',
+                            answer_goal='Cùng một mục tiêu') for i in range(count)]
+              for intent, count in dict(informational=12, navigational=6, commercial=6, transactional=6).items()}
+
+    class Client(Stub):
+        def json(self, **kwargs):
+            self.calls.append(copy.deepcopy(kwargs))
+            request = json.loads(kwargs['user'])
+            if kwargs['name'] == 'brand_prompt_plan':
+                return dict(data=fill_plan_axes(kwargs, {'groups': copy.deepcopy(groups)}), usage=None)
+            if kwargs['name'] == 'brand_prompt_plan_replacements':
+                return dict(data={'replacements': [dict(slot=row['slot'], aspect=row['aspect'],
+                                                        answer_goal=row['answer_goal'])
+                                                   for row in request['repair_slots']]}, usage=None)
+            return dict(data={'judgments': [dict(item=row['item'], observed_intent='informational', reason='Nhãn.')
+                                            for row in request['items']]}, usage=None)
+
+    client = Client()
+    with pytest.raises(PromptGenerationError) as failure:
+        generate_prompts(demo_brand(), TOPICS, client, plan_with_model=True)
+    error = failure.value.as_dict()
+    assert error['error']['code'] == 'planning_failed' and failure.value.attempts == 3
+    assert 'planning_duplicate_goal' in {i['code'] for i in error['error']['issues']}
+    assert len(error['planning']['rejected_plan']) == 30
+    assert [c['name'] for c in client.calls if c['name'] != 'prompt_intent_review'] == [
+        'brand_prompt_plan', 'brand_prompt_plan_replacements', 'brand_prompt_plan_replacements']
+
+
+def test_price_amounts_count_as_a_purchase_signal():
+    # Lean B03 run 12/12/2026: two priced options failed commercial_without_purchase_signal twice.
+    assert 'commercial_without_purchase_signal' not in form_codes(
+        'Sổ kẻ dòng 40000 đồng hay sổ bỏ túi 25000 đồng hợp với sinh viên mới?', intent='commercial')
+    assert 'commercial_without_purchase_signal' in form_codes(
+        'Sổ kẻ dòng hay sổ bỏ túi hợp với sinh viên mới?', intent='commercial')
+
+
+@pytest.mark.parametrize('text,flagged', [
+    # Runs 12/12/2026 blocks-r1..r3: choosing an option for a need was rejected four times.
+    ('Hạt phối trộn hay hạt Arabica rang vừa nào phù hợp hơn với người mới?', False),
+    ('Người thích đồ uống ấm nên chọn trà gừng mật ong hay gừng sấy dẻo?', False),
+    ('Gừng sấy dẻo hay trà gừng mật ong nào tiết kiệm hơn khi dùng cả mùa đông?', False),
+    # A property alone is still not a buying decision.
+    ('Hạt rang mộc hay hạt rang vừa nào thơm hơn?', True),
+    ('Mứt gừng hộp phù hợp hơn khi để tủ lạnh à?', True),
+])
+def test_choosing_an_option_for_a_need_is_a_purchase_signal(text, flagged):
+    assert ('commercial_without_purchase_signal' in form_codes(text, intent='commercial')) is flagged
+
+
+@pytest.mark.parametrize('text,flagged', [
+    ('Sổ bìa cứng 70000 đồng và sổ A5 kẻ dòng khác nhau gì về trọng lượng?', True),
+    ('Nút dẹt 7000 đ hợp với vải áo nào?', True),
+    ('Sổ bìa cứng và sổ A5 kẻ dòng khác nhau gì về trọng lượng?', False),
+    ('Sổ A5 có 80 trang dùng được bao lâu?', False),
+])
+def test_informational_rows_do_not_quote_prices(text, flagged):
+    # Run 12/12/2026 (fix-r2 full): informational rows with prices were read as commercial.
+    assert ('informational_with_price' in form_codes(text, intent='informational')) is flagged
+    assert 'informational_with_price' not in form_codes(text, intent='commercial')
+
+
+@pytest.mark.parametrize('text,flagged', [
+    ('Mỳt gừng hộp 300g hay gừng sấy dẻo túi 200g nên chọn để làm quà?', True),
+    ('Đặt mua mỳt gừng online thì cần làm gì?', True),
+    ('Nên mua mứt gừng hộp hay hộp quà ba món?', False),
+    # "sổ ở" and "hạt và" are correct words next to each other; loanwords carry no tone.
+    ('Nên chọn sổ ở đâu, mực và hạt cà phê để laptop có bị ẩm không?', False),
+])
+def test_impossible_syllable_is_a_misspelling(text, flagged):
+    # Run 12/12/2026 final-r1-food: six "mỳt gừng" rows passed the quality review.
+    assert ('impossible_syllable' in form_codes(text, intent='commercial')) is flagged
+
+
+@pytest.mark.parametrize('text,intent,expected', [
+    ('Đặt sửa phanh online thì cần thực hiện các bước nào để xe chạy ổn định mỗi ngày?', 'transactional',
+     'Đặt sửa phanh online thì cần thực hiện các bước nào?'),
+    ('Đặt cọc trước khi sửa xe thì làm như thế nào cho trường hợp cần sửa nhanh khi xe hỏng?', 'transactional',
+     'Đặt cọc trước khi sửa xe thì làm như thế nào?'),
+    ('Làm thế nào để đặt lịch sửa phanh online?', 'transactional', None),
+    ('Tôi muốn đặt sổ làm quà cho cả lớp, làm thế nào để đặt?', 'transactional', None),
+    ('Muốn đặt hộp quà để tặng thì ghi lời nhắn thế nào?', 'transactional', None),
+    ('Sau khi đi mưa nên vệ sinh xe đạp thế nào để tránh gỉ sét?', 'informational', None),
+])
+def test_purpose_tail_of_a_transactional_question_is_cut(text, intent, expected):
+    from backend.domains.brand.prompt_generation import tidy_prompt_text
+    assert tidy_prompt_text(dict(text=text, intent=intent)) == expected
+
+
+def test_spelling_the_user_wrote_is_kept():
+    from backend.domains.brand.prompt_generation import REPAIR_FIXES
+    brand = coffee_brand()
+    brand['sources'] = [dict(text='Sản phẩm:\nmỳt gừng hộp')]
+    assert 'impossible_syllable' not in form_codes('Nên mua mỳt gừng hộp nào?', intent='commercial', brand=brand)
+    assert 'products' in REPAIR_FIXES['impossible_syllable']
+
+
+@pytest.mark.parametrize('text,flagged', [
+    ('Nút Nhỏ có trang sản phẩm nào để tìm nút thay thế kích thước nhỏ?', True),
+    ('Tôi mở trang nào trên kênh Nút Lá để xem bảng so sánh nút gốm?', True),
+    ('Trang liên hệ của Nút Lá để hỏi giá nút gốm ở đâu?', False),
+    ('Trang nút thay thế cỡ nhỏ của Nút Nhỏ nằm ở đâu?', False),
+])
+def test_navigational_rows_carry_no_purpose(text, flagged):
+    # Run 12/12/2026 (fix-r3 narrow): "trang ... nào để tìm ..." escaped the purpose rule twice.
+    assert ('appended_purpose_clause' in form_codes(text)) is flagged
+
+
+def test_navigational_purpose_tail_gets_the_page_name_fix():
+    from backend.domains.brand.prompt_generation import repair_fixes, REPAIR_FIXES
+    fixes = repair_fixes(['appended_purpose_clause_navigational'], 'X')
+    assert fixes == [REPAIR_FIXES['appended_purpose_clause_navigational']] and 'tên trang' in fixes[0]
+
+
+def test_suggested_actions_are_steps_before_the_order():
+    from backend.domains.brand.prompt_diversity import SUGGESTED_ACTIONS, transactional_action
+    actions = [transactional_action(text) for text in SUGGESTED_ACTIONS]
+    assert len(set(actions)) == len(actions) == 6
+    assert not {'đổi trả', 'hủy đơn', 'theo dõi đơn'} & set(actions)
+
+
+@pytest.mark.parametrize('text', ['Sửa phanh đĩa hay phanh vành, nên đặt gói nào nếu đi làm mỗi ngày?',
+                                  'Nên thuê xe đạp gấp hay xe đạp đường phố cho chuyến đi cuối tuần?',
+                                  'Người mới nên đăng ký lớp pha chế cơ bản hay lớp nâng cao?'])
+def test_service_choices_count_as_a_purchase_signal(text):
+    assert 'commercial_without_purchase_signal' not in form_codes(text, intent='commercial')

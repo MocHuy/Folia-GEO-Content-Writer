@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 import copy
+import json
 import os
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
@@ -854,13 +855,22 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
                 return {"data": {"name": "Trà thảo mộc pha & bảo quản"}}
             if name == "newsroom_onboarding_topics":
                 assert "một dòng sản phẩm và một vấn đề hẹp" in kwargs["system"]
+                assert "ba giai đoạn khác nhau" in kwargs["system"]
+                # Web onboarding 11/12/2026: a café brand got "Góp ý để không gian thoải mái hơn".
+                assert "bài viết trả lời được" in kwargs["system"] and "góp ý" in kwargs["system"]
+                # Examples come from another trade so a drinks brand cannot copy them (11/12/2026).
+                assert "đúng nhiệt độ" not in kwargs["system"] and "trà" not in kwargs["system"]
                 assert notes["brandName"] == "Hiên Trà"
                 assert len(notes["personas"]) == 2
+                if "existingTopics" in notes:
+                    assert notes["existingTopics"] == ["chọn trà thảo mộc cho người mới"]
+                    assert "existingTopics" in kwargs["system"]
                 return {"data": {
                     "topics": [
                         "Cách pha trà thảo mộc tại nhà — chuẩn vị",
                         "Chọn trà thảo mộc cho người mới",
-                        "Bảo quản trà nguyên lá không bị ẩm",
+                        "Bảo quản trà nguyên lá không bị ẩm?",
+                        "Trà Hiên Trà cho người mất ngủ",
                     ],
                 }}
             assert notes["brandName"] == "Hiên Trà"
@@ -870,7 +880,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
                     {"name": "Lan, nhân viên văn phòng", "need": "Cần trà dễ pha tại bàn làm việc và không mất ngủ."},
                     {"name": "Minh, người mới tập uống trà", "need": "Muốn biết cách chọn loại trà thảo mộc dịu nhẹ."},
                 ],
-                "competitors": ["Phúc Long", "Lá Xanh", "Hiên Trà"],
+                "competitors": ["Mộc Diệp", "Lá Xanh", "Hiên Trà"],
             }}
 
     app = create_app(tmp_path / "workspace.sqlite3", brief_client=PlanClient())
@@ -894,7 +904,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
     assert payload["origin"] == "fixture"
     assert len(payload["personas"]) == 2
     assert payload["personas"][0]["name"] == "Lan, nhân viên văn phòng"
-    assert [c["name"] for c in payload["competitors"]] == ["Phúc Long", "Lá Xanh"]
+    assert [c["name"] for c in payload["competitors"]] == ["Mộc Diệp", "Lá Xanh"]
 
     topics_res = client.post("/api/newsrooms/suggest-topics", json={
         "brand": {"name": "Hiên Trà", "description": "Thương hiệu trà thảo mộc nguyên lá."},
@@ -903,8 +913,27 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
     })
     assert topics_res.status_code == 200, topics_res.text
     topics = topics_res.json()["topics"]
-    assert len(topics) == 3
-    assert "—" not in topics[0]
+    # The topic naming the brand is dropped and a trailing question mark is trimmed.
+    assert len(topics) == 3 and not any("Hiên Trà" in topic for topic in topics)
+    assert "—" not in topics[0] and topics[2] == "Bảo quản trà nguyên lá không bị ẩm"
+
+    # A new set: topics of saved sets are sent to the model and never suggested again.
+    again = client.post("/api/newsrooms/suggest-topics", json={
+        "brand": {"name": "Hiên Trà", "description": "Thương hiệu trà thảo mộc nguyên lá."},
+        "personas": payload["personas"],
+        "existingTopics": ["chọn trà thảo mộc cho người mới"],
+    })
+    assert again.status_code == 200, again.text
+    assert "Chọn trà thảo mộc cho người mới" not in again.json()["topics"]
+
+    # Web onboarding 11/12/2026: topics named a persona ("Minh chọn ...") or a brand app ("ĐồiMâyGo").
+    from backend.newsrooms import _topic_name_terms, _topic_names_someone
+    names, tokens = _topic_name_terms(dict(personas=payload["personas"], brandName="Đồi Mây Coffee", competitors=["Mộc Diệp"]))
+    assert names == {"Lan", "Minh"}
+    assert _topic_names_someone("Minh chọn bánh ngọt kèm cà phê sau giờ làm", names, tokens)
+    assert _topic_names_someone("Đặt đồ uống qua ứng dụng ĐồiMâyGo", names, tokens)
+    assert not _topic_names_someone("Chọn cà phê pha phin cho người mới", names, tokens)
+    assert not _topic_names_someone("Coffee pha lạnh cho buổi sáng", names, tokens)  # First word is left alone.
 
     single = client.post("/api/newsrooms/suggest-persona", json={
         "brand": {"name": "Hiên Trà", "description": "Thương hiệu trà thảo mộc nguyên lá."},
@@ -921,3 +950,183 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
     assert set_name_res.json()["name"] == "Trà thảo mộc pha và bảo quản"
 
 
+
+
+def test_topic_suggestion_drops_named_topics_and_asks_once_more():
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def json(self, **kwargs):
+            notes = json.loads(kwargs["user"])
+            self.calls.append(notes)
+            if len(self.calls) == 1:
+                return {"data": {"topics": ["Minh chọn bánh ngọt kèm cà phê sau giờ làm",
+                                            "Đặt đồ uống qua ứng dụng ĐồiMâyGo",
+                                            "Bảo quản đồ uống đá xay sau khi mua"]}}
+            return {"data": {"topics": ["Chọn bánh ngọt ăn kèm cà phê", "Đặt đồ uống mang đi cho nhóm"]}}
+
+    client = Client()
+    result = suggest_newsroom_topics({
+        "brand": {"name": "Đồi Mây Coffee", "description": "Chuỗi cà phê và bánh ngọt."},
+        "personas": [{"name": "Minh, nhân viên văn phòng", "need": "Mua đồ uống nhanh sau giờ làm."}],
+    }, client)
+    assert result["topics"] == ["Bảo quản đồ uống đá xay sau khi mua", "Chọn bánh ngọt ăn kèm cà phê",
+                                "Đặt đồ uống mang đi cho nhóm"]
+    assert len(client.calls) == 2 and "rejectedTopics" not in client.calls[0]
+    assert [row["topic"] for row in client.calls[1]["rejectedTopics"]] == [
+        "Minh chọn bánh ngọt kèm cà phê sau giờ làm", "Đặt đồ uống qua ứng dụng ĐồiMâyGo"]
+
+
+def test_topic_suggestion_keeps_one_topic_per_opening_verb():
+    # Web onboarding 11/12/2026: "Chọn cà phê phin cho người mới" and "Chọn thức uống pha phin cho
+    # người mới" in one suggestion; the other runs also had two "Chọn ..." topics.
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def json(self, **kwargs):
+            self.calls.append(json.loads(kwargs["user"]))
+            if len(self.calls) == 1:
+                return {"data": {"topics": ["Chọn cà phê phin cho người mới", "Chọn món đá xay cho ngày hè",
+                                            "Chọn thức uống pha phin cho người mới"]}}
+            return {"data": {"topics": ["Pha cà phê phin ngon tại nhà", "Bảo quản cà phê bột sau khi mở gói"]}}
+
+    client = Client()
+    result = suggest_newsroom_topics({"brand": {"name": "Quán Mẫu", "description": "Quán cà phê và đồ uống."}}, client)
+    assert result["topics"] == ["Chọn cà phê phin cho người mới", "Pha cà phê phin ngon tại nhà",
+                                "Bảo quản cà phê bột sau khi mở gói"]
+    assert {row["reason"] for row in client.calls[1]["rejectedTopics"]} == {"cùng kiểu việc với một chủ đề đã chọn"}
+
+
+def test_topic_suggestion_drops_shop_feedback_topics():
+    # Web onboarding 11/12/2026: "Góp ý để không gian thoải mái hơn" came back after the prompt banned it.
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def json(self, **kwargs):
+            self.calls.append(json.loads(kwargs["user"]))
+            assert "không phải quy trình đặt, nhận hay thanh toán của cửa hàng" in kwargs["system"]
+            if len(self.calls) == 1:
+                return {"data": {"topics": ["Chọn đồ uống phù hợp khẩu vị", "Góp ý để không gian thoải mái hơn",
+                                            "Bảo quản bánh ngọt thủ công tại nhà"]}}
+            return {"data": {"topics": ["Pha cà phê phin ngon tại nhà"]}}
+
+    client = Client()
+    result = suggest_newsroom_topics({"brand": {"name": "Quán Mẫu", "description": "Quán cà phê và bánh ngọt."}}, client)
+    assert result["topics"] == ["Chọn đồ uống phù hợp khẩu vị", "Bảo quản bánh ngọt thủ công tại nhà",
+                                "Pha cà phê phin ngon tại nhà"]
+    assert client.calls[1]["rejectedTopics"][0]["topic"] == "Góp ý để không gian thoải mái hơn"
+
+
+def test_topic_suggestion_uses_products_and_avoids_restated_topics():
+    # Web set 12/12/2026: the profile's products never reached the model, and only an exact repeat
+    # of a saved topic was dropped.
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def json(self, **kwargs):
+            self.calls.append(json.loads(kwargs["user"]))
+            if len(self.calls) == 1:
+                return {"data": {"topics": ["Thay lốp xe đạp khi mòn", "Vệ sinh phanh xe đạp", "Chọn gói 500 ml bảo dưỡng xe đạp"]}}
+            return {"data": {"topics": ["Sửa phanh xe đạp kêu to"]}}
+
+    client = Client()
+    result = suggest_newsroom_topics({
+        "brand": {"name": "Tiệm Mẫu", "products": ["sửa phanh", " ", 5, "vệ sinh xích"]},
+        "existingTopics": ["Thay lốp xe đạp bị mòn", "Vệ sinh xích xe đạp"]}, client)
+    assert client.calls[0]["products"] == ["sửa phanh", "vệ sinh xích"]
+    assert result["topics"] == ["Vệ sinh phanh xe đạp", "Chọn bảo dưỡng xe đạp", "Sửa phanh xe đạp kêu to"]
+    assert client.calls[1]["rejectedTopics"] == [
+        {"topic": "Thay lốp xe đạp khi mòn", "reason": "đã có bộ câu hỏi cho chủ đề này"}]
+
+
+@pytest.mark.parametrize("topic,existing,same", [
+    ("Bảo dưỡng xe đạp hằng ngày", "Bảo dưỡng xe đạp đi làm hằng ngày", True),
+    ("Chọn dịch vụ sửa xe đạp", "chọn dịch vụ sửa xe đạp", True),
+    ("Bảo quản cà phê rang xay", "Chọn cà phê rang xay", False),
+    ("Pha cà phê phin lâu nguội", "Pha cà phê", False),
+    # Topic trial 12/12/2026: only the adjective changed.
+    ("Thay lốp xe đạp bị xước rách", "Thay lốp xe đạp bị mòn", True),
+    ("Bảo quản cà phê xay sẵn tránh ẩm", "Bảo quản cà phê rang mộc tránh ẩm", False),
+])
+def test_restated_topic_is_told_from_a_new_one(topic, existing, same):
+    from backend.newsrooms import _restates_topic
+    assert _restates_topic(topic, existing) is same
+
+
+@pytest.mark.parametrize("raw,kept", [
+    ("Chọn mứt gừng hộp 300g tặng gia đình", "Chọn mứt gừng tặng gia đình"),
+    ("Pha trà hũ 250 ml khi trời lạnh", "Pha trà khi trời lạnh"),
+    ("Chọn sổ A5 kẻ dòng", "Chọn sổ A5 kẻ dòng"),
+    ("Chụp ảnh bằng camera 200MP", "Chụp ảnh bằng camera 200MP"),
+    ("Học 5 giờ mỗi ngày", "Học 5 giờ mỗi ngày"),
+    ("Chọn gói 5G cho sinh viên", "Chọn gói 5G cho sinh viên"),
+])
+def test_pack_size_is_left_out_of_a_topic(raw, kept):
+    from backend.newsrooms import _PACK_SIZE_RE
+    assert _PACK_SIZE_RE.sub("", raw) == kept
+
+
+def test_topic_suggestion_drops_topics_joining_two_things():
+    # Web onboarding 11/12/2026: "Bảo quản cà phê Robusta và Arabica", "Đặt trước và lấy ngay tại quán".
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def json(self, **kwargs):
+            self.calls.append(json.loads(kwargs["user"]))
+            assert "không dùng tên nhóm chung của cả ngành" in kwargs["system"] and "tại quán" not in kwargs["system"]
+            if len(self.calls) == 1:
+                return {"data": {"topics": ["Chọn cà phê phin cho giờ nghỉ trưa", "Bảo quản cà phê Robusta và Arabica",
+                                            "Kết hợp bánh ngọt với cà phê"]}}
+            return {"data": {"topics": ["Bảo quản cà phê hạt sau khi mở gói"]}}
+
+    client = Client()
+    result = suggest_newsroom_topics({"brand": {"name": "Quán Mẫu", "description": "Quán cà phê và bánh ngọt."}}, client)
+    assert result["topics"] == ["Chọn cà phê phin cho giờ nghỉ trưa", "Kết hợp bánh ngọt với cà phê",
+                                "Bảo quản cà phê hạt sau khi mở gói"]
+    assert client.calls[1]["rejectedTopics"][0]["reason"] == "gộp hai đối tượng hoặc hai việc bằng chữ và"
+
+
+@pytest.mark.parametrize("topics", [
+    ["Chọn tai nghe chống ồn cho dân văn phòng", "Đo thời gian phản hồi của tai nghe chơi game",
+     "Bảo quản đệm tai nghe khỏi ẩm"],
+    ["Chọn máy lọc nước cho căn hộ nhỏ", "Bảo dưỡng lõi lọc máy lọc nước", "Bảo quản bình nước sau khi lọc"],
+    ["Chọn sổ tay cho ghi chép hằng ngày", "Viết bút máy không lem mực", "Bảo quản sổ giấy khỏi ẩm"],
+])
+def test_topic_suggestion_filters_fit_other_trades(topics):
+    # "phản hồi" is a product property for headphones and "bảo dưỡng" is a different task from
+    # "bảo quản": neither may be dropped as shop feedback or as the same opening verb.
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        calls = 0
+
+        def json(self, **kwargs):
+            Client.calls += 1
+            assert "tại quán" not in kwargs["system"]
+            return {"data": {"topics": topics}}
+
+    result = suggest_newsroom_topics({"brand": {"name": "Hãng Mẫu", "description": "Cửa hàng mẫu."}}, Client())
+    assert result["topics"] == topics and Client.calls == 1
+
+
+@pytest.mark.parametrize("topic", ["Góp ý cho cửa hàng về chỗ ngồi", "Phản hồi về nhân viên giao hàng",
+                                   "Đánh giá cửa hàng sau lần mua đầu", "Khiếu nại khi đơn giao trễ"])
+def test_shop_feedback_topics_are_caught_in_any_trade(topic):
+    from backend.newsrooms import _SERVICE_FEEDBACK_RE
+
+    assert _SERVICE_FEEDBACK_RE.search(topic)

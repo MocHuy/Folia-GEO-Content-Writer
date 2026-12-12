@@ -124,7 +124,7 @@ def test_other_label_cannot_shield_bad_state_in_same_segment(text, code):
 def test_customer_uncertainty_is_a_persona_need_at_both_layers(prefix):
     need = 'muốn uống cà phê phin nhưng chưa biết nên chọn món đậm vị hay món có sữa đặc'
     sentence = prefix + f'An {need}.'
-    brief = '\n'.join(['Tên thương hiệu: Highlands Coffee', 'Tên miền: highlandscoffee.com.vn',
+    brief = '\n'.join(['Tên thương hiệu: Cao Nguyên Xanh', 'Tên miền: caonguyenxanh.example',
                       'Khách hàng mục tiêu: Người chọn cà phê phin.', sentence])
     route = dict(assignments=[dict(field='personas', state='present', segment_id='line-4')])
     data = candidate([record('personas', [{'name': 'An', 'need': need}], sentence, segment_id='line-4')])
@@ -313,3 +313,20 @@ def test_craft_house_service_and_repeated_persona_name_are_grounded(service_sent
     ]
     name = next(p for p in profile['provenance'] if p['path'] == '/attributes/personas/0/name')
     assert (name['start'], name['end']) == (brief.index('Linh'), brief.index('Linh') + 4)
+
+
+def test_persona_name_capitalised_by_the_model_takes_the_source_spelling():
+    # Scenario run 07/12/2026 (narrow industry): "người sửa áo" is mid-sentence in the brief.
+    line = 'Chân dung: Người may áo tại nhà cần chọn nút vừa lỗ khuy; người sửa áo cần thay nút cùng kích thước.'
+    brief = 'Tên thương hiệu: Nút Gốm.\n' + line
+    rows = [record('personas', [{'name': 'Người may áo tại nhà', 'need': 'chọn nút vừa lỗ khuy'}], line, segment_id='line-2'),
+            record('personas', [{'name': 'Người sửa áo', 'need': 'thay nút cùng kích thước'}], line, segment_id='line-2')]
+    profile = analyze_brief(brief, Stub(candidate(rows)), max_repairs=0)['profile']
+    validate_contract('BrandProfile', profile)
+    assert [p['name'] for p in profile['attributes']['personas']] == ['Người may áo tại nhà', 'người sửa áo']
+    assert all(brief[item['start']:item['end']] == item['quote'] for item in profile['provenance'])
+    # Any other difference is still not verbatim.
+    rows[1] = record('personas', [{'name': 'Thợ sửa áo', 'need': 'thay nút cùng kích thước'}], line, segment_id='line-2')
+    with pytest.raises(BriefAnalysisError) as caught:
+        analyze_brief(brief, Stub(candidate(rows)), max_repairs=0)
+    assert 'unsupported_value' in {issue['code'] for issue in caught.value.issues}

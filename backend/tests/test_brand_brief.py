@@ -180,3 +180,58 @@ def test_domain_normalization_keeps_unsupported_values_for_validation():
     from backend.domains.brand.brand_brief import normalize_domain_records
     c = candidate([record('website_domains', ['không có website'], 'Website: không có website')])
     assert normalize_domain_records(c)['string_list_records'][0]['value'] == ['không có website']
+
+
+def test_forbidden_list_in_one_quote_becomes_separate_terms_with_provenance():
+    # UC01 grading (06/12/2026): "Từ cấm: tốt nhất, chữa bệnh" came back as one term, so the
+    # writer check could not catch "tốt nhất" on its own.
+    from backend.domains.brand.brand_service import evaluate_brand_projection
+    brief = 'Tên thương hiệu: Mộc Trà.\nTừ cấm: tốt nhất, chữa bệnh.'
+    client = Stub(candidate([record('name', 'Mộc Trà', 'Tên thương hiệu: Mộc Trà.'),
+                             record('forbidden', ['tốt nhất, chữa bệnh'], 'Từ cấm: tốt nhất, chữa bệnh.')]))
+    result = analyze_brief(brief, client)
+    profile = result['profile']
+    assert profile['attributes']['forbidden'] == ['tốt nhất', 'chữa bệnh']
+    quotes = {row['path']: row['quote'] for row in profile['provenance']}
+    assert quotes['/attributes/forbidden/0'] == 'tốt nhất' and quotes['/attributes/forbidden/1'] == 'chữa bệnh'
+    assert len(client.calls) == 1 and result['repairs'] == 0
+
+    old = copy.deepcopy(profile)
+    old['attributes']['forbidden'] = ['tốt nhất, chữa bệnh']
+    brand, _ = evaluate_brand_projection({'profile': old, 'origin': 'fixture'})
+    assert brand['forbiddenTerms'] == ['tốt nhất', 'chữa bệnh']
+    assert brand['forbidden'] == 'tốt nhất, chữa bệnh'
+
+
+@pytest.mark.parametrize('value', [
+    'Không nói cà phê giúp giảm cân nhanh, chữa bệnh dạ dày hay thay bữa sáng',
+    'tốt nhất, tốt nhất',
+    'nhất, tốt nhất',
+])
+def test_forbidden_restriction_or_ambiguous_list_stays_whole(value):
+    from backend.domains.brand.brand_brief import split_forbidden_records
+    c = candidate([record('forbidden', [value], 'Từ cấm: ' + value)])
+    assert split_forbidden_records(c)['string_list_records'][0]['value'] == [value]
+
+@pytest.mark.parametrize('line,read,expected', [
+    # multi-coffee-2-topics 12/12/2026: two competitors came back as aliases of the first.
+    ('Đối thủ hư cấu: Hạt Nâu, Rang Xưa, Phin Sớm.', [('Hạt Nâu', ['Rang Xưa', 'Phin Sớm'])],
+     [('Hạt Nâu', []), ('Rang Xưa', []), ('Phin Sớm', [])]),
+    # multi-service-2-topics: the other two were left out.
+    ('Đối thủ: Xe Nhanh, Căm Tròn và Líp Vàng', [('Xe Nhanh', [])],
+     [('Xe Nhanh', []), ('Căm Tròn', []), ('Líp Vàng', [])]),
+    ('Đối thủ: Góc Vở (GV), Trang Nhỏ (TN)', [('Góc Vở', ['GV'])], [('Góc Vở', ['GV']), ('Trang Nhỏ', ['TN'])]),
+    ('Đối thủ: Hạt Nâu, HN', [('Hạt Nâu', ['HN'])], [('Hạt Nâu', ['HN'])]),
+    ('Đối thủ: Hương và Vị, Phin Sớm', [('Hương và Vị', [])], [('Hương và Vị', []), ('Phin Sớm', [])]),
+    # A sentence after the label is not a list of names.
+    ('Đối thủ: Hạt Nâu, chuyên bán cà phê giá rẻ', [('Hạt Nâu', [])], [('Hạt Nâu', [])]),
+])
+def test_every_competitor_listed_in_the_brief_gets_its_own_record(line, read, expected):
+    brief = 'Mộc Trà\n' + line
+    c = candidate([record('name', 'Mộc Trà', 'Mộc Trà'),
+                   record('competitors', [dict(name=n, aliases=a) for n, a in read], line)])
+    client = Stub(c)
+    result = analyze_brief(brief, client)
+    rows = result['profile']['attributes']['competitors']
+    assert [(row['name'], row['aliases']) for row in rows] == expected
+    assert len(client.calls) == 1

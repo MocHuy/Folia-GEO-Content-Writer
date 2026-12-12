@@ -80,7 +80,7 @@ class BrandProfilesAPI:
                     return {'brand': brand, 'brandHash': brand_hash}
                 if method != 'POST':
                     raise ApiError(405, 'Phương thức không hỗ trợ.')
-                if not {'expectedBrandHash', 'personas'} <= set(body) or set(body) - {'expectedBrandHash', 'personas', 'competitors', 'topics'}:
+                if not {'expectedBrandHash', 'personas'} <= set(body) or set(body) - {'expectedBrandHash', 'personas', 'competitors', 'topics', 'suggested'}:
                     raise ApiError(400, 'Cần expectedBrandHash và danh sách chân dung.')
                 if body['expectedBrandHash'] != brand_hash or self.repo.brand_versions():
                     raise ApiError(409, 'Hồ sơ tòa soạn đã đổi. Hãy tải lại trước khi lưu.')
@@ -123,7 +123,12 @@ class BrandProfilesAPI:
                         if key not in seen_topics:
                             seen_topics.add(key)
                             onboarding_topics.append(topic_value)
-                document = checked_profile(workspace_profile(brand))
+                suggested = body.get('suggested') or {}
+                if (not isinstance(suggested, dict) or set(suggested) - {'personas', 'competitors'}
+                        or any(not isinstance(v, list) or len(v) > 20 or not all(isinstance(x, str) for x in v)
+                               for v in suggested.values())):
+                    raise ApiError(400, 'Danh sách gợi ý AI không hợp lệ.')
+                document = checked_profile(workspace_profile(brand, suggested))
                 analysis = {'workspaceBrand': brand}
                 if onboarding_topics:
                     analysis['onboardingTopics'] = onboarding_topics

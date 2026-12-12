@@ -11,6 +11,7 @@ from backend.app import create_app
 from backend.semantic_dedup import deduplicate_prompt_set
 from backend.semantic_dedup_demo import FixtureReview, DemoRefillClient
 from backend.prompt_review import CRITERIA, review_candidates
+from backend.provider import ProviderError
 from backend.embedding_evaluation import summarize
 from backend.semantic_dedup_trial import validate_pairs
 
@@ -128,6 +129,26 @@ def test_review_uncertain_without_client_and_bad_ids():
     class Bad:
         def json(self,**kw):return dict(data={'judgments':[]})
     assert review_candidates(d['brand'],[],batch,Bad())['status']=='needs_review'
+
+
+def test_unreadable_review_is_asked_once_more_then_fails_closed():
+    # Run 12/12/2026 (fix-r1 narrow): one unreadable review stopped a whole set.
+    d=data();batch=d['prompt_set']['prompts'][:2]
+    good={'judgments':[dict(id=p['id'],observed_intent=p['intent'],intent='pass',natural_clear='pass',
+                            useful_on_topic='pass',grounded_presuppositions='pass',reason='') for p in batch]}
+    class Flaky:
+        def __init__(self,replies):self.replies,self.calls=list(replies),0
+        def json(self,**kw):
+            self.calls+=1;reply=self.replies.pop(0)
+            if isinstance(reply,Exception):raise reply
+            return dict(data=reply)
+    client=Flaky([ProviderError('invalid_json','private'),good])
+    result=review_candidates(d['brand'],[],batch,client)
+    assert result['status']=='accepted' and result['calls']==client.calls==2
+    assert result['retried_after']=='invalid_json' and 'private' not in json.dumps(result)
+    client=Flaky([{'judgments':[]},{'judgments':[]},good])
+    result=review_candidates(d['brand'],[],batch,client)
+    assert result['status']=='needs_review' and client.calls==2 and result['error']['code']=='review_failed'
 
 
 def test_eval_labels_and_zero_denominators():

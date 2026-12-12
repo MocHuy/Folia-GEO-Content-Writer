@@ -1,6 +1,7 @@
 """Brand profile rules; HTTP, persistence and activation stay in adapters."""
 import copy
 from ...contracts.brand_visibility import validate_contract, ContractError
+from .brand_brief import split_terms
 
 REQUIRED_BRAND_FIELDS = {
     "name": (2, 80),
@@ -45,7 +46,9 @@ def evaluate_brand_projection(record: dict) -> tuple[dict, list[str]]:
         blockers.append('BrandProfile còn lỗi chưa xử lý.')
     brand = {key: attrs[key] or '' for key in ('name', 'tagline', 'description', 'audience', 'voice')}
     brand.update(
-        forbidden=', '.join(attrs['forbidden']), forbiddenTerms=copy.deepcopy(attrs['forbidden']),
+        # Profiles saved before split_forbidden_records may hold 'a, b' as one term.
+        forbidden=', '.join(attrs['forbidden']),
+        forbiddenTerms=list(dict.fromkeys(term for item in attrs['forbidden'] for term in split_terms(item))),
         products=[{'name': label, 'detail': label, 'price': ''} for label in attrs['products']],
         personas=copy.deepcopy(attrs['personas']), competitors=copy.deepcopy(attrs['competitors']),
         aliases=copy.deepcopy(attrs['aliases']), websiteDomains=copy.deepcopy(attrs['website_domains']),

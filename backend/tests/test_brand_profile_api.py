@@ -496,7 +496,7 @@ def test_website_discovery_uses_domain_search_when_local_links_are_unavailable(m
 
 def test_manual_edit_adds_and_renames_competitors(tmp_path):
     # B03 navigational rows outside the brand budget may only target declared competitors,
-    # so a workspace profile without them (About Coffee, 05/12/2026) needs a way to add them.
+    # so a workspace profile without them (Mây Rang, 05/12/2026) needs a way to add them.
     _, client = make_client(tmp_path)
     first = complete_profile()
     save(client, first)

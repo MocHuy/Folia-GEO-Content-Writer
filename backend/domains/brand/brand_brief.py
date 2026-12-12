@@ -24,6 +24,26 @@ LABELS = {
     'competitors': 'đối thủ', 'claims': 'tuyên bố thương hiệu',
 }
 FIELDS = list(LABELS)
+# One concrete question per missing field; the old "Bạn có thể bổ sung X không?" gave the user
+# nothing to answer with (UC01 review, 07/12/2026).
+QUESTIONS = {
+    'name': 'Tên thương hiệu chính thức là gì?',
+    'tagline': 'Thương hiệu đang dùng khẩu hiệu nào (nếu có)?',
+    'description': 'Thương hiệu bán gì và phục vụ ai, mô tả trong một hai câu được không?',
+    'audience': 'Khách hàng mục tiêu chính của thương hiệu là ai?',
+    'voice': 'Thương hiệu xưng hô và nói chuyện với khách theo giọng nào?',
+    'aliases': 'Khách hàng còn gọi thương hiệu bằng tên viết tắt hay tên nào khác?',
+    'products': 'Thương hiệu bán những sản phẩm nào, kèm giá và đặc điểm chính?',
+    'forbidden': 'Bài viết cần tránh những từ ngữ hoặc tuyên bố nào?',
+    'website_domains': 'Website chính thức của thương hiệu dùng tên miền nào?',
+    'personas': 'Hai hoặc ba nhóm khách hàng điển hình là ai, mỗi nhóm cần gì?',
+    'competitors': 'Khách hàng thường so sánh thương hiệu với những đối thủ nào?',
+    'claims': 'Thương hiệu muốn nêu ưu điểm nào, kèm tài liệu chứng minh?',
+}
+
+
+def clarification_question(field):
+    return dict(field=field, question=QUESTIONS.get(field) or f'Bạn có thể bổ sung {LABELS.get(field, field)} không?')
 SCALAR_FIELDS = ('name', 'tagline', 'description', 'audience', 'voice')
 VALUE_SCHEMAS = {field: copy.deepcopy(TEXT) if field in SCALAR_FIELDS else
                  copy.deepcopy(BRAND['properties']['attributes']['properties'][field]) for field in FIELDS}
@@ -278,6 +298,104 @@ def normalize_domain_records(candidate):
     return candidate
 
 
+TERM_SEPARATOR = re.compile(r'\s*[,;]\s*')
+MAX_TERM_WORDS = 4
+
+
+def split_terms(value, quote=None):
+    """'tốt nhất, chữa bệnh' -> ['tốt nhất', 'chữa bệnh'] when every part is a short term.
+    A sentence-like restriction stays whole; with a quote, each part must occur once in it."""
+    parts = [part.strip().rstrip('.') for part in TERM_SEPARATOR.split(value.strip().rstrip('.'))]
+    if (len(parts) < 2 or not all(parts) or len(set(parts)) != len(parts)
+            or any(len(part.split()) > MAX_TERM_WORDS for part in parts)
+            or (quote is not None and any(len(occurrences(quote, part)) != 1 for part in parts))):
+        return [value]
+    return parts
+
+
+def split_forbidden_records(candidate):
+    """Keep each forbidden term separate so later checks can match it alone."""
+    if not isinstance(candidate, dict) or not isinstance(candidate.get('string_list_records'), list):
+        return candidate
+    candidate = copy.deepcopy(candidate)
+    for row in candidate['string_list_records']:
+        if (isinstance(row, dict) and row.get('field') == 'forbidden' and isinstance(row.get('value'), list)
+                and isinstance(row.get('quote'), str) and all(isinstance(item, str) for item in row['value'])):
+            row['value'] = list(dict.fromkeys(term for item in row['value'] for term in split_terms(item, row['quote'])))
+    return candidate
+
+
+COMPETITOR_LINE = re.compile(r'^\s*(?:[-*•]\s*)?(?:các\s+)?đối thủ[^:\n]*:\s*(.+?)[\s.]*$', re.I)
+COMPETITOR_ITEM = re.compile(r'^([^()]+?)\s*(?:\(([^()]+)\))?$')
+MAX_COMPETITOR_WORDS = 5
+
+
+def listed_competitors(line, known):
+    """[(name, alias or None)] of a labelled line "Đối thủ: A, B (viết tắt) và C".
+    Empty unless every item reads as a short proper name and one of them is a known record."""
+    match = COMPETITOR_LINE.match(line)
+    if not match:
+        return []
+    items = []
+    for part in TERM_SEPARATOR.split(match.group(1)):
+        halves = re.split(r'\s+và\s+(?=[^\W\d_])', re.sub(r'^và\s+', '', part.strip()))
+        # "Hương và Vị" stays one name when the model already read it as one.
+        items += halves if part.strip() not in known and all(h[:1].isupper() for h in halves) else [part.strip()]
+    found = []
+    for item in items:
+        shape = COMPETITOR_ITEM.match(item)
+        name = shape.group(1) if shape else ''
+        if not name or not (name[0].isupper() or name[0].isdigit()) or len(name.split()) > MAX_COMPETITOR_WORDS:
+            return []
+        found.append((name, shape.group(2)))
+    names = [name for name, _ in found]
+    return found if len(found) > 1 and len(set(names)) == len(names) and known & set(names) else []
+
+
+def complete_competitor_records(candidate, brief):
+    """One record per name the brief lists as a competitor.
+
+    7 of 90 multi-topic runs up to 12/12/2026 kept one of three: the other two became aliases of the
+    first ("Hạt Nâu" alias "Rang Xưa") or were left out. Every navigational question then asked for the
+    same competitor's pages and B04 dropped them as duplicates. Names come from the brief line only."""
+    rows = candidate.get('competitor_records') if isinstance(candidate, dict) else None
+    if not isinstance(rows, list) or not rows or not all(
+            isinstance(row, dict) and isinstance(row.get('value'), dict) and isinstance(row['value'].get('name'), str)
+            and isinstance(row['value'].get('aliases'), list) for row in rows):
+        return candidate
+    candidate = copy.deepcopy(candidate)
+    rows = candidate['competitor_records']
+    for segment in source_segments(brief):
+        known = {row['value']['name'] for row in rows}
+        listed = listed_competitors(segment['text'].rstrip('\r\n'), known)
+        names = {name for name, _ in listed}
+        # "Hạt Nâu, HN": initials of a listed name are another name for it, not one more competitor.
+        initials = {''.join(word[0] for word in name.split()).upper() for name in names if ' ' in name}
+        for row in rows:
+            row['value']['aliases'] = [a for a in row['value']['aliases'] if a not in names - initials]
+        rows += [dict(value=dict(name=name, aliases=[alias] if alias else []), source_id=SOURCE_ID,
+                      segment_id=segment['id'], quote=segment['text'].strip())
+                 for name, alias in listed if name not in known | initials]
+    return candidate
+
+
+def source_case(value, quote):
+    """Take the source's spelling when the model only capitalised the first letter.
+
+    Scenario run 07/12/2026: "người sửa áo" sits mid-sentence in the brief, the model wrote the
+    persona name as "Người sửa áo", and the verbatim check failed three times. Only the first
+    letter's case is restored; any other difference still fails as unsupported_value."""
+    if isinstance(value, dict):
+        return {key: source_case(item, quote) for key, item in value.items()}
+    if isinstance(value, list):
+        return [source_case(item, quote) for item in value]
+    if isinstance(value, str) and value and value not in quote:
+        other = value[0].swapcase() + value[1:]
+        if other in quote:
+            return other
+    return value
+
+
 def evidence_value_spans(brief, quote, start, value):
     return [(start + a, start + b) for a, b in occurrences(quote, value)
             if not (word_character(value[0]) and start + a > 0 and word_character(brief[start + a - 1]))
@@ -293,7 +411,7 @@ def assemble_records(candidate):
         for index, row in enumerate(candidate[group]):
             field = 'personas' if group == 'persona_records' else 'competitors' if group == 'competitor_records' else row['field']
             state = 'confirmed_absent' if group == 'absent_records' else 'present'
-            value = (None if field in SCALAR_FIELDS else []) if state == 'confirmed_absent' else copy.deepcopy(row['value'])
+            value = (None if field in SCALAR_FIELDS else []) if state == 'confirmed_absent' else source_case(copy.deepcopy(row['value']), row['quote'])
             if group in ('persona_records', 'competitor_records'):
                 value = [value]  # One typed entity per record; not a cast of model data.
             records.append(dict(field=field, state=state, value=value, **{k: row[k] for k in SOURCE_FIELDS},
@@ -557,7 +675,7 @@ def materialize(candidate, brief, blocked, profile_id, *, _review_records=True):
                    sources=[dict(id=SOURCE_ID, kind='brief', reference='user:brief', text=brief)],
                    attributes=attrs, provenance=provenance,
                    confirmed_absent=value['confirmed_absent'], missing_info=sorted(missing),
-                   clarification_questions=[dict(field=k, question=f'Bạn có thể bổ sung {LABELS[k]} không?')
+                   clarification_questions=[clarification_question(k)
                                             for k in sorted(missing)], errors=[])
     try:
         validate_contract('BrandProfile', profile)
@@ -728,7 +846,8 @@ def analyze_brief(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_o
             if not isinstance(response, dict) or 'data' not in response:
                 raise ProviderError('invalid_response', 'Invalid client envelope')
             usage.append(copy.deepcopy(response.get('usage')))
-            profile, suggestions = materialize(normalize_domain_records(response['data']), brief, blocked, profile_id)
+            profile, suggestions = materialize(complete_competitor_records(
+                split_forbidden_records(normalize_domain_records(response['data'])), safe), brief, blocked, profile_id)
         except ContractError as error:
             # Only code/path from our validators, never raw model text.
             issues = extraction_issues([{**i, 'path': i['path'][:200]} for i in error.issues[:30]])

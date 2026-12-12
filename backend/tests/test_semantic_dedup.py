@@ -421,18 +421,108 @@ def test_long_pair_reason_keeps_verdict_and_is_clipped():
 
 
 def test_rejected_refill_texts_are_kept_in_report_and_sent_back_as_removed():
-    # About Coffee web B04 (06/12/2026): only issue codes were stored, the texts were lost.
+    # Web B04 (06/12/2026): only issue codes were stored, the texts were lost.
     value=prompt_set()
     embedding=Vectors({value['prompts'][1]['text']:value['prompts'][0]['text']})
     class Statement(Generator):
         def json(self,**kwargs):
             result=super().json(**kwargs)
-            for p in result['data']['prompts']: p['text']=p['text'].rstrip('?')+'.'
+            # No question word: the server adds a missing "?" only to texts that ask something.
+            for p in result['data']['prompts']: p['text']=f"Ghi chú mua trà mẫu {p['id']}."
             return result
     generator=Statement()
     result=run(value,embedding,generation_client=generator,max_refills=2)
     first=result['report']['generation'][0]
     assert first['status']=='failed'
-    assert first['rejected_candidates'][0]['codes']==['not_a_question']
+    assert 'not_a_question' in first['rejected_candidates'][0]['codes']
     removed=json.loads(generator.calls[1]['user'])['removed_prompts']
     assert first['rejected_candidates'][0]['text'] in [r['text'] for r in removed]
+
+
+class SameAnswerReview(FixtureReview):
+    """Judges every pair one answer; labels only exercise the refill retry."""
+    def json(self, **kwargs):
+        if kwargs['name'] == 'prompt_pair_review':
+            pairs = json.loads(kwargs['user'])['pairs']
+            return dict(data={'judgments': [dict(pair_id=p['pair_id'], verdict='same_answer',
+                reason='Nhãn mô phỏng.') for p in pairs]}, usage=None)
+        return super().json(**kwargs)
+
+
+class NearKept(Vectors):
+    """Refill rows of the first call land at cosine 0.87 to kept row 0; later refills are new."""
+    def __init__(self, kept_text):
+        super().__init__(); self.kept_text = kept_text
+    def embed(self, texts):
+        self.calls.append(texts.copy())
+        vectors = []
+        for text in texts:
+            vector = [0.0] * 128
+            if '(fixture-refill 1-' in text:
+                vector[0], vector[127] = 0.87, math.sqrt(1 - 0.87 ** 2)
+            elif text == self.kept_text:
+                vector[0] = 1.0
+            else:
+                vector[1 + self.indices.setdefault(text, len(self.indices))] = 1.0
+            vectors.append(vector)
+        return dict(vectors=vectors, model=MODEL.copy(), usage=None)
+
+
+def test_refill_row_repeating_a_kept_row_is_dropped_and_refilled_without_a_person():
+    # Web B04 10/12/2026: refill p-34 repeated p-07 and p-19; the user had to choose.
+    value = prompt_set(); generator = Generator()
+    value['prompts'] = value['prompts'][:-1]
+    embedding = NearKept(value['prompts'][0]['text'])
+    result = run(value, embedding, generation_client=generator, max_refills=2, review_client=SameAnswerReview())
+    assert len(generator.calls) == 2
+    first = result['report']['reviews'][0]
+    assert first['repeats_retained_ids'] == ['r1-0'] and first['status'] == 'rejected'
+    assert result['status'] == 'passed' and 'r1-0' not in {r['id'] for r in result['prompt_set']['prompts']}
+    # The second call is told which kept rows share the target's topic and that r1-0 was removed.
+    second = json.loads(generator.calls[1]['user'])
+    assert any(r['id'] == 'r1-0' for r in second['removed_prompts'])
+    assert all(isinstance(t['same_topic_prompts'], list) and t['same_topic_prompts'] for t in second['coverage_targets'])
+
+
+def test_last_refill_round_still_leaves_a_repeating_row_to_a_person():
+    value = prompt_set(); generator = Generator()
+    value['prompts'] = value['prompts'][:-1]
+    embedding = NearKept(value['prompts'][0]['text'])
+    result = run(value, embedding, generation_client=generator, max_refills=1, review_client=SameAnswerReview())
+    assert result['status'] == 'needs_review' and 'repeats_retained_ids' not in result['report']['reviews'][0]
+
+
+def test_refill_targets_go_to_the_topic_that_lost_a_row_with_new_axes():
+    # Web B04 10/12/2026 (lượt 12): p12 of the grind topic was dropped; three refill rounds wrote
+    # storage questions that repeated kept ones and the set stopped at 29.
+    from backend.domains.brand.prompt_refill import focus_refill_targets
+    from backend.domains.brand.prompt_diversity import INFORMATIONAL_AXES
+    topics = ['Bảo quản cold brew sau khi pha', 'Độ xay cà phê cho cold brew']
+    kept = ([dict(intent='informational', topic=topics[0])] * 6 + [dict(intent='informational', topic=topics[1])] * 5
+            + [dict(intent='commercial', topic=topics[1])] * 4 + [dict(intent='commercial', topic=topics[0])] * 2)
+    targets = [dict(intent='informational', persona='a', aspect='x', suggested_topic=topics[0]) for _ in range(3)]
+    focus_refill_targets(targets, kept, [dict(intent='informational', topic=topics[1])], topics, offset=30)
+    # 5 vs 6 informational rows: the grind topic first, then the tie goes to the topic that lost a row.
+    assert [row['suggested_topic'] for row in targets] == [topics[1], topics[1], topics[0]]
+    axes = [row['axis'] for row in targets]
+    assert len(set(axes)) == 3 and axes[0] == INFORMATIONAL_AXES[30 % len(INFORMATIONAL_AXES)]
+    assert all(row['aspect'] == row['axis'] and row['axis_options'] == list(INFORMATIONAL_AXES) for row in targets)
+    # Counted per intent: a commercial target goes where commercial rows are fewer.
+    buying = [dict(intent='commercial', persona='a', aspect='x', suggested_topic=topics[1])]
+    focus_refill_targets(buying, kept, [], topics)
+    assert buying[0]['suggested_topic'] == topics[0] and 'axis' not in buying[0]
+
+
+def test_refill_buying_questions_go_to_buying_topics_with_fitting_aspects():
+    # Runs 12/12/2026 echo-r1..r3: "nên mua loại nào" was assigned to "Pha cà phê phin tại nhà" and the
+    # quality review rejected it as off topic in three sets.
+    from backend.domains.brand.prompt_refill import focus_refill_targets, REFILL_PAGES
+    topics = ['Chọn hạt cà phê rang', 'Pha cà phê phin tại nhà']
+    kept = [dict(intent='commercial', topic=topics[0], text='Nên mua hạt nào?')] * 5 + [
+        dict(intent='transactional', topic=topics[0], text='Đặt mua online thế nào?')]
+    targets = [dict(intent=intent, persona='a', aspect='đánh giá điều kiện đổi trả', suggested_topic=topics[1])
+               for intent in ('commercial', 'commercial', 'transactional', 'navigational')]
+    focus_refill_targets(targets, kept, [], topics, context=dict(products=['cà phê hạt 250g']))
+    assert [row['suggested_topic'] for row in targets[:3]] == [topics[0]] * 3
+    assert targets[0]['aspect'] != targets[1]['aspect'] and targets[3]['aspect'] in REFILL_PAGES
+    assert all('đổi trả' not in row['aspect'] for row in targets) and targets[2]['aspect'] != 'đặt mua online'

@@ -8,14 +8,12 @@ from backend.brand_brief import BriefAnalysisError, EXTRACTION_SCHEMA
 from backend.brand_brief_demo import DEMO_BRIEF, demo_candidate, demo_assignments, DemoBriefClient
 from backend.contracts.brand_visibility import validate_contract
 from backend.eval_briefs import DATASET, evaluate
-from backend.provider import Client, ProviderError, provider_request_schema
+from backend.provider import Client, ProviderError
 from backend.tests.test_brand_brief import candidate, record
 import io
-from backend.brand_brief import analyze_brief, BriefAnalysisError, EXTRACTION_SCHEMA, extraction_request_schema
-from backend.brand_brief_demo import DEMO_BRIEF, demo_candidate, demo_assignments
+from backend.brand_brief import analyze_brief, extraction_request_schema
 from backend.brief_trial import main
 from backend.brief_output_debug import BriefOutputRecorder
-from backend.provider import Client
 
 class TwoStepStub:
     origin = 'fixture'
@@ -459,3 +457,30 @@ def test_labelled_claim_keeps_qualifier_and_voice_restriction_keeps_literal_sour
     assert attrs['claims'][0]['status'] == 'unverified'
     assert attrs['forbidden'] == ['tránh chữa bệnh và tốt nhất.']
     assert all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])
+
+
+@pytest.mark.parametrize('fixed', [True, False])
+def test_labelled_persona_lines_skipped_by_routing_are_asked_for_again(fixed):
+    # Run 12/12/2026 rescue-r1a: both "Chân dung N:" lines were skipped and B03 asked for personas.
+    line = 'Chân dung 1: Người mới viết tay, muốn chọn bút dễ cầm.'
+    brief = f'Tên thương hiệu: Bút Mây\n{line}'
+    name = dict(field='name', state='present', segment_id='line-1')
+    skipped = dict(assignments=[name])
+    full = dict(assignments=[name, dict(field='personas', state='present', segment_id='line-2')])
+    rows = [record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1')]
+    if fixed:
+        rows.append(record('personas', [dict(name='Người mới viết tay', need='muốn chọn bút dễ cầm')], line, segment_id='line-2'))
+    client = TwoStepStub([skipped, full if fixed else skipped], [candidate(rows)])
+    result = analyze_brief_two_step(brief, client)
+    issues = json.loads(client.calls[1]['user'])['repair_issues']
+    assert issues[0]['code'] == 'labelled_personas_missing' and 'personas,present' in issues[0]['explanation']
+    # A model that keeps skipping them ends as before: personas stay missing, nothing is invented.
+    assert len(result['profile']['attributes']['personas']) == (1 if fixed else 0)
+    assert client.counts['brand_brief_routing'] == 2
+
+
+def test_persona_line_that_says_unknown_is_not_asked_for_again():
+    brief = 'Tên thương hiệu: Bút Mây\nChân dung khách hàng: Chưa biết.'
+    client = TwoStepStub([dict(assignments=[dict(field='name', state='present', segment_id='line-1')])],
+                         [candidate([record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1')])])
+    assert analyze_brief_two_step(brief, client)['repairs'] == 0
