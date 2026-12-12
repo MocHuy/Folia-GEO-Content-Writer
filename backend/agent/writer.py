@@ -240,6 +240,24 @@ def repair_sections(article):
     return selected or None
 
 
+def batch_repair_claims(article, claims, batch_sections, *, is_first, is_last):
+    """Open claims whose text this batch rewrites; each batch answers only for its own sections."""
+    ids = {s['id'] for s in batch_sections}
+    content = article.get('content', [])
+    selected = []
+    for claim in claims:
+        parts = ((claim.get('location') or {}).get('path') or '').split('.')
+        if parts[0] == 'content' and len(parts) > 1 and parts[1].isdigit() and int(parts[1]) < len(content):
+            section_id = content[int(parts[1])].get('id') or ''
+            owned = is_last if section_id.startswith('faq-') else section_id in ids
+        else:
+            # Title, excerpt and meta description belong to the first batch.
+            owned = is_first
+        if owned:
+            selected.append(claim)
+    return selected
+
+
 def write_article(article, call, batch_size=None, *, edited_outline=False, preview=None, note=None, request_research=None, seal=None):
     sources = copy.deepcopy(article['evidenceSources'])
     call = research_aware_call(article, call, request_research, sources)
@@ -415,9 +433,12 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             batch_tokens = min(14000, batch_tokens)
             from .writer_contracts import expand_sections, validate_excerpt_is_summary, validate_numeric_repair, validate_source_limits
 
+            owned_claims = batch_repair_claims(article, repair_claims, batch_sections,
+                                               is_first=is_first, is_last=is_last)
+
             def validate_batch(value):
                 validate_source_limits(value, sources)
-                validate_numeric_repair(value, sources, repair_claims)
+                validate_numeric_repair(value, sources, owned_claims)
                 validate_excerpt_is_summary(value, all_sections[0]['id'])
                 expand_sections(value, batch_sections)
 
@@ -463,7 +484,9 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             **faq_part,
             'missing_info': list(dict.fromkeys(accumulated_missing_info)),
         }
-        raw = expand_draft(combined_raw, outline, sources, repair_claims)
+        # Each batch already passed its own quantity check inside the retry loop; assembling the batches
+        # must not fail on sections that were carried over or written by another batch.
+        raw = expand_draft(combined_raw, outline, sources)
 
     if edited_outline:
         raw['title'] = outline['title']

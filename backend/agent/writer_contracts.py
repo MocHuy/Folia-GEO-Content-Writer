@@ -202,18 +202,35 @@ def validate_source_limits(value, sources):
                             details=errors[:8], output=value)
 
 
+def numeric_gaps(claims):
+    """Quantities that fact-check reported as lacking a Tier A or two independent Tier B sources."""
+    from .evidence_assessment import number_tokens
+    return [{'numbers': numbers, 'words': set(words(c['text']))}
+            for c in claims
+            if c.get('abstainReason') == 'tier_insufficient' and c.get('verdict') != 'supported'
+            for numbers in [number_tokens(' '.join(words(c['text'])))] if numbers]
+
+
 def validate_numeric_repair(value, sources, claims):
-    """Catch previously rejected quantities before accepting a retry, not all digits in a first draft."""
+    """Reject a retry only when it states the same unsupported quantity again.
+
+    A sentence counts as the rejected claim when it carries every number of that claim and reuses
+    at least half of its words, so adding a hedge such as "khoảng" does not hide it. Another
+    sentence that merely shares a digit is not the rejected claim; fact-check still judges it.
+    Callers pass only the claims that belong to the text being validated.
+    """
     from .evidence_assessment import number_tokens
     from .evidence_policy import numerical_tier_sufficient
-    gaps = [(number_tokens(c['text']), {r['evidenceId'] for r in (c.get('evidenceAssessment') or {}).get('items', [])
-                                        if r['relation'] != 'entails'}) for c in claims
-            if c.get('abstainReason') == 'tier_insufficient' and c.get('verdict') != 'supported']
+    gaps = numeric_gaps(claims)
     if not gaps:
         return
     bank = {(s['id'], c['id']): {**c, 'sourceId': s['id'],
                                  **{k: s[k] for k in ('domain', 'snapshotId', 'effectiveTrustTier', 'trustTier') if k in s}}
             for s in sources for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')}
+
+    def restates(gap, sentence_words):
+        return (gap['numbers'] <= number_tokens(' '.join(sentence_words))
+                and 2 * len(gap['words'] & set(sentence_words)) >= len(gap['words']))
 
     def visit(node, path):
         if isinstance(node, list):
@@ -227,14 +244,16 @@ def validate_numeric_repair(value, sources, claims):
                     cited = [bank[pair] for r in node.get('citations', [])
                              if (pair := (r['sourceId'], r['chunkId'])) in bank]
                     for sentence in re.split(r'(?<=[.!?])\s+', child):
-                        nums = number_tokens(' '.join(words(sentence)))
-                        for rejected, neutral in gaps:
-                            if nums & rejected and not numerical_tier_sufficient([
-                                    c for c in cited if c['id'] not in neutral and nums <= number_tokens(c['quote'])]):
+                        sentence_words = words(sentence)
+                        for gap in gaps:
+                            backing = [c for c in cited if gap['numbers'] <= number_tokens(c['quote'])]
+                            if restates(gap, sentence_words) and not numerical_tier_sufficient(backing):
                                 raise ProviderError('invalid_output', 'Số liệu đã bị báo thiếu Tier vẫn còn trong bản sửa.',
                                     details=[{'path': '.'.join(path + [key]), 'rule': 'numeric_tier',
-                                              'expected': 'Trích nguồn A hoặc hai nguồn B độc lập có số liệu; nếu không, '
-                                                          'bỏ hẳn con số, không rào đón.'}], output=value)
+                                              'expected': f'Câu "{sentence.strip()[:200]}" nêu lại số liệu chưa đủ nguồn. '
+                                                          'Trích một nguồn Tier A hoặc hai nguồn Tier B độc lập có số liệu đó; '
+                                                          'nếu không có, bỏ hẳn con số và viết định tính, không rào đón.'}],
+                                    output=value)
                 else:
                     visit(child, path + [key])
     visit(value, [])
