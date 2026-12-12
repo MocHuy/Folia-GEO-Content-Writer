@@ -197,7 +197,7 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
       <section className={`prompt-dedup-card${inputKey && finished ? " is-quiet" : ""}`} aria-label="Cấu hình phiên bản và thực thi">
         {!inputKey && <div className="prompt-dedup-card-title">
           {inputKey ? <p className="prompt-dedup-set-meta">{input
-            ? `${input.prompt_set.prompts.length} câu · ${input.prompt_set.topics.join(", ")}`
+            ? `${input.prompt_set.prompts.length} câu: ${input.prompt_set.topics.join(", ")}`
             : "Đang tải bộ câu hỏi…"}</p>
             : <h2><Layers size={20} aria-hidden="true" />Lọc trùng câu hỏi</h2>}
           <div className="prompt-dedup-card-actions">
@@ -225,7 +225,7 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
               <option value="">Chọn bộ câu hỏi đã lưu</option>
               {inputs.map((i) => (
                 <option key={i.key} value={i.key}>
-                  {i.brand.attributes.name || "Hồ sơ chưa đặt tên"} · Bộ câu hỏi v{i.prompt_set.version} · {i.prompt_set.prompts.length} câu · {i.prompt_set.topics.join(", ")}
+                  {i.brand.attributes.name || "Hồ sơ chưa đặt tên"} (bộ câu hỏi v{i.prompt_set.version}, {i.prompt_set.prompts.length} câu): {i.prompt_set.topics.join(", ")}
                 </option>
               ))}
             </select>
@@ -248,7 +248,7 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
                 </span>
               ) : runStatus ? (
                 <span className={`prompt-dedup-status-badge ${runStatus.class}`}>
-                  {runStatus.label}{fixtureRun && " · Bộ câu hỏi mẫu"}
+                  {runStatus.label}{fixtureRun && ", bộ câu hỏi mẫu"}
                 </span>
               ) : input ? (
                 <span className="prompt-dedup-status-badge status-idle">
@@ -454,7 +454,7 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
           {run?.embedding_requests?.some(request => request.error) && <details open>
             <summary>Chẩn đoán embedding</summary>
             <ul>{run.embedding_requests.filter(request => request.error).map(request => <li key={request.request}>
-              {request.http_status !== null && `HTTP ${request.http_status} · `}
+              {request.http_status !== null && `HTTP ${request.http_status}: `}
               <code>{request.error}</code>
             </li>)}</ul>
           </details>}

@@ -33,7 +33,7 @@ export const calendarMemoryHash = calendarHash + "/ghi-nho";
 function excerptMarks(item: MemoryCase) {
   const excerpt = item.paragraph.replace(/(?:\s+\[\d+\])+\s*$/, "").trimEnd();
   const positions = item.checks.flatMap((check, index) => {
-    const text = check.actual || (check.passed ? check.expected.replace(/^(?:Bắt đầu|Kết thúc) bằng · /, "") : "");
+    const text = check.actual || (check.passed ? check.expected.replace(/^(?:Bắt đầu|Kết thúc) bằng: /, "") : "");
     if (!text || excerpt.length < text.length) return [];
     if (/^(?:Đoạn mở bắt đầu|Mở đoạn theo)/.test(check.label) && excerpt.startsWith(text)) {
       return [{ start: 0, end: text.length, index }];
@@ -94,7 +94,7 @@ export function CalendarModelEvaluation() {
     <a className="text-link editorial-reader-back" href={"#" + calendarHash}><ArrowLeft size={16} /> Kết quả UC-09</a>
     <div className="editorial-reader-layout">
       <article className="editorial-manuscript calendar-eval-manuscript">
-        <h1>Đoạn mở bài{active ? " · Phiên " + (activeIndex + 1) : ""}</h1>
+        <h1>Đoạn mở bài{active ? ", phiên " + (activeIndex + 1) : ""}</h1>
         {active ? <>
           <p className="calendar-eval-phase">{active.title}</p>
           <p className="editorial-lead">{marks.map((mark, index) => (
@@ -139,9 +139,9 @@ export function CalendarModelEvaluation() {
           {!report && !error && <p className="editorial-reader-meta">Bé Gạo viết qua ba phiên lưu, sửa và xóa ghi nhớ. Tối đa 9 lượt gọi.</p>}
           {report && <>
             <p className="editorial-reader-score"><strong>{cases.filter((item) => item.passed).length}/{report.total ?? 2} phiên đạt</strong>
-              {active && <> · <span className={active.passed ? "admin-pass" : "admin-fail"}>Phiên này {active.passed ? "đạt" : "trượt"}</span></>}</p>
-            <p className="editorial-reader-meta">{running ? "Lượt trước" : "Lượt gần nhất"} · {report.model} · {" "}
-              <time dateTime={report.finishedAt}>{new Date(report.finishedAt).toLocaleString("vi-VN")}</time> · {report.providerCalls} lượt gọi</p>
+              {active && <>, <span className={active.passed ? "admin-pass" : "admin-fail"}>phiên này {active.passed ? "đạt" : "trượt"}</span></>}</p>
+            <p className="editorial-reader-meta">{running ? "Lượt trước" : "Lượt gần nhất"}: {report.model}, {" "}
+              <time dateTime={report.finishedAt}>{new Date(report.finishedAt).toLocaleString("vi-VN")}</time>, {report.providerCalls} lượt gọi</p>
             {report.error && <p className="error-inline" role="alert">{report.error}</p>}
           </>}
           {active && <>

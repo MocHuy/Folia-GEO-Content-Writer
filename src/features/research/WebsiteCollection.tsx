@@ -11,9 +11,9 @@ export type WebsiteCrawl = {
 
 export function crawlMessage(result: WebsiteCrawl) {
   return `Đã lưu ${result.sources.length} trang vào tài liệu thương hiệu` +
-    (result.alreadyStored ? ` · ${result.alreadyStored} trang đã có` : "") +
-    (result.limited ? " · Còn trang chưa xử lý, bấm thu thập tiếp" : "") +
-    (result.skipped.length ? ` · ${result.skipped.length} lượt tải chưa thành công` : "");
+    (result.alreadyStored ? `, ${result.alreadyStored} trang đã có` : "") +
+    (result.limited ? "; còn trang chưa xử lý, bấm thu thập tiếp" : "") +
+    (result.skipped.length ? `, ${result.skipped.length} lượt tải chưa thành công` : "");
 }
 
 export default function WebsiteCollection({ refresh }: { refresh: () => Promise<void> }) {

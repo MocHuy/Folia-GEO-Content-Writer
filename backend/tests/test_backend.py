@@ -24,9 +24,11 @@ def reviewer(client):
     assert client.post('/api/auth/login', json={'username':'user2','password':'123'}).status_code == 200
     return client
 
-def test_workspace_and_seed(client):
+def test_workspace_and_seed(client, app):
     state=client.get('/api/workspace').json(); assert state['mode']=='demo'; assert state['schemaVersion']==3
-    assert state['brand']['name']=='Hiên Trà'; assert len(state['sources'])==8
+    assert state['brand']['name']=='Hiên Trà'
+    assert len(app.state.store.state['sources'])==8
+    assert state['sources']==[]  # Seed evidence is not shared brand material.
     assert state['articles'][0]['approvalReasons']==[]
 
 def test_gate_rejects_bad_claim(reviewer, client): assert client.post('/api/articles/a2/approve').status_code==409
@@ -176,7 +178,14 @@ def test_ai_pipeline_from_draft_to_review(tmp_path):
     class PipelineStub(Stub):
         def for_model(self,model): return self
         def json(self,**input):
-            if input['name']=='geo_outline':
+            if input['name']=='research_relevance':
+                from backend.tests.test_uc2_pipeline import Judge
+                return {**Judge([TEMPLATE['sources'][0]['title']]).json(**input), 'model':'stub', 'usage':{}}
+            if input['name']=='geo_supplement_evidence':
+                data=super().json(**{**input, 'name':'geo_verify_claims'})['data']
+                for row in data['results']:
+                    row['assessments']=[]
+            elif input['name']=='geo_outline':
                 from backend.tests.n4_helpers import outline_for
                 data=outline_for(json.loads(input['user']))
             elif input['name']=='geo_draft':
@@ -188,8 +197,10 @@ def test_ai_pipeline_from_draft_to_review(tmp_path):
             else: return super().json(**input)
             return {'data':data,'model':'stub','usage':{'inputTokens':0,'outputTokens':0,'totalTokens':0,'latencyMs':0}}
     app=create_app(tmp_path/'pipeline.json',PipelineStub(),tick_seconds=100)
-    # Offline web fixture for the library path; production AI excludes demo sources.
-    app.state.store.state['sources'].append({**copy.deepcopy(TEMPLATE['sources'][0]), 'id':'stub-web-source', 'origin':'web', 'originalUrl':'https://example.org/tea'})
+    # Explicit brand material is visible to the library path; demo evidence is not.
+    tea = TEMPLATE['sources'][0]
+    app.state.store.state['sources'].append(dict(id='stub-brand-source', origin='brand-profile',
+                                                  title=tea['title'], content=tea['content']))
     c=TestClient(app,base_url='http://localhost')
     c.post('/api/auth/login',json={'username':'user','password':'123'})
     a=c.post('/api/articles',json={'title':'Hướng dẫn trà thảo mộc tại nhà','engine':'ai','model':'solar-mini4'}).json()

@@ -519,7 +519,7 @@ def prepare_inputs(brand, topics):
     if (not isinstance(topics, list) or not 1 <= len(topics) <= 3
             or any(not isinstance(t, str) or not t.strip() or len(t) > 160 for t in topics)
             or len({normalized(t) for t in topics}) != len(topics)):
-        raise PromptGenerationError('invalid_topics', 'Chọn 1–3 chủ đề riêng biệt, mỗi chủ đề 1–160 ký tự.')
+        raise PromptGenerationError('invalid_topics', 'Chọn 1-3 chủ đề riêng biệt, mỗi chủ đề 1-160 ký tự.')
     attrs = brand['attributes']
     # Raw sources/brief, claims, evidence and eval data are deliberately not sent.
     context = {k: copy.deepcopy(attrs[k]) for k in
@@ -658,7 +658,7 @@ def check_prompt_set(value, brand, topics):
 
 def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_with_model=False, review_quality=False):
     if type(max_repairs) is not int or not 0 <= max_repairs <= MAX_REPAIRS:
-        raise PromptGenerationError('invalid_repair_limit', 'Số lần sửa phải là số nguyên 0–2.')
+        raise PromptGenerationError('invalid_repair_limit', 'Số lần sửa phải là số nguyên 0-2.')
     # Work on snapshots so a caller/client cannot silently change the input mid-run.
     brand, topics = copy.deepcopy(brand), copy.deepcopy(topics)
     context = prepare_inputs(brand, topics)

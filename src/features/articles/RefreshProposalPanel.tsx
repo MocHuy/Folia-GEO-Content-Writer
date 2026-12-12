@@ -10,7 +10,7 @@ function refreshLocationLabel(path: string, article: Article) {
   if (field === 'heading') return `Đề mục ${Number(sectionIndex) + 1}`;
   const item = field === 'table' ? `Ô bảng ${Number(index) + 1}, ${Number(column) + 1}`
     : `${field === 'list' ? 'Ý' : 'Đoạn'} ${Number(index) + 1}`;
-  return `${item} · ${heading}`;
+  return `${item}: ${heading}`;
 }
 
 export default function RefreshProposalPanel({
@@ -72,7 +72,7 @@ export default function RefreshProposalPanel({
           proposal.origin === "ai" && (proposal.scope === "all" ? "Toàn bài" : "Phần được chọn"),
           `${proposal.findings.length} phát hiện`,
           `${proposal.changes.length} thay đổi`,
-        ].filter(Boolean).join(" · ")}
+        ].filter(Boolean).join(", ")}
       </p>
       {!!proposal.additionalSources?.length && <details>
         <summary>Nguồn bổ sung chờ duyệt ({proposal.additionalSources.length})</summary>

@@ -34,7 +34,7 @@ def build_queries(topic, prompts=(), *, client=None):
     """Rewrite each supplied question with topic context; never expand its intent."""
     topic = topic.strip()
     if not 3 <= len(topic) <= 300:
-        raise ValueError('Chủ đề phải dài 3–300 ký tự.')
+        raise ValueError('Chủ đề phải dài 3-300 ký tự.')
     queries = [topic]
     for prompt in prompts:
         value = prompt.get('text', '') if isinstance(prompt, dict) else str(prompt)

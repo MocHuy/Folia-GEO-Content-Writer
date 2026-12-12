@@ -83,7 +83,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page).toHaveURL(/\/prompt-dedup$/);
   await expect(navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Phiên bản hồ sơ thương hiệu")).toHaveCount(0);
-  await expect(page.getByText(`Mộc Trà · Hồ sơ v${reference.version}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Mộc Trà, hồ sơ v${reference.version}`, { exact: true })).toBeVisible();
   const progress = page.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" });
   const savedStep = progress.getByRole("listitem").filter({ hasText: "Đã lưu" });
   await expect(progress.getByRole("listitem")).toHaveCount(4);
@@ -150,11 +150,11 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByRole("button", { name: "Hủy tạo bộ mới" }).click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
   const setPicker = page.getByRole("combobox", { name: "Bộ câu hỏi", exact: true });
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Pha trà tại nhà · \d+ câu · Đã lưu$/);
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Pha trà tại nhà - \d+ câu - Đã lưu$/);
   await page.getByRole("button", { name: /^Đổi tên bộ / }).click();
   await page.getByRole("textbox", { name: "Tên bộ câu hỏi" }).fill("  Bộ   mùa hè ");
   await page.getByRole("button", { name: "Lưu tên" }).click();
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè · \d+ câu · Đã lưu$/);
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè - \d+ câu - Đã lưu$/);
   await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
   await expect(page.getByRole("alertdialog", { name: "Xác nhận xóa bộ câu hỏi" })).toContainText("Kết quả các lần đo đã dùng bộ này vẫn được giữ.");
   await page.getByRole("button", { name: "Giữ lại" }).click();
@@ -166,12 +166,12 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(questionsRegion).not.toContainText("fixture-chat");
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
   await expect(page.getByText("Chi tiết kiểm tra B04", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Cần câu trả lời riêng · Một câu hỏi cách pha, một câu hỏi cách bảo quản.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Cần câu trả lời riêng: Một câu hỏi cách pha, một câu hỏi cách bảo quản.", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("Chi tiết kiểm tra B04", { exact: true })).toHaveCount(0);
   await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè · /);
+  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè - /);
   await expect(page.getByLabel("Vòng bổ sung khi loại trùng")).toHaveCount(0);
 
   // Deleting the only set returns the page to the first-run generator, also after a reload.
@@ -234,7 +234,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await manualCheck.click();
   await expect(manualForm).toHaveCount(0);
   await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(dedupPanel).toHaveCount(0);
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
@@ -272,7 +272,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(resumeButton).toBeEnabled();
   await resumeButton.click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   // Human decisions below 0.9 are saved; high-cosine pairs cannot bypass acceptance.
   const left = filtered.prompts[0], right = filtered.prompts[1];
@@ -344,7 +344,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(saveReview).toBeEnabled();
   await saveReview.click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(dedupPanel).toHaveCount(0);
   await expect(page.locator("#b04-set-select")).toHaveCount(0);
@@ -383,12 +383,12 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByRole("radio", { name: "Giữ cả hai" })).toHaveCount(0);
   await migrateButton.click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(page.getByText("Đạt lọc trùng · Bộ câu hỏi v2", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
-  await expect(page.getByText(/Đã lưu · Hồ sơ v2/)).toBeVisible();
+  await expect(page.getByText(/Đã lưu, hồ sơ v2/)).toBeVisible();
   await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveValue(updatedProfile.sources[0].text);
 });
@@ -573,7 +573,7 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
   expect(writes).toBe(0);
   await save.click();
   await confirm.getByRole("button", { name: "Xác nhận lưu", exact: true }).click();
-  await expect(page.getByText("Đã lưu · Hồ sơ v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu, hồ sơ v2", { exact: true })).toBeVisible();
   expect(writes).toBe(1);
   expect((await listVersions()).active).toEqual({ id: first.id, version: 1 });
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -638,5 +638,5 @@ test("B02 automatically previews the homepage and only saves checked information
   await save.click();
   await expect(page.getByText(text, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
-  await expect(page.getByText(`Mộc Trà · Hồ sơ v${replacement.version}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Mộc Trà, hồ sơ v${replacement.version}`, { exact: true })).toBeVisible();
 });

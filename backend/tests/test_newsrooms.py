@@ -827,6 +827,18 @@ def test_postgres_newsroom_persists_after_restart():
                 "SELECT 1 FROM information_schema.schemata WHERE schema_name=%s",
                 ("folio_newsroom_" + newsroom_id,),
             ).fetchone()
+        assert restarted.get("/api/workspace", headers={"X-Folio-Newsroom": other_id}).status_code == 200
+        deleted = restarted.request("DELETE", f"/api/newsrooms/{newsroom_id}", json={
+            "confirmName": "Tòa soạn PG", "password": "password123",
+        })
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json() == {"storagePending": False}
+        assert restarted.get("/api/workspace", headers=headers).status_code == 404
+        assert writer.get("/api/workspace", headers=headers).status_code == 404
+        with psycopg.connect(dsn) as db:
+            schemas = {row[0] for row in db.execute("SELECT schema_name FROM information_schema.schemata")}
+            assert "folio_newsroom_" + newsroom_id not in schemas
+            assert "folio_newsroom_" + other_id in schemas
     finally:
         with psycopg.connect(dsn) as db:
             for newsroom_id in newsroom_ids:

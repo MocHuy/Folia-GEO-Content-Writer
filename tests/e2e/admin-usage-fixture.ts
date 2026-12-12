@@ -2,12 +2,14 @@ import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { Call, Counts } from "../../src/features/admin/usageFormat";
 
-const toAt = "2026-12-10T15:30:00+07:00";
+const toAt = "2026-12-06T17:44:18+07:00";
 const modelA = "Model giả lập A", modelB = "Model giả lập B";
 const calls: Call[] = Array.from({ length: 55 }, (_, i) => {
   const blocked = i === 2, error = i % 9 === 0;
+  // Keep the most recent hour error-only to distinguish missing token data from zero usage.
+  const minutesAgo = i === 1 ? 45 : i * 21 + i % 5 * 4;
   return {
-    id: `stub-${i}`, at: new Date(Date.parse(toAt) - (i * 21 + i % 5 * 4) * 60_000).toISOString(),
+    id: `stub-${i}`, at: new Date(Date.parse(toAt) - minutesAgo * 60_000).toISOString(),
     provider: "Nhà cung cấp giả lập", model: i % 3 ? modelA : modelB, operation: ["editor", "writer", "research_outline"][i % 3],
     status: blocked ? "blocked" : error ? "error" : "success",
     errorCode: blocked ? "context_length_exceeded" : error ? "provider_http" : null,

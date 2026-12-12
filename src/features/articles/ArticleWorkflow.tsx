@@ -201,7 +201,7 @@ export default function ArticleWorkflow({
           {activeHeading && <small>{activeHeading}</small>}
           {hoveredActivity?.subject && <q>{hoveredActivity.subject}</q>}
           {!!turnsFor(hovered.agent).length && <div className="agent-workflow-turn-history">
-            {turnsFor(hovered.agent).map((turn) => <small key={turn}>{agentTask(hovered.agent, turn)}{hovered.agent !== "writer" && ` · Lượt ${turn}`}</small>)}
+            {turnsFor(hovered.agent).map((turn) => <small key={turn}>{agentTask(hovered.agent, turn)}{hovered.agent !== "writer" && `, lượt ${turn}`}</small>)}
           </div>}
         </div>, document.body)}
       {article?.lastError && (
@@ -249,7 +249,7 @@ export function ArticleDraftPlaceholder({
       <p>
         {running
           ? current && activity
-            ? `${articleAgents[current].name} · ${activity.message}`
+            ? `${articleAgents[current].name}: ${activity.message}`
             : "Các bé đang chuẩn bị nội dung."
           : savedOutline
             ? "Dàn ý và nguồn đã được lưu."

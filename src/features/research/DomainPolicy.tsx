@@ -15,7 +15,7 @@ export default function DomainPolicy({ status, canEdit, refresh }: {
   const [removing, setRemoving] = useState<string | null>(null);
   const entries = status?.domainPolicy ?? [];
   return <details className="research-settings domain-policy">
-    <summary>Nguồn được phép · {entries.length} domain</summary>
+    <summary>Nguồn được phép: {entries.length} domain</summary>
     <p>Thêm domain vào nguồn được phép của tòa soạn; mặc định tier C và topic general. Nhập tên miền như example.org, không kèm https:// hoặc đường dẫn. Mỗi host, kể cả www, cần được thêm riêng.</p>
     <div className="table-wrap"><table><thead><tr><th>Domain</th><th>Tier</th><th>Topics</th>{canEdit && <th />}</tr></thead>
       <tbody>{entries.map(entry => <tr key={entry.domain}>

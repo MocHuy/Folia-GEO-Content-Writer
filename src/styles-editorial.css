@@ -865,8 +865,8 @@ kbd {
   font-weight: 500;
 }
 .article-list-table .metadata-dot {
-  padding: 0 6px;
-  color: var(--control-line);
+  padding: 0 4px 0 0;
+  color: var(--muted);
 }
 .article-list-table .document-icon {
   width: 18px;

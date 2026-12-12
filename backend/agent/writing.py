@@ -26,7 +26,7 @@ def draft_issues(a):
     if not re.search('\\[\\d+\\]', body):
         result.append('Bài chưa có citation.')
     if not 800 <= a.get('wordCount', 0) <= 2000:
-        result.append('Bài chưa đạt 800–2.000 từ.')
+        result.append('Bài chưa đạt 800 đến 2.000 từ.')
     if not any((s.get('table') for s in a['content'])):
         result.append('Bài chưa có bảng.')
     return result

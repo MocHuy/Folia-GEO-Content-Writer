@@ -90,7 +90,7 @@ test("admin runs one sample and can inspect actual and expected annotations", as
   await expect(sidebar.locator("#uc05-annotation-detail")).toContainText("Giọng văn nhất quán.");
   await page.getByRole("button", { name: draft.metaDescription }).click();
   await expect(sidebar.locator("#uc05-annotation-detail")).toContainText("Độ dài mô tả tìm kiếm");
-  await expect(sidebar.locator("#uc05-annotation-detail")).toContainText("Luật tự động · Đạt");
+  await expect(sidebar.locator("#uc05-annotation-detail")).toContainText("Luật tự động: Đạt");
   const article = await page.getByRole("article").boundingBox();
   const notes = await sidebar.boundingBox();
   expect(notes!.x).toBeGreaterThan(article!.x + article!.width);

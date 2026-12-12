@@ -115,7 +115,7 @@ export default function EvidenceInspector({
       <p className="inspector-context">
         {article.engine === "ai"
           ? "AI đối chiếu với các tài liệu đã lưu."
-          : "Báo cáo mẫu · Chưa kiểm chứng bằng AI."}
+          : "Báo cáo mẫu, chưa kiểm chứng bằng AI."}
       </p>
       {source ? (
         <>
@@ -226,7 +226,7 @@ export default function EvidenceInspector({
               <div className="evidence-location">
                 <span>{claim.location.heading}</span>
                 {claim.location.paragraphIndex !== undefined && (
-                  <span> · Đoạn {claim.location.paragraphIndex + 1}</span>
+                  <span>, đoạn {claim.location.paragraphIndex + 1}</span>
                 )}
               </div>
             )}
@@ -269,7 +269,7 @@ export default function EvidenceInspector({
                 {claim.evidenceAssessment.items.map((item) => (
                   <div key={item.evidenceId} className="evidence-assessment-item">
                     <strong>{sources.find((s) => s.id === item.sourceId)?.title || "Chưa có tên nguồn"}</strong>
-                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"} · Tier {item.tier}</p>
+                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"}, Tier {item.tier}</p>
                     <ClampText>{item.reason}</ClampText>
                   </div>
                 ))}

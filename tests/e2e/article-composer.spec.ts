@@ -32,6 +32,10 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeEnabled();
 });
 
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 async function submit(page: Page) {
   const pending = page.waitForRequest((request) => new URL(request.url()).pathname === "/api/articles" && request.method() === "POST");
   await page.getByRole("button", { name: "Tạo bản thảo", exact: true }).click();
@@ -120,3 +124,55 @@ test("library mode still requires thirty customer questions", async ({ page }) =
   await expect(page.getByRole("button", { name: "Tạo bản thảo", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Lưu bản nháp", exact: true })).toBeDisabled();
 });
+
+for (const width of [1280, 390]) {
+  for (const locked of [false, true]) {
+    test(`composer layout at ${width}px, ${locked ? "locked" : "ready"}`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 850 });
+      const box = page.locator(".composer-box");
+      if (locked) {
+        await page.route("**/api/b04/inputs", route => route.fulfill({ json: [
+          { origin: "provider", prompt_set: { prompts: prompts.slice(0, 29) } },
+        ] }));
+        await page.reload();
+        await expect(box.getByRole("status")).toContainText("29/30");
+      }
+      const source = box.getByRole("combobox", { name: "Nguồn nghiên cứu", exact: true });
+      await expect(source).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      await box.screenshot({ path: testInfo.outputPath("composer.png"), animations: "disabled" });
+      const [first, select, save, create] = await box.locator(
+        ".composer-topic-btn, .composer-lock-pill, .composer-source-mode select, .composer-actions button",
+      ).evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      const contentLeft = await box.locator("textarea").evaluate(el =>
+        el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
+      expect(Math.abs(first.left - contentLeft)).toBeLessThanOrEqual(1);
+      const beside = select.left - first.right;
+      const below = select.top - first.bottom;
+      if (width === 1280) expect(beside).toBeGreaterThanOrEqual(7);
+      else expect(Math.max(beside, below)).toBeGreaterThanOrEqual(7);
+      expect(Math.abs(save.top - create.top)).toBeLessThanOrEqual(1);
+      expect(create.left - save.right).toBeGreaterThanOrEqual(7);
+      for (const control of locked ? [save, create] : [first, save, create]) {
+        expect(Math.abs(control.height - select.height)).toBeLessThanOrEqual(1);
+      }
+      if (!locked) expect(Math.abs(first.top - select.top)).toBeLessThanOrEqual(1);
+      else {
+        const lines = await box.getByRole("status").locator("span").evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        });
+        expect(lines).toBe(1);
+      }
+      if (width === 1280) {
+        expect(select.height).toBe(36);
+        expect(Math.abs(select.top - save.top)).toBeLessThanOrEqual(1);
+      } else {
+        expect(save.top - select.bottom).toBeGreaterThanOrEqual(8);
+        expect(await box.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+}

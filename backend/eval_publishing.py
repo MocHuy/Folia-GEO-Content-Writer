@@ -33,11 +33,11 @@ def evaluate_schema():
     cases = []
     for row in run_schema()['cases']:
         result = 'JSON-LD hợp lệ' if row['valid'] else 'JSON-LD bị từ chối'
-        result += f" · {row['repairs']} lần sửa"
+        result += f", {row['repairs']} lần sửa"
         if row['valid']:
-            result += f" · {row['unsupportedFields']} trường lệch nguồn mẫu"
+            result += f", {row['unsupportedFields']} trường lệch nguồn mẫu"
         passed = row['passed'] and row['unsupportedFields'] in (None, 0)
-        result += ' · Khớp điều kiện' if passed else ' · Lệch điều kiện'
+        result += ', Khớp điều kiện' if passed else ', Lệch điều kiện'
         cases.append(case(row['case'], row['check'], SCHEMA_EXPECTATIONS[row['case']], result, passed))
     return suite(cases)
 
@@ -50,12 +50,12 @@ def evaluate_wordpress(directory):
     resolved = result['afterReconciliation']['state']
     writes = result['calls']['writes']
     return suite([
-        case('confirmation', 'Thực thi trước khi xác nhận', 'HTTP 409 · 0 lượt ghi',
-             f'HTTP {status} · {before} lượt ghi', status == 409 and before == 0),
+        case('confirmation', 'Thực thi trước khi xác nhận', 'HTTP 409, 0 lượt ghi',
+             f'HTTP {status}, {before} lượt ghi', status == 409 and before == 0),
         case('lost-response', 'WordPress giả lập nhận ghi nhưng mất phản hồi', 'uncertain', uncertain,
              uncertain == 'uncertain'),
-        case('reconcile', 'Đối soát sau khi mất phản hồi', 'succeeded · tổng 1 lượt ghi giả lập',
-             f'{resolved} · tổng {writes} lượt ghi giả lập', resolved == 'succeeded' and writes == 1),
+        case('reconcile', 'Đối soát sau khi mất phản hồi', 'succeeded, tổng 1 lượt ghi giả lập',
+             f'{resolved}, tổng {writes} lượt ghi giả lập', resolved == 'succeeded' and writes == 1),
     ])
 
 

@@ -28,9 +28,9 @@ function Demo() {
     <h1 className="sr-only">Sinh và kiểm tra bộ câu hỏi</h1>
     <p>{dedupFixture.label}</p>
     <label>Ca cơ chế B04 <select value={scenario} onChange={e => setScenario(e.target.value as typeof scenario)}>
-      <option value="forced_pair">Ép hai vector trùng · còn 29, chưa đạt</option>
-      <option value="orthogonal">Vector trực giao · kiểm luồng tạo phiên bản mới</option>
-      <option value="refill_success">Loại trùng → bổ sung → đạt · client và vector giả</option>
+      <option value="forced_pair">Ép hai vector trùng: còn 29, chưa đạt</option>
+      <option value="orthogonal">Vector trực giao: kiểm luồng tạo phiên bản mới</option>
+      <option value="refill_success">Loại trùng → bổ sung → đạt: client và vector giả</option>
     </select></label>
     <PromptGenerationPanel brand={fixture.brand_profile} generate={generate} mode="fixture" sampleTopics={fixture.topics} deduplicate={deduplicate} />
   </main>;

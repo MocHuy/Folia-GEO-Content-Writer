@@ -99,10 +99,12 @@ def test_retry_counts_against_budget_and_commits_only_valid_batch(failure):
 
 def test_retry_never_exceeds_run_budget_or_commits_invalid_batch():
     item = article()
-    item['maxRunCalls'] = 1
+    item['stageBudgets'] = {'verification': {'limit': 1, 'calls': 0, 'retries': 0, 'fallbacks': 0}}
     client = RetryStub('coverage')
-    with pytest.raises(ProviderError):
+    with pytest.raises(ProviderError) as error:
         advance(item, {'sources': []}, client)
+    assert error.value.code == 'run_budget'
+    assert item['stageBudgets']['verification']['calls'] == 1
     assert client.calls == item['runCallCount'] == 1
     assert item['verification']['classifications'] == {}
     assert item['claims'] == []

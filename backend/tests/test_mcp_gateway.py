@@ -70,7 +70,9 @@ def test_five_tools_protocol_draft_only_and_idempotency(tmp_path):
             resources = await session.list_resources()
             for resource in resources.resources:
                 assert await client.read(resource.uri)
-            assert (await client.call("kb_search", query="trà"))["data"]["chunks"]
+            search = await client.call("kb_search", query="trà")
+            assert search["ok"], search
+            assert {chunk["sourceId"] for chunk in search["data"]["chunks"]} == {"mcp-demo-brand-tea"}
             fetched = await client.call("fetch_url", url="https://en.wikipedia.org/tea")
             assert fetched["ok"], fetched
             assert "rawHtml" not in fetched["data"]["source"]

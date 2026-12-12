@@ -28,6 +28,16 @@ def research_topic(article):
     return article.get('requestedTopic') or article['title']
 
 
+def source_point(source, stored_ids):
+    """One activity line per curated source: title, where it comes from, then the URL if any."""
+    if source.get('origin') == 'brand-profile' or source.get('id') == 'brand-context':
+        status = 'Ngữ cảnh nội bộ của thương hiệu'
+    else:
+        status = 'Đã có trong Nguồn tin cậy' if source['id'] in stored_ids else 'Nguồn web mới'
+    url = source.get('originalUrl')
+    return f"{source['title']}: {status}" + (f'; {url}' if url else '')
+
+
 def advance(a, state, base_client, research_client=None, *, observe=None, editorial_context=None, library_search=None):
     model = a.get('model') or base_client.model
     if model not in getattr(base_client, 'models', (model,)):
@@ -489,8 +499,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                                'quotes': [chunk['quote'] for chunk in source.get('chunks', [])
                                           if chunk.get('quote') and not chunk.get('security', {}).get('suspicious')]}
                               for source in research['sources']],
-            points=[f"{source['title']} · {'Đã có trong Nguồn tin cậy' if source['id'] in stored_ids else 'Nguồn web mới'} · {source.get('originalUrl', '')}"
-                    for source in research['sources']])
+            points=[source_point(source, stored_ids) for source in research['sources']])
         if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
             message = ('Chưa tìm thấy nguồn nhắc đến thương hiệu cho chủ đề ngắn này. Hãy dùng tên sản phẩm đầy đủ hoặc bổ sung nguồn.'
                        if needs_brand_match else 'Không đủ nguồn liên quan; không bịa nguồn.')

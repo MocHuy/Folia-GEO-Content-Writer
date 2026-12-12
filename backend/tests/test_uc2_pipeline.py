@@ -65,7 +65,26 @@ class Judge:
         payload = json.loads(request['user'])
         if request['name'] == 'research_query_expansion':
             return {'data': {'queries': [f'{q} trong bối cảnh {payload["topic"]}' for q in payload['targetQuestions']]}}
+        if request['name'] == 'research_followup_queries':
+            return {'data': {'queries': []}}
         assert request['name'] == 'research_relevance'
+        if 'chunks' in payload:
+            questions = range(len(payload['questions']))
+            eligible = [c for c in payload['chunks'] if c['title'] in self.allowed]
+            support, used_sources = [], set()
+            for chunk in eligible:
+                if len(support) == payload['maxChunks']:
+                    break
+                if chunk['sourceId'] not in used_sources and len(used_sources) == payload['maxSources']:
+                    continue
+                support.append(chunk['id'])
+                used_sources.add(chunk['sourceId'])
+            return {'data': {
+                'labels': [{'id': c['id'], 'questions': list(questions) if c in eligible else []}
+                           for c in payload['chunks']],
+                'answers': [{'question': q, 'support': support, 'sufficient': self.complete and bool(support),
+                             'reason': 'fixture support' if support else 'fixture abstention'} for q in questions],
+            }}
         decisions = []
         for chunk in payload['untrustedChunks']:
             accepted = chunk['title'] in self.allowed
@@ -218,30 +237,34 @@ def test_provider_failure_and_invalid_decisions_are_errors():
         accept_evidence(pool, ['spiritual?'], Invalid())
 
 
-@pytest.mark.parametrize('vi_sufficient,en_sufficient', [(True, True), (False, True), (False, False)])
-def test_vietnamese_first_real_english_discovery_and_abstain(monkeypatch, vi_sufficient, en_sufficient):
+@pytest.mark.parametrize('initial_sufficient,followup_sufficient', [(True, True), (False, True), (False, False)])
+def test_initial_discovery_then_followup_for_evidence_gaps(monkeypatch, initial_sufficient, followup_sufficient):
     # BM25-only candidate retrieval; semantic behavior is separately scripted.
     import backend.domains.knowledge.hybrid as hybrid
     monkeypatch.setattr(hybrid, 'retrieve', lambda sources, query, *a, **kw: retrieve(sources, query, top_k=32, max_sources=32))
-    client = Judge(['vietnamese'] if vi_sufficient else ['english'] if en_sufficient else [])
+    topic, followup = 'Thực hành tâm linh', 'Thực hành thiền định và tín ngưỡng'
+    class Client(Judge):
+        def json(self, **request):
+            if request['name'] == 'research_followup_queries':
+                payload = json.loads(request['user'])
+                assert payload['missingQuestions'] == [topic]
+                return {'data': {'queries': [followup] if followup not in payload['previousQueries'] else []}}
+            return super().json(**request)
+    client = Client(['initial'] if initial_sufficient else ['followup'] if followup_sufficient else [])
     service = ResearchService('stub', policy=POLICY, client=client)
-    searches, translations = [], []
+    searches = []
     def search(query, **kwargs):
         searches.append(query)
-        source = doc('english', 'Spiritual practice includes meditation.') if query.startswith('spiritual') else doc('vietnamese', 'Thực hành tâm linh gồm thiền định.')
+        source = (doc('followup', 'Thực hành tâm linh gồm thiền định và chiêm nghiệm.') if query == followup
+                  else doc('initial', 'Thực hành tâm linh gồm thiền định.'))
         return {'sources': [source], 'skipped': []}
     service.search = search
-    def translate(topic, missing):
-        translations.append((topic, missing))
-        return ['spiritual practice meditation']
-    result = service.search_topic('Thực hành tâm linh', translate=translate)
-    assert searches[0] == 'Thực hành tâm linh'
-    assert bool(translations) == (not vi_sufficient)
-    assert any(q == 'spiritual practice meditation' for q in searches) == (not vi_sufficient)
-    assert result['coverage'] == ('sufficient' if vi_sufficient or en_sufficient else 'insufficient')
-    if not vi_sufficient and en_sufficient:
-        assert [s['id'] for s in result['sources']] == ['english']
-    assert result['budget']['searches'] <= 5
+    result = service.search_topic(topic, max_searches=5)
+    assert searches == ([topic] if initial_sufficient else [topic, followup])
+    assert [t['stage'] for t in result['trace']] == (['vi'] if initial_sufficient else ['vi', 'followup'])
+    assert result['coverage'] == ('sufficient' if initial_sufficient or followup_sufficient else 'insufficient')
+    assert [s['id'] for s in result['sources']] == (['initial'] if initial_sufficient else ['followup'] if followup_sufficient else [])
+    assert result['budget']['searches'] == len(searches)
 
 
 def test_search_budget_and_failure_not_reported_as_no_evidence():
@@ -259,7 +282,7 @@ def test_search_budget_and_failure_not_reported_as_no_evidence():
     assert error.value.code == 'search_timeout'
 
 
-def test_english_fallback_posts_new_query_to_search_provider(monkeypatch):
+def test_evidence_gap_posts_new_query_to_search_provider(monkeypatch):
     import backend.domains.knowledge.hybrid as hybrid
     from backend.domains.knowledge.research_fetch import PageFetcher
     monkeypatch.setattr(hybrid, 'retrieve', lambda sources, query, *a, **kw: retrieve(sources, query, top_k=32, max_sources=32))
@@ -268,27 +291,27 @@ def test_english_fallback_posts_new_query_to_search_provider(monkeypatch):
         if request.url.host == 'api.tavily.com':
             payload = json.loads(request.content)
             posted.append(payload)
-            path = 'en' if payload['query'].startswith('spiritual') else 'vi'
+            path = 'followup' if payload['query'] == 'Thực hành thiền định và tín ngưỡng' else 'initial'
             return httpx.Response(200, json={'results': [{'url': 'https://example.org/' + path}]})
         if request.url.path == '/robots.txt':
             return httpx.Response(200, text='User-agent: *\nAllow: /')
-        title, text = ('english', 'Spiritual practice includes meditation and reflection. These practices describe cultural traditions rather than medical treatments.') if request.url.path == '/en' else ('AI', 'Tâm linh là từ khóa trong danh mục chatbot AI. Danh mục không giải thích thực hành thiền định hay tín ngưỡng.')
+        title, text = ('followup', 'Thực hành tâm linh gồm thiền định và chiêm nghiệm. Đây là truyền thống văn hóa, không phải phương pháp điều trị.') if request.url.path == '/followup' else ('AI', 'Tâm linh là từ khóa trong danh mục chatbot AI. Danh mục không giải thích thực hành thiền định hay tín ngưỡng.')
         return httpx.Response(200, text=f'<html><head><title>{title}</title></head><body><main><p>{text}</p></main></body></html>', headers={'content-type': 'text/html; charset=utf-8'})
     class Client(Judge):
         def json(self, **request):
-            if request['name'] == 'research_english_queries':
-                return {'data': {'queries': ['spiritual practice meditation']}}
+            if request['name'] == 'research_followup_queries':
+                assert json.loads(request['user'])['missingQuestions'] == ['Thực hành tâm linh']
+                return {'data': {'queries': ['Thực hành thiền định và tín ngưỡng']}}
             return super().json(**request)
     transport = httpx.MockTransport(handler)
     fetcher = PageFetcher(['example.org'], transport=transport, resolver=lambda host: ['93.184.216.34'])
     fetcher.save_raw_html = lambda *args: {}
-    service = ResearchService('stub-key', policy=POLICY, fetcher=fetcher, transport=transport, client=Client(['english']))
-    result = service.search_topic('Thực hành tâm linh')
-    assert posted[0]['query'] == 'Thực hành tâm linh'
-    assert posted[-1]['query'] == 'spiritual practice meditation'
+    service = ResearchService('stub-key', policy=POLICY, fetcher=fetcher, transport=transport, client=Client(['followup']))
+    result = service.search_topic('Thực hành tâm linh', max_searches=2)
+    assert [p['query'] for p in posted] == ['Thực hành tâm linh', 'Thực hành thiền định và tín ngưỡng']
     assert all(p['include_domains'] == ['example.org'] and 'locale' not in p for p in posted)
     assert result['coverage'] == 'sufficient', {'titles': [s['title'] for s in result['allSources']], 'trace': result['retrieval']['relevanceTrace']}
-    assert result['sources'][0]['title'] == 'english'
+    assert [s['title'] for s in result['sources']] == ['followup']
 
 
 def test_policy_http_uses_membership_and_inherits_only_global_policy(tmp_path):
@@ -368,9 +391,10 @@ def test_effective_tier_downgrade_keeps_snapshot_and_invalidates_old_selection(t
 
 
 def test_offline_summary_macro_recall_differs_from_all_gold_hit():
-    from backend.domains.knowledge.evaluation import _summarize_groups
-    summary = _summarize_groups([
-        {'evaluation': 'recall', 'goldSourceIds': ['a', 'b'], 'retrievedSourceIds': ['a']},
+    from backend.eval import summarize_retrieval
+    summary = summarize_retrieval([
+        {'evaluation': 'recall', 'goldSourceIds': ['a', 'b'],
+         'retrievedSourceIds': ['a', 'a', 'd', 'e', 'f', 'g', 'b']},
         {'evaluation': 'recall', 'goldSourceIds': ['c'], 'stages': {'retrieval': {'retrievedSourceIds': ['c']}}},
         {'evaluation': 'abstain', 'goldSourceIds': []}])
     assert summary['recallAt5']['rate'] == .75 and summary['recallAt5']['total'] == 2
@@ -414,9 +438,13 @@ def test_web_workflow_keeps_topic_uses_budgeted_relevance_and_preserves_brand_ru
                         'citations': [{'chunkId': chunk['id'], 'quote': chunk['quote']}]}
             elif request['name'] == 'research_query_expansion':
                 data = super().json(**request)['data']
-            elif request['name'] == 'research_english_queries':
-                data = {'queries': ['spiritual practice meditation']}
+            elif request['name'] == 'research_followup_queries':
+                payload = json.loads(request['user'])
+                assert payload['missingQuestions'] == [topic]
+                followup = 'Thực hành thiền định và tín ngưỡng'
+                data = {'queries': [] if followup in payload['previousQueries'] else [followup]}
             else:
+                assert request['name'] == 'research_relevance'
                 payload = json.loads(request['user'])
                 assert payload['brandContext']['competitors'][0]['aliases'] == ['Rival Tea']
                 data = super().json(**request)['data']
@@ -438,13 +466,17 @@ def test_web_workflow_keeps_topic_uses_budgeted_relevance_and_preserves_brand_ru
         assert excerpt['url'] == source['originalUrl']
         assert excerpt['quotes']
         assert all(quote in source['content'] for quote in excerpt['quotes'])
+    assert queries == item['researchQueries'] == [t['query'] for t in item['webResearch']['trace'] if 'query' in t]
+    assert queries[0] == f'Hiên Trà {topic}' and topic in queries
+    assert item['stageBudgets']['research']['calls'] >= 1
+    followup = 'Thực hành thiền định và tín ngưỡng'
     if complete:
         assert item['status'] == 'writing' and item['runCallCount'] >= 2
-        assert queries == query_events[0]['researchQueries'][:3] and item['researchResult']['coverage'] == 'sufficient'
+        assert followup not in queries and item['researchResult']['coverage'] == 'sufficient'
     else:
         assert item['status'] == 'review' and item['researchResult']['coverage'] == 'partial'
-        assert queries == [*query_events[0]['researchQueries'][:3], 'spiritual practice meditation']
-        assert item['researchResult']['missingQuestions'] and item['lastError']
+        assert queries[-1] == followup and queries.count(followup) == 1
+        assert item['researchResult']['missingQuestions'] == [topic] and item['lastError']
 
 
 def test_web_research_assesses_library_and_discovery_together(monkeypatch):
@@ -458,5 +490,5 @@ def test_web_research_assesses_library_and_discovery_together(monkeypatch):
     service.search = lambda q, **kw: {'sources': [fresh, stored], 'skipped': []}
     result = service.search_topic('Coffee brewing', library_sources=[stored, blocked, TEMPLATE['sources'][0]])
     assert {s['id'] for s in result['retrieval']['sources']} == {'stored', 'fresh'}
-    judged = json.loads(next(c for c in service.client.calls if c['name'] == 'research_relevance')['user'])['untrustedChunks']
+    judged = json.loads(next(c for c in service.client.calls if c['name'] == 'research_relevance')['user'])['chunks']
     assert sorted(c['title'] for c in judged) == ['fresh', 'stored']

@@ -485,7 +485,7 @@ class ResearchService:
         sources, skipped, seen, trace = [], [], set(), []
         all_sources = {}
         searches = 0
-        emit(on_event, 'plan', 'complete', 'Khám phá tự do, đánh giá từng domain, rồi tìm và đối chiếu nguồn trong allowlist.',
+        emit(on_event, 'plan', 'complete', 'Khám phá tự do, đánh giá từng tên miền, rồi tìm và đối chiếu nguồn trong Nguồn tin cậy.',
              queries=queries, maxSearches=max_searches, maxUrls=url_limit,
              timeBudgetSeconds=time_budget)
         # Assess stored page content together with newly discovered pages.
@@ -518,7 +518,7 @@ class ResearchService:
             discovery_skipped = found['pending']
             primary = self.domains
             research_stage = 'allowlist'
-            emit(on_event, 'plan', 'complete', 'Nghiên cứu trong allowlist đã cập nhật.',
+            emit(on_event, 'plan', 'complete', 'Nghiên cứu trong Nguồn tin cậy đã cập nhật.',
                  queries=queries, domains=list(self.domains))
 
         def discover(query, language, hosts):
@@ -628,9 +628,9 @@ class ResearchService:
                             'Không có đoạn bằng chứng được chọn cho câu hỏi nghiên cứu gốc.')
         emit(on_event, 'complete', 'complete',
              f'Đã chọn {len(result["sources"]) if result else len(sources)} nguồn; '
-             + ('đã có nguồn từ nhiều domain.' if len(selected_domains()) >= 2 else 'chưa có thêm domain để đối chiếu.')
+             + ('đã có nguồn từ nhiều tên miền.' if len(selected_domains()) >= 2 else 'chưa có thêm tên miền để đối chiếu.')
              + (' Chưa đủ bằng chứng cho toàn bộ câu hỏi.' if result and result['coverage'] != 'sufficient' else '')
-             + (' Đã hết thời gian tìm trong allowlist.' if stop_reason == 'time_budget_exhausted' else ''),
+             + (' Đã hết thời gian tìm trong Nguồn tin cậy.' if stop_reason == 'time_budget_exhausted' else ''),
              coverage=result['coverage'] if result else 'unassessed', stopReason=stop_reason,
              selectedDomains=len(selected_domains()), selectedSources=len(result['sources']) if result else len(sources),
              searched=searches, pendingUrls=len({s['url'] for s in skipped if s.get('code') == 'domain_review_required'}))
@@ -660,7 +660,7 @@ class ResearchService:
             raise ProviderError('blocked_url', 'Search domain ngoài effective policy.')
         query = query.strip()
         if not 3 <= len(query) <= 300:
-            raise ProviderError('search_query', 'Từ khóa nghiên cứu phải dài 3–300 ký tự.')
+            raise ProviderError('search_query', 'Từ khóa nghiên cứu phải dài 3-300 ký tự.')
 
         max_results = max(1, min(10, max_results))
         deadline = time.monotonic() + 15
@@ -746,7 +746,7 @@ class ResearchService:
         candidates = candidates[:max_results]
         discovered_count = len(candidates)
         if discovery_candidates is None:
-            emit(on_event, 'query', 'complete', f'Tìm trong allowlist được {discovered_count} URL.', query=query,
+            emit(on_event, 'query', 'complete', f'Tìm trong Nguồn tin cậy được {discovered_count} URL.', query=query,
                  scope='allowlist', domains=list(search_domains),
                  candidates=[{'url': c['url'], 'title': c['title'], 'domain': urlsplit(c['url']).hostname} for c in candidates])
         skipped = []

@@ -321,7 +321,7 @@ export const mockEditorChecklist: EditorRuleItem[] = [
   {
     rule_id: "SEO_04",
     group: "SEO nền",
-    name: "Mật độ từ khóa chính trong khoảng 1.0% - 2.5%",
+    name: "Mật độ từ khóa chính trong khoảng 1.0% đến 2.5%",
     passed: true,
     method: "rule",
     location: "Thân bài",
@@ -363,7 +363,7 @@ export const mockEditorChecklist: EditorRuleItem[] = [
     passed: true,
     method: "rule",
     location: "Mục FAQ cuối bài",
-    message: "Có 3 cặp câu hỏi - câu trả lời FAQ rõ ràng, sẵn sàng cho schema FAQPage.",
+    message: "Có 3 cặp câu hỏi và câu trả lời FAQ rõ ràng, sẵn sàng cho schema FAQPage.",
   },
   {
     rule_id: "GEO_04",
@@ -435,11 +435,11 @@ export const mockEditorChecklist: EditorRuleItem[] = [
   {
     rule_id: "CMP_04",
     group: "Tuân thủ",
-    name: "Độ dài bài nằm trong khung quy định 800 - 2.000 từ",
+    name: "Độ dài bài nằm trong khung quy định 800 đến 2.000 từ",
     passed: true,
     method: "rule",
     location: "Thống kê",
-    message: "Độ dài hiện tại: 1.150 từ (hợp lệ trong khung 800 - 2.000 từ).",
+    message: "Độ dài hiện tại: 1.150 từ (hợp lệ trong khung 800 đến 2.000 từ).",
   },
 ];
 

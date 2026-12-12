@@ -4,6 +4,8 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  CircleAlert,
+  CircleDot,
   FileText,
   Globe2,
   House,
@@ -118,6 +120,12 @@ export default function WorkspaceSidebar({
   const currentRoom = activeRoom ?? rooms[0];
   const promptJob = useBackgroundPromptJob(activeRoom?.id);
   const promptJobRunning = isBackgroundPromptRunning(promptJob);
+  const promptStatus = promptJob?.phase === "activating" ? "Đang chuẩn bị"
+    : promptJob?.phase === "generating" ? "Đang sinh câu hỏi"
+    : promptJob?.phase === "deduping" ? "Đang lọc trùng"
+    : promptJob?.phase === "needs_review" ? "Cần rà soát"
+    : promptJob?.label;
+  const PromptStatusIcon = promptJobRunning ? CircleDot : promptJob?.phase === "done" ? Check : CircleAlert;
   const switcherTitle = currentRoom
     ? newsroomDisplayName(
         currentRoom.name,
@@ -302,42 +310,36 @@ export default function WorkspaceSidebar({
                 </button>
               )}
 
-              <div className="ws-nav-job-group">
-                <button
-                  type="button"
-                  className={`ws-nav-item${activePage === "prompt-dedup" || activePage === "brand-visibility" ? " is-active" : ""}`}
-                  aria-current={activePage === "prompt-dedup" || activePage === "brand-visibility" ? "page" : undefined}
-                  onClick={navAction(onSelectQuestions)}
-                >
-                  <MessageSquareText size={15} aria-hidden="true" />
-                  <span>Câu hỏi khách hàng</span>
-                </button>
-                {promptJob && (
-                  <button
-                    type="button"
-                    className={`ws-nav-job-progress is-${promptJob.phase}`}
-                    onClick={navAction(onSelectQuestions)}
-                    aria-label={`Tiến độ sinh câu hỏi khách hàng: ${promptJob.label}`}
-                  >
-                    <span className="ws-nav-job-row">
-                      {promptJobRunning ? (
-                        <Loader2 size={11} className="ws-nav-spin" aria-hidden="true" />
-                      ) : promptJob.phase === "done" ? (
-                        <Check size={11} strokeWidth={2.5} aria-hidden="true" />
-                      ) : null}
-                      <span className="ws-nav-job-label">{promptJob.label}</span>
+              <button
+                type="button"
+                className={`ws-nav-item${promptJob ? " ws-nav-questions" : ""}${activePage === "prompt-dedup" || activePage === "brand-visibility" ? " is-active" : ""}`}
+                aria-current={activePage === "prompt-dedup" || activePage === "brand-visibility" ? "page" : undefined}
+                aria-label="Câu hỏi khách hàng"
+                aria-description={promptJob && (promptJobRunning ? `${promptJob.label} ${promptJob.progress}%` : promptJob.label)}
+                onClick={navAction(onSelectQuestions)}
+              >
+                <MessageSquareText size={15} aria-hidden="true" />
+                {promptJob ? (
+                  <>
+                    <span className="ws-nav-questions-copy">
+                      <span className="ws-nav-questions-title">Câu hỏi khách hàng</span>
+                      <span className={`ws-nav-job-row is-${promptJob.phase}`}>
+                        <span className="ws-nav-job-label">
+                          {!promptJobRunning && <PromptStatusIcon size={12} aria-hidden="true" />}
+                          {promptStatus}
+                        </span>
+                        {promptJobRunning && <span className="ws-nav-job-pct">{promptJob.progress}%</span>}
+                      </span>
                       {promptJobRunning && (
-                        <span className="ws-nav-job-pct">{promptJob.progress}%</span>
+                        <span className="ws-nav-job-bar" aria-hidden="true">
+                          <span style={{ width: `${promptJob.progress}%` }} />
+                        </span>
                       )}
                     </span>
-                    {promptJobRunning && (
-                      <span className="ws-nav-job-bar" aria-hidden="true">
-                        <span style={{ width: `${promptJob.progress}%` }} />
-                      </span>
-                    )}
-                  </button>
-                )}
-              </div>
+                    <PromptStatusIcon size={10} className={`ws-nav-job-indicator is-${promptJob.phase}`} aria-hidden="true" />
+                  </>
+                ) : <span>Câu hỏi khách hàng</span>}
+              </button>
             </div>
 
             {articleControls && (

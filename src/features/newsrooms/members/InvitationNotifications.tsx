@@ -91,7 +91,7 @@ export function InvitationNotifications({
       {!!invitations?.length && <ul className="newsroom-invitations">
         {invitations.map((invitation) => <li key={invitation.id}>
           <p><strong>{invitation.invitedBy}</strong> mời bạn vào <strong>{invitation.newsroomName}</strong>.</p>
-          <p>{roleLabels[invitation.role]}{invitation.canPublish && " · Được đăng bài"}</p>
+          <p>{roleLabels[invitation.role]}{invitation.canPublish && ", được đăng bài"}</p>
           <div className="newsroom-invite-actions">
             <button type="button" className="button button-primary" disabled={busy}
               onClick={() => void respond(invitation.id, "accept")}>Chấp nhận</button>

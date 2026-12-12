@@ -1,4 +1,4 @@
-// Lucian UX/UI Prompt #403 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#403
+// Lucian UX/UI Prompt #403 - MIT License (c) 2026 Seokwoooo - https://lucianlabs.dev/uxui-prompt/#403
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Loader2, WifiOff } from "lucide-react";
 import BrandMark, { BrandName } from "../../BrandMark";
@@ -128,7 +128,7 @@ export default function Login({
       <div className="login-spread">
         <aside className="login-editorial" aria-label="Giới thiệu tòa soạn Folia">
           <div className="login-editorial-top">
-            <span className="login-editorial-kicker">Folia · GEO Content Writer Agent</span>
+            <span className="login-editorial-kicker">Folia, GEO Content Writer Agent</span>
             <span className="login-editorial-rule" aria-hidden="true" />
           </div>
 
@@ -138,7 +138,7 @@ export default function Login({
               alt="Bàn nghiên cứu và biên tập bài viết có trích dẫn của Folia"
               decoding="async"
             />
-            <figcaption>Tòa soạn biên tập có căn cứ · AI hỗ trợ, con người duyệt</figcaption>
+            <figcaption>Tòa soạn biên tập có căn cứ; AI hỗ trợ, con người duyệt</figcaption>
           </figure>
 
           <h2 className="login-editorial-headline">

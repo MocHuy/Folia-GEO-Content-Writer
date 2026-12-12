@@ -39,7 +39,7 @@ def validate_entries(entries):
             raise ValueError('Tier chỉ nhận A, B, C.')
         if (not isinstance(topics, list) or not 1 <= len(topics) <= 20
                 or any(not isinstance(t, str) or not t.strip() or len(t) > 80 for t in topics)):
-            raise ValueError('Topics cần 1–20 nhãn, mỗi nhãn tối đa 80 ký tự.')
+            raise ValueError('Topics cần 1-20 nhãn, mỗi nhãn tối đa 80 ký tự.')
         if domain in seen:
             raise ValueError('Domain bị lặp.')
         seen.add(domain)

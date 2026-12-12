@@ -177,7 +177,7 @@ export default function Collaboration({
                                 `Cập nhật ${dateLabel(article.updatedAt)}`,
                             ]
                               .filter(Boolean)
-                              .join(" · ")}
+                              .join(", ")}
                           </small>
                         </span>
                         <span className="collaboration-task">

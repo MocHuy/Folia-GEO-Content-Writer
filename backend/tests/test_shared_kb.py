@@ -270,8 +270,10 @@ def test_policy_missing_snapshot_and_nonliteral_quote_are_unverifiable():
 def test_newsroom_service_owns_source_and_raw_storage(tmp_path):
     app = create_app(tmp_path / 'workspace.db', initial_state=empty_state())
     services = app.state.newsroom_services
-    first = services.get('a' * 32, 'A')
-    second = services.get('b' * 32, 'B')
+    from backend.tests.test_newsrooms import room_payload
+
+    rooms = [app.state.newsrooms.create('user', name, room_payload(name)['brand']) for name in ('Tòa soạn A', 'Tòa soạn B')]
+    first, second = (services.get(room['id'], room['name']) for room in rooms)
     assert first.store.path != second.store.path
     raw_a = first.store.research_client.fetcher.save_raw_html('sha256:same', b'A')
     raw_b = second.store.research_client.fetcher.save_raw_html('sha256:same', b'B')

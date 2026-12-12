@@ -41,7 +41,7 @@ export default function EditorPanel({
       <div className="writer-review-toolbar">
         <span>
           {report
-            ? `${report.score}/100 · ${report.verdict === "pass" ? "Đạt" : "Cần sửa"}`
+            ? `${report.score}/100: ${report.verdict === "pass" ? "Đạt" : "Cần sửa"}`
             : "Chưa có đánh giá Editor"}
         </span>
         {(canRun || canValidate) && (
@@ -132,8 +132,8 @@ export default function EditorPanel({
           {items.map((item) => (
             <section className="writer-finding" key={item.rule_id}>
               <div className="writer-rule-label">
-                {groups[item.group]} ·{" "}
-                {item.method === "rule" ? "Quy tắc" : "LLM"} ·{" "}
+                {groups[item.group]} -{" "}
+                {item.method === "rule" ? "Quy tắc" : "LLM"} -{" "}
                 {item.passed ? "Đạt" : "Cần sửa"}
               </div>
               <strong>{item.rule_id}</strong>
@@ -159,7 +159,7 @@ export default function EditorPanel({
           {validation.issues.map((issue, index) => (
             <div className="writer-finding" key={`${issue.rule_id}-${index}`}>
               <small>
-                {issue.severity === "error" ? "Bắt buộc sửa" : "Cảnh báo"} ·{" "}
+                {issue.severity === "error" ? "Bắt buộc sửa" : "Cảnh báo"} -{" "}
                 {issue.rule_id}
               </small>
               <p>{issue.message}</p>

@@ -58,7 +58,7 @@ def demo_step(a, state):
             return re.sub('\\[(\\d+)\\]', replace, text)
         for s in content:
             s['paragraphs'] = [refs(v) for v in s['paragraphs']]
-        content[0]['paragraphs'][0] = a['title'] + ' — ' + content[0]['paragraphs'][0]
+        content[0]['paragraphs'][0] = a['title'] + ': ' + content[0]['paragraphs'][0]
         a.update(content=content, excerpt=content[0]['paragraphs'][0], status='writing', progress=48, claims=[])
         for original in TEMPLATE['articles'][0]['claims']:
             source = next((s for s in a['evidenceSources'] if s['id'] == original['sourceId']), None)

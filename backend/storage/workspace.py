@@ -19,6 +19,11 @@ from ..api.errors import ApiError
 
 class Store:
     managed_schema = False
+    closed = False
+
+    def require_open(self):
+        if self.closed:
+            raise ApiError(404, "Không tìm thấy tòa soạn.")
 
     def __init__(self, path, initial_state=None):
         requested = Path(path)
@@ -77,6 +82,7 @@ class Store:
 
     @contextmanager
     def connect(self):
+        self.require_open()
         db = sqlite3.connect(self.path, timeout=10)
         try:
             db.execute("PRAGMA foreign_keys=ON")

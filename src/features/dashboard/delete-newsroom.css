@@ -1,0 +1,49 @@
+.newsroom-deletion {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.newsroom-deletion h2,
+.newsroom-deletion p { margin: 0; }
+.newsroom-deletion-step { color: var(--muted); font-size: 12px; }
+.newsroom-deletion-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 4px 24px;
+  margin: 0;
+}
+.newsroom-deletion-counts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.newsroom-deletion-counts dd { margin: 0; font-weight: 600; }
+.newsroom-deletion-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 8px;
+}
+.newsroom-deletion-check input { flex-shrink: 0; margin-top: 4px; }
+.newsroom-deletion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.newsroom-deletion .newsroom-delete-button {
+  border-color: var(--red);
+  background: var(--red-pale);
+  color: var(--red);
+}
+.newsroom-deletion .newsroom-delete-button:not(:disabled):hover {
+  background: var(--red);
+  color: var(--surface);
+}
+@media (max-width: 480px) {
+  .brand-tabs-toolbar { flex-wrap: wrap; gap: 0 16px; }
+  .newsroom-deletion-actions > button { min-height: 44px; }
+}

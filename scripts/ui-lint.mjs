@@ -28,6 +28,15 @@ const flatten = (s) => {
   return s;
 };
 
+// T8: " - " làm dấu ngăn trong chuỗi chữ hoặc chữ JSX. Phép trừ nằm trong {…} đã bị flatten.
+const spacedHyphen = (line) => {
+  const flat = flatten(line);
+  if (!/ - /.test(flat) || /formula:/.test(flat)) return false;
+  if ((flat.match(/(["'`])(?:(?!\1).)*\1/g) ?? []).some((text) => / - /.test(text))) return true;
+  if (/<[A-Za-z][^<>]*>[^<>]* - [^<>]*</.test(flat)) return true;
+  return !/[=;()<>]|\w\.\w/.test(flat) && /[\p{L}X]/u.test(flat);
+};
+
 const hexRe = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 
 const files = walk(root);
@@ -57,6 +66,12 @@ for (const file of files) {
       if (/^:root\b/.test(line.trim())) inRoot = true;
       if (inRoot && line.includes("}")) { inRoot = false; }
     }
+
+    // T7: dấu chấm giữa làm dấu ngăn, kể cả khi viết bằng mã thoát
+    if (/\u00b7|\\u00b7|\\xb7|&middot;|&#183;|&#xb7;/i.test(line)) add("T7 middle dot", file, n, raw);
+
+    // T8: gạch ngang có khoảng cách làm dấu ngăn
+    if (!isCss && spacedHyphen(line)) add("T8 spaced hyphen", file, n, raw);
 
     // T1: em dash và en dash
     if (/[—–]/.test(line)) add("T1 em/en dash", file, n, raw);

@@ -69,7 +69,7 @@ export function BrandModelEvaluation({ uc, onRunChange }: { uc: "UC-01" | "UC-07
     <div className="brand-eval-result-panel">
     <div className="brand-eval-heading"><h3>{isIntent ? "Phân loại ý định" : "Phân tích câu trả lời"}</h3>
       <span className="brand-eval-status">{score ? outcomes[score.status] || score.status : "Đang tải…"}</span></div>
-    <p className="role-context">{isIntent ? "40 câu hỏi · Mục tiêu phân loại ≥80%" : "50 câu trả lời mẫu · Mục tiêu nhận diện ≥90%"}</p>
+    <p className="role-context">{isIntent ? "40 câu hỏi, mục tiêu phân loại ≥80%" : "50 câu trả lời mẫu, mục tiêu nhận diện ≥90%"}</p>
     {outdated && <p className="brand-eval-review-note">Kết quả bên dưới dùng bộ phân tích cũ. Chấm lại sẽ lưu bản cũ vào lịch sử; tải trang không tự gọi model.</p>}
     {score && <>
       <div className={`brand-eval-metrics${isIntent ? "" : " visibility-eval-metrics"}`}>
@@ -78,8 +78,8 @@ export function BrandModelEvaluation({ uc, onRunChange }: { uc: "UC-01" | "UC-07
           <span>{value.accuracy == null ? "Chưa có kết quả" : `${value.correct}/${value.total} khớp nhãn`}</span>
         </div>)}
       </div>
-      <p className="brand-eval-completion"><strong>{outcomes[score.status] || score.status} · {score.submitted}/{score.total} ca</strong>
-        {score.measurement_kind === "stub" && " · Client giả lập"}
+      <p className="brand-eval-completion"><strong>{outcomes[score.status] || score.status}: {score.submitted}/{score.total} ca</strong>
+        {score.measurement_kind === "stub" && ", client giả lập"}
         {complete && <span className="brand-eval-threshold">{score.threshold_met ? "Đạt ngưỡng chỉ số chính" : "Chưa đạt ngưỡng chỉ số chính"}</span>}</p>
       {recordedAt && <p className="brand-eval-date">Lượt chấm: <time dateTime={recordedAt}>{new Date(recordedAt).toLocaleString("vi-VN")}</time></p>}
       {score.peer_review.status !== "approved" && <p className="brand-eval-review-note">Nhãn đáp án còn chờ thành viên kiểm chéo. Chưa đủ điều kiện nghiệm thu.</p>}
@@ -95,10 +95,10 @@ export function BrandModelEvaluation({ uc, onRunChange }: { uc: "UC-01" | "UC-07
         <tbody>{Object.entries(score.confusion_matrix).map(([key, values]) => <tr key={key}><th scope="row">{labels[key] || key}</th>
           {Object.entries(values).map(([column, value]) => <td key={column}>{value}</td>)}</tr>)}</tbody></table></div></details>}
     {data && <details className="brand-eval-fold brand-eval-proof"><summary>{isIntent ? "Minh chứng nghiệm thu" : "Nguồn và minh chứng nghiệm thu"}<span>{!isIntent && controlled > 0 && !data.report.mini_web.ready
-        ? `${controlled}/${scenarios.length} đạt trên nguồn kiểm thử · Chờ gói mini-web`
+        ? `${controlled}/${scenarios.length} đạt trên nguồn kiểm thử, chờ gói mini-web`
         : `${evidenced}/${scenarios.length} tình huống có minh chứng đạt`}</span></summary>
       <p className="role-context">{isIntent ? "Điểm 40 câu chỉ kiểm bộ phân loại ý định. Năm tình huống bên dưới kiểm toàn luồng hồ sơ → tạo câu hỏi → lọc trùng. Chấm lại 40 câu không cập nhật kết quả của năm tình huống này." : "Điểm 50 câu chỉ kiểm bộ phân tích câu trả lời. Sáu tình huống bên dưới cần minh chứng riêng; phép đo Trước/Sau trên mini-web được thực hiện ở tòa soạn."}</p>
-      {!isIntent && <p>Mini-web: {data.report.mini_web.real}/40 trang thật · {data.report.mini_web.traps}/10 trang bẫy.
+      {!isIntent && <p>Mini-web: {data.report.mini_web.real}/40 trang thật, {data.report.mini_web.traps}/10 trang bẫy.
         {data.report.mini_web.ready ? " Đã qua kiểm tra gói nguồn." : " Chưa có gói nguồn đủ điều kiện."}</p>}
       {!!controlled && <p className="role-context">{controlled}/{scenarios.length} tình huống đạt trên nguồn kiểm thử có kiểm soát. Cần chạy lại trên mini-web UC02 để hoàn tất minh chứng nghiệm thu.</p>}
       <ul className="brand-scenario-list">{scenarios.map(row => <li key={row.id}>
@@ -108,7 +108,7 @@ export function BrandModelEvaluation({ uc, onRunChange }: { uc: "UC-01" | "UC-07
     </details>}
     {score && <details className="brand-eval-fold brand-eval-resources"><summary>Cách chấm và tài nguyên sử dụng</summary>
       <p>{isIntent ? "Bộ phân loại B03 nhận câu hỏi; không nhận nhãn đáp án." : "Mã xử lý đếm lượt nhắc và trích dẫn; model phân tích sắc thái. Đây là kiểm bộ phân tích, chưa đánh giá truy xuất hoặc đo Trước/Sau."} Điểm tính trên toàn bộ {isIntent ? 40 : 50} ca, kể cả ca chưa xong.</p>
-      <p>{score.recording.logical_calls ?? 0} lượt gọi logic · {score.recording.usage.totalTokens.total ?? "Chưa có số liệu"} token{!score.recording.usage.totalTokens.complete && " (thống kê chưa đủ)"}.</p>
+      <p>{score.recording.logical_calls ?? 0} lượt gọi logic, {score.recording.usage.totalTokens.total ?? "Chưa có số liệu"} token{!score.recording.usage.totalTokens.complete && " (thống kê chưa đủ)"}.</p>
       <p>Mở trang đối chiếu, tải lại hoặc chạy eval offline không gọi model.</p>
     </details>}
   </section>;

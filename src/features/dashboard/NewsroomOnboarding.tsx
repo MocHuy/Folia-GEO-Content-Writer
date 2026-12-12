@@ -192,7 +192,7 @@ export default function NewsroomOnboarding({
   });
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
 
-  // Step 3: Personas & competitors (AI-suggested summary + edit mode)
+  // Step 3: Personas and competitors (AI-suggested summary with edit mode)
   const nextPersonaKey = useRef(2);
   const [personaRows, setPersonaRows] = useState<OnboardingPersonaRow[]>(() =>
     emptyPersonaRows(0),
@@ -747,7 +747,7 @@ export default function NewsroomOnboarding({
     discoveredSources.length > 0 ? `Đã đọc ${discoveredSources.length} trang` : "",
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   const step3Summary = `${personaRows.filter((r) => r.name.trim() && r.need.trim()).length} chân dung`;
 
@@ -764,7 +764,7 @@ export default function NewsroomOnboarding({
           </div>
           <h2 className="onboarding-welcome-title">Chào mừng đến với Folia</h2>
           <p className="onboarding-welcome-sub">
-            {createdRoom.name} đã sẵn sàng · Đang sinh bộ câu hỏi cho {launchedTopicsCount} chủ đề ở nền…
+            {createdRoom.name} đã sẵn sàng, đang sinh bộ câu hỏi cho {launchedTopicsCount} chủ đề ở nền…
           </p>
         </div>
       </div>
@@ -1239,7 +1239,6 @@ export default function NewsroomOnboarding({
                 >
                   Xem tên tài khoản
                 </button>
-                <span aria-hidden="true">·</span>
                 <button
                   type="button"
                   className="text-link"

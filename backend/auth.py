@@ -170,6 +170,14 @@ class Auth:
     def _token_hash(token):
         return hashlib.sha256(token.encode()).digest()
 
+    def verify_password(self, username, password):
+        if not isinstance(password, str) or not 1 <= len(password) <= 1000:
+            raise ApiError(400, "Cần nhập mật khẩu hợp lệ.")
+        with self.store.connect() as db:
+            row = db.execute("SELECT salt, password_hash FROM users WHERE username=? AND role!='retired'", (username,)).fetchone()
+        if not row or not hmac.compare_digest(self._hash(password, row[0]), row[1]):
+            raise ApiError(403, "Mật khẩu không đúng.")
+
     def login(self, username, password):
         if not isinstance(username, str) or not isinstance(password, str) or len(username) > 100 or len(password) > 1000:
             raise ApiError(400, "Thông tin đăng nhập không hợp lệ.")
@@ -186,7 +194,7 @@ class Auth:
 
     def register(self, username, password):
         if not isinstance(username, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}", username):
-            raise ApiError(400, "Tên tài khoản cần 3–32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.")
+            raise ApiError(400, "Tên tài khoản cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.")
         if not isinstance(password, str) or not 8 <= len(password) <= 1000:
             raise ApiError(400, "Mật khẩu cần ít nhất 8 ký tự.")
         salt = secrets.token_bytes(16)

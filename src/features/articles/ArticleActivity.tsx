@@ -28,10 +28,10 @@ function eventSummary(event: Trace) {
       : "Đã tra cứu kho nguồn.";
   if (event.node === "editor" && /\/100/.test(message)) {
     return message
-      .replace("Editor toàn bài: ", "Đánh giá toàn bài · ")
-      .replace(", pass.", " · Đạt.")
-      .replace(", revise.", " · Cần sửa.")
-      .replace(", fail.", " · Chưa đạt.");
+      .replace("Editor toàn bài: ", "Đánh giá toàn bài: ")
+      .replace(", pass.", ", đạt.")
+      .replace(", revise.", ", cần sửa.")
+      .replace(", fail.", ", chưa đạt.");
   }
   if (event.node === "writer" && message.startsWith("Đã tạo bản thảo"))
     return "Đã hoàn tất bản thảo và gắn nguồn tham khảo.";
@@ -56,6 +56,13 @@ function pageAddress(url: string) {
   }
 }
 
+function researchCaption(event: Trace): string {
+  if (!event.researchEvent) return "";
+  const stage = event.researchEvent.researchStage;
+  const base = stage === "allowlist" ? "Cắt lọc từ Nguồn tin cậy" : stage === "discovery" ? "Tìm kiếm và kiểm duyệt nguồn" : "";
+  if (!event.supplementalRound) return base;
+  return base ? `${base} (bổ sung lượt ${event.supplementalRound})` : `Tìm nguồn bổ sung, lượt ${event.supplementalRound}`;
+}
 function supplementalRounds(events: Trace[]): Trace[] {
   const rounds = new Map<string, { number: number; active: boolean }>();
   return events.map(event => {
@@ -93,8 +100,7 @@ function PageRow({ page }: { page: ActivityPage }) {
             : page.status === "read"
               ? "Đã đọc"
               : page.status === "excluded" ? "Không chọn"
-              : "Chưa đọc được"}{" "}
-          · {address.hostname}
+              : "Chưa đọc được"}, {address.hostname}
         </small>
         {page.reason && <small>{page.reason}</small>}
       </span>
@@ -324,7 +330,7 @@ export default function ArticleActivity({
               });
             }}>
               <strong>{runTitle(run)}</strong>
-              <small>{dateLabel(event.at)} · {timeLabel(event.at)}</small>
+              <small>{dateLabel(event.at)}, {timeLabel(event.at)}</small>
             </button>
           ))}
           {!firstMessages.size && <p className="activity-request">Chưa có trao đổi.</p>}
@@ -397,6 +403,8 @@ export default function ArticleActivity({
             const speaker = agent ? articleAgents[agent] : undefined;
             const recovery = event.node === "calendar-recovery";
             const run = event.activityId ?? "";
+            const discovery = event.researchEvent?.researchStage === "discovery";
+            const caption = researchCaption(event);
             const beginsRun = firstMessages.get(run) === event;
             const focusIndex = event.location?.match(/^content\.(\d+)\./)?.[1];
             const eventFocusHeading = focusIndex === undefined
@@ -404,6 +412,7 @@ export default function ArticleActivity({
               : article.content[Number(focusIndex)]?.heading;
             return (
               <li key={event.id} className="activity-chat-message" data-agent={agent} data-recovery={recovery || undefined}
+                data-discovery={discovery || undefined} data-research={event.researchEvent ? true : undefined}
                 data-chat-run={beginsRun ? run : undefined}>
                 {beginsRun && <h3 className="activity-chat-run-title">{runTitle(run)}</h3>}
                 <span className={`activity-role-icon${!recovery && speaker && article.engine === "ai" ? " has-mascot" : ""}`}>
@@ -424,11 +433,10 @@ export default function ArticleActivity({
                         {articleAgents.outline.name}
                       </button>
                     ) : <strong>{recovery ? "Hệ thống" : speaker ? article.engine === "ai" ? speaker.name : speaker.role : event.actor || "Biên tập viên"}</strong>}
-                    {event.researchEvent?.researchStage && <span>· {event.researchEvent.researchStage === "allowlist" ? "Cắt lọc từ Nguồn tin cậy" : "Tìm kiếm và kiểm duyệt nguồn"}</span>}
-                    {event.researchEvent && event.supplementalRound && <span>· Tìm nguồn bổ sung, lượt {event.supplementalRound}</span>}
                     <time dateTime={event.at}>{timeLabel(event.at)}</time>
                     {event.kind === "passage-note" && <span>Ghi chú</span>}
                   </div>
+                  {caption && <p className="activity-chat-caption">{caption}</p>}
                   <div className="activity-chat-body">
                     {!!research.length && <ResearchDisclosure entries={research} articleId={article.id} busy={running} onUpdated={onUpdated} sources={article.evidenceSources || []} onSources={onSources}
                       running={running && (activeRole === "research" || activeRole === "curator") && run === latest &&
@@ -446,7 +454,7 @@ export default function ArticleActivity({
                     )}
                     {event.kind === "focus" && event.subject && (
                       <div className="activity-focus">
-                        <strong>{eventFocusHeading || "Đoạn đang kiểm tra"}{(event.batchCount ?? 0) > 1 && ` · Nhóm ${event.batchCount} mục`}</strong>
+                        <strong>{eventFocusHeading || "Đoạn đang kiểm tra"}{(event.batchCount ?? 0) > 1 && `, nhóm ${event.batchCount} mục`}</strong>
                         <q>{event.subject}</q>
                         {event.criterion && <p>{event.criterion}</p>}
                       </div>
@@ -480,7 +488,7 @@ export default function ArticleActivity({
                   <p>{current?.message || articleAgents[activeRole].role}</p>
                   {current?.subject && (
                     <div className="activity-focus">
-                      <strong>{focusHeading || "Đoạn đang kiểm tra"}{(current.batchCount ?? 0) > 1 && ` · Nhóm ${current.batchCount} mục`}</strong>
+                      <strong>{focusHeading || "Đoạn đang kiểm tra"}{(current.batchCount ?? 0) > 1 && `, nhóm ${current.batchCount} mục`}</strong>
                       <q>{current.subject}</q>
                       <p>{current.criterion}</p>
                     </div>
@@ -544,7 +552,7 @@ export default function ArticleActivity({
             Gửi đến
             <select value={recipient} onChange={(event) => setRecipient(event.target.value as ArticleAgent)}>
               {Object.entries(articleAgents).map(([id, agent]) => (
-                <option key={id} value={id}>{agent.name} · {agent.role}</option>
+                <option key={id} value={id}>{agent.name} ({agent.role})</option>
               ))}
             </select>
           </label>

@@ -1,4 +1,4 @@
-import { duration, fullMoment, logDate, millis, statusLabels, usageNumber, type Call } from "./usageFormat";
+import { duration, fullMoment, millis, statusLabels, usageNumber, type Call } from "./usageFormat";
 
 export function UsageCallTable({ calls, compact = false }: { calls: Call[]; compact?: boolean }) {
   const label = compact ? "Lượt gọi gần đây" : "Nhật ký lượt gọi";
@@ -9,11 +9,11 @@ export function UsageCallTable({ calls, compact = false }: { calls: Call[]; comp
         <caption className="sr-only">{label}</caption>
         <thead><tr>
           <th scope="col">Thời gian</th><th scope="col">Tác vụ</th><th scope="col">Model</th>
-          {!compact && <><th scope="col" className="usage-numeric">Token vào</th><th scope="col" className="usage-numeric">Token ra</th></>}
+          {!compact && <><th scope="col" className="usage-numeric">Input token</th><th scope="col" className="usage-numeric">Output token</th></>}
           <th scope="col" className="usage-numeric">Độ trễ</th><th scope="col">Trạng thái</th>
         </tr></thead>
         <tbody>{calls.map((row) => <tr key={row.id}>
-          <td><time dateTime={row.at} title={fullMoment(row.at)}>{logDate(row.at)}</time></td>
+          <td><time dateTime={row.at}>{fullMoment(row.at)}</time></td>
           <td>{row.operation}</td>
           <td>{row.model}{!compact && <small>{row.provider}</small>}</td>
           {!compact && <>

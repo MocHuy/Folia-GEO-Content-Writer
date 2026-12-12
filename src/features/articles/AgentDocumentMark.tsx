@@ -44,7 +44,7 @@ export function AgentDocumentMark({
       {agent && (
         <span className="agent-cursor" data-decoration>
           <AgentMascot agent={agent} size={16} className="agent-cursor-avatar" still />
-          {articleAgents[agent].name} ·{" "}
+          {articleAgents[agent].name} -{" "}
           {agent === "writer"
             ? revising
               ? "Đang sửa"
@@ -65,7 +65,7 @@ export function AgentReviewNotes({ notes }: { notes: EditorItem[] }) {
     <span className="agent-note" data-agent="editor" data-decoration>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <AgentMascot agent="editor" size={16} className="agent-note-avatar" still />
-        Bé Cám · {notes.length} nhận xét
+        Bé Cám: {notes.length} nhận xét
       </button>
       {open && (
         <span className="agent-note-body">

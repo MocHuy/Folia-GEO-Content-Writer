@@ -179,7 +179,7 @@ def test_measurement_restart_reuses_six_completed_tasks_and_exact_snapshots(tmp_
         db.execute('UPDATE visibility_jobs SET data=? WHERE id=?', (json.dumps(raw), job))
     with app.state.store.atomic_change():
         app.state.store.state["sources"].clear()
-        app.state.store.state["articles"][0]["content"] = "Thay đổi sau khi bắt đầu."
+        app.state.store.state["articles"][0]["content"][0]["paragraphs"][0] = "Thay đổi sau khi bắt đầu."
     restarted = create_app(path, ai_client=chat)
     worker = VisibilityJobs(restarted.state.store, chat, clock=clock)
     final = poll(worker, job, clock)

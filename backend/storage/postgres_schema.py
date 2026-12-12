@@ -214,6 +214,8 @@ class PostgresConnection:
         self.connection = connection
 
     def execute(self, sql, params=None):
+        if not isinstance(sql, str):
+            return self.connection.execute(sql, params)
         statement = sql.strip().upper()
         if statement == "BEGIN IMMEDIATE":
             # Match SQLite's single writer across requests and worker processes.
@@ -244,6 +246,7 @@ class PostgresWorkspaceAdapter(Store):
         import psycopg
         from psycopg.types.json import set_json_loads
 
+        self.require_open()
         with psycopg.connect(self.dsn, connect_timeout=5) as connection:
             # The shared repositories decode their JSON explicitly.
             set_json_loads(lambda value: value.decode("utf-8"), context=connection)

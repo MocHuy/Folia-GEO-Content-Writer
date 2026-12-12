@@ -154,7 +154,11 @@ def test_newsroom_and_brief_calls_use_one_global_log(tmp_path):
     brief = Client(KEY, model="stub-brief", transport=transport)
     app = create_app(tmp_path / "workspace.db", ai_client=client, brief_client=brief)
     ask(client, name="global")
-    tenant = app.state.newsroom_services.get("test-room", "Tòa soạn thử nghiệm")
+    from backend.tests.test_newsrooms import room_payload
+
+    name = "Tòa soạn thử nghiệm"
+    room = app.state.newsrooms.create("user", name, room_payload(name)["brand"])
+    tenant = app.state.newsroom_services.get(room["id"], name)
     ask(tenant.ai_client, name="tenant")
     ask(brief, name="brief")
     report = app.state.usage_log.report("24h")

@@ -43,7 +43,7 @@ export default function QuickTopics({ values, topics, disabled, save }: {
       <strong>Chủ đề</strong><div className="source-quick-topic-options">{topics.map((topic, i) => <button key={topic} type="button"
         autoFocus={i === 0} aria-pressed={draft.includes(topic)} disabled={busy} onClick={() => setDraft(current => current.includes(topic)
           ? current.filter(v => v !== topic) : [...current, topic])}>{topic.replaceAll('_', ' ')}</button>)}</div>
-      <small>{busy ? 'Đang lưu…' : 'Enter hoặc bấm ra ngoài để lưu · Esc để hủy'}</small>
+      <small>{busy ? 'Đang lưu…' : 'Enter hoặc bấm ra ngoài để lưu, Esc để hủy'}</small>
       {error && <p role="alert">{error}</p>}
     </div>, document.body)}
   </>;

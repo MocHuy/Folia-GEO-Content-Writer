@@ -496,7 +496,7 @@ export default function PublicationPanel({
                 <ul>
                   {submission.decisions.map((d) => (
                     <li key={d.id}>
-                      {d.actor} · {d.decision === "approve_internal" ? "Duyệt nội bộ" : d.decision}: {d.reason}
+                      {d.actor} ({d.decision === "approve_internal" ? "Duyệt nội bộ" : d.decision}): {d.reason}
                       {!!d.blockers?.length && (
                         <ul className="publication-issue-list" role="list">
                           {d.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
@@ -796,7 +796,7 @@ export default function PublicationPanel({
             {job.error && <p role="alert">{job.error}</p>}
             {job.result?.remoteId && (
               <p>
-                ID bài WordPress: {job.result.remoteId} · {job.result.status}
+                ID bài WordPress: {job.result.remoteId}, {job.result.status}
               </p>
             )}
             {job.result?.url && (
@@ -938,7 +938,7 @@ export default function PublicationPanel({
           <div className="form-stack">
             <p>
               Thao tác:{" "}
-              <strong>{actionLabel(confirm.job.payload.action)}</strong> · trạng
+              <strong>{actionLabel(confirm.job.payload.action)}</strong>, trạng
               thái đích: {confirm.job.payload.body.status || "trash"}
             </p>
             <p>Website: {confirm.job.payload.site.url}</p>

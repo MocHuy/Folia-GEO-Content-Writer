@@ -261,6 +261,27 @@ export default function App() {
     window.location.hash = hash;
     return true;
   }, []);
+  function newsroomDeleted(roomId: string, storagePending: boolean) {
+    const articleListKey = `folio.article-list.${account?.username}.${roomId}`;
+    try {
+      if (sessionStorage.getItem(selectionKey) === roomId) sessionStorage.removeItem(selectionKey);
+      sessionStorage.removeItem(articleListKey);
+      sessionStorage.removeItem(`folio.brand-workflow.${account?.username}.${roomId}.set`);
+    } catch { /* Session storage may be unavailable. */ }
+    setLists(({ [articleListKey]: _removed, ...rest }) => rest);
+    delete listScroll.current[roomId];
+    setNewsrooms(previous => previous && ({ ...previous, rooms: previous.rooms.filter(item => item.id !== roomId) }));
+    setNewsroomAttempt(attempt => attempt + 1);
+    setDeskTool(null);
+    setSetupOpen(false);
+    setCalendarOpen(false);
+    dirtyRef.current = false;
+    setActiveNewsroom("");
+    navigate("home");
+    setToast(storagePending
+      ? "Đã xóa tòa soạn. Máy chủ sẽ thử dọn tệp còn lại khi khởi động lại."
+      : "Đã xóa tòa soạn vĩnh viễn.");
+  }
   const navigateDesk = useCallback((page: string) => {
     return navigate(room ? newsroomHash(room.id, page) : page);
   }, [room?.id, navigate]);
@@ -847,7 +868,8 @@ export default function App() {
         >
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
-              newsroom={room ? { name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
+              newsroom={room ? { id: room.id, name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
+              onDeleted={room?.owner === account?.username ? newsroomDeleted : undefined}
               brand={data.brand}
               readOnly={user.role !== "admin" && room?.role !== "owner"}
               showConnection={openTool === "wordpress"}

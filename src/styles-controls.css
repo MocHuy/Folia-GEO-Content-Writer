@@ -182,6 +182,8 @@ body button:disabled, body .button:disabled { opacity: .5; box-shadow: none; cur
 @media (pointer: coarse) {
   body select, body select.select-sm, .date-time-filter > summary { height: 44px; min-height: 44px; }
 }
+.composer-source-mode select { max-width: 220px; }
+@media (max-width: 640px) { .composer-source-mode select { width: 100%; max-width: none; } }
 @media (prefers-reduced-motion: reduce) { details > summary:not([data-plain])::before { transition: none; } }
 
 /* Brand workflow controls share the common native select styling. */

@@ -164,14 +164,14 @@ test("saved profile remains visible during edit, pending request, failure and re
   await expect(page.getByRole("alert")).toContainText("Trích xuất thất bại");
   await expect(heading).toBeVisible();
   await expect(brief).toHaveValue(text);
-  await expect(page.getByText("Đã lưu · Hồ sơ v1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu, hồ sơ v1", { exact: true })).toBeVisible();
   await page.evaluate(() => {
     (window as any).briefMode = "success";
   });
   await page
     .getByRole("button", { name: "Phân tích brief", exact: true })
     .click();
-  await expect(page.getByText("Đã lưu · Hồ sơ v2", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đã lưu, hồ sơ v2", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Dùng hồ sơ này" }),
@@ -300,7 +300,7 @@ test('continuing a partial suite preserves completed predictions', async ({page}
   await page.setContent('<div id="root"></div>');
   await page.evaluate(()=>Object.assign(window,{evaluation:'UC-07',evaluationLegacy:true,brandReader:true}));
   await page.addScriptTag({content:bundle});
-  await page.getByRole('heading',{name:'UC-07 · 50 câu trả lời'}).waitFor();
+  await page.getByRole('heading',{name:'UC-07: 50 câu trả lời'}).waitFor();
   await page.evaluate(()=> {
     const original=window.fetch;
     window.fetch=async (url,options)=> {
@@ -324,7 +324,7 @@ test('UC01 campaign separates processed scenarios from passing scenarios', async
   await page.setContent('<div id="root"></div>');
   await page.evaluate(()=>Object.assign(window,{evaluation:'UC-01',evaluationLegacy:true,brandReader:true}));
   await page.addScriptTag({content:bundle});
-  await page.getByRole('heading',{name:'UC-01 · 40 câu hỏi + 5 tình huống'}).waitFor();
+  await page.getByRole('heading',{name:'UC-01: 40 câu hỏi + 5 tình huống'}).waitFor();
   await page.evaluate(()=> {
     const original=window.fetch;
     window.fetch=async (url,options)=> {
@@ -339,11 +339,11 @@ test('UC01 campaign separates processed scenarios from passing scenarios', async
   await page.addStyleTag({content:readFileSync('.local/test-artifacts/brand-panels/bundle/folio-geo-studio.css','utf8')+fontCss});
   const summary=page.getByRole('region',{name:'Kết quả lượt chấm UC01'});
   await expect(summary).toContainText('40/40 đã chấm');
-  await expect(summary).toContainText('5/5 đã kiểm tra · 1 đạt');
+  await expect(summary).toContainText('5/5 đã kiểm tra, 1 đạt');
   await expect(summary.locator('.scenario-state').filter({hasText:'Chưa đạt'})).toHaveCount(4);
   await summary.getByText('Brief đầy đủ',{exact:true}).click();
   await expect(summary.getByText('Đoạn nguồn mẫu',{exact:false}).first()).toBeVisible();
-  await summary.getByText('Đầu vào · Brief và chủ đề',{exact:true}).first().click();
+  await summary.getByText('Đầu vào: brief và chủ đề',{exact:true}).first().click();
   await expect(summary.getByText('Brief mẫu',{exact:true}).first()).toBeVisible();
   await expect(summary.getByRole('button',{name:/chấm/i})).toHaveCount(0);
   await page.screenshot({path:'.local/test-artifacts/brand-panels/scenario-evidence-detail.png',fullPage:true});
@@ -435,7 +435,7 @@ test("UC07 results lead with a plain summary and a new run reuses the checklist"
   await page.getByRole("button", { name: "Lần đo mới" }).click();
   const setup = page.getByRole("region", { name: "Cấu hình phép đo" });
   const sets = setup.getByLabel("Bộ câu hỏi dùng để đo");
-  await expect(sets.locator("option")).toHaveText(["Cách pha, Chọn hạt · 2 câu", "Quà tặng · 3 câu"]);
+  await expect(sets.locator("option")).toHaveText(["Cách pha, Chọn hạt - 2 câu", "Quà tặng - 3 câu"]);
   await expect(sets).toHaveValue("run-1");
   await sets.selectOption("run-0");
   await expect(setup.getByText("18 lượt hỏi AI", { exact: false })).toBeVisible();

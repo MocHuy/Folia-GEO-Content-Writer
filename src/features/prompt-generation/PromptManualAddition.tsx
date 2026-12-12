@@ -45,10 +45,10 @@ export default function PromptManualAddition({ input, result, busy, onCheck }: {
       {check.error && <p>Chưa hoàn tất kiểm tra bằng model. Bạn có thể thử lại.</p>}
       {check.judgments.map(judgment => <ul key={judgment.id}>
         {Object.entries(criteria).filter(([key]) => judgment[key] && judgment[key] !== "pass").map(([key, label]) =>
-          <li key={key}>{label} · {judgment[key] === "fail" ? "Chưa đạt" : "Cần làm rõ"}</li>)}
+          <li key={key}>{label}: {judgment[key] === "fail" ? "Chưa đạt" : "Cần làm rõ"}</li>)}
       </ul>)}
       {check.nearest.some(row => row.similarity >= 0.8) && <details><summary>Câu gần nghĩa cần đối chiếu</summary>
-        <ul>{check.nearest.filter(row => row.similarity >= 0.8).map(row => <li key={row.id}>{row.text} · cosine {formatScore(row.similarity)}</li>)}</ul>
+        <ul>{check.nearest.filter(row => row.similarity >= 0.8).map(row => <li key={row.id}>{row.text}, cosine {formatScore(row.similarity)}</li>)}</ul>
         <p>Điểm gần nghĩa là gợi ý đối chiếu. Xem kết luận và lý do của các cặp câu trong phần rà soát phía trên.</p>
       </details>}
     </div>}

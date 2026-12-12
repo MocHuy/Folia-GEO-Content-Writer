@@ -504,7 +504,6 @@ def test_outline_repairs_at_most_twice_and_records_trace(failure):
         outline_calls = 0
         def for_model(self, model): return self
         def json(self, **request):
-            self.calls += 1
             result = super().json(**request)
             if request['name'] != 'geo_outline':
                 return result
@@ -513,9 +512,9 @@ def test_outline_repairs_at_most_twice_and_records_trace(failure):
                 if failure == 'shape':
                     result['data'].pop('meta_description')
                 elif failure == 'meta_length':
-                    result['data']['meta_description'] = 'á' * 167
+                    result['data']['meta_description'] = result['data']['primary_keyword'] + ' á' * 167
                 else:
-                    result['data']['sections'][0]['target_prompt_ids'] = []
+                    result['data']['sections'][0]['target_prompt_ids'] = ['invented']
             return result
     client = Client()
     advance(article, {'sources': [source]}, client)

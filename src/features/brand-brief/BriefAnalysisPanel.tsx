@@ -14,7 +14,7 @@ function sourceLink(reference: string, brandName: string | null) {
     const slug = url.pathname.split("/").filter(Boolean).at(-1) || "";
     const label = slug.replace(/\.html?$/i, "").replace(/[-_]+/g, " ");
     const page = label === "gioi thieu" ? "Giới thiệu" : label;
-    return { href: url.href, label: [page, brandName || url.hostname].filter(Boolean).join(" · ") };
+    return { href: url.href, label: [page, brandName || url.hostname].filter(Boolean).join(": ") };
   } catch {
     return;
   }
@@ -256,7 +256,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
           {!profile ? "Nhập brief để tạo hồ sơ" : brief ? "Xem hoặc sửa brief" : "Phân tích từ brief khác"}
           <ChevronDown size={16} aria-hidden="true" /></summary>
         {mode === "fixture" && <div className="brief-toolbar">
-          <span className="brief-mode">Mẫu offline · Không gọi AI</span>
+          <span className="brief-mode">Mẫu offline, không gọi AI</span>
           {sampleBrief && <button type="button" className="button" disabled={busy}
             onClick={() => editPaste(sampleBrief)}>Điền brief mẫu</button>}
         </div>}
@@ -296,7 +296,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
           <div className="brief-head-text">
             <span className="brief-state" data-tone={result.saved ? "saved" : "draft"}>
               {result.saved && <CheckCircle2 size={14} aria-hidden="true" />}
-              {result.saved ? `Đã lưu · Hồ sơ v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
+              {result.saved ? `Đã lưu, hồ sơ v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
             </span>
             <h2>Hồ sơ thương hiệu hiện tại</h2>
             <p>{result.manualEdit
@@ -372,7 +372,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
                   <strong>{fieldLabels[q.field] || q.field}</strong><p>{q.question}</p>
                 </li>)}</ul>}
               {result.suggestions.length > 0 && <aside className="brief-suggestions">
-                <h3>Gợi ý hệ thống · Chưa xác nhận</h3>
+                <h3>Gợi ý hệ thống, chưa xác nhận</h3>
                 <p>Gợi ý chưa được đưa vào hồ sơ.</p>
                 <ul>{result.suggestions.map((s, i) => <li key={i}>{s.text}</li>)}</ul>
               </aside>}
@@ -391,9 +391,9 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
           <SourceQuotes profile={profile} />
           <details className="brief-technical">
             <summary>Chi tiết kỹ thuật<ChevronDown size={15} aria-hidden="true" /></summary>
-            <p>{result.attempts} lượt phân tích · {result.repairs} lượt sửa.</p>
+            <p>{result.attempts} lượt phân tích, {result.repairs} lượt sửa.</p>
             {profile.sources.map((source) => <div key={source.id}>
-              <h3>{source.id} · {source.kind}</h3><pre>{source.text}</pre>
+              <h3>{source.id}, {source.kind}</h3><pre>{source.text}</pre>
             </div>)}
             <div className="brief-table-scroll"><table>
               <caption>Offset theo Unicode code point, dạng [start, end)</caption>

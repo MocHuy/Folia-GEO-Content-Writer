@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 const suites = [
-  { id: "UC-06", suite: "schema", title: "FAQ khớp nguyên văn", label: "Validator JSON-LD · dữ liệu mẫu", expected: "FAQ khớp bài mẫu", actual: "JSON-LD hợp lệ", passed: true },
-  { id: "UC-10", suite: "wordpress", title: "Đối soát sau khi mất phản hồi", label: "Luồng xuất bản · WordPress giả lập", expected: "succeeded · tổng 1 lượt ghi giả lập", actual: "uncertain · tổng 1 lượt ghi giả lập", passed: false },
-  { id: "UC-11", suite: "mcp", title: "Scope read gọi wp_create_draft", label: "MCP qua stdio · dữ liệu mẫu", expected: "Bị từ chối", actual: "forbidden", passed: true },
+  { id: "UC-06", suite: "schema", title: "FAQ khớp nguyên văn", label: "Validator JSON-LD, dữ liệu mẫu", expected: "FAQ khớp bài mẫu", actual: "JSON-LD hợp lệ", passed: true },
+  { id: "UC-10", suite: "wordpress", title: "Đối soát sau khi mất phản hồi", label: "Luồng xuất bản, WordPress giả lập", expected: "succeeded, tổng 1 lượt ghi giả lập", actual: "uncertain, tổng 1 lượt ghi giả lập", passed: false },
+  { id: "UC-11", suite: "mcp", title: "Scope read gọi wp_create_draft", label: "MCP qua stdio, dữ liệu mẫu", expected: "Bị từ chối", actual: "forbidden", passed: true },
 ] as const;
 
 test("admin reads publishing evaluation details and handles missing or unavailable results", async ({ page, baseURL }) => {

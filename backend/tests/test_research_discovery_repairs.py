@@ -17,12 +17,13 @@ def test_coffee_domains_are_searched_separately_from_general_news():
     primary, expansion = domain_groups('Xu hướng tiêu dùng cà phê đặc sản của giới trẻ tại TP.HCM.', load_policy())
     assert 'sca.coffee' in primary and 'www.ncausa.org' in primary
     assert 'sj.sgu.edu.vn' in primary and 'jst.iuh.edu.vn' in primary
+    assert {'vicofa.org.vn', 'wasi.org.vn'} <= set(primary)
     assert 'tuoitre.vn' not in primary and 'thanhnien.vn' not in primary
     assert 'tuoitre.vn' in expansion and 'thanhnien.vn' in expansion
     assert 'www.fda.gov' not in primary + expansion
 
 
-def test_only_objectives_are_searched_without_followups_or_translation():
+def test_only_objectives_are_searched_when_no_budget_remains_for_followups():
     service = ResearchService('offline-key')
     calls = []
     service.search = lambda query, **kw: (calls.append((query, kw['domains'])) or
@@ -30,7 +31,7 @@ def test_only_objectives_are_searched_without_followups_or_translation():
     service.retrieve = lambda *args, **kw: {'coverage': 'insufficient', 'sources': [],
                                            'missingQuestions': ['coffee price', 'coffee taste']}
     result = service.search_topic('coffee research', queries=['coffee research', 'coffee price', 'coffee taste'],
-                                  client=object(), translate=lambda *args: ['English coffee price', 'English coffee taste'])
+                                  client=object(), max_searches=2)
     stages = [item['stage'] for item in result['trace']]
     assert stages == ['vi', 'vi']
     assert [q for q, _ in calls] == ['coffee price', 'coffee taste']
@@ -208,8 +209,8 @@ def test_unrelated_search_metadata_is_rejected_before_reading_any_page():
     assert not any(e[0].endswith('/milk') and e[1] == 'opening' for e in events)
 
 
-@pytest.mark.parametrize('objective_count', [2, 3, 7])
-def test_total_candidate_budget_is_at_most_twenty(objective_count):
+@pytest.mark.parametrize('objective_count', [2, 3, 7, 12])
+def test_allowlist_candidate_budget_is_at_most_one_hundred(objective_count):
     requests = []
     def search(request):
         import json
@@ -226,8 +227,11 @@ def test_total_candidate_budget_is_at_most_twenty(objective_count):
     service.fetch = fetch
     result = service.search_topic('article topic', queries=['article topic', *[
         f'research objective {i}' for i in range(objective_count)]])
-    assert len(requests) == objective_count
-    assert sum(r['max_results'] for r in requests) <= 20
-    assert sum(t['resultCount'] for t in result['trace']) <= 20
-    assert result['budget']['urlsFound'] <= result['budget']['maxUrls'] == 20
-    assert len(fetched) <= min(20, objective_count * 5)
+    assert len(requests) == min(objective_count, 10)
+    assert all(r['max_results'] == 10 and r['include_domains'] == ['example.org'] for r in requests)
+    assert sum(t.get('resultCount', 0) for t in result['trace']) == len(requests) * 10
+    assert result['budget']['maxUrls'] == 100
+    assert result['budget']['urlsFound'] == min(100, objective_count * 10)
+    assert len(fetched) == len(requests) * 5
+    if objective_count > 10:
+        assert result['stopReason'] == 'url_budget_exhausted'

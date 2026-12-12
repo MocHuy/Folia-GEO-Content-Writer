@@ -1,4 +1,4 @@
-// Lucian UX/UI Prompt #408 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#408
+// Lucian UX/UI Prompt #408 - MIT License (c) 2026 Seokwoooo - https://lucianlabs.dev/uxui-prompt/#408
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { ChevronUp, CircleHelp, LogOut, Settings2, UserRound } from "lucide-react";
 import "./account-menu.css";
@@ -153,7 +153,7 @@ export default function AccountMenu({
         >
           <div className="u408-hd" style={{ "--i": 0 } as CSSProperties}>
             <b>{displayName}</b>
-            <span>@{username} · {roleLabel}</span>
+            <span>@{username} ({roleLabel})</span>
           </div>
 
           <button

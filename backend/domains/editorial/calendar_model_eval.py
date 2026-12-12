@@ -145,10 +145,10 @@ class CalendarModelEvaluation:
                         self.progress = {'completed': len(report['cases']), 'total': report['total']}
         except ProviderError as error:
             _, title = PHASES[len(report['cases'])]
-            report['error'] = f'{title} · {error} ({error.code})'
+            report['error'] = f'{title}: {error} ({error.code})'
             if error.schema_issues:
                 fields = ', '.join(f'{issue["path"]} ({issue["keyword"]})' for issue in error.schema_issues[:3])
-                report['error'] += f' Trường cần kiểm tra · {fields}.'
+                report['error'] += f' Trường cần kiểm tra: {fields}.'
         except Exception:
             logging.getLogger(__name__).exception('UC-09 model evaluation failed')
             report['error'] = 'Lượt đánh giá UC-09 dừng do lỗi xử lý.'

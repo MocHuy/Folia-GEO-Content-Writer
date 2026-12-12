@@ -33,7 +33,7 @@ export function Agents() {
     <PageHeading title="Quản lý agent" />
     <div className="list-toolbar account-toolbar">
       <span className="admin-count" role="status">{loading ? "Đang tải…" : data && !error && (
-        data.defaultModel ? `Model mặc định · ${data.defaultModel}${data.provider ? ` · ${data.provider}` : ""}` : "Chưa cấu hình model"
+        data.defaultModel ? `Model mặc định: ${data.defaultModel}${data.provider ? ` (${data.provider})` : ""}` : "Chưa cấu hình model"
       )}</span>
       <button type="button" className="button button-secondary" disabled={loading} onClick={refresh}>
         <RefreshCw size={15} /> Tải lại
@@ -42,8 +42,8 @@ export function Agents() {
     {error && <p className="error-inline" role="alert">{error}</p>}
     {data && !error && <>
       <p className="role-context admin-agent-config">
-        <span><strong>Tìm nguồn web</strong> · {data.webSearchConfigured ? "Đã cấu hình" : "Chưa cấu hình"}</span>
-        {data.models.length > 1 && <span><strong>Model có thể chọn</strong> · {data.models.join(", ")}</span>}
+        <span><strong>Tìm nguồn web:</strong> {data.webSearchConfigured ? "Đã cấu hình" : "Chưa cấu hình"}</span>
+        {data.models.length > 1 && <span><strong>Model có thể chọn:</strong> {data.models.join(", ")}</span>}
       </p>
       <div className="table-scroll">
         <table className="article-table account-table admin-agent-table">

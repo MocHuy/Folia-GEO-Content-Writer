@@ -567,66 +567,48 @@ html:has(.main-content.page-detail .article-desk-grid) {
 .ws-actions-label { margin-top: 8px; }
 .ws-article-action-hint { margin: 4px 8px 0; color: var(--muted); font-size: 12px; }
 
-/* Background prompt generation progress on sidebar */
-.ws-nav-job-group {
+/* Keep progress within the navigation item that opens the question list. */
+.ws-nav-item.ws-nav-questions {
+  align-items: flex-start;
+}
+
+.ws-nav-questions > svg {
+  margin-top: 2px;
+}
+
+.ws-nav-questions .ws-nav-questions-copy {
   display: grid;
   gap: 4px;
+  white-space: normal;
 }
 
-.ws-nav-job-progress {
-  display: grid;
-  gap: 4px;
-  margin: 0 6px 4px 26px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--muted);
-  font: inherit;
-  font-size: 11px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ws-nav-job-progress:hover {
-  border-color: var(--accent-border);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.ws-nav-job-progress.is-done {
-  border-color: var(--green);
-  background: var(--green-pale);
-  color: var(--green);
-}
-
-.ws-nav-job-progress.is-needs_review {
-  border-color: var(--amber);
-  background: var(--amber-pale);
-  color: var(--ink);
-}
-
-.ws-nav-job-progress.is-error {
-  border-color: var(--red);
-  background: var(--red-pale);
-  color: var(--red);
+.ws-nav-questions-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-nav-job-row {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .ws-nav-job-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
 }
+
+.ws-nav-job-label svg { color: inherit; }
+.ws-nav-job-row.is-done { color: var(--green); }
+.ws-nav-job-row.is-error { color: var(--red); }
+.ws-nav-job-row.is-needs_review svg { color: var(--amber); }
 
 .ws-nav-job-pct {
   flex-shrink: 0;
@@ -637,7 +619,6 @@ html:has(.main-content.page-detail .article-desk-grid) {
 
 .ws-nav-job-bar {
   display: block;
-  width: 100%;
   height: 3px;
   border-radius: 999px;
   background: var(--line);
@@ -649,19 +630,15 @@ html:has(.main-content.page-detail .article-desk-grid) {
   height: 100%;
   border-radius: 999px;
   background: var(--accent);
-  transition: width 0.35s ease;
 }
 
-@keyframes ws-nav-spin {
-  to { transform: rotate(360deg); }
-}
+.ws-nav-questions .ws-nav-job-indicator { display: none; color: var(--accent-ink); }
+.ws-nav-questions .ws-nav-job-indicator.is-done { color: var(--green); }
+.ws-nav-questions .ws-nav-job-indicator.is-needs_review { color: var(--amber); }
+.ws-nav-questions .ws-nav-job-indicator.is-error { color: var(--red); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ws-nav-spin {
-    flex-shrink: 0;
-    color: var(--accent);
-    animation: ws-nav-spin 0.8s linear infinite;
-  }
+  .ws-nav-job-bar > span { transition: width 0.35s ease; }
 }
 
 /* A single header row keeps the room switcher and pin within the same inset.
@@ -705,7 +682,7 @@ html:has(.main-content.page-detail .article-desk-grid) {
     pointer-events: none;
     transform: translateX(-6px);
   }
-  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) :is(.ws-nav-label, .ws-nav-label-row, .ws-nav-job-progress, .ws-gs-row, .ws-gs-bar, .ws-brand-btn .brand-name) { display: none; }
+  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) :is(.ws-nav-label, .ws-nav-label-row, .ws-nav-questions-copy, .ws-gs-row, .ws-gs-bar, .ws-brand-btn .brand-name) { display: none; }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-sidebar-pinbar {
     position: absolute;
     right: 12px;
@@ -717,6 +694,14 @@ html:has(.main-content.page-detail .article-desk-grid) {
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-switcher-trigger { width: 40px; padding-inline: 8px; }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-sidebar-nav { padding-inline: 12px; overflow-x: hidden; }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-nav-item { position: relative; width: 40px; height: 36px; justify-content: center; padding-inline: 0; }
+  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-nav-questions { align-items: center; }
+  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-nav-questions > svg { margin-top: 0; }
+  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-nav-job-indicator {
+    display: block;
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+  }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-sidebar-foot { padding-inline: 12px; }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) :is(.ws-sidebar-brandbar, .ws-sidebar-foot-actions) { flex-direction: column; }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-getting-started { display: none; }

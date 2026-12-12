@@ -360,8 +360,8 @@
   font-size: inherit;
 }
 .article-list-table .metadata-dot {
-  padding: 0 4px;
-  color: var(--control-line);
+  padding: 0 4px 0 0;
+  color: var(--muted);
 }
 .article-list-table .status-tag {
   max-width: 100%;

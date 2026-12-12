@@ -127,22 +127,22 @@ export function ContentCalendar({ aiConfigured, openPrompts }: {
       }}>
         <option value="">Tạo lịch mới</option>
         {calendars.map((plan) => <option key={plan.id} value={plan.id}>
-          {plan.startDate} → {plan.endDate} · {engineLabel(plan.engine)} · {calendarLabels[plan.status]}
+          {plan.startDate} đến {plan.endDate}: {engineLabel(plan.engine)}, {calendarLabels[plan.status]}
         </option>)}
       </select>
     </label>}
     {selected ? <>
       <p className="role-context" role="status">
-        {calendarLabels[selected.status]} · {engineLabel(selected.engine)} · {selected.items.length} bài
+        {calendarLabels[selected.status]}, {selected.items.length} bài ({selected.engine === "ai" ? "tạo bằng AI" : "dữ liệu mẫu"})
       </p>
       <div className="content-calendar-weeks">
         {[1, 2, 3, 4].map((week) => <section key={week}>
           <h3>Tuần {week}</h3>
           <ul>{selected.items.filter((item) => item.week === week).map((item) => <li key={item.articleId}>
             <strong>{item.title}</strong>
-            <small>Từ khóa chính · {item.keyword}</small>
+            <small>Từ khóa chính: {item.keyword}</small>
             <small>
-              <time dateTime={item.plannedFor}>{item.plannedFor}</time> · {itemLabels[item.status] ?? item.status}
+              <time dateTime={item.plannedFor}>{item.plannedFor}</time>, {itemLabels[item.status] ?? item.status}
             </small>
             {item.checkpoint?.error && <small className="error-inline">{item.checkpoint.error}</small>}
           </li>)}</ul>
@@ -164,8 +164,8 @@ export function ContentCalendar({ aiConfigured, openPrompts }: {
         Bộ prompt UC-01
         <select required value={promptKey} disabled={busy} onChange={(event) => setPromptKey(event.target.value)}>
           {inputs.map((input) => <option key={input.key} value={input.key}>
-            {input.prompt_set.topics.join(" · ")} · v{input.prompt_set.version} · {input.prompt_set.prompts.length} câu
-            {input.origin === "authored_fixture" ? " · bộ mẫu" : ""}
+            {input.prompt_set.topics.join(", ")}: v{input.prompt_set.version}, {input.prompt_set.prompts.length} câu
+            {input.origin === "authored_fixture" ? ", bộ mẫu" : ""}
           </option>)}
         </select>
       </label>

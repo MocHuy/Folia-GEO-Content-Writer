@@ -5,21 +5,20 @@ import { UsageChart, type ChartPoint } from "./UsageChart";
 import { UsageCallTable } from "./UsageCallTable";
 import { UsageRangePicker, UsageRefresh } from "./UsageControls";
 import {
-  bucketLabel, bucketMoment, clockTime, compactNumber, duration, errorRate, fullMoment, millis, usageNumber,
-  type Counts, type RangeProps, type UsageReport, type UsageSummary,
+  bucketLabel, bucketMoment, compactNumber, errorRate, fullMoment, usageNumber,
+  type Counts, type RangeProps, type UsageReport,
 } from "./usageFormat";
 
 const empty = "Chưa ghi nhận lượt gọi model trong khoảng này.";
 const logHref = "#admin/usage/nhat-ky";
 
-function Summary({ stats }: { stats: UsageSummary }) {
+function Summary({ stats }: { stats: Counts }) {
   const items = [
-    { label: "Lượt gọi LLM", value: usageNumber(stats.calls),
-      note: <>{usageNumber(stats.requests)} lần gửi, gồm thử lại{stats.blocked > 0 && <><br />{usageNumber(stats.blocked)} lượt chưa gửi</>}</> },
-    { label: "Tổng token đã báo", value: compactNumber(stats.totalTokens), exact: usageNumber(stats.totalTokens),
-      note: <>Vào: {usageNumber(stats.inputTokens)} · Ra: {usageNumber(stats.outputTokens)}</> },
+    { label: "Requests", value: usageNumber(stats.requests),
+      note: <>Gồm thử lại{stats.blocked > 0 && <><br />{usageNumber(stats.blocked)} lượt chưa gửi</>}</> },
+    { label: "Token", value: compactNumber(stats.totalTokens), exact: usageNumber(stats.totalTokens),
+      note: <>Input token: {usageNumber(stats.inputTokens)}, Output token: {usageNumber(stats.outputTokens)}</> },
     { label: "Tỉ lệ lỗi", value: errorRate(stats), note: `${usageNumber(stats.errors)} lượt lỗi trong số lượt đã gửi`, alert: stats.errors > 0 },
-    { label: "Độ trễ p95", value: duration(stats.p95LatencyMs), exact: millis(stats.p95LatencyMs), note: `p50: ${duration(stats.medianLatencyMs)}` },
   ];
   return <dl className="admin-usage-summary">
     {items.map((item) => <div key={item.label}>
@@ -32,16 +31,16 @@ function Summary({ stats }: { stats: UsageSummary }) {
 type Group = { id: string; label: string; counts: Counts };
 function Breakdown({ title, rows }: { title: string; rows: Group[] }) {
   const id = useId();
-  const max = Math.max(1, ...rows.map((row) => row.counts.calls));
+  const max = Math.max(1, ...rows.map((row) => row.counts.requests));
   return <section className="admin-usage-panel" aria-labelledby={id}>
     <h2 id={id}>{title}</h2>
     {!rows.length ? <p className="admin-usage-empty">{empty}</p> : <table className="admin-usage-data-table admin-usage-breakdown">
-      <thead><tr><th scope="col">Nhóm</th><th scope="col" className="usage-numeric">Lượt gọi</th><th scope="col" className="usage-numeric">Token đã báo</th></tr></thead>
+      <thead><tr><th scope="col">Nhóm</th><th scope="col" className="usage-numeric">Requests</th><th scope="col" className="usage-numeric">Token</th></tr></thead>
       <tbody>{rows.map(({ id, label, counts }) => <tr key={id}>
         <th scope="row">{label}{counts.blocked > 0 && <small>{usageNumber(counts.blocked)} lượt chưa gửi</small>}</th>
         <td className="usage-numeric">
-          <meter min={0} max={max} value={counts.calls} aria-hidden="true" />{usageNumber(counts.calls)}
-          <small>{usageNumber(counts.requests)} lần gửi · {usageNumber(counts.errors)} lượt lỗi</small>
+          <meter min={0} max={max} value={counts.requests} aria-hidden="true" />{usageNumber(counts.requests)}
+          <small>{usageNumber(counts.errors)} lượt lỗi</small>
         </td>
         <td className={`usage-numeric${counts.totalTokens === null ? " usage-muted" : ""}`}>
           {usageNumber(counts.totalTokens)}
@@ -54,31 +53,34 @@ function Breakdown({ title, rows }: { title: string; rows: Group[] }) {
 function Trends({ report }: { report: UsageReport }) {
   const hourly = report.bucketHours === 1;
   const period = hourly ? "giờ" : "ngày";
-  const point = (at: string) => ({ label: bucketLabel(at, hourly), detail: bucketMoment(at, hourly) });
-  const calls: ChartPoint[] = report.summary.calls ? report.byTime.map((row) => ({
-    ...point(row.at), values: [row.calls - row.errors, row.errors],
-  })) : [];
-  const tokens: ChartPoint[] = report.byTime.map((row) => ({
-    ...point(row.at), values: [row.inputTokens, row.outputTokens], partial: row.missingUsage > 0,
+  // The first bucket can be partial in a rolling window. Keep its data, but show only the requested number of ticks.
+  const tickCount = hourly ? 24 : report.range === "7d" ? 7 : report.byTime.length;
+  const point = (at: string, index: number) => ({
+    label: index < report.byTime.length - tickCount ? undefined : bucketLabel(at, hourly),
+    detail: bucketMoment(at, hourly),
+  });
+  const requests: ChartPoint[] = report.byTime.map((row, index) => ({ ...point(row.at, index), value: row.requests }));
+  const tokens: ChartPoint[] = report.byTime.map((row, index) => ({
+    ...point(row.at, index), value: !row.requests && report.summary.totalTokens !== null ? 0 : row.totalTokens,
+    hint: row.missingUsage ? `${usageNumber(row.missingUsage)} lượt thiếu số liệu token` : undefined,
   }));
-  const hours: ChartPoint[] = !hourly && report.summary.calls ? report.byHourOfDay.map((row) => {
+  const hours: ChartPoint[] = report.byHourOfDay.map((row) => {
     const label = `${String(row.hour).padStart(2, "0")}:00`;
-    return { label, detail: label, values: [row.calls] };
-  }) : [];
+    return { label, detail: label, value: row.requests };
+  });
   const missing = report.summary.missingUsage;
   const tokenNote = missing > 0 ? `${usageNumber(missing)} lượt thiếu số liệu token. Biểu đồ chỉ tính phần nhà cung cấp đã báo.` : undefined;
   const models = report.byModel;
+  const axis = hourly ? "hours" : report.range === "7d" ? "week" : "month";
+  const requestEmpty = requests.some((point) => point.value) ? undefined : empty;
+  const tokenEmpty = tokens.every((point) => point.value === null) ? requestEmpty ?? "Chưa có số liệu token." : undefined;
   return <div className="admin-usage-grid">
-    <UsageChart title={`Lượt gọi theo ${period}`} points={calls} empty={empty}
-      series={[{ name: "Thành công", tone: "calls" }, { name: "Lỗi", tone: "errors" }]} />
-    <UsageChart title={`Token theo ${period}`} points={tokens}
-      empty={report.summary.calls ? "Chưa có số liệu token vào hoặc token ra." : empty} note={tokenNote}
-      series={[{ name: "Token vào", tone: "input" }, { name: "Token ra", tone: "output" }]} />
-    {!hourly && <UsageChart title="Phân bố theo giờ trong ngày" points={hours} empty={empty}
-      series={[{ name: "Lượt gọi", tone: "calls" }]} />}
+    <UsageChart title={`Requests theo ${period}`} metric="Requests" points={requests} axis={axis} empty={requestEmpty} />
+    <UsageChart title={`Token theo ${period}`} metric="Token" points={tokens} axis={axis} empty={tokenEmpty} note={tokenNote} />
+    {!hourly && <UsageChart title="Phân bố theo giờ trong ngày" metric="Requests" points={hours} axis="hours" empty={report.summary.requests ? undefined : empty} />}
     <Breakdown title="Theo tác vụ" rows={report.byOperation.map((row) => ({ id: row.operation, label: row.operation, counts: row }))} />
     {models.length > 1 && <Breakdown title="Theo model" rows={models.map((row) => ({
-      id: JSON.stringify([row.provider, row.model]), label: `${row.model} · ${row.provider}`, counts: row,
+      id: JSON.stringify([row.provider, row.model]), label: `${row.model} (${row.provider})`, counts: row,
     }))} />}
   </div>;
 }
@@ -94,7 +96,7 @@ export function AiUsage({ range, onRange }: RangeProps) {
     <div className="admin-usage-toolbar">
       <UsageRangePicker range={range} onRange={onRange} />
       <span className="admin-usage-note" role="status">{loading || (!report && !error) ? "Đang tải thống kê…" : report &&
-        <time dateTime={report.toAt} title={fullMoment(report.toAt)}>Cập nhật lúc {clockTime(report.toAt)}</time>}</span>
+        <>Cập nhật lúc <time dateTime={report.toAt}>{fullMoment(report.toAt)}</time></>}</span>
       <a className="button button-primary" href={logHref}>Nhật ký lượt gọi</a>
       <UsageRefresh loading={loading} onRefresh={refresh} />
     </div>
@@ -103,8 +105,7 @@ export function AiUsage({ range, onRange }: RangeProps) {
       <Summary stats={report.summary} />
       <div className="admin-usage-context">
         <span>Giờ thống kê: {timezone}</span>
-        {singleModel && <span>Model: {singleModel.model} · {singleModel.provider}</span>}
-        {range === "24h" && <span>Chọn 7 ngày hoặc 30 ngày để xem phân bố theo giờ trong ngày.</span>}
+        {singleModel && <span>Model: {singleModel.model} ({singleModel.provider})</span>}
       </div>
       <Trends report={report} />
       <section className="admin-usage-panel admin-usage-recent" aria-label="Lượt gọi gần đây">

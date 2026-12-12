@@ -92,7 +92,7 @@ test("writer stages four edits and reviewer can inspect and approve all four", a
   const panel = page.getByRole("region", { name: "Đề xuất làm mới bài cũ" });
   await panel.getByText("Soạn bản viết lại").click();
   const paths = ["title", "excerpt", "content.0.heading", "content.0.paragraphs.0"];
-  const labels = ['Tiêu đề', 'Mở bài', 'Đề mục 1', `Đoạn 1 · ${before.content[0].heading}`];
+  const labels = ['Tiêu đề', 'Mở bài', 'Đề mục 1', `Đoạn 1: ${before.content[0].heading}`];
   for (const [index, path] of paths.entries()) {
     const field = panel.getByRole("textbox", { name: labels[index], exact: true });
     if (!(await field.count())) await panel.getByLabel("Thêm trường khác").selectOption(path);
@@ -112,7 +112,7 @@ test("writer stages four edits and reviewer can inspect and approve all four", a
     const reviewPage = await reviewer.newPage();
     await reviewPage.goto("/#articles/a3");
     const diff = reviewPage.getByRole("region", { name: "Đề xuất làm mới bài cũ" });
-    await diff.locator("summary").filter({ hasText: `Đoạn 1 · ${before.content[0].heading}` }).click();
+    await diff.locator("summary").filter({ hasText: `Đoạn 1: ${before.content[0].heading}` }).click();
     await expect(diff.locator("ins").last()).toHaveText("Nội dung kiểm thử content.0.paragraphs.0");
     await diff.getByRole("button", { name: "Duyệt áp dụng" }).click();
     await expect(diff).toHaveCount(0);

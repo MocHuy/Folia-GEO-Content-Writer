@@ -127,7 +127,7 @@ export default function ArticleAssignment({
                           (member) => member.username === previous,
                         ) && (
                           <option value={previous} disabled>
-                            {previous} · Đã đổi vai trò
+                            {previous}, đã đổi vai trò
                           </option>
                         )}
                       {choices.map((member) => (

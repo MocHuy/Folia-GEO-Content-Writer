@@ -12,7 +12,7 @@ export default function SampleArticle({ inWorkspace = false, navigate }: {
       <div className="sample-disclosure">
         <FileText size={16} />
         <span>
-          Bài minh họa · Chỉ đọc
+          Bài minh họa, chỉ đọc
         </span>
       </div>
       <h1>Cách bảo quản trà thảo mộc tại nhà</h1>
@@ -41,7 +41,7 @@ export default function SampleArticle({ inWorkspace = false, navigate }: {
           <hr />
           <h3>Nguồn [1]</h3>
           <p>
-            Hướng dẫn bảo quản Hiên Trà · Tài liệu minh họa
+            Hướng dẫn bảo quản Hiên Trà (tài liệu minh họa)
           </p>
           <blockquote>
             “Bảo quản nơi khô ráo, tránh nắng; đóng kín sau khi dùng.”

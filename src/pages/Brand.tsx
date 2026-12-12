@@ -4,6 +4,9 @@ import { Globe, Loader2, Save, Sparkles } from "lucide-react";
 import type { Brand as BrandType } from "../types";
 import { api } from "../api";
 import WordPressConnection from "../features/wordpress/WordPressConnection";
+import DeleteNewsroom from "../features/dashboard/DeleteNewsroom";
+
+type BrandTab = "profile" | "integrations" | "danger";
 
 export default function Brand({
   brand,
@@ -14,6 +17,7 @@ export default function Brand({
   showConnection = false,
   newsroom,
   onEditProfile,
+  onDeleted,
 }: {
   brand: BrandType;
   refresh: () => Promise<void>;
@@ -21,12 +25,16 @@ export default function Brand({
   onDirtyChange: (dirty: boolean) => void;
   readOnly?: boolean;
   showConnection?: boolean;
-  newsroom?: { name: string; owner: string; role: string; articleCount: number; sourceCount: number };
+  newsroom?: { id: string; name: string; owner: string; role: string; articleCount: number; sourceCount: number };
   onEditProfile?: () => void;
+  onDeleted?: (roomId: string, storagePending: boolean) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<"profile" | "integrations">(
+  const canDelete = newsroom?.role === "owner" && !readOnly && !!onDeleted;
+  const tabs: BrandTab[] = canDelete ? ["profile", "integrations", "danger"] : ["profile", "integrations"];
+  const [selectedTab, setActiveTab] = useState<BrandTab>(
     showConnection ? "integrations" : "profile",
   );
+  const activeTab = tabs.includes(selectedTab) ? selectedTab : "profile";
   const [form, setForm] = useState(brand);
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -80,7 +88,9 @@ export default function Brand({
         onKeyDown={event => {
           if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
             event.preventDefault();
-            const next = event.key === 'Home' ? 'profile' : event.key === 'End' ? 'integrations' : activeTab === 'profile' ? 'integrations' : 'profile';
+            const index = tabs.indexOf(activeTab);
+            const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[tabs.length - 1]
+              : tabs[(index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length];
             setActiveTab(next);
             document.getElementById(`${id}-${next}`)?.focus();
           }
@@ -105,7 +115,19 @@ export default function Brand({
           <Globe size={15} />
           Kết nối WordPress
         </button>
+        {canDelete && <button
+          id={`${id}-danger`} aria-controls={`${id}-danger-panel`} tabIndex={activeTab === "danger" ? 0 : -1}
+          role="tab" aria-selected={activeTab === "danger"} className="brand-tab-btn"
+          onClick={() => setActiveTab("danger")}
+        >Vùng nguy hiểm</button>}
       </div>
+
+      {activeTab === "danger" && canDelete && newsroom && onDeleted && (
+        <div role="tabpanel" id={`${id}-danger-panel`} aria-labelledby={`${id}-danger`}>
+          <DeleteNewsroom key={newsroom.id} newsroomId={newsroom.id}
+            onDeleted={pending => onDeleted(newsroom.id, pending)} />
+        </div>
+      )}
 
       {activeTab === "profile" && (
         brand.profileRef && newsroom && !readOnly ? <div className="brief-clarification-card">

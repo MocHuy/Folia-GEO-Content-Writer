@@ -40,7 +40,7 @@ def evaluate_brand_projection(record: dict) -> tuple[dict, list[str]]:
     for key, (lo, hi) in REQUIRED_BRAND_FIELDS.items():
         value = attrs[key]
         if not isinstance(value, str) or not lo <= len(value.strip()) <= hi or key in document['missing_info']:
-            blockers.append(f'Thiếu/chưa đủ {key} cho Writer ({lo}–{hi} ký tự).')
+            blockers.append(f'Thiếu/chưa đủ {key} cho Writer ({lo} đến {hi} ký tự).')
     if document['errors']:
         blockers.append('BrandProfile còn lỗi chưa xử lý.')
     brand = {key: attrs[key] or '' for key in ('name', 'tagline', 'description', 'audience', 'voice')}

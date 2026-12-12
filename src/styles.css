@@ -100,8 +100,8 @@ svg {
   color: var(--amber);
 }
 .metadata-dot {
-  padding: 0 7px;
-  color: var(--control-line);
+  padding: 0 4px 0 0;
+  color: var(--muted);
 }
 .eyebrow {
   font-size: 12px;
