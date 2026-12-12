@@ -81,6 +81,9 @@ type Job = {
   analysis_agent?: { analysed: number; verified: number; first_try: number; needs_review: number; unavailable: number } | null;
   pricing?: { input: number; output: number; source: string | null; cost: number | null; covered: number; total: number } | null;
   stop_reason: string | null;
+  resumed_at?: string | null;
+  /** Finished tasks worth another try; null when there are none or the model setup has changed. */
+  retry?: { answers: number; analyses: number } | null;
   calls: number;
   charged_tokens: number;
   limits: { max_calls: number; max_tokens: number };
@@ -501,7 +504,7 @@ function Results({ job }: { job: Job }) {
     {job.result.origin === "fixture" && <p className="visibility-notice">Dữ liệu mô phỏng dùng để thử luồng, không phải câu trả lời thật của AI.</p>}
     {job.stop_reason === "budget" && <p className="visibility-notice">Lần đo đã dừng vì chạm giới hạn. Tăng giới hạn ở cuối trang để chạy tiếp.</p>}
     {job.stop_reason === "model_changed" && <p className="visibility-notice">Cần cấu hình lại model và phiên bản phép đo ban đầu để tiếp tục.</p>}
-    {job.stop_reason === "task_errors" && <p className="visibility-notice">Một số lượt hỏi không có câu trả lời. Mở thẻ Câu trả lời, chọn câu và lượt tương ứng để xem lỗi.</p>}
+    {job.stop_reason === "task_errors" && <p className="visibility-notice">Một số lượt hỏi không có câu trả lời. Mở thẻ Câu trả lời, chọn câu và lượt tương ứng để xem lỗi.{job.retry && " Có thể chạy lại các lượt này ở cuối trang."}</p>}
     {(running || progress.failed > 0 || progress.pending > 0) && <div className="visibility-progress" role="status">
       <span>{running ? "Đang hỏi AI" : "Đã xử lý"} <strong>{progress.succeeded + progress.failed}/{progress.total} lượt</strong></span>
       <progress value={progress.succeeded + progress.failed} max={progress.total} aria-label="Tiến độ đo" />
@@ -536,7 +539,8 @@ function Results({ job }: { job: Job }) {
     </div>
     {tabs.some(([id]) => id === "groups") && <div {...panel("groups")}><Groups job={job} onOpenAnswer={openAnswer} /></div>}
     {tabs.some(([id]) => id === "report") && <div {...panel("report")}>
-      <VisibilityReport jobId={job.config.id} onOpenAnswer={openAnswer} /></div>}
+      {/* A run taken up again reads its reports anew: the old ones now say so. */}
+      <VisibilityReport key={job.resumed_at} jobId={job.config.id} onOpenAnswer={openAnswer} /></div>}
 
     <div {...panel("answers")}><section className="vr-inspect" aria-label="Đối chiếu câu trả lời" ref={inspect} tabIndex={-1}>
       {/* Turn and question stay in reach while reading two long answers side by side. */}
@@ -887,6 +891,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     : running ? "Đang có một lần đo chạy. Chờ lần đo này xong."
     : "";
   const stopped = job?.stop_reason === "budget" || job?.stop_reason === "model_changed";
+  const retry = !running && !stopped ? job?.retry : null;
   const showSetup = setupOpen || (!!options && !history.length && !jobId);
 
   const setup = options && <section className="visibility-setup" aria-label="Cấu hình phép đo">
@@ -1022,6 +1027,13 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     {!showSetup && jobId && !job && <p role="status" className="visibility-muted">Đang tải lần đo…</p>}
     {!showSetup && job && <section className="visibility-card" aria-label="Kết quả lần đo">
       <Results key={jobId} job={job} />
+      {retry && <div className="visibility-resume">
+        <div className="visibility-actions">
+          <small>{[retry.answers && `${retry.answers} lượt chưa có câu trả lời`, retry.analyses && `${retry.analyses} câu trả lời chưa phân tích được`].filter(Boolean).join(", ")}.
+            {" "}Chỉ chạy lại những lượt này, phần đã xong giữ nguyên.</small>
+          <button type="button" className="button button-secondary" disabled={busy} onClick={() => void start(true)}>Chạy lại lượt lỗi</button>
+        </div>
+      </div>}
       {stopped && <div className="visibility-resume">
         {job.stop_reason === "budget" && <div className="visibility-fields">
           <label>Lời gọi tối đa mới<input type="number" min={job.limits.max_calls} value={resumeCalls} onChange={event => setResumeCalls(Number(event.target.value))} /></label>

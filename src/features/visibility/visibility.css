@@ -413,6 +413,20 @@
 .vr-report-table :is(th, td):first-child { padding-left: 0; text-align: left; }
 .vr-report-table thead th { background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
 .vr-report-table tbody tr { box-shadow: 0 -1px 0 var(--line); }
+.vr-report-journal :is(th, td) { text-align: left; vertical-align: top; }
+.vr-report-journal :is(th, td):first-child { width: 48px; }
+.vr-report-journal :is(th, td):last-child { width: 88px; text-align: right; color: var(--muted); }
+.vr-report-journal small { display: block; color: var(--muted); font-size: 12px; }
+.vr-report-journal tr:is([data-status="denied"], [data-status="error"], [data-status="refused"], [data-status="invalid"]) td:nth-child(3) { color: var(--amber); }
+.vr-report-packs table { max-width: 40rem; }
+.vr-report-packs caption { padding-bottom: 4px; font-size: 13px; font-weight: 600; text-align: left; }
+.vr-report-packs [data-passed="true"] { color: var(--green); }
+.vr-report-packs [data-passed="false"] { color: var(--amber); }
+.vr-report-body .vr-report-checks { gap: 6px 24px; padding: 0; list-style: none; }
+.vr-report-checks li { display: flex; align-items: center; gap: 8px; }
+.vr-report-checks svg { flex: none; }
+.vr-report-checks [data-passed="true"] svg { color: var(--green); }
+.vr-report-checks [data-passed="false"] svg { color: var(--amber); }
 .vr-review { margin-top: 12px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--amber-pale); color: var(--amber); font-size: 13px; }
 .vr-review > summary { font-weight: 600; cursor: pointer; }
 .vr-review ul { margin: 6px 0 0; padding-left: 18px; }

@@ -22,6 +22,7 @@ from ..n5_repository import encode, revision_data
 from .prompt_dedup import set_meta
 from ..runtime import ACTIVE
 from ..shared.crypto_utils import digest, now
+from ..shared.heartbeat import Heartbeat
 from ..source_repository import normalized_content_hash
 
 SCHEMA = (
@@ -54,6 +55,9 @@ SCHEMA = (
 )
 REPEATS = 3
 MAX_RETRIES = 3
+# A live call renews its lease, so a killed worker blocks the queue for this long at most.
+LEASE_SECONDS = 90
+HEARTBEAT_SECONDS = 20
 MAX_PROMPTS = 100
 # One answer plus, with the analysis agent, a first analysis and its repairs.
 MAX_CALLS = MAX_PROMPTS * REPEATS * len(PHASES) * (MAX_RETRIES + 1) * (2 + agent.MAX_REPAIRS)
@@ -157,7 +161,9 @@ class VisibilityJobs:
         self.engine = AnswerEngine(client)
         self.clock = clock
         self.reports = VisibilityReports(self)
-        self.lease_seconds = max(240, 4 * getattr(client, "read_timeout", 120) + 60)
+        self.lease_seconds, self.heartbeat_seconds = LEASE_SECONDS, HEARTBEAT_SECONDS
+        # No call may keep its lease longer than this, however long its thread stays alive.
+        self.longest_call = max(240, 4 * getattr(client, "read_timeout", 120) + 60)
         with store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for query in (*SCHEMA, *REPORT_SCHEMA):
@@ -505,6 +511,7 @@ class VisibilityJobs:
             data = json.loads(raw)
             rows = [(state, json.loads(task)) for state, task in db.execute(
                 "SELECT state,data FROM visibility_tasks WHERE job_id=? ORDER BY position", (job_id,))]
+            retry = self.retry_counts(db, job_id) if status not in ("pending", "running") and self.configuration_current(data) else None
             trace, join = ("t.data", "LEFT JOIN visibility_traces t ON t.attempt_id=a.id ") if self.has_traces else ("NULL", "")
             attempt_rows = list(db.execute(
                 f"SELECT a.id,a.position,a.status,a.code,a.started_at,a.finished_at,a.reserved,a.charged,{trace} "
@@ -561,11 +568,12 @@ class VisibilityJobs:
                     {row["id"]: row["text"] for row in prompts["prompts"] if row["id"] in config["prompt_ids"]}, details, brand["attributes"],
                     next((item["content"] for item in data["corpus"]["after"] if item["origin"] == "article_revision"), "")),
                 "attempt_log": logs, "repeat_metrics": repeat_metrics, "delta_metrics": deltas,
-                "matched_share_of_voice": matched_voice, "stop_reason": stopped, "limits": data["limits"],
+                "matched_share_of_voice": matched_voice, "stop_reason": stopped, "resumed_at": data.get("resumed_at"), "limits": data["limits"],
                 "article_use": article_use(
                     terminal_artifacts,
                     next((item for item in data["corpus"]["after"] if item["origin"] == "article_revision"), None),
                     config["prompt_ids"], config["repeats"]),
+                "retry": retry if retry and any(retry.values()) else None,
                 "calls": len(logs), "charged_tokens": sum(item["charged_tokens"] for item in logs),
                 "article_title": data["article_title"], "brand_name": brand["attributes"]["name"],
                 "corpus_manifest": {phase: [source_manifest(item) for item in data["corpus"][phase]] for phase in PHASES},
@@ -612,11 +620,14 @@ class VisibilityJobs:
             if state in ("running", "pending"):
                 return {"id": job_id}
             data = json.loads(raw)
-            if state != "partial" or data["stopped_reason"] not in ("budget", "model_changed"):
+            stopped = state == "partial" and data["stopped_reason"] in ("budget", "model_changed")
+            if not stopped and not any(self.retry_counts(db, job_id).values()):
                 raise ApiError(409, "Lần đo này đã xử lý hết các tác vụ.")
             if not self.configuration_current(data):
                 raise ApiError(409, "Model hoặc phiên bản phép đo đã đổi nên chưa chạy tiếp được. Cấu hình lại model ban đầu, hoặc tạo lần đo mới.")
-            if data["stopped_reason"] == "budget":
+            if not stopped:
+                self.reopen(db, job_id)
+            elif data["stopped_reason"] == "budget":
                 limits = budgets(body)
                 existing = data["limits"]
                 if (any(limits[key] < existing[key] for key in ("max_calls", "max_tokens"))
@@ -624,8 +635,36 @@ class VisibilityJobs:
                     raise ApiError(400, "Tăng ít nhất một giới hạn và giữ nguyên hoặc tăng giới hạn còn lại.")
                 data["limits"] = limits
             data["stopped_reason"] = None
+            data["resumed_at"] = now()  # Reports written before this moment hold older figures.
             db.execute("UPDATE visibility_jobs SET state='running',data=? WHERE id=?", (encode(data), job_id))
         return {"id": job_id}
+
+    @staticmethod
+    def unread(task):
+        """An answer whose analysis never came back readable; the code's own count stands in for it."""
+        return ((task.get("artifact") or {}).get("analysis") or {}).get("agent", {}).get("status") == "unavailable"
+
+    @classmethod
+    def retry_counts(cls, db, job_id):
+        """Finished tasks worth another try: answers that failed and analyses that could not be read."""
+        rows = [(state, json.loads(raw)) for state, raw in db.execute(
+            "SELECT state,data FROM visibility_tasks WHERE job_id=? AND state IN ('failed','succeeded')", (job_id,))]
+        return {"answers": sum(state == "failed" for state, _ in rows), "analyses": sum(state == "succeeded" and cls.unread(task) for state, task in rows)}
+
+    def reopen(self, db, job_id):
+        """Queue only those tasks again. Saved answers, the cache, past calls and the limits stay as they are."""
+        for position, state, raw in list(db.execute("SELECT position,state,data FROM visibility_tasks WHERE job_id=? AND state IN ('failed','succeeded')", (job_id,))):
+            task = json.loads(raw)
+            if state == "succeeded":
+                if not self.unread(task):
+                    continue
+                # The answer is already paid for, so only its analysis runs again.
+                artifact, cached = task.pop("artifact"), task.pop("cache_attempt", None)
+                artifact["analysis"].pop("agent")
+                task.update(draft=artifact, answer_attempts=0, cached=[cached] if cached else [])
+            task.update(earlier_attempts=task.get("earlier_attempts", 0) + task.get("attempts", 0), attempts=0)
+            task.pop("errors", None)
+            db.execute("UPDATE visibility_tasks SET state='pending',ready_at=0,data=? WHERE job_id=? AND position=?", (encode(task), job_id, position))
 
     def configuration_current(self, data):
         config = data["config"]
@@ -681,6 +720,16 @@ class VisibilityJobs:
                 return
             db.execute("UPDATE visibility_jobs SET state='running',lease=?,lease_until=? WHERE id=?",
                        (lease, timestamp + self.lease_seconds, job_id))
+        with self.heartbeat("UPDATE visibility_jobs SET lease_until=? WHERE id=? AND lease=?", job_id, lease):
+            self.run_task(job_id, position, lease, data, task, cache_key, analysing)
+
+    def heartbeat(self, query, key, lease):
+        def renew():
+            with self.store.connect() as db:
+                return db.execute(query, (self.clock() + self.lease_seconds, key, lease)).rowcount > 0
+        return Heartbeat(renew, self.heartbeat_seconds, self.longest_call)
+
+    def run_task(self, job_id, position, lease, data, task, cache_key, analysing):
         provider_id = str(uuid4())
         usage, artifact, code, retryable = {}, None, None, False
         if analysing:
@@ -833,6 +882,7 @@ class VisibilityJobs:
 
     @staticmethod
     def finish_task(db, job_id, position, task, *, artifact=None, code=None, cache_attempt=None, cache_hits=None):
+        task["attempts"] = task.get("attempts", 0) + task.pop("earlier_attempts", 0)
         # A call without reported tokens makes the task's total unknown, never zero.
         logs = [json.loads(row[0] or "{}") for row in db.execute(
             "SELECT t.data FROM visibility_attempts a LEFT JOIN visibility_traces t ON t.attempt_id=a.id "

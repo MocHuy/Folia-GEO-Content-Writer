@@ -85,3 +85,60 @@ def test_killed_process_resumes_without_asking_finished_calls_again(tmp_path, ha
     assert len(lines(log)) - 1 + len(client.requests) + len(client.analyses) == 12
     after = {(item["prompt_id"], item["phase"], item["repeat"]): json.dumps(item["response"]) for item in detail["result"]["tasks"]}
     assert all(after[key] == value for key, value in saved.items())
+
+
+def test_killed_report_worker_resumes_from_the_saved_reads(tmp_path):
+    from backend.domains.brand import visibility_report_agent as reader
+    from backend.tests.test_visibility_reports import Reporter, measured
+    log = tmp_path / "calls.log"
+    client = Reporter()
+    worker, clock, _, user, job = measured(tmp_path, client)
+    worker.reports.create(job, {"confirm_provider": True, "request_id": "report-0001"}, user)
+    started = clock.value
+    script = REPORT_CHILD.replace("CLOCK", str(started))
+    child = subprocess.Popen([sys.executable, "-c", script, str(tmp_path / "agent.sqlite3"), str(log), "3"], cwd=ROOT,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        deadline = time.monotonic() + 60
+        while len(lines(log)) < 3:
+            assert child.poll() is None, child.stderr.read().decode("utf-8", "replace")[-2000:]
+            assert time.monotonic() < deadline, "the child never reached the call"
+            time.sleep(0.05)
+    finally:
+        child.kill()
+        child.communicate()
+    worker.reports.step()
+    assert client.reads == []  # The dead worker's lease still holds.
+    clock.value = started + worker.lease_seconds + 1
+    for _ in range(6):
+        worker.step()
+        clock.value += 8
+    saved = worker.reports.list(job)["reports"][0]
+    assert saved["state"] == "completed"
+    assert [call["status"] for call in saved["trace"]["calls"]] == ["succeeded", "succeeded", "interrupted", "succeeded", "succeeded"]
+    # Two turns were saved by the dead process; only the cut one is asked again, and no tool runs twice.
+    assert len(client.reads) == 1 and len(client.prompts) == 1
+    tools = [step["tool"] for step in saved["trace"]["agent"]["steps"]]
+    assert len(tools) == len(set(tools)) and tools[-1] == reader.FINISH
+
+
+REPORT_CHILD = '''
+import sys, time
+from backend.api.visibility_jobs import VisibilityJobs
+from backend.app import create_app
+from backend.tests.test_visibility_reports import Reporter
+database, log, hang_at = sys.argv[1], sys.argv[2], int(sys.argv[3])
+class Logged(Reporter):
+    count = 0
+    def json(self, system, user, schema, name, maxTokens):
+        self.count += 1
+        with open(log, "a", encoding="utf-8") as file:
+            file.write(name + "\\n")
+        if self.count == hang_at:
+            time.sleep(600)
+        return super().json(system, user, schema, name, maxTokens)
+client = Logged()
+worker = VisibilityJobs(create_app(database, ai_client=client).state.store, client, clock=lambda: CLOCK)
+while True:
+    worker.step()
+'''

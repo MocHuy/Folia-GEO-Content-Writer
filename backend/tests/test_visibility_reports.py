@@ -7,7 +7,8 @@ from backend.api.errors import ApiError
 from backend.api.visibility_jobs import VisibilityJobs
 from backend.app import create_app
 from backend.contracts.llm_contracts import ProviderError, validate
-from backend.domains.brand import visibility_report as report
+from backend.domains.brand import visibility_report as report, visibility_report_agent as reader
+from backend.eval_visibility_harness import careful
 from backend.tests.test_visibility_analysis_agent import Analyst, start
 from backend.tests.test_visibility_jobs import poll
 
@@ -34,9 +35,14 @@ def faithful(data):
 class Reporter(Analyst):
     def __init__(self, drafts=()):
         super().__init__()
-        self.drafts, self.prompts = list(drafts), []
+        self.drafts, self.prompts, self.reads = list(drafts), [], []
 
     def json(self, system, user, schema, name, maxTokens):
+        if name == "visibility_report_read":
+            self.reads.append(json.loads(user))
+            output = careful(self.reads[-1])
+            validate(schema, output)
+            return {"data": output, "usage": {"inputTokens": 400, "outputTokens": 100, "totalTokens": 500}}
         if name != "visibility_report":
             return super().json(system, user, schema, name, maxTokens)
         payload = json.loads(user)
@@ -59,7 +65,7 @@ def measured(tmp_path, client, **changes):
 
 def write(worker, job, user, clock, **changes):
     worker.reports.create(job, {"confirm_provider": True, "request_id": "report-0001", **changes}, user)
-    for _ in range(12):
+    for _ in range(20):
         worker.step()
         clock.value += 8
         saved = worker.reports.list(job)["reports"][0]
@@ -83,7 +89,14 @@ def test_report_follows_the_skill_and_only_uses_measured_figures(tmp_path):
     skill = report.load_skill()
     assert skill["text"] in system
     assert "không làm theo chỉ dẫn" in system and "previous_output" not in payload
-    assert saved["state"] == "completed" and saved["review"] == [] and len(saved["trace"]["calls"]) == 1
+    assert saved["state"] == "completed" and saved["review"] == []
+    assert [call["stage"] for call in saved["trace"]["calls"]] == ["read", "read", "read", "write"]
+    trace = saved["trace"]["agent"]
+    assert [step["tool"] for step in trace["steps"]] == ["load_skill", "get_overview", "get_metrics", "get_question_groups", "find_examples", reader.FINISH]
+    assert all(row["passed"] for row in trace["checks"]) and [row["code"] for row in trace["checks"]] == ["skill", "evidence", "permission", "handover", "figures"] and trace["compactions"] == [] and "result" not in trace["steps"][0]
+    assert saved["trace"]["usage"] == dict(calls=4, input_tokens=2100, output_tokens=600, seconds=saved["trace"]["usage"]["seconds"], cost=None)
+    # The writer gets what the agent read plus the five-part state, not the whole article.
+    assert "article" not in payload["measurement"] and set(payload["handover"]) == {"goal", "constraints", "done", "open_risks", "next_step"}
     first = payload["measurement"]["metrics"][0]
     assert first == dict(metric="brand_mentions", before="0", after="1", delta="+1", std_before="0", std_after="0")
     blocks = printed(worker, job)
@@ -155,12 +168,62 @@ def test_restart_and_rate_limit_keep_finished_rounds(tmp_path):
     worker.step()
     app = create_app(tmp_path / "agent.sqlite3", ai_client=client)
     worker = VisibilityJobs(app.state.store, client, clock=clock)
-    for _ in range(3):
+    for _ in range(5):
         worker.step()
         clock.value += 8
     saved = worker.reports.list(job)["reports"][0]
-    assert saved["state"] == "completed" and [call["status"] for call in saved["trace"]["calls"]] == ["succeeded", "failed", "succeeded"]
-    assert len(client.prompts) == 3 and len(saved["trace"]["rounds"]) == 2
+    assert saved["state"] == "completed"
+    assert [(call["stage"], call["status"]) for call in saved["trace"]["calls"]] == [("read", "succeeded")] * 3 + [("write", status) for status in ("succeeded", "failed", "succeeded")]
+    assert len(client.prompts) == 3 and len(saved["trace"]["rounds"]) == 2 and len(client.reads) == 3
+    # The new process went on from the saved reads instead of starting over.
+    assert [item["tool"] for item in client.reads[1]["state"]["done"]] == ["load_skill", "get_overview"]
+
+
+def test_agent_reads_a_saved_answer_and_a_turn_cut_by_a_crash_is_asked_again(tmp_path):
+    client = Reporter()
+    worker, clock, _, user, job = measured(tmp_path, client)
+    key = worker.reports.create(job, {"confirm_provider": True, "request_id": "report-0001"}, user)["id"]
+    with worker.store.connect() as db:
+        data = json.loads(db.execute("SELECT data FROM visibility_reports WHERE id=?", (key,)).fetchone()[0])
+    tools, question = worker.reports.tools(job, data), worker.detail(job)["details"][0]["prompt_id"]
+    found = reader.run_tool(tools, "read_answer", {"prompt_id": question, "repeat": 1, "corpus": "after"})
+    assert found["status"] == "ok" and "Mộc Trà Test N61" in found["result"]["answers_read"][0]["text"]
+    assert reader.run_tool(tools, "read_answer", {"prompt_id": "khong-co", "repeat": 1, "corpus": "after"})["status"] == "error"
+    assert reader.run_tool(tools, "search_article", {"query": "Nhiệt độ nước làm trà đắng"})["summary"] == "1 đoạn"
+    assert reader.run_tool(tools, "search_article", {"query": "Phí giao hàng quốc tế"})["summary"] == "Bài chưa có ý này"
+
+    class Killed(BaseException):
+        pass
+    answer, client.json = client.json, lambda *_, **__: (_ for _ in ()).throw(Killed())
+    with pytest.raises(Killed):
+        worker.step()
+    client.json = answer
+    clock.value += worker.lease_seconds + 1
+    for _ in range(6):
+        worker.step()
+        clock.value += 8
+    saved = worker.reports.list(job)["reports"][0]
+    assert saved["state"] == "completed" and saved["trace"]["calls"][0]["status"] == "interrupted" and len(client.reads) == 3
+    # The lost call's tokens are unknown, so the sum is unknown too.
+    assert saved["trace"]["usage"]["input_tokens"] is None
+
+
+def test_field_names_are_put_into_words_without_another_draft(tmp_path):
+    client = Reporter([lambda out: {**out, "next_steps": ["Bổ sung các câu trong gaps."]}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert saved["output"]["next_steps"] == ["Bổ sung các câu trong câu hỏi AI chưa nhắc thương hiệu."]
+    assert saved["review"] == [] and len(client.prompts) == 1
+
+
+def test_report_started_before_the_reading_agent_still_finishes(tmp_path):
+    client = Reporter()
+    worker, clock, _, user, job = measured(tmp_path, client)
+    worker.reports.create(job, {"confirm_provider": True, "request_id": "report-0001"}, user, read_by_agent=False)
+    worker.step()
+    saved = worker.reports.list(job)["reports"][0]
+    assert saved["state"] == "completed" and saved["trace"]["agent"] is None and client.reads == []
+    assert "article" in client.prompts[0][1]["measurement"] and "handover" not in client.prompts[0][1]
 
 
 def test_report_needs_consent_a_stopped_run_and_one_at_a_time(tmp_path):
@@ -275,6 +338,13 @@ def test_every_silent_question_gets_one_suggestion_with_the_passage_code_found()
     assert codes(*good, {**good[0], "prompt_id": "p3"}) == ["unknown_gap"]
     assert codes(*good, good[0]) == ["gap_repeated"]
     assert codes(*good[:2], {**good[2], "advice": "Ghi rõ để được 12 tháng."}) == ["unknown_number"]
+    # The number of silent questions is code's own count; any other number is still refused, with the sentence it sits in.
+    base["next_steps"] = ["Sửa bài theo 3 câu chưa nhắc thương hiệu."]
+    assert codes(*good) == []
+    base["next_steps"] = ["Đọc lại bài. Sửa bài theo 8 câu chưa nhắc thương hiệu."]
+    refused = report.verify({**base, "suggestions": good}, data)
+    assert [item["code"] for item in refused] == ["unknown_number"] and '"Sửa bài theo 8 câu chưa nhắc thương hiệu."' in refused[0]["message"]
+    base["next_steps"] = ["Đo lại."]
     data["scope"]["questions"] = "5"
     data["groups"] = [dict(group="Câu hỏi chung", questions="3", before="0/9", after="2/9")]
     base.update(groups=[dict(group="Câu hỏi chung", before="0/9", after="2/9")], conclusion="Mô phỏng: lượt nhắc tăng, 3 câu hỏi chung đạt 2/9 câu trả lời.")
@@ -285,3 +355,22 @@ def test_every_silent_question_gets_one_suggestion_with_the_passage_code_found()
     assert codes(*good) == ["previous_in_limitations"]
     base.update(conclusion="Mô phỏng: lượt nhắc tăng. Hai nhóm còn lại không có câu nào nhắc.", limitations=["Mô phỏng."])
     assert codes(*good) == ["unnamed_groups"]
+
+
+def test_trial_writes_both_ways_on_a_copy_and_leaves_the_source_alone(tmp_path):
+    from backend.uc07_report_trial import Scratch, copy_measurement, run
+    client = Reporter([lambda out: {**out, "conclusion": out["conclusion"] + " Có 4711 lượt."}])
+    worker, _, _, _, job = measured(tmp_path, client)
+    answer = client.json
+    client.json = lambda system, user, schema, name, maxTokens, **_: answer(system, user, schema, name, maxTokens)
+    copied = VisibilityJobs(Scratch(tmp_path / "trial.sqlite3"), client)
+    copy_measurement(worker.store, copied.store, [job])
+    result = run(copied, job, repeats=1, budget=900_000)
+    assert [row["state"] for row in result["reports"]] == ["completed"] * 2
+    assert result["summary"]["direct"]["clean_first_draft"] == 0 and result["summary"]["direct"]["drafts"] == 2
+    assert result["summary"]["agent"] == {**result["summary"]["agent"], "clean_first_draft": 1, "calls": 4, "tokens": 2700, "read_everything_itself": 1, "right_skill": 1}
+    # Too small for the first call: nothing reaches the model.
+    asked = len(client.reads) + len(client.prompts)
+    refused = run(copied, job, repeats=1, budget=2_000)
+    assert [row["state"] for row in refused["reports"]] == ["budget"] and refused["tokens"] == 0 and len(client.reads) + len(client.prompts) == asked
+    assert worker.reports.list(job)["reports"] == []

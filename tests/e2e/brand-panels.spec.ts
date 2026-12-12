@@ -502,7 +502,7 @@ test('a pending response can continue within the same newsroom',async({page})=>{
  expect(result).toEqual(['/api/brand-profiles/source/prompts','/api/b04/inputs']);
 });
 
-async function mountVisibility(page: Page, mode: "setup" | "results" | "running") {
+async function mountVisibility(page: Page, mode: "setup" | "results" | "running" | "errors") {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.setContent('<html><body><div id="root"></div></body></html>');
   await page.evaluate(value => {
@@ -658,6 +658,13 @@ test("UC07 report is written on request and compared with an earlier run", async
   await report.getByText("Phạm vi và cách tính").click();
   await expect(report.getByText("số lần tên thương hiệu xuất hiện", { exact: false })).toBeVisible();
   const file = page.waitForEvent("download");
+  await report.getByText("Agent đã làm gì").click();
+  const journal = report.getByRole("table", { name: "Các bước agent đã chọn" });
+  await expect(journal.getByRole("row")).toHaveCount(4);
+  await expect(journal.getByRole("row", { name: /wp_publish/ })).toContainText("Bị từ chối, không có quyền");
+  await expect(report.getByText("4 lời gọi model, 23.300 token, 14 giây, 0,0046 USD.", { exact: false })).toBeVisible();
+  await expect(report.getByRole("table", { name: "Nén ngữ cảnh" }).getByRole("row").last()).toHaveText(/2\s*9\.944\s*2\.578\s*74%\s*Đạt/);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-journal-1440.png", fullPage: true });
   await report.getByRole("button", { name: "Tải PDF" }).click();
   expect((await file).suggestedFilename()).toMatch(/^bao-cao-do-hien-dien-12122026-\d{4}\.pdf$/);
   // An example opens the answer it talks about, question and turn included.
@@ -689,6 +696,22 @@ test("UC07 report is written on request and compared with an earlier run", async
   // Report tables fit the card instead of hiding the After column behind a scroll.
   expect(await page.locator(".vr-report-table").evaluateAll(boxes => Math.max(...boxes.map(box => box.scrollWidth - box.clientWidth)))).toBeLessThanOrEqual(0);
   await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-390.png", fullPage: true });
+});
+
+test("UC07 asks only the failed tasks again", async ({ page }) => {
+  await mountVisibility(page, "errors");
+  await expect(page.getByText("1 lượt chưa có câu trả lời, 2 câu trả lời chưa phân tích được.", { exact: false })).toBeVisible();
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-retry-1440.png", fullPage: true });
+  // The report written from eleven turns says nothing until the run goes on, then names itself as the old one.
+  await page.getByRole("tab", { name: "Báo cáo" }).click();
+  const report = page.getByRole("region", { name: "Báo cáo", exact: true });
+  await expect(report.getByText("Viết lúc 12/12/2026", { exact: false })).toBeVisible();
+  await expect(report.getByText("viết trước khi lần đo chạy tiếp", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: "Chạy lại lượt lỗi" }).click();
+  await expect(page.getByRole("button", { name: "Chạy lại lượt lỗi" })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).workflowCalls.filter((call: any) => call.path.endsWith("/resume")).length)).toBe(1);
+  await expect(report.getByText("lúc mới xong 11/12 lượt", { exact: false })).toBeVisible();
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-outdated-1440.png", fullPage: true });
 });
 
 test("UC07 shows provisional figures from finished pairs while a run is still going", async ({ page }) => {
