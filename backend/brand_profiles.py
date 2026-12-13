@@ -33,6 +33,11 @@ def version_number(value, allow_zero=False):
     return value
 
 
+def profile_source(profile):
+    """A newsroom shows two profiles: the one typed for the newsroom and the latest one read from a brief."""
+    return 'brief' if any(source['kind'] == 'brief' for source in profile['sources']) else 'newsroom'
+
+
 def checked_profile(value):
     """Compatibility HTTP boundary: map domain validation to the existing 400."""
     try:
@@ -68,6 +73,16 @@ class BrandProfilesAPI:
     def admin(user):
         if not user or user.get('role') not in ('admin', 'owner'):
             raise ApiError(403, 'Chỉ admin được phân tích/lưu/kích hoạt hồ sơ thương hiệu.')
+
+    def newest_version(self, profile):
+        """Last stored version number; 409 when `profile` is no longer the current one of its source.
+
+        Both sources share one version sequence, so saving one never overwrites the other."""
+        versions = [record['profile'] for record in self.repo.brand_versions(profile['id'])]
+        own = [item for item in versions if profile_source(item) == profile_source(profile)]
+        if not own or own[-1]['version'] != profile['version']:
+            raise ApiError(409, 'Hồ sơ đã đổi phiên bản. Hãy mở bản mới nhất.')
+        return versions[-1]['version']
 
     def dispatch(self, path, method, body, user):
         if method != 'GET':
@@ -144,7 +159,7 @@ class BrandProfilesAPI:
             return {'active': active, 'brandHash': brand_hash, 'items': [
                 {'id': item['profile']['id'], 'version': item['profile']['version'],
                  'name': item['profile']['attributes']['name'], 'profileHash': item['profileHash'],
-                 'origin': item['origin'], 'createdBy': item['createdBy'], 'createdAt': item['createdAt']}
+                 'source': profile_source(item['profile']), 'origin': item['origin'], 'createdBy': item['createdBy'], 'createdAt': item['createdAt']}
                 for item in self.repo.brand_versions()]}
         if path == 'brand-profiles' and method == 'POST':
             if set(body) != {'profile', 'expectedVersion'}:
@@ -187,18 +202,17 @@ class BrandProfilesAPI:
         if set(body) - {'source'} != {'attributes'}:
             raise ApiError(400, 'Chỉ nhận các trường hồ sơ cần sửa.')
         previous = record['profile']
-        latest = self.repo.brand_versions(previous['id'])[-1]['profile']
-        if latest['version'] != previous['version']:
-            raise ApiError(409, 'Hồ sơ đã đổi phiên bản. Hãy mở bản mới nhất.')
+        newest = self.newest_version(previous)
         try:
-            document = checked_profile(edit_profile(previous, body['attributes'], body.get('source', 'edit')))
+            edited = edit_profile(previous, body['attributes'], body.get('source', 'edit'))
+            document = checked_profile(dict(edited, version=newest + 1))
         except BrandDomainError as error:
             raise ApiError(400, error.message) from None
         snapshot = (record.get('analysis') or {}).get('workspaceBrand')
         analysis = {'manualEdit': True}
         if snapshot is not None:
             analysis['workspaceBrand'] = snapshot
-        saved = self.repo.save_brand_profile(document, expected_version=previous['version'],
+        saved = self.repo.save_brand_profile(document, expected_version=newest,
                                             actor=user['username'], origin='user', analysis=analysis)
         return {'profile': document, 'saved': {'id': document['id'], 'version': document['version'],
                                                 'profileHash': saved['profileHash']},
@@ -216,23 +230,25 @@ class BrandProfilesAPI:
         if existing_id is not None:
             if not isinstance(existing_id, str) or not re.fullmatch(ID, existing_id) or expected < 1:
                 raise ApiError(400, 'profileId/expectedVersion không hợp lệ.')
-            versions = self.repo.brand_versions(existing_id)
-            if not versions or versions[-1]['profile']['version'] != expected:
+            viewed = next((record['profile'] for record in self.repo.brand_versions(existing_id)
+                           if record['profile']['version'] == expected), None)
+            if viewed is None:
                 raise ApiError(409, 'BrandProfile đã đổi phiên bản trước khi phân tích.')
+            expected = self.newest_version(viewed)
         elif expected:
             raise ApiError(400, 'Hồ sơ mới phải dùng expectedVersion=0.')
         if not self.client:
             raise ApiError(503, 'Chưa cấu hình AI để phân tích brief; không dùng fixture thay thế.')
         # No workspace/database lock is held over provider I/O.
         try:
-            result = analyze_brief_two_step(body['brief'], self.client)
+            result = analyze_brief_two_step(body['brief'], self.client, keep_readable=True)
         except BriefAnalysisError as error:
             status = 400 if error.attempts == 0 else 502
             return JSONResponse({'error': str(error), 'code': error.code, 'attempts': error.attempts,
                                  'issues': error.issues, 'trace': error.trace}, status_code=status)
         document = checked_profile(result['profile'])
         if existing_id:
-            document = checked_profile(carry_website_sources(document, versions[-1]['profile']))
+            document = checked_profile(carry_website_sources(document, viewed))
             document.update(id=existing_id, version=expected + 1)
         result = {**result, 'profile': document}
         record = self.repo.save_brand_profile(document, expected_version=expected, actor=user['username'],
@@ -246,10 +262,11 @@ class BrandProfilesAPI:
         fields = set(body)
         if fields not in ({'url'}, {'url', 'selected'}, {'url', 'discover'}, {'selected_sources'}):
             raise ApiError(400, 'Cần URL hoặc URL và danh sách đoạn trích đã chọn.')
-        versions = self.repo.brand_versions(profile_id)
-        if not versions or versions[-1]['profile']['version'] != version:
+        profile = next((record['profile'] for record in self.repo.brand_versions(profile_id)
+                        if record['profile']['version'] == version), None)
+        if profile is None:
             raise ApiError(409, 'Hồ sơ đã đổi phiên bản. Hãy mở bản mới nhất.')
-        profile = versions[-1]['profile']
+        newest = self.newest_version(profile)
         saving = 'selected' in body or 'selected_sources' in body
         if not saving and not self.client:
             raise ApiError(503, 'Chưa cấu hình AI để đọc thông tin từ website.')
@@ -283,8 +300,8 @@ class BrandProfilesAPI:
             raise ApiError(status, str(error)) from None
         except ValueError as error:
             raise ApiError(409, str(error)) from None
-        document['version'] = version + 1
-        record = self.repo.save_brand_profile(document, expected_version=version, actor=user['username'],
+        document['version'] = newest + 1
+        record = self.repo.save_brand_profile(document, expected_version=newest, actor=user['username'],
                                              origin='user')
         return {'profile': document, 'saved': {'id': document['id'], 'version': document['version'],
                                                'profileHash': record['profileHash']}}

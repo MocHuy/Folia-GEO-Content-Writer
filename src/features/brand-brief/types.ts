@@ -33,6 +33,17 @@ export interface BriefAnalysisResult {
   manualEdit?: boolean;
   attempts: number;
   repairs: number;
+  /** Fields the brief mentions but AI could not tie to its exact words; left empty for the user to check. */
+  unreadFields?: string[];
+}
+
+export type ProfileSource = "newsroom" | "brief";
+export const profileSourceLabels: Record<ProfileSource, string> = {
+  newsroom: "Từ thông tin tòa soạn", brief: "Từ brief",
+};
+/** The newsroom keeps two profiles on screen: the one typed for it and the latest one read from a brief. */
+export function profileSource(profile: Pick<BrandProfile, "sources">): ProfileSource {
+  return profile.sources.some(source => source.kind === "brief") ? "brief" : "newsroom";
 }
 
 export type BriefAnalyzer = (brief: string, previous?: { id: string; version: number }) => Promise<BriefAnalysisResult>;

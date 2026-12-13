@@ -323,6 +323,42 @@ def test_analysis_does_not_hold_workspace_lock_or_overwrite_newer_profile(tmp_pa
     assert client.get(path(second)).json()['profile'] == second
 
 
+def test_newsroom_and_brief_profiles_never_replace_each_other(tmp_path):
+    class Fixture(DemoBriefClient):
+        origin = 'fixture'
+
+    _, client = make_client(tmp_path, Fixture())
+    current = client.get('/api/brand-profiles/from-workspace').json()
+    first = client.post('/api/brand-profiles/from-workspace', json={
+        'expectedBrandHash': current['brandHash'], 'personas': [{'name': 'Lan', 'need': 'Cần chọn trà dễ pha.'}]}).json()['profile']
+
+    def analyze(expected):
+        return client.post('/api/brand-profiles/analyze', json={
+            'brief': DEMO_BRIEF, 'profileId': first['id'], 'expectedVersion': expected})
+
+    def edit(document, tagline):
+        return client.post(path(document) + '/edit', json={'attributes': {'tagline': tagline}})
+
+    brief = analyze(1).json()['profile']
+    assert brief['version'] == 2
+    # The newsroom profile stays editable after a brief, and the brief stays the latest of its own kind.
+    edited = edit(first, 'Trà cho ngày mới').json()['profile']
+    assert edited['version'] == 3 and edited['attributes']['name'] == first['attributes']['name']
+    assert client.get(path(brief)).json()['profile'] == brief
+    assert edit(first, 'Ghi đè bản cũ').status_code == 409
+    # A new brief can start from either profile; only an outdated one is refused.
+    assert analyze(1).status_code == 409
+    again = analyze(3).json()['profile']
+    assert again['version'] == 4
+    assert edit(brief, 'Sửa brief cũ').status_code == 409
+    changed = edit(again, 'Từ brief').json()['profile']
+    assert changed['version'] == 5
+    items = client.get('/api/brand-profiles').json()['items']
+    assert [(item['version'], item['source']) for item in items] == [
+        (1, 'newsroom'), (2, 'brief'), (3, 'newsroom'), (4, 'brief'), (5, 'brief')]
+    assert client.get(path(edited)).json()['profile'] == edited
+
+
 def test_api_errors_safely_preserve_limits_and_b02_failures(tmp_path):
     class Broken:
         def json(self, **kwargs):

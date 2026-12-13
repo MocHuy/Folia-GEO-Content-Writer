@@ -143,7 +143,7 @@ test("saved profile remains visible during edit, pending request, failure and re
     name: "Hồ sơ thương hiệu hiện tại",
   });
   await expect(heading).toBeVisible();
-  await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
+  await page.getByText("Xem, sửa hoặc nhập brief khác", { exact: true }).click();
   const brief = page.getByRole("textbox", {
     name: "Brief thương hiệu",
     exact: true,
@@ -171,14 +171,14 @@ test("saved profile remains visible during edit, pending request, failure and re
   await expect(page.getByRole("alert")).toContainText("Trích xuất thất bại");
   await expect(heading).toBeVisible();
   await expect(brief).toHaveValue(text);
-  await expect(page.getByText("Đã lưu, hồ sơ v1", { exact: true })).toBeVisible();
+  await expect(page.locator(".brief-state").getByText("Đã lưu", { exact: true })).toBeVisible();
   await page.evaluate(() => {
     (window as any).briefMode = "success";
   });
   await page
     .getByRole("button", { name: "Phân tích brief", exact: true })
     .click();
-  await expect(page.getByText("Đã lưu, hồ sơ v2", { exact: true })).toBeVisible();
+  await expect(page.locator(".brief-state").getByText("Đã lưu", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Dùng hồ sơ này" }),
