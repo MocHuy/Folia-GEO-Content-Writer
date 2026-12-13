@@ -121,9 +121,10 @@ export function NewsroomMembers({ newsroomId, inline = false }: { newsroomId: st
     const combined = [...recipients];
     for (const username of usernames) {
       if (combined.some(item => item.username.toLowerCase() === username.toLowerCase())) continue;
-      const valid = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/.test(username);
+      // Invitations also accept existing handles created under the old rules.
+      const valid = /^[a-zA-Z0-9_.-]{1,32}$/.test(username);
       combined.push({ username, email: "", status: valid ? "unchecked" : "invalid",
-        error: valid ? "" : "Mã cần 3-32 ký tự không dấu, bắt đầu bằng chữ hoặc số." });
+        error: valid ? "" : "Nhập tên tài khoản không dấu, không có khoảng trắng. Tài khoản mới chỉ dùng a-z, A-Z, 0-9, . và _, tối đa 30 ký tự; không bắt đầu/kết thúc bằng . hoặc có hai dấu . liên tiếp." });
     }
     setRecipients(combined);
     setAccountName("");
@@ -219,7 +220,7 @@ export function NewsroomMembers({ newsroomId, inline = false }: { newsroomId: st
 
   const inviteForm = (
       <form onSubmit={inviteMembers}>
-        <label htmlFor={usernameId}>Mã tài khoản</label>
+        <label htmlFor={usernameId}>Tên tài khoản</label>
         <div className="member-add-row">
           <div className="newsroom-member-handle">
             <span aria-hidden="true">@</span>

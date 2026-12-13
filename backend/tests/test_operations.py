@@ -131,7 +131,7 @@ async def test_only_admin_can_filter_journal_by_owner_and_newsroom(tmp_path, any
     async with owner, outsider, admin:
         assert (await owner.get(endpoint)).status_code == 401
         for client, username in ((owner, 'journal_owner'), (outsider, 'journal_other')):
-            credentials = {'username': username, 'password': 'password123'}
+            credentials = {'username': username, 'password': 'Folia sample password 2026!'}
             app.state.auth.register(**credentials)
             assert (await client.post('/api/auth/login', json=credentials)).status_code == 200
         room = (await owner.post('/api/newsrooms', json=room_payload('Nhật ký thử'))).json()['id']

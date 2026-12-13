@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const password = "password123";
+const password = "Folia sample password 2026!";
 const brand = { name: "Hiên Trà", description: "Thông tin và kiến thức về trà thảo mộc", audience: "Bạn đọc quan tâm đến trà", voice: "Rõ ràng, gần gũi" };
 
 for (const width of [1280, 390]) {

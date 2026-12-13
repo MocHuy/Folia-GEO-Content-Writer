@@ -4,6 +4,7 @@ from contextlib import contextmanager
 
 from .workspace import Store
 from ..llm.usage_log import USAGE_SCHEMA_SQL
+from ..account_security import SCHEMA as ACCOUNT_SECURITY_SCHEMA
 
 POSTGRES_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS workspace_meta (
@@ -150,6 +151,8 @@ CREATE TABLE IF NOT EXISTS chunk_embeddings (
     created_at TIMESTAMPTZ NOT NULL
 );
 """
+
+POSTGRES_SCHEMA_SQL += '\n' + ';\n'.join(ACCOUNT_SECURITY_SCHEMA) + ';\n'
 
 POSTGRES_TRIGGERS_SQL = """
 CREATE OR REPLACE FUNCTION prevent_modification() RETURNS TRIGGER AS $$

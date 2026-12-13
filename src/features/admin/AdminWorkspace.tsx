@@ -18,6 +18,8 @@ import OperationLog from "../operations/OperationLog";
 import { KnowledgeModelEvaluation } from "./KnowledgeModelEvaluation";
 import { FactCheckEvaluation } from "./FactCheckEvaluation";
 import "./admin.css";
+import { Modal } from '../../components';
+import { AccountSecuritySettings } from '../public/PasswordSecurity';
 
 const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
   { id: "users", name: "Người dùng", icon: UsersIcon },
@@ -45,9 +47,13 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
 }) {
   const title = tabs.find((tab) => tab.id === page)?.name;
   const [usageRange, setUsageRange] = useState<UsageRange>("24h");
+  const [securityOpen, setSecurityOpen] = useState(false);
   const readingUsageLog = page === "usage" && usageLog;
   return (
     <div className="app-shell full-layout">
+      <Modal open={securityOpen} onOpenChange={setSecurityOpen} title="Bảo mật tài khoản">
+        <AccountSecuritySettings hideHeading />
+      </Modal>
       <a className="skip-link" href="#admin-main" onClick={(event) => {
         event.preventDefault();
         document.getElementById("admin-main")?.focus();
@@ -64,6 +70,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
           <WorkspaceNavigation tabs={tabs} activeId={page} onSelect={(id) => navigate(`admin/${id}`)} />
           <div className="topbar-right">
             <span className="admin-username">{username}</span>
+            <button type="button" className="button button-secondary" onClick={() => setSecurityOpen(true)}>Bảo mật tài khoản</button>
             <button type="button" className="icon-button" title="Đăng xuất" aria-label="Đăng xuất" onClick={onLogout}>
               <LogOut size={17} />
             </button>

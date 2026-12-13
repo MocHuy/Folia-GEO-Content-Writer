@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Loader2, WifiOff } from "lucide-react";
 import BrandMark, { BrandName } from "../../BrandMark";
 import { ApiError, post } from "../../api";
 import type { User } from "../../auth";
+import { PasswordReset, RecoveryCodes } from "./PasswordSecurity";
 import RegistrationForm from "./RegistrationForm";
 
 type FieldName = "username" | "password";
@@ -25,6 +26,8 @@ export default function Login({
   const [error, setError] = useState<LoginError | null>(null);
   const [pending, setPending] = useState(false);
   const [signedIn, setSignedIn] = useState<User | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [resetting, setResetting] = useState(false);
   const [registering, setRegistering] = useState(initialRegister);
   const [showPassword, setShowPassword] = useState(false);
   const usernameInput = useRef<HTMLInputElement>(null);
@@ -45,14 +48,14 @@ export default function Login({
   }, [error]);
 
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || recoveryCodes.length) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(() => onLogin(signedIn), reducedMotion ? 180 : 500);
     return () => window.clearTimeout(timer);
-  }, [onLogin, signedIn]);
+  }, [onLogin, signedIn, recoveryCodes]);
 
   const validateForm = (): LoginError | null => {
-    if (!trimmedUsername) return { field: "username", message: "Vui lòng nhập email hoặc mã tài khoản." };
+    if (!trimmedUsername) return { field: "username", message: "Vui lòng nhập email hoặc Tên tài khoản." };
     if (!password) return { field: "password", message: "Vui lòng nhập mật khẩu." };
     return null;
   };
@@ -84,8 +87,11 @@ export default function Login({
         setError({
           field: "password",
           credentials: true,
-          message: "Email, mã tài khoản hoặc mật khẩu chưa đúng.",
+          message: "Email, Tên tài khoản hoặc mật khẩu chưa đúng.",
         });
+      } else if (cause instanceof ApiError && cause.status === 429) {
+        const seconds = (cause.payload as { retryAfter?: number })?.retryAfter;
+        setError({ message: seconds ? `Đã thử quá nhiều lần. Thử lại sau khoảng ${Math.ceil(seconds / 60)} phút.` : message });
       } else if (message.includes("Không kết nối") || message.includes("Máy chủ chưa sẵn sàng")) {
         setError({ connection: true, message: "Chưa thể kết nối với Folia. Hãy thử lại sau ít phút." });
       } else {
@@ -167,17 +173,20 @@ export default function Login({
               <ArrowLeft size={14} aria-hidden="true" /> Về trang giới thiệu
             </button>
           </header>
-          {registering ? <RegistrationForm invitation={invitation} onLogin={onLogin}
+          {recoveryCodes.length ? <RecoveryCodes codes={recoveryCodes} onDone={() => setRecoveryCodes([])} />
+          : resetting ? <PasswordReset onBack={() => setResetting(false)} />
+          : registering ? <RegistrationForm invitation={invitation} onLogin={(user, codes) => { setSignedIn(user); setRecoveryCodes(codes); setRegistering(false); }}
             onSwitch={email => { setUsername(email); setRegistering(false); setError(null); }} /> : <>
           <p className="login-kicker">Không gian biên tập</p>
           <h1 id="login-title">{actionText}</h1>
-          <p className="login-subtitle">Đăng nhập bằng email hoặc mã tài khoản của bạn.</p>
+          <p className="login-subtitle">Đăng nhập bằng email hoặc Tên tài khoản của bạn.</p>
           <form className="login-form" onSubmit={submit} noValidate>
             <div className="login-field-group">
               <div className="login-field" data-invalid={error?.field === "username" || undefined}>
                 <input
                   id="login-username"
                   name="username"
+                  maxLength={254}
                   ref={usernameInput}
                   autoComplete="username"
                   autoCapitalize="none"
@@ -194,7 +203,7 @@ export default function Login({
                   autoFocus
                   disabled={isBusy}
                 />
-                <label htmlFor="login-username">Email hoặc @mã tài khoản</label>
+                <label htmlFor="login-username">Email hoặc Tên tài khoản</label>
               </div>
 
             </div>
@@ -204,6 +213,7 @@ export default function Login({
                 <input
                   id="login-password"
                   name="password"
+                  maxLength={1000}
                   ref={passwordInput}
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
@@ -261,6 +271,8 @@ export default function Login({
             </button>
             <p className="sr-only" role="status">{statusText}</p>
           </form>
+          <button type="button" className="login-switch-action" disabled={isBusy}
+            onClick={() => { setResetting(true); setPassword(""); setError(null); }}>Quên mật khẩu?</button>
           <div className="login-switch">
             <span>Chưa có tài khoản?</span>
             <button

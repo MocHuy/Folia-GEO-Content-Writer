@@ -12,7 +12,7 @@ for (const [width, outcome, status] of [
 ] as const) {
   test(`questions navigation shows ${outcome} on ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 820 });
-    const account = { username: `sidebar_${Date.now().toString(36)}`, password: "password123" };
+    const account = { username: `sidebar_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
     expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
     expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
     const room = await page.request.post("/api/newsrooms", { data: {

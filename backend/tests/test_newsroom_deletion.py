@@ -8,7 +8,7 @@ from backend.app import create_app
 from backend.tests.test_newsrooms import invite_collaborator, room_payload
 
 
-PASSWORD = "password123"
+PASSWORD = "Folia sample password 2026!"
 
 
 def login(app, username):

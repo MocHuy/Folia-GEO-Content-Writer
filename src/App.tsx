@@ -910,6 +910,7 @@ export default function App() {
         open={helpOpen}
         onOpenChange={setHelpOpen}
         title="Sử dụng Folia"
+        className="help-dialog"
         description="Tìm tòa soạn, cộng tác và làm việc với bài viết."
       >
         <div className="help-content">

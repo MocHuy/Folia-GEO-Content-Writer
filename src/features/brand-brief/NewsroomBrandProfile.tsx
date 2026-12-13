@@ -35,7 +35,7 @@ export default function NewsroomBrandProfile({ workspace, onSaved, onBrief, onEd
 
   const incomplete = rows.filter(row => !row.name.trim() || !row.need.trim()).length;
   const fields: [string, string | undefined][] = [
-    ["Tên thương hiệu", brand.name], ["Giới thiệu", brand.description],
+    ["Giới thiệu", brand.description],
     ["Khách hàng mục tiêu", brand.audience], ["Giọng thương hiệu", brand.voice],
     ["Khẩu hiệu", brand.tagline], ["Từ cấm", brand.forbidden],
   ];
@@ -82,7 +82,7 @@ export default function NewsroomBrandProfile({ workspace, onSaved, onBrief, onEd
 
   return <section className="brand-profile-view" aria-label="Hồ sơ tòa soạn hiện tại">
     <div className="brand-profile-head">
-      <h2>Hồ sơ thương hiệu hiện tại</h2>
+      <div className="brand-profile-identity"><span>Hồ sơ thương hiệu hiện tại</span><h2>{brand.name}</h2></div>
       <div className="brand-heading-actions">
         <button ref={editButton} type="button" className="button button-secondary" disabled={busy || !!draft} onClick={startEdit}>
           <Pencil size={14} aria-hidden="true" />Chỉnh sửa
@@ -107,7 +107,7 @@ export default function NewsroomBrandProfile({ workspace, onSaved, onBrief, onEd
         </dl>
       </section>
       <form onSubmit={review} className="brand-profile-personas">
-        <h3>Chân dung khách hàng</h3>
+        <div className="brand-personas-heading"><h3>Chân dung khách hàng</h3><span>{rows.length - incomplete}/{rows.length} hoàn tất</span></div>
         <p className="brand-profile-note">Cần ít nhất {MIN_PERSONAS} chân dung. Điền tên hoặc nhãn và nhu cầu của từng người hoặc nhóm.</p>
         <PersonaRows min={MIN_PERSONAS} model={personas} disabled={busy} />
         <div className="brand-profile-actions brand-profile-submit">

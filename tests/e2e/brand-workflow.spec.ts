@@ -8,7 +8,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   // One journey through profile, questions and dedup with about seven reloads: it passes in 42 to 48 s,
   // so the shared 45 s budget failed it at whichever step was running. Each step keeps its own expect timeout.
   test.setTimeout(90_000);
-  const account = { username: `brand_${Date.now().toString(36)}`, password: "password123" };
+  const account = { username: `brand_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
   expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const workspace = await page.request.post("/api/newsrooms", {
@@ -409,7 +409,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
 });
 
 test("the newsroom profile supplies B03 and Writer without re-entering the brief", async ({ page }) => {
-  const account = { username: "shared_" + Date.now().toString(36), password: "password123" };
+  const account = { username: "shared_" + Date.now().toString(36), password: "Folia sample password 2026!" };
   expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const existing = {
@@ -421,8 +421,11 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   const response = await page.request.post("/api/newsrooms", { data: { name: "Nếp Giấy Blog", brand: existing } });
   const room = await response.json();
   const headers = { "X-Folio-Newsroom": room.id };
+  // Main now hides the article navigation until the newsroom has its first draft.
+  const draft = await page.request.post("/api/articles", { headers, data: { title: "Bản nháp kiểm thử hồ sơ", engine: "demo", run: false } });
+  expect(draft.status()).toBe(201);
   await page.goto("/#newsrooms/" + room.id + "/brand-workflow");
-  await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: existing.name, exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Thông tin hồ sơ", exact: true }).getByText(existing.description, { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveCount(0);
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
@@ -525,7 +528,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
 });
 
 test("manual edits to a versioned Brand profile stay inactive until applied", async ({ page }, testInfo) => {
-  const account = { username: `edit_brand_${Date.now().toString(36)}`, password: "password123" };
+  const account = { username: `edit_brand_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
   expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const response = await page.request.post("/api/newsrooms", {
@@ -605,7 +608,7 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
 });
 
 test("B02 automatically previews the homepage and only saves checked information", async ({ page }) => {
-  const account = { username: `website_${Date.now().toString(36)}`, password: "password123" };
+  const account = { username: `website_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
   expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const workspace = await page.request.post("/api/newsrooms", {

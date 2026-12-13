@@ -9,6 +9,7 @@ import type { Brand as BrandType } from "../../types";
 import { roleLabels, type User } from "../../auth";
 import { PageHeading } from "../../components";
 import type { NewsroomRole } from "../newsrooms/types";
+import { AccountSecuritySettings } from '../public/PasswordSecurity';
 
 export interface ProfileProps {
   user: User;
@@ -79,6 +80,7 @@ export default function Profile({
         </div>
 
         {/* Workspace Card */}
+        <div className="profile-security-panel"><AccountSecuritySettings /></div>
         {brand && <div className="profile-card profile-workspace-card">
           <div className="profile-card-header">
             <div className="profile-card-icon" aria-hidden="true">

@@ -1,5 +1,6 @@
 """Global administration endpoints, gated by the application middleware."""
 import json
+import asyncio
 import os
 from collections import Counter
 from datetime import datetime, timezone
@@ -52,6 +53,15 @@ def revoke_sessions(username: str, request: Request):
 @router.get("/errors")
 def errors(request: Request):
     return list(request.app.state.error_log.copy())
+
+
+@router.post('/users/{username}/recovery-code')
+async def issue_recovery(username: str, request: Request):
+    from .dependencies import parse_body
+    body = await parse_body(request, max_size=4096)
+    code = await asyncio.to_thread(request.app.state.auth.admin_recovery, request.state.user['username'],
+                                  body.get('password'), username, request.client.host if request.client else 'local')
+    return {'recoveryCode': code, 'expiresIn': 900}
 
 
 def _usage_offset(window: str, tz: str) -> int:

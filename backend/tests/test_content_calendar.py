@@ -44,7 +44,7 @@ def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path):
     path = tmp_path / 'workspace.sqlite3'
     app = create_app(path)
     client = TestClient(app, base_url='http://localhost')
-    credentials = {'username': 'calendar-owner', 'password': 'passphrase-test'}
+    credentials = {'username': 'calendar_owner', 'password': 'Folia sample password 2026!'}
     client.app.state.auth.register(**credentials)
     assert client.post('/api/auth/login', json=credentials).status_code == 200
 

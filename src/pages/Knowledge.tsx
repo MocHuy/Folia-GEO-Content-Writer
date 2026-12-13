@@ -1,6 +1,6 @@
 import WebsiteCollection from "../features/research/WebsiteCollection";
 import { useRef, useState } from "react";
-import { ArrowUpRight, FileText, Flag, Search, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, FileText, Flag, Search, X } from "lucide-react";
 import { Empty, Modal, dateLabel } from "../components";
 import SourceDetails from "../SourceDetails";
 import SourceManager from "../features/research/SourceManager";
@@ -293,7 +293,7 @@ function SharedKnowledge({
           Đổi bộ lọc hoặc thử từ khóa khác.
         </Empty>
       ) : (
-        <Empty title="Chưa có tài liệu thương hiệu" />
+        <div className="brand-materials-empty"><BookOpen size={28} aria-hidden="true" /><h2>Chưa có tài liệu thương hiệu</h2><p>Thu thập các trang từ website thương hiệu để tạo kho thông tin dùng chung cho tòa soạn.</p></div>
       )}
     </>
   );

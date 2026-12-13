@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../../api";
+import { validHandle } from "./account-handle";
 
 type Status = "" | "checking" | "free" | "taken" | "invalid" | "error";
 type Result = { value: string; status: Status; message: string };
@@ -8,7 +9,7 @@ export function useAvailability(field: "email" | "username", value: string) {
   const [result, setResult] = useState<Result>({ value: "", status: "", message: "" });
   const [revision, setRevision] = useState(0);
   const valid = field === "email" ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
-    : /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/.test(value);
+    : validHandle(value);
   const retry = useCallback(() => {
     setResult({ value: "", status: "", message: "" });
     setRevision(current => current + 1);

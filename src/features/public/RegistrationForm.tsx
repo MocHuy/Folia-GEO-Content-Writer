@@ -2,24 +2,30 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { ApiError, post } from "../../api";
 import { roleLabels, type User } from "../../auth";
+import { passwordPolicyError } from "./PasswordSecurity";
 import { useAvailability } from "./useAvailability";
+import { HANDLE_RULES } from "./account-handle";
 
 function suggestHandle(name: string) {
   return name.normalize("NFD").replace(/[đĐ]/g, letter => letter === "đ" ? "d" : "D")
-    .replace(/[^a-zA-Z0-9]/g, "").slice(0, 32);
+    .replace(/[^a-zA-Z0-9]/g, "").slice(0, 30);
 }
 
 type Invitation = { email: string; username: string; newsroomName: string; role: "writer" | "reviewer" | "editor_in_chief" };
 
 export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
   invitation?: string;
-  onLogin: (user: User) => void;
+  onLogin: (user: User, recoveryCodes: string[]) => void;
   onSwitch: (email: string) => void;
 }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [customHandle, setCustomHandle] = useState<string>();
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [touched, setTouched] = useState(false);
+  const [handleTouched, setHandleTouched] = useState(false);
+  const [emailTouched, setEmailTouched] = useState(false);
   const [visible, setVisible] = useState(false);
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -31,8 +37,10 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
   const handle = customHandle ?? suggestHandle(name);
   const handleCheck = useAvailability("username", handle);
   const emailCheck = useAvailability("email", email.trim());
+  const passwordError = passwordPolicyError(password);
+  const mismatch = !!confirm && confirm !== password;
   const ready = emailCheck.status === "free" && handleCheck.status === "free" && !!name.trim()
-    && password.length >= 8 && (!invitation || !!room);
+    && !passwordError && confirm === password && (!invitation || !!room);
 
   useEffect(() => {
     if (!invitation) return;
@@ -77,8 +85,9 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
     setBusy(true);
     setError("");
     try {
-      await post("/auth/register", { email, username: handle, displayName: name.trim(), password, otp: code, invitation });
-      onLogin(await post<User>("/auth/login", { username: email, password }));
+      const result = await post<{ recoveryCodes: string[] }>("/auth/register", { email, username: handle, displayName: name.trim(), password, otp: code, invitation });
+      onLogin(await post<User>("/auth/login", { username: email, password }), result.recoveryCodes);
+      setPassword(""); setConfirm("");
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 409) setSent(false);
       setError((cause as Error).message);
@@ -96,11 +105,13 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
         <div>
           <div className="login-field">
             <input id="register-email" type="email" autoComplete="email" placeholder=" " required maxLength={254}
-              value={email} readOnly={!!invitation} disabled={busy}
+              value={email} readOnly={!!invitation} disabled={busy} onBlur={() => setEmailTouched(true)}
+              aria-invalid={emailTouched && ['invalid', 'taken'].includes(emailCheck.status) || undefined}
+              aria-describedby={emailTouched && !['', 'free', 'checking'].includes(emailCheck.status) ? 'register-email-warning' : undefined}
               onChange={e => { setEmail(e.target.value); setError(""); setRemaining(0); setSentTo(""); }} />
             <label htmlFor="register-email">Email cá nhân</label>
           </div>
-          <Availability check={emailCheck} label="Email" />
+          <Availability check={emailCheck} label="Email" touched={emailTouched} id="register-email-warning" />
         </div>
         <div>
           <div className="registration-pair">
@@ -110,31 +121,45 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
               <label htmlFor="register-name">Tên hiển thị</label>
             </div>
             <div className="login-field registration-handle">
-              <input id="login-username" autoComplete="username" maxLength={32} value={handle} placeholder=" "
+              <input id="login-username" autoComplete="username" maxLength={100} value={handle} placeholder=" "
+                autoCapitalize="none" spellCheck={false} onBlur={() => setHandleTouched(true)}
+                aria-invalid={handleTouched && ['invalid', 'taken'].includes(handleCheck.status) || undefined}
+                aria-describedby={handleTouched && !['', 'free', 'checking'].includes(handleCheck.status) ? 'register-handle-warning' : undefined}
                 required disabled={busy} onChange={e => { setCustomHandle(e.target.value.replace(/^@/, "")); setError(""); }} />
-              <label htmlFor="login-username">Mã tài khoản</label>
+              <label htmlFor="login-username">Tên tài khoản</label>
               <span aria-hidden="true">@</span>
             </div>
           </div>
-          <small className="login-field-hint">Dùng tên cá nhân hoặc doanh nghiệp. Bạn có thể sửa mã @.</small>
-          <Availability check={handleCheck} label="Mã tài khoản" />
+          <Availability check={handleCheck} label="Tên tài khoản" touched={handleTouched} id="register-handle-warning" />
         </div>
         <div>
-          <div className="login-field login-password-field">
+          <div className="login-field login-password-field" data-invalid={touched && !!passwordError || undefined}>
             <input id="login-password" type={visible ? "text" : "password"} autoComplete="new-password"
               placeholder=" " required minLength={8} maxLength={1000} value={password}
-              disabled={busy} onChange={e => setPassword(e.target.value)} />
+              aria-describedby="register-password-hint" aria-invalid={touched && !!passwordError || undefined}
+              disabled={busy} onBlur={() => setTouched(true)} onChange={e => { setPassword(e.target.value); setError(""); }} />
             <label htmlFor="login-password">Mật khẩu</label>
             <button className="login-pw-toggle" type="button" onClick={() => setVisible(!visible)}
-              aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}>{visible ? <EyeOff /> : <Eye />}</button>
+              disabled={busy} aria-pressed={visible} aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}>{visible ? <EyeOff /> : <Eye />}</button>
           </div>
-          <small className="login-field-hint">Tối thiểu 8 ký tự</small>
+          <small id="register-password-hint" className="login-field-hint">Tối thiểu 8 ký tự, có ít nhất 1 chữ in hoa và 1 ký tự đặc biệt như @, ! hoặc $. Khoảng trắng không tính là ký tự đặc biệt.</small>
+          {touched && passwordError && <p className="login-field-hint is-warn" role="status">{passwordError}</p>}
+        </div>
+        <div>
+          <div className="login-field login-password-field" data-invalid={mismatch || undefined}>
+            <input id="register-confirm" type={visible ? "text" : "password"} autoComplete="new-password"
+              placeholder=" " required maxLength={1000} value={confirm} disabled={busy}
+              aria-invalid={mismatch || undefined} aria-describedby={mismatch ? "register-confirm-error" : undefined}
+              onChange={e => { setConfirm(e.target.value); setError(""); }} />
+            <label htmlFor="register-confirm">Nhập lại mật khẩu</label>
+          </div>
+          {mismatch && <p id="register-confirm-error" className="login-field-hint is-warn" role="status">Mật khẩu không khớp.</p>}
         </div>
       </> : <>
         <p className="login-subtitle">Nhập 6 số đã gửi đến <strong>{email}</strong>. Mã có hiệu lực trong 10 phút.</p>
         <div className="login-field">
           <input id="register-code" autoComplete="one-time-code" inputMode="numeric" value={code}
-            disabled={busy} autoFocus required placeholder=" " onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+            disabled={busy} autoFocus required placeholder=" " onChange={e => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setError(""); }} />
           <label htmlFor="register-code">Mã OTP</label>
         </div>
         <div className="registration-links">
@@ -156,13 +181,13 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
   </>;
 }
 
-function Availability({ check, label }: { check: ReturnType<typeof useAvailability>; label: string }) {
+function Availability({ check, label, touched, id }: { check: ReturnType<typeof useAvailability>; label: string; touched: boolean; id: string }) {
   const { status, message, retry } = check;
-  if (!status) return null;
-  const hint = status === "checking" ? "Đang kiểm tra…" : status === "free" ? label + " có thể sử dụng"
-    : status === "taken" ? label + " đã được sử dụng" : message || (label === "Email"
-      ? "Nhập địa chỉ email hợp lệ." : "Mã cần 3-32 ký tự không dấu, bắt đầu bằng chữ hoặc số.");
-  return <div role="status" className={`login-field-hint registration-availability ${status === "free" ? "is-valid" : status === "checking" ? "" : "is-warn"}`}>
+  if (!touched || !status || status === "free" || status === "checking") return null;
+  const hint = label === "Tên tài khoản" && ['invalid', 'taken'].includes(status)
+    ? (status === "taken" ? 'Tên tài khoản đã được sử dụng. ' : '') + HANDLE_RULES
+    : status === "taken" ? label + " đã được sử dụng" : message || "Nhập địa chỉ email hợp lệ, ví dụ ban@example.com.";
+  return <div id={id} role="status" className="login-field-hint registration-availability is-warn">
     <span>{hint}</span>
     {status === "error" && <button type="button" className="login-switch-action" onClick={retry}
       aria-label={`Kiểm tra lại ${label.toLowerCase()}`}>Thử lại</button>}

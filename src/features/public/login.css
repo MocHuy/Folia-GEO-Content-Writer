@@ -487,6 +487,23 @@
 .login-page .registration-links { display: flex; justify-content: space-between; gap: 12px; }
 .login-page .registration-availability { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .login-page .registration-invite { color: var(--accent-ink); padding: 12px; background: var(--accent-pale); border-radius: 8px; }
+.login-page .password-security { color: var(--login-ink); }
+.login-page .password-security > h2 { margin: 0; color: var(--login-ink); font-size: 20px; line-height: 1.4; }
+.login-page .password-security > p { margin: 12px 0 0; color: var(--login-muted); font-size: 13px; font-weight: 400; line-height: 1.7; }
+.login-page .password-security .form-stack { display: grid; gap: 16px; margin: 24px 0 0; padding: 0; }
+.login-page .password-security .form-stack > label { display: grid; gap: 8px; margin: 0; color: var(--login-ink); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.login-page .password-security .form-stack input { box-sizing: border-box; width: 100%; height: 44px; min-height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--login-control); border-radius: 6px; background: var(--login-field-surface); color: var(--login-ink); caret-color: var(--login-ink); font-size: 13px; line-height: 1.5; }
+.login-page .password-security .form-stack input:focus { border-color: var(--login-accent); }
+.login-page .password-security .form-stack input:focus-visible { outline: 2px solid var(--login-accent); outline-offset: 2px; }
+.login-page .password-security .form-stack .field-hint { margin: 0; color: var(--login-muted); font-size: 12px; line-height: 1.7; font-weight: 400; }
+.login-page .password-security .password-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 8px 0 0; }
+.login-page .password-actions > .button { justify-content: center; width: 100%; min-height: 44px; margin: 0; border-radius: 6px; font-size: 13px; }
+.login-page .password-actions > .button-primary { background: var(--login-accent); color: var(--login-action-ink); border-color: var(--login-accent); }
+.login-page .password-actions > .button-secondary { background: transparent; color: var(--login-ink); border: 1px solid var(--login-control); }
+.login-page .password-security .error-inline { margin: 0; padding: 0; color: var(--login-error-ink); font-size: 13px; line-height: 1.6; }
+.login-page .password-security .recovery-codes { margin: 24px 0; }
+.login-page .password-security .recovery-codes code { padding: 12px; background: var(--login-field-surface); color: var(--login-ink); border-color: var(--login-control); }
+.login-page .password-security > .password-reset-note { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--login-rule); font-size: 12px; }
 .login-page .login-submit[data-state="ready"]:disabled { opacity: .5; cursor: not-allowed; }
 .login-page #login-title + .login-form { margin-top: 20px; }
 @media (max-width: 480px) {

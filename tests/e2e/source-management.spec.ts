@@ -4,7 +4,7 @@ test.use({ reducedMotion: 'reduce' });
 
 test('compact source page supports sorting, pagination and contextual panels at desktop and mobile widths', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
-  const account = { username: `layout_${Date.now().toString(36)}`, password: 'password123' };
+  const account = { username: `layout_${Date.now().toString(36)}`, password: 'Folia sample password 2026!' };
   await page.request.post('/api/__qa/account', { data: account });
   await page.request.post('/api/auth/login', { data: account });
   const room = await (await page.request.post('/api/newsrooms', { data: { name: 'Tòa soạn kiểm thử giao diện', brand: {
@@ -101,12 +101,12 @@ test('compact source page supports sorting, pagination and contextual panels at 
   await manager.getByRole('button', { name: 'Danh sách tài liệu', exact: true }).click();
   await manager.getByRole('button', { name: 'Thêm tài liệu', exact: true }).click();
   const attachPanel = manager.getByRole('complementary', { name: 'Thêm tài liệu', exact: true });
-  await attachPanel.getByLabel('URL tài liệu', { exact: true }).fill('https://new-source.example/article');
-  await attachPanel.getByRole('button', { name: 'Kiểm tra và xét duyệt tên miền', exact: true }).click();
+  await attachPanel.getByLabel('Đường dẫn tài liệu', { exact: true }).fill('https://new-source.example/article');
+  await attachPanel.getByRole('button', { name: 'Kiểm tra', exact: true }).click();
   const discovery = manager.getByRole('complementary', { name: 'Khám phá và xét duyệt tài liệu', exact: true });
   await expect(discovery.getByLabel('URL cần đánh giá', { exact: true })).toHaveValue('https://new-source.example/article');
   await discovery.getByRole('button', { name: 'Đóng chi tiết', exact: true }).click();
-  await expect(attachPanel.getByLabel('URL tài liệu', { exact: true })).toHaveValue('https://new-source.example/article');
+  await expect(attachPanel.getByLabel('Đường dẫn tài liệu', { exact: true })).toHaveValue('https://new-source.example/article');
   await attachPanel.getByRole('button', { name: 'Đóng chi tiết', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -124,7 +124,7 @@ test('compact source page supports sorting, pagination and contextual panels at 
 
 test('source lists, internal citation drilldown, pinned update and archive impact', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
-  const account = { username: `source_${Date.now().toString(36)}`, password: 'password123' };
+  const account = { username: `source_${Date.now().toString(36)}`, password: 'Folia sample password 2026!' };
   expect((await page.request.post('/api/__qa/account', { data: account })).status()).toBe(201);
   await page.request.post('/api/auth/login', { data: account });
   const created = await page.request.post('/api/newsrooms', { data: { name: 'Nguồn kiểm thử', brand: {
@@ -160,7 +160,7 @@ test('source lists, internal citation drilldown, pinned update and archive impac
   await expect(manager).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: /Kho tri thức/ })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: 'Bài viết', exact: true })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Điều hướng tòa soạn' }).getByRole('button', { name: 'Bài viết', exact: true }).and(page.locator('[aria-current="page"]'))).toHaveCount(0);
   await manager.getByRole('button', { name: /^Tên miền/ }).click();
   await expect(manager.getByRole('cell', { name: 'Nguồn tin cậy', exact: true })).toBeVisible();
   await manager.getByRole('button', { name: /^URL/ }).click();
@@ -204,7 +204,7 @@ test('source lists, internal citation drilldown, pinned update and archive impac
 });
 
 test('article categories support multiple manual labels before a draft has content', async ({ page }) => {
-  const account = { username: `labels_${Date.now().toString(36)}`, password: 'password123' };
+  const account = { username: `labels_${Date.now().toString(36)}`, password: 'Folia sample password 2026!' };
   await page.request.post('/api/__qa/account', { data: account });
   await page.request.post('/api/auth/login', { data: account });
   const created = await page.request.post('/api/newsrooms', { data: { name: 'Chủ đề nhiều nhãn', brand: {

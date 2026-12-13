@@ -292,6 +292,9 @@ npm run dev
 
 Hệ thống được cấu hình sẵn 3 tài khoản mặc định phục vụ kiểm thử cục bộ:
 
+Tài khoản mới dùng mật khẩu tối thiểu 8 ký tự, có chữ in hoa và ký tự đặc biệt, và nhận mã khôi phục một lần. Có đổi mật khẩu trong Hồ sơ,
+khôi phục bằng mã và hỗ trợ cấp mã từ admin. Xem [luồng tài khoản và cấu hình HTTPS/domain](docs/architecture/authentication.md).
+
 | Tài khoản | Mật khẩu | Vai trò và phạm vi nghiệp vụ |
 | :--- | :--- | :--- |
 | **`admin`** | `123` | Quản trị viên hệ thống: Quản lý toàn bộ tài khoản Reviewer/Writer, can thiệp xử lý sự cố kỹ thuật (kẹt job xuất bản, chẩn đoán AI), cấu hình nhận diện thương hiệu và kết nối an toàn WordPress |

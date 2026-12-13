@@ -950,7 +950,7 @@ class Newsrooms:
             raise ApiError(400, "Vai trò không hợp lệ.")
         if self.membership(username, newsroom_id)["role"] != "owner":
             raise ApiError(403, "Chỉ chủ tòa soạn được gửi lời mời.")
-        raw = text(body.get("username"), "Email hoặc mã tài khoản", 3, 254)
+        raw = text(body.get("username"), "Email hoặc Tên tài khoản", 1, 254)
         handle = raw.removeprefix("@")
         with self.store.connect() as db:
             if "@" in handle and not raw.startswith("@"):
@@ -958,13 +958,13 @@ class Newsrooms:
                 handle = ""
                 target = mail.find_email(db, address)
             else:
-                if not mail.HANDLE.fullmatch(handle):
-                    raise ApiError(400, "Mã tài khoản không hợp lệ.")
                 target = mail.find_handle(db, handle)
+                if not target and not mail.HANDLE.fullmatch(handle):
+                    raise ApiError(400, mail.HANDLE_RULES)
                 if body.get("email"):
                     address = mail.email_address(body["email"])
                     if target:
-                        raise ApiError(409, "Mã tài khoản vừa được sử dụng. Hãy gửi lời mời bằng email.")
+                        raise ApiError(409, "Tên tài khoản vừa được sử dụng. Hãy gửi lời mời bằng email.")
                     target = mail.find_email(db, address)
                 elif not target:
                     raise ApiError(404, "Không tìm thấy tài khoản để mời.")
@@ -973,8 +973,8 @@ class Newsrooms:
         return mail.invite_by_email(auth, newsroom_id, username, address, handle, role)
 
     def invite_member(self, username, newsroom_id, invitee, role):
-        invitee = text(invitee, "Tên tài khoản", 3, 33).removeprefix("@")
-        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}", invitee):
+        invitee = text(invitee, "Tên tài khoản", 1, 33).removeprefix("@")
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,32}", invitee):
             raise ApiError(400, "Tên tài khoản không hợp lệ.")
         if role not in INVITED_ROLES:
             raise ApiError(400, "Chọn Người viết, Người duyệt hoặc Biên tập trưởng.")

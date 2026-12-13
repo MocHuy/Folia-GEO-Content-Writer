@@ -348,7 +348,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
         const values = stats[key] || [];
         const unit = key === 'domainCategories' ? 'tên miền' : key === 'urlCategories' ? 'URL' : 'bài';
         const shown = expandedStats.includes(key) ? values : values.slice(0, 5);
-        return <section className="source-stat-card" key={key}><header><h2>{name}</h2><span>{unit}</span></header>
+        return <section className={'source-stat-card' + (key === 'domains' || key === 'urls' ? ' source-stat-featured' : '')} key={key}><header><h2>{name}</h2><span>{unit}</span></header>
           {values.length > 0 ? <><div className="source-stat-leader"><span title={label(values[0].label)}>{key.includes('Categories') ? label(values[0].label) : values[0].label}</span><button aria-label={`${label(values[0].label)}: ${values[0].count} ${unit}`} onClick={() => { setSelected(null); setDomain(null); setDrill(values[0]); }}>{values[0].count}</button></div>
           <div className="source-stat-rows">{shown.slice(1).map(s => {
             const barWidth = s.count / Math.max(values[0].count, 1) * 100;

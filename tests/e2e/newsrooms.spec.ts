@@ -6,14 +6,16 @@ async function registerByEmail(page: Page, username: string) {
   await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
   await page.getByLabel("Email cá nhân").fill(email);
   await page.getByLabel("Tên hiển thị").fill("Mộc Huy");
-  await expect(page.getByLabel("Mã tài khoản", { exact: true })).toHaveValue("MocHuy");
-  await page.getByLabel("Mã tài khoản", { exact: true }).fill(username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
+  await expect(page.getByLabel("Tên tài khoản", { exact: true })).toHaveValue("MocHuy");
+  await page.getByLabel("Tên tài khoản", { exact: true }).fill(username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("Folia sample password 2026!");
+  await page.locator('#register-confirm').fill('Folia sample password 2026!');
   await page.getByRole("button", { name: "Gửi mã OTP" }).click();
   await expect(page.getByLabel("Mã OTP", { exact: true })).toBeVisible();
   const { otp } = await (await page.request.get("/api/__qa/otp", { params: { email } })).json();
   await page.getByLabel("Mã OTP", { exact: true }).fill(otp);
   await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await page.locator('.password-security').getByRole('button').last().click();
 }
 
 const brandDetails = {
@@ -119,6 +121,7 @@ async function completeOnboarding(
   await expect(welcome.getByRole("list", { name: "Bắt đầu với tòa soạn" }).getByRole("listitem")).toHaveCount(3);
   await expect(welcome.getByRole("button", { name: "Vào tòa soạn" })).toHaveCount(0);
   await expect(page).toHaveURL(/#home$/);
+  await expect(welcome).toBeHidden();
 
   await page.unroute(streamPattern);
   await page.unroute(planPattern);
@@ -126,7 +129,7 @@ async function completeOnboarding(
 }
 
 test("articles use full width and keep scheduling, while Brand owns profile editing", async ({ page }, testInfo) => {
-  const account = { username: `profile_${Date.now().toString(36)}`, password: "password123" };
+  const account = { username: `profile_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
   expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const roomResponse = await page.request.post("/api/newsrooms", {
@@ -229,10 +232,10 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
       && Math.abs(members!.x - profile!.x) < 2 && Math.abs(members!.width - profile!.width) < 2;
   }).toBeTruthy();
   const inviteButton = membersPane.getByRole("button", { name: "Mời thành viên", exact: true });
-  await expect(membersPane.getByLabel("Mã tài khoản", { exact: true })).toHaveCount(0);
+  await expect(membersPane.getByLabel("Tên tài khoản", { exact: true })).toHaveCount(0);
   await inviteButton.click();
   const membershipDialog = page.getByRole("dialog", { name: "Thành viên tòa soạn" });
-  await expect(membershipDialog.getByLabel("Mã tài khoản", { exact: true })).toBeVisible();
+  await expect(membershipDialog.getByLabel("Tên tài khoản", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(inviteButton).toBeFocused();
   await page.locator(".workspace-home-drawer-inner").screenshot({ path: testInfo.outputPath("profile-members-1440.png"), animations: "disabled" });
@@ -313,7 +316,7 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
 
 test("navigation keeps the main tools and the account shortcut", async ({ page }) => {
   await page.goto("/#articles");
-  await page.getByLabel("Email hoặc @mã tài khoản", { exact: true }).fill("user");
+  await page.getByLabel("Email hoặc Tên tài khoản", { exact: true }).fill("user");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
@@ -465,8 +468,8 @@ test("newsroom suggestion can be reviewed and edited before creation", async ({ 
 
 test("late unauthorized responses do not sign out a newly logged-in account", async ({ page }) => {
   const suffix = Date.now().toString(36);
-  const previous = { username: `previous_${suffix}`, password: "password123" };
-  const current = { username: `current_${suffix}`, password: "password123" };
+  const previous = { username: `previous_${suffix}`, password: "Folia sample password 2026!" };
+  const current = { username: `current_${suffix}`, password: "Folia sample password 2026!" };
   for (const account of [previous, current]) {
     expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   }
@@ -491,7 +494,7 @@ test("late unauthorized responses do not sign out a newly logged-in account", as
     await expect(page).toHaveURL(/\/#?$/);
 
     await page.goto("/#login");
-    await page.getByLabel("Email hoặc @mã tài khoản", { exact: true }).fill(current.username);
+    await page.getByLabel("Email hoặc Tên tài khoản", { exact: true }).fill(current.username);
     await page.getByLabel("Mật khẩu", { exact: true }).fill(current.password);
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     const website = page.getByLabel("Website thương hiệu", { exact: true });
@@ -554,7 +557,7 @@ test("public home registration opens first-time onboarding and the sample articl
 });
 
 test("new newsroom hides the article list until its first draft is saved", async ({ page }) => {
-  const account = { username: `owner_${Date.now().toString(36)}`, password: "password123" };
+  const account = { username: `owner_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
   expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   await page.goto("/#home");
@@ -624,7 +627,7 @@ test("an invited editor finds the shared draft in collaboration without access t
   const suffix = Date.now().toString(36);
   const writer = `collaborator_${suffix}`;
   const owner = `host_${suffix}`;
-  const password = "password123";
+  const password = "Folia sample password 2026!";
   for (const username of [writer, owner]) {
     expect((await page.request.post("/api/__qa/account", { data: { username, password } })).status()).toBe(201);
   }
@@ -654,7 +657,7 @@ test("an invited editor finds the shared draft in collaboration without access t
     .getByRole("button", { name: "Mời thành viên", exact: true }).click();
   const members = page.getByRole("dialog", { name: "Thành viên tòa soạn" });
   await expect(members.getByText("@", { exact: true })).toBeVisible();
-  const invitee = members.getByLabel("Mã tài khoản", { exact: true });
+  const invitee = members.getByLabel("Tên tài khoản", { exact: true });
   await invitee.fill(`@${writer}`);
   await expect(invitee).toHaveValue(writer);
   await members.getByRole("button", { name: "Kiểm tra", exact: true }).click();
@@ -680,8 +683,8 @@ test("an invited editor finds the shared draft in collaboration without access t
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/#?$/);
   await page.goto("/#newsrooms");
-  await page.getByLabel("Email hoặc @mã tài khoản", { exact: true }).fill(writer);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
+  await page.getByLabel("Email hoặc Tên tài khoản", { exact: true }).fill(writer);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("Folia sample password 2026!");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
   const invitation = page.getByRole("region", { name: "Lời mời cộng tác" });
@@ -769,7 +772,7 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
 for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-reviewer", "disconnected", "stale", "review-only"]) {
   test(`newsroom draft approval: ${scenario}`, async ({ page }) => {
     const asReviewer = scenario === "review-only" || scenario === "blocked-reviewer";
-    const account = { username: `draft_${scenario.replace("-", "_")}_${Date.now().toString(36)}`, password: "password123" };
+    const account = { username: `draft_${scenario.replace("-", "_")}_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
     expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
     expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
     const room = await (await page.request.post("/api/newsrooms", {

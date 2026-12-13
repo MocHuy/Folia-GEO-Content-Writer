@@ -298,7 +298,7 @@ def test_visibility_routes_keep_jobs_and_permission_in_newsroom(tmp_path):
     app = create_app(tmp_path / "main.sqlite3", ai_client=Chat(), embedding_factory=Vectors)
     client = TestClient(app, base_url="http://localhost")
     assert client.get("/api/visibility/jobs").status_code == 401
-    account = {"username": "uc07owner", "password": "test-password"}
+    account = {"username": "uc07owner", "password": "Folia sample password 2026!"}
     client.app.state.auth.register(**account)
     assert client.post("/api/auth/login", json=account).is_success
     assert client.get("/api/visibility/jobs").status_code == 400

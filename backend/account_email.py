@@ -11,7 +11,11 @@ from uuid import uuid4
 
 from .api.errors import ApiError, text
 
-HANDLE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}")
+HANDLE = re.compile(r"(?=.{1,30}\Z)(?!\.)(?!.*\.\.)(?!.*\.$)[a-zA-Z0-9._]+")
+HANDLE_RULES = ("Tên tài khoản cần từ 1 đến 30 ký tự, chỉ gồm a-z, A-Z, 0-9, . và _. "
+                "Không có khoảng trắng hoặc dấu tiếng Việt; không bắt đầu/kết thúc bằng . "
+                "và không có hai dấu . liên tiếp. Tên không phân biệt chữ hoa/thường "
+                "và phải chưa được sử dụng.")
 OTP_SECONDS = 600
 INVITE_SECONDS = 7 * 86400
 

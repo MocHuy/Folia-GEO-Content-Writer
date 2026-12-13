@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from .api.errors import ApiError, text
 from .auth import Auth, COOKIE, authorize, register_auth_routes
+from .web_security import WebSecurity
 from .api.workspace import WorkspaceAPI
 from .api.visibility_jobs import VisibilityJobs
 from .runtime import ACTIVE, tick
@@ -48,7 +49,7 @@ def _seed_b04_trial_if_empty(b04):
 
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None,
                wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None,
-               initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None):
+               initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None, web_security=None):
     store = get_workspace_store(data_file, initial_state=initial_state)
     store.newsroom_id = newsroom_id
     # Child apps reuse model clients and write to the same global admin log.
@@ -157,6 +158,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
             await asyncio.to_thread(journal.flush)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.web_security = web_security or WebSecurity()
     app.state.store = store
     app.state.auth = auth
 
@@ -203,7 +205,9 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):
-        return JSONResponse({"error": error.message}, status_code=error.status)
+        retry = getattr(error, 'retry_after', None)
+        return JSONResponse({'error': error.message, **({'retryAfter': retry} if retry else {})},
+                            status_code=error.status, headers={'Retry-After': str(retry)} if retry else None)
 
     @app.exception_handler(Exception)
     async def unexpected(request, error):
@@ -214,30 +218,13 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     @app.middleware("http")
     async def boundaries(request, call_next):
-        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-            origin = request.headers.get("origin")
-            host = request.headers.get("host", "")
-            if not re.fullmatch(r"(localhost|127\.0\.0\.1)(:\d+)?", host):
-                return JSONResponse(
-                    {"error": "Máy chủ chỉ nhận yêu cầu thay đổi từ localhost."}, status_code=403
-                )
-            if origin:
-                try:
-                    parsed = urlparse(origin)
-                    allowed = (
-                        parsed.hostname in ("localhost", "127.0.0.1")
-                        and parsed.port in (5173, 5174, 3001, request.url.port)
-                    )
-                except ValueError:
-                    allowed = False
-                if not allowed:
-                    return JSONResponse(
-                        {"error": "Nguồn gửi không được phép."}, status_code=403
-                    )
+        try:
+            app.state.web_security.check_mutation(request)
+        except (ApiError, ValueError) as error:
+            return JSONResponse({'error': error.message if isinstance(error, ApiError) else 'Tên miền không hợp lệ.'}, status_code=403)
         with ExitStack() as scope:
             if request.url.path.startswith("/api/") and request.url.path not in (
-                "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me",
-                "/api/auth/check", "/api/auth/otp", "/api/auth/invitation"
+                "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/reset-password", "/api/auth/check", "/api/auth/otp", "/api/auth/invitation"
             ):
                 user = auth.user(request.cookies.get(COOKIE))
                 if not user:
@@ -249,7 +236,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                         newsroom_id = request.query_params.get("newsroom")
                     if request.url.path == "/api/wordpress/callback" and not newsroom_id:
                         newsroom_id = request.cookies.get("folio_oauth_newsroom")
-                    if newsroom_id and not request.url.path.startswith(("/api/newsrooms", "/api/admin/", "/api/operations")):
+                    if newsroom_id and not request.url.path.startswith(("/api/auth/", "/api/newsrooms", "/api/admin/", "/api/operations")):
                         membership = newsrooms.membership(user["username"], newsroom_id)
                         request.state.services = await asyncio.to_thread(scope.enter_context, newsroom_services.use(newsroom_id))
                         newsroom_role = membership["role"]
@@ -275,6 +262,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers["Cache-Control"] = "no-store"
+        if app.state.web_security.secure_cookie(request):
+            response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
 
     register_auth_routes(app, auth)
