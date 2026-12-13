@@ -1,6 +1,21 @@
 import { test, expect, type Page, type Request } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
+async function registerByEmail(page: Page, username: string) {
+  const email = `${username}@example.org`;
+  await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
+  await page.getByLabel("Email cá nhân").fill(email);
+  await page.getByLabel("Tên hiển thị").fill("Mộc Huy");
+  await expect(page.getByLabel("Mã tài khoản", { exact: true })).toHaveValue("MocHuy");
+  await page.getByLabel("Mã tài khoản", { exact: true }).fill(username);
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
+  await page.getByRole("button", { name: "Gửi mã OTP" }).click();
+  await expect(page.getByLabel("Mã OTP", { exact: true })).toBeVisible();
+  const { otp } = await (await page.request.get("/api/__qa/otp", { params: { email } })).json();
+  await page.getByLabel("Mã OTP", { exact: true }).fill(otp);
+  await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+}
+
 const brandDetails = {
   description: "Thương hiệu trà thảo mộc của nhóm",
   audience: "Người thích pha trà tại nhà",
@@ -108,7 +123,7 @@ async function completeOnboarding(
 
 test("articles use full width and keep scheduling, while Brand owns profile editing", async ({ page }, testInfo) => {
   const account = { username: `profile_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const roomResponse = await page.request.post("/api/newsrooms", {
     data: { name: "Tòa soạn thử", brand: { name: "Hiên Trà thử", ...brandDetails, forbidden: "Tuyên bố chưa kiểm chứng" } },
@@ -128,14 +143,105 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: testInfo.outputPath("articles-1440.png"), animations: "disabled" });
 
-  const schedule = page.getByRole("button", { name: "Lịch nội dung", exact: true });
-  await schedule.click();
+  const sidebar = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
+  const sidebarCalendar = sidebar.getByRole("button", { name: "Lịch nội dung", exact: true });
   const calendar = page.getByRole("dialog", { name: "Lập lịch nội dung" });
-  await expect(calendar).toContainText("Tòa soạn chưa có bộ prompt UC-01");
+  await page.route(`**/api/newsrooms/${room.id}/overview`, async (route) => {
+    const original = await route.fetch();
+    const overview = await original.json();
+    await route.fulfill({ response: original, json: {
+      ...overview, description: "Tòa soạn thử với một đoạn giới thiệu đủ dài. ".repeat(120),
+    } });
+  });
+  await page.route("**/api/newsrooms/activity", (route) => route.fulfill({
+    json: Array.from({ length: 25 }, (_, i) => ({
+      newsroomId: room.id, newsroomName: room.name, articleId: `fixture-${i}`,
+      title: `Bản thảo mẫu ${i + 1}`, message: "Chờ duyệt", sample: true,
+      at: new Date(Date.UTC(2026, 11, 1, 7, i)).toISOString(),
+    })),
+  }));
+  await page.getByRole("button", { name: "Trang chủ", exact: true }).click();
+  const homeActions = page.locator(".workspace-home-header-actions");
+  const dossier = homeActions.getByRole("button", { name: "Hồ sơ tòa soạn", exact: true });
+  const homeActivity = homeActions.getByRole("button", { name: "Hoạt động", exact: true });
+  await expect(dossier).toBeVisible();
+  await expect(homeActivity).toBeVisible();
+  await expect(homeActions.getByRole("button", { name: "Lịch nội dung", exact: true })).toHaveCount(0);
+  await expect(sidebarCalendar).toHaveCount(0);
+  const editorialItems = ["Bài viết", "Kho tri thức", "Thương hiệu", "Câu hỏi khách hàng"];
+  for (const name of editorialItems) {
+    await expect(sidebar.getByRole("button", { name: new RegExp(`^${name}(?:\\s|$)`) })).toBeVisible();
+  }
+  const activityBox = await homeActivity.boundingBox();
+  const dossierBox = await dossier.boundingBox();
+  expect(activityBox!.x + activityBox!.width).toBeLessThan(dossierBox!.x);
+  expect(activityBox!.y).toBe(dossierBox!.y);
+  expect(Math.abs(activityBox!.width - dossierBox!.width)).toBeLessThan(1);
+  await homeActions.screenshot({ path: testInfo.outputPath("home-actions-desktop.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(homeActivity).toBeInViewport();
+  await expect(dossier).toBeInViewport();
+  const mobileDossierBox = await dossier.boundingBox();
+  expect(mobileDossierBox!.x + mobileDossierBox!.width).toBeLessThanOrEqual(375);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await homeActivity.click();
+  const calendarDrawer = page.getByRole("complementary", { name: "Lịch nội dung", exact: true });
+  const activityDrawer = page.getByRole("region", { name: "Hoạt động gần đây", exact: true });
+  await expect(calendarDrawer).toContainText("Tòa soạn chưa có bộ câu hỏi khách hàng");
+  await expect(activityDrawer.getByRole("listitem")).toHaveCount(25);
+  await expect(activityDrawer.getByRole("button", { name: "Thành viên", exact: true })).toHaveCount(0);
+  await expect.poll(async () => {
+    const first = await homeActivity.boundingBox();
+    const last = await dossier.boundingBox();
+    const activityPane = await activityDrawer.boundingBox();
+    const calendarPane = await calendarDrawer.boundingBox();
+    if (activityPane!.y + activityPane!.height >= calendarPane!.y) return Infinity;
+    return Math.abs(first!.x - activityPane!.x)
+      + Math.abs(last!.x + last!.width - calendarPane!.x - calendarPane!.width);
+  }).toBeLessThan(2);
+  await activityDrawer.hover({ position: { x: 28, y: 70 } });
+  await page.mouse.wheel(0, 240);
+  await expect.poll(() => activityDrawer.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await calendarDrawer.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(calendar).toHaveCount(0);
+  await expect(page).toHaveURL(/#home$/);
+  await expect(homeActivity).toHaveAttribute("aria-expanded", "true");
+  await dossier.click();
+  await expect(activityDrawer).toHaveCount(0);
+  await expect(calendarDrawer).toHaveCount(0);
+  const dossierDrawer = page.getByRole("complementary", { name: "Tòa soạn thử", exact: true });
+  await expect(dossierDrawer.getByRole("heading", { name: "Tòa soạn thử", exact: true })).toBeVisible();
+  await expect(dossierDrawer.getByRole("button", { name: "Thành viên", exact: true })).toHaveCount(0);
+  await expect(dossierDrawer.getByRole("button", { name: "Hồ sơ thương hiệu", exact: true })).toHaveCount(0);
+  await expect(dossierDrawer.getByRole("button", { name: "Cài đặt xuất bản", exact: true })).toHaveCount(0);
+  await expect(dossierDrawer).toContainText("một đoạn giới thiệu đủ dài");
+  const membersPane = page.getByRole("complementary", { name: "Thành viên", exact: true });
+  await expect(membersPane.getByText(`@${account.username}`, { exact: true })).toBeVisible();
+  await expect(membersPane.getByText("Chủ tòa soạn", { exact: true })).toBeVisible();
+  await expect.poll(async () => {
+    const profile = await dossierDrawer.boundingBox();
+    const members = await membersPane.boundingBox();
+    return members!.y > profile!.y + profile!.height
+      && Math.abs(members!.x - profile!.x) < 2 && Math.abs(members!.width - profile!.width) < 2;
+  }).toBeTruthy();
+  const inviteButton = membersPane.getByRole("button", { name: "Mời thành viên", exact: true });
+  await expect(membersPane.getByLabel("Mã tài khoản", { exact: true })).toHaveCount(0);
+  await inviteButton.click();
+  const membershipDialog = page.getByRole("dialog", { name: "Thành viên tòa soạn" });
+  await expect(membershipDialog.getByLabel("Mã tài khoản", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(schedule).toBeFocused();
-  await schedule.click();
-  await calendar.getByRole("button", { name: "Mở Câu hỏi khách hàng" }).click();
+  await expect(inviteButton).toBeFocused();
+  await page.locator(".workspace-home-drawer-inner").screenshot({ path: testInfo.outputPath("profile-members-1440.png"), animations: "disabled" });
+
+  await page.getByRole("button", { name: "Bài viết", exact: true }).first().click();
+  await expect(page).toHaveURL(new RegExp(`#newsrooms/${room.id}$`));
+  await expect(sidebarCalendar).toHaveCount(0);
+  for (const name of editorialItems) {
+    await expect(sidebar.getByRole("button", { name: new RegExp(`^${name}(?:\\s|$)`) })).toBeVisible();
+  }
+  await sidebar.getByRole("button", { name: "Trang chủ", exact: true }).click();
+  await homeActivity.click();
+  await calendarDrawer.getByRole("button", { name: "Mở Câu hỏi khách hàng" }).click();
   await expect(page).toHaveURL(new RegExp(`#newsrooms/${room.id}/prompt-dedup$`));
   await expect(page.getByRole("navigation", { name: "Điều hướng tòa soạn" })
     .getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toHaveAttribute("aria-current", "page");
@@ -150,32 +256,41 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   });
   expect(savedPrompt.ok(), await savedPrompt.text()).toBeTruthy();
 
-  await page.goto(`/#newsrooms/${room.id}`);
-  await schedule.click();
-  await expect(calendar.getByLabel("Bộ prompt UC-01")).toContainText("Pha trà tại nhà");
-  await calendar.getByLabel("Ngày bắt đầu", { exact: true }).first().click();
-  const datePicker = calendar.getByRole("group", { name: "Ngày bắt đầu", exact: true });
+  await page.goto("/#home");
+  await homeActivity.click();
+  await expect(calendarDrawer.getByLabel("Bộ câu hỏi khách hàng")).toContainText(/Phiên bản .* câu/);
+  await expect(calendarDrawer).toContainText("Pha trà tại nhà");
+  await page.locator("#workspace-home-activity").screenshot({ path: testInfo.outputPath("activity-drawer-1440.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await calendarDrawer.screenshot({ path: testInfo.outputPath("calendar-drawer-390.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await calendarDrawer.getByLabel("Ngày bắt đầu", { exact: true }).first().click();
+  const datePicker = calendarDrawer.getByRole("group", { name: "Ngày bắt đầu", exact: true });
   await datePicker.getByRole("button", { name: /^\d{4}-\d{2}-23$/ }).click();
   await datePicker.getByRole("button", { name: "Áp dụng", exact: true }).click();
-  await calendar.getByLabel("Cách tạo bài").selectOption("demo");
-  await calendar.getByRole("button", { name: "Lưu và xem lịch" }).click();
-  await expect(calendar.getByRole("heading", { name: /^Tuần [1-4]$/ })).toHaveCount(4);
-  await expect(calendar.getByRole("listitem")).toHaveCount(8);
-  await expect(calendar).toContainText("Đã lưu, 8 bài (dữ liệu mẫu)");
-  await page.keyboard.press("Escape");
+  await calendarDrawer.getByLabel("Cách tạo bài").selectOption("demo");
+  await calendarDrawer.getByRole("button", { name: "Lưu và xem lịch" }).click();
+  await expect(calendarDrawer.getByRole("heading", { name: /^Tuần [1-4]$/ })).toHaveCount(4);
+  await expect(calendarDrawer.getByRole("listitem")).toHaveCount(8);
+  await expect(calendarDrawer).toContainText("Đã lưu, 8 bài (dữ liệu mẫu)");
+  await expect(page).toHaveURL(/#home$/);
+  await page.goto(`/#newsrooms/${room.id}`);
   await expect(table.getByRole("row")).toHaveCount(2);
-  await schedule.click();
-  await expect(calendar.getByRole("listitem")).toHaveCount(8);
-  await calendar.getByRole("button", { name: "Bắt đầu tạo 8 bài" }).click();
-  await expect(calendar).toContainText("Đang tạo bài, 8 bài (dữ liệu mẫu)");
-  await expect(calendar.getByRole("listitem").first()).toContainText(/Tìm nguồn|Đang xử lý|Chờ duyệt/);
-  await page.keyboard.press("Escape");
+  await sidebar.getByRole("button", { name: "Trang chủ", exact: true }).click();
+  await homeActivity.click();
+  await expect(calendarDrawer.getByRole("listitem")).toHaveCount(8);
+  await calendarDrawer.getByRole("button", { name: "Bắt đầu tạo 8 bài" }).click();
+  await expect(calendarDrawer).toContainText("Đang tạo bài, 8 bài (dữ liệu mẫu)");
+  await expect(calendarDrawer.getByRole("listitem").first()).toContainText(/Tìm nguồn|Đang xử lý|Chờ duyệt/);
+  await sidebar.getByRole("button", { name: "Bài viết", exact: true }).click();
   await expect(table.getByRole("row", { name: /Pha trà tại nhà cần chuẩn bị/ })).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole("button", { name: "Mở thanh điều hướng", exact: true }).click();
-  await expect(schedule).toBeVisible();
+  await expect(sidebarCalendar).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: "Bài viết", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("articles-390.png"), animations: "disabled" });
   await page.setViewportSize({ width: 1440, height: 1000 });
 
@@ -194,7 +309,7 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
 
 test("navigation keeps the main tools and the account shortcut", async ({ page }) => {
   await page.goto("/#articles");
-  await page.getByLabel("Tài khoản", { exact: true }).fill("user");
+  await page.getByLabel("Email hoặc @mã tài khoản", { exact: true }).fill("user");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   const navigation = page.getByRole("navigation", { name: "Điều hướng tòa soạn" });
@@ -236,10 +351,7 @@ test("navigation keeps the main tools and the account shortcut", async ({ page }
 test("newsroom suggestion can be reviewed and edited before creation", async ({ page }) => {
   const username = `tea_${Date.now().toString(36)}`;
   await page.goto("/#newsrooms/new");
-  await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
-  await page.getByLabel("Tài khoản", { exact: true }).fill(username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
-  await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await registerByEmail(page, username);
   const website = "https://tea.example/about";
   await page.route("**/api/newsrooms/suggest/stream", async (route) => {
     expect(route.request().postDataJSON()).toMatchObject({
@@ -341,7 +453,7 @@ test("late unauthorized responses do not sign out a newly logged-in account", as
   const previous = { username: `previous_${suffix}`, password: "password123" };
   const current = { username: `current_${suffix}`, password: "password123" };
   for (const account of [previous, current]) {
-    expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+    expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   }
   expect((await page.request.post("/api/auth/login", { data: previous })).ok()).toBeTruthy();
 
@@ -364,7 +476,7 @@ test("late unauthorized responses do not sign out a newly logged-in account", as
     await expect(page).toHaveURL(/\/#?$/);
 
     await page.goto("/#login");
-    await page.getByLabel("Tài khoản", { exact: true }).fill(current.username);
+    await page.getByLabel("Email hoặc @mã tài khoản", { exact: true }).fill(current.username);
     await page.getByLabel("Mật khẩu", { exact: true }).fill(current.password);
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     const website = page.getByLabel("Website thương hiệu", { exact: true });
@@ -405,10 +517,7 @@ test("public home registration opens first-time onboarding and the sample articl
   const scene = page.frameLocator(".folia-experience iframe");
   await expect(scene.getByRole("heading", { level: 1 })).toContainText("Viết có căn cứ.");
   await scene.getByRole("link", { name: "Đăng nhập", exact: true }).first().click();
-  await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
-  await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
-  await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await registerByEmail(page, writer);
   await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
@@ -431,7 +540,7 @@ test("public home registration opens first-time onboarding and the sample articl
 
 test("new branded newsroom opens the article list and saves an empty draft with history", async ({ page }) => {
   const account = { username: `owner_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   await page.goto("/#home");
   await completeOnboarding(page, { roomName: "Tòa soạn thử nghiệm", brandName: "Hiên Trà" });
@@ -493,7 +602,7 @@ test("an invited editor finds the shared draft in collaboration without access t
   const owner = `host_${suffix}`;
   const password = "password123";
   for (const username of [writer, owner]) {
-    expect((await page.request.post("/api/auth/register", { data: { username, password } })).status()).toBe(201);
+    expect((await page.request.post("/api/__qa/account", { data: { username, password } })).status()).toBe(201);
   }
   expect((await page.request.post("/api/auth/login", { data: { username: owner, password } })).ok()).toBeTruthy();
   const createRoom = async (name: string, brandName: string) => {
@@ -516,22 +625,30 @@ test("an invited editor finds the shared draft in collaboration without access t
   await page.goto(`/${newsroomHash}`);
   await expect(filters.getByRole("button", { name: /Tất cả\s*1/ })).toBeVisible();
   await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
-  await page.getByRole("button", { name: "Thành viên", exact: true }).click();
+  await page.getByRole("button", { name: "Hồ sơ tòa soạn", exact: true }).click();
+  await page.getByRole("complementary", { name: "Thành viên", exact: true })
+    .getByRole("button", { name: "Mời thành viên", exact: true }).click();
   const members = page.getByRole("dialog", { name: "Thành viên tòa soạn" });
   await expect(members.getByText("@", { exact: true })).toBeVisible();
-  const invitee = members.getByLabel("Tên tài khoản");
+  const invitee = members.getByLabel("Mã tài khoản", { exact: true });
   await invitee.fill(`@${writer}`);
   await expect(invitee).toHaveValue(writer);
-  const invitedRole = members.getByLabel("Vai trò khi tham gia");
-  await expect(invitedRole).toHaveValue("writer");
-  await expect(members.getByRole("checkbox")).toHaveCount(0);
-  await invitedRole.selectOption({ label: "Người duyệt" });
-  await expect(members.getByText("Duyệt, bình luận và đăng bài.")).toBeVisible();
-  await invitedRole.selectOption({ label: "Biên tập trưởng" });
+  await members.getByRole("button", { name: "Kiểm tra", exact: true }).click();
+  await expect(members.getByText("Đã có tài khoản", { exact: true })).toBeVisible();
+  const permissions = members.getByRole("group", { name: "Quyền khi tham gia" });
+  const writing = permissions.getByRole("checkbox", { name: "Viết bài", exact: false });
+  const reviewing = permissions.getByRole("checkbox", { name: "Duyệt bài", exact: false });
+  await expect(writing).toBeChecked();
+  await expect(writing).toBeDisabled();
+  await reviewing.check();
+  await writing.uncheck();
+  await expect(permissions.getByText("Người duyệt", { exact: true })).toBeVisible();
+  await expect(reviewing).toBeDisabled();
+  await writing.check();
+  await expect(permissions.getByText("Biên tập trưởng", { exact: true })).toBeVisible();
   await members.getByRole("button", { name: "Gửi lời mời" }).click();
-  await expect(members.getByText(`Đã gửi lời mời cho @${writer}. Đang chờ xác nhận.`)).toBeVisible();
+  await expect(members.getByText("Đã gửi 1 lời mời. Người nhận sẽ xuất hiện trong danh sách sau khi chấp nhận.")).toBeVisible();
   await expect(members.getByText(writer, { exact: true })).toHaveCount(0);
-  await members.getByRole("button", { name: "Đóng", exact: true }).click();
   await page.goto(`/${articleHash}`);
   await expect(page.getByText(`Tạo bởi ${owner}`, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Giao bài", exact: true })).toHaveCount(0);
@@ -539,21 +656,21 @@ test("an invited editor finds the shared draft in collaboration without access t
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/#?$/);
   await page.goto("/#newsrooms");
-  await page.getByLabel("Tài khoản", { exact: true }).fill(writer);
+  await page.getByLabel("Email hoặc @mã tài khoản", { exact: true }).fill(writer);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Bắt đầu với thương hiệu của bạn" })).toBeVisible();
-  await page.getByRole("button", { name: "Thông báo, 1 lời mời mới" }).click();
-  const notifications = page.getByRole("dialog", { name: "Thông báo" });
-  await expect(notifications).toContainText(owner);
-  await expect(notifications).toContainText("Tòa soạn thử nghiệm");
-  await expect(notifications).toContainText("Biên tập trưởng, được đăng bài");
-  await notifications.getByRole("button", { name: "Chấp nhận" }).click();
+  const invitation = page.getByRole("region", { name: "Lời mời cộng tác" });
+  await expect(invitation).toContainText(owner);
+  await expect(invitation).toContainText("Tòa soạn thử nghiệm");
+  await expect(invitation).toContainText("Biên tập trưởng");
+  await invitation.getByRole("button", { name: "Chấp nhận và vào tòa soạn" }).click();
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}$`));
   await expect(page.getByRole("button", { name: "Tạo bài viết", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Thông báo", exact: true })).toBeVisible();
   await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Thành viên", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Hồ sơ tòa soạn", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Thành viên", exact: true })).toHaveCount(0);
   await page.goto("/#collaboration");
   await page.getByRole("button", { name: /Việc của tôi\s*1/ }).click();
   const shared = page.getByRole("region", { name: "Tòa soạn thử nghiệm" });
@@ -579,10 +696,7 @@ test("an invited editor finds the shared draft in collaboration without access t
 test("newsroom owner reviews and publishes a labelled fixture", async ({ page }) => {
   const username = `solo_${Date.now().toString(36)}`;
   await page.goto("/#newsrooms");
-  await page.getByRole("button", { name: "Chưa có tài khoản? Đăng ký" }).click();
-  await page.getByLabel("Tài khoản", { exact: true }).fill(username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("password123");
-  await page.getByRole("button", { name: "Tạo tài khoản", exact: true }).click();
+  await registerByEmail(page, username);
   await completeOnboarding(page, { roomName: "Tòa soạn solo", brandName: "Thương hiệu solo" });
   const newsroomId = await page.evaluate((name) => sessionStorage.getItem(`folio.newsroom.${name}`), username);
   expect(newsroomId).toBeTruthy();
@@ -632,7 +746,7 @@ for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-revie
   test(`newsroom draft approval: ${scenario}`, async ({ page }) => {
     const asReviewer = scenario === "review-only" || scenario === "blocked-reviewer";
     const account = { username: `draft_${scenario.replace("-", "_")}_${Date.now().toString(36)}`, password: "password123" };
-    expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+    expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
     expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
     const room = await (await page.request.post("/api/newsrooms", {
       data: { name: "Tòa soạn nháp", brand: { name: "Thương hiệu nháp", ...brandDetails } },
@@ -647,7 +761,7 @@ for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-revie
       const { revisionId } = await (await page.request.get(`${base}/submission`, { headers })).json();
       expect((await page.request.post(`${base}/submit`, { headers, data: { revisionId } })).ok()).toBeTruthy();
       const reviewer = { ...account, username: `review_${Date.now().toString(36)}` };
-      expect((await page.request.post("/api/auth/register", { data: reviewer })).status()).toBe(201);
+      expect((await page.request.post("/api/__qa/account", { data: reviewer })).status()).toBe(201);
       const invitation = await page.request.post(`/api/newsrooms/${room.id}/invitations`, {
         data: { username: reviewer.username, role: "reviewer" },
       });

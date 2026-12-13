@@ -5,6 +5,7 @@ import "./account-menu.css";
 
 interface AccountMenuProps {
   username: string;
+  accountName?: string;
   subtitle?: string;
   roleLabel: string;
   variant?: "avatar" | "sidebar";
@@ -18,6 +19,7 @@ interface AccountMenuProps {
 
 export default function AccountMenu({
   username,
+  accountName,
   subtitle = "",
   roleLabel,
   variant = "avatar",
@@ -34,8 +36,8 @@ export default function AccountMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
 
-  const displayName = username.charAt(0).toUpperCase() + username.slice(1);
-  const initial = username.slice(0, 1).toUpperCase();
+  const displayName = accountName || username.charAt(0).toUpperCase() + username.slice(1);
+  const initial = displayName.slice(0, 1).toUpperCase();
 
   const getItems = () =>
     Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(".u408-it") ?? []);

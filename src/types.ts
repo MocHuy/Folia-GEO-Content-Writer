@@ -13,7 +13,6 @@ export type Status =
   | "failed_budget"
   | "failed";
 export type Page =
-  | "operations"
   | "knowledge"
   | "brand-workflow"
   | "prompt-dedup"
@@ -21,7 +20,7 @@ export type Page =
   | "articles"
   | "preview"
   | "profile";
-export type AdminPage = "users" | "agents" | "usage" | "errors" | "evaluations";
+export type AdminPage = "users" | "agents" | "usage" | "operations" | "errors" | "evaluations";
 export type NavigationPage = Page | AdminPage | "home" | "newsrooms" | "collaboration";
 export type TrustTier = "A" | "B" | "C";
 

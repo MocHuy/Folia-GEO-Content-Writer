@@ -1,4 +1,4 @@
-import { Activity, Bot, ChevronRight, ClipboardCheck, FileWarning, LogOut, Users as UsersIcon } from "lucide-react";
+import { Activity, Bot, ChevronRight, ClipboardCheck, FileWarning, LogOut, ScrollText, Users as UsersIcon } from "lucide-react";
 import { AiUsage } from "./AiUsage";
 import { AiUsageLog } from "./AiUsageLog";
 import type { UsageRange } from "./usageFormat";
@@ -14,12 +14,14 @@ import { CalendarModelEvaluation } from "./CalendarModelEvaluation";
 import { BrandCaseReview } from "./BrandCaseReview";
 import { Uc01Report } from "./Uc01Report";
 import { Uc07Report } from "./Uc07Report";
+import OperationLog from "../operations/OperationLog";
 import "./admin.css";
 
 const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
   { id: "users", name: "Người dùng", icon: UsersIcon },
   { id: "agents", name: "Quản lý agent", icon: Bot },
   { id: "usage", name: "Sử dụng AI", icon: Activity },
+  { id: "operations", name: "Nhật ký vận hành", icon: ScrollText },
   { id: "errors", name: "Nhật ký lỗi", icon: FileWarning },
   { id: "evaluations", name: "Đánh giá UC", icon: ClipboardCheck },
 ];
@@ -75,6 +77,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
           {page === "usage" && (readingUsageLog
             ? <AiUsageLog range={usageRange} onRange={setUsageRange} />
             : <AiUsage range={usageRange} onRange={setUsageRange} />)}
+          {page === "operations" && <OperationLog />}
           {page === "errors" && <ErrorLog />}
           {page === "evaluations" && (editorialCaseId
             ? <EditorialCaseReview key={editorialCaseId} caseId={editorialCaseId}

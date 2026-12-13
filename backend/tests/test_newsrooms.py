@@ -67,7 +67,7 @@ def test_newsroom_suggestion_uses_website_and_leaves_creation_to_user(tmp_path, 
     client = TestClient(app, base_url="http://localhost")
     path = "/api/newsrooms/suggest"
     assert client.post(path, json={}).status_code == 401
-    assert client.post("/api/auth/register", json={"username": "tea_owner", "password": "passphrase"}).status_code == 201
+    client.app.state.auth.register("tea_owner", "passphrase")
     assert client.post("/api/auth/login", json={"username": "tea_owner", "password": "passphrase"}).status_code == 200
     assert client.post(path, json={}).status_code == 400
     assert client.post(path, json={"website": "https://private.example/"}).status_code == 422
@@ -156,7 +156,7 @@ def test_newsroom_suggestion_stream_discovers_same_host_subpages(tmp_path, monke
         research_client=ResearchService(transport=httpx.MockTransport(fetch)),
     )
     client = TestClient(app, base_url="http://localhost")
-    assert client.post("/api/auth/register", json={"username": "multi_owner", "password": "passphrase"}).status_code == 201
+    client.app.state.auth.register("multi_owner", "passphrase")
     assert client.post("/api/auth/login", json={"username": "multi_owner", "password": "passphrase"}).status_code == 200
 
     response = client.post("/api/newsrooms/suggest/stream", json={"website": "https://brand.example/"})
@@ -198,10 +198,10 @@ def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     outsider = TestClient(app, base_url="http://localhost")
 
     for client, username in ((owner, "owner1"), (writer, "writer1"), (outsider, "outsider1")):
-        assert client.post("/api/auth/register", json={"username": username, "password": "passphrase"}).status_code == 201
+        client.app.state.auth.register(username, "passphrase")
         assert client.post("/api/auth/login", json={"username": username, "password": "passphrase"}).status_code == 200
 
-    assert owner.post("/api/auth/register", json={"username": "owner1", "password": "passphrase"}).status_code == 409
+    assert owner.post("/api/auth/register", json={"username": "owner1", "password": "passphrase"}).status_code == 400
     assert owner.get("/api/workspace").status_code == 403
     assert owner.post("/api/newsrooms", json={"name": "Thiếu hồ sơ"}).status_code == 400
     incomplete = room_payload("Chưa đủ hồ sơ")
@@ -381,7 +381,7 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
         wordpress_transport=httpx.MockTransport(remote),
     )
     client = TestClient(app, base_url="http://localhost")
-    assert client.post("/api/auth/register", json={"username": "solo_owner", "password": "password123"}).status_code == 201
+    client.app.state.auth.register("solo_owner", "password123")
     assert client.post("/api/auth/login", json={"username": "solo_owner", "password": "password123"}).status_code == 200
     room = client.post("/api/newsrooms", json=room_payload("Solo")).json()
     headers = {"X-Folio-Newsroom": room["id"]}
@@ -439,12 +439,12 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
     assert client.get(f"/api/publication-jobs/{job['id']}", headers=headers).json()["state"] == "succeeded"
 
     writer = TestClient(app, base_url="http://localhost")
-    assert writer.post("/api/auth/register", json={"username": "team_writer", "password": "password123"}).status_code == 201
+    writer.app.state.auth.register("team_writer", "password123")
     assert writer.post("/api/auth/login", json={"username": "team_writer", "password": "password123"}).status_code == 200
     invite_collaborator(client, writer, room["id"], "team_writer")
     editor = TestClient(app, base_url="http://localhost")
     credentials = {"username": "team_editor", "password": "password123"}
-    assert editor.post("/api/auth/register", json=credentials).status_code == 201
+    editor.app.state.auth.register(**credentials)
     assert editor.post("/api/auth/login", json=credentials).status_code == 200
     invite = client.post(f"/api/newsrooms/{room['id']}/invitations", json={
         "username": credentials["username"], "role": "editor_in_chief",
@@ -487,7 +487,7 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
 def draft_approval(tmp_path):
     app, client, remote, _ = prepare(tmp_path)
     credentials = {"username": "draft_owner", "password": "password123"}
-    assert client.post("/api/auth/register", json=credentials).status_code == 201
+    client.app.state.auth.register(**credentials)
     assert client.post("/api/auth/login", json=credentials).status_code == 200
     room = client.post("/api/newsrooms", json=room_payload("Draft")).json()
     tenant = app.state.newsroom_services.get(room["id"], room["name"])
@@ -682,7 +682,7 @@ def test_only_newsroom_owner_can_approve_internally(draft_approval, role):
     body.pop("draftSite")
     credentials = {"username": "internal_" + role, "password": "password123"}
     actor = TestClient(app, base_url="http://localhost")
-    assert actor.post("/api/auth/register", json=credentials).status_code == 201
+    actor.app.state.auth.register(**credentials)
     assert actor.post("/api/auth/login", json=credentials).status_code == 200
     room_id = headers["X-Folio-Newsroom"]
     invite = owner.post(f"/api/newsrooms/{room_id}/invitations", json={"username": credentials["username"], "role": role})
@@ -705,7 +705,7 @@ def test_draft_approval_checks_review_and_wordpress_permissions_separately(draft
     for role, can_publish in (("writer", True), ("reviewer", False)):
         actor = TestClient(app, base_url="http://localhost")
         credentials = {"username": "draft_" + role, "password": "password123"}
-        assert actor.post("/api/auth/register", json=credentials).status_code == 201
+        actor.app.state.auth.register(**credentials)
         assert actor.post("/api/auth/login", json=credentials).status_code == 200
         invited = owner.post(f"/api/newsrooms/{room_id}/invitations", json={"username": credentials["username"], "role": role})
         assert invited.status_code == 201
@@ -737,7 +737,7 @@ def test_writer_can_edit_after_owner_requests_changes(tmp_path):
     owner = TestClient(app, base_url="http://localhost")
     writer = TestClient(app, base_url="http://localhost")
     for client, username in ((owner, "author_owner"), (writer, "author_writer")):
-        assert client.post("/api/auth/register", json={"username": username, "password": "password123"}).status_code == 201
+        client.app.state.auth.register(username, "password123")
         assert client.post("/api/auth/login", json={"username": username, "password": "password123"}).status_code == 200
     room = owner.post("/api/newsrooms", json=room_payload("Nhóm biên tập")).json()
     invite_collaborator(owner, writer, room["id"], "author_writer")
@@ -784,7 +784,7 @@ def test_postgres_newsroom_persists_after_restart():
     newsroom_ids = []
     try:
         owner = TestClient(create_app(isolated_dsn), base_url="http://localhost")
-        assert owner.post("/api/auth/register", json={"username": "owner_test", "password": "password123"}).status_code == 201
+        owner.app.state.auth.register("owner_test", "password123")
         assert owner.post("/api/auth/login", json={"username": "owner_test", "password": "password123"}).status_code == 200
         newsroom_id = owner.post("/api/newsrooms", json=room_payload("Tòa soạn PG")).json()["id"]
         newsroom_ids.append(newsroom_id)
@@ -798,7 +798,7 @@ def test_postgres_newsroom_persists_after_restart():
         assert owner.get("/api/workspace", headers={"X-Folio-Newsroom": other_id}).json()["articles"] == []
         writer = TestClient(owner.app, base_url="http://localhost")
         credentials = {"username": "postgres_writer", "password": "password123"}
-        assert writer.post("/api/auth/register", json=credentials).status_code == 201
+        writer.app.state.auth.register(**credentials)
         assert writer.post("/api/auth/login", json=credentials).status_code == 200
         invite = owner.post(f"/api/newsrooms/{newsroom_id}/invitations", json={
             "username": credentials["username"], "role": "reviewer",
@@ -898,7 +898,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
     app = create_app(tmp_path / "workspace.sqlite3", brief_client=PlanClient())
     client = TestClient(app, base_url="http://localhost")
     assert client.post("/api/newsrooms/suggest-plan", json={}).status_code == 401
-    assert client.post("/api/auth/register", json={"username": "plan_owner", "password": "passphrase"}).status_code == 201
+    client.app.state.auth.register("plan_owner", "passphrase")
     assert client.post("/api/auth/login", json={"username": "plan_owner", "password": "passphrase"}).status_code == 200
     assert client.post("/api/newsrooms/suggest-plan", json={"brand": {}}).status_code == 400
 

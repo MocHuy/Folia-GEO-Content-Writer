@@ -5,7 +5,7 @@ test.use({ reducedMotion: 'reduce' });
 test('compact source page supports sorting, pagination and contextual panels at desktop and mobile widths', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   const account = { username: `layout_${Date.now().toString(36)}`, password: 'password123' };
-  await page.request.post('/api/auth/register', { data: account });
+  await page.request.post('/api/__qa/account', { data: account });
   await page.request.post('/api/auth/login', { data: account });
   const room = await (await page.request.post('/api/newsrooms', { data: { name: 'Tòa soạn kiểm thử giao diện', brand: {
     name: 'Dữ liệu giao diện mẫu', description: 'Nguồn kiểm thử bố cục', audience: 'Người đọc', voice: 'Rõ ràng',
@@ -125,7 +125,7 @@ test('compact source page supports sorting, pagination and contextual panels at 
 test('source lists, internal citation drilldown, pinned update and archive impact', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   const account = { username: `source_${Date.now().toString(36)}`, password: 'password123' };
-  expect((await page.request.post('/api/auth/register', { data: account })).status()).toBe(201);
+  expect((await page.request.post('/api/__qa/account', { data: account })).status()).toBe(201);
   await page.request.post('/api/auth/login', { data: account });
   const created = await page.request.post('/api/newsrooms', { data: { name: 'Nguồn kiểm thử', brand: {
     name: 'Tòa soạn thử nghiệm', description: 'Thông tin giáo dục công nghệ', audience: 'Người đọc', voice: 'Rõ ràng',
@@ -205,7 +205,7 @@ test('source lists, internal citation drilldown, pinned update and archive impac
 
 test('article categories support multiple manual labels before a draft has content', async ({ page }) => {
   const account = { username: `labels_${Date.now().toString(36)}`, password: 'password123' };
-  await page.request.post('/api/auth/register', { data: account });
+  await page.request.post('/api/__qa/account', { data: account });
   await page.request.post('/api/auth/login', { data: account });
   const created = await page.request.post('/api/newsrooms', { data: { name: 'Chủ đề nhiều nhãn', brand: {
     name: 'Nhãn thử nghiệm', description: 'Giáo dục công nghệ', audience: 'Người đọc', voice: 'Rõ ràng',

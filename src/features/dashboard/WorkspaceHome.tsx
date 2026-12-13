@@ -3,19 +3,20 @@ import {
   ArrowRight,
   ArrowUpRight,
   Building2,
+  CalendarDays,
   Globe2,
   PanelRightClose,
-  Settings2,
-  SlidersHorizontal,
+  History,
+  Users,
 } from "lucide-react";
 import NewsroomOnboarding from "./NewsroomOnboarding";
 import Activity from "./Activity";
-import { ManageNewsroomMembers } from "../newsrooms/members/NewsroomMembers";
+import { ManageNewsroomMembers, NewsroomMembers } from "../newsrooms/members/NewsroomMembers";
 import ArticleComposer from "../articles/ArticleComposer";
+import { ContentCalendar } from "../articles/ContentCalendar";
 import type { Newsroom } from "../newsrooms/types";
 import type { Brand, Workspace } from "../../types";
 import { api } from "../../api";
-import { roleLabels } from "../../auth";
 import { newsroomDisplayName, newsroomWebsite } from "../../app/newsroomIdentity";
 
 type Overview = Pick<
@@ -40,25 +41,25 @@ function vietnameseTodayLabel(now: Date) {
 
 export default function WorkspaceHome({
   username,
+  accountName,
   rooms,
   activeRoomId,
   loadError,
   creating = false,
   onCreatingChange,
   onChoose,
-  onOpenCalendar,
   onOpenWordPress,
   onRetry,
   navigate,
 }: {
   username?: string;
+  accountName?: string;
   rooms?: Newsroom[];
   activeRoomId?: string | null;
   loadError?: string;
   creating?: boolean;
   onCreatingChange?: (creating: boolean) => void;
   onChoose?: (room: Newsroom) => void;
-  onOpenCalendar?: (room: Newsroom) => void;
   onOpenWordPress?: (room: Newsroom) => void;
   onRetry: () => void;
   navigate: (hash: string) => void;
@@ -68,12 +69,14 @@ export default function WorkspaceHome({
     rooms?.[0];
   const [overview, setOverview] = useState<{ id: string; data?: Overview }>();
   const [roomWorkspace, setRoomWorkspace] = useState<{ id: string; data?: Workspace }>();
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [drawer, setDrawer] = useState<"profile" | "activity" | null>(null);
+  const [membersRevision, setMembersRevision] = useState(0);
+  const profileOpen = drawer === "profile";
+  const activityOpen = drawer === "activity";
   const brand = overview?.id === room?.id ? overview?.data : undefined;
   const activeWorkspace = roomWorkspace?.id === room?.id ? roomWorkspace?.data : undefined;
   const title = room && newsroomDisplayName(room.name, brand?.name);
   const website = newsroomWebsite(brand?.website || room?.name || "");
-  const canEditBrand = !!room && room.role !== "reviewer";
   const canCreateInSelected = !!room && room.role !== "reviewer";
 
   useEffect(() => {
@@ -111,9 +114,9 @@ export default function WorkspaceHome({
   };
 
   const now = new Date();
-  const displayName = username
+  const displayName = accountName || (username
     ? username.charAt(0).toUpperCase() + username.slice(1)
-    : "";
+    : "");
 
   return (
     <div className="workspace-home">
@@ -135,23 +138,35 @@ export default function WorkspaceHome({
               </p>
               <p className="workspace-home-date">{vietnameseTodayLabel(now)}</p>
             </div>
-            <button
-              type="button"
-              className={`workspace-home-dossier-toggle${profileOpen ? " is-open" : ""}`}
-              aria-expanded={profileOpen}
-              aria-controls="workspace-home-dossier"
-              onClick={() => setProfileOpen((open) => !open)}
-            >
-              {profileOpen ? (
-                <PanelRightClose size={14} aria-hidden="true" />
-              ) : (
-                <Building2 size={14} aria-hidden="true" />
-              )}
-              <span>{profileOpen ? "Thu gọn hồ sơ" : "Hồ sơ tòa soạn"}</span>
-            </button>
+            <div className="workspace-home-header-actions">
+              <button
+                type="button"
+                className={`workspace-home-header-action${activityOpen ? " is-open" : ""}`}
+                aria-expanded={activityOpen}
+                aria-controls="workspace-home-activity"
+                onClick={() => setDrawer(activityOpen ? null : "activity")}
+              >
+                {activityOpen ? <PanelRightClose size={14} aria-hidden="true" /> : <History size={14} aria-hidden="true" />}
+                <span>Hoạt động</span>
+              </button>
+              <button
+                type="button"
+                className={`workspace-home-header-action${profileOpen ? " is-open" : ""}`}
+                aria-expanded={profileOpen}
+                aria-controls="workspace-home-dossier"
+                onClick={() => setDrawer(profileOpen ? null : "profile")}
+              >
+                {profileOpen ? (
+                  <PanelRightClose size={14} aria-hidden="true" />
+                ) : (
+                  <Building2 size={14} aria-hidden="true" />
+                )}
+                <span>{profileOpen ? "Thu gọn hồ sơ" : "Hồ sơ tòa soạn"}</span>
+              </button>
+            </div>
           </header>
 
-          <div className={`workspace-home-stage${profileOpen ? " is-drawer-open" : ""}`}>
+          <div className={`workspace-home-stage${profileOpen || activityOpen ? " is-drawer-open" : ""}`}>
             <div className="workspace-home-composer-col">
               {canCreateInSelected ? (
                 activeWorkspace ? (
@@ -164,7 +179,7 @@ export default function WorkspaceHome({
                     onCreated={(article) => navigate(`newsrooms/${room.id}/articles/${article.id}`)}
                     onOpenSources={() => navigate(`newsrooms/${room.id}/knowledge`)}
                     onOpenQuestions={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
-                    onOpenCalendar={onOpenCalendar ? () => onOpenCalendar(room) : undefined}
+                    onOpenCalendar={() => setDrawer("activity")}
                     onOpenWordPress={onOpenWordPress ? () => onOpenWordPress(room) : undefined}
                   />
                 ) : (
@@ -190,34 +205,49 @@ export default function WorkspaceHome({
             </div>
 
             <div
-              className={`workspace-home-drawer${profileOpen ? " is-open" : ""}`}
-              aria-hidden={!profileOpen}
+              className={`workspace-home-drawer${profileOpen || activityOpen ? " is-open" : ""}`}
+              inert={!profileOpen && !activityOpen}
             >
               <div className="workspace-home-drawer-inner">
+                {activityOpen ? (
+                  <>
+                    <div id="workspace-home-dossier" hidden />
+                    <div id="workspace-home-activity" className="workspace-home-activity-stack">
+                      <Activity
+                        navigate={navigate}
+                        showNewsroomName={(rooms?.length ?? 0) > 1}
+                        selectedNewsroomId={room.id}
+                        scrollable
+                      />
+                      {canCreateInSelected && (
+                        <aside className="workspace-home-profile is-side workspace-home-calendar"
+                          aria-labelledby="workspace-home-calendar-title" tabIndex={0}>
+                          <div className="workspace-home-profile-top">
+                            <h2 id="workspace-home-calendar-title" className="workspace-home-section-label">
+                              <CalendarDays size={15} aria-hidden="true" /> Lịch nội dung
+                            </h2>
+                          </div>
+                          {activeWorkspace ? (
+                            <ContentCalendar key={room.id} newsroomId={room.id}
+                              aiConfigured={activeWorkspace.mode === "ai-enabled"}
+                              openPrompts={() => navigate(`newsrooms/${room.id}/prompt-dedup`)} />
+                          ) : (
+                            <p className="content-calendar-note" role="status">
+                              {roomWorkspace?.id === room.id ? "Chưa tải được dữ liệu tòa soạn. Hãy tải lại trang." : "Đang tải dữ liệu tòa soạn…"}
+                            </p>
+                          )}
+                        </aside>
+                      )}
+                    </div>
+                  </>
+                ) : <>
+                <div id="workspace-home-activity" hidden />
                 <aside
                   id="workspace-home-dossier"
                   className="workspace-home-profile is-side"
                   aria-labelledby="workspace-home-profile-title"
+                  tabIndex={profileOpen ? 0 : -1}
                 >
-                  <div className="workspace-home-profile-top">
-                    <span className="workspace-home-section-label">Hồ sơ tòa soạn</span>
-                    <div className="workspace-home-profile-top-right">
-                      <span className="workspace-home-role">
-                        {room.role === "writer" ? "Cộng tác viên" : roleLabels[room.role]}
-                      </span>
-                      <button
-                        type="button"
-                        className="workspace-home-profile-close"
-                        aria-label="Thu gọn hồ sơ tòa soạn"
-                        title="Thu gọn"
-                        tabIndex={profileOpen ? 0 : -1}
-                        onClick={() => setProfileOpen(false)}
-                      >
-                        <PanelRightClose size={14} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
                   <div className="workspace-home-masthead">
                     <h2 id="workspace-home-profile-title">{title}</h2>
                     {((brand?.name && brand.name !== title) || website || brand) && (
@@ -255,49 +285,22 @@ export default function WorkspaceHome({
                       </p>
                     )}
                   </div>
-
-                  {(canEditBrand || room.role === "owner") && (
-                    <div className="workspace-home-manage-bar" aria-label="Quản lý tòa soạn">
-                      {canEditBrand && (
-                        <button
-                          type="button"
-                          className="workspace-home-manage-btn"
-                          tabIndex={profileOpen ? 0 : -1}
-                          onClick={() => navigate(`newsrooms/${room.id}/brand`)}
-                        >
-                          <SlidersHorizontal size={14} aria-hidden="true" />
-                          <span>Hồ sơ thương hiệu</span>
-                        </button>
-                      )}
-                      {room.role === "owner" && (
-                        <ManageNewsroomMembers
-                          newsroom={room}
-                          className="workspace-home-manage-btn"
-                        />
-                      )}
-                      {canEditBrand && (
-                        <button
-                          type="button"
-                          className="workspace-home-manage-btn"
-                          tabIndex={profileOpen ? 0 : -1}
-                          onClick={() => {
-                            if (onOpenWordPress) onOpenWordPress(room);
-                            else navigate(`newsrooms/${room.id}/brand`);
-                          }}
-                        >
-                          <Settings2 size={14} aria-hidden="true" />
-                          <span>Cài đặt xuất bản</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
                 </aside>
-
-                <Activity
-                  navigate={navigate}
-                  showNewsroomName={(rooms?.length ?? 0) > 1}
-                  selectedNewsroomId={room.id}
-                />
+                {profileOpen && room.role === "owner" && (
+                  <aside className="workspace-home-profile is-side workspace-home-members"
+                    aria-labelledby="workspace-home-members-title" tabIndex={0}>
+                    <div className="workspace-home-profile-top">
+                      <h2 className="workspace-home-section-label" id="workspace-home-members-title">
+                        <Users size={15} aria-hidden="true" /> Thành viên
+                      </h2>
+                      <ManageNewsroomMembers key={room.id} newsroom={room} label="Mời thành viên"
+                        className="workspace-home-manage-btn workspace-home-invite"
+                        onClosed={() => setMembersRevision((version) => version + 1)} />
+                    </div>
+                    <NewsroomMembers key={`${room.id}:${membersRevision}`} newsroomId={room.id} inline />
+                  </aside>
+                )}
+                </>}
               </div>
             </div>
           </div>

@@ -197,7 +197,7 @@ def test_real_host_config_is_bound_to_one_room_and_current_membership(tmp_path):
     database = tmp_path / "host.sqlite3"
     app = create_app(database)
     owner = TestClient(app, base_url="http://localhost")
-    owner.post("/api/auth/register", json={"username": "mcp_owner", "password": "password123"})
+    owner.app.state.auth.register("mcp_owner", "password123")
     owner.post("/api/auth/login", json={"username": "mcp_owner", "password": "password123"})
     first = owner.post("/api/newsrooms", json=room_payload("Room one")).json()
     second = owner.post("/api/newsrooms", json=room_payload("Room two")).json()

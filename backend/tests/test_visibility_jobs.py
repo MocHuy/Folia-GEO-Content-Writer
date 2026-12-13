@@ -299,7 +299,7 @@ def test_visibility_routes_keep_jobs_and_permission_in_newsroom(tmp_path):
     client = TestClient(app, base_url="http://localhost")
     assert client.get("/api/visibility/jobs").status_code == 401
     account = {"username": "uc07owner", "password": "test-password"}
-    assert client.post("/api/auth/register", json=account).status_code == 201
+    client.app.state.auth.register(**account)
     assert client.post("/api/auth/login", json=account).is_success
     assert client.get("/api/visibility/jobs").status_code == 400
     brief = {"name": "Mộc Trà", "description": "Hướng dẫn pha trà", "audience": "Người pha trà",

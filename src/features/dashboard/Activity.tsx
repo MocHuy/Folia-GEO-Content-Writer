@@ -25,10 +25,12 @@ export default function Activity({
   navigate,
   showNewsroomName = true,
   selectedNewsroomId,
+  scrollable = false,
 }: {
   navigate: (hash: string) => void;
   showNewsroomName?: boolean;
   selectedNewsroomId?: string;
+  scrollable?: boolean;
 }) {
   const [events, setEvents] = useState<RecentActivity[] | null>(null);
   const [error, setError] = useState(false);
@@ -53,7 +55,7 @@ export default function Activity({
       : events;
 
   return (
-    <section className="home-activity" aria-labelledby="home-activity-title">
+    <section className="home-activity" aria-labelledby="home-activity-title" tabIndex={scrollable ? 0 : undefined}>
       <div className="home-activity-head">
         <h2 id="home-activity-title">Hoạt động gần đây</h2>
         {canFilter && (

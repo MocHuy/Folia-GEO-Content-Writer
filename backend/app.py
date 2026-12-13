@@ -219,7 +219,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     parsed = urlparse(origin)
                     allowed = (
                         parsed.hostname in ("localhost", "127.0.0.1")
-                        and parsed.port in (5173, 3001, request.url.port)
+                        and parsed.port in (5173, 5174, 3001, request.url.port)
                     )
                 except ValueError:
                     allowed = False
@@ -229,7 +229,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     )
         with ExitStack() as scope:
             if request.url.path.startswith("/api/") and request.url.path not in (
-                "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me"
+                "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me",
+                "/api/auth/check", "/api/auth/otp", "/api/auth/invitation"
             ):
                 user = auth.user(request.cookies.get(COOKIE))
                 if not user:

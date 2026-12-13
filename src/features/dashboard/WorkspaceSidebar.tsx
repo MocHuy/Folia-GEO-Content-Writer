@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
-  CalendarDays,
   ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
@@ -13,7 +12,6 @@ import {
   Loader2,
   Menu,
   MessageSquareText,
-  ScrollText,
   Plus,
   Pin,
   PinOff,
@@ -38,6 +36,7 @@ import "./sidebar.css";
 
 interface WorkspaceSidebarProps {
   username: string;
+  accountName?: string;
   userRole: Role;
   rooms: Newsroom[];
   activeRoom?: Newsroom;
@@ -52,7 +51,6 @@ interface WorkspaceSidebarProps {
   canManageBrand?: boolean;
   articleControls?: ArticleSidebarState | null;
   onSelectHome: () => void;
-  onOpenOperations?: () => void;
   onSelectRoom: (room: Newsroom) => void;
   onCreateNewsroom: () => void;
   onSelectArticles: () => void;
@@ -63,7 +61,6 @@ interface WorkspaceSidebarProps {
   onSelectQuestions: () => void;
   onSelectVisibility?: () => void;
   onOpenSources: () => void;
-  onOpenCalendar: () => void;
   onOpenBrand: () => void;
   onOpenSetupGuide?: () => void;
   onOpenProfile: () => void;
@@ -74,6 +71,7 @@ interface WorkspaceSidebarProps {
 
 export default function WorkspaceSidebar({
   username,
+  accountName,
   userRole,
   rooms,
   activeRoom,
@@ -88,7 +86,6 @@ export default function WorkspaceSidebar({
   canManageBrand,
   articleControls,
   onSelectHome,
-  onOpenOperations,
   onSelectRoom,
   onCreateNewsroom,
   onSelectArticles,
@@ -99,7 +96,6 @@ export default function WorkspaceSidebar({
   onSelectQuestions,
   onSelectVisibility,
   onOpenSources,
-  onOpenCalendar,
   onOpenBrand,
   onOpenSetupGuide,
   onOpenProfile,
@@ -259,7 +255,6 @@ export default function WorkspaceSidebar({
           <span>Trang chủ</span>
         </button>
 
-        {onOpenOperations && <button type="button" className={`ws-nav-item${activePage === 'operations' ? ' is-active' : ''}`} aria-current={activePage === 'operations' ? 'page' : undefined} onClick={navAction(onOpenOperations)}><ScrollText size={15} aria-hidden="true" /><span>Nhật ký vận hành</span></button>}
         {inWorkspace && (
           <>
             <div className="ws-nav-section">
@@ -289,17 +284,6 @@ export default function WorkspaceSidebar({
                   <span className="ws-nav-count">{sourceCount}</span>
                 )}
               </button>
-
-              {canCreateArticle && (
-                <button
-                  type="button"
-                  className="ws-nav-item"
-                  onClick={navAction(onOpenCalendar)}
-                >
-                  <CalendarDays size={15} aria-hidden="true" />
-                  <span>Lịch nội dung</span>
-                </button>
-              )}
 
               {canManageBrand && onSelectBrand && (
                 <button
@@ -439,6 +423,7 @@ export default function WorkspaceSidebar({
             <InvitationNotifications key={username} onAccept={onAcceptInvitation} />
             <AccountMenu
               username={username}
+              accountName={accountName}
               subtitle={accountSubtitle}
               roleLabel={effectiveRoleLabel}
               variant="avatar"

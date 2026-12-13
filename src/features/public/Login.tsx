@@ -1,11 +1,11 @@
 // Lucian UX/UI Prompt #403 - MIT License (c) 2026 Seokwoooo - https://lucianlabs.dev/uxui-prompt/#403
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, Loader2, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, WifiOff } from "lucide-react";
 import BrandMark, { BrandName } from "../../BrandMark";
 import { ApiError, post } from "../../api";
 import type { User } from "../../auth";
+import RegistrationForm from "./RegistrationForm";
 
-const USERNAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$/;
 type FieldName = "username" | "password";
 type LoginError = { message: string; field?: FieldName; connection?: boolean; credentials?: boolean };
 
@@ -13,10 +13,12 @@ export default function Login({
   onLogin,
   onHome,
   initialRegister = false,
+  invitation,
 }: {
   onLogin: (user: User) => void;
   onHome: () => void;
   initialRegister?: boolean;
+  invitation?: string;
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -30,12 +32,9 @@ export default function Login({
   const submitButton = useRef<HTMLButtonElement>(null);
 
   const trimmedUsername = username.trim();
-  const isUsernameValid = USERNAME_REGEX.test(trimmedUsername);
-  const isPasswordValid = password.length >= 8;
-  const showUsernameHint = registering && !(error?.field === "username" && isUsernameValid);
   const isBusy = pending || !!signedIn;
   const statusText = signedIn ? "Đăng nhập thành công" : pending ? "Đang kiểm tra…" : "";
-  const actionText = registering ? "Tạo tài khoản" : "Đăng nhập";
+  const actionText = "Đăng nhập";
 
   useEffect(() => {
     if (!error) return;
@@ -53,19 +52,13 @@ export default function Login({
   }, [onLogin, signedIn]);
 
   const validateForm = (): LoginError | null => {
-    if (!trimmedUsername) return { field: "username", message: "Vui lòng nhập tên tài khoản." };
-    if (registering && !isUsernameValid) {
-      return { field: "username", message: "Tên tài khoản cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang." };
-    }
-    if (!password && !registering) return { field: "password", message: "Vui lòng nhập mật khẩu." };
-    if (registering && !isPasswordValid) return { field: "password", message: "Mật khẩu cần ít nhất 8 ký tự." };
+    if (!trimmedUsername) return { field: "username", message: "Vui lòng nhập email hoặc mã tài khoản." };
+    if (!password) return { field: "password", message: "Vui lòng nhập mật khẩu." };
     return null;
   };
 
   function describeField(field: FieldName) {
-    const showHint = field === "username" ? showUsernameHint : registering;
-    return [showHint && `login-${field}-hint`, error?.field === field && "login-error"]
-      .filter(Boolean).join(" ") || undefined;
+    return error?.field === field ? "login-error" : undefined;
   }
 
   function clearFieldError(field: FieldName) {
@@ -83,7 +76,6 @@ export default function Login({
     setPending(true);
     const credentials = { username: trimmedUsername, password };
     try {
-      if (registering) await post("/auth/register", credentials);
       setSignedIn(await post<User>("/auth/login", credentials));
       setShowPassword(false);
     } catch (cause) {
@@ -92,10 +84,8 @@ export default function Login({
         setError({
           field: "password",
           credentials: true,
-          message: "Sai tên tài khoản hoặc mật khẩu. Hãy kiểm tra lại thông tin đăng nhập.",
+          message: "Email, mã tài khoản hoặc mật khẩu chưa đúng.",
         });
-      } else if (cause instanceof ApiError && cause.status === 409 && registering) {
-        setError({ field: "username", message });
       } else if (message.includes("Không kết nối") || message.includes("Máy chủ chưa sẵn sàng")) {
         setError({ connection: true, message: "Chưa thể kết nối với Folia. Hãy thử lại sau ít phút." });
       } else {
@@ -177,9 +167,11 @@ export default function Login({
               <ArrowLeft size={14} aria-hidden="true" /> Về trang giới thiệu
             </button>
           </header>
-          <p className="login-kicker">{registering ? "Khởi tạo tòa soạn" : "Không gian biên tập"}</p>
+          {registering ? <RegistrationForm invitation={invitation} onLogin={onLogin}
+            onSwitch={email => { setUsername(email); setRegistering(false); setError(null); }} /> : <>
+          <p className="login-kicker">Không gian biên tập</p>
           <h1 id="login-title">{actionText}</h1>
-          <p className="login-subtitle">{registering ? "Tạo tài khoản để bắt đầu với tòa soạn của bạn." : "Đăng nhập để vào không gian làm việc của bạn."}</p>
+          <p className="login-subtitle">Đăng nhập bằng email hoặc mã tài khoản của bạn.</p>
           <form className="login-form" onSubmit={submit} noValidate>
             <div className="login-field-group">
               <div className="login-field" data-invalid={error?.field === "username" || undefined}>
@@ -202,16 +194,9 @@ export default function Login({
                   autoFocus
                   disabled={isBusy}
                 />
-                <label htmlFor="login-username">Tài khoản</label>
+                <label htmlFor="login-username">Email hoặc @mã tài khoản</label>
               </div>
-              {showUsernameHint && (
-                <div id="login-username-hint" className={`login-field-hint${trimmedUsername ? isUsernameValid ? " is-valid" : " is-warn" : ""}`}>
-                  {isUsernameValid && <Check size={13} aria-hidden="true" />}
-                  {isUsernameValid ? "Tên tài khoản hợp lệ" : trimmedUsername
-                    ? "Bắt đầu bằng chữ/số, 3-32 ký tự không dấu"
-                    : "3-32 ký tự (chữ, số, dấu chấm, gạch dưới hoặc gạch ngang)"}
-                </div>
-              )}
+
             </div>
 
             <div className="login-field-group">
@@ -221,7 +206,7 @@ export default function Login({
                   name="password"
                   ref={passwordInput}
                   type={showPassword ? "text" : "password"}
-                  autoComplete={registering ? "new-password" : "current-password"}
+                  autoComplete="current-password"
                   placeholder=" "
                   value={password}
                   onChange={(event) => {
@@ -252,14 +237,7 @@ export default function Login({
                   </svg>
                 </button>
               </div>
-              {registering && (
-                <div id="login-password-hint" className={`login-field-hint${password ? isPasswordValid ? " is-valid" : " is-warn" : ""}`}>
-                  {isPasswordValid && <Check size={13} aria-hidden="true" />}
-                  {isPasswordValid ? `Đã đủ độ dài tối thiểu (${password.length} ký tự)` : password
-                    ? `Cần thêm ${8 - password.length} ký tự nữa`
-                    : "Tối thiểu 8 ký tự"}
-                </div>
-              )}
+
             </div>
 
             <div id="login-error" className={`login-error${error?.connection ? " login-error-connection" : ""}`} role="alert">
@@ -284,21 +262,23 @@ export default function Login({
             <p className="sr-only" role="status">{statusText}</p>
           </form>
           <div className="login-switch">
-            <span>{registering ? "Đã có tài khoản?" : "Chưa có tài khoản?"}</span>
+            <span>Chưa có tài khoản?</span>
             <button
               type="button"
               className="login-switch-action"
               onClick={() => {
-                setRegistering(!registering);
+                setRegistering(true);
+                setPassword("");
                 setError(null);
                 setShowPassword(false);
               }}
-              aria-label={registering ? "Đã có tài khoản? Đăng nhập" : "Chưa có tài khoản? Đăng ký"}
+              aria-label="Chưa có tài khoản? Đăng ký"
               disabled={isBusy}
             >
-              {registering ? "Đăng nhập" : "Đăng ký"}
+              Đăng ký
             </button>
           </div>
+          </>}
         </section>
       </div>
     </main>

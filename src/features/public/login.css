@@ -479,3 +479,16 @@
   }
   .login-page .login-editorial { display: none; }
 }
+
+.login-page .registration-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.login-page .registration-handle input { padding-left: 31px; }
+.login-page .registration-handle span { position: absolute; left: 12px; top: 22px; color: var(--login-muted); pointer-events: none; }
+.login-page .registration-handle label { transform: translateY(calc(-50% - 12px)) scale(.8); }
+.login-page .registration-links { display: flex; justify-content: space-between; gap: 12px; }
+.login-page .registration-availability { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.login-page .registration-invite { color: var(--accent-ink); padding: 12px; background: var(--accent-pale); border-radius: 8px; }
+.login-page .login-submit[data-state="ready"]:disabled { opacity: .5; cursor: not-allowed; }
+.login-page #login-title + .login-form { margin-top: 20px; }
+@media (max-width: 480px) {
+  .login-page .registration-pair { grid-template-columns: minmax(0, 1fr); }
+}

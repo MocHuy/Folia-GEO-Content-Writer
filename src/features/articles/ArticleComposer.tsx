@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   ArrowUp,
@@ -7,6 +7,7 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  CircleHelp,
   Loader2,
   Lock,
   MessageSquareText,
@@ -94,9 +95,6 @@ export default function ArticleComposer({
   const [promptSearch, setPromptSearch] = useState("");
   const [showAllPrompts, setShowAllPrompts] = useState(false);
   const [browseOpen, setBrowseOpen] = useState(false);
-  const [researchMode, setResearchMode] = useState<"web" | "library">(
-    data.research?.configured ? "web" : "library",
-  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [allPrompts, setAllPrompts] = useState<SavedPrompt[]>([]);
@@ -104,24 +102,16 @@ export default function ArticleComposer({
   const intentRef = useRef<HTMLDivElement>(null);
   const topicRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
+  const targetButtonRef = useRef<HTMLButtonElement>(null);
+  const targetPopoverRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const savedSourceCount = data.sources.filter((source) =>
-    ((source.origin === "web" && !!source.originalUrl) || source.sourceKind === "brand_material") &&
-    !source.duplicateOf && !source.security?.suspicious &&
-    source.extraction?.status !== "incomplete" &&
-    source.chunks?.some((chunk) => !!chunk.quote.trim() && !chunk.security?.suspicious),
-  ).length;
-  const sourceReady = researchMode === "web" ? !!data.research?.configured : savedSourceCount > 0;
+  const sourceReady = !!data.research?.configured;
   const aiReady = !!data.ai?.configured;
   const brandName = data.brand.name?.trim() || "thương hiệu của bạn";
   const selectedIntent =
     INTENT_OPTIONS.find((item) => item.id === intent) ?? INTENT_OPTIONS[0];
   const dirty = !!title.trim() || !!selectedTopic || intent !== "informational";
-
-  useEffect(() => {
-    if (!data.research?.configured) setResearchMode("library");
-  }, [data.research?.configured]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -143,6 +133,9 @@ export default function ArticleComposer({
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (showTargetPreview) {
+          targetButtonRef.current?.focus();
+        }
         setIntentOpen(false);
         setTopicOpen(false);
         setShowTargetPreview(false);
@@ -155,6 +148,39 @@ export default function ArticleComposer({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [intentOpen, topicOpen, showTargetPreview]);
+
+  useLayoutEffect(() => {
+    if (!showTargetPreview) return;
+    const panel = targetPopoverRef.current;
+    if (!panel) return;
+    const place = () => {
+      const anchor = targetRef.current?.getBoundingClientRect();
+      if (!anchor) return;
+      const width = Math.min(440, window.innerWidth - 32);
+      const belowSpace = window.innerHeight - anchor.bottom - 24;
+      const aboveSpace = anchor.top - 24;
+      const openBelow = belowSpace >= 300 || belowSpace >= aboveSpace;
+      panel.style.width = `${width}px`;
+      panel.style.maxHeight = `${Math.min(520, Math.max(280, openBelow ? belowSpace : aboveSpace), window.innerHeight - 32)}px`;
+      const height = panel.getBoundingClientRect().height;
+      const top = Math.max(16, Math.min(openBelow ? anchor.bottom + 8 : anchor.top - height - 8, window.innerHeight - height - 16));
+      panel.style.left = `${Math.max(16, Math.min(anchor.left, window.innerWidth - width - 16))}px`;
+      panel.style.top = `${top}px`;
+    };
+    place();
+    panel.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [showTargetPreview]);
+
+  function closeTargetPreview() {
+    setShowTargetPreview(false);
+    targetButtonRef.current?.focus();
+  }
 
   const activeRoomId = newsroomId || currentNewsroomId();
   const roomHeaders = newsroomId ? { "X-Folio-Newsroom": newsroomId } : undefined;
@@ -256,6 +282,10 @@ export default function ArticleComposer({
     ];
   }, [allPrompts, additionalPromptIds, pickedPromptId, title]);
 
+  const secondaryPrompts = allPrompts.filter((item) =>
+    item.id !== pickedPromptId && (!selectedTopic || item.topic === selectedTopic),
+  );
+
   const filteredPrompts = useMemo(() => {
     const query = promptSearch.trim().toLowerCase();
     return allPrompts.filter((item) => {
@@ -294,7 +324,7 @@ export default function ArticleComposer({
     inputRef.current?.focus();
   }
 
-  async function submitArticle(run: boolean) {
+  async function submitArticle() {
     if (busy || !connected) return;
     if (!promptReady) {
       setError(`Cần hoàn tất tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng trước khi tạo bài viết.`);
@@ -306,7 +336,7 @@ export default function ArticleComposer({
       inputRef.current?.focus();
       return;
     }
-    if (run && (!aiReady || !sourceReady)) return;
+    if (!aiReady || !sourceReady) return;
     setBusy(true);
     setError("");
     try {
@@ -324,9 +354,9 @@ export default function ArticleComposer({
           title: cleaned,
           intent,
           engine: "ai",
-          researchMode,
+          researchMode: "web",
           ...(targetPrompts ? { targetPrompts } : {}),
-          run,
+          run: true,
         }),
       });
       onDirtyChange?.(false);
@@ -340,7 +370,7 @@ export default function ArticleComposer({
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void submitArticle(true);
+    void submitArticle();
   }
 
   const promptReady = allPrompts.length >= MIN_PROMPTS_TO_WRITE;
@@ -425,7 +455,7 @@ export default function ArticleComposer({
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              if (aiReady && sourceReady && promptReady) void submitArticle(true);
+              if (aiReady && sourceReady && promptReady) void submitArticle();
             }
           }}
           placeholder={
@@ -520,8 +550,10 @@ export default function ArticleComposer({
                 <button
                   type="button"
                   className={`composer-target-pill${showTargetPreview ? " is-open" : ""}`}
+                  ref={targetButtonRef}
                   aria-expanded={showTargetPreview}
                   aria-haspopup="dialog"
+                  aria-controls="composer-target-dialog"
                   onClick={() => {
                     setIntentOpen(false);
                     setTopicOpen(false);
@@ -533,30 +565,36 @@ export default function ArticleComposer({
                   <span>{linkedTargetPrompts.length} câu mục tiêu</span>
                 </button>
                 {showTargetPreview && (
-                  <div className="composer-target-popover" role="dialog" aria-label="Nhóm câu hỏi mục tiêu">
-                    <div className="composer-target-popover-head">
-                      <strong>{linkedTargetPrompts.length} câu hỏi mục tiêu</strong>
-                      <button
-                        type="button"
-                        className="composer-target-clear"
-                        title="Bỏ các câu hỏi phụ"
-                        aria-label="Bỏ các câu hỏi phụ"
-                        onClick={() => {
-                          setAdditionalPromptIds([]);
-                          setShowTargetPreview(false);
-                        }}
-                      >
-                        <X size={13} aria-hidden="true" />
-                      </button>
+                  <div ref={targetPopoverRef} id="composer-target-dialog" className="composer-target-popover"
+                    role="dialog" aria-label="Nhóm câu hỏi mục tiêu" tabIndex={-1}>
+                    <div className="composer-target-main">
+                      <div className="composer-target-main-head">
+                        <span>Câu hỏi chính</span>
+                        <span className="composer-target-help">
+                          <button type="button" className="composer-target-help-button"
+                            aria-label="Giải thích câu hỏi mục tiêu" aria-describedby="composer-target-hint">
+                            <CircleHelp size={14} aria-hidden="true" />
+                          </button>
+                          <span id="composer-target-hint" role="tooltip" className="composer-target-hint">
+                            <strong>Câu hỏi mục tiêu</strong>
+                            <span>Thêm câu hỏi phụ cùng vấn đề để bài viết trả lời đầy đủ hơn.</span>
+                          </span>
+                        </span>
+                        <button type="button" className="composer-target-clear"
+                          title="Đóng" aria-label="Đóng câu hỏi mục tiêu" onClick={closeTargetPreview}>
+                          <X size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <p>{linkedTargetPrompts[0]?.text}</p>
                     </div>
-                    <p className="composer-target-popover-hint">
-                      Chỉ câu chính được chọn sẵn. Chọn thêm câu phụ cùng vấn đề nếu cần.
-                    </p>
-                    <ul className="composer-target-list">
-                      <li>{linkedTargetPrompts[0]?.text}</li>
-                      {allPrompts.filter((item) => item.id !== pickedPromptId && (!selectedTopic || item.topic === selectedTopic)).map((item) => (
+                    <div className="composer-target-secondary-head">
+                      <strong>Câu hỏi phụ</strong>
+                      <span>{additionalPromptIds.length} đã chọn</span>
+                    </div>
+                    <ul className="composer-target-list" aria-label="Câu hỏi phụ">
+                      {secondaryPrompts.map((item) => (
                         <li key={item.id}>
-                          <label>
+                          <label className={additionalPromptIds.includes(item.id) ? "is-selected" : undefined}>
                             <input
                               type="checkbox"
                               checked={additionalPromptIds.includes(item.id)}
@@ -564,32 +602,27 @@ export default function ArticleComposer({
                               onChange={(event) => setAdditionalPromptIds((ids) => event.target.checked
                                 ? [...ids, item.id] : ids.filter((id) => id !== item.id))}
                             />
-                            {item.text}
+                            <span>{item.text}</span>
                           </label>
                         </li>
                       ))}
                     </ul>
+                    {secondaryPrompts.length === 0 && (
+                      <p className="composer-target-empty">Chưa có câu hỏi phụ trong chủ đề này.</p>
+                    )}
+                    <div className="composer-target-footer">
+                      <button type="button" className="text-link" disabled={busy || additionalPromptIds.length === 0}
+                        onClick={() => setAdditionalPromptIds([])}>Bỏ chọn câu phụ</button>
+                      <button type="button" className="button button-secondary button-sm" onClick={closeTargetPreview}>Xong</button>
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
-            <label className="composer-source-mode">
-              <span className="sr-only">Nguồn nghiên cứu</span>
-              <select value={researchMode} disabled={busy || composerLocked} onChange={(event) =>
-                setResearchMode(event.target.value as "web" | "library")
-              }>
-                <option value="web" disabled={!data.research?.configured}>Tìm thêm trên web</option>
-                <option value="library">Kho nguồn đã lưu ({savedSourceCount} nguồn dùng chung)</option>
-              </select>
-            </label>
           </div>
           <div className="composer-actions">
-            <button type="button" className="button button-secondary"
-              disabled={busy || !connected || !promptReady || title.trim().length < 8}
-              onClick={() => void submitArticle(false)}>
-              Lưu bản nháp
-            </button>
+            {!composerLocked && <span className="composer-kbd-hint">Enter để tạo</span>}
             <button
               type="submit"
               className="button button-primary composer-send-btn"
@@ -621,12 +654,7 @@ export default function ArticleComposer({
           )}
           {!sourceReady && (
             <div className="composer-notice">
-              <span>{researchMode === "library"
-                ? "Chưa có nguồn dùng chung sẵn sàng. Lưu bản nháp rồi gắn nguồn riêng vào bài trước khi chạy."
-                : "Tìm kiếm web chưa sẵn sàng. Chọn kho nguồn đã lưu hoặc kiểm tra cấu hình tìm kiếm."}</span>
-              <button type="button" className="text-link" onClick={onOpenSources}>
-                Kho tri thức <ArrowRight size={13} aria-hidden="true" />
-              </button>
+              <span>Tìm kiếm web chưa sẵn sàng. Kiểm tra cấu hình tìm kiếm trước khi tạo bản thảo.</span>
             </div>
           )}
           {!aiReady && (

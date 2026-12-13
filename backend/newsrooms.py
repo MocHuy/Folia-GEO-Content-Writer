@@ -20,6 +20,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from .api.errors import ApiError, text
+from . import account_email as mail
 from .api.routers.dependencies import parse_body
 from .api.workspace import parse_brand_fields
 from .brand_brief import quarantine
@@ -828,6 +829,7 @@ class Newsrooms:
             if "can_publish" not in columns:
                 db.execute("ALTER TABLE newsroom_invitations ADD COLUMN can_publish INTEGER NOT NULL DEFAULT 0 CHECK (can_publish IN (0, 1))")
             self._allow_editor_in_chief(db)
+            mail.initialize_invitations(db)
             db.execute("CREATE INDEX IF NOT EXISTS newsroom_invitations_inbox ON newsroom_invitations (invitee, status)")
 
     def _allow_editor_in_chief(self, db):
@@ -869,6 +871,11 @@ class Newsrooms:
             for row in rows
         ]
 
+    def list_with_owners(self):
+        with self.store.connect() as db:
+            rows = db.execute('SELECT id, name, owner FROM newsrooms ORDER BY name, id').fetchall()
+        return [dict(id=row[0], name=row[1], owner=row[2]) for row in rows]
+
     def create(self, username, name, brand):
         name = text(name, "Tên tòa soạn", 1, 80)
         if not isinstance(brand, dict):
@@ -906,10 +913,39 @@ class Newsrooms:
             if not member:
                 raise ApiError(404, "Không tìm thấy tòa soạn.")
             rows = db.execute(
-                "SELECT username, role, can_publish FROM newsroom_members WHERE newsroom_id=? ORDER BY username",
+                "SELECT m.username, m.role, m.can_publish, p.display_name FROM newsroom_members m LEFT JOIN account_profiles p ON m.username=p.username WHERE m.newsroom_id=? ORDER BY m.username",
                 (newsroom_id,),
             ).fetchall()
-        return [{"username": row[0], "role": row[1], "canPublish": bool(row[2])} for row in rows]
+        return [{"username": row[0], "role": row[1], "canPublish": bool(row[2]),
+                 **({"displayName": row[3]} if row[3] else {})} for row in rows]
+
+    def send_invitation(self, auth, username, newsroom_id, body):
+        role = body.get("role", "writer")
+        if role not in INVITED_ROLES:
+            raise ApiError(400, "Vai trò không hợp lệ.")
+        if self.membership(username, newsroom_id)["role"] != "owner":
+            raise ApiError(403, "Chỉ chủ tòa soạn được gửi lời mời.")
+        raw = text(body.get("username"), "Email hoặc mã tài khoản", 3, 254)
+        handle = raw.removeprefix("@")
+        with self.store.connect() as db:
+            if "@" in handle and not raw.startswith("@"):
+                address = mail.email_address(raw)
+                handle = ""
+                target = mail.find_email(db, address)
+            else:
+                if not mail.HANDLE.fullmatch(handle):
+                    raise ApiError(400, "Mã tài khoản không hợp lệ.")
+                target = mail.find_handle(db, handle)
+                if body.get("email"):
+                    address = mail.email_address(body["email"])
+                    if target:
+                        raise ApiError(409, "Mã tài khoản vừa được sử dụng. Hãy gửi lời mời bằng email.")
+                    target = mail.find_email(db, address)
+                elif not target:
+                    raise ApiError(404, "Không tìm thấy tài khoản để mời.")
+        if target:
+            return self.invite_member(username, newsroom_id, target, role)
+        return mail.invite_by_email(auth, newsroom_id, username, address, handle, role)
 
     def invite_member(self, username, newsroom_id, invitee, role):
         invitee = text(invitee, "Tên tài khoản", 3, 33).removeprefix("@")
@@ -1487,8 +1523,7 @@ def register_newsroom_routes(app, store):
     async def invite_member(newsroom_id: str, request: Request):
         body = await parse_body(request, max_size=4096)
         return await asyncio.to_thread(
-            newsrooms.invite_member, request.state.user["username"], newsroom_id,
-            body.get("username"), body.get("role", "writer"),
+            newsrooms.send_invitation, app.state.auth, request.state.user["username"], newsroom_id, body,
         )
 
     @app.post("/api/newsrooms/invitations/{invitation_id}/respond")

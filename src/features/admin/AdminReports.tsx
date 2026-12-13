@@ -44,7 +44,7 @@ export function ErrorLog() {
           ))}</tbody>
         </table>
       </div>}
-      {selected && <OperationRunDetails key={selected} runId={selected} admin />}
+      {selected && <OperationRunDetails key={selected} runId={selected} />}
     </section>
   );
 }

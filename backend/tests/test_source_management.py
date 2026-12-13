@@ -236,7 +236,7 @@ def test_http_management_is_scoped_to_selected_newsroom(tmp_path):
     app = create_app(tmp_path / 'http.sqlite3')
     with TestClient(app, base_url='http://localhost') as client:
         credentials = {'username': 'source_owner', 'password': 'password123'}
-        assert client.post('/api/auth/register', json=credentials).status_code == 201
+        client.app.state.auth.register(**credentials)
         assert client.post('/api/auth/login', json=credentials).status_code == 200
         rooms = []
         for name in ('First newsroom', 'Second newsroom'):

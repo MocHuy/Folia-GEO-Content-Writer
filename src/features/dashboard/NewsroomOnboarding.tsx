@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,6 +30,7 @@ import {
   type OnboardingPersonaRow,
 } from "./OnboardingPlanSteps";
 import "./onboarding.css";
+import OnboardingHero from "./OnboardingHero";
 
 interface DiscoveredSource {
   url: string;
@@ -790,7 +791,7 @@ export default function NewsroomOnboarding({
   }
 
   return (
-    <div className={`onboarding-split${isFirstTime ? " is-fullbleed" : ""}`}>
+    <div className={`onboarding-split u419${isFirstTime ? " is-fullbleed" : ""}`}>
       <section className="onboarding-left" aria-labelledby="onboarding-title">
         <div className="onboarding-left-head">
           {isFirstTime ? (
@@ -825,24 +826,20 @@ export default function NewsroomOnboarding({
                 <span>{pillLabel}</span>
               </span>
             )}
-            {isFirstTime && <InvitationNotifications onAccept={onCreated} hideWhenEmpty />}
           </div>
         </div>
 
         <div className="onboarding-left-body">
-          <header className="onboarding-head">
-            <p className="onboarding-eyebrow">
-              {isFirstTime ? "Thiết lập tòa soạn đầu tiên" : "Tạo tòa soạn mới"}
-            </p>
-            <h2 id="onboarding-title">
-              {isFirstTime
-                ? "Bắt đầu với thương hiệu của bạn"
-                : "Khởi tạo một tòa soạn mới"}
-            </h2>
-            <p className="onboarding-lead">
-              Nhập địa chỉ website, Folia sẽ phác thảo hồ sơ, chân dung khách hàng, chủ đề và tự động sinh bộ câu hỏi ở nền ngay khi vào tòa soạn.
-            </p>
-          </header>
+          {isFirstTime && <InvitationNotifications onAccept={onCreated} prominent />}
+          <OnboardingHero
+            className="onboarding-head"
+            id="onboarding-title"
+            eyebrow={isFirstTime ? "Thiết lập tòa soạn đầu tiên" : "Tạo tòa soạn mới"}
+            lines={isFirstTime
+              ? ["Bắt đầu với", "thương hiệu của bạn"]
+              : ["Khởi tạo một", "tòa soạn mới"]}
+            description="Nhập địa chỉ website, Folia sẽ phác thảo hồ sơ, chân dung khách hàng, chủ đề và tự động sinh bộ câu hỏi ở nền ngay khi vào tòa soạn."
+          />
 
           <ol className="onboarding-steps">
             {/* Step 1: Thông tin ban đầu */}
@@ -1246,7 +1243,7 @@ export default function NewsroomOnboarding({
           </ol>
         </div>
 
-        <footer className="onboarding-left-foot">
+        <footer className="onboarding-left-foot u419-rv" style={{ "--d": ".66s" } as CSSProperties}>
           <div className="onboarding-foot-links">
             {isFirstTime && step === 1 && (
               <>
@@ -1259,17 +1256,17 @@ export default function NewsroomOnboarding({
                 </button>
                 <button
                   type="button"
-                  className="text-link"
+                  className="text-link u419-s"
                   onClick={() => navigate("sample")}
                 >
-                  <BookOpen size={13} aria-hidden="true" /> Xem bài mẫu
+                  <i aria-hidden="true"><BookOpen size={13} /></i> Xem bài mẫu
                 </button>
               </>
             )}
             {step === 3 && !planLoading && (
               <button
                 type="button"
-                className="button button-secondary"
+                className="button button-secondary u419-s"
                 disabled={busy}
                 onClick={() => setStep(2)}
               >
@@ -1280,7 +1277,7 @@ export default function NewsroomOnboarding({
             {step === 4 && (
               <button
                 type="button"
-                className="button button-secondary"
+                className="button button-secondary u419-s"
                 disabled={busy}
                 onClick={() => setStep(3)}
               >
@@ -1294,15 +1291,15 @@ export default function NewsroomOnboarding({
             {step === 1 && (
               <button
                 type="button"
-                className="button button-primary"
+                className="button button-primary u419-p"
                 onClick={handleStep1Continue}
               >
                 Tiếp tục
-                <ArrowRight size={15} aria-hidden="true" />
+                <ArrowRight size={15} className="u419-arrow" aria-hidden="true" />
               </button>
             )}
             {step === 2 && scanning && (
-              <button type="button" className="button button-primary" disabled>
+              <button type="button" className="button button-primary u419-p" disabled>
                 <Loader2 size={14} className="onboarding-spin" aria-hidden="true" />
                 Đang phác thảo…
               </button>
@@ -1310,18 +1307,18 @@ export default function NewsroomOnboarding({
             {step === 2 && !scanning && (
               <button
                 type="button"
-                className="button button-primary"
+                className="button button-primary u419-p"
                 disabled={busy}
                 onClick={handleStep2Continue}
               >
                 Tiếp tục
-                <ArrowRight size={15} aria-hidden="true" />
+                <ArrowRight size={15} className="u419-arrow" aria-hidden="true" />
               </button>
             )}
             {step === 3 && (
               <button
                 type="button"
-                className="button button-primary"
+                className="button button-primary u419-p"
                 disabled={planLoading || suggestingPersonaKey !== null || incompletePersonas > 0}
                 onClick={handleStep3Continue}
               >
@@ -1333,7 +1330,7 @@ export default function NewsroomOnboarding({
                 ) : (
                   <>
                     Tiếp tục
-                    <ArrowRight size={15} aria-hidden="true" />
+                    <ArrowRight size={15} className="u419-arrow" aria-hidden="true" />
                   </>
                 )}
               </button>
@@ -1347,7 +1344,7 @@ export default function NewsroomOnboarding({
             {step === 4 && (
               <button
                 type="button"
-                className="button button-primary"
+                className="button button-primary u419-p"
                 disabled={topicsLoading || creatingRoom || (allTopics.length === 0 && !topicDraft.trim())}
                 onClick={() => void handleCreateAndLaunch()}
               >
@@ -1364,7 +1361,7 @@ export default function NewsroomOnboarding({
                 ) : (
                   <>
                     Tạo tòa soạn và bắt đầu
-                    <ArrowRight size={15} aria-hidden="true" />
+                    <ArrowRight size={15} className="u419-arrow" aria-hidden="true" />
                   </>
                 )}
               </button>
@@ -1383,16 +1380,14 @@ export default function NewsroomOnboarding({
         <div className="onboarding-right-wash" aria-hidden="true" />
 
         <div className="onboarding-right-inner">
-          <header className="onboarding-right-head">
-            <h3>
-              {scanning ? "Folia sẽ đồng hành cùng bạn" : "Khởi đầu tòa soạn của bạn"}
-            </h3>
-            <p>
-              {scanning
-                ? "Trong lúc phác thảo hồ sơ thương hiệu, bạn có thể xem nhanh những việc sẽ làm ngay khi vào tòa soạn."
-                : "Xem trước hồ sơ thương hiệu và các bước biên tập ngay khi vào không gian làm việc."}
-            </p>
-          </header>
+          <OnboardingHero
+            className="onboarding-right-head"
+            heading="h3"
+            lines={scanning ? ["Folia sẽ đồng hành", "cùng bạn"] : ["Khởi đầu tòa soạn", "của bạn"]}
+            description={scanning
+              ? "Trong lúc phác thảo hồ sơ thương hiệu, bạn có thể xem nhanh những việc sẽ làm ngay khi vào tòa soạn."
+              : "Xem trước hồ sơ thương hiệu và các bước biên tập ngay khi vào không gian làm việc."}
+          />
 
           <div
             className="onboarding-deck-bar"

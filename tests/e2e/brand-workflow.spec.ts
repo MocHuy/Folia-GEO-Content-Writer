@@ -9,7 +9,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   // so the shared 45 s budget failed it at whichever step was running. Each step keeps its own expect timeout.
   test.setTimeout(90_000);
   const account = { username: `brand_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const workspace = await page.request.post("/api/newsrooms", {
     data: { name: "Tòa soạn thử", brand: { name: "Mộc Trà", description: "Thương hiệu trà thảo mộc của nhóm", audience: "Người pha trà", voice: "Gần gũi", forbidden: "Tuyên bố chưa kiểm chứng" } },
@@ -410,7 +410,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
 
 test("the newsroom profile supplies B03 and Writer without re-entering the brief", async ({ page }) => {
   const account = { username: "shared_" + Date.now().toString(36), password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const existing = {
     name: "Nếp Giấy", description: "Sổ tay giấy dành cho sinh viên đại học.",
@@ -526,7 +526,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
 
 test("manual edits to a versioned Brand profile stay inactive until applied", async ({ page }, testInfo) => {
   const account = { username: `edit_brand_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const response = await page.request.post("/api/newsrooms", {
     data: {
@@ -606,7 +606,7 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
 
 test("B02 automatically previews the homepage and only saves checked information", async ({ page }) => {
   const account = { username: `website_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const workspace = await page.request.post("/api/newsrooms", {
     data: { name: "Tòa soạn website", brand: { name: "Mộc Trà", description: "Thương hiệu trà thảo mộc của nhóm", audience: "Người pha trà", voice: "Gần gũi", forbidden: "Tuyên bố chưa kiểm chứng" } },
