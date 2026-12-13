@@ -37,6 +37,24 @@ def checking_input_fits(batch, allowed, table_context):
     # Reserve 4k output and 6k for policy, instructions, schema wire format and repair.
     return tokens <= 22000
 
+def checking_candidates(text, bank, limit=6):
+    """Take each source's best passage before repeats can hide a refutation.
+
+    Selection supplies candidates only; the checker still judges their meaning.
+    """
+    words = set(tokens(text))
+    ranked = sorted(bank, key=lambda b: (-len(words.intersection(tokens(b['quote']))), b['id']))
+    relevant = [b for b in ranked if words.intersection(tokens(b['quote']))]
+    selected, remaining, seen = [], [], set()
+    for chunk in relevant:
+        if chunk['sourceId'] in seen:
+            remaining.append(chunk)
+        else:
+            selected.append(chunk)
+            seen.add(chunk['sourceId'])
+    return (selected + remaining)[:limit]
+
+
 def cover(actual, expected):
     if len(actual) != len(expected) or len(set(actual)) != len(actual) or set(actual) != set(expected):
         raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.',
@@ -69,9 +87,8 @@ EXTRACTION_PROMPT = (
 
 
 def anchor_texts(unit):
-    """A table row provides context, not text that can be quoted at a different cell."""
-    text = clean(unit['text'])
-    return [text] if unit['category'] == 'table' else [text, clean(unit['context'])]
+    """Context resolves references; only the current unit owns a quoted span."""
+    return [clean(unit['text'])]
 
 
 def numbers(text):
@@ -185,9 +202,7 @@ def advance_verification(a, call, limit):
         profile = brand_chunks(a)
         table_context = {u['id']: u['context'] for u in r['units'] if u['category'] == 'table'}
         for c in batch:
-            words = set(tokens(c['text']))
-            ranked = sorted(bank, key=lambda b: (-len(words.intersection(tokens(b['quote']))), b['id']))
-            web = [b for b in ranked if words.intersection(tokens(b['quote']))][:6]
+            web = checking_candidates(c['text'], bank)
             # Keep all existing candidates, including possible refutations. Add only the matching profile entry.
             entry = next((p for p in profile if matches_profile(c, a, p)), None)
             allowed[c['id']] = web + ([entry] if entry else [])
@@ -208,6 +223,11 @@ def advance_verification(a, call, limit):
                     'Trả assessments cho mỗi evidenceId đã chọn đúng một lần: entails, refutes hoặc neutral; '
                     'đánh giá subject/predicate/quantity/scope riêng cho từng đoạn, kèm reason. '
                     'Chọn cả nguồn hỗ trợ và nguồn bác bỏ nếu có, không chỉ tìm cách xác nhận câu đã viết. '
+                    'Đối chiếu theo nghĩa kể cả khi claim và nguồn khác ngôn ngữ. '
+                    'Nguồn nêu giá trị hoặc đơn vị khác cho cùng đại lượng, chủ thể và điều kiện là '
+                    'bằng chứng refutes, không phải thiếu bằng chứng chỉ vì không tìm thấy đúng con số trong claim. '
+                    'Khi đó quantity=false nhưng subject/predicate/scope vẫn true nếu các phần đó khớp; '
+                    'đưa đoạn bác bỏ vào evidenceIds và assessments để Writer có dữ kiện sửa. '
                     'Đoạn origin=article_brand_snapshot là hồ sơ tự công bố, không phải nguồn web độc lập. '
                     'Chỉ chọn entails cho mô tả thành phần hoặc cách đóng gói đúng sản phẩm. Không dùng cho '
                     'số liệu, lợi ích, tính năng, hướng dẫn hay so sánh; nếu câu trộn cả hai thì không xác nhận. '

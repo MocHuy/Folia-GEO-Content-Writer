@@ -50,7 +50,8 @@ def take_snapshot(store, calendar_id):
             'excerpt': third['excerpt'],
             'trace': [{'id': event['id'], 'node': event['node'], 'message': event['message']}
                       for event in third['trace']],
-            'firstTwo': [digest(articles[item['articleId']], sort_keys=True) for item in items[:2]],
+            'firstTwo': [digest({key: value for key, value in articles[item['articleId']].items()
+                                 if key != 'calendarRelatedArticles'}, sort_keys=True) for item in items[:2]],
             'reviewCount': sum(item['status'] == 'review' for item in items),
             'articleIds': [article['id'] for article in store.state['articles']],
             'plannedIds': [item['articleId'] for item in items],

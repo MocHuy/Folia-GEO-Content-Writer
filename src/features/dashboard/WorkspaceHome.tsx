@@ -5,8 +5,8 @@ import {
   Building2,
   CalendarDays,
   Globe2,
-  PanelRightClose,
   History,
+  PanelRightClose,
   Users,
   X,
 } from "lucide-react";
@@ -16,6 +16,7 @@ import { useDrawerContent, useMobileDrawerFocus, useMobileViewport } from "./use
 import { ManageNewsroomMembers, NewsroomMembers } from "../newsrooms/members/NewsroomMembers";
 import ArticleComposer from "../articles/ArticleComposer";
 import { ContentCalendar } from "../articles/ContentCalendar";
+import CalendarTopicPage from "../articles/CalendarTopicPage";
 import type { Newsroom } from "../newsrooms/types";
 import type { Article, Brand, Workspace } from "../../types";
 import { api } from "../../api";
@@ -56,6 +57,7 @@ export default function WorkspaceHome({
   onChoose,
   onRetry,
   navigate,
+  initialCalendarId,
 }: {
   username?: string;
   accountName?: string;
@@ -71,19 +73,31 @@ export default function WorkspaceHome({
   onChoose?: (room: Newsroom) => void;
   onRetry: () => void;
   navigate: (hash: string) => void;
+  initialCalendarId?: string;
 }) {
   const room =
     rooms?.find((item) => item.id === activeRoomId) ??
     rooms?.[0];
   const [overview, setOverview] = useState<{ id: string; data?: Overview }>();
-  const [drawer, setDrawer] = useState<"profile" | "activity" | null>(null);
+  const [drawer, setDrawer] = useState<"profile" | "activity" | "calendar" | null>(() => initialCalendarId ? "calendar" : null);
+  const [calendarView, setCalendarView] = useState<{ roomId: string; planId: string; reviewing: boolean }>();
+  const activeCalendar = calendarView?.roomId === room?.id ? calendarView : undefined;
+  const returnToCalendar = () => setCalendarView(view => view && { ...view, reviewing: false });
   const [membersRevision, setMembersRevision] = useState(0);
   const shownDrawer = useDrawerContent(drawer);
   const mobile = useMobileViewport();
-  const closeDrawer = () => setDrawer(null);
+  const closeDrawer = () => { returnToCalendar(); setDrawer(null); };
   const mobileFocus = useMobileDrawerFocus(mobile && drawer !== null, closeDrawer);
   const profileOpen = drawer === "profile";
-  const activityOpen = drawer === "activity";
+  const activityOpen = drawer === "activity" || drawer === "calendar";
+  const activityControls = (!!room && room.role !== "reviewer") && (
+    <div className="home-activity-scope" role="group" aria-label="Nội dung bảng bên phải">
+      <button type="button" className={shownDrawer === "activity" ? "is-active" : undefined}
+        aria-pressed={shownDrawer === "activity"} onClick={() => { returnToCalendar(); setDrawer("activity"); }}>Tất cả</button>
+      <button type="button" className={shownDrawer === "calendar" ? "is-active" : undefined}
+        aria-pressed={shownDrawer === "calendar"} onClick={() => setDrawer("calendar")}>Lịch nội dung</button>
+    </div>
+  );
   const brand = overview?.id === room?.id ? overview?.data : undefined;
   const title = room && newsroomDisplayName(room.name, brand?.name);
   const website = newsroomWebsite(brand?.website || room?.name || "");
@@ -144,7 +158,7 @@ export default function WorkspaceHome({
                 type="button"
                 className={`workspace-home-header-action${activityOpen ? " is-open" : ""}`}
                 aria-expanded={activityOpen}
-                aria-controls="workspace-home-activity"
+                aria-controls="workspace-home-updates"
                 onClick={() => setDrawer(activityOpen ? null : "activity")}
               >
                 {activityOpen ? <PanelRightClose size={14} aria-hidden="true" /> : <History size={14} aria-hidden="true" />}
@@ -169,6 +183,7 @@ export default function WorkspaceHome({
 
           <div className={`workspace-home-stage${profileOpen || activityOpen ? " is-drawer-open" : ""}`}>
             <div className="workspace-home-composer-col">
+              <div className="workspace-home-writing">
               {canCreateInSelected ? (
                 workspace ? (
                   <ArticleComposer
@@ -180,7 +195,7 @@ export default function WorkspaceHome({
                     onCreated={onArticleCreated}
                     onOpenSources={() => navigate(`newsrooms/${room.id}/knowledge`)}
                     onOpenQuestions={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
-                    onOpenCalendar={() => setDrawer("activity")}
+                    onOpenCalendar={() => setDrawer("calendar")}
                   />
                 ) : (
                   <div className="workspace-home-composer-loading" role="status">
@@ -204,6 +219,7 @@ export default function WorkspaceHome({
                   </button>}
                 </section>
               )}
+              </div>
             </div>
 
             <div className={`workspace-home-drawer-backdrop${drawer ? " is-open" : ""}`}
@@ -212,50 +228,53 @@ export default function WorkspaceHome({
               ref={element => { mobileFocus.panel.current = element; }}
               role={mobile ? "dialog" : undefined}
               aria-modal={mobile && drawer ? true : undefined}
-              aria-label={mobile ? (shownDrawer === "activity" ? "Hoạt động" : "Hồ sơ tòa soạn") : undefined}
+              aria-label={mobile ? (shownDrawer === "profile" ? "Hồ sơ tòa soạn" : "Hoạt động") : undefined}
               onKeyDown={mobileFocus.onKeyDown}
-              className={`workspace-home-drawer${profileOpen || activityOpen ? " is-open" : ""}`}
+              className={`workspace-home-drawer${profileOpen || activityOpen ? " is-open" : ""}${shownDrawer === "calendar" ? " is-calendar" : ""}`}
               inert={!profileOpen && !activityOpen}
             >
               <div className="workspace-home-drawer-toolbar">
-                <strong>{shownDrawer === "activity" ? "Hoạt động" : "Hồ sơ tòa soạn"}</strong>
+                <strong>{shownDrawer === "profile" ? "Hồ sơ tòa soạn" : "Hoạt động"}</strong>
                 <button type="button" className="icon-button" data-drawer-close
                   aria-label="Đóng bảng bên phải" onClick={closeDrawer}><X size={18} aria-hidden="true" /></button>
               </div>
               <div className="workspace-home-drawer-inner">
-                {shownDrawer === "activity" ? (
+                {shownDrawer === "activity" || shownDrawer === "calendar" ? (
                   <>
                     <div id="workspace-home-dossier" hidden />
-                    <div id="workspace-home-activity" className="workspace-home-activity-stack">
-                      <Activity
-                        navigate={navigate}
-                        showNewsroomName={(rooms?.length ?? 0) > 1}
-                        selectedNewsroomId={room.id}
-                        scrollable
-                      />
-                      {canCreateInSelected && (
-                        <aside className="workspace-home-profile is-side workspace-home-calendar"
-                          aria-labelledby="workspace-home-calendar-title" tabIndex={0}>
-                          <div className="workspace-home-profile-top">
-                            <h2 id="workspace-home-calendar-title" className="workspace-home-section-label">
-                              <CalendarDays size={15} aria-hidden="true" /> Lịch nội dung
-                            </h2>
-                          </div>
-                          {workspace ? (
-                            <ContentCalendar key={room.id} newsroomId={room.id}
-                              aiConfigured={workspace.mode === "ai-enabled"}
-                              openPrompts={() => navigate(`newsrooms/${room.id}/prompt-dedup`)} />
-                          ) : (
-                            <p className="content-calendar-note" role="status">
-                              {workspaceError ? "Chưa tải được dữ liệu tòa soạn." : "Đang tải dữ liệu tòa soạn…"}
-                            </p>
-                          )}
-                        </aside>
+                    <div id="workspace-home-updates" className="workspace-home-updates">
+                    {shownDrawer === "activity" ? (
+                      <Activity navigate={navigate} showNewsroomName={(rooms?.length ?? 0) > 1}
+                        selectedNewsroomId={room.id} scrollable controls={activityControls} />
+                    ) : <aside id="workspace-home-calendar" className="workspace-home-profile is-side workspace-home-calendar"
+                      aria-labelledby="workspace-home-calendar-title">
+                      <div className="workspace-home-profile-top">
+                        <h2 id="workspace-home-calendar-title" className="workspace-home-section-label">
+                          <CalendarDays size={15} aria-hidden="true" /> Lịch nội dung
+                        </h2>
+                        {activityControls}
+                      </div>
+                      {workspace ? (activeCalendar?.reviewing ? (
+                        <CalendarTopicPage key={`${room.id}:${activeCalendar.planId}`} compact
+                          planId={activeCalendar.planId} newsroomId={room.id} canEdit={canCreateInSelected}
+                          aiConfigured={workspace.mode === "ai-enabled"} connected={workspaceConnected}
+                          onCancel={returnToCalendar} onOpenArticle={id => navigate(`newsrooms/${room.id}/articles/${id}`)} />
+                      ) : (
+                        <ContentCalendar key={room.id} newsroomId={room.id} initialPlanId={activeCalendar?.planId ?? initialCalendarId}
+                          aiConfigured={workspace.mode === "ai-enabled"}
+                          onCancel={closeDrawer}
+                          onReview={id => setCalendarView({ roomId: room.id, planId: id, reviewing: true })}
+                          openPrompts={() => navigate(`newsrooms/${room.id}/prompt-dedup`)} />
+                      )) : (
+                        <p className="content-calendar-note" role="status">
+                          {workspaceError ? "Chưa tải được dữ liệu tòa soạn." : "Đang tải dữ liệu tòa soạn…"}
+                        </p>
                       )}
+                    </aside>}
                     </div>
                   </>
                 ) : <>
-                <div id="workspace-home-activity" hidden />
+                <div id="workspace-home-updates" hidden />
                 <aside
                   id="workspace-home-dossier"
                   className="workspace-home-profile is-side"

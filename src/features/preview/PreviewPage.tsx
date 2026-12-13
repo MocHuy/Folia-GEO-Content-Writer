@@ -613,7 +613,7 @@ export default function PreviewPage({
                   <CheckCircle2 size={16} />
                   <div>
                     <strong>1. Fact-checker: Đạt</strong>
-                    <p>12/12 khẳng định có bằng chứng nguồn đối chiếu.</p>
+                    <p>5/5 khẳng định có bằng chứng nguồn đối chiếu.</p>
                   </div>
                 </div>
 
@@ -1221,7 +1221,7 @@ export default function PreviewPage({
                 </div>
                 <div className="preflight-row pass">
                   <CheckCircle2 size={16} />
-                  <span>3. Fact-checker: 12/12 câu được hỗ trợ bởi bằng chứng</span>
+                  <span>3. Fact-checker: 5/5 câu được hỗ trợ bởi bằng chứng</span>
                 </div>
                 <div className="preflight-row pass">
                   <CheckCircle2 size={16} />

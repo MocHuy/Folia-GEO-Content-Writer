@@ -24,7 +24,7 @@ from .research_fetch import DEFAULT_DOMAINS, PageFetcher, domain_list
 from .source_audit import validate_web_corpus, CorpusAuditReport
 from .source_retrieval import inspect_text, normalize, snapshot
 from .eval_metrics import retrieval_metrics, acceptance, compare_reports, task_contract_checks
-from .uc2_scenarios import extend_suite, REPRESENTATIVE_IDS, DEMO_IDS
+from .uc2_scenarios import extend_suite, REPRESENTATIVE_IDS
 
 REPRESENTATIVE_CASE_IDS = (
     'Q01', 'R17', 'R19', 'Q15',
@@ -344,7 +344,14 @@ def _score_pipeline_case(
                 'passed': valid_citations and abstained,
             },
         ]
-        return checks, valid_citations and abstained
+        if case.get('id') == 'UC2_NO_SOURCE':
+            checks.insert(0, {
+                'label': 'Đã truy hồi đoạn ứng viên từ kho có nguồn',
+                'expected': 'Phạm vi nguồn không rỗng và có đoạn ứng viên',
+                'actual': f'{len(case.get("sourcePoolIds", []))} nguồn trong phạm vi; {len(top_chunks)} đoạn ứng viên',
+                'passed': bool(case.get('sourcePoolIds')) and bool(top_chunks),
+            })
+        return checks, all(check['passed'] for check in checks)
 
     if eval_type == 'page_injection':
         suspicious_ids = {item['chunkId'] for item in security_trace}
@@ -635,7 +642,7 @@ class KnowledgeEvaluation:
         allowed_domains = []
         try:
             active = extend_suite(load_miniweb())
-            web_total = len(DEMO_IDS)
+            web_total = len(active['questions'])
             allowed_domains = active['metadata']['allowedDomains']
         except (OSError, ValueError, KeyError, TypeError):
             has_web = False
@@ -676,8 +683,6 @@ class KnowledgeEvaluation:
                     selected = [q for q in questions if q['id'] in ids]
                 elif mode == 'web_recall_20':
                     selected = [q for q in questions if q['evaluation'] == 'chunk_grounded'][:20]
-                elif mode == 'web_full':
-                    selected = [q for q in questions if q['id'] in DEMO_IDS]
                 else:
                     selected = questions
                 dataset = {'questions': questions, 'metadata': adapted['metadata']}
@@ -686,7 +691,7 @@ class KnowledgeEvaluation:
                 raise ApiError(503, 'Chưa mở được bộ eval miniweb hoặc thư mục báo cáo UC-02.') from None
             self._save_failed = False
             self._progress = {'completed': 0, 'total': len(selected), 'mode': mode}
-        return {'mode': mode, 'suite': 'miniweb-scenarios-v3', 'dataset': dataset,
+        return {'mode': mode, 'suite': 'miniweb-scenarios-v5', 'dataset': dataset,
                 'questions': selected, 'sources': sources}
 
     def run(self, job_input: dict):

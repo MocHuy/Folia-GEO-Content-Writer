@@ -401,6 +401,7 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  calendarRelatedArticles?: { articleId: string; title: string }[];
   researchConsent?: { id: string; status: 'pending' | 'accepted' | 'declined' | 'consumed'; requests: { text: string; reason: string; section_id: string }[] };
   stageBudgets?: Record<string, { limit: number; calls: number; retries: number; fallbacks: number }>;
   categoryAssignment?: { mode: "auto" | "manual"; status: "applied" | "failed" | "deferred"; model?: string };

@@ -13,7 +13,7 @@ from .research_fetch import permitted_url
 def attached_sources(article, library):
     if 'articleSources' not in article:
         # Preserve only explicit historical selections, never import the entire library.
-        return article.get('evidenceSources', [])
+        return list(filter(source_is_active(article), article.get('evidenceSources', [])))
     bank = {s.get('snapshotId'): s for s in [*library, *article.get('evidenceSources', [])]}
     result = []
     for membership in article['articleSources']:
@@ -40,6 +40,8 @@ def source_is_active(article):
     urls = {m['normalizedUrl'] for m in removed}
 
     def allowed(source):
+        if source.get('origin') == 'brand-profile' or source.get('domain') == 'brand.internal':
+            return False
         if source['id'] in ids:
             return False
         if urls:

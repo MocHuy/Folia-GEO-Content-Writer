@@ -1,12 +1,13 @@
 """Escaped/noindex preview, Markdown export and frontend static files."""
 import html
+from urllib.parse import quote
 from fastapi.responses import Response, FileResponse
 from .api.errors import ApiError
 from .agent.content import approval_current
 from .paths import ROOT
 from .n5_schema import script, validate
 
-def markdown(a):
+def markdown(a, *, newsroom_id=None):
     lines = ['# ' + a['title'], '', a.get('excerpt', '')]
     for s in a['content']:
         lines += ['', '#' * s.get('level', 2) + ' ' + s['heading'], '', '\n\n'.join(s['paragraphs'])]
@@ -15,6 +16,13 @@ def markdown(a):
             lines.append('| ' + ' | '.join(row) + ' |')
             if i == 0:
                 lines.append('| ' + ' | '.join(('---' for _ in row)) + ' |')
+    if newsroom_id and a.get('calendarRelatedArticles'):
+        lines += ['', '## Đọc thêm trong cùng lịch nội dung']
+        room = quote(newsroom_id, safe='')
+        for link in a['calendarRelatedArticles']:
+            target = quote(link['articleId'], safe='')
+            title = link['title'].replace('[', r'\[').replace(']', r'\]')
+            lines.append(f'- [{title}](#newsrooms/{room}/articles/{target})')
     if a.get('citations'):
         lines += ['', '## Nguồn tham khảo']
         for i, sid in enumerate(a.get('sourceIds', [])):

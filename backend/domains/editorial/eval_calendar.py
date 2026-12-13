@@ -49,11 +49,17 @@ def check(label, expected, actual, *, passed=None):
             'passed': expected == actual if passed is None else passed}
 
 
+def article_for_recovery_check(article):
+    # Navigation is attached once all its targets exist; prose, prior review
+    # data, IDs and trace must still be byte-for-byte equivalent.
+    return {key: value for key, value in article.items() if key != 'calendarRelatedArticles'}
+
+
 def calendar_results(store, calendar_id, restarts):
     checks = []
     for _ in range(10):
         run_tick(store)
-    completed = copy.deepcopy({a['id']: a for a in store.state['articles']
+    completed = copy.deepcopy({a['id']: article_for_recovery_check(a) for a in store.state['articles']
                                if a['status'] == 'review'})
     if restarts:
         third = find_calendar(store.state, calendar_id)['items'][2]
@@ -86,7 +92,7 @@ def calendar_results(store, calendar_id, restarts):
         check('Số bài chờ duyệt', 8, sum(i['status'] == 'review' for i in items)),
     ])
     if restarts:
-        preserved = sum(completed.get(a['id']) == a for a in store.state['articles'])
+        preserved = sum(completed.get(a['id']) == article_for_recovery_check(a) for a in store.state['articles'])
         checks.append(check('Hai bài đã xong trước khi dừng', '2/2 giữ nguyên', f'{preserved}/2 giữ nguyên'))
         for item in items:
             steps = [event['stageIndex'] for event in result['events']
@@ -98,6 +104,7 @@ def calendar_results(store, calendar_id, restarts):
         checks.append(check('Số bài từ tuần 1 đến tuần 4', '2, 2, 2, 2', ', '.join(map(str, weeks))))
         checks.append(check('Số từ khóa chính riêng biệt', 8, len({normalized(i['keyword']) for i in items})))
         titles = {i['articleId']: i['title'] for i in items}
+        authored = {a['id']: a for a in store.state['articles']}
         for item in items:
             targets = item['internalLinks']
             valid = len(targets) == len(set(targets)) == 2 and set(targets) <= (
@@ -105,6 +112,12 @@ def calendar_results(store, calendar_id, restarts):
             checks.append(check(f"Đích liên kết: {item['title']}", '2 bài khác trong lịch',
                                 [titles.get(target, f'ID không có trong lịch: {target}') for target in targets],
                                 passed=valid))
+            saved_links = authored.get(item['articleId'], {}).get('calendarRelatedArticles', [])
+            saved_destinations = [link['articleId'] for link in saved_links]
+            checks.append(check(f"Liên kết trong bản thảo: {item['title']}", '2 liên kết đến bài đã lưu',
+                                [link['title'] for link in saved_links],
+                                passed=valid and saved_destinations == targets and
+                                all(link['title'] == authored[link['articleId']]['title'] for link in saved_links)))
     return checks
 
 

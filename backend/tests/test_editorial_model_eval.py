@@ -3,10 +3,11 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
-from backend.domains.editorial.editor import RUBRIC, RUBRIC_VERSION, resolve_finding_location
+from backend.domains.editorial.editor import RUBRIC, RUBRIC_VERSION, resolve_finding_location, review_article
 from backend.domains.editorial.evaluation import EditorialEvaluation
 from backend.provider import Client
 
@@ -134,3 +135,32 @@ def test_finding_location_uses_only_unambiguous_article_paths():
     assert resolve_finding_location('brand-voice', 'article', 'Lệch giọng ở “vô căn cứ”', text) == 'article'
     text['content.1.paragraphs.0'] = quote
     assert resolve_finding_location('brand-voice', 'article', f'Lệch giọng ở “{quote}”', text) == 'article'
+
+
+@pytest.mark.parametrize('claim_in_article', [False, True])
+def test_editor_brand_claim_requires_a_quote_from_the_article(claim_in_article):
+    from backend.n4_demo import run_demo, FixtureClient
+    article = run_demo()
+    claim = 'Hiên Trà được chứng nhận độc lập cho mọi sản phẩm.'
+    article['brandSnapshot']['unverifiedClaims'] = [claim]
+    if claim_in_article:
+        article['content'][0]['paragraphs'][1] = claim
+
+    def call(node, system, payload, schema, name, max_tokens, validate_output):
+        assert payload['opening_blocks'][0]['opening'] == article['content'][0]['paragraphs'][0]
+        raw = FixtureClient().json(name=name, schema=schema)['data']
+        raw['reviews']['brand-claims'].update(passed=False, location='content.0.paragraphs.0',
+            message=f'Khẳng định “{claim}” chưa có nguồn.', suggestion='Bỏ khẳng định này.')
+        validate_output(raw)
+        return raw
+
+    report, _ = review_article(article, call)
+    result = next(item for item in report['items'] if item['rule_id'] == 'brand-claims')
+    assert result['passed'] is not claim_in_article
+    assert result['location'] == ('content.0.paragraphs.1' if claim_in_article else 'article')
+
+
+def test_editor_relocates_voice_finding_using_its_exact_quote():
+    quote = 'Đây là đoạn văn lặp từ đến mức gượng gạo'
+    texts = {'content.0.paragraphs.0': 'Đoạn trước.', 'content.0.paragraphs.1': quote}
+    assert resolve_finding_location('brand-voice', 'content.0.paragraphs.0', f'Lệch giọng ở “{quote}”.', texts) == 'content.0.paragraphs.1'

@@ -2,16 +2,24 @@
 
 import asyncio
 import copy
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Response
 
 from ...agent.content import approval_current
 from ...domains.editorial.brand_memory import active_notes, update_note
-from ...domains.editorial.content_calendar import find_calendar, save_calendar, start_calendar
+from ...domains.editorial.content_calendar import (
+    calendar_topic_choices, find_calendar, replace_calendar_topic, save_calendar, start_calendar, update_calendar_date,
+)
 from ..errors import ApiError
 from .dependencies import parse_body
 
 router = APIRouter(prefix='/api', tags=['content-calendar'])
+
+
+def calendar_today():
+    return datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).date()
 
 
 def services(request):
@@ -53,7 +61,7 @@ def list_calendars(request: Request):
 async def create_calendar(request: Request):
     store = services(request).store
     body = await parse_body(request)
-    return await asyncio.to_thread(save_calendar, store, body, request.state.user['username'])
+    return await asyncio.to_thread(save_calendar, store, body, request.state.user['username'], not_before=calendar_today())
 
 
 @router.get('/content-calendars/{calendar_id}')
@@ -63,10 +71,29 @@ def calendar_detail(calendar_id: str, request: Request):
         return calendar_view(tenant, find_calendar(tenant.store.state, calendar_id))
 
 
+@router.patch('/content-calendars/{calendar_id}')
+async def change_calendar_date(calendar_id: str, request: Request):
+    store = services(request).store
+    body = await parse_body(request)
+    return await asyncio.to_thread(update_calendar_date, store, calendar_id, body, not_before=calendar_today())
+
+
+@router.get('/content-calendars/{calendar_id}/topics')
+def calendar_topics(calendar_id: str, request: Request):
+    return calendar_topic_choices(services(request).store, calendar_id)
+
+
+@router.patch('/content-calendars/{calendar_id}/items/{article_id}/topic')
+async def change_calendar_topic(calendar_id: str, article_id: str, request: Request):
+    store = services(request).store
+    body = await parse_body(request)
+    return await asyncio.to_thread(replace_calendar_topic, store, calendar_id, article_id, body.get('promptId'))
+
+
 @router.post('/content-calendars/{calendar_id}/start', status_code=202)
 def run_calendar(calendar_id: str, request: Request):
     tenant = services(request)
-    return start_calendar(tenant.store, calendar_id, request.state.user['username'], tenant.ai_client)
+    return start_calendar(tenant.store, calendar_id, request.state.user['username'], tenant.ai_client, not_before=calendar_today())
 
 
 @router.get('/brand-memory')

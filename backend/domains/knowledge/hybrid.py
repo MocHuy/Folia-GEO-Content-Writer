@@ -2,6 +2,14 @@
 from .source_retrieval import retrieve as keyword_retrieve, snapshot
 from .retrieval import RetrievalService, RetrievalOptions
 from .retrieval.provider import EmbeddingProviderFactory
+import re
+from itertools import zip_longest
+
+
+def research_subqueries(query):
+    """Split explicit multipart questions without consulting evaluation labels."""
+    parts = [part.strip() for part in re.split(r'(?<=[?？])\s+', query) if part.strip()]
+    return parts[:5] if len(parts) > 1 else []
 
 
 def retrieve(sources, query, brand=None, top_k=16, max_sources=4, *, provider=None,
@@ -33,6 +41,37 @@ def retrieve(sources, query, brand=None, top_k=16, max_sources=4, *, provider=No
             transient_vectors = True
         response = service.retrieve(query, sources=sources, top_k=top_k,
                                     options=RetrievalOptions(max_sources=max_sources))
+        subqueries = research_subqueries(query)
+        if subqueries:
+            # Reuse the already indexed corpus. Reserve evidence for each question
+            # before filling remaining slots by the original hybrid ranking.
+            responses = [service.retrieve(part, top_k=top_k,
+                         options=RetrievalOptions(max_sources=max_sources)) for part in subqueries]
+            selected, seen, source_ids = [], set(), set()
+            pools = [r.results for r in responses]
+            candidates = [item for group in zip_longest(*pools) for item in group if item is not None]
+            candidates += response.results
+            for item in candidates:
+                if item.chunk_id in seen or (item.source_id not in source_ids and len(source_ids) >= max_sources):
+                    continue
+                selected.append(item)
+                seen.add(item.chunk_id)
+                source_ids.add(item.source_id)
+                if len(selected) == top_k:
+                    break
+            response.results = selected
+            for rank, item in enumerate(selected, 1):
+                item.rank = rank
+            response.abstained = not selected
+            response.abstain_reason = None if selected else response.abstain_reason
+            response.sources = [{**source, 'chunks': [item.to_dict() for item in selected if item.source_id == source['id']]}
+                                for source in sources if source['id'] in source_ids]
+            response.stats['subqueries'] = subqueries
+            response.stats['candidateTrace'] = [row for r in [response, *responses]
+                for row in r.stats.get('candidateTrace', [])]
+            for row in response.stats['candidateTrace']:
+                row['selected'] = row['chunkId'] in seen
+                row['reason'] = 'selected' if row['selected'] else 'rank_or_source_limit'
         result = response.to_dict()
     except Exception as exc:
         result = keyword_retrieve(sources, query, brand=brand, top_k=top_k, max_sources=max_sources)

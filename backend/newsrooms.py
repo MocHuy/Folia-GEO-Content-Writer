@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
+import httpx
 from fastapi import Request
 from fastapi.responses import StreamingResponse
 
@@ -27,7 +28,7 @@ from .brand_brief import quarantine
 from .demo import TEMPLATE
 from .provider import ProviderError
 from .domains.brand.prompt_diversity import TOPIC_VERBS
-from .research_fetch import PageFetcher, domain_list, permitted_url
+from .research_fetch import ArticleHTML, PageFetcher, domain_list, permitted_url
 
 
 INVITED_ROLES = ("writer", "reviewer", "editor_in_chief")
@@ -142,6 +143,67 @@ def _discover_subpages(base_url, html_bytes, allowed_hosts, max_links=4):
     return len(scored), [item[3] for item in scored[:max_links]]
 
 
+
+def _wordpress_public_pages(website, transport=None):
+    """Read published text through WordPress.com's API, never via a crawler bypass."""
+    site = (urlsplit(website).hostname or "").removeprefix("www.")
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.wordpress\.com", site):
+        return []
+    endpoint = f"https://public-api.wordpress.com/wp/v2/sites/{site}/pages"
+    try:
+        with httpx.Client(transport=transport, timeout=8, trust_env=False, follow_redirects=False) as client:
+            with client.stream("GET", endpoint, params={
+                "status": "publish", "per_page": 8, "_fields": "link,title,content",
+            }, headers={"Accept": "application/json"}) as response:
+                if response.status_code != 200:
+                    return []
+                payload = bytearray()
+                for chunk in response.iter_bytes(chunk_size=16384):
+                    payload.extend(chunk)
+                    if len(payload) > 512_000:
+                        return []
+        rows = json.loads(payload)
+    except (httpx.HTTPError, ValueError):
+        return []
+    if not isinstance(rows, list):
+        return []
+
+    def rendered(row, field):
+        value = row.get(field)
+        value = value.get("rendered") if isinstance(value, dict) else None
+        if not isinstance(value, str):
+            return ""
+        parser = ArticleHTML()
+        parser.feed(value)
+        parser.close()
+        return parser.result()["content"]
+
+    pages = {}
+    requested_path = _normalize_page_key(website)[1]
+    for row in rows[:8]:
+        if not isinstance(row, dict) or not isinstance(row.get("link"), str):
+            continue
+        try:
+            url = permitted_url(row["link"], (site,))
+        except ProviderError:
+            continue
+        path = urlsplit(url).path or "/"
+        key = _normalize_page_key(url)
+        if key in pages:
+            continue
+        title = (rendered(row, "title") or site)[:240]
+        content = rendered(row, "content")
+        excerpt = quarantine(f"{title}\n{content[:2600]}")[0].strip()
+        if len(content.strip()) < 80 or not quarantine(content[:2600])[0].strip():
+            continue
+        rank = 0 if key[1] == requested_path else 1 if key[1] == "/" else 2
+        priority = next((i for i, group in enumerate(_PRIORITY_KEYWORDS)
+                         if any(word in key[1] for word in group)), len(_PRIORITY_KEYWORDS))
+        pages[key] = (rank, priority, key[1], {"url": url, "title": title, "path": path}, excerpt)
+
+    return [(source, excerpt) for _, _, _, source, excerpt in sorted(pages.values(), key=lambda row: row[:3])[:4]]
+
+
 def suggest_newsroom(body, client, research, emit=None):
     def notify(event, payload):
         if emit:
@@ -184,7 +246,16 @@ def suggest_newsroom(body, client, research, emit=None):
         except ProviderError as err:
             fetch_error = err
 
-        if page is not None:
+        wp_pages = (_wordpress_public_pages(website, getattr(research, "transport", None))
+                    if page is None and (not fetch_error or fetch_error.code != "blocked_address") else [])
+        if wp_pages:
+            sources = [source for source, _ in wp_pages]
+            source_url = sources[0]["url"]
+            notify("mapped", {"host": host, **sources[0], "mappedCount": len(sources)})
+            for source in sources[1:]:
+                notify("checked", source)
+            notes["websiteText"] = "\n\n---\n\n".join(excerpt for _, excerpt in wp_pages)[:9000]
+        elif page is not None:
             source_url = page["originalUrl"]
             main_path = urlsplit(source_url).path or "/"
             sources.append({"url": source_url, "title": page["title"], "path": main_path})

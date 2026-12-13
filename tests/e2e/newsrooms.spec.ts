@@ -194,22 +194,16 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   await homeActivity.click();
   const calendarDrawer = page.getByRole("complementary", { name: "Lịch nội dung", exact: true });
   const activityDrawer = page.getByRole("region", { name: "Hoạt động gần đây", exact: true });
-  await expect(calendarDrawer).toContainText("Tòa soạn chưa có bộ câu hỏi khách hàng");
-  await expect(activityDrawer.getByRole("listitem")).toHaveCount(25);
-  await expect(activityDrawer.getByRole("button", { name: "Thành viên", exact: true })).toHaveCount(0);
-  await expect.poll(async () => {
-    const first = await homeActivity.boundingBox();
-    const last = await dossier.boundingBox();
-    const activityPane = await activityDrawer.boundingBox();
-    const calendarPane = await calendarDrawer.boundingBox();
-    if (activityPane!.y + activityPane!.height >= calendarPane!.y) return Infinity;
-    return Math.abs(first!.x - activityPane!.x)
-      + Math.abs(last!.x + last!.width - calendarPane!.x - calendarPane!.width);
-  }).toBeLessThan(2);
-  await activityDrawer.hover({ position: { x: 28, y: 70 } });
+  await expect(activityDrawer.getByRole("list", {name: "Tất cả hoạt động"}).getByRole("listitem")).toHaveCount(25);
+  await expect(calendarDrawer).toHaveCount(0);
+  const allActivity = activityDrawer.getByRole("list", {name: "Tất cả hoạt động"});
+  await allActivity.hover();
   await page.mouse.wheel(0, 240);
-  await expect.poll(() => activityDrawer.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  expect(await calendarDrawer.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect.poll(() => allActivity.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await page.locator(".workspace-home-drawer").getByRole("button", {name: "Lịch nội dung", exact: true}).click();
+  await expect(calendarDrawer).toContainText("Tòa soạn chưa có bộ câu hỏi khách hàng");
+  await expect(activityDrawer).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(true);
   await expect(calendar).toHaveCount(0);
   await expect(page).toHaveURL(/#home$/);
   await expect(homeActivity).toHaveAttribute("aria-expanded", "true");
@@ -248,6 +242,7 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   }
   await sidebar.getByRole("button", { name: "Trang chủ", exact: true }).click();
   await homeActivity.click();
+  await page.locator(".workspace-home-drawer").getByRole("button", {name: "Lịch nội dung", exact: true}).click();
   await calendarDrawer.getByRole("button", { name: "Mở Câu hỏi khách hàng" }).click();
   await expect(page).toHaveURL(new RegExp(`#newsrooms/${room.id}/prompt-dedup$`));
   await expect(page.getByRole("navigation", { name: "Điều hướng tòa soạn" })
@@ -265,31 +260,30 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
 
   await page.goto("/#home");
   await homeActivity.click();
-  await expect(calendarDrawer.getByLabel("Bộ câu hỏi khách hàng")).toContainText(/Phiên bản .* câu/);
-  await expect(calendarDrawer).toContainText("Pha trà tại nhà");
-  await page.locator("#workspace-home-activity").screenshot({ path: testInfo.outputPath("activity-drawer-1440.png"), animations: "disabled" });
+  await page.locator(".workspace-home-drawer").getByRole("button", {name: "Lịch nội dung", exact: true}).click();
+  await expect(calendarDrawer.getByRole("group", {name: "Chọn ngày bắt đầu lên lịch"})).toBeVisible();
+  await page.locator("#workspace-home-updates").screenshot({ path: testInfo.outputPath("activity-drawer-1440.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await calendarDrawer.screenshot({ path: testInfo.outputPath("calendar-drawer-390.png"), animations: "disabled" });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await calendarDrawer.getByLabel("Ngày bắt đầu", { exact: true }).first().click();
-  const datePicker = calendarDrawer.getByRole("group", { name: "Ngày bắt đầu", exact: true });
-  await datePicker.getByRole("button", { name: /^\d{4}-\d{2}-23$/ }).click();
-  await datePicker.getByRole("button", { name: "Áp dụng", exact: true }).click();
-  await calendarDrawer.getByLabel("Cách tạo bài").selectOption("demo");
-  await calendarDrawer.getByRole("button", { name: "Lưu và xem lịch" }).click();
+  await calendarDrawer.getByRole("group", {name: "Chọn ngày bắt đầu lên lịch"})
+    .locator('button[data-start-day]:not(:disabled)[aria-pressed="true"]').click();
+  await calendarDrawer.getByRole("button", { name: "Gợi ý 8 ngày" }).click();
   await expect(calendarDrawer.getByRole("heading", { name: /^Tuần [1-4]$/ })).toHaveCount(4);
   await expect(calendarDrawer.getByRole("listitem")).toHaveCount(8);
-  await expect(calendarDrawer).toContainText("Đã lưu, 8 bài (dữ liệu mẫu)");
+  await expect(calendarDrawer.getByRole("button", {name: "Xem 8 chủ đề"})).toBeEnabled();
   await expect(page).toHaveURL(/#home$/);
   await page.goto(`/#newsrooms/${room.id}`);
   await expect(table.getByRole("row")).toHaveCount(2);
   await sidebar.getByRole("button", { name: "Trang chủ", exact: true }).click();
   await homeActivity.click();
+  await page.locator(".workspace-home-drawer").getByRole("button", {name: "Lịch nội dung", exact: true}).click();
   await expect(calendarDrawer.getByRole("listitem")).toHaveCount(8);
-  await calendarDrawer.getByRole("button", { name: "Bắt đầu tạo 8 bài" }).click();
-  await expect(calendarDrawer).toContainText("Đang tạo bài, 8 bài (dữ liệu mẫu)");
-  await expect(calendarDrawer.getByRole("listitem").first()).toContainText(/Tìm nguồn|Đang xử lý|Chờ duyệt/);
+  await calendarDrawer.getByRole("button", { name: "Xem 8 chủ đề" }).click();
+  await expect(page.getByRole("heading", {name: "Chủ đề theo lịch"})).toBeVisible();
+  await page.getByRole("button", {name: "Tạo 8 bài", exact: true}).click();
+  await expect(page.getByRole("status")).toContainText("Đã bắt đầu tạo bài");
   await sidebar.getByRole("button", { name: "Bài viết", exact: true }).click();
   await expect(table.getByRole("row", { name: /Pha trà tại nhà cần chuẩn bị/ })).toBeVisible();
 
@@ -713,7 +707,7 @@ test("an invited editor finds the shared draft in collaboration without access t
   await page.getByRole("button", { name: "Folia, về trang chủ" }).click();
   await expect(page.getByRole("region", { name: "Tòa soạn thử nghiệm" })).toContainText(brandDetails.description);
   const recent = page.getByRole("region", { name: "Hoạt động gần đây" });
-  await recent.getByRole("button", { name: /Bài cùng phát triển/ }).click();
+  await recent.getByRole("list", {name: "Tất cả hoạt động"}).getByRole("button", { name: /Bài cùng phát triển/ }).click();
   await expect(page).toHaveURL(new RegExp(`${articleHash}$`));
   await page.goto(`/#newsrooms/${otherId}`);
   await expect(page.getByRole("heading", { name: "Không mở được tòa soạn" })).toBeVisible();
@@ -917,7 +911,9 @@ test("mobile Home slides its three drawers without extending the page", async ({
   await activity.click();
   const activityDrawer = page.getByRole("dialog", { name: "Hoạt động", exact: true });
   await expect(activityDrawer.getByRole("heading", { name: "Hoạt động gần đây" })).toBeVisible();
-  await expect(activityDrawer.getByRole("heading", { name: "Lịch nội dung" })).toBeVisible();
+  await activityDrawer.getByRole("button", {name: "Lịch nội dung", exact: true}).click();
+  await expect(activityDrawer.getByRole("heading", { name: "Hoạt động gần đây" })).toHaveCount(0);
+  await expect(activityDrawer.locator(".workspace-home-calendar")).toBeVisible();
   await expect.poll(() => translate(right)).toBe(0);
   await page.mouse.click(12, 300);
   await expect(activity).toBeFocused();

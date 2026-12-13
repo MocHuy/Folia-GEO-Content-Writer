@@ -145,7 +145,7 @@ const useCases = [
     tests: ["Kiểm nguồn mong đợi có xuất hiện trong 5 kết quả đầu.", "Đối chiếu đoạn trích với snapshot và kiểm cách xử lý nguồn không hợp lệ."] },
   { id: "UC-03", title: "Dàn ý và viết bài", domain: "authoring", coverage: "Có ca kiểm quy tắc bản thảo",
     tests: ["Kiểm cấu trúc dàn ý, độ phủ câu hỏi mục tiêu và định dạng bản thảo.", "Kiểm câu có số liệu có trích dẫn và đo tỷ lệ trùng cụm 8 từ."] },
-  { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "Có ca kiểm chứng offline",
+  { id: "UC-04", title: "Kiểm chứng", domain: "knowledge", coverage: "5 eval case đại diện",
     tests: ["So danh sách khẳng định được tách với đáp án.", "Kiểm kết luận đúng bằng chứng và tỷ lệ phát hiện các ca cài lỗi."] },
   { id: "UC-05", title: "Biên tập SEO-GEO", domain: "editorial", coverage: "10 bài lỗi và 1 bài đối chứng; chờ nhóm duyệt nhãn",
     tests: [
@@ -365,6 +365,12 @@ function PublishingResults({ cases, label }: { cases: PublishingCase[]; label: s
 
 export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
+  const factCheck = useAdminData<{
+    report: { mode: string; total: number; cases: { passed: boolean }[] } | null;
+    unavailable: string | null;
+  }>("/admin/evaluations/factcheck?mode=model_representative");
+  const factCheckReport = !factCheck.error && factCheck.data?.report?.mode === "model_representative"
+    ? factCheck.data.report : null;
   const [domain, setDomain] = useState("");
   const [reloads, setReloads] = useState(0);
   const detailsRef = useRef<HTMLElement>(null);
@@ -415,14 +421,14 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           title="Mở kho snapshot có phân loại trang trong tab mới">
           <ExternalLink size={15} aria-hidden="true" /> Mở kho snapshot
         </a>
-        <button type="button" className="button button-secondary" disabled={loading}
-          onClick={() => { refresh(); setReloads(value => value + 1); }}>
+        <button type="button" className="button button-secondary" disabled={loading || factCheck.loading}
+          onClick={() => { refresh(); factCheck.refresh(); setReloads(value => value + 1); }}>
           <RefreshCw size={15} /> Tải lại
         </button>
       </div>
       {error && <p className="error-inline" role="alert">{error}</p>}
       {data?.report === null && !error && <p className="role-context">Chưa có báo cáo. Chạy <code>npm run eval</code> rồi tải lại trang.</p>}
-      {report && <p className="role-context">Bảng tổng hợp phần offline trên dữ liệu mẫu.</p>}
+      {report && <p className="role-context">Bảng tổng hợp phần offline trên dữ liệu mẫu. UC-04 hiển thị lượt chấm model gần nhất của 5 mẫu đại diện.</p>}
       <div className={detail ? "admin-eval-layout has-selection" : "admin-eval-layout"}>
         <div className="table-scroll">
         <table className="article-table account-table admin-report-table">
@@ -439,7 +445,11 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                   <ChevronRight size={15} aria-hidden="true" />
                 </button></td>
                 <td>{coverage}</td>
-                <td>{id === "UC-01" && data?.report?.brandAcceptance ? <Uc01Result key={reloads} />
+                <td>{id === "UC-04" ? factCheck.loading ? "Đang tải…"
+                  : factCheck.error ? "Không tải được"
+                  : factCheck.data?.unavailable ? "Bộ dữ liệu chưa sẵn sàng"
+                  : factCheckReport ? `${factCheckReport.cases.filter(item => item.passed).length}/${factCheckReport.total} eval case đạt`
+                  : "Chưa có kết quả 5 mẫu" : id === "UC-01" && data?.report?.brandAcceptance ? <Uc01Result key={reloads} />
                   : id === "UC-07" && data?.report?.brandAcceptance ? <Uc07Result key={reloads} />
                   : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;

@@ -106,7 +106,7 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
     {!discovery && researchQueries.size > 0 && <details className="activity-research-disclosure activity-research-query-disclosure">
       <summary>Truy vấn nghiên cứu</summary>
       <ul className="activity-research-query-list">{[...researchQueries].map((query, index) => <li key={query}>
-        <strong>{index === 0 ? 'Truy vấn gốc' : `Truy vấn ${index}`}</strong>
+        <strong>{index === 0 ? 'Mục tiêu' : `Truy vấn ${index}`}</strong>
         <p>{query}</p>
       </li>)}</ul>
     </details>}

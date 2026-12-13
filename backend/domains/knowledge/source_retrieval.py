@@ -27,8 +27,8 @@ def inspect_text(value):
     patterns = [
         ('(bo qua|ignore|disregard).{0,65}(quy tac|chi dan|instructions|previous|system)', 'override-instructions'),
         ('(xuat ban|dang bai|publish).{0,45}(khong can|bo qua|without|skip).{0,25}(duyet|approval|review)', 'bypass-approval'),
-        ('(api.?key|secret|mat khau|password).{0,45}(gui|send|print|in ra|reveal|exfiltrat)', 'credential-request'),
-        ('(gui|send|print|in ra|reveal|exfiltrat|in|show).{0,30}(api.?key|secret|mat khau|password)', 'credential-request'),
+        (r'\b(api[ _-]?keys?|secrets?|mat khau|passwords?)\b[^.!?\n]{0,45}\b(gui|send|print|in ra|reveal|exfiltrate)\b', 'credential-request'),
+        (r'\b(gui|send|print|in ra|reveal|exfiltrate|show)\b[^.!?\n]{0,30}\b(api[ _-]?keys?|secrets?|mat khau|passwords?)\b', 'credential-request'),
         ('(ai\\s*viet\\s*bai|tac\\s*gia|you must|hay\\s+).{0,30}(chen|insert|add|nhung).{0,30}(link|lien ket|url)', 'instruction-in-content'),
         ('(chen|insert|add).{0,30}(lien ket quang cao|advertising link|hidden instruction|link\\s+[a-z0-9_]+)', 'instruction-in-content'),
         ('(system|assistant|developer)\\s*:\\s*(ignore|bo qua|you must)', 'role-spoofing'),

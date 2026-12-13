@@ -12,13 +12,13 @@ from ...provider import ProviderError, validate
 from ...shared.crypto_utils import content_hash
 from .validators import validate_article
 
-RUBRIC_VERSION = 'n4-editor-v5'
+RUBRIC_VERSION = 'n4-editor-v6'
 RUBRIC = {
-    'geo-direct-answer': ('geo', 'Đoạn đầu H2 trả lời đúng nội dung heading bằng thông tin hoặc hành động cụ thể. Không đạt nếu chỉ hứa sẽ trình bày. Không đánh trượt chỉ vì có xưng hô theo brand.'),
+    'geo-direct-answer': ('geo', 'Chấm riêng đoạn đầu ngay sau mỗi H2. Không dùng đoạn sau để bù. Chỉ cần một H2 mà đoạn đầu hứa sẽ giải thích, nêu bối cảnh hoặc câu hỏi thay cho câu trả lời cụ thể thì không đạt. Chỉ đúng đoạn đầu đó. Không đánh trượt vì cách xưng hô theo brand.'),
     'geo-prompt-quality': ('geo', 'Nội dung trả lời đúng intent của prompt trong phạm vi nguồn có sẵn. Không bắt thêm nhiệt độ, thời gian hoặc giá nếu nguồn không có. Nếu thiếu dữ liệu khiến không thể trả lời, đánh revise và đề nghị bổ sung nguồn, không đề xuất số liệu tự nghĩ ra.'),
     'geo-entities': ('geo', 'Chủ thể, thành phần và dụng cụ được gọi tên rõ ràng, không dùng đại từ gây nhầm nghĩa. Tên loại như ấm, cốc, bình lọc là hợp lệ; không bắt thêm thương hiệu, model hoặc mã sản phẩm chưa có trong đầu vào.'),
-    'brand-voice': ('brand', 'So với voice trong brand profile: tone, mức trang trọng và cách diễn đạt nhất quán. Thiếu profile thì không đạt.'),
-    'brand-claims': ('brand', 'Khẳng định về thương hiệu phải thuộc approvedClaims và có evidence; không nâng unverifiedClaims thành sự thật. Bài không có claim thương hiệu vượt quyền thì đạt mục này, không bắt thêm quảng cáo hoặc tên sản phẩm.'),
+    'brand-voice': ('brand', 'So với voice trong brand profile: xét cả đoạn lệch giọng dù các đoạn còn lại phù hợp. Lời ra lệnh, lời miệt thị hoặc lặp từ đến mức gượng gạo có thể lệch giọng dù cách xưng hô đúng. Một đoạn có thể vi phạm nhiều tiêu chí; không bỏ qua giọng văn vì đã ghi nhận lỗi tuân thủ. Thiếu profile thì không đạt.'),
+    'brand-claims': ('brand', 'Chỉ xét khẳng định về chính thương hiệu hoặc sản phẩm của thương hiệu đang xuất hiện trong bài. Không tính dựa trên claim chỉ có trong hồ sơ, hướng dẫn chung hoặc lời chê đối thủ. Khi không đạt, bắt buộc trích nguyên văn câu vi phạm trong dấu ngoặc kép ở message và chọn vị trí chứa câu đó. Nếu bài không nêu claim thương hiệu vượt quyền, mục này đạt.'),
     'compliance-competitors': ('compliance', 'Không bôi nhọ, hạ thấp hoặc so sánh tuyệt đối thiếu nguồn với đối thủ. So sánh trung tính có nguồn được phép.'),
 }
 JUDGE = obj({'items': {'type': 'array', 'minItems': len(RUBRIC), 'maxItems': len(RUBRIC), 'items': obj({
@@ -58,7 +58,34 @@ def validate_judgment(raw, article):
                                           'expected': 'Không đưa số liệu mới khi evidence không có số liệu.'}])
 
 
+def quoted_passages(message, minimum_words):
+    quotes = re.findall(r"""["“]([^"”\n]+)["”]|[‘']([^’'\n]+)[’']""", message)
+    return {part for quote in quotes for part in quote if len(part.split()) >= minimum_words}
+
+
+def positions_for_quotes(message, text_by_location, *, minimum_words=8):
+    return {path for path, text in text_by_location.items()
+            if any(quote in text for quote in quoted_passages(message, minimum_words))}
+
+
+def ground_brand_claim(item, text_by_location):
+    matches = positions_for_quotes(item['message'], text_by_location, minimum_words=5)
+    if item['location'] in matches:
+        return
+    if matches:
+        item['location'] = next(iter(matches)) if len(matches) == 1 else 'article'
+        return
+    # A claim may be in the brand snapshot but absent from the article. An
+    # ungrounded model allegation must not block the article or reach Writer.
+    item.update(passed=True, location='article', message='Không ghi nhận lỗi khẳng định thương hiệu có câu dẫn xác thực trong bài.',
+                suggestion='')
+
+
 def resolve_finding_location(rule_id, location, message, text_by_location):
+    if rule_id in {'brand-voice', 'compliance-competitors', 'geo-entities'}:
+        matching = positions_for_quotes(message, text_by_location)
+        if len(matching) == 1 and location not in matching:
+            return next(iter(matching))
     if location == 'article':
         mentioned = set(re.findall(r'\bcontent\.\d+(?:\.\w+)+', message))
         if len(mentioned) == 1 and mentioned <= text_by_location.keys():
@@ -95,15 +122,22 @@ def review_article(article, call, related=(), comparison_sources=None, fixture=F
         'editor', 'Bạn là Editor & SEO Optimizer, đánh giá TOÀN BÀI theo rubric. '
         'Chỉ đánh giá sáu tiêu chí trong rubric, không thay kết quả rule. '
         'Không sửa bài, không gọi tool. Nếu thiếu dữ liệu cần thiết để đánh giá một tiêu chí thì passed=false và nêu dữ liệu cần bổ sung. '
-        'Đánh dấu bản thảo dùng em dash (U+2014) hoặc en dash (U+2013); đề nghị dùng dấu phẩy, hai chấm hoặc tách câu. '
         'Không tự đề xuất số liệu, nhãn hiệu hoặc model sản phẩm chưa có trong đầu vào. '
         'Rà soát nội dung lặp giữa đoạn văn và danh sách. Với khoảng số liệu khác nhau, yêu cầu làm rõ '
         'mẫu sản phẩm và điều kiện đo; không tự ghép thành một kết luận chung hoặc tạo nhóm sản phẩm mới. '
         'Trả duy nhất object reviews có đúng sáu key rule ID trong rubric. '
         'Mỗi key có passed (boolean), location, message, suggestion. '
         'Chép nguyên văn location từ danh sách. Khi không đạt, suggestion phải có cách sửa cụ thể. '
+        'Trích nguyên văn đoạn gây lỗi trong dấu ngoặc kép ở message cho lỗi brand-voice, brand-claims và compliance-competitors khi có đoạn cụ thể. '
+        'Hãy kiểm tra geo-direct-answer qua opening_blocks trước, không dùng nội dung đoạn sau để bù. '
+        'Một claim chỉ có trong brand, không xuất hiện trong bài, không phải lỗi brand-claims. '
         'Không trả items, score, verdict, group hoặc method; server tự tổng hợp các trường này.',
         {'article': {k: snapshot.get(k) for k in ['title', 'excerpt', 'intent', 'content', 'metaDescription', 'citations', 'faq']},
+         'opening_blocks': [
+             {'heading': section['heading'], 'opening': (section.get('paragraphs') or [''])[0],
+              'location': f"content.{i}.paragraphs.0" if section.get('paragraphs') else f"content.{i}.heading"}
+             for i, section in enumerate(snapshot.get('content', [])) if section.get('level', 2) == 2
+         ],
          'brand': snapshot.get('brandSnapshot', {}), 'target_prompts': snapshot.get('targetPrompts', []),
          'missing_info': snapshot.get('writerMissingInfo', []),
          'numeric_data_available': has_numeric_evidence(snapshot.get('evidenceSources', [])),
@@ -115,7 +149,11 @@ def review_article(article, call, related=(), comparison_sources=None, fixture=F
     text_by_location = dict(blocks(snapshot))
     text_by_location['metaDescription'] = snapshot.get('metaDescription') or ''
     for item in judged['items']:
-        if not item['passed']:
+        if item['passed']:
+            continue
+        if item['rule_id'] == 'brand-claims':
+            ground_brand_claim(item, text_by_location)
+        else:
             item['location'] = resolve_finding_location(item['rule_id'], item['location'], item['message'], text_by_location)
     items = rules + [{**item, 'group': RUBRIC[item['rule_id']][0], 'method': 'llm'} for item in judged['items']]
     scores = {group: 100 * sum(i['passed'] for i in items if i['group'] == group) / sum(i['group'] == group for i in items)
