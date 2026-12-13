@@ -17,14 +17,14 @@ from backend.domains.knowledge.search_context import plan_search
 from backend.provider import ProviderError
 
 
-def test_profile_domains_require_allowlist_approval_without_promoting_trust():
+def test_profile_domains_receive_tier_a_only_after_allowlist_approval():
     store = SimpleNamespace(state={'brand': {'websiteDomains': ['brand.example', 'https://www.brand.example/']}})
     assert effective_policy([], store) == []
     store.state['sourceDomains'] = [
         {'domain': 'brand.example', 'policyStatus': 'allowlist', 'trustTier': 'C'},
         {'domain': 'www.brand.example', 'policyStatus': 'pending', 'trustTier': 'C'},
     ]
-    assert [(e['domain'], e['tier']) for e in effective_policy([], store)] == [('brand.example', 'C')]
+    assert [(e['domain'], e['tier']) for e in effective_policy([], store)] == [('brand.example', 'A')]
 
 
 def test_search_plan_uses_brand_fields_and_original_query_for_internal_matches():
@@ -40,6 +40,36 @@ def test_search_plan_uses_brand_fields_and_original_query_for_internal_matches()
     assert result['contextApplied']
     assert result['query'] == 'Tea preparation original research'
     assert result['internalSources'][0]['id'] == 'internal'
+
+
+def test_brand_tier_is_exact_host_scoped_and_does_not_bypass_policy():
+    store = SimpleNamespace(state={'brand': {'website': 'https://brand.example/'},
+        'sourceDomains': [
+            {'domain': host, 'policyStatus': 'allowlist', 'trustTier': 'C'}
+            for host in ['brand.example', 'shop.brand.example', 'brand.example.other.test']]})
+    assert {e['domain']: e['tier'] for e in effective_policy([], store)} == {
+        'brand.example': 'A', 'shop.brand.example': 'C', 'brand.example.other.test': 'C'}
+    store.state['sourceDomains'][0]['policyStatus'] = 'blocklist'
+    assert 'brand.example' not in {e['domain'] for e in effective_policy([], store)}
+    store.state['sourceDomains'][0].update(policyStatus='allowlist', archivedAt='2026-12-13')
+    assert 'brand.example' not in {e['domain'] for e in effective_policy([], store)}
+
+
+def test_research_projects_brand_tier_using_final_host_without_rewriting_snapshot():
+    store = SimpleNamespace(state={'brand': {'website': 'https://brand.example'},
+        'sourceDomains': [dict(domain=host, policyStatus='allowlist', trustTier='C')
+                          for host in ['brand.example', 'other.example']]})
+    research = ResearchService(store=store)
+    source = dict(id='s', origin='web', originalUrl='https://brand.example/page',
+                  finalUrl='https://other.example/page', trustTier='C', chunks=[{'id': 'c'}])
+    result = {'sources': [source], 'chunks': [{'id': 'c', 'sourceId': 's'}]}
+    research.project_policy(result)
+    assert source['effectiveTrustTier'] == 'C'
+    source['finalUrl'] = 'https://brand.example/page'
+    research.project_policy(result)
+    assert source['trustTier'] == 'C'
+    assert source['effectiveTrustTier'] == source['chunks'][0]['effectiveTrustTier'] == 'A'
+    assert result['chunks'][0]['effectiveTrustTier'] == 'A'
 
 
 def website_fetcher(block=False):
@@ -77,7 +107,7 @@ def test_website_endpoint_saves_successful_pages_and_preview_reuses_them_without
     assert len(result['sources']) == 1
     assert any(item['url'] == 'https://brand.example/bad' for item in result['skipped'])
     stored = app.state.store.state['sources']
-    assert stored[0]['origin'] == 'web' and stored[0]['trustTier'] == 'C'
+    assert stored[0]['origin'] == 'web' and stored[0]['trustTier'] == 'A'
     response = client.post('/api/research/search', json={'query': 'Tea preparation', 'preview': True})
     assert response.status_code == 200, response.text
     assert response.json()['webUnavailable']

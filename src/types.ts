@@ -86,6 +86,8 @@ export interface EvidenceChunk {
 }
 
 export interface Source {
+  effectiveTrustTier?: TrustTier | null;
+  sourceCredibility?: SourceCredibility;
   id: string;
   title: string;
   author?: string | null;
@@ -154,6 +156,7 @@ export interface ClaimEvidenceItem {
 }
 
 export interface Claim {
+  reused?: boolean;
   id: string;
   unitId?: string;
   claimType?: "numerical" | "quantitative" | "comparative" | "qualitative";
@@ -230,12 +233,49 @@ export interface ActivityPage {
   reason?: string;
 }
 
+export interface SourceCredibility {
+  errorCode?: string;
+  cacheHit?: boolean;
+  knownWeight?: number;
+  attempts?: { attempt: number; repair: boolean; durationMs: number; status: string; code?: string;
+    issues?: { criterion?: string; field?: string; issue?: string }[] }[];
+  rubricVersion: string;
+  sourceId: string;
+  url: string;
+  snapshotId?: string;
+  assessedAt: string;
+  method: 'llm' | 'fixture' | 'unavailable';
+  score: number | null;
+  threshold: number;
+  status: 'accepted' | 'rejected' | 'insufficient' | 'unavailable';
+  reason: string;
+  criteria: Partial<Record<'trust' | 'expertise' | 'authority' | 'experience' | 'transparency', {
+    rating: number | null;
+    reason: string;
+    evidence: { field: string; quote: string }[];
+  }>>;
+}
+
 export interface ResearchEvent {
+  elapsedMs?: number;
+  remainingMs?: number;
+  searched?: number;
+  assessmentCounts?: Record<string, number>;
+  diagnostics?: {
+    candidateChunks: number;
+    coverage?: string;
+    missingQuestions?: string[];
+    chunks: { chunkId: string; question: string; retrievalScore?: number;
+      scores: Record<string, number>; passedCredibility: boolean; relevanceAssessed: boolean;
+      relevant: boolean | null; selected: boolean; questionIndexes: number[] }[];
+  };
+  sourceId?: string;
+  sourceCredibility?: SourceCredibility;
   sourceType?: string | null;
   researchStage?: "discovery" | "allowlist";
   citations?: string;
   missingQuestions?: string[];
-  phase: "answer" | "plan" | "query" | "domain" | "check" | "policy" | "fetch" | "coverage" | "expansion" | "complete";
+  phase: "answer" | "plan" | "query" | "domain" | "check" | "policy" | "fetch" | "credibility" | "selection" | "coverage" | "expansion" | "complete";
   status: string;
   message: string;
   at?: string;
@@ -273,6 +313,8 @@ export interface DraftPreview {
 }
 
 export interface ActiveArticleActivity {
+  verificationSnapshot?: { claims: Claim[] };
+  claimIds?: string[];
   runningNodes?: string[];
   stopRequested?: boolean;
   node: string;
@@ -359,6 +401,7 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  researchConsent?: { id: string; status: 'pending' | 'accepted' | 'declined' | 'consumed'; requests: { text: string; reason: string; section_id: string }[] };
   stageBudgets?: Record<string, { limit: number; calls: number; retries: number; fallbacks: number }>;
   categoryAssignment?: { mode: "auto" | "manual"; status: "applied" | "failed" | "deferred"; model?: string };
   id: string;
@@ -424,6 +467,7 @@ export interface Article {
   review?: { score: number; summary: string; issues: string[] };
   verification?: Verification | null;
   verificationHistory?: Verification[];
+  factcheckExhausted?: boolean;
   contentVersion?: number;
   contentHash?: string;
   approvalReasons?: string[];
@@ -459,7 +503,9 @@ export interface Article {
   editorialRequest?: { kind: "outline" | "comment" | "chat" };
   refreshState?: string;
   refreshProposal?: RefreshProposal;
-  webResearch?: { skipped?: { url: string }[]; fetchedAt?: string };
+  researchResult?: { sourceAssessments?: SourceCredibility[] };
+  webResearch?: { skipped?: { url: string }[]; fetchedAt?: string;
+    budget?: { timeBudgetSeconds: number; searches: number; maxSearches: number } };
 }
 
 export interface Citation {

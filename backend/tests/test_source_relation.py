@@ -9,6 +9,7 @@ from backend.domains.knowledge.source_relation import (
     classify_source_relation,
 )
 from backend.domains.knowledge.source_retrieval import snapshot
+from backend.tests.test_uc2_pipeline import stub_assessments
 
 
 SONY_BRAND = {
@@ -123,8 +124,11 @@ def test_search_topic_prioritizes_brand_queries_and_orders_brand_before_competit
     })
 
     class StubJudge:
+        is_fixture = True
         def json(self, **request):
             payload = json.loads(request['user'])
+            if request['name'] == 'source_credibility':
+                return {'data': stub_assessments(payload)}
             if request['name'] == 'research_relevance':
                 seen_judge_chunks.extend(payload['chunks'])
                 aliases = [c['id'] for c in payload['chunks']]
@@ -219,7 +223,7 @@ def test_source_management_exposes_and_filters_by_source_relation():
     assert [r['sourceId'] for r in only_comp] == ['s-samsung']
 
 
-def test_retrieve_tops_up_to_three_brand_and_three_competitor_sources():
+def test_retrieve_keeps_selected_support_without_brand_or_competitor_minimum():
     docs = [
         snapshot({
             'id': f'sony-{i}',
@@ -244,8 +248,11 @@ def test_retrieve_tops_up_to_three_brand_and_three_competitor_sources():
 
     class MinimalSupportJudge:
         """Marks all 6 chunks as relevant in labels, but only picks 1 in support."""
+        is_fixture = True
         def json(self, **request):
             payload = json.loads(request['user'])
+            if request['name'] == 'source_credibility':
+                return {'data': stub_assessments(payload)}
             aliases = [c['id'] for c in payload['chunks']]
             return {
                 'data': {
@@ -273,8 +280,8 @@ def test_retrieve_tops_up_to_three_brand_and_three_competitor_sources():
     )
     brand_sources = [s for s in res['sources'] if s['sourceRelation'] == 'brand']
     comp_sources = [s for s in res['sources'] if s['sourceRelation'] == 'competitor']
-    assert len(brand_sources) == 3
-    assert len(comp_sources) == 3
+    assert len(res['sources']) == 1
+    assert len(brand_sources) + len(comp_sources) == 1
 
 
 def test_be_bap_blocks_harmful_domain_and_be_tieu_skips_it_next_time(monkeypatch):
@@ -367,8 +374,11 @@ def test_retrieve_caps_sources_per_domain_for_independent_domains():
     ]
 
     class AllAcceptJudge:
+        is_fixture = True
         def json(self, **request):
             payload = json.loads(request['user'])
+            if request['name'] == 'source_credibility':
+                return {'data': stub_assessments(payload)}
             aliases = [c['id'] for c in payload['chunks']]
             return {
                 'data': {

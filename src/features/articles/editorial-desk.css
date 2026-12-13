@@ -524,6 +524,7 @@
 .activity-research-result { padding-top: 7px; border-top: 1px solid var(--line); }
 .activity-detail ul { margin: 7px 0 0; padding: 0; list-style: none; }
 .activity-detail li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 5px; margin: 6px 0; line-height: 1.45; }
+.activity-detail .activity-chat-points > li { display: block; }
 .activity-detail time { color: var(--muted); }
 .article-report-sections { display: grid; gap: 12px; margin-top: 20px; }
 .article-report-sections > details > summary { font-weight: 600; }
@@ -1212,8 +1213,8 @@
 }
 .activity-chat-caption { margin: 1px 0 6px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .activity-chat-message[data-discovery] .activity-chat-body {
-  padding: 0;
-  background: transparent;
+  padding: 6px 8px;
+  background: var(--paper-warm);
   font-size: 12px;
 }
 .activity-discovery-stream { display: grid; gap: 8px; }

@@ -22,7 +22,7 @@ def test_final_coverage_judges_selected_context_after_source_cap():
     assert sum(e['accepted'] and not e['selected'] for e in result['candidateRelevanceTrace']) == 2
 
 
-def test_followups_continue_past_question_count_and_stop_when_sufficient(monkeypatch):
+def test_followups_continue_until_collection_target_or_queries_exhausted(monkeypatch):
     service = ResearchService('fake', domains=['example.com'])
     searches = []
     def search(query, **kwargs):
@@ -36,9 +36,10 @@ def test_followups_continue_past_question_count_and_stop_when_sufficient(monkeyp
     monkeypatch.setattr(service, 'retrieve', retrieve)
     client = SimpleNamespace(json=lambda **kwargs: {'data': {'queries': ['income evidence', 'work evidence']}})
     result = service.search_topic('topic', queries=['income', 'work'], client=client)
-    assert searches == ['income', 'work', 'income evidence']
-    assert result['stopReason'] == 'sufficient_evidence'
-    assert result['budget']['searches'] == 3
+    assert searches == ['income', 'work', 'income evidence', 'work evidence']
+    assert result['stopReason'] == 'search_plan_exhausted'
+    assert result['budget']['searches'] == 4
+    assert result['budget']['collectionTargetMet'] is False
 
 
 def test_safety_reuses_only_same_url_and_expires(monkeypatch):

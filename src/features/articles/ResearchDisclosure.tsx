@@ -40,6 +40,7 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
   const policies = new Map<string, ResearchEvent>();
   const queries = new Map<string, ResearchEvent>();
   const fetched = new Map<string, ResearchEvent>();
+  const selections = new Map<string, ResearchEvent>();
   const researchQueries = new Set<string>();
   for (const event of events) {
     if (!discovery) {
@@ -58,6 +59,7 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
     }
     if (event.phase === 'query') queries.set(`${event.scope}:${event.query}`, event);
     if (event.phase === 'fetch' && event.url) fetched.set(event.url, event);
+    if ((event.phase === 'selection' || event.phase === 'credibility') && event.url) selections.set(event.url, event);
   }
   const domains = [...new Set(urls.values())].filter(Boolean);
   const domainPlan = [...events].reverse().find(event => event.phase === 'plan' && event.maxAssessments != null);
@@ -127,13 +129,21 @@ export default function ResearchDisclosure({ entries, running = false, busy = fa
             {canRetry(policy) && articleId && policy?.url && <button type="button" disabled={busy || running || !!retrying} onClick={() => void retry(policy.url!)}>Thử lại</button>}
           </div>
         </details></li>;
-      })}</ul> : <ul className="activity-research-sites">{[...fetched].map(([url, event]) => <li key={url}><details>
+      })}</ul> : <ul className="activity-research-sites">{[...fetched].map(([url, event]) => {
+        const selection = selections.get(url);
+        const decision = selection && selection.status !== 'accepted' ? selection : event;
+        return <li key={url}><details>
         <summary><strong>{host(url)}</strong><em>{selectedUrls.has(url) ? supplemental ? 'Đã có trong bài' : 'Đã chọn bằng chứng'
-          : event.status === 'read' ? 'Đã đọc, chưa chọn bằng chứng'
-          : event.status === 'opening' ? 'Đang đọc bài'
-          : event.status === 'excluded' ? 'Không chọn làm bằng chứng' : 'Chưa tải được bài'}</em></summary>
-        <Link url={url} /><p>{event.reason || event.message}</p>
-      </details></li>)}</ul>}
+          : decision.status === 'selected' ? 'Đã chọn bằng chứng'
+          : selection?.status === 'unavailable' ? 'Lỗi đánh giá uy tín'
+          : selection?.status === 'rejected' || selection?.status === 'insufficient' ? 'Chưa đạt đánh giá uy tín'
+          : decision.status === 'read' ? running ? 'Đã đọc, đang xét bằng chứng' : 'Đã đọc, chưa có kết quả chọn'
+          : decision.status === 'opening' ? 'Đang đọc bài'
+          : decision.status === 'excluded' ? 'Không chọn làm bằng chứng' : 'Chưa tải được bài'}</em></summary>
+        <Link url={url} /><p>{decision.reason || decision.message}</p>
+        {selection?.code && selection.status === 'unavailable' && <small>Mã lỗi: {selection.code}</small>}
+      </details></li>;
+      })}</ul>}
       {discovery && complete && <p className="activity-research-result">{complete.message}</p>}
     </div>
     </details>}

@@ -66,13 +66,17 @@ def test_article_search_uses_free_results_then_fetches_only_approved_url(monkeyp
     store = MemoryStore()
     research, _ = service(store)
     monkeypatch.setattr(DiscoveryService, 'assess', lambda self, url, **kw: assess(store, url))
-    page = {'id': 'web-1', 'origin': 'web', 'originalUrl': 'https://new.test/page',
-            'title': 'Real page', 'content': 'Content from fetched page. ' * 30, 'chunks': []}
+    from backend.domains.knowledge.source_retrieval import snapshot
+    page = snapshot({'id': 'web-1', 'origin': 'web', 'originalUrl': 'https://new.test/page',
+            'newsroomId': store.newsroom_id,
+            'title': 'Real page', 'content': 'Content from fetched page about topic query. ' * 30})
     fetched = []
     monkeypatch.setattr(research, 'fetch', lambda url, **kw: fetched.append(url) or {'source': page})
     result = research.search_topic('topic query', queries=['topic query'], max_searches=1)
     assert fetched == ['https://new.test/page']
-    assert result['sources'][0]['content'].startswith('Content from fetched page.')
+    assert result['allSources'][0]['content'].startswith('Content from fetched page')
+    assert result['sources'] == []  # Access permission cannot replace a credibility assessment.
+    assert result['retrieval']['sourceAssessments'] == []  # Relevance must pass before credibility.
     assert result['trace'][0]['stage'] == 'free-discovery'
 
 
@@ -108,7 +112,8 @@ def test_discovery_caps_domains_across_queries_and_keeps_urls_on_selected_hosts(
     assert [(e['domain'], e['url']) for e in excluded] == [(c['domain'], c['url']) for c in candidates[6:]]
     assert all(e['phase'] == 'policy' and e['status'] == 'excluded' for e in excluded)
     plan = next(e for e in events if e['phase'] == 'plan')
-    assert plan['targetDomains'] == plan['maxAssessments'] == 6
+    assert plan['targetDomains'] == 5
+    assert plan['maxAssessments'] == 6
 
 
 def test_automatic_access_does_not_require_identity_or_explicit_licence(monkeypatch):

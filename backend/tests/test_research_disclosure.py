@@ -31,7 +31,7 @@ def test_two_questions_mean_two_searches_and_two_coverage_objectives(monkeypatch
     assert sum(n for _, n in searches) <= result['budget']['maxUrls']
 
 
-def test_new_domain_is_logged_approved_and_reused_without_query_expansion(monkeypatch):
+def test_new_domain_is_logged_approved_and_reused_before_collection_followup(monkeypatch):
     store = MemoryStore(sourceDomains=[{'domain': 'existing.test', 'policyStatus': 'allowlist', 'trustTier': 'B'}])
     order, queries = [], []
     def handler(request):
@@ -75,9 +75,12 @@ def test_new_domain_is_logged_approved_and_reused_without_query_expansion(monkey
     assert ('staged', 'https://new.test/page') in order
     assert [e['scope'] for e in events if e['phase'] == 'query' and e['status'] == 'complete'] == ['free', 'allowlist']
     assert events[-1]['selectedDomains'] == 1
+    assert events[-1]['timeBudgetSeconds'] == 600
+    assert all(e['elapsedMs'] >= 0 and e['remainingMs'] >= 0 for e in events)
     assert not any(e['phase'] == 'expansion' for e in events)
-    # Sufficient coverage must not trigger follow-up searches.
-    assert result['queries'] == ['original question']
+    # Evidence coverage does not satisfy the separate five-page read target.
+    assert result['queries'] == ['original question', 'focused original question']
+    assert result['budget']['collectionTargetMet'] is False
 
 
 def test_pending_domains_have_a_public_reason_and_dont_become_evidence(monkeypatch):
@@ -90,6 +93,23 @@ def test_pending_domains_have_a_public_reason_and_dont_become_evidence(monkeypat
     assert not found['candidates']
     assert any(e['phase'] == 'policy' and e['status'] == 'unavailable' and e['url'] == 'https://new.test/page' for e in events)
     assert store.state.get('sourceDomains', []) == []
+
+
+def test_domain_cap_emits_explicit_decision_without_overwriting_approved_domain(monkeypatch):
+    monkeypatch.setattr('backend.domains.knowledge.discovery.RESEARCH_DOMAIN_LIMIT', 1)
+    store = MemoryStore(sourceDomains=[{'domain': 'existing.test', 'policyStatus': 'allowlist', 'trustTier': 'B'}])
+    research = ResearchService('fake', policy=[], store=store, transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={'results': [
+            {'url': 'https://existing.test/page', 'title': 'Existing'},
+            {'url': 'https://overflow.test/page', 'title': 'Overflow'}]})))
+    events = []
+    result = DiscoveryService(store, research, None).discover_for_research('original question', on_event=events.append)
+    policies = {e['domain']: e for e in events if e['phase'] == 'policy'}
+    assert policies['existing.test']['status'] == 'reused'
+    assert policies['overflow.test']['status'] == 'excluded'
+    assert policies['overflow.test']['code'] == 'domain_limit'
+    assert [c['domain'] for c in result['candidates']] == ['existing.test']
+    assert result['pending'][0]['code'] == 'domain_limit'
 
 
 def test_runtime_keeps_live_research_events_between_progress_updates_and_persists_them(tmp_path, monkeypatch):

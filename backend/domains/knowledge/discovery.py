@@ -19,6 +19,7 @@ from backend.provider import ProviderError
 from .research_fetch import PageFetcher, permitted_url, public_addresses, domain_list
 from .source_retrieval import POLICY
 from .research_events import emit
+from .domain_policy import domain_tier
 
 TOPICS = 'sức_khỏe công_nghệ tài_chính giáo_dục khoa_học kinh_doanh nông_nghiệp môi_trường pháp_luật lối_sống giải_trí ẩm_thực du_lịch làm_đẹp_thời_trang thể_thao trò_chơi_điện_tử tin_tức_chính_trị việc_làm_sự_nghiệp tình_cảm_gia_đình nhà_cửa_làm_vườn ô_tô_xe_máy văn_hóa_lịch_sử thú_cưng_động_vật tôn_giáo_tâm_linh khác'.split()
 TYPES = ['government', 'industry_organization', 'news_media', 'technical_documentation', 'blog', 'forum', 'unknown']
@@ -26,6 +27,7 @@ TIERS = dict(government='A', industry_organization='A', news_media='B', technica
 
 # Temporary cap for local testing; raise or remove after pipeline optimization.
 RESEARCH_DOMAIN_LIMIT = 15
+RESEARCH_DOMAIN_MIN = 5
 
 logger = logging.getLogger(__name__)
 
@@ -292,11 +294,11 @@ class DiscoveryService:
         safety_reason = str(identity.get('safetyReason') or '').strip()
         attempt['checks']['moderation'] = {'verdict': safety_verdict, 'reason': safety_reason, 'checkedAt': now()}
         if safety_verdict == 'harmful':
-            reason = safety_reason or 'Bé Bắp phát hiện nội dung độc hại, công kích hoặc không đáng tin cậy.'
-            step('moderation', 'blocked', f'Bé Bắp đưa vào Nguồn không uy tín: {reason}')
+            reason = safety_reason or 'Bé Tiêu phát hiện nội dung độc hại, công kích hoặc không đáng tin cậy.'
+            step('moderation', 'blocked', f'Bé Tiêu đưa vào Nguồn không uy tín: {reason}')
             attempt.update(outcome='unsafe_url', domainProhibition=True, reason=reason, stage='moderation')
             return self._save(attempt)
-        step('moderation', 'passed', 'Bé Bắp xác nhận nguồn an toàn, hợp lệ để đưa vào Nguồn tin cậy.')
+        step('moderation', 'passed', 'Bé Tiêu đã kiểm tra nội dung trang đại diện của domain.')
         attempt['identityCheckpoint'] = identity
         remaining()
         categories = self.client.json(system=POLICY + ' Classify representative page content into supported topics. '
@@ -341,20 +343,20 @@ class DiscoveryService:
         self._allow_automatic(attempt)
         self._save(attempt)
 
-    def discover_for_research(self, query, *, on_event=None, queries=None, checkpoint=None, deadline=None):
+    def discover_for_research(self, query, *, on_event=None, queries=None, checkpoint=None, deadline=None, max_urls=20):
         """Process a bounded set of discovered hosts across all search queries."""
         candidates_by_url = {}
         checkpoint = checkpoint if checkpoint is not None else {}
         unique_queries = list(dict.fromkeys(queries or [query]))
         selected_domains = []
         emit(on_event, 'plan', 'complete',
-             f'Giới hạn thử nghiệm: xét tối đa {RESEARCH_DOMAIN_LIMIT} domain mỗi lần khám phá.',
-             domains=selected_domains.copy(), targetDomains=RESEARCH_DOMAIN_LIMIT, maxAssessments=RESEARCH_DOMAIN_LIMIT)
+             f'Mục tiêu khám phá ít nhất {RESEARCH_DOMAIN_MIN} domain, xét tối đa {RESEARCH_DOMAIN_LIMIT}; dừng khi hết thời gian hoặc truy vấn.',
+             domains=selected_domains.copy(), targetDomains=RESEARCH_DOMAIN_MIN, maxAssessments=RESEARCH_DOMAIN_LIMIT)
 
         def candidates_in_order():
             # Search has no policy writes. One producer searches the next query
             # while the orchestrator checks this batch and commits its decisions.
-            remaining_urls = 28
+            remaining_urls = max(1, min(20, max_urls))
             def search_next(search_query):
                 if search_query in checkpoint:
                     return checkpoint[search_query]
@@ -370,7 +372,12 @@ class DiscoveryService:
                     checkpoint[search_query] = future.result()
                     queries_left = len(unique_queries) - idx
                     quota = remaining_urls if queries_left <= 1 else max(4, remaining_urls // queries_left)
-                    found = checkpoint[search_query]['candidates'][:min(remaining_urls, quota)]
+                    candidates = checkpoint[search_query]['candidates']
+                    if len(selected_domains) < RESEARCH_DOMAIN_MIN:
+                        # Give new hosts priority over repeated URLs on a host.
+                        candidates = sorted(candidates, key=lambda c: c['domain'] in selected_domains)
+                        quota = max(quota, RESEARCH_DOMAIN_MIN - len(selected_domains))
+                    found = candidates[:min(remaining_urls, quota)]
                     remaining_urls -= len(found)
                     if idx + 1 < len(unique_queries) and remaining_urls > 0:
                         future = pool.submit(search_next, unique_queries[idx + 1])
@@ -405,11 +412,11 @@ class DiscoveryService:
                             continue
                     eligible.append(candidate)
                     emit(on_event, 'policy', 'reused', 'Đã có trong Nguồn tin cậy; chuyển thẳng Bé Bắp cắt lọc nội dung.',
-                         url=candidate['url'], domain=host, title=candidate['title'], trustTier=current.get('trustTier'))
+                         url=candidate['url'], domain=host, title=candidate['title'], trustTier=domain_tier(current, self.store.state.get('brand', {})))
                 else:
                     pending.append({'url': candidate['url'], 'code': 'domain_blocked',
                                     'message': 'Bé Tiêu bỏ qua vì tên miền đã nằm trong Nguồn không uy tín.'})
-                    emit(on_event, 'policy', 'blocked' if current['policyStatus'] == 'blocklist' else 'excluded', 'Bé Tiêu bỏ qua tên miền trong Nguồn không uy tín, không cần Bé Bắp kiểm duyệt lại.',
+                    emit(on_event, 'policy', 'blocked' if current['policyStatus'] == 'blocklist' else 'excluded', 'Bé Tiêu bỏ qua tên miền trong Nguồn không uy tín theo quyết định đã lưu.',
                          url=candidate['url'], domain=host, title=candidate['title'])
                 continue
             if host not in assessed:
@@ -441,7 +448,7 @@ class DiscoveryService:
                 if validated_pages and callable(getattr(self.research, 'stage_assessed_page', None)):
                     self.research.stage_assessed_page(candidate['url'], validated_pages[0])
                 emit(on_event, 'policy', 'allowed', 'Đã thêm domain vào allowlist; tiếp tục đọc bài đã tìm thấy.',
-                     url=candidate['url'], domain=host, title=candidate['title'], trustTier=approved.get('trustTier'),
+                     url=candidate['url'], domain=host, title=candidate['title'], trustTier=domain_tier(approved, self.store.state.get('brand', {})),
                      organization=approved.get('organization'), sourceType=approved.get('sourceType'),
                      categories=approved.get('categories', []))
             else:
@@ -453,7 +460,12 @@ class DiscoveryService:
                 excluded = assessed.get(host, {}).get('outcome') == 'prohibited'
                 emit(on_event, 'policy', 'blocked' if blocked else 'excluded' if excluded else 'unavailable', pending[-1]['message'], url=candidate['url'],
                      domain=host, title=candidate['title'], code=assessed.get(host, {}).get('errorCode'))
+        if len(selected_domains) < RESEARCH_DOMAIN_MIN:
+            emit(on_event, 'coverage', 'incomplete',
+                 f'Chỉ tìm được {len(selected_domains)}/{RESEARCH_DOMAIN_MIN} domain mục tiêu trong ngân sách khám phá.',
+                 targetDomains=RESEARCH_DOMAIN_MIN, code='domain_target_unmet')
         return {'candidates': eligible, 'pending': pending, 'assessments': trace,
+                'discoveredUrls': list(candidates_by_url),
                 'resultCount': len(candidates_by_url), 'assessedCount': len(assessed)}
 
     def _allow_automatic(self, attempt):

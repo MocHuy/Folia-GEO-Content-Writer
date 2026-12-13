@@ -1,6 +1,10 @@
 {
   "version": 1,
   "domains": [
+    {"domain": "bvhttdl.gov.vn", "tier": "A", "topics": ["culture", "sports", "tourism"]},
+    {"domain": "vasep.com.vn", "tier": "A", "topics": ["trade", "agriculture", "seafood"]},
+    {"domain": "viblo.asia", "tier": "B", "topics": ["technology"]},
+    {"domain": "nguyenvanhieu.vn", "tier": "C", "topics": ["technology", "education"]},
     {
       "domain": "www.fda.gov",
       "tier": "A",
