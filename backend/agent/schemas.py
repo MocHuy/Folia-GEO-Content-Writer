@@ -45,6 +45,10 @@ def checking_schema(batch, allowed):
     props['assessments']['maxItems'] = max((len(chunks) for chunks in allowed.values()), default=0)
     if evidence_ids:
         props['evidenceIds']['items']['enum'] = evidence_ids
+        props['evidenceIds']['maxItems'] = 6
     else:
         props['evidenceIds']['maxItems'] = 0
+    props['assessments']['items']['properties']['evidenceId'] = copy.deepcopy(props['evidenceIds']['items'])
+    if not evidence_ids:
+        props['assessments']['maxItems'] = 0
     return schema

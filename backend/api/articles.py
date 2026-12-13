@@ -55,6 +55,25 @@ class ArticleAPI:
         self.store = store
         self.ai_client = ai_client
 
+    def claim_preview(self, article_id, body):
+        from ..domains.authoring.claim_edit import preview, target
+        with self.store.lock:
+            article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+            if not article:
+                raise ApiError(404, 'Không tìm thấy bài viết.')
+            target(article, body)
+            snapshot = copy.deepcopy(article)
+        try:
+            result = preview(snapshot, body, self.ai_client)
+        except (ProviderError, ValueError, KeyError, TypeError):
+            raise ApiError(502, 'Bé Gạo chưa tạo được bản sửa hợp lệ. Hãy thử lại.') from None
+        with self.store.lock:
+            article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+            if not article or evidence_hash(article) != evidence_hash(snapshot):
+                raise ApiError(409, 'Nguồn đã thay đổi trong lúc Bé Gạo sửa. Hãy thử lại.')
+            target(article, body)
+        return result
+
     def use_current_model(self, article):
         """Bind a new run to current configuration without rewriting prior traces/revisions."""
         previous = article.get('model')
@@ -316,7 +335,7 @@ class ArticleAPI:
             else:
                 article.pop('writerFeedback', None)
             article.update(status='writing', stageIndex=0, progress=45, runCallCount=0, model=model,
-                           editorRevisionCount=2, lastError=None, lastFailure=None, updatedAt=now())
+                           editorRevisionCount=2, saveAfterRevision=True, lastError=None, lastFailure=None, updatedAt=now())
             begin_activity(article, 'Đã giao Bé Gạo sửa các góp ý trên bản thảo.')
             log(article, 'writer-revision', 'Bé Gạo nhận các góp ý của bản thảo để chỉnh bài.', 'warning')
             return
@@ -375,14 +394,15 @@ class ArticleAPI:
         invalidate(article)
         article.update(editorialRequest=request, status='writing', stageIndex=0, progress=45, model=model,
                        claims=[], score=None, review=None, validationIssues=[], runCallCount=0,
-                       editorRevisionCount=2, revisionCount=1, lastError=None, lastFailure=None, updatedAt=now())
+                       editorRevisionCount=2, revisionCount=1, saveAfterRevision=True,
+                       lastError=None, lastFailure=None, updatedAt=now())
         if not article.get('brandSnapshot'):
             article['brandSnapshot'] = copy.deepcopy(self.store.state['brand'])
         if kind == 'chat':
             begin_activity(article, 'Đã nhận yêu cầu sửa bài trong chat.')
             if body.get('kind') != 'retry':
                 log(article, 'editorial-chat', request['note'], actor=request['actor'], recipient='writer')
-            log(article, 'writer-revision', 'Mình sẽ chỉnh bản thảo theo yêu cầu rồi gửi Bé Đậu kiểm chứng.', 'info')
+            log(article, 'writer-revision', 'Mình sẽ chỉnh và lưu bản thảo theo yêu cầu của bạn.', 'info')
         else:
             begin_activity(article, 'Đã nhận nhận xét biên tập.' if kind == 'comment' else 'Đã nhận dàn ý do biên tập viên chỉnh.')
             if kind == 'comment' and body.get('kind') != 'retry':
@@ -436,6 +456,12 @@ class ArticleAPI:
         if (action in ('approve', 'reject', 'refresh-approve', 'refresh-reject') and user and user.get('newsroomId')
                 and user.get('role') != 'owner' and account_matches(user, a.get('createdBy'))):
             raise ApiError(403, 'Không tự duyệt bài của chính mình.')
+        if action == 'claim-save':
+            from ..domains.authoring.claim_edit import save
+            save(a, b)
+            log(a, 'draft', 'Đã lưu câu chỉnh sửa. Cần kiểm chứng lại trước khi duyệt.')
+            store.save()
+            return view(a)
         if action == 'refresh':
             return self.refresh(a, b, user)
         if action == 'refresh-restore':
@@ -462,6 +488,23 @@ class ArticleAPI:
             a.pop('n5ApprovalId', None)
             log(a, 'review', 'Yêu cầu sửa: ' + reason, 'warning')
         elif action == 'run':
+            if 'researchDecision' in b:
+                consent = a.get('researchConsent') or {}
+                if (consent.get('status') != 'pending' or a['status'] != 'review'
+                        or b.get('consentId') != consent.get('id')
+                        or consent.get('contentHash') != content_hash(a)
+                        or consent.get('evidenceHash') != evidence_hash(a)):
+                    raise ApiError(409, 'Yêu cầu tìm bổ sung đã đổi. Hãy tải lại bài.')
+                if b['researchDecision'] not in ('accept', 'decline'):
+                    raise ApiError(400, 'Quyết định không hợp lệ.')
+                consent.update(status='accepted' if b['researchDecision'] == 'accept' else 'declined',
+                               decidedAt=now(), actor=user['username'] if user else 'local-editor')
+                a.update(status='checking', stageIndex=1)
+                begin_activity(a, 'Tiếp tục tìm nguồn.' if b['researchDecision'] == 'accept' else 'Tiếp tục rà soát để sửa bài theo nguồn hiện có.')
+                store.save()
+                return view(a)
+            if (a.get('researchConsent') or {}).get('status') == 'pending':
+                raise ApiError(409, 'Cần chọn tìm thêm trên web hoặc tiếp tục sửa với nguồn hiện có.')
             if b.get('stop') is True or b.get('stopResearch') is True:
                 if b.get('stopResearch') is True and not b.get('stop') and (a['status'] != 'researching' or a.get('stageIndex', -1) >= 0):
                     raise ApiError(409, 'Chỉ dừng nghiên cứu đang chạy.')
@@ -606,9 +649,10 @@ class ArticleAPI:
         elif action in ('edit', 'recheck', 'editor'):
             if action == 'editor' and b:
                 raise ApiError(403, 'EditorReview chỉ do server tính, không nhận điểm hoặc verdict từ trình duyệt.')
-            if not ai_client or a.get('engine') != 'ai' or a['status'] in ACTIVE or (a['status'] == 'published'):
+            save_only = action == 'edit'
+            if (not ai_client and not save_only) or a.get('engine') != 'ai' or a['status'] in ACTIVE or (a['status'] == 'published'):
                 raise ApiError(409, 'Bài hiện không thể sửa/kiểm lại; cần AI đã cấu hình.')
-            model = configured_article_model(a, ai_client)
+            model = a.get('model') if save_only else configured_article_model(a, ai_client)
             switched_model = bool(a.get('model')) and model != a['model']
             if (action == 'recheck' and not switched_model and a['status'] == 'failed' and a.get('stageIndex') == 1
                     and (a.get('lastFailure') or {}).get('stage') in {'claim-extraction', 'fact-check'}
@@ -727,9 +771,18 @@ class ArticleAPI:
                     a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
             invalidate(a)
             touch(a)
+            a.pop('saveAfterRevision', None)
+            if save_only:
+                a.update(status='review', stageIndex=3, progress=100, claims=[], score=None,
+                         review=None, validationIssues=[], lastError=None, lastFailure=None, updatedAt=now())
+                log(a, 'draft', 'Đã lưu bản sửa của bạn.')
+                store.save()
+                return view(a)
+            # An explicit check starts a new bounded session, retaining earlier reports.
+            a['factcheckHistoryStart'] = len(a.get('verificationHistory', []))
             a.update(status='checking', stageIndex=1, progress=65, model=model, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
             a['editorRevisionCount'] = 2
-            begin_activity(a, 'Đã lưu bản sửa và gửi kiểm chứng.' if action == 'edit' else 'Đã nhận yêu cầu kiểm chứng lại.')
+            begin_activity(a, 'Đã nhận yêu cầu kiểm chứng lại.')
         else:
             raise ApiError(404, 'Hành động không tồn tại.')
         store.save()

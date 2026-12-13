@@ -100,7 +100,7 @@ def authorize(user, path, method):
         action = path.rsplit("/", 1)[-1]
         if action == "passage-note" and role in {"writer", "reviewer"} and user.get("newsroomId"):
             return
-        allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "revise", "recheck", "refresh", "refresh-restore", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
+        allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"claim-preview", "claim-save", "run", "edit", "revise", "recheck", "refresh", "refresh-restore", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
     elif path.startswith('sources/') and method == 'DELETE':

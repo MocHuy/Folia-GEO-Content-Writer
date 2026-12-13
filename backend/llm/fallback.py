@@ -4,10 +4,12 @@ import time
 from .client import Client
 from ..contracts.llm_contracts import ProviderError
 
+OUTPUT_ERRORS = {'invalid_json', 'invalid_output', 'invalid_response', 'token_limit'}
+
 
 def can_failover(error):
     return (error.code in {'connection', 'timeout_connect', 'timeout_read', 'timeout_write',
-                           'timeout_pool', 'invalid_json', 'invalid_output', 'token_limit'}
+                           'timeout_pool', 'timeout', *OUTPUT_ERRORS}
             or error.code == 'provider_http' and (
                 error.http_status in {301, 302, 307, 308}
                 or (error.http_status or 0) >= 400))
@@ -30,9 +32,17 @@ class FallbackClient(Client):
         return FallbackClient([c.with_budget(reserve) for c in self.clients], self.cooldowns)
 
     def json(self, *args, **kwargs):
+        if kwargs.get('name') == 'geo_verify_claims':
+            # Evidence adjudication is explicitly assigned to Upstage. Keep its
+            # own credentials and budget hook; never fall back to UIT here.
+            selected = [c for c in self.clients if c.provider.lower() == 'upstage']
+            if not selected:
+                raise ProviderError('upstage_unconfigured', 'Đối chiếu bằng chứng cần cấu hình Upstage.')
+            if len(selected) != len(self.clients):
+                return FallbackClient(selected, self.cooldowns).json(*args, **kwargs)
         failures, request_count = [], 0
         last_error = None
-        for client in self.clients:
+        for index, client in enumerate(self.clients):
             identity = (client.provider, client.base_url, client.model)
             if self.cooldowns.get(identity, 0) > time.monotonic():
                 continue
@@ -42,7 +52,17 @@ class FallbackClient(Client):
                     client.before_request()
                 request_count += 1
             try:
-                result = client.with_budget(reserve).json(*args, **kwargs)
+                # The final provider has nowhere to fail over. Give malformed
+                # responses one bounded retry, charging the shared budget.
+                for output_attempt in range(2):
+                    try:
+                        result = client.with_budget(reserve).json(*args, **kwargs)
+                        break
+                    except ProviderError as error:
+                        if (index == len(self.clients) - 1 and output_attempt == 0
+                                and error.code in OUTPUT_ERRORS):
+                            continue
+                        raise
             except ProviderError as error:
                 if not can_failover(error):
                     error.provider_fallbacks = failures
@@ -51,7 +71,10 @@ class FallbackClient(Client):
                 last_error = error
                 failures.append({'provider': client.provider, 'model': client.model,
                                  'code': error.code, 'httpStatus': error.http_status})
-                self.cooldowns[identity] = time.monotonic() + 60
+                # Invalid content is request-specific. A cooldown here would
+                # suppress the workflow's subsequent validation/repair calls.
+                if error.code not in OUTPUT_ERRORS:
+                    self.cooldowns[identity] = time.monotonic() + 60
                 continue
             result['provider'] = client.provider
             result['model'] = result.get('model') or client.model

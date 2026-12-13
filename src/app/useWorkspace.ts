@@ -10,12 +10,14 @@ export function useWorkspace(enabled: boolean, username?: string, newsroomId?: s
   const [connected, setConnected] = useState(false);
   const [updatedAt, setUpdatedAt] = useState("");
   const generation = useRef(0);
+  const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
     const started = generation.current;
+    const sequence = ++refreshSequence.current;
     const workspace = await api<Workspace>("/workspace", {
       headers: { "X-Folio-Newsroom": newsroomId || "" },
     });
-    if (started !== generation.current) return;
+    if (started !== generation.current || sequence !== refreshSequence.current) return;
     setData(workspace);
     setLoadedIdentity(identity);
     setError("");

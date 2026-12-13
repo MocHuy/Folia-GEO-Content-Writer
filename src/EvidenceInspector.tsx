@@ -7,6 +7,7 @@ import {
   CircleAlert,
 } from "lucide-react";
 import "./features/articles/evidence.css";
+import ClaimRepair, { type RepairDraft } from "./features/articles/ClaimRepair";
 import SourceDetails from "./SourceDetails";
 import type { Article, Claim, Source } from "./types";
 
@@ -14,6 +15,7 @@ export function claimLabel(claim: Claim) {
   if (claim.checked !== true) return "Chưa kiểm tra";
   if (claim.verdict === "supported") return "Có bằng chứng hỗ trợ";
   if (claim.verdict === "contradicted") return "Nguồn mâu thuẫn";
+  if (claim.abstainReason === "citation_mismatch") return "Chưa gắn đúng trích dẫn";
   if (claim.abstainReason === "tier_insufficient") return "Thiếu nguồn Tier A/B";
   return "Chưa đủ bằng chứng";
 }
@@ -71,7 +73,8 @@ export default function EvidenceInspector({
   selectedId,
   onSelect,
   onLocate,
-  onEdit,
+  onSave,
+  onRepair,
 }: {
   article: Article;
   sources: Source[];
@@ -80,7 +83,8 @@ export default function EvidenceInspector({
   selectedId: string | null;
   onSelect: (id: string) => void;
   onLocate: (id: string) => void;
-  onEdit?: (id: string) => void;
+  onSave?: (id: string, text: string, citations: RepairDraft['citations']) => Promise<void>;
+  onRepair?: (id: string, mode: string) => Promise<RepairDraft>;
 }) {
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
@@ -93,6 +97,7 @@ export default function EvidenceInspector({
     if (
       filter === "issues" &&
       selectedId &&
+      article.claims.some(item => item.id === selectedId) &&
       !unresolved.some((item) => item.id === selectedId)
     ) {
       setFilter("all");
@@ -101,7 +106,7 @@ export default function EvidenceInspector({
   const contradicted = unresolved.filter(item => item.checked === true && item.verdict === "contradicted").length;
   const showAll =
     !unresolved.length || filter === "all" ||
-    (!!selectedId && !unresolved.some((item) => item.id === selectedId));
+    (!!selectedId && article.claims.some(item => item.id === selectedId) && !unresolved.some((item) => item.id === selectedId));
   const visibleClaims = showAll ? article.claims : unresolved;
   const claim =
     visibleClaims.find((item) => item.id === selectedId) || visibleClaims[0];
@@ -252,11 +257,6 @@ export default function EvidenceInspector({
                 )}{" "}
                 {claimLabel(claim)}
               </span>
-              {claim.action && (
-                <span className="evidence-badge" data-action={claim.action}>
-                  {actionLabel(claim.action)}
-                </span>
-              )}
               {claim.statusChange === "resolved" && (
                 <span className="evidence-badge evidence-resolved">
                   Đã sửa ở vòng 2
@@ -264,11 +264,11 @@ export default function EvidenceInspector({
               )}
             </div>
             {claim.explanation && <ClampText className="evidence-explanation">{claim.explanation}</ClampText>}
+            {claim.checked && <p className="evidence-caption">{claim.reused
+              ? 'Giữ kết quả còn hiệu lực: nội dung, ngữ cảnh và bộ nguồn không thay đổi.'
+              : 'Đã đối chiếu trong lượt kiểm chứng này.'}</p>}
             {claim.evidence && claim.evidence.length > 0 ? (
               <>
-                <span className="evidence-caption">
-                  Bằng chứng ({claim.evidence.length})
-                </span>
                 {claim.evidence.map((ev, idx) => {
                   const src =
                     sources.find((s) => s.id === ev.sourceId) ||
@@ -276,6 +276,7 @@ export default function EvidenceInspector({
                   return (
                     <div key={ev.chunkId || idx} className="evidence-excerpt">
                       <div className="evidence-badges">
+                        {src && <strong>{src.title}</strong>}
                         {ev.trustTier && (
                           <span className="evidence-badge">
                             Tier {ev.trustTier}
@@ -286,46 +287,15 @@ export default function EvidenceInspector({
                         )}
                       </div>
                       <ClampText as="blockquote">{ev.quote}</ClampText>
-                      {src && (
-                        <button
-                          className="evidence-source-link"
-                          onClick={() => onSource(src)}
-                        >
-                          <span>
-                            {src.title}
-                            <small>
-                              {src.origin === "self-authored-fixture"
-                                ? "Nguồn mẫu tự biên soạn"
-                                : src.domain}
-                            </small>
-                          </span>
-                          <ChevronRight size={14} aria-hidden="true" />
-                        </button>
-                      )}
+
                     </div>
                   );
                 })}
               </>
             ) : claim.quote ? (
               <>
-                <span className="evidence-caption">Bằng chứng</span>
                 <blockquote>{claim.quote}</blockquote>
-                {evidenceSource && (
-                  <button
-                    className="evidence-source-link"
-                    onClick={() => onSource(evidenceSource)}
-                  >
-                    <span>
-                      {evidenceSource.title}
-                      <small>
-                        {evidenceSource.origin === "self-authored-fixture"
-                          ? "Nguồn mẫu tự biên soạn"
-                          : evidenceSource.domain}
-                      </small>
-                    </span>
-                    <ChevronRight size={16} aria-hidden="true" />
-                  </button>
-                )}
+
               </>
             ) : (
               <p className="evidence-empty">Chưa có đoạn bằng chứng.</p>
@@ -364,15 +334,10 @@ export default function EvidenceInspector({
               >
                 Xem trong bài
               </button>
-              {onEdit && (
-                <button
-                  className="button button-secondary"
-                  onClick={() => onEdit(claim.id)}
-                >
-                  Sửa câu này
-                </button>
-              )}
+
             </div>
+            {onSave && <ClaimRepair key={`${claim.id}:${article.contentHash}`} claim={claim} onRepair={onRepair} onSave={onSave}
+              onNext={() => { if (visibleClaims.length > 1) moveClaim(1); }} />}
           </div>
         </>
       ) : (

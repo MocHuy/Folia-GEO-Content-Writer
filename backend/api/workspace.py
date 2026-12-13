@@ -91,6 +91,8 @@ class WorkspaceAPI:
         # Network requests must not hold the workspace lock or block polling.
         if method == 'POST' and re.fullmatch(r'articles/[^/]+/refresh', path) and b.get('mode') == 'ai':
             return self.articles.refresh_ai(path.split('/')[1], b, user)
+        if method == 'POST' and re.fullmatch(r'articles/[^/]+/claim-preview', path):
+            return self.articles.claim_preview(path.split('/')[1], b)
         if method == 'POST' and path == 'research/website':
             from backend.domains.knowledge.website_collection import collect_website
             return collect_website(store, self.research_client)
@@ -310,7 +312,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|recheck))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|claim-preview|claim-save|recheck))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
             match = re.fullmatch(r'sources/([^/]+)/snapshots/([^/]+)', path)

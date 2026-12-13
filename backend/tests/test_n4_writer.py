@@ -1167,7 +1167,8 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
     assert client.post(path, json=payload).status_code == 409
     assert dict(blocks(article)) == content
     app.state.tick()
-    assert article["status"] == "checking", article.get("lastError")
+    assert article["status"] == "review", article.get("lastError")
+    assert article['verification'] is None
     assert article["contentVersion"] > version and not article.get("approval")
     if kind == "outline":
         assert article["title"] == outline["title"]

@@ -13,6 +13,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Square,
+  X,
 } from "lucide-react";
 import ArticleWorkflow, {
   ArticleDraftPlaceholder,
@@ -27,6 +28,7 @@ import PassageComment, {
 import { AgentDocumentMark } from "./AgentDocumentMark";
 import { agentByNode, articleAgents, type ArticleAgent } from "./articleAgents";
 import ArticleActivity from "./ArticleActivity";
+import ResearchDisclosure from "./ResearchDisclosure";
 import RefreshProposalPanel from "./RefreshProposalPanel";
 import AIRefreshForm from "./AIRefreshForm";
 import "./editorial-desk.css";
@@ -73,7 +75,7 @@ export interface ArticleSidebarActions {
 }
 
 export default function ArticleDetail({
-  article,
+  article: loadedArticle,
   sources,
   refresh,
   notify,
@@ -111,6 +113,15 @@ export default function ArticleDetail({
   onSidebarStateChange?: (state: ArticleSidebarState | null) => void;
   sidebarActionsRef?: MutableRefObject<ArticleSidebarActions | null>;
 }) {
+  const [savedArticle, setSavedArticle] = useState<Article | null>(null);
+  const article = savedArticle && (savedArticle.contentVersion || 0) >= (loadedArticle.contentVersion || 0)
+    ? savedArticle : loadedArticle;
+  useEffect(() => {
+    if (savedArticle && loadedArticle.contentHash === savedArticle.contentHash &&
+        (loadedArticle.contentVersion || 0) >= (savedArticle.contentVersion || 0)) setSavedArticle(null);
+  }, [loadedArticle, savedArticle]);
+  const [dismissedSourceWarning, setDismissedSourceWarning] = useState('');
+  const sourceWarningKey = article.id + JSON.stringify(article.sourceWarnings);
   const [tab, setTab] = useState<"document" | "publication">("document");
   const [pending, setPending] = useState("");
   const [refreshOpen, setRefreshOpen] = useState(false);
@@ -140,6 +151,9 @@ export default function ArticleDetail({
   const [rewriteNote, setRewriteNote] = useState("");
   const [composerDraft, setComposerDraft] = useState<{ id: number; recipient: ArticleAgent; note: string } | null>(null);
   const live = article.engine === "ai";
+  const currentSourceIds = article.articleSources
+    ? [...new Set(article.articleSources.filter(source => !source.removedAt && source.sourceId).map(source => source.sourceId!))]
+    : article.sourceIds;
   const running = isRunning(article.status);
   const busy = running || requestQueued;
   const activity = running && live ? article.activeActivity : null;
@@ -390,16 +404,6 @@ export default function ArticleDetail({
       }
     });
   }
-  function editClaim(id = activeClaim?.id) {
-    if (canEdit) {
-      if (id) setSelectedClaimId(id);
-      setEditClaimId(id);
-      setEditLocation(undefined);
-      setTab("document");
-      setEditorOpen(true);
-      setEvidenceOpen(true);
-    }
-  }
   function closeEditor() {
     if (editorDirty.current && !window.confirm("Bỏ những thay đổi chưa lưu?")) return;
     markEditorDirty(false);
@@ -498,7 +502,7 @@ export default function ArticleDetail({
         </AgentDocumentMark>
       </h1>
     </header>
-    {!!article.sourceWarnings?.length && <p className="warning-banner">Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</p>}
+    {!!article.sourceWarnings?.length && dismissedSourceWarning !== sourceWarningKey && <p className="warning-banner source-dismissible"><span>Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</span><button className="icon-button" aria-label="Đóng thông báo nguồn" onClick={() => setDismissedSourceWarning(sourceWarningKey)}><X size={14} /></button></p>}
     {(requestQueued || article.editorialRequest) && activeTab === "document" && (
       <div className="article-editorial-status" role="status">
         <Loader2 size={15} className="spin" />
@@ -528,7 +532,7 @@ export default function ArticleDetail({
     (article.lastFailure?.stage === "claim-extraction" ||
       article.lastFailure?.stage === "fact-check")
       ? "Tiếp tục kiểm chứng"
-      : "Kiểm tra lại";
+      : "Kiểm chứng lại";
   const recheckDisabled =
     running || !article.content.length || !canEdit || !!pending || editorOpen;
   const showRefreshControl = canRefresh;
@@ -757,6 +761,21 @@ export default function ArticleDetail({
 
   return (
     <>
+      <Modal open={article.researchConsent?.status === 'pending' && canEdit} onOpenChange={(open) => {
+        if (!open && !pending) void action('run', false, { researchDecision: 'decline', consentId: article.researchConsent?.id });
+      }} title="Tìm thêm bằng chứng?">
+        <p>Chưa tìm đủ bằng chứng trong nguồn đã duyệt. Tìm thêm trên web cần thêm thời gian và lượt xử lý. Bé Bắp sẽ xem xét nguồn trước khi Bé Đậu kiểm lại.</p>
+        <details><summary>Các ý cần kiểm tra</summary>{article.researchConsent?.requests.map((request, index) => <p key={index}>{request.text}</p>)}</details>
+        <div className="research-consent-options">
+          <section><h3>Tìm thêm bằng chứng</h3><p>Bé Tiêu tìm trên web, Bé Bắp duyệt nguồn rồi Bé Đậu kiểm chứng. Có thể tốn thêm lượt xử lý.</p>
+            <button className="button button-primary" disabled={!!pending} onClick={() => void action('run', false, { researchDecision: 'accept', consentId: article.researchConsent?.id })}>Đồng ý tìm thêm trên web</button>
+          </section>
+          <section><h3>Sửa với nguồn hiện có</h3><p>Bé Gạo dùng nguồn đã có để sửa, bỏ hoặc giới hạn ý chưa đủ căn cứ, rồi gửi kiểm tra lại.</p>
+            <button className="button button-secondary" disabled={!!pending} onClick={() => void action('run', false, { researchDecision: 'decline', consentId: article.researchConsent?.id })}>Tiếp tục sửa</button>
+          </section>
+        </div>
+        {error && <p role="alert">{error}</p>}
+      </Modal>
       <Modal open={refreshOpen} onOpenChange={setRefreshOpen} title="Làm mới bài viết" description={article.title}>
         <AIRefreshForm article={article} configured={aiConfigured} pending={!!pending}
           onGenerate={options => void action('refresh', false, options)} />
@@ -1048,7 +1067,9 @@ export default function ArticleDetail({
                             }
                             sources={sources}
                             activeClaim={activeClaim}
-                            highlight={evidenceOpen}
+                            claims={activity?.verificationSnapshot || article.verification?.contentHash === article.contentHash ? article.claims : []}
+                            onClaim={selectClaim}
+                            highlight={evidenceOpen || running || sideTab === "review"}
                             onSource={showSource}
                           />
                           {(canRevise || canSavePassage) && !evidenceOpen && (
@@ -1165,7 +1186,7 @@ export default function ArticleDetail({
                             <PencilLine size={14} aria-hidden="true" />
                             <span>{editing ? "Thoát sửa" : "Chỉnh sửa"}</span>
                           </button>
-                          <button
+                          {showRecheckControl && <button
                             type="button"
                             className="article-qa-btn"
                             disabled={recheckDisabled}
@@ -1175,7 +1196,7 @@ export default function ArticleDetail({
                           >
                             <ShieldCheck size={14} aria-hidden="true" />
                             <span>{recheckLabel}</span>
-                          </button>
+                          </button>}
                           <button
                             type="button"
                             className="article-qa-btn"
@@ -1252,6 +1273,11 @@ export default function ArticleDetail({
                   <div id="article-review-panel" role="tabpanel" aria-labelledby="article-review-tab" hidden={sideTab !== "review"}>
                     {locationMessage && <p className="source-security-note">{locationMessage}</p>}
                     <div id="article-evidence-panel">
+                      {article.verification?.complete && (article.verification.round || 0) >= 2 &&
+                        article.claims.some(claim => claim.verdict === 'contradicted') && <div className="human-decision-notice" role="status">
+                          <strong>Còn khẳng định mâu thuẫn với bằng chứng</strong>
+                          <p>Vẫn còn khẳng định mâu thuẫn. Chọn từng câu để nhờ Bé Gạo viết lại theo nguồn, bỏ số liệu, chuyển thành câu định tính hoặc tự sửa. Bài chưa đủ điều kiện duyệt.</p>
+                        </div>}
                       <EvidenceInspector
                         article={article}
                         sources={sources}
@@ -1260,32 +1286,38 @@ export default function ArticleDetail({
                         selectedId={selectedClaimId}
                         onSelect={selectClaim}
                         onLocate={(id) => locateClaim(id)}
-                        onEdit={canEdit ? editClaim : undefined}
+                        onSave={canEdit ? async (id, text, citations) => {
+                          const updated = await post<Article>(`/articles/${article.id}/claim-save`, { claimId: id, text, citations, contentHash: article.contentHash });
+                          setSavedArticle(updated);
+                          const index = article.claims.findIndex(item => item.id === id);
+                          const next = article.claims.slice(index + 1).find(item => updated.claims.some(c => c.id === item.id)) || updated.claims[0];
+                          if (next) setSelectedClaimId(next.id);
+                          void refresh().catch((error: Error) => notify(error.message));
+                        } : undefined}
+                        onRepair={canEdit ? async (id, mode) => {
+                          return await post<{ text: string; citations: { sourceId: string; chunkId: string }[] }>(
+                            `/articles/${article.id}/claim-preview`, { claimId: id, mode, contentHash: article.contentHash });
+                        } : undefined}
                       />
+                      {activeClaim && (() => {
+                        const rounds = new Set(article.trace.filter(event => event.supplementalRound && event.points?.some(point => point === activeClaim.text.slice(0, 300))).map(event => event.supplementalRound));
+                        const entries = article.trace.filter(event => event.supplementalRound && rounds.has(event.supplementalRound));
+                        return entries.some(event => event.researchEvent) ? <details className="claim-search-history">
+                          <summary>Lượt tìm cho khẳng định này</summary>
+                          <ResearchDisclosure entries={entries} sources={article.evidenceSources || []} />
+                        </details> : null;
+                      })()}
                     </div>
-                    <ArticleActivity article={article} mode="notes" onLocate={locateIssue}
-                      onRevise={canRevise && article.outline && article.verification?.complete
-                        ? () => void requestRevision({ kind: "feedback" }).then(() => setSideTab("activity")).catch(() => {})
-                        : undefined}
-                    />
                   </div>
                   <div id="article-sources-panel" role="tabpanel" aria-labelledby="article-sources-tab" hidden={sideTab !== "sources"}>
                     <div className="panel-section-heading">
                       <h2 className="sr-only">Nguồn đã dùng</h2>
-                      {activeSourceCount > 0 && <p>
-                        {!live
-                          ? `Bài mẫu dùng ${activeSourceCount} nguồn giả lập.`
-                          : article.researchMode === "library"
-                            ? `Dùng ${activeSourceCount} nguồn từ kho tài liệu.`
-                            : article.researchMode === "web"
-                              ? `Bé Tiêu tìm và Bé Bắp đã chọn lọc ${activeSourceCount} nguồn tin cậy.`
-                              : `Bài viết dùng ${activeSourceCount} nguồn.`}
-                      </p>}
+                      {!live && article.sourceIds.length > 0 && <p>Nguồn giả lập</p>}
                     </div>
-                    {article.sourceIds.length > 0 && (
+                    {currentSourceIds.length > 0 && (
                       <details className="article-saved-sources">
-                        <summary>Nguồn đã trích trong bài</summary>
-                          {article.sourceIds.map((id, index) => {
+                        <summary>Nguồn hiện có của bài</summary>
+                          {currentSourceIds.map((id, index) => {
                             const source = sources.find((item) => item.id === id);
                             const citations = article.claims.filter((claim) =>
                               claim.sourceId === id || claim.evidence?.some((item) => item.sourceId === id),
@@ -1299,7 +1331,7 @@ export default function ArticleDetail({
                                     <span>{source.origin === "self-authored-fixture"
                                       ? "Nguồn mẫu tự biên soạn"
                                       : source.domain || source.collection || "Nguồn nội bộ"}</span>
-                                    {source.trustTier && <span className="article-source-tier">Tier {source.trustTier}</span>}
+                                    {(source.effectiveTrustTier || source.trustTier) && <span className="article-source-tier">Tier {source.effectiveTrustTier || source.trustTier}</span>}
                                   </span>
                                   {removedSourceIds.has(id)
                                     ? <small>Đã gỡ, giữ để đối chiếu</small>

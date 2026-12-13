@@ -53,6 +53,8 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 preview = {'preview': previous['preview']} if 'preview' in previous else {}
                 if previous.get('researchSnapshot'):
                     preview['researchSnapshot'] = previous['researchSnapshot']
+                if previous.get('verificationSnapshot'):
+                    preview['verificationSnapshot'] = previous['verificationSnapshot']
                 research_events = previous.get('researchEvents', [])
                 if event.get('researchEventEntry'):
                     research_events = [*research_events, copy.deepcopy(event['researchEventEntry'])]

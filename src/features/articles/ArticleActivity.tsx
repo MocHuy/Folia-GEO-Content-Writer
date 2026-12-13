@@ -19,6 +19,7 @@ import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
 import type { ActivityPage, Article, Trace } from "../../types";
 import { AgentMascot } from "./AgentMascot";
 import ResearchDisclosure from "./ResearchDisclosure";
+import CheckDisclosure from "./CheckDisclosure";
 
 function eventSummary(event: Trace) {
   const message = event.message ?? "";
@@ -197,8 +198,6 @@ export default function ArticleActivity({
   const focusHeading = focusIndex === undefined
     ? current?.location === "title" ? "Tiêu đề bài" : current?.location === "excerpt" ? "Mở bài" : undefined
     : article.content[Number(focusIndex)]?.heading;
-  const classifiedCount = Object.keys(article.verification?.classifications ?? {}).length;
-  const unitCount = article.verification?.units.length ?? 0;
   const checkedClaims = article.verification?.mode === "ai"
     ? article.claims.filter((claim) => claim.checked)
     : [];
@@ -230,7 +229,7 @@ export default function ArticleActivity({
     group.pages.set(event.page.url, event.page);
     pagesByRun.set(run, group);
   }
-  const messages = events.flatMap((event) => {
+  const rawMessages = events.flatMap((event) => {
     const agent = agentByNode[event.node ?? ""];
     if ((!agent && event.node !== "editorial-chat" && event.node !== "calendar-recovery") || event.kind === "started" ||
         (event.kind === "completed" && event.node !== "outline")) return [];
@@ -239,13 +238,43 @@ export default function ArticleActivity({
     const body = eventSummary(event);
     const research = researchByRun.get(researchKey(event)) || [];
     if (event.researchEvent) return research[0]?.id === event.id
-      ? [{ event, agent, body: "", pages: [] as ActivityPage[], research }]
+      ? [{ event, agent: event.researchEvent.researchStage === 'discovery' ? 'research' as const : 'curator' as const, body: "", pages: [] as ActivityPage[], research }]
       : [];
     if (event.researchQueries && !event.supplementalRound && events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
     const sourceGroup = event.page ? pagesByRun.get(event.activityId ?? "") : undefined;
     const pages = sourceGroup?.firstId === event.id ? [...sourceGroup.pages.values()] : [];
     return body && !event.page || pages.length ? [{ event, agent, body, pages, research: [] as Trace[] }] : [];
   });
+  type ChatMessage = (typeof rawMessages)[number] & { checkEntries?: Trace[] };
+  const messages: ChatMessage[] = [];
+  let checkGroup: ChatMessage | undefined;
+  for (const message of rawMessages) {
+    const { event, agent } = message;
+    const isWork = agent === "check" && !event.recipient && event.kind !== "chat-reply";
+    if (isWork) {
+      if (!checkGroup || checkGroup.event.activityId !== event.activityId) {
+        checkGroup = { ...message, checkEntries: [] };
+        messages.push(checkGroup);
+      }
+      checkGroup.checkEntries!.push(event);
+      continue;
+    }
+    if (agent === "check" && event.recipient && /Đã đối chiếu \d+ khẳng định, còn/.test(message.body)) {
+      if (!checkGroup) {
+        checkGroup = { ...message, event: { ...event, id: `${event.id}-summary`, recipient: undefined }, checkEntries: [] };
+        messages.push(checkGroup);
+      }
+      checkGroup.checkEntries!.push(event);
+      messages.push({ ...message, body: message.body.replace(/^Đã đối chiếu \d+ khẳng định, còn \d+ câu cần xử lý\.\s*/, "") });
+    } else messages.push(message);
+    checkGroup = undefined;
+  }
+  if (activeRole === "check" && (!checkGroup || checkGroup.event.activityId !== latest)) {
+    checkGroup = { event: { id: `${latest}-check-live-${messages.length}`, activityId: latest,
+      node: "fact-check", kind: "focus", at: current?.at || "" }, agent: "check", body: "", pages: [], research: [], checkEntries: [] };
+    messages.push(checkGroup);
+  }
+  const latestCheck = [...messages].reverse().find(message => message.checkEntries && (message.event.activityId || "") === latest);
   const runStarts = new Map(events.filter((event) => event.node === "start")
     .map((event) => [event.activityId ?? "", event]));
   const firstMessages = new Map<string, Trace>();
@@ -372,7 +401,8 @@ export default function ArticleActivity({
       )}
       {hasMessages && (
         <ol ref={chatList} className="activity-chat" aria-label="Trao đổi trong tòa soạn">
-          {messages.map(({ event, agent, body, pages, research }) => {
+          {messages.map((message) => {
+            const { event, agent, body, pages, research, checkEntries } = message;
             const speaker = agent ? articleAgents[agent] : undefined;
             const recovery = event.node === "calendar-recovery";
             const run = event.activityId ?? "";
@@ -411,6 +441,11 @@ export default function ArticleActivity({
                   </div>
                   {caption && <p className="activity-chat-caption">{caption}</p>}
                   <div className="activity-chat-body">
+                    {checkEntries ? <CheckDisclosure entries={checkEntries}
+                      current={activeRole === "check" && message === checkGroup ? current || { node: "fact-check", at: "", message: "Đang kiểm tra bản thảo." } : null}
+                      claims={message === latestCheck ? (current?.verificationSnapshot?.claims ||
+                        (article.verification?.contentHash === article.contentHash ? article.claims : [])) : []}
+                      onLocate={onLocate} /> : <>
                     {!!research.length && <ResearchDisclosure entries={research} articleId={article.id} busy={running} onUpdated={onUpdated} sources={article.evidenceSources || []} onSources={onSources}
                       running={running && (activeRole === "research" || activeRole === "curator") && run === latest &&
                         !(event.supplementalRound && events.some(item => item.activityId === event.activityId &&
@@ -420,7 +455,7 @@ export default function ArticleActivity({
                     {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
                     {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
                     {body && !event.page && <p>{body}</p>}
-                    {!!event.points?.length && (
+                    {!!event.points?.length && !(agent === "check" && event.recipient) && (
                       <ul className="activity-chat-points">
                         {event.points.map((point, index) => <li key={index}>{point}</li>)}
                       </ul>
@@ -438,12 +473,13 @@ export default function ArticleActivity({
                         {pages.map((page) => <PageRow key={page.url} page={page} />)}
                       </details>
                     )}
+                    </>}
                   </div>
                 </div>
               </li>
             );
           })}
-          {activeRole && !((activeRole === "research" || activeRole === "curator") && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
+          {activeRole && activeRole !== "check" && !((activeRole === "research" || activeRole === "curator") && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
             <li className="activity-chat-message" data-agent={activeRole}>
               <span className={`activity-role-icon${article.engine === "ai" ? " has-mascot is-working" : ""}`}>
                 {article.engine === "ai" ? (
@@ -467,13 +503,6 @@ export default function ArticleActivity({
                     </div>
                   )}
                   {current?.page && <PageRow page={current.page} />}
-                  {activeRole === "check" && article.verification && (
-                    <p className="activity-count">
-                      {classifiedCount < unitCount
-                        ? `Đã đọc ${classifiedCount}/${unitCount} câu và mục.`
-                        : `Đã đối chiếu ${checkedClaims.length}/${article.claims.length} khẳng định.`}
-                    </p>
-                  )}
                 </div>
               </div>
             </li>

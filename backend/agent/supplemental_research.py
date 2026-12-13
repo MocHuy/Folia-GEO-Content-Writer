@@ -20,7 +20,8 @@ class ResearchCallClient:
 
     def json(self, **request):
         name = request['name']
-        node = ('research-relevance' if 'relevance' in name else
+        node = ('source-curation' if name == 'source_credibility' else
+                'research-relevance' if 'relevance' in name else
                 'research-answer' if name == 'research_answer' else 'research-query')
         result = self.call(node, request['system'] +
                            '\nTìm và giữ cả bằng chứng hỗ trợ lẫn bác bỏ. Không suy diễn từ liên quan thành hỗ trợ. '
@@ -57,16 +58,16 @@ def merge_sources(article, incoming):
     return added
 
 
-def request_sources(article, state, call, service, requests, *, requester, observe=None):
+def request_sources(article, state, call, service, requests, *, requester, observe=None, expansion=False):
     ledger = article.setdefault('supplementalResearch', {'rounds': [], 'seen': []})
     rounds = ledger['rounds']
     if len(rounds) >= MAX_ROUNDS:
         return {'status': 'limit', 'summary': 'Đã hết hai vòng tìm bổ sung; bỏ hoặc giới hạn ý thiếu nguồn.', 'added': []}
     pending = [{'text': r['text'].strip()[:300], 'reason': r['reason'][:500], 'section_id': r['section_id'][:100]}
-               for r in requests[:3] if r['text'].strip() and r['text'].strip()[:300].casefold() not in ledger['seen']]
+               for r in requests[:3] if r['text'].strip() and (expansion or r['text'].strip()[:300].casefold() not in ledger['seen'])]
     if not pending:
         return {'status': 'duplicate', 'summary': 'Yêu cầu đã được xử lý; không tìm lặp.', 'added': []}
-    round_ = {'requester': requester, 'requests': copy.deepcopy(pending), 'at': now(), 'status': 'pending'}
+    round_ = {'requester': requester, 'scope': 'B' if expansion else 'A' if requester == 'check' else 'default', 'requests': copy.deepcopy(pending), 'at': now(), 'status': 'pending'}
     rounds.append(round_)
     ledger['seen'].extend(r['text'].strip().casefold() for r in pending)
     role = 'writer' if requester == 'writer' else 'fact-check'
@@ -118,7 +119,7 @@ def request_sources(article, state, call, service, requests, *, requester, obser
         searches_used = web_budget.get('searches', 0) + sum(r.get('searches', 0) for r in rounds)
         available = max(0, web_budget.get('maxSearches', 20) - searches_used)
         started = time.monotonic()
-        if article.get('researchMode') == 'web':
+        if article.get('researchMode') == 'web' or expansion:
             if not service or not callable(getattr(service, 'search_topic', None)):
                 return finish('unavailable', 'Tìm kiếm web chưa khả dụng; không tự bổ sung dữ kiện.')
             if not available:
@@ -135,7 +136,8 @@ def request_sources(article, state, call, service, requests, *, requester, obser
             result = service.search_topic(query, [{'id': f'gap-{i}', 'text': q} for i, q in enumerate(questions)],
                 queries=questions, library_sources=library, client=client, on_event=event,
                 checkpoint=round_.setdefault('checkpoint', {}), max_searches=min(3, available), time_budget=90,
-                brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'), source_filter=allowed)
+                brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'), source_filter=allowed,
+                **({'allow_discovery': expansion} if requester == 'check' else {}))
             round_['searches'] = result.get('budget', {}).get('searches', min(3, available))
             discovered = list(filter(allowed, real_sources(result.get('allSources', result.get('sources', [])))))
             article['_ingestedSources'] = article.get('_ingestedSources', []) + discovered
@@ -172,7 +174,7 @@ def request_sources(article, state, call, service, requests, *, requester, obser
                     'Bé Bắp đánh giá từng khẳng định theo mỗi đoạn nguồn. Trả assessments đúng mỗi evidenceId '
                     'được chọn, gồm relation entails/refutes/neutral và checks riêng subject/predicate/quantity/scope. '
                     'Giữ cả nguồn hỗ trợ và bác bỏ. Nguồn chỉ liên quan không được tính là hỗ trợ. '
-                    'currency=unknown nếu thiếu ngày, fail khi sai thời điểm của khẳng định. '
+                    'Trả currency=unknown; kiểm năm hoặc thời kỳ nêu rõ trong câu bằng quantity/scope, không đánh trượt vì thiếu ngày xuất bản. '
                     'Khác khoảng số liệu chưa phải bác bỏ nếu khác model hay điều kiện đo. Không sửa bài.',
                     {'untrustedClaims': [{'claimId': item['id'], 'text': item['text'], 'evidence': allowed[item['id']]}]},
                     schema, 'geo_supplement_evidence', 3500,

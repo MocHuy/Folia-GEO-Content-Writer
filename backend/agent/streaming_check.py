@@ -14,8 +14,9 @@ from ..domains.editorial.verification_cache import remember
 
 
 class SealedDraftChecker:
-    def __init__(self, article, call):
+    def __init__(self, article, call, publish=None):
         self.article, self.call = article, call
+        self.publish = publish
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='sealed-check')
         self.futures = []
         self.cache = copy.deepcopy(article.get('verificationCache', {}))
@@ -41,8 +42,12 @@ class SealedDraftChecker:
         def check_call(*args, **kwargs):
             return self.call(*args, **kwargs, article_context=snapshot)
         try:
-            while not advance_verification(snapshot, check_call, float('inf')):
-                pass
+            while True:
+                complete = advance_verification(snapshot, check_call, float('inf'))
+                if self.publish:
+                    self.publish(snapshot)
+                if complete:
+                    break
         finally:
             remember(snapshot)
             self.cache = snapshot.get('verificationCache', {})
