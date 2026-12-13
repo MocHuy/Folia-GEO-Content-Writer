@@ -31,7 +31,7 @@ export async function api<T>(
 ): Promise<T> {
   const requestEpoch = newsroomEpoch;
   const expireSession = sessionExpiryHandler();
-  const changesSession = path === "/auth/login" || path === "/auth/logout";
+  const changesSession = ["/auth/login", "/auth/logout", "/auth/change-password", "/auth/reset-password"].includes(path);
   const scopedRequest = !!activeNewsroom && !path.startsWith("/auth/") && !/^\/newsrooms(?:\/|$)/.test(path);
   let response: Response;
   try {

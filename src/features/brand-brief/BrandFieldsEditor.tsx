@@ -101,7 +101,7 @@ export function BrandEditForm({ children, dirty, invalid, onCancel, onSave, onDi
     <Modal open={confirming} onOpenChange={open => { if (!busy) setConfirming(open); }}
       title={version !== undefined ? "Lưu bản hồ sơ mới?" : "Lưu thay đổi hồ sơ?"}
       description={version !== undefined
-        ? `Thay đổi sẽ được lưu thành phiên bản ${version + 1}. Bài viết vẫn dùng hồ sơ cũ cho tới khi bạn bấm Dùng hồ sơ này.`
+        ? "Thay đổi sẽ được lưu vào hồ sơ này. Bài viết vẫn dùng bản cũ cho tới khi bạn bấm Dùng hồ sơ này."
         : "Các bài liên quan sẽ cần kiểm tra lại. Bài đã duyệt sẽ quay về chờ duyệt trong Folia."}>
       {error && <p role="alert" className="error-inline">{error}</p>}
       <div className="modal-actions">

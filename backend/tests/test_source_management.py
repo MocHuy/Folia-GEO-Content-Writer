@@ -303,7 +303,7 @@ def test_http_management_is_scoped_to_selected_newsroom(tmp_path):
     from backend.app import create_app
     app = create_app(tmp_path / 'http.sqlite3')
     with TestClient(app, base_url='http://localhost') as client:
-        credentials = {'username': 'source_owner', 'password': 'password123'}
+        credentials = {'username': 'source_owner', 'password': 'Folia sample password 2026!'}
         client.app.state.auth.register(**credentials)
         assert client.post('/api/auth/login', json=credentials).status_code == 200
         rooms = []

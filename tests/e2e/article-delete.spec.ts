@@ -2,15 +2,15 @@ import { expect, test } from "@playwright/test";
 
 const brand = { name: "Hiên Trà", description: "Thông tin và kiến thức về trà thảo mộc", audience: "Bạn đọc quan tâm đến trà", voice: "Rõ ràng, gần gũi" };
 
-test("only newsroom owner sees and can confirm article deletion", async ({ page, browser }) => {
+test("only newsroom owner sees and can confirm article deletion", async ({ page, browser, baseURL }) => {
   const stamp = Date.now().toString(36);
-  const owner = { username: `delete_owner_${stamp}`, password: "password123" };
-  const editor = { username: `delete_editor_${stamp}`, password: "password123" };
-  const editorContext = await browser.newContext();
+  const owner = { username: `delete_owner_${stamp}`, password: "Folia sample password 2026!" };
+  const editor = { username: `delete_editor_${stamp}`, password: "Folia sample password 2026!" };
+  const editorContext = await browser.newContext({ baseURL });
   try {
     const editorPage = await editorContext.newPage();
     for (const [client, credentials] of [[page, owner], [editorPage, editor]] as const) {
-      expect((await client.request.post("/api/auth/register", { data: credentials })).status()).toBe(201);
+      expect((await client.request.post("/api/__qa/account", { data: credentials })).status()).toBe(201);
       expect((await client.request.post("/api/auth/login", { data: credentials })).ok()).toBeTruthy();
     }
     const roomResponse = await page.request.post("/api/newsrooms", { data: { name: "Tòa soạn thử xóa bài", brand } });

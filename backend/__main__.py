@@ -29,11 +29,17 @@ def main():
     from .domains.knowledge.discovery import SafeBrowsing
     research.safety = SafeBrowsing(os.environ.get('GOOGLE_SAFE_BROWSING_API_KEY', ''))
     from .embedding_provider import UpstageEmbeddings
+    from .web_security import WebSecurity
     upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
     app = create_app(database_url, client, wordpress_config=wordpress, research_client=research,
-                     embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None)
+                     embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None,
+                     web_security=WebSecurity.from_env(os.environ))
     app.state.auth.send_mail = gmail_sender(os.environ)
     app.state.auth.public_url = os.environ.get("FOLIA_PUBLIC_URL", "http://localhost:5174").rstrip("/")
-    uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')))
+    proxy_ips = os.environ.get('TRUSTED_PROXY_IPS', '127.0.0.1').strip()
+    if '*' in proxy_ips:
+        raise SystemExit('TRUSTED_PROXY_IPS cần chỉ rõ proxy tin cậy, không dùng wildcard.')
+    uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')),
+                proxy_headers=True, forwarded_allow_ips=proxy_ips)
 if __name__ == '__main__':
     main()

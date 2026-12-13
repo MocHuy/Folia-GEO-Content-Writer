@@ -113,20 +113,24 @@ function SourceQuotes({ profile }: { profile: Profile }) {
 }
 
 /** Stateless integration boundary: no fetch, storage, or automatic profile save. */
-export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange,
-  onEdit, editButtonRef, clarify, usingProfile = false, showUseAction = true }: {
+export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange, onSavedProfile,
+  onEdit, editButtonRef, clarify, usingProfile = false, hasBriefProfile = false, showUseAction = true }: {
   analyze: BriefAnalyzer;
   mode: "fixture" | "provider";
   sampleBrief?: string;
   initialResult?: BriefAnalysisResult;
   onUseProfile?: (profile: NonNullable<BriefAnalysisResult["profile"]>) => void;
   onReadyProfileChange?: (profile: BriefAnalysisResult["profile"] | null | undefined) => void;
+  /** Called with every profile the server has stored and this panel now shows. */
+  onSavedProfile?: (profile: NonNullable<BriefAnalysisResult["profile"]>) => void;
   onEdit?: (result: BriefAnalysisResult) => void;
   editButtonRef?: React.Ref<HTMLButtonElement>;
   /** Saves answers straight into a profile that has no brief, without AI. */
   clarify?: (saved: NonNullable<BriefAnalysisResult["saved"]>, attributes: Record<string, unknown>) => Promise<BriefAnalysisResult>;
   usingProfile?: boolean;
   showUseAction?: boolean;
+  /** A brief profile exists beside this one: briefs are entered there, not here. */
+  hasBriefProfile?: boolean;
 }) {
   const id = useId();
   // Only a brief the user wrote is shown for editing; a profile built from the newsroom fields has no brief.
@@ -213,7 +217,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
       const value = await analyze(input, previous);
       if (ticket !== request.current) return;
       if (value.origin !== mode) throw new Error("Nguồn kết quả không khớp chế độ phân tích.");
-      if (previous && (!value.saved || value.saved.id !== previous.id || value.saved.version !== previous.version + 1)) {
+      if (previous && (!value.saved || value.saved.id !== previous.id || value.saved.version <= previous.version)) {
         throw new Error("Chưa xác nhận được phiên bản hồ sơ mới.");
       }
       if (!clarification && editorPopover.current) closeEditor();
@@ -236,6 +240,8 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
   }
 
   const profile = result?.profile;
+  const storedProfile = result?.saved ? profile : undefined;
+  useEffect(() => { if (storedProfile) onSavedProfile?.(storedProfile); }, [onSavedProfile, storedProfile]);
   const required = profile ? (["name", "personas"] as const).filter(field => {
     const value = profile.attributes[field];
     return !value || value.length === 0 || profile.missing_info.includes(field);
@@ -271,7 +277,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
     try {
       const value = await clarify!(previous, attributes);
       if (ticket !== request.current) return;
-      if (!value.saved || value.saved.id !== previous.id || value.saved.version !== previous.version + 1) {
+      if (!value.saved || value.saved.id !== previous.id || value.saved.version <= previous.version) {
         throw new Error("Chưa xác nhận được phiên bản hồ sơ mới.");
       }
       setResult(value);
@@ -298,7 +304,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
         onClick={() => editPaste(SAMPLE_BRIEF)}>Điền brief mẫu</button>
     </div>}
     {profile && !brief && <p className="brief-side-note brief-editor-note">Hồ sơ hiện tại lấy từ thông tin tòa soạn, không có brief.
-      Phân tích brief khác sẽ tạo phiên bản mới chỉ dựa trên brief đó.</p>}
+      Kết quả phân tích brief được lưu riêng, hồ sơ này vẫn giữ nguyên.</p>}
     <form onSubmit={submit} noValidate>
       <label htmlFor={id + "-brief"}>Brief thương hiệu</label>
       <textarea ref={editorInput} id={id + "-brief"} rows={profile ? 4 : 8} value={draft} disabled={busy || websiteBusy}
@@ -337,7 +343,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
           <div className="brief-head-text">
             <span className="brief-state" data-tone={result.saved ? "saved" : "draft"}>
               {result.saved && <CheckCircle2 size={14} aria-hidden="true" />}
-              {result.saved ? `Đã lưu, hồ sơ v${profile.version}` : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
+              {result.saved ? "Đã lưu" : result.origin === "fixture" ? "Kết quả mẫu" : "Chưa lưu hồ sơ"}
             </span>
             <h2>Hồ sơ thương hiệu hiện tại</h2>
             <p>{result.manualEdit
@@ -346,11 +352,11 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
           </div>
           <div className="brief-head-actions">
             <div className="brand-heading-actions brief-heading-toolbar">
-              <button ref={editorTrigger} type="button" className="button button-secondary brief-editor-trigger"
+              {(brief || !hasBriefProfile) && <button ref={editorTrigger} type="button" className="button button-secondary brief-editor-trigger"
                 aria-label={`${brief ? "Sửa brief" : "Brief khác"}: ${editorLabel}`} aria-haspopup="dialog" aria-expanded={editorOpen} aria-controls={editorOpen ? `${id}-editor` : undefined}
                 onClick={() => setEditorOpen(open => !open)}>
                 <FileText size={14} aria-hidden="true" />{brief ? "Sửa brief" : "Brief khác"}<ChevronDown size={14} aria-hidden="true" />
-              </button>
+              </button>}
               {editorOpen && <div ref={editorPopover} id={`${id}-editor`} className="brief-editor-popover"
                 role="dialog" aria-labelledby={`${id}-editor-title`} tabIndex={-1}>
                 <div className="brief-editor-popover-head">
@@ -370,6 +376,8 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
             {showUseAction && onUseProfile && <p id={`${id}-use-hint`}>Áp dụng cho bài viết, câu hỏi và đo độ hiện diện. Các bài liên quan sẽ cần kiểm tra lại khi hồ sơ thay đổi.</p>}
           </div>
         </header>
+        {!!result.unreadFields?.length && <p className="brief-callout"><AlertCircle size={15} aria-hidden="true" />
+          AI chưa đọc chắc phần {result.unreadFields.map(field => fieldLabels[field] ?? field).join(", ").toLocaleLowerCase("vi")}. Hãy đối chiếu với brief và bổ sung nếu thiếu.</p>}
         {required.length > 0 && <p className="brief-callout"><AlertCircle size={15} aria-hidden="true" />
           Bổ sung {required.map(field => fieldLabels[field]).join(", ").toLocaleLowerCase("vi")} trước khi sinh câu hỏi.</p>}
         {!required.length && profile.errors.length > 0 && <p className="brief-callout"><AlertCircle size={15} aria-hidden="true" />

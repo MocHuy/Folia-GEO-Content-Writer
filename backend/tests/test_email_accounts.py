@@ -15,7 +15,7 @@ def test_availability_is_public_from_docker_frontend(tmp_path):
         response = client.post("/api/auth/check", json=payload, headers=headers)
         assert response.status_code == 200, response.text
         assert response.json() == {"available": True}
-    app.state.auth.register("MocHuy", "password123")
+    app.state.auth.register("MocHuy", "Folia sample password 2026!")
     assert client.post("/api/auth/check", json={"username": "mochuy"}, headers=headers).json() == {"available": False}
 
 
@@ -25,8 +25,8 @@ def test_invitation_is_bound_to_verified_email_not_suggested_handle(tmp_path):
     app.state.auth.send_mail = lambda *message: messages.append(message)
     owner = TestClient(app, base_url="http://localhost")
     guest = TestClient(app, base_url="http://localhost")
-    app.state.auth.register("owner_test", "password123")
-    assert owner.post("/api/auth/login", json={"username": "owner_test", "password": "password123"}).is_success
+    app.state.auth.register("owner_test", "Folia sample password 2026!")
+    assert owner.post("/api/auth/login", json={"username": "owner_test", "password": "Folia sample password 2026!"}).is_success
     first, second = [owner.post("/api/newsrooms", json=room_payload(name)).json()["id"]
                      for name in ("Tòa soạn A", "Tòa soạn B")]
     email = "Huy@example.org"
@@ -38,13 +38,13 @@ def test_invitation_is_bound_to_verified_email_not_suggested_handle(tmp_path):
     token = messages[0][2].split("http://localhost:5174/#register/")[1].splitlines()[0]
     preview = guest.post("/api/auth/invitation", json={"token": token}).json()
     assert preview["username"] == "MocHuy" and preview["email"] == email.lower()
-    app.state.auth.register("MocHuy", "password123")
+    app.state.auth.register("MocHuy", "Folia sample password 2026!")
     assert not app.state.newsrooms.pending_invitations("MocHuy")
     assert not guest.post("/api/auth/check", json={"username": "mochuy"}).json()["available"]
     assert guest.post("/api/auth/otp", json={"email": email}).is_success
     assert guest.post("/api/auth/otp", json={"email": email}).status_code == 429
     otp = re.search(r"\d{6}", messages[-1][2])[0]
-    body = dict(username="MocHuy2", displayName="Mộc Huy", password="password123",
+    body = dict(username="MocHuy2", displayName="Mộc Huy", password="Folia sample password 2026!",
                 email=email, invitation=token, otp=otp)
     assert guest.post("/api/auth/register", json={**body, "email": "other@example.org"}).status_code == 403
     assert guest.post("/api/auth/register", json={**body, "otp": "xxxxxx"}).status_code == 400
@@ -70,7 +70,7 @@ def test_invitation_is_bound_to_verified_email_not_suggested_handle(tmp_path):
 def test_registration_requires_code_and_limits_attempts(tmp_path):
     app = create_app(tmp_path / "limits.db")
     guest = TestClient(app, base_url="http://localhost")
-    account = dict(username="Brand", password="password123")
+    account = dict(username="Brand", password="Folia sample password 2026!")
     assert guest.post("/api/auth/register", json=account).status_code == 400
     email = "brand@example.org"
     assert guest.post("/api/auth/otp", json={"email": email}).status_code == 503
@@ -105,9 +105,9 @@ def test_invites_by_email_survive_restart_and_expire(tmp_path):
     assert guest.post("/api/auth/invitation", json={"token": token}).status_code == 410
     assert guest.post("/api/auth/otp", json={"email": address}).is_success
     otp = re.search(r"\d{6}", messages[-1][2])[0]
-    account = dict(username="Friend", password="password123", displayName="Công ty Bạn", email=address, otp=otp)
+    account = dict(username="Friend", password="Folia sample password 2026!", displayName="Công ty Bạn", email=address, otp=otp)
     assert guest.post("/api/auth/register", json=account).status_code == 201
-    assert guest.post("/api/auth/login", json={"username": address, "password": "password123"}).is_success
+    assert guest.post("/api/auth/login", json={"username": address, "password": "Folia sample password 2026!"}).is_success
     invitations = guest.get("/api/newsrooms/invitations").json()
     assert [item["newsroomName"] for item in invitations] == ["Một"]
     assert guest.post("/api/newsrooms/invitations/" + invitations[0]["id"] + "/respond",
@@ -122,7 +122,7 @@ def test_account_change_keeps_memberships_and_uses_verified_email_otp(tmp_path):
     user = TestClient(app, base_url="http://localhost")
     prior_session = TestClient(app, base_url="http://localhost")
     address = "account@example.org"
-    credentials = {"username": "FirstCode", "password": "old-password123"}
+    credentials = {"username": "FirstCode", "password": "Old-password123!"}
     assert user.get("/api/auth/account").status_code == 401
     assert user.post("/api/auth/account/password/otp").status_code == 401
     assert user.post("/api/auth/otp", json={"email": address}).is_success
@@ -160,15 +160,15 @@ def test_account_change_keeps_memberships_and_uses_verified_email_otp(tmp_path):
     code = re.search(r"\d{6}", mailbox[-1][2])[0]
     wrong = "000000" if code != "000000" else "111111"
     assert user.post(route + "/otp", json={"proof": proof}).status_code == 429
-    assert user.post(route, json={"otp": wrong, "password": "new-password123", "proof": proof}).status_code == 400
+    assert user.post(route, json={"otp": wrong, "password": "New-password123!", "proof": proof}).status_code == 400
     assert prior_session.get("/api/auth/me").is_success
-    assert user.post(route, json={"otp": code, "password": "new-password123", "proof": proof}).is_success
+    assert user.post(route, json={"otp": code, "password": "New-password123!", "proof": proof}).is_success
     assert user.get("/api/auth/me").is_success
     assert prior_session.get("/api/auth/me").status_code == 401
-    assert user.post(route, json={"otp": code, "password": "new-password456", "proof": proof}).status_code == 403
+    assert user.post(route, json={"otp": code, "password": "New-password456!", "proof": proof}).status_code == 403
     assert stranger.post("/api/auth/login", json={"username": "new.code", "password": credentials["password"]}).status_code == 401
-    assert stranger.post("/api/auth/login", json={"username": "new.code", "password": "new-password123"}).is_success
-    assert stranger.post("/api/auth/login", json={"username": address, "password": "new-password123"}).is_success
+    assert stranger.post("/api/auth/login", json={"username": "new.code", "password": "New-password123!"}).is_success
+    assert stranger.post("/api/auth/login", json={"username": address, "password": "New-password123!"}).is_success
 
 
 def test_password_change_code_expires_and_limits_attempts(tmp_path):

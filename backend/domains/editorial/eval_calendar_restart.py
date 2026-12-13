@@ -21,8 +21,8 @@ def prepare_restart_case(directory, data, prompt_input):
     from ...app import create_app
 
     app = create_app(directory / 'workspace.sqlite3')
-    username = 'uc09-eval'
-    app.state.auth.register(username, 'offline-eval-password')
+    username = 'uc09_eval'
+    app.state.auth.register(username, 'Offline-eval-password!')
     room = app.state.newsrooms.create(username, 'Hiên Trà', {
         'name': 'Hiên Trà', 'description': 'Tòa soạn mẫu để thử khôi phục lịch.',
         'audience': 'Người mới pha trà', 'voice': 'Rõ ràng, gần gũi',

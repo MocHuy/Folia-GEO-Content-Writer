@@ -12,8 +12,8 @@ for (const [width, outcome, status] of [
 ] as const) {
   test(`questions navigation shows ${outcome} on ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 820 });
-    const account = { username: `sidebar_${Date.now().toString(36)}`, password: "password123" };
-    expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+    const account = { username: `sidebar_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
+    expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
     expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
     const room = await page.request.post("/api/newsrooms", { data: {
       name: "Tòa soạn thử",
@@ -53,10 +53,8 @@ for (const [width, outcome, status] of [
     }
 
     if (width === 1280) {
-      await page.getByRole("button", { name: "Bỏ ghim thanh điều hướng" }).click();
-      await page.mouse.move(320, 100);
-      await expect(bar).toBeHidden();
-      await expect(questions.locator(".ws-nav-job-indicator")).toBeVisible();
+      // Outside the article pages the sidebar always stays open.
+      await expect(page.getByRole("button", { name: "Thanh điều hướng luôn được ghim" })).toBeDisabled();
       await nav.getByRole("button", { name: "Thương hiệu", exact: true }).focus();
       await page.keyboard.press("Tab");
       await expect(questions).toBeFocused();

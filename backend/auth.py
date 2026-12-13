@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 from .api.errors import ApiError, text
 from . import account_email as mail
+from .account_security import AccountSecurity, PASSWORD_ITERATIONS, validate_password
 
 COOKIE = "folio_session"
 SESSION_SECONDS = 12 * 60 * 60
@@ -40,7 +41,7 @@ def authorize(user, path, method):
         return
     if path == "newsrooms" or path.startswith("newsrooms/"):
         return
-    if path in {"auth/logout", "auth/account", "auth/account/password/verify", "auth/account/password/otp", "auth/account/password"}:
+    if path in {"auth/logout", "auth/change-password", "auth/recovery-codes", "auth/account", "auth/account/password/verify", "auth/account/password/otp", "auth/account/password"}:
         return
     if path == 'research/policy':
         if method == 'GET' or (method == 'PUT' and user.get('newsroomId') and user.get('newsroomRole', role) in {'owner', 'editor_in_chief'}):
@@ -116,25 +117,27 @@ def authorize(user, path, method):
         raise ApiError(403, "Tài khoản không có quyền thực hiện thao tác này.")
 
 
-class Auth:
+class Auth(AccountSecurity):
     def __init__(self, store):
         self.store = store
         self.send_mail = mail.gmail_sender({})
         self.public_url = "http://localhost:5174"
         with store.connect() as db:
             mail.initialize_accounts(db)
+            self.init_security(db)
             for username, role in DEFAULT_ACCOUNTS.items():
                 if not db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
                     salt = secrets.token_bytes(16)
                     digest = self._hash("123", salt)
                     db.execute("INSERT INTO users VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING", (username, salt, digest, role))
+                    self._meta(db, username)
 
     def retire_legacy_defaults(self):
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             for previous, current in LEGACY_ACCOUNTS.items():
                 row = db.execute("SELECT salt, password_hash, role FROM users WHERE username=?", (previous,)).fetchone()
-                if not row or row[2] != DEFAULT_ACCOUNTS[current] or not hmac.compare_digest(self._hash("123", row[0]), row[1]):
+                if not row or row[2] != DEFAULT_ACCOUNTS[current] or not self._matches("123", self._credentials(db, previous)):
                     continue
                 replacement = db.execute("SELECT role FROM users WHERE username=?", (current,)).fetchone()
                 if not replacement or replacement[0] == "member":
@@ -176,38 +179,18 @@ class Auth:
             return db.execute("DELETE FROM sessions WHERE username=?", (username,)).rowcount
 
     @staticmethod
-    def _hash(password, salt):
-        return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 260_000)
+    def _hash(password, salt, iterations=PASSWORD_ITERATIONS):
+        return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
 
     @staticmethod
     def _token_hash(token):
         return hashlib.sha256(token.encode()).digest()
 
     def verify_password(self, username, password):
-        if not isinstance(password, str) or not 1 <= len(password) <= 1000:
-            raise ApiError(400, "Cần nhập mật khẩu hợp lệ.")
-        with self.store.connect() as db:
-            row = db.execute("SELECT salt, password_hash FROM users WHERE username=? AND role!='retired'", (username,)).fetchone()
-        if not row or not hmac.compare_digest(self._hash(password, row[0]), row[1]):
-            raise ApiError(403, "Mật khẩu không đúng.")
+        return self.check_password(username, password)
 
-    def login(self, username, password):
-        if not isinstance(username, str) or not isinstance(password, str) or len(username) > 254 or len(password) > 1000:
-            raise ApiError(400, "Thông tin đăng nhập không hợp lệ.")
-        with self.store.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            identifier = username.strip().removeprefix("@")
-            username = mail.find_email(db, identifier.lower()) if "@" in identifier else mail.find_handle(db, identifier)
-            row = db.execute("SELECT salt, password_hash, role FROM users WHERE username=? AND role!='retired'", (username,)).fetchone()
-            valid = row is not None and hmac.compare_digest(self._hash(password, row[0]), row[1])
-            if not valid:
-                raise ApiError(401, "Sai tài khoản hoặc mật khẩu.")
-            token = secrets.token_urlsafe(32)
-            now = int(time.time())
-            db.execute("DELETE FROM sessions WHERE expires_at<=?", (now,))
-            db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (self._token_hash(token), username, now + SESSION_SECONDS))
-            profile = self.profile(db, username, row[2])
-        return token, profile
+    def login(self, username, password, ip=None):
+        return self.password_login(username, password, ip)
 
     @staticmethod
     def profile(db, username, role):
@@ -238,18 +221,18 @@ class Auth:
 
     def update_account(self, token, body):
         name = " ".join(text(body.get("displayName"), "Tên hiển thị", 1, 80).split())
-        handle = text(body.get("accountCode"), "Mã tài khoản", 3, 32)
-        if not mail.HANDLE.fullmatch(handle):
-            raise ApiError(400, "Mã tài khoản chỉ dùng chữ cái, số, dấu chấm, gạch dưới và gạch ngang.")
+        handle = text(body.get("accountCode"), "Mã tài khoản", 1, 100)
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             username, role, _, salt, password_hash = self._signed_in(db, token)
             current = self.profile(db, username, role)
             if handle != current.get("accountCode", username):
+                if not mail.HANDLE.fullmatch(handle):
+                    raise ApiError(400, mail.HANDLE_RULES)
                 password = body.get("currentPassword")
                 if not isinstance(password, str) or not 1 <= len(password) <= 1000:
                     raise ApiError(400, "Nhập mật khẩu hiện tại để đổi mã tài khoản.")
-                if not hmac.compare_digest(self._hash(password, salt), password_hash):
+                if not self._matches(password, self._credentials(db, username)):
                     raise ApiError(403, "Mật khẩu hiện tại không đúng.")
                 if mail.handle_in_use(db, handle, except_username=username):
                     raise ApiError(409, "Mã tài khoản đã được sử dụng.")
@@ -282,7 +265,7 @@ class Auth:
             attempts = db.execute("SELECT attempts FROM password_change_attempts WHERE username=?", (username,)).fetchone()
             if attempts and attempts[0] >= 5:
                 raise ApiError(429, "Đã hết lượt kiểm tra mật khẩu. Hãy thử lại sau 10 phút.")
-            if hmac.compare_digest(self._hash(password, salt), password_hash):
+            if self._matches(password, self._credentials(db, username)):
                 db.execute("DELETE FROM password_change_attempts WHERE username=?", (username,))
                 return {"proof": self._password_proof(token, username, password_hash, now + PASSWORD_PROOF_SECONDS)}
             db.execute("""INSERT INTO password_change_attempts VALUES (?, ?, 1)
@@ -316,11 +299,10 @@ class Auth:
             raise
         return {"sent": True}
 
-    def change_password(self, token, body):
+    def change_password_with_otp(self, token, body):
         password = body.get("password")
         code = text(body.get("otp"), "Mã OTP", 6, 6)
-        if not isinstance(password, str) or not 8 <= len(password) <= 1000:
-            raise ApiError(400, "Mật khẩu cần từ 8 đến 1000 ký tự.")
+        validate_password(password)
         if not re.fullmatch(r"[0-9]{6}", code):
             raise ApiError(400, "Mã OTP gồm 6 chữ số.")
         with self.store.connect() as db:
@@ -335,6 +317,7 @@ class Auth:
                 salt = secrets.token_bytes(16)
                 db.execute("UPDATE users SET salt=?,password_hash=? WHERE username=?",
                            (salt, self._hash(password, salt), username))
+                self._meta(db, username)
                 db.execute("DELETE FROM password_change_codes WHERE username=?", (username,))
                 db.execute("DELETE FROM sessions WHERE username=? AND token_hash<>?",
                            (username, self._token_hash(token)))
@@ -344,9 +327,8 @@ class Auth:
 
     def register(self, username, password, *, registration=None):
         if not isinstance(username, str) or not mail.HANDLE.fullmatch(username):
-            raise ApiError(400, "Tên tài khoản cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.")
-        if not isinstance(password, str) or not 8 <= len(password) <= 1000:
-            raise ApiError(400, "Mật khẩu cần ít nhất 8 ký tự.")
+            raise ApiError(400, mail.HANDLE_RULES)
+        validate_password(password)
         if registration is not None:
             address = mail.email_address(registration.get("email"))
             display_name = text(registration.get("displayName"), "Tên hiển thị", 1, 80)
@@ -370,7 +352,8 @@ class Auth:
                 if registration is not None:
                     db.execute("INSERT INTO account_profiles VALUES (?, ?, ?)", (username, address, display_name))
                     mail.attach_invitations(db, address, username)
-                return {"username": username}
+                self._meta(db, username)
+                return {"username": username, "recoveryCodes": self._recovery_codes(db, username)}
         # Commit the failed attempt before returning the error.
         raise ApiError(400, "Mã OTP chưa đúng. Hãy kiểm tra lại email.")
 
@@ -390,14 +373,25 @@ class Auth:
 def register_auth_routes(app, auth):
     from .api.routers.dependencies import parse_body
 
+    def client_ip(request):
+        return request.client.host if request.client else 'local'
+
+    def cookie_response(request, data, token):
+        response = JSONResponse(data)
+        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite='lax',
+                            secure=app.state.web_security.secure_cookie(request), path='/api')
+        return response
+
     @app.post("/api/auth/register", status_code=201)
     async def register(request: Request):
         body = await parse_body(request, max_size=4096)
+        await asyncio.to_thread(auth.limit_public, 'register', request.client.host if request.client else 'local')
         return await asyncio.to_thread(auth.register, body.get("username"), body.get("password"), registration=body)
 
     @app.post("/api/auth/otp")
     async def otp(request: Request):
         body = await parse_body(request, max_size=4096)
+        await asyncio.to_thread(auth.limit_public, 'otp', request.client.host if request.client else 'local')
         return await asyncio.to_thread(mail.issue_code, auth, body.get("email"))
 
     @app.post("/api/auth/check")
@@ -406,9 +400,11 @@ def register_auth_routes(app, auth):
         with auth.store.connect() as db:
             if "email" in body:
                 return {"available": not mail.find_email(db, mail.email_address(body["email"]))}
-            handle = text(body.get("username"), "Mã tài khoản", 3, 32)
+            handle = text(body.get("username"), "Tên tài khoản", 1, 100)
+            if mail.find_handle(db, handle):
+                return {"available": False}
             if not mail.HANDLE.fullmatch(handle):
-                raise ApiError(400, "Mã tài khoản không hợp lệ.")
+                raise ApiError(400, mail.HANDLE_RULES)
             if body.get("purpose") == "invite":
                 return {"available": not mail.find_handle(db, handle)}
             return {"available": not mail.handle_in_use(db, handle)}
@@ -434,9 +430,35 @@ def register_auth_routes(app, auth):
             raise ApiError(400, "Dữ liệu JSON không hợp lệ.") from None
         if not isinstance(body, dict):
             raise ApiError(400, "Đầu vào phải là JSON object.")
-        token, user = auth.login(body.get("username"), body.get("password"))
-        response = JSONResponse(user)
-        response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True, samesite="lax", secure=request.url.scheme == "https", path="/api")
+        token, user = await asyncio.to_thread(auth.login, body.get("username"), body.get("password"), client_ip(request))
+        return cookie_response(request, user, token)
+
+    @app.post('/api/auth/change-password')
+    async def change_password(request: Request):
+        from .api.routers.dependencies import parse_body
+        body = await parse_body(request, max_size=8192)
+        user = auth.user(request.cookies.get(COOKIE))
+        if not user:
+            raise ApiError(401, 'Vui lòng đăng nhập.')
+        token = await asyncio.to_thread(auth.change_password, user['username'], body.get('currentPassword'), body.get('newPassword'), client_ip(request))
+        return cookie_response(request, {'ok': True}, token)
+
+    @app.post('/api/auth/recovery-codes')
+    async def recovery_codes(request: Request):
+        from .api.routers.dependencies import parse_body
+        body = await parse_body(request, max_size=4096)
+        user = auth.user(request.cookies.get(COOKIE))
+        if not user:
+            raise ApiError(401, 'Vui lòng đăng nhập.')
+        return {'recoveryCodes': await asyncio.to_thread(auth.recovery_codes, user['username'], body.get('password'), client_ip(request))}
+
+    @app.post('/api/auth/reset-password')
+    async def reset_password(request: Request):
+        from .api.routers.dependencies import parse_body
+        body = await parse_body(request, max_size=8192)
+        result = await asyncio.to_thread(auth.reset_password, body.get('username'), body.get('recoveryCode'), body.get('newPassword'), client_ip(request))
+        response = JSONResponse(result)
+        response.delete_cookie(COOKIE, path='/api')
         return response
 
     @app.get("/api/auth/me")
@@ -468,7 +490,7 @@ def register_auth_routes(app, auth):
     @app.post("/api/auth/account/password")
     async def update_password(request: Request):
         body = await parse_body(request, max_size=8192)
-        return await asyncio.to_thread(auth.change_password, request.cookies.get(COOKIE), body)
+        return await asyncio.to_thread(auth.change_password_with_otp, request.cookies.get(COOKIE), body)
 
     @app.post("/api/auth/logout")
     async def logout(request: Request):

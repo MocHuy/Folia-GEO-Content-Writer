@@ -2,6 +2,8 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { api, ApiError, post } from "../../api";
 import type { User } from "../../auth";
 import { Modal } from "../../components";
+import { HANDLE_RULES, validHandle } from "../public/account-handle";
+import { passwordPolicyError } from "../public/PasswordSecurity";
 
 type SettingsProps = {
   user: User;
@@ -39,6 +41,7 @@ function EditAccount({ user, onSaved, busy, setBusy }: {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    if (codeChanged && !validHandle(code.trim())) { setError(HANDLE_RULES); return; }
     setBusy(true);
     setError("");
     try {
@@ -59,8 +62,8 @@ function EditAccount({ user, onSaved, busy, setBusy }: {
       <input id={`${id}-name`} autoComplete="name" value={name} onChange={e => setName(e.target.value)} required maxLength={80} disabled={busy} />
       <label htmlFor={`${id}-code`}>Mã tài khoản</label>
       <input id={`${id}-code`} autoComplete="username" autoCapitalize="none" spellCheck={false}
-        value={code} onChange={e => setCode(e.target.value)} required minLength={3} maxLength={32}
-        pattern={String.raw`[A-Za-z0-9][A-Za-z0-9_.\-]{2,31}`} disabled={busy} />
+        value={code} onChange={e => setCode(e.target.value)} required minLength={1} maxLength={30}
+        disabled={busy} />
       {codeChanged && <>
         <label htmlFor={`${id}-password`}>Mật khẩu hiện tại</label>
         <input id={`${id}-password`} type="password" autoComplete="current-password"
@@ -141,6 +144,8 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
       setError("Hai mật khẩu mới chưa khớp.");
       return;
     }
+    const policyError = passwordPolicyError(password);
+    if (policyError) { setError(policyError); return; }
     setPending("save");
     setBusy(true);
     setError("");
@@ -187,6 +192,7 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
           <label htmlFor={`${id}-new`}>Mật khẩu mới</label>
           <input id={`${id}-new`} type="password" autoComplete="new-password" minLength={8} maxLength={1000}
             value={password} onChange={e => setPassword(e.target.value)} required disabled={!!pending} />
+          <p className="muted">Tối thiểu 8 ký tự, có chữ in hoa và ký tự đặc biệt.</p>
           <label htmlFor={`${id}-confirm`}>Nhập lại mật khẩu mới</label>
           <input id={`${id}-confirm`} type="password" autoComplete="new-password" minLength={8} maxLength={1000}
             value={confirm} onChange={e => setConfirm(e.target.value)} required disabled={!!pending} />

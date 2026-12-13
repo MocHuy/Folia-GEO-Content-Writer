@@ -4,6 +4,7 @@ from copy import deepcopy
 import httpx
 import pytest
 from backend.brief_analysis import analyze_brief_two_step, request_limits
+from backend.domains.brand.brief_analysis import quoted_restrictions
 from backend.brand_brief import BriefAnalysisError, EXTRACTION_SCHEMA
 from backend.brand_brief_demo import DEMO_BRIEF, demo_candidate, demo_assignments, DemoBriefClient
 from backend.contracts.brand_visibility import validate_contract
@@ -484,3 +485,246 @@ def test_persona_line_that_says_unknown_is_not_asked_for_again():
     client = TwoStepStub([dict(assignments=[dict(field='name', state='present', segment_id='line-1')])],
                          [candidate([record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1')])])
     assert analyze_brief_two_step(brief, client)['repairs'] == 0
+
+
+def quoted_term_case(line, value, quote):
+    brief = f'Tên thương hiệu: Bút Mây\n{line}'
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                dict(field='forbidden', state='present', segment_id='line-2')])
+    rows = [record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1'),
+            record('forbidden', value, quote, segment_id='line-2')]
+    return brief, TwoStepStub([routing], [candidate(rows)])
+
+
+@pytest.mark.parametrize('quote', ['Không dùng cụm ', "Không dùng cụm 'rẻ nhất'.", 'Không dùng cụm "rẻ nhất".'])
+def test_forbidden_term_in_quotation_marks_keeps_the_source_sentence(quote):
+    # Run 13/12/2026: the first two quotes are what the model returned for the third, three times in a row.
+    brief, client = quoted_term_case('Viết dễ hiểu. Không dùng cụm "rẻ nhất".', ['rẻ nhất'], quote)
+    result = analyze_brief_two_step(brief, client)
+    assert result['repairs'] == 0 and result['profile']['attributes']['forbidden'] == ['rẻ nhất']
+    assert all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])
+
+
+@pytest.mark.parametrize('line, value', [
+    ('Không dùng cụm "rẻ nhất".', ['tốt nhất']),
+    ('Không dùng cụm "rẻ nhất". Đừng viết rẻ nhất.', ['rẻ nhất']),
+])
+def test_forbidden_term_absent_or_ambiguous_still_fails_with_a_readable_message(line, value):
+    brief, client = quoted_term_case(line, value, 'Không dùng cụm ')
+    with pytest.raises(BriefAnalysisError) as caught:
+        analyze_brief_two_step(brief, client)
+    assert caught.value.attempts == 4
+    assert str(caught.value) == 'AI chưa đọc được brief này, hồ sơ chưa thay đổi. Vui lòng thử lại.'
+
+
+def skipped_line_case(line, field, *others):
+    brief = f'Tên thương hiệu: Bút Mây\n{line}'
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                *(dict(field=item, state='present', segment_id='line-2') for item in (field, *others))])
+    return brief, TwoStepStub([routing], [candidate([record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1')])])
+
+
+@pytest.mark.parametrize('line, field, value', [
+    ('Bút Mây là hãng bút số 1 Việt Nam.', 'claims', 'Bút Mây là hãng bút số 1 Việt Nam.'),
+    ('Cam kết: Bút Mây không lem mực.', 'claims', 'Bút Mây không lem mực.'),
+    ('Website: butmay.example.', 'website_domains', 'butmay.example'),
+    ('Website: https://butmay.example/gioi-thieu', 'website_domains', 'butmay.example'),
+])
+def test_routed_claim_or_website_left_out_by_the_model_is_copied_from_the_brief(line, field, value):
+    # Run 13/12/2026: the claim line was skipped in all three attempts and the whole brief was refused.
+    brief, client = skipped_line_case(line, field)
+    result = analyze_brief_two_step(brief, client)
+    found = result['profile']['attributes'][field]
+    assert result['repairs'] == 0
+    assert found == ([dict(text=value, status='unverified', evidence_refs=[])] if field == 'claims' else [value])
+    assert all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])
+
+
+@pytest.mark.parametrize('line, field, others', [
+    ('Bút Mây bền đẹp. Bút Mây là số 1 Việt Nam.', 'claims', ()),       # which sentence is the claim is unknown
+    ('Bút Mây là hãng bút số 1 Việt Nam.', 'claims', ('description',)),  # the line also holds another field
+    ('Website: butmay.example và butmay2.example.', 'website_domains', ()),
+    ('Website: liên hệ chu@butmay.example.', 'website_domains', ()),
+])
+def test_skipped_line_that_needs_a_choice_is_still_refused(line, field, others):
+    brief, client = skipped_line_case(line, field, *others)
+    with pytest.raises(BriefAnalysisError):
+        analyze_brief_two_step(brief, client)
+
+
+def two_line_case(line, assigned, scalars=(), lists=(), intro='Bút Mây là hãng bút dành cho học sinh.', intro_fields=()):
+    """Name on line 1, the line under test on line 2; records are what the model returned."""
+    brief = f'{intro}\n{line}'
+    routing = dict(assignments=[dict(field=f, state='present', segment_id='line-1') for f in ('name', *intro_fields)]
+                   + [dict(field=f, state='present', segment_id='line-2') for f in assigned])
+    rows = [record('name', 'Bút Mây', intro, segment_id='line-1'), *scalars, *lists]
+    return brief, TwoStepStub([routing], [candidate(rows)])
+
+
+def grounded(brief, result):
+    return all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])
+
+
+def test_voice_beside_a_quoted_term_keeps_the_source_sentence():
+    # Run 13/12/2026: the model changed the quotation marks while copying the voice quote.
+    line = 'Giọng văn thân thiện, dễ hiểu. Không dùng cụm "rẻ nhất".'
+    brief, client = two_line_case(line, ('voice', 'forbidden'), [
+        record('voice', 'thân thiện, dễ hiểu', line.replace('"', "'"), segment_id='line-2')])
+    result = analyze_brief_two_step(brief, client)
+    attrs = result['profile']['attributes']
+    # The forbidden term was left out of the same reply and is copied from its own sentence.
+    assert attrs['voice'] == 'thân thiện, dễ hiểu' and attrs['forbidden'] == ['rẻ nhất']
+    assert result['repairs'] == 0 and grounded(brief, result)
+
+
+def test_invented_voice_quote_is_still_refused():
+    brief, client = two_line_case('Giọng văn thân thiện, dễ hiểu.', ('voice',), [
+        record('voice', 'thân thiện, dễ hiểu', 'Viết thân thiện, dễ hiểu nhé.', segment_id='line-2')])
+    with pytest.raises(BriefAnalysisError):
+        analyze_brief_two_step(brief, client, max_repairs=0)
+
+
+@pytest.mark.parametrize('line, field, value', [
+    ('Khẩu hiệu: Viết êm mỗi ngày.', 'tagline', 'Viết êm mỗi ngày'),
+    ('Khách hàng mục tiêu là học sinh cấp hai.', 'audience', 'học sinh cấp hai'),
+    ('Khách hàng mục tiêu: học sinh cấp hai.', 'audience', 'học sinh cấp hai'),
+    ('Giọng: gần gũi.', 'voice', 'gần gũi'),
+    ('Tránh dùng “tốt nhất” và “vĩnh viễn”.', 'forbidden', ['tốt nhất', 'vĩnh viễn']),
+])
+def test_labelled_line_left_out_by_the_model_is_copied_from_the_brief(line, field, value):
+    brief, client = two_line_case(line, (field,))
+    result = analyze_brief_two_step(brief, client)
+    assert result['repairs'] == 0 and grounded(brief, result)
+    assert result['profile']['attributes'][field] == value
+
+
+@pytest.mark.parametrize('line, field', [
+    ('Khẩu hiệu: chưa xác định khẩu hiệu.', 'tagline'),
+    ('Viết sao cho gần gũi.', 'voice'),                                 # the line does not name the field
+    ('Không dùng "rẻ nhất". Đừng viết "tốt nhất".', 'forbidden'),        # two sentences, no single quote
+    ('Khách hay khen "rẻ nhất" khi mua bút.', 'forbidden'),              # not a restriction
+    ('Giọng: gần gũi, tránh khoa trương.', 'voice'),
+])
+def test_skipped_line_without_one_clear_statement_is_still_refused(line, field):
+    brief, client = two_line_case(line, (field,))
+    with pytest.raises(BriefAnalysisError):
+        analyze_brief_two_step(brief, client, max_repairs=0)
+
+
+def test_audience_in_the_introduction_does_not_block_the_audience_line():
+    # Run 13/12/2026: both lines were routed to audience, and one value per field could never satisfy both.
+    intro, line = 'Bút Mây là hãng bút dành cho học sinh.', 'Khách hàng mục tiêu là học sinh cấp hai.'
+    brief, client = two_line_case(line, ('audience',), [
+        record('description', 'hãng bút dành cho học sinh', intro, segment_id='line-1'),
+        record('audience', 'học sinh cấp hai', line, segment_id='line-2')], intro_fields=('description', 'audience'))
+    result = analyze_brief_two_step(brief, client)
+    assert result['profile']['attributes']['audience'] == 'học sinh cấp hai'
+    assert result['profile']['attributes']['description'] == 'hãng bút dành cho học sinh'
+    assert any(e['event'] == 'introduction_audience_kept_in_description' for e in result['trace'])
+
+
+def test_two_audience_lines_outside_the_introduction_are_not_chosen_between():
+    brief = 'Bút Mây bán bút.\nKhách hàng mục tiêu: học sinh.\nKhách hàng mục tiêu: người cao tuổi.'
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                *(dict(field='audience', state='present', segment_id=f'line-{n}') for n in (2, 3))])
+    rows = [record('name', 'Bút Mây', 'Bút Mây bán bút.', segment_id='line-1'),
+            record('audience', 'học sinh', 'Khách hàng mục tiêu: học sinh.', segment_id='line-2'),
+            record('audience', 'người cao tuổi', 'Khách hàng mục tiêu: người cao tuổi.', segment_id='line-3')]
+    with pytest.raises(BriefAnalysisError) as error:
+        analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]), max_repairs=0)
+    assert any(i['code'] == 'conflicting_record_value' for i in error.value.issues)
+
+
+def test_restriction_after_a_labelled_voice_is_its_own_field():
+    # Run 13/12/2026: this line was refused 8 of 8 times as "voice, not forbidden".
+    line = "Giọng thương hiệu: dịu dàng. Tránh cụm 'trẻ ra 10 tuổi'."
+    brief, client = two_line_case(line, ('voice', 'forbidden'), [
+        record('voice', 'dịu dàng', 'Giọng thương hiệu: dịu dàng.', segment_id='line-2')])
+    attrs = analyze_brief_two_step(brief, client)['profile']['attributes']
+    assert attrs['voice'] == 'dịu dàng' and attrs['forbidden'] == ['trẻ ra 10 tuổi']
+
+
+def test_quoted_restriction_is_read_even_when_routing_passes_it_over():
+    brief, client = two_line_case('Viết mộc mạc. Đừng viết "độc nhất".', ('voice',), [
+        record('voice', 'Viết mộc mạc', 'Viết mộc mạc.', segment_id='line-2')])
+    result = analyze_brief_two_step(brief, client)
+    assert result['profile']['attributes']['forbidden'] == ['độc nhất'] and grounded(brief, result)
+
+
+def test_model_sees_typographic_quotes_and_the_profile_keeps_the_brief_characters():
+    line = 'Giọng văn thân mật, xưng "tụi mình".'
+    brief, client = two_line_case(line, ('voice',), [
+        record('voice', 'thân mật, xưng “tụi mình”', 'Giọng văn thân mật, xưng “tụi mình”.', segment_id='line-2')])
+    result = analyze_brief_two_step(brief, client)
+    assert result['profile']['attributes']['voice'] == 'thân mật, xưng "tụi mình"' and grounded(brief, result)
+
+
+def test_bulleted_labels_and_a_name_that_opens_two_lines_are_read():
+    brief = 'Bút Mây là hãng bút.\n- Khách hàng mục tiêu: học sinh\nBút Mây bán ở nhiều nơi.'
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                dict(field='audience', state='present', segment_id='line-2'),
+                                dict(field='name', state='present', segment_id='line-3')])
+    rows = [record('name', 'Bút Mây', 'Bút Mây là hãng bút.', segment_id='line-1')]
+    result = analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]))
+    assert result['repairs'] == 0 and result['profile']['attributes']['audience'] == 'học sinh'
+
+
+def refused_case():
+    """Claims are routed but never extracted; one product is named twice in its sentence."""
+    intro = 'Bút Mây là hãng bút.'
+    lines = [intro, 'Bán bút chì, bút màu và tẩy, có cả bút chì gỗ.', 'Cô Lan mua bút. Bút rất bền.', 'Khách hàng mục tiêu: học sinh.']
+    routing = dict(assignments=[dict(field=f, state='present', segment_id=f'line-{n}') for f, n in
+                                (('name', 1), ('description', 1), ('products', 2), ('claims', 3), ('audience', 4))])
+    rows = [record('name', 'Bút Mây', intro, segment_id='line-1'), record('description', 'hãng bút', intro, segment_id='line-1'),
+            record('products', ['bút chì', 'bút màu', 'tẩy'], lines[1], segment_id='line-2'),
+            record('audience', 'học sinh', lines[3], segment_id='line-4')]
+    return '\n'.join(lines), routing, rows
+
+
+def test_web_analysis_keeps_grounded_fields_and_names_the_unread_ones():
+    brief, routing, rows = refused_case()
+    with pytest.raises(BriefAnalysisError):
+        analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]), max_repairs=0)
+    result = analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]), max_repairs=0, keep_readable=True)
+    attrs = result['profile']['attributes']
+    assert attrs['name'] == 'Bút Mây' and attrs['audience'] == 'học sinh'
+    assert attrs['products'] == ['bút màu', 'tẩy'] and attrs['claims'] == []
+    assert result['unreadFields'] == ['products', 'claims'] and 'claims' in result['profile']['missing_info']
+    assert grounded(brief, result)
+
+
+def test_web_analysis_never_keeps_an_invented_value_or_chooses_between_two_names():
+    brief = 'Tên thương hiệu: A.\nTên thương hiệu: B.\nKhách hàng mục tiêu: học sinh.\nGiọng: gần gũi.\nKhẩu hiệu: Viết êm.'
+    routing = dict(assignments=[dict(field=f, state='present', segment_id=f'line-{n}')
+                                for f, n in (('name', 1), ('name', 2), ('audience', 3), ('voice', 4), ('tagline', 5))])
+    lines = brief.splitlines()
+    rows = [record('name', 'A', lines[0], segment_id='line-1'), record('name', 'B', lines[1], segment_id='line-2'),
+            record('audience', 'người cao tuổi', lines[2], segment_id='line-3'), record('voice', 'gần gũi', lines[3], segment_id='line-4')]
+    result = analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]), max_repairs=0, keep_readable=True)
+    attrs = result['profile']['attributes']
+    assert attrs['name'] is None and attrs['audience'] is None and attrs['voice'] == 'gần gũi'
+    assert result['unreadFields'] == ['name', 'audience']
+
+
+def test_web_analysis_still_refuses_a_brief_that_is_mostly_unread():
+    brief, client = two_line_case('Bút rất bền. Bút rất đẹp.', ('claims', 'products'), intro_fields=())
+    with pytest.raises(BriefAnalysisError) as error:
+        analyze_brief_two_step(brief, client, max_repairs=0, keep_readable=True)
+    assert str(error.value) == 'AI chưa đọc được brief này, hồ sơ chưa thay đổi. Vui lòng thử lại.'
+
+
+def test_web_analysis_leaves_out_an_assignment_the_source_contradicts():
+    brief = 'Tên thương hiệu: Bút Mây\nKhách hàng mục tiêu: học sinh\nGiọng: gần gũi'
+    good = [dict(field=f, state='present', segment_id=f'line-{n}') for f, n in (('name', 1), ('audience', 2), ('voice', 3))]
+    routing = dict(assignments=[dict(field='claims', state='present', segment_id='line-2'), *good])
+    lines = brief.splitlines()
+    rows = [record('name', 'Bút Mây', lines[0], segment_id='line-1'), record('audience', 'học sinh', lines[1], segment_id='line-2'),
+            record('voice', 'gần gũi', lines[2], segment_id='line-3')]
+    result = analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]), max_repairs=0, keep_readable=True)
+    assert [result['profile']['attributes'][f] for f in ('name', 'audience', 'voice')] == ['Bút Mây', 'học sinh', 'gần gũi']
+    assert result['unreadFields'] == ['claims']
+
+
+def test_apostrophe_inside_a_name_is_not_a_quoted_term():
+    assert quoted_restrictions("Tránh so với L'Oreal và d'Or.") == []
+    assert quoted_restrictions("Tránh cụm 'rẻ nhất'.") == [("Tránh cụm 'rẻ nhất'.", ['rẻ nhất'])]

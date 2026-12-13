@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 import { ArrowRight, ChartNoAxesColumn, Check, CheckCircle2, CircleAlert, History, Loader2, Pencil, Plus, Sparkles, X } from "lucide-react";
 import type { BrandProfile } from "../brand-brief/types";
+import { profileSource, profileSourceLabels } from "../brand-brief/types";
 import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, ReusablePromptSet, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
 import { AI_TOPIC_SUGGESTION_COUNT, intentLabels } from "./types";
 import { formatPercent, formatScore, issueLabel, failedRowDetail, intentReviewCause, issueSummary, issueWhere, promptIdLabel, isManualPrompt, manualOrder } from "./issues";
@@ -14,10 +15,12 @@ const intents = Object.keys(intentLabels) as Intent[];
 const STATS_OPEN_KEY = "folio.promptStats.open";
 
 /** Injected service boundary: no fetch, secret, API writes or shared persistence. */
-/** Personas are stored as "Minh, nhân viên văn phòng..."; the table shows the name with the role under it. */
-function PersonaCell({ full }: { full: string }) {
+/** Personas are stored as "Minh, nhân viên văn phòng..."; the table shows the name with the role under it,
+ * or the need when the brief gave only a name. */
+function PersonaCell({ persona, fallback }: { persona?: { name: string; need: string }; fallback: string }) {
+  const full = persona?.name || fallback;
   const [name, ...rest] = full.split(",");
-  const role = rest.join(",").trim();
+  const role = rest.join(",").trim() || persona?.need.trim() || "";
   if (!name.trim() || !role) return <span className="prompt-row-persona">{full}</span>;
   return <><span className="prompt-row-persona">{name.trim()}</span>
     <span className="prompt-row-persona-role">{role.charAt(0).toLocaleUpperCase("vi") + role.slice(1)}</span></>;
@@ -339,7 +342,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     {/* A supplied set is shown under the brand line already on the page; fixtures keep their label. */}
     {(!suppliedResult || mode === "fixture") && !integratedForm &&
       (!compact || compactHeaderRight || mode === "fixture") && <div className="prompt-toolbar">
-      {(!compact || mode === "fixture") && <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ v{brand.version}</span>}
+      {(!compact || mode === "fixture") && <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ {profileSourceLabels[profileSource(brand)].toLocaleLowerCase("vi")}</span>}
       {mode === "fixture" && <span className="prompt-mode">{suppliedResult ? "Bộ câu hỏi mẫu" : "Mẫu offline, không gọi AI"}</span>}
       {mode === "fixture" && sampleTopics.length > 0 && <button className="button" type="button" disabled={busy}
         onClick={() => edit(sampleTopics.join("\n"))}>Điền chủ đề mẫu</button>}
@@ -367,7 +370,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           <label htmlFor={`${id}-topics`}>Chủ đề được chọn</label>
           <div className="prompt-profile-meta">
             <span className="prompt-profile-name">
-              {brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ v{brand.version}
+              {brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ {profileSourceLabels[profileSource(brand)].toLocaleLowerCase("vi")}
             </span>
             <span className="prompt-profile-sep" aria-hidden="true">;</span>
             <span className="prompt-profile-stat">
@@ -821,7 +824,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           </thead>
           <tbody role="rowgroup">{filtered.map((p, index) => {
             const keywords = p.keywords?.join(", ") || "Chưa có";
-            const persona = brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona;
+            const persona = brand.attributes.personas.find(x => x.id === p.persona);
             const mention = mentionsBrand(p) ? "Có" : "Không";
             const issue = showIssuesCol ? issueSummary(issues.filter(i => i.prompt_id === p.id)) : undefined;
             return <tr role="row" key={`${p.id}-${index}`}>
@@ -829,7 +832,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             <td role="cell" className="prompt-row-question">{p.text}
               {isManualPrompt(p.id) && <span className="prompt-row-manual">Tự thêm</span>}</td>
             <td role="cell" className="prompt-row-keywords"><span className="prompt-mobile-field" aria-hidden="true">Từ khóa</span>{p.keywords?.length ? keywords : <span className="prompt-row-muted">{keywords}</span>}</td>
-            <td role="cell" className="prompt-row-persona-cell"><span className="prompt-mobile-field" aria-hidden="true">Chân dung</span><PersonaCell full={persona} /></td>
+            <td role="cell" className="prompt-row-persona-cell"><span className="prompt-mobile-field" aria-hidden="true">Chân dung</span><PersonaCell persona={persona} fallback={p.persona} /></td>
             <td role="cell" className="prompt-row-intent-cell"><span className="prompt-mobile-field" aria-hidden="true">Ý định</span><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td>
             <td role="cell" className="prompt-row-topic" title={p.topic}><span className="prompt-mobile-field" aria-hidden="true">Chủ đề</span><span className="prompt-row-topic-clamp">{p.topic}</span></td>
             <td role="cell" className="prompt-row-brand"><span className="prompt-mobile-field" aria-hidden="true">Nhắc tên</span>{mentionsBrand(p) ? mention : <span className="prompt-row-muted">{mention}</span>}</td>

@@ -142,7 +142,7 @@ export function InvitationNotifications({
       {loadError && <p className="error-inline" role="alert">{loadError}</p>}
       {actionError && <p className="error-inline" role="alert">{actionError}</p>}
       {!invitations && !loadError && <p role="status">Đang tải lời mời…</p>}
-      {invitations?.length === 0 && !loadError && <p className="newsroom-notification-empty">Chưa có lời mời nào.</p>}
+      {invitations?.length === 0 && !loadError && <div className="invitation-empty"><MailOpen size={28} aria-hidden="true" /><h3>Chưa có lời mời nào.</h3><p>Khi được mời vào tòa soạn, bạn có thể xem vai trò và chấp nhận tại đây.</p></div>}
       {!!invitations?.length && <ul className="newsroom-invitations">
         {invitations.map((invitation) => <li key={invitation.id}>
           <p><strong>{invitation.invitedBy}</strong> mời bạn vào <strong>{invitation.newsroomName}</strong>.</p>

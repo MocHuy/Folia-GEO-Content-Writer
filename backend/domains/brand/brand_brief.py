@@ -228,7 +228,8 @@ def explicit_absence(field, quote):
 def source_label(sentence):
     # A leading text BOM is a boundary marker, not part of a source label.
     # Only compare a view; preserve the original sentence and all source offsets.
-    return normalize(sentence.split(':', 1)[0]).strip().lstrip('\ufeff').strip() if ':' in sentence else None
+    # A list bullet before the label is layout, not part of it.
+    return normalize(sentence.split(':', 1)[0]).strip().lstrip('\ufeff').strip().lstrip('-*•+').strip() if ':' in sentence else None
 
 
 def labelled_source_field(sentence):

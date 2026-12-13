@@ -7,7 +7,8 @@ import NewsroomBrandProfile from "../features/brand-brief/NewsroomBrandProfile";
 import BrandProfileEdit from "../features/brand-brief/BrandProfileEdit";
 import type { BrandFields } from "../features/brand-brief/BrandFieldsEditor";
 import type { NewsroomBrand } from "../features/brand-brief/NewsroomBrandProfile";
-import type { BrandProfile, BriefAnalysisResult, BriefAnalyzer } from "../features/brand-brief/types";
+import type { BrandProfile, BriefAnalysisResult, BriefAnalyzer, ProfileSource } from "../features/brand-brief/types";
+import { profileSource, profileSourceLabels } from "../features/brand-brief/types";
 import BrandPromptGeneration, { savePromptInput } from "../features/prompt-generation/BrandPromptGeneration";
 import {
   dismissBackgroundPromptJob,
@@ -23,6 +24,10 @@ import VisibilityPanel from "../features/visibility/VisibilityPanel";
 import "./brand-workflow.css";
 
 export type BrandView = "profile" | "questions" | "measure";
+
+type ProfileRef = Pick<BrandProfile, "id" | "version">;
+interface ListedProfile extends ProfileRef { source?: ProfileSource }
+const PROFILE_SOURCES: ProfileSource[] = ["newsroom", "brief"];
 
 type StepState = "todo" | "active" | "done" | "attention";
 const stepStateText: Record<StepState, string> = {
@@ -130,6 +135,17 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
   const [restoredBrief, setRestoredBrief] = useState<BriefAnalysisResult>();
   const [restoring, setRestoring] = useState(true);
+  // The latest profile of each source, the one on screen, and the one articles use.
+  const [stored, setStored] = useState<Partial<Record<ProfileSource, ProfileRef>>>({});
+  const [shown, setShown] = useState<ProfileSource>();
+  const shownRef = useRef<ProfileSource>(undefined);
+  const [inUse, setInUse] = useState<ProfileRef | null>();
+  const onSavedProfile = useCallback((saved: BrandProfile) => {
+    const source = profileSource(saved);
+    shownRef.current = source;
+    setShown(source);
+    setStored(current => ({ ...current, [source]: { id: saved.id, version: saved.version } }));
+  }, []);
   const savedProfile = restoredBrief?.profile;
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -180,13 +196,24 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
       const { signal } = controller;
       try {
         const { items, active } = await api<{
-          items: Pick<BrandProfile, "id" | "version">[];
-          active?: Pick<BrandProfile, "id" | "version"> | null;
+          items: ListedProfile[];
+          active?: ProfileRef | null;
         }>(
           "/brand-profiles", { signal },
         );
-        const latest = items.at(-1);
         if (signal.aborted) return;
+        const latestOf = (source?: ProfileSource) => source && items.filter(item => item.source === source).at(-1);
+        const activeSource = active ? items.find(item => item.id === active.id && item.version === active.version)?.source : undefined;
+        let remembered: string | null = null;
+        try { remembered = sessionStorage.getItem(resumeKey + ".source"); } catch { /* Storage may be disabled. */ }
+        const chosen = PROFILE_SOURCES.find(source => source === remembered);
+        // Reopening the page shows the profile in use, so trying a brief never pushes it aside.
+        const latest = latestOf(shownRef.current) ?? latestOf(chosen) ?? latestOf(activeSource) ?? items.at(-1);
+        setInUse(active ?? null);
+        setStored(Object.fromEntries(PROFILE_SOURCES.flatMap(source => {
+          const item = latestOf(source);
+          return item ? [[source, { id: item.id, version: item.version }]] : [];
+        })));
         setConfirmedProfile(active ?? undefined);
         if (!latest) {
           const current = await api<NewsroomBrand>("/brand-profiles/from-workspace", { signal });
@@ -195,7 +222,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
         }
         const record = await api<{
           profile: BrandProfile; profileHash: string; origin: string;
-          analysis?: (Partial<Pick<BriefAnalysisResult, "suggestions" | "attempts" | "repairs" | "manualEdit">> & { onboardingTopics?: string[] }) | null; // ui-lint-ignore: TypeScript intersection, not display text.
+          analysis?: (Partial<Pick<BriefAnalysisResult, "suggestions" | "attempts" | "repairs" | "manualEdit" | "unreadFields">> & { onboardingTopics?: string[] }) | null; // ui-lint-ignore: TypeScript intersection, not display text.
         }>(`/brand-profiles/${encodeURIComponent(latest.id)}/versions/${latest.version}`, { signal });
         if (signal.aborted) return;
         const brand = record.profile;
@@ -207,15 +234,11 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
           origin: record.origin === "fixture" ? "fixture" : record.origin === "user" ? "user" : "provider",
           manualEdit: record.analysis?.manualEdit,
           suggestions: record.analysis?.suggestions ?? [], attempts: record.analysis?.attempts ?? 0,
-          repairs: record.analysis?.repairs ?? 0, profile: brand,
+          repairs: record.analysis?.repairs ?? 0, unreadFields: record.analysis?.unreadFields, profile: brand,
           saved: { id: brand.id, version: brand.version, profileHash: record.profileHash },
         });
 
-        // A manual candidate not yet in use must reopen on Hồ sơ, not resume prompts for it.
-        if (record.analysis?.manualEdit && (active?.id !== brand.id || active.version !== brand.version)) return;
-
         if (!isReady(brand)) return;
-        setProfile(brand);
 
         const [inputs, runs] = await Promise.all([
           api<SavedPromptInput[]>("/b04/inputs", { signal }),
@@ -225,6 +248,9 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
         const mine = inputs.filter(item => item.origin === "user_supplied" && !item.review_of &&
           item.prompt_set.version === 1 && item.prompt_set.brand_profile.id === brand.id &&
           item.prompt_set.brand_profile.version === brand.version);
+        // A manual candidate never used before must reopen on Hồ sơ, not start prompts for it.
+        if (record.analysis?.manualEdit && !mine.length && (active?.id !== brand.id || active.version !== brand.version)) return;
+        setProfile(brand);
         // Reviews save under new set ids that point back to the set the user created.
         const rootOf = new Map(inputs.map(item => [item.prompt_set.id, item.set_root ?? item.prompt_set.id]));
         const setOf = (id?: string) => id ? rootOf.get(id) ?? id : undefined;
@@ -259,6 +285,39 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
   const awaitingUse = !!(restoredBrief?.manualEdit &&
     (profile?.id !== restoredBrief.profile.id || profile.version !== restoredBrief.profile.version));
+
+  // Remembered only for a profile that cannot be applied to articles, so a reload still opens it.
+  function rememberSource(source?: ProfileSource) {
+    try {
+      if (source) sessionStorage.setItem(resumeKey + ".source", source);
+      else sessionStorage.removeItem(resumeKey + ".source");
+    } catch { /* Storage may be disabled. */ }
+  }
+
+  function clearQuestions() {
+    setPhase("idle");
+    setGenPhase("idle");
+    setCandidate(undefined);
+    setRestoredPrompt(undefined);
+    setInput(undefined);
+    setSets([]);
+    setCreating(false);
+    setHandoffError("");
+  }
+
+  function showSource(source: ProfileSource) {
+    if (source === shown) return;
+    shownRef.current = source;
+    setShown(source);
+    clearQuestions();
+    setProfile(undefined);
+    setBriefProfile(undefined);
+    setLoadError("");
+    setProfileError("");
+    setProfileNotice("");
+    setRestoring(true);
+    setLoadAttempt(value => value + 1);
+  }
 
   function restoreSet(chosen: SavedSet) {
     setReplacedNote("");
@@ -374,7 +433,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
     setRestoredBrief(result);
     setBriefProfile(undefined);
     setProfileError("");
-    setProfileNotice(`Đã lưu bản v${result.profile.version}. Mở Câu hỏi khách hàng để áp dụng.`);
+    setProfileNotice("Đã lưu. Mở Câu hỏi khách hàng để áp dụng.");
     finishVersionEdit();
   }
 
@@ -388,8 +447,11 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
       const preview = await api<{ canActivate: boolean; baseBrandHash: string }>(path + "/preview");
       if (preview.canActivate) {
         await post(path + "/activate", { confirm: true, expectedBrandHash: preview.baseBrandHash });
+        setInUse({ id: value.id, version: value.version });
+        rememberSource();
         await onApplied();
       } else {
+        rememberSource(profileSource(value));
         setProfileNotice("Hồ sơ đủ để sinh câu hỏi. Bổ sung giới thiệu, khách hàng mục tiêu và giọng thương hiệu để áp dụng cho bài viết.");
       }
       setConfirmedProfile({ id: value.id, version: value.version });
@@ -403,15 +465,8 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
   function selectProfile(value: BrandProfile) {
     if (profile?.id !== value.id || profile.version !== value.version) {
-      setPhase("idle");
-      setGenPhase("idle");
+      clearQuestions();
       setProfile(value);
-      setCandidate(undefined);
-      setRestoredPrompt(undefined);
-      setInput(undefined);
-      setSets([]);
-      setCreating(false);
-      setHandoffError("");
     }
     showQuestions();
   }
@@ -497,6 +552,14 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
       onSources={onOpenSources} onArticles={onOpenArticles} />}
 
     <div className="brand-workflow-panel" hidden={view !== "profile"}>
+      {stored.newsroom && stored.brief && !editingVersion && <div className="brand-source" role="group" aria-label="Hồ sơ đang xem">
+        {PROFILE_SOURCES.map(source => {
+          const item = stored[source]!;
+          return <button key={source} type="button" aria-pressed={shown === source} disabled={usingProfile}
+            onClick={() => showSource(source)}>{profileSourceLabels[source]}
+            {inUse?.id === item.id && inUse.version === item.version && <span>Đang dùng</span>}</button>;
+        })}
+      </div>}
       {workspace && !restoredBrief && !newBrief
         ? <NewsroomBrandProfile workspace={workspace} onBrief={() => setNewBrief(true)}
             onDirtyChange={onDirtyChange} onUpdate={updateWorkspaceBrand}
@@ -512,7 +575,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
               onClick={() => setNewBrief(false)}>Về hồ sơ tòa soạn</button>}
             <BriefAnalysisPanel key={restoredBrief ? `${restoredBrief.profile.id}/${restoredBrief.profile.version}` : "new"}
               analyze={analyze} mode="provider" initialResult={restoredBrief} onUseProfile={useProfile}
-              usingProfile={usingProfile} showUseAction={false} onReadyProfileChange={setBriefProfile}
+              usingProfile={usingProfile} showUseAction={false} onReadyProfileChange={setBriefProfile} onSavedProfile={onSavedProfile} hasBriefProfile={!!stored.brief}
               onEdit={result => setEditingVersion(result.profile)} editButtonRef={versionEditButton}
               clarify={(saved, attributes) => post<BriefAnalysisResult>(
                 `/brand-profiles/${encodeURIComponent(saved.id)}/versions/${saved.version}/edit`, { attributes, source: "clarification" })} />

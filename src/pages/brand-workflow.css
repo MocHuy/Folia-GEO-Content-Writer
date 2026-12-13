@@ -17,6 +17,15 @@
   padding: clamp(0.9rem, 3vw, 1.75rem);
 }
 
+/* Two profiles of one newsroom: typed for it, or read from the latest brief. */
+.brand-source { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.brand-source button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 0; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer;
+}
+.brand-source button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
+.brand-source button span { color: var(--muted); font-size: 12px; font-weight: 500; }
+
 /* Câu hỏi khách hàng: one page, clean top toolbar + single context strip + results card. */
 .brand-questions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .brand-questions[hidden] { display: none; }

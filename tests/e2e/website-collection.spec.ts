@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test('knowledge collection sends the active newsroom and displays partial results', async ({ page }) => {
-  const account = { username: `crawl_${Date.now().toString(36)}`, password: 'password123' };
+  const account = { username: `crawl_${Date.now().toString(36)}`, password: 'Folia sample password 2026!' };
   expect((await page.request.post('/api/__qa/account', { data: account })).status()).toBe(201);
   await page.request.post('/api/auth/login', { data: account });
   const response = await page.request.post('/api/newsrooms', { data: {
