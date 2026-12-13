@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
   Loader2,
@@ -9,6 +9,9 @@ import {
 import type { Article, Citation, Section } from "../../types";
 import CitationFields from "./CitationFields";
 import { post } from "../../api";
+
+const listItems = (value: string) => value.split("\n").filter((line) => line.trim());
+const keywordItems = (value: string) => value.split(",").map((word) => word.trim()).filter(Boolean);
 
 export default function ArticleEditor({
   article,
@@ -23,7 +26,7 @@ export default function ArticleEditor({
   article: Article;
   open: boolean;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: (article: Article) => void;
   onDirtyChange: (dirty: boolean) => void;
   selectedText?: string;
   selectedLocation?: { value: string };
@@ -34,9 +37,13 @@ export default function ArticleEditor({
   const [excerpt, setExcerpt] = useState("");
   const [metaDescription, setMetaDescription] = useState("");
   const [secondaryKeywords, setSecondaryKeywords] = useState<string[]>([]);
+  const [keywordDraft, setKeywordDraft] = useState<string | null>(null);
+  const [listDrafts, setListDrafts] = useState<Record<number, string>>({});
   const [citations, setCitations] = useState<Citation[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [invalidField, setInvalidField] = useState("");
+  const errorId = useId();
   const [previewRemoval, setPreviewRemoval] = useState(false);
   const [undo, setUndo] = useState<Section[] | null>(null);
   const [locateMessage, setLocateMessage] = useState("");
@@ -58,10 +65,13 @@ export default function ArticleEditor({
     setContent(snapshot.content);
     setMetaDescription(snapshot.metaDescription);
     setSecondaryKeywords(snapshot.secondaryKeywords);
+    setKeywordDraft(null);
+    setListDrafts({});
     setCitations(snapshot.citations);
     initial.current = JSON.stringify(snapshot);
     baseVersion.current = article.contentVersion;
     setError("");
+    setInvalidField("");
     setUndo(null);
     setPreviewRemoval(false);
     setLocateMessage("");
@@ -120,6 +130,7 @@ export default function ArticleEditor({
     field: "heading" | "paragraphs" | "list",
     value: string,
   ) {
+    if (field === "list") setListDrafts((drafts) => ({ ...drafts, [index]: value }));
     setContent((items) =>
       items.map((section, i) =>
         i !== index
@@ -131,7 +142,7 @@ export default function ArticleEditor({
                   ? value
                   : field === "paragraphs"
                     ? value.split(/\n\s*\n/)
-                    : value.split("\n").filter(Boolean),
+                    : listItems(value),
             },
       ),
     );
@@ -141,6 +152,7 @@ export default function ArticleEditor({
     .map((claim) => claim.text);
   function removeUnsupported() {
     setUndo(structuredClone(content));
+    setListDrafts({});
     const clean = (text: string) =>
       unsupported
         .reduce((value, claim) => value.replaceAll(claim, ""), text)
@@ -164,6 +176,9 @@ export default function ArticleEditor({
     if (location === "excerpt") setExcerpt(changeText);
     else {
       const [, section, field, row, cell] = location.split(".");
+      if (field === "list") {
+        setListDrafts(({ [Number(section)]: _draft, ...drafts }) => drafts);
+      }
       setContent((items) => {
         const next = structuredClone(items);
         if (!next[Number(section)]) return next;
@@ -216,12 +231,45 @@ export default function ArticleEditor({
     }
     setCitations(remaining);
   }
+  function fieldError(location: string, message: string) {
+    setError(message);
+    setInvalidField(location);
+    const field = fieldsRef.current?.querySelector<HTMLElement>(`[data-edit-location="${location}"]`);
+    if (!field) return;
+    const details = field.closest("details");
+    if (details) details.open = true;
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: "center" });
+  }
+  function validationProps(location: string) {
+    return {
+      "data-edit-location": location,
+      "aria-invalid": invalidField === location || undefined,
+      "aria-describedby": invalidField === location ? errorId : undefined,
+    };
+  }
   async function save() {
-    if (busy || stale || !connected) return;
+    if (busy || stale || !connected || !dirty) return;
+    const titleLength = [...title.trim()].length;
+    if (titleLength < 8 || titleLength > 180) {
+      return fieldError("title", "Tiêu đề bài cần từ 8 đến 180 ký tự.");
+    }
+    const excerptLength = [...excerpt.trim()].length;
+    if (excerptLength < 1 || excerptLength > 1200) {
+      return fieldError("excerpt", "Mở bài cần từ 1 đến 1200 ký tự.");
+    }
+    const emptyHeading = content.findIndex((section) => !section.heading.trim());
+    if (emptyHeading !== -1) {
+      return fieldError(`content.${emptyHeading}.heading`, `Nhập tiêu đề mục ${emptyHeading + 1}.`);
+    }
+    if (article.outline && [...metaDescription].length > 500) {
+      return fieldError("metaDescription", "Meta description không được vượt quá 500 ký tự.");
+    }
     setBusy(true);
     setError("");
+    setInvalidField("");
     try {
-      await post(`/articles/${article.id}/edit`, {
+      const saved = await post<Article>(`/articles/${article.id}/edit`, {
         title,
         excerpt,
         content,
@@ -230,17 +278,9 @@ export default function ArticleEditor({
         citations,
         contentVersion: baseVersion.current,
       });
-      initial.current = JSON.stringify({
-        title,
-        excerpt,
-        content,
-        metaDescription,
-        secondaryKeywords,
-        citations,
-      });
+      onSaved(saved);
       onDirtyChange(false);
       onClose();
-      await onSaved();
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -293,6 +333,7 @@ export default function ArticleEditor({
               className="button button-ghost"
               onClick={() => {
                 setContent(undo);
+                setListDrafts({});
                 setUndo(null);
               }}
               disabled={busy}
@@ -324,6 +365,13 @@ export default function ArticleEditor({
         </div>
       )}
       <form
+        noValidate
+        onChange={(event) => {
+          if (invalidField && (event.target as HTMLElement).dataset.editLocation === invalidField) {
+            setInvalidField("");
+            setError("");
+          }
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -334,25 +382,19 @@ export default function ArticleEditor({
             Tiêu đề bài
             <input
               className="draft-heading"
-              data-edit-location="title"
+              {...validationProps("title")}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              minLength={8}
-              maxLength={180}
-              required
             />
           </label>
           <label>
             Mở bài
             <textarea
               className="draft-body"
-              data-edit-location="excerpt"
+              {...validationProps("excerpt")}
               value={excerpt}
               onChange={(e) => setExcerpt(e.target.value)}
-              minLength={1}
-              maxLength={1200}
               rows={4}
-              required
             />
           </label>
           {article.outline && (
@@ -361,9 +403,8 @@ export default function ArticleEditor({
               <label>
                 Meta description
                 <textarea
-                  data-edit-location="metaDescription"
+                  {...validationProps("metaDescription")}
                   value={metaDescription}
-                  maxLength={500}
                   rows={3}
                   onChange={(event) => setMetaDescription(event.target.value)}
                 />
@@ -371,14 +412,12 @@ export default function ArticleEditor({
               <label>
                 Từ khóa phụ
                 <input
-                  value={secondaryKeywords.join(", ")}
-                  onChange={(event) =>
-                    setSecondaryKeywords(
-                      event.target.value
-                        .split(",")
-                        .map((value) => value.trim()),
-                    )
-                  }
+                  value={keywordDraft ?? secondaryKeywords.join(", ")}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setKeywordDraft(value);
+                    setSecondaryKeywords(keywordItems(value));
+                  }}
                 />
               </label>
             </details>
@@ -390,11 +429,9 @@ export default function ArticleEditor({
                 Tiêu đề mục {index + 1}
                 <input
                   className="draft-heading"
-                  data-edit-location={`content.${index}.heading`}
+                  {...validationProps(`content.${index}.heading`)}
                   value={section.heading}
                   onChange={(e) => change(index, "heading", e.target.value)}
-                  maxLength={180}
-                  required
                 />
               </label>
               {section.id && (
@@ -468,13 +505,13 @@ export default function ArticleEditor({
                 />
                 <small>Mỗi đoạn cách nhau bằng một dòng trống.</small>
               </label>
-              {!!section.list?.length && (
+              {(!!section.list?.length || index in listDrafts) && (
                 <label>
                   Danh sách mục {index + 1}
                   <textarea
                     className="draft-body"
                     data-edit-location={`content.${index}.list`}
-                    value={section.list.join("\n")}
+                    value={listDrafts[index] ?? section.list?.join("\n") ?? ""}
                     onChange={(e) => change(index, "list", e.target.value)}
                     rows={4}
                   />
@@ -534,19 +571,21 @@ export default function ArticleEditor({
             />
           )}
         </fieldset>
-        {error && (
-          <p role="alert" className="error-inline">
-            Chưa lưu được. {error} Nội dung bạn sửa vẫn được giữ.
-          </p>
-        )}
         <div className="editor-savebar">
-          <span>{dirty ? "Chưa lưu thay đổi" : "Bản đang sửa"}</span>
+          {error ? (
+            <p id={errorId} role="alert" className="error-inline">
+              Chưa lưu được. {error} Nội dung bạn sửa vẫn được giữ.
+            </p>
+          ) : (
+            <span>{!connected ? "Mất kết nối. Chưa thể lưu." : dirty ? "Chưa lưu thay đổi" : "Bản đang sửa"}</span>
+          )}
           <button
+            type="submit"
             className="button button-primary"
             disabled={busy || stale || !connected || !dirty}
           >
             {busy ? <Loader2 className="spin" size={15} /> : <Save size={15} />}
-            Lưu bài
+            {busy ? "Đang lưu…" : "Lưu bài"}
           </button>
         </div>
       </form>

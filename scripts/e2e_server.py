@@ -81,6 +81,13 @@ if __name__ == '__main__':
             if membership['role'] != 'owner':
                 return await JSONResponse({'error': 'owner required'}, status_code=403)(scope, receive, send)
             tenant = app.state.newsroom_services.get(newsroom_id, membership['name'])
+            if scenario == 'editable-draft':
+                from backend.n4_demo import run_demo
+                fixture = run_demo()
+                fixture.update(engine='ai', stageIndex=3, createdBy=user['username'])
+                tenant.store.state['articles'] = [fixture]
+                tenant.store.save()
+                return await JSONResponse({'articleId': fixture['id']})(scope, receive, send)
             fixture = copy.deepcopy(store.state['articles'][0])
             fixture['createdBy'] = user['username']
             fixture.pop('schemaResult', None)

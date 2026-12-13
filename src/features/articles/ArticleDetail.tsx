@@ -1018,7 +1018,12 @@ export default function ArticleDetail({
                       setEvidenceOpen(false);
                       setTab("document");
                     }}
-                    onSaved={refresh}
+                    onSaved={(updated) => {
+                      setSavedArticle(updated);
+                      notify("Đã lưu bài.");
+                      void refresh().catch((cause: Error) =>
+                        notify(`Bài đã lưu nhưng chưa tải lại được: ${cause.message}`));
+                    }}
                     onDirtyChange={markEditorDirty}
                     selectedText={
                       article.claims.find((claim) => claim.id === editClaimId)
