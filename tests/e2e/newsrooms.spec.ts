@@ -1010,12 +1010,12 @@ test("populated Knowledge tabs and controls stay inside the phone viewport", asy
   const room = await response.json();
   const title = "Hồ sơ tài liệu dùng thử trên giao diện điện thoại";
   const host = "tailieu-thu-nghiem-ten-mien-dai.example.test";
-  const article = { id: "test-article", title: "Chọn sản phẩm phù hợp cho nhu cầu sử dụng hằng ngày" };
+  const article = { id: "test-article", title: "Chọn sản phẩm phù hợp cho nhu cầu sử dụng hằng ngày trong gia đình có trẻ nhỏ và người lớn tuổi" };
   await page.route("**/api/research/manage/list**", route => route.fulfill({ json: {
     urls: [{ id: "test-url", articleId: article.id, articleTitle: article.title, domain: host,
       title, categories: [], citations: [], sourceKind: "external_source", contentStatus: "ready", cited: true },
       { id: "test-url-2", articleId: article.id, articleTitle: article.title, domain: host,
-        title: "Tài liệu dùng thử thứ hai", categories: [], citations: [], sourceKind: "external_source", contentStatus: "ready", cited: false }],
+        title: "Tài liệu dùng thử thứ hai có tiêu đề rất dài để xuống ba dòng trong một thẻ hẹp", categories: [], citations: [], sourceKind: "external_source", contentStatus: "ready", cited: false }],
     domains: [{ domain: host, categories: [], policyStatus: "allowlist", urlCount: 2, articleCount: 1, citingArticleIds: [article.id] }],
     articles: [article], topics: [],
   } }));
@@ -1094,6 +1094,14 @@ test("populated Knowledge tabs and controls stay inside the phone viewport", asy
   expect(secondCard.x).toBeGreaterThan(firstCard.x + firstCard.width);
   await expect(cards.first().locator(".source-card-label").filter({ hasText: "Độ tin cậy" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+  // Wrapped titles must grow the card; a fixed cell height lets text spill over the next label.
+  for (const tab of ["URL", "Tên miền"]) {
+    await page.getByRole("button", { name: new RegExp(`^${tab}`) }).click();
+    const clipped = await page.locator(".source-data-table tbody tr").evaluateAll(rows => rows.flatMap(row =>
+      [row, ...row.querySelectorAll("td")].filter(el => el.scrollHeight > el.clientHeight + 1).map(el => el.textContent?.slice(0, 40))));
+    expect(clipped, `${tab} cards clip their content`).toEqual([]);
+  }
+  await page.getByRole("button", { name: /^URL/ }).click();
   await page.screenshot({ path: testInfo.outputPath("knowledge-desktop-cards.png") });
   await page.getByRole("button", { name: "Chi tiết " + title, exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();

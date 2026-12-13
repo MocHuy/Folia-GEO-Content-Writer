@@ -8,9 +8,8 @@
 .source-manager .source-toolbar { gap: 12px; padding-block: 16px; }
 .source-manager .source-table-wrap { border: 1px solid var(--line); border-radius: 8px; }
 .source-manager .source-data-table th { padding-block: 12px; font-weight: 600; }
-.source-manager .source-data-table td { height: 56px; font-size: 13px; }
+.source-manager .source-data-table td { font-size: 13px; }
 .source-manager .source-title-button { font-weight: 500; max-width: 360px; }
-.source-manager .source-article-link { max-width: 260px; }
 .source-manager .source-row-icon { border: 0; background: var(--paper); color: var(--muted); }
 .source-manager .source-pagination { padding-block: 12px; }
 .source-manager .source-manager-layout.has-panel { grid-template-columns: minmax(0, 1fr) minmax(360px, 420px); gap: 24px; }
