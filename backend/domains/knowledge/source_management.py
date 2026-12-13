@@ -321,7 +321,7 @@ class SourceManagement:
         return {'ok': True}
 
     def mutate_member(self, body, user):
-        with self.store.atomic_change():
+        with self.store.atomic_change() as db:
             a = self.article(body.get('articleId'), user, True)
             if 'articleSources' not in a:
                 a['articleSources'] = copy.deepcopy(memberships(a))
@@ -330,7 +330,17 @@ class SourceManagement:
                 raise ApiError(409, 'Nguồn đã thay đổi; tải lại trước khi lưu.')
             action = body.get('action')
             if action == 'remove':
-                m['removedAt'] = now()
+                if a.get('status') == 'published' or a['id'] in getattr(self.store, 'live_activity', {}):
+                    raise ApiError(409, 'Không thể gỡ nguồn khi bài đang xử lý hoặc đã xuất bản.')
+                if m.get('removedAt'):
+                    raise ApiError(409, 'Nguồn đã được gỡ khỏi bài.')
+                jobs = self.store.n5.jobs('wordpress', a['id'], db=db)
+                if any(job['state'] in {'awaiting_approval', 'queued', 'running', 'uncertain'} for job in jobs):
+                    raise ApiError(409, 'Hủy, hoàn tất hoặc đối soát tác vụ WordPress trước khi gỡ nguồn.')
+                from .article_sources import remove_attachment
+                remove_attachment(a, m)
+                self.store.n5.audit(user['username'], 'remove-article-source', 'removed', db,
+                                    articleId=a['id'], membershipId=m['id'])
             elif action == 'adopt':
                 candidate = m.get('candidateSource')
                 if not candidate or m.get('removedAt'):

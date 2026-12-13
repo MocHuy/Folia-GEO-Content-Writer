@@ -251,7 +251,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                             path = request.url.path[5:]
                             role = "owner" if path == "articles" or path.startswith(("articles/", "publication-jobs/")) else "writer"
                         user = {**user, "role": role, "newsroomRole": newsroom_role,
-                                "canPublish": membership["canPublish"], "newsroomId": newsroom_id}
+                                "canPublish": membership["canPublish"], "newsroomId": newsroom_id,
+                                "newsroomOwner": membership["owner"]}
                     authorize(user, request.url.path[5:], request.method)
                 except ApiError as error:
                     return JSONResponse({"error": error.message}, status_code=error.status)

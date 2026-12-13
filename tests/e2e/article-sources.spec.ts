@@ -88,6 +88,56 @@ test('compact article evidence and direct URL assessment without search or manua
   await expect(page.getByRole('button', { name: 'Thêm tài liệu', exact: true })).toBeFocused();
 });
 
+test('gỡ đúng nguồn sau xác nhận, giữ nguyên khi hủy hoặc lỗi API', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const selected = { id: 'm1', articleId: 'article', articleTitle: 'Bài viết mẫu', title: 'Nguồn cần gỡ',
+    categories: [], citations: [], contentStatus: 'ready', token: 'membership-token' };
+  const other = { ...selected, id: 'm2', title: 'Nguồn giữ lại' };
+  const mutations: unknown[] = [];
+  let removed = false;
+  await page.route('http://folio.test/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/') return route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' });
+    if (path === '/api/research/manage/list') return route.fulfill({ json: {
+      urls: [removed ? { ...selected, removedAt: '2026-12-13' } : selected, other], domains: [], topics: [], articles: [],
+    } });
+    if (path === '/api/research/manage/member') {
+      mutations.push(route.request().postDataJSON());
+      if (mutations.length === 1) return route.fulfill({ status: 409, json: { error: 'Bài đang xử lý. Thử lại sau.' } });
+      removed = true;
+      return route.fulfill({ json: { ok: true } });
+    }
+    return route.fulfill({ status: 500, json: { error: `Unexpected request: ${path}` } });
+  });
+  await page.goto('http://folio.test/?width=280');
+  await page.addStyleTag({ content: css });
+  await page.addScriptTag({ content: bundle });
+  const trigger = page.getByRole('button', { name: 'Gỡ nguồn: Nguồn cần gỡ' });
+  const dialog = page.getByRole('dialog', { name: 'Gỡ nguồn khỏi bài viết?' });
+  await trigger.click();
+  await expect(dialog).toContainText('Nguồn cần gỡ');
+  await expect(dialog).toContainText('Bài viết mẫu');
+  await dialog.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  expect(mutations).toHaveLength(0);
+  await trigger.click();
+  const confirm = dialog.getByRole('button', { name: 'Gỡ nguồn', exact: true });
+  await confirm.click();
+  await expect(dialog.getByRole('alert')).toContainText('Bài đang xử lý. Thử lại sau.');
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Nguồn giữ lại' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thêm tài liệu', exact: true })).toBeFocused();
+  expect(mutations).toEqual(Array(2).fill({ articleId: 'article', membershipId: 'm1', token: 'membership-token', action: 'remove' }));
+  await page.goto('http://folio.test/?width=280&readOnly=1');
+  await page.addStyleTag({ content: css });
+  await page.addScriptTag({ content: bundle });
+  await expect(page.getByRole('heading', { name: 'Nguồn giữ lại' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Gỡ nguồn:/ })).toHaveCount(0);
+});
+
 for (const width of [255, 280, 345]) {
   test(`article source form replaces the list in a ${width}px sidebar`, async ({ page }) => {
     const rows = Array.from({ length: 3 }, (_, index) => ({

@@ -144,10 +144,12 @@ class N5Repository:
         with self.store.connect() as db:
             return self._read_job(db, job_id)
 
-    def jobs(self, kind, article_id=None):
-        with self.store.connect() as db:
-            items = [json.loads(row[0]) for row in db.execute(
-                'SELECT data FROM n5_jobs WHERE kind=? ORDER BY rowid', (kind,))]
+    def jobs(self, kind, article_id=None, *, db=None):
+        if db is None:
+            with self.store.connect() as conn:
+                return self.jobs(kind, article_id, db=conn)
+        items = [json.loads(row[0]) for row in db.execute(
+            'SELECT data FROM n5_jobs WHERE kind=? ORDER BY rowid', (kind,))]
         return [item for item in items if not article_id or item['payload'].get('articleId') == article_id]
 
     def enqueue(self, *, kind, scope, key, payload, actor, approved=False, db=None):

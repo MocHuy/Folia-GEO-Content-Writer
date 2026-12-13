@@ -218,6 +218,21 @@ def test_writer_handoff_finds_sources_and_shared_round_limit_stops_search():
     assert any(t.get('recipient') == 'research' for t in a['trace'])
 
 
+def test_supplemental_research_does_not_use_rediscovered_removed_url():
+    from backend.domains.knowledge.article_sources import attach, remove_attachment
+
+    a = article()
+    removed = source('removed')
+    remove_attachment(a, attach(a, removed))
+    rediscovered = {**removed, 'id': 'different-id'}
+    service = Service([rediscovered])
+    result = request_sources(a, {}, scope_call(), service, [REQUEST], requester='check')
+    assert result['status'] == 'no_evidence'
+    assert not service.calls[0]['source_filter'](rediscovered)
+    assert [s['id'] for s in a['evidenceSources']] == ['tea-guide']
+    assert a['sourceIds'] == ['tea-guide', 'removed']
+
+
 @pytest.mark.parametrize('case,expected', [('none', 'no_evidence'), ('scope', 'out_of_scope'),
                                           ('budget', 'budget_exhausted'), ('unavailable', 'unavailable')])
 def test_search_failures_have_explicit_stop_results(case, expected):

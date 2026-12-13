@@ -11,7 +11,7 @@ import '../../../src/features/articles/editorial-desk.css';
 
 const params = new URLSearchParams(location.search);
 const width = params.get('width');
-const sources = <SourceManager articleId="article" canEditPolicy refresh={async () => {}} />;
+const sources = <SourceManager articleId="article" readOnly={params.has('readOnly')} canEditPolicy refresh={async () => {}} />;
 
 createRoot(document.getElementById('root')!).render(width ? (
   <div className="article-side-column" style={{ width: `min(${Number(width)}px, 100%)`, margin: '24px auto' }}>

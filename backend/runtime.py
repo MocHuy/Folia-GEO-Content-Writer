@@ -29,8 +29,8 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
         ]
     for article_id in article_ids:
         with store.lock:
-            original = next(a for a in state["articles"] if a["id"] == article_id)
-            if original["status"] not in ACTIVE:
+            original = next((a for a in state["articles"] if a["id"] == article_id), None)
+            if original is None or original["status"] not in ACTIVE:
                 continue
             if article_id in activities:
                 continue

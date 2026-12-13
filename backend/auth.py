@@ -24,6 +24,12 @@ def account_matches(user, username):
     return bool(username) and username in (user["username"], user.get("previousUsername"))
 
 
+def require_article_delete_owner(user):
+    if (not user or not user.get('newsroomId') or user.get('newsroomRole') != 'owner'
+            or user.get('newsroomOwner') != user['username']):
+        raise ApiError(403, 'Chỉ chủ tòa soạn được xóa bài viết.')
+
+
 def authorize(user, path, method):
     """Deny ungranted mutations even when called outside the frontend."""
     role = user["role"]
@@ -61,6 +67,9 @@ def authorize(user, path, method):
             raise ApiError(400, "Chọn tòa soạn trước khi đo độ hiện diện.")
         if method != "GET" and role not in {"owner", "writer"}:
             raise ApiError(403, "Tài khoản không có quyền bắt đầu hoặc tiếp tục lần đo.")
+        return
+    if method == 'DELETE' and re.fullmatch(r'articles/[^/]+', path):
+        require_article_delete_owner(user)
         return
     if role == "owner":
         return

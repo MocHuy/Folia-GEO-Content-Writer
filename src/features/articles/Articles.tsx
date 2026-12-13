@@ -8,14 +8,15 @@ import {
 import {
   ArticleTable,
   Empty,
-  PageHeading,
+  Modal,
   isRunning,
 } from "../../components";
 import { needsAttention, readyToReview } from "./state";
 import ArticleComposer from "./ArticleComposer";
 import type { Article, Brand, Workspace } from "../../types";
 import type { Role } from "../../auth";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../../api";
 import DateTimeFilter from './DateTimeFilter';
 
 export interface ArticleListState {
@@ -28,7 +29,7 @@ export interface ArticleListState {
 }
 
 export default function Articles({
-  articles,
+  articles: workspaceArticles,
   onCreate,
   openArticle,
   state,
@@ -36,6 +37,7 @@ export default function Articles({
   onSample,
   role,
   newsroomName,
+  deleteFromNewsroom,
   brand,
   workspace,
   connected = true,
@@ -53,6 +55,7 @@ export default function Articles({
   onSample: () => void;
   role: Role;
   newsroomName?: string;
+  deleteFromNewsroom?: { id: string; refresh: () => Promise<void>; notify: (message: string) => void };
   brand?: Brand;
   workspace?: Workspace;
   connected?: boolean;
@@ -64,6 +67,35 @@ export default function Articles({
 }) {
   const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Article | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
+  const articles = workspaceArticles.filter(article => !deletedIds.has(article.id));
+  const currentTarget = deleteTarget && articles.find(article => article.id === deleteTarget.id);
+
+  async function confirmDelete() {
+    if (!deleteFromNewsroom || !currentTarget || !connected || deleting || isRunning(currentTarget.status)) return;
+    const { id, refresh, notify } = deleteFromNewsroom;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await api(`/articles/${encodeURIComponent(currentTarget.id)}`, {
+        method: "DELETE", headers: { "X-Folio-Newsroom": id },
+      });
+    } catch (error) {
+      setDeleteError((error as Error).message);
+      setDeleting(false);
+      return;
+    }
+    setDeletedIds(previous => new Set(previous).add(currentTarget.id));
+    setDeleteTarget(null);
+    setDeleting(false);
+    notify("Đã xóa bài viết khỏi tòa soạn.");
+    void refresh().catch(() => { /* Workspace polling retries the refresh. */ });
+  }
+
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       if (
@@ -323,7 +355,15 @@ export default function Articles({
         )}
         <section className="table-panel article-list-panel">
           {filtered.length ? (
-            <ArticleTable articles={filtered} openArticle={openArticle} />
+            <ArticleTable
+              articles={filtered}
+              openArticle={openArticle}
+              deleteDisabled={!connected || deleting}
+              onDelete={deleteFromNewsroom ? (article) => {
+                setDeleteError("");
+                setDeleteTarget(article);
+              } : undefined}
+            />
           ) : articles.length ? (
             <Empty
               title="Không tìm thấy bài phù hợp"
@@ -363,8 +403,38 @@ export default function Articles({
 
   return (
     <>
-      <PageHeading title={newsroomName ? `Bài viết: ${newsroomName}` : "Danh sách bài viết"} />
+      <h1 ref={headingRef} tabIndex={-1} className="sr-only">
+        {newsroomName ? `Bài viết: ${newsroomName}` : "Danh sách bài viết"}
+      </h1>
       {brand ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
+      {deleteFromNewsroom && (
+        <Modal
+          open={!!deleteTarget}
+          onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null); }}
+          fallbackFocus={headingRef}
+          title="Xóa bài viết?"
+          description={`Bài “${currentTarget?.title ?? deleteTarget?.title ?? ""}” sẽ bị xóa khỏi tòa soạn và không thể khôi phục tại đây. Bản trên WordPress, nếu có, không bị xóa.`}
+        >
+          {!currentTarget && <p className="error-inline" role="alert">Bài này không còn trong tòa soạn.</p>}
+          {currentTarget && deleteError && <p className="error-inline" role="alert">{deleteError}</p>}
+          {currentTarget && isRunning(currentTarget.status) && (
+            <p className="error-inline" role="alert">Dừng hoặc chờ bài xử lý xong trước khi xóa.</p>
+          )}
+          <div className="modal-actions">
+            <button type="button" className="button button-secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+              Hủy
+            </button>
+            <button
+              type="button"
+              className="button button-secondary article-delete-confirm"
+              disabled={!connected || !currentTarget || deleting || isRunning(currentTarget.status)}
+              onClick={confirmDelete}
+            >
+              {deleting ? "Đang xóa…" : "Xóa bài viết"}
+            </button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

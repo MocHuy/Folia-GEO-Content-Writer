@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUpRight, BookOpen, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, Compass, FileText, Globe2, Info, ListFilter, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { ArrowUpRight, BookOpen, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, Compass, FileText, Globe2, Info, ListFilter, MoreHorizontal, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { api, post, currentNewsroomId } from '../../api';
-import { PageHeading } from '../../components';
+import { Modal, PageHeading } from '../../components';
 import SourcePanel from './SourcePanel';
 import SourceViewMenu from './SourceViewMenu';
 import AttachSource from './AttachSource';
@@ -61,6 +61,10 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
   const [busy, setBusy] = useState(false);
   const [classification, setClassification] = useState<{ done: number; total: number; applied: number; current: string; unit: string } | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
+  const [removing, setRemoving] = useState<Row | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState('');
+  const addSourceButton = useRef<HTMLButtonElement>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [domain, setDomain] = useState<Domain | null>(null);
   const [impact, setImpact] = useState<Impact | null>(null);
@@ -135,6 +139,29 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     if (!selected) return;
     await post('/research/manage/member', { articleId: selected.articleId, membershipId: selected.id, token: selected.token, action: verb, ...extra });
     setSelected(null); await changed();
+  }
+  function confirmRemoval(row: Row) {
+    setRemoveError(''); setRemoving(row);
+  }
+  async function removeRow() {
+    if (!removing || readOnly || removeBusy) return;
+    setRemoveBusy(true); setRemoveError(''); setMessage('');
+    try {
+      await post('/research/manage/member', { articleId: removing.articleId, membershipId: removing.id, token: removing.token, action: 'remove' });
+    } catch (e) {
+      setRemoveError(e instanceof Error ? e.message : String(e));
+      setRemoveBusy(false);
+      return;
+    }
+    setData(current => ({ ...current, urls: current.urls.map(r => r.id === removing.id && r.articleId === removing.articleId
+      ? { ...r, removedAt: new Date().toISOString() } : r) }));
+    setRelationFilter('all'); setSelected(null); setRemoving(null); setRemoveBusy(false);
+    try {
+      await Promise.all([load(), refresh()]);
+      setMessage('Đã gỡ nguồn khỏi bài viết.');
+    } catch {
+      setMessage('Đã gỡ nguồn nhưng chưa tải lại được dữ liệu. Hãy tải lại trang.');
+    }
   }
   async function fetchRow(row: Row) {
     const r = await post<{ results: { outcome: string; message?: string }[] }>('/research/ingest', {
@@ -229,7 +256,7 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
     {articleId && data.articles.find(a => a.id === articleId)?.sourceWarnings?.map((w, i) => <p key={i} className="warning-banner">{w.message} {w.reason}</p>)}
     <div className={'source-manager-layout' + (activePanel ? ' has-panel' : '')}>
     <div className="source-manager-main">
-    {articleId && !readOnly && <div className="article-source-actions"><button className="button button-primary" onClick={e => {
+    {articleId && !readOnly && <div className="article-source-actions"><button ref={addSourceButton} className="button button-primary" onClick={e => {
       articlePanelTrigger.current = e.currentTarget;
       setAdding(true);
     }}><Plus size={14} />Thêm tài liệu</button></div>}
@@ -294,10 +321,16 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
       </div>}
       {articleRows.map(r => <article className="article-source-item" key={r.id}>
       {hasArticleRelationGroups && <div className="article-source-meta"><span className={`source-relation-badge is-${r.sourceRelation || 'general'}`}>{relationTag(r)}</span></div>}
-      <h3><button className="source-text-button" onClick={e => {
-        articlePanelTrigger.current = e.currentTarget;
-        void run(() => openRow(r));
-      }}>{r.title}</button></h3>
+      <div className="article-source-item-heading">
+        <h3><button className="source-text-button" onClick={e => {
+          articlePanelTrigger.current = e.currentTarget;
+          void run(() => openRow(r));
+        }}>{r.title}</button></h3>
+        {!readOnly && <button type="button" className="source-icon-button article-source-remove" disabled={busy || removeBusy}
+          aria-label={`Gỡ nguồn: ${r.title}`} title="Gỡ nguồn khỏi bài" onClick={() => confirmRemoval(r)}>
+          <Trash2 size={15} aria-hidden="true" />
+        </button>}
+      </div>
       {r.originalUrl && <a className="source-muted" href={r.originalUrl} target="_blank" rel="noreferrer">{r.domain || r.originalUrl}</a>}
       {r.researchExcerpts?.length ? r.researchExcerpts.map((excerpt, i) => <div className="article-source-excerpt" key={i}>
         <small>Đoạn {i + 1}</small><blockquote>{excerpt.quote}</blockquote>
@@ -356,9 +389,11 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
           <button className="button button-secondary" disabled={busy} onClick={() => setEdit(!edit)}>Sửa thông tin và chủ đề</button>
           <details className="source-action-menu"><summary data-plain aria-label="Thao tác với URL"><MoreHorizontal size={17} /></summary><div onClick={e => e.currentTarget.parentElement?.removeAttribute('open')}>
             <button disabled={busy} onClick={() => void run(() => fetchRow(selected))}>Tải lại</button>
-            <button onClick={() => setEdit(!edit)}>Sửa thông tin</button><button onClick={() => setAttach(selected)}>Thêm vào bài khác</button><button onClick={() => setAction('remove')}>Gỡ khỏi bài</button>
+            <button onClick={() => setEdit(!edit)}>Sửa thông tin</button><button onClick={() => setAttach(selected)}>Thêm vào bài khác</button><button disabled={busy} onClick={e => {
+              e.currentTarget.closest('details')?.querySelector('summary')?.focus();
+              confirmRemoval(selected);
+            }}>Gỡ khỏi bài</button>
           </div></details></div>}
-        {action === 'remove' && <div className="warning-banner"><p>Gỡ tài liệu khỏi tri thức của bài này. Nội dung bài, trích dẫn và bằng chứng cũ vẫn được giữ.</p><button className="button button-primary" disabled={busy} onClick={() => void run(() => memberAction('remove'))}>Xác nhận gỡ</button></div>}
         {edit && <form className="research-form" onSubmit={e => { e.preventDefault(); void run(() => memberAction('metadata', { title, author, categories,
           ...(canEditPolicy ? { trustTier: tier || null, tierEvidence: tier ? { quote, reason, snapshotId: selected.snapshotId } : undefined } : {}),
         })); }}><label>Tiêu đề<input required value={title} onChange={e => setTitle(e.target.value)} /></label><label>Tác giả<input value={author} onChange={e => setAuthor(e.target.value)} /></label>
@@ -410,5 +445,17 @@ export default function SourceManager({ articleId, readOnly = false, canEditPoli
       {(adding || attach) && <AttachSource expanded articleId={attach ? undefined : articleId} initialUrl={attach?.originalUrl} initialSourceId={attach?.originalUrl ? undefined : attach?.sourceId} refresh={changed} onNeedsApproval={setDiscovery} />}
     </SourcePanel>
     </div>
+    <Modal open={!!removing} onOpenChange={open => { if (!open && !removeBusy) setRemoving(null); }}
+      title="Gỡ nguồn khỏi bài viết?" description={`Gỡ “${removing?.title ?? ''}” khỏi bài “${removing?.articleTitle ?? ''}”?`}
+      fallbackFocus={addSourceButton}>
+      <p>Nguồn sẽ không được dùng cho lần nghiên cứu và kiểm chứng tiếp theo của bài này. Nội dung bài, trích dẫn cũ và tài liệu trong kho được giữ nguyên.</p>
+      {removeError && <p className="error-inline" role="alert">{removeError}</p>}
+      <div className="modal-actions">
+        <button type="button" className="button button-secondary" disabled={removeBusy} onClick={() => setRemoving(null)}>Hủy</button>
+        <button type="button" className="button button-primary" disabled={removeBusy || readOnly} onClick={() => void removeRow()}>
+          {removeBusy ? 'Đang gỡ…' : 'Gỡ nguồn'}
+        </button>
+      </div>
+    </Modal>
   </section>;
 }

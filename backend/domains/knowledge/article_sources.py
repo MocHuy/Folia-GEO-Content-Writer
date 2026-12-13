@@ -30,14 +30,63 @@ def attached_sources(article, library):
             source['tierOverrideEvidence'] = overrides['tierEvidence']
         source['sourceKind'] = membership['sourceKind']
         result.append(source)
-    return result
+    return list(filter(source_is_active(article), result))
+
+
+def source_is_active(article):
+    """Filter automatic selection, including rediscovered URLs and shared brand material."""
+    removed = [m for m in article.get('articleSources', []) if m.get('removedAt')]
+    ids = {m.get('sourceId') for m in removed}
+    urls = {m['normalizedUrl'] for m in removed}
+
+    def allowed(source):
+        if source['id'] in ids:
+            return False
+        if urls:
+            for url in (source.get('originalUrl'), source.get('finalUrl')):
+                if not url:
+                    continue
+                try:
+                    url = normalize_url(url)
+                except ProviderError:
+                    pass
+                if url in urls:
+                    return False
+        return True
+
+    return allowed
 
 
 def sources_for_article(article, state):
     from .source_scope import shared_brand_sources
     selected = attached_sources(article, state.get('sources', []))
     ids = {s['id'] for s in selected}
-    return selected + [s for s in shared_brand_sources(state) if s['id'] not in ids]
+    allowed = source_is_active(article)
+    return selected + [s for s in shared_brand_sources(state) if s['id'] not in ids and allowed(s)]
+
+
+def remove_attachment(article, member):
+    member['removedAt'] = now()
+    source_id = member.get('sourceId')
+    historical = [s for s in article.get('evidenceSources', []) if s['id'] == source_id]
+    if historical:
+        history = article.setdefault('evidenceHistory', [])
+        for source in historical:
+            if not any(s['id'] == source_id and s.get('snapshotId') == source.get('snapshotId') for s in history):
+                history.append(copy.deepcopy(source))
+        article['evidenceSources'] = [s for s in article['evidenceSources'] if s['id'] != source_id]
+    # Keep sourceIds in their original order so existing numbered citations still resolve.
+    for key in ('researchCheckpoint', 'researchAnswers', 'writerCheckpoint', 'domainRetryCheckpoint', 'editorialRequest'):
+        article.pop(key, None)
+    research = article.get('researchResult') or {}
+    article['researchResult'] = {
+        **{key: research[key] for key in ('questions', 'method') if key in research},
+        'sources': [s for s in research.get('sources', []) if s['id'] != source_id],
+        'chunks': [c for c in research.get('chunks', []) if c.get('sourceId') != source_id],
+    }
+    chunk_ids = {c['id'] for c in article['researchResult']['chunks']}
+    article['researchResult']['relevanceTrace'] = [r for r in research.get('relevanceTrace', []) if r.get('chunkId') in chunk_ids]
+    article.update(claims=[], score=None, review=None)
 
 
 def attach(article, source, original_url=None, kind='external_source'):

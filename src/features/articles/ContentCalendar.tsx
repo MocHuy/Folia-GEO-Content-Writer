@@ -36,7 +36,7 @@ const calendarLabels = {
 
 const itemLabels: Record<string, string> = {
   todo: "Chưa chạy", researching: "Tìm nguồn", drafting: "Đang xử lý",
-  review: "Chờ duyệt", approved: "Đã duyệt", failed: "Lỗi xử lý",
+  review: "Chờ duyệt", approved: "Đã duyệt", failed: "Lỗi xử lý", deleted: "Đã xóa bài",
 };
 
 const prettyDate = (value: string) => value.split("-").reverse().join("/");

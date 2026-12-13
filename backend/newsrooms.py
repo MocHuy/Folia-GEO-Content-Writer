@@ -1068,14 +1068,14 @@ class Newsrooms:
             raise ApiError(404, "Không tìm thấy tòa soạn.")
         with self.store.connect() as db:
             row = db.execute(
-                """SELECT n.name, m.role, m.can_publish FROM newsrooms n
+                """SELECT n.name, m.role, m.can_publish, n.owner FROM newsrooms n
                    JOIN newsroom_members m ON m.newsroom_id=n.id
                    WHERE n.id=? AND m.username=?""",
                 (newsroom_id, username),
             ).fetchone()
         if not row:
             raise ApiError(404, "Không tìm thấy tòa soạn.")
-        return {"name": row[0], "role": row[1], "canPublish": bool(row[2])}
+        return {"name": row[0], "role": row[1], "canPublish": bool(row[2]), "owner": row[3]}
 
 
 class NewsroomServices:

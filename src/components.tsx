@@ -7,6 +7,7 @@ import {
   ChevronRight,
   FileText,
   Loader2,
+  Trash2,
   X,
 } from "lucide-react";
 import type { Article, Status } from "./types";
@@ -107,6 +108,7 @@ export function Modal({
   wide = false,
   className = "",
   onCloseAutoFocus,
+  fallbackFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -116,6 +118,7 @@ export function Modal({
   wide?: boolean;
   className?: string;
   onCloseAutoFocus?: (event: Event) => void;
+  fallbackFocus?: { readonly current: HTMLElement | null };
 }) {
   const wasOpen = useRef(false);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -136,9 +139,10 @@ export function Modal({
               onCloseAutoFocus(event);
               return;
             }
-            if (previousFocus.current?.isConnected) {
+            const target = previousFocus.current?.isConnected ? previousFocus.current : fallbackFocus?.current;
+            if (target) {
               event.preventDefault();
-              previousFocus.current.focus();
+              target.focus();
             }
           }}
         >
@@ -178,10 +182,14 @@ export function verificationLabel(article: Article) {
 export function ArticleTable({
   articles,
   openArticle,
+  onDelete,
+  deleteDisabled = false,
   compact = false,
 }: {
   articles: Article[];
   openArticle: (id: string) => void;
+  onDelete?: (article: Article) => void;
+  deleteDisabled?: boolean;
   compact?: boolean;
 }) {
   if (!articles.length)
@@ -201,8 +209,8 @@ export function ArticleTable({
             <th>Trạng thái</th>
             <th>Kiểm chứng</th>
             {!compact && <th>Cập nhật</th>}
-            <th>
-              <span className="sr-only">Mở bài</span>
+            <th className={onDelete ? "article-delete-cell" : undefined}>
+              <span className="sr-only">{onDelete ? "Thao tác" : "Mở bài"}</span>
             </th>
           </tr>
         </thead>
@@ -264,9 +272,22 @@ export function ArticleTable({
                     </time>
                   </td>
                 )}
-                <td>
-                  <ChevronRight size={15} className="row-arrow" />
-                </td>
+                {onDelete ? (
+                  <td className="article-delete-cell" onClick={(event) => event.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="icon-button article-delete-trigger"
+                      aria-label={`Xóa bài viết: ${article.title}`}
+                      title={isRunning(article.status) ? "Bài đang xử lý" : "Xóa bài viết"}
+                      disabled={deleteDisabled || isRunning(article.status)}
+                      onClick={() => onDelete(article)}
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
+                  </td>
+                ) : (
+                  <td><ChevronRight size={15} className="row-arrow" /></td>
+                )}
               </tr>
             );
           })}

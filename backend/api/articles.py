@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi.responses import JSONResponse, Response
 from .errors import ApiError, text
 from .views import article_view, revoke_stale_approval
-from ..auth import account_matches
+from ..auth import account_matches, require_article_delete_owner
 from ..agent.content import approve, approval_current, can_approve, content_hash, evidence_hash, invalidate, touch, now
 from ..agent.retrieval import retrieve
 from ..agent.workflow import log, word_count, SCHEMAS
@@ -389,7 +389,30 @@ class ArticleAPI:
                 log(article, 'editorial-chat', request['note'], actor=request['actor'], recipient=request.get('recipient', 'writer'),
                     selection=request['selection'])
 
+    def delete(self, article_id, user):
+        require_article_delete_owner(user)
+        store = self.store
+        if user['newsroomId'] != store.newsroom_id:
+            raise ApiError(404, 'Không tìm thấy bài viết.')
+        with store.lock:
+            article = next((a for a in store.state['articles'] if a['id'] == article_id), None)
+            if article is None:
+                raise ApiError(404, 'Không tìm thấy bài viết.')
+            if article['status'] in ACTIVE or article_id in store.live_activity:
+                raise ApiError(409, 'Dừng hoặc chờ bài xử lý xong trước khi xóa.')
+            with store.atomic_change() as db:
+                jobs = store.n5.jobs('wordpress', article_id, db=db)
+                if any(job['state'] in {'awaiting_approval', 'queued', 'running', 'uncertain'} for job in jobs):
+                    raise ApiError(409, 'Hủy, hoàn tất hoặc đối soát tác vụ WordPress của bài trước khi xóa.')
+                from ..domains.editorial.content_calendar import mark_article_deleted
+                mark_article_deleted(store.state, article)
+                store.state['articles'].remove(article)
+                store.n5.audit(user['username'], 'delete-article', 'deleted', db, articleId=article_id)
+        return {'ok': True}
+
     def action(self, match, method, b, user=None):
+        if method == 'DELETE' and not match[2]:
+            return self.delete(match[1], user)
         store = self.store
         state = store.state
         ai_client = self.ai_client
@@ -651,9 +674,13 @@ class ArticleAPI:
                                       'citations': {'type': 'array', 'maxItems': 500, 'items': obj({**REF['properties'], 'location': STR})}}), metadata)
                         allowed = locations({**a, 'content': sections})
                         pairs = {(s['id'], c['id']) for s in a.get('evidenceSources', []) for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')}
-                        if any(ref['location'] not in allowed or (ref['sourceId'], ref['chunkId']) not in pairs for ref in metadata['citations']):
-                            raise ValueError('Invalid citation')
+                        removed_ids = {m.get('sourceId') for m in a.get('articleSources', []) if m.get('removedAt')}
+                        historical = {(ref['sourceId'], ref['chunkId'], ref['location']) for ref in a.get('citations', [])
+                                      if ref['sourceId'] in removed_ids}
                         keys = [(ref['sourceId'], ref['chunkId'], ref['location']) for ref in metadata['citations']]
+                        if any(location not in allowed or ((sid, cid) not in pairs and (sid, cid, location) not in historical)
+                               for sid, cid, location in keys):
+                            raise ValueError('Invalid citation')
                         if len(set(keys)) != len(keys):
                             raise ValueError('Duplicate citation')
                         metadata['secondaryKeywords'] = [value.strip() for value in metadata['secondaryKeywords'] if value.strip()]
@@ -670,20 +697,27 @@ class ArticleAPI:
                 elif 'faq' in a:
                     a['faq'] = [f for f in a['faq'] if any(s['heading'] == f['question'] and f['answer'] in s['paragraphs'] for s in sections)]
             else:
-                if not a['content'] or (a.get('writerContractVersion') and not a.get('evidenceSources')):
-                    raise ApiError(409, 'Chưa có nội dung/nguồn để kiểm lại.')
+                if not a['content']:
+                    raise ApiError(409, 'Chưa có nội dung để kiểm lại.')
+                removed = any(m.get('removedAt') for m in a.get('articleSources', []))
+                if a.get('writerContractVersion') and not a.get('evidenceSources') and not removed:
+                    raise ApiError(409, 'Chưa có nguồn để kiểm lại.')
                 if switched_model:
                     # Recheck the saved draft against its original sources, without mixing model verdicts.
                     a.pop('editorialRequest', None)
-                from ..domains.knowledge.article_sources import attached_sources, sources_for_article
-                if a.get('evidenceSources'):
-                    # Citation markers bind to this order, not a fresh retrieval ranking.
-                    sources = copy.deepcopy(a['evidenceSources'])
+                from ..domains.knowledge.article_sources import attached_sources, source_is_active, sources_for_article
+                if a.get('evidenceSources') or removed:
+                    # Keep historical marker numbers, but never use removed evidence for recheck.
+                    allowed = source_is_active(a)
+                    sources = copy.deepcopy(list(filter(allowed, a.get('evidenceSources', []))))
                     ids = list(a.get('sourceIds') or [s['id'] for s in sources])
+                    active_ids = {s['id'] for s in sources}
                     for source in real_sources(attached_sources(a, state.get('sources', []))):
-                        if source['id'] not in ids:
+                        if allowed(source) and source['id'] not in active_ids:
                             sources.append(copy.deepcopy(source))
-                            ids.append(source['id'])
+                            active_ids.add(source['id'])
+                            if source['id'] not in ids:
+                                ids.append(source['id'])
                     a.update(evidenceSources=sources, sourceIds=ids)
                     if not switched_model:
                         a['brandSnapshot'] = copy.deepcopy(state['brand'])

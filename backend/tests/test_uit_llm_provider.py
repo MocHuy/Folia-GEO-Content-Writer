@@ -403,7 +403,8 @@ def test_main_startup_regression_without_key_error(monkeypatch):
 
     def fake_create_app(*args, **kwargs):
         created_apps.append((args, kwargs))
-        return "fake_app"
+        from types import SimpleNamespace
+        return SimpleNamespace(state=SimpleNamespace(auth=SimpleNamespace()))
 
     def fake_run(app, **kwargs):
         pass

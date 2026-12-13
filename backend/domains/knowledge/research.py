@@ -449,7 +449,7 @@ class ResearchService:
                 chunk['effectiveTrustTier'] = source['effectiveTrustTier']
 
     def search_topic(self, topic, prompts=(), *, on_page=None, queries=None,
-                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational'):
+                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational', source_filter=None):
         from .research_answers import build_queries
         from .source_relation import build_entity_queries
         checkpoint = checkpoint if checkpoint is not None else {}
@@ -492,7 +492,7 @@ class ResearchService:
         # Apply the current domain policy to both sets before relevance checks.
         from backend.newsroom_scope import scoped_sources
         scope = getattr(self.store, 'newsroom_id', 'default')
-        library = real_sources(library_sources)
+        library = list(filter(source_filter, real_sources(library_sources)))
         scoped_library = scoped_sources(library, scope)
         excluded = [s['id'] for s in library if s not in scoped_library]
         if excluded:
@@ -545,7 +545,7 @@ class ResearchService:
                           'domains': list(hosts),
                           'resultCount': result.get('resultCount', len(result['sources'])),
                           'fetchedCount': len(result['sources']), 'cached': result.get('cached', False)})
-            for source in result['sources']:
+            for source in filter(source_filter, result['sources']):
                 all_sources[source.get('snapshotId') or source['id']] = source
                 fingerprint = normalized_content_hash(source['content'])
                 if fingerprint not in seen:

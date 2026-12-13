@@ -86,6 +86,7 @@ export default function ArticleDetail({
   onBack,
   onDirtyChange,
   role,
+  username,
   canPublish,
   newsroomId,
   onSidebarStateChange,
@@ -104,6 +105,7 @@ export default function ArticleDetail({
   onBack: () => void;
   onDirtyChange: (dirty: boolean) => void;
   role: Role;
+  username: string;
   canPublish?: boolean;
   newsroomId?: string;
   onSidebarStateChange?: (state: ArticleSidebarState | null) => void;
@@ -204,7 +206,10 @@ export default function ArticleDetail({
     article.status !== "published" &&
     !!article.content.length &&
     connected;
-  const canManageKnowledge = (role === 'writer' || role === 'owner') && connected && !busy && article.status !== 'published';
+  const canManageKnowledge = (role === 'owner' || (role === 'writer' && (!article.assignment?.writer || article.assignment.writer === username)))
+    && connected && !busy && !pending && article.status !== 'published';
+  const removedSourceIds = new Set(article.articleSources?.filter(m => m.removedAt).map(m => m.sourceId));
+  const activeSourceCount = article.sourceIds.filter(id => !removedSourceIds.has(id)).length;
   const canRevise =
     (role === "writer" || role === "owner") &&
     live &&
@@ -1227,7 +1232,7 @@ export default function ArticleDetail({
                     <button type="button" id="article-sources-tab" role="tab" aria-selected={sideTab === "sources"}
                       aria-controls="article-sources-panel" tabIndex={sideTab === "sources" ? 0 : -1}
                       onClick={() => { setEvidenceOpen(false); setSideTab("sources"); }}>
-                      Nguồn {article.sourceIds.length > 0 && <span className="article-tab-count" aria-hidden="true">{article.sourceIds.length}</span>}
+                      Nguồn {activeSourceCount > 0 && <span className="article-tab-count" aria-hidden="true">{activeSourceCount}</span>}
                     </button>
                   </div>
                   <div id="article-activity-panel" role="tabpanel" aria-labelledby="article-activity-tab" hidden={sideTab !== "activity"}>
@@ -1267,14 +1272,14 @@ export default function ArticleDetail({
                   <div id="article-sources-panel" role="tabpanel" aria-labelledby="article-sources-tab" hidden={sideTab !== "sources"}>
                     <div className="panel-section-heading">
                       <h2 className="sr-only">Nguồn đã dùng</h2>
-                      {article.sourceIds.length > 0 && <p>
+                      {activeSourceCount > 0 && <p>
                         {!live
-                          ? `Bài mẫu dùng ${article.sourceIds.length} nguồn giả lập.`
+                          ? `Bài mẫu dùng ${activeSourceCount} nguồn giả lập.`
                           : article.researchMode === "library"
-                            ? `Dùng ${article.sourceIds.length} nguồn từ kho tài liệu.`
+                            ? `Dùng ${activeSourceCount} nguồn từ kho tài liệu.`
                             : article.researchMode === "web"
-                              ? `Bé Tiêu tìm và Bé Bắp đã chọn lọc ${article.sourceIds.length} nguồn tin cậy.`
-                              : `Bài viết dùng ${article.sourceIds.length} nguồn.`}
+                              ? `Bé Tiêu tìm và Bé Bắp đã chọn lọc ${activeSourceCount} nguồn tin cậy.`
+                              : `Bài viết dùng ${activeSourceCount} nguồn.`}
                       </p>}
                     </div>
                     {article.sourceIds.length > 0 && (
@@ -1296,7 +1301,9 @@ export default function ArticleDetail({
                                       : source.domain || source.collection || "Nguồn nội bộ"}</span>
                                     {source.trustTier && <span className="article-source-tier">Tier {source.trustTier}</span>}
                                   </span>
-                                  {citations > 0 && <small>Được trích ở {citations} câu</small>}
+                                  {removedSourceIds.has(id)
+                                    ? <small>Đã gỡ, giữ để đối chiếu</small>
+                                    : citations > 0 && <small>Được trích ở {citations} câu</small>}
                                 </span>
                                 <ChevronRight size={16} aria-hidden="true" />
                               </button>

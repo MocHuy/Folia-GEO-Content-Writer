@@ -5,7 +5,7 @@ import pytest
 
 from backend.api.errors import ApiError
 from backend.agent.content import digest
-from backend.domains.knowledge.article_sources import attach, attached_sources, ingest, sync_usage
+from backend.domains.knowledge.article_sources import attach, attached_sources, sources_for_article, source_is_active, ingest, sync_usage
 from backend.domains.knowledge.domain_policy import effective_policy
 from backend.domains.knowledge.source_management import SourceManagement, date_match
 from backend.domains.knowledge.source_retrieval import snapshot
@@ -135,6 +135,74 @@ def test_usage_dates_history_and_removed_membership(setup):
     assert count(service.statistics({'history': 'true'}), 'domains', 'example.com') == 1
 
 
+def test_remove_keeps_history_and_other_articles_but_excludes_shared_and_rediscovered_source(setup):
+    from backend.agent.supplemental_research import merge_sources
+
+    store, service = setup
+    shared = source(kind='brand-profile')
+    put(store, shared, ids=('a', 'b'))
+    legacy = source(2)
+    put(store, legacy, ids=('a',), cite=False)
+    with store.atomic_change():
+        a = store.state['articles'][0]
+        a.pop('articleSources')  # Older articles use a projection of evidenceSources.
+        a.update(verification={'id': 'old', 'complete': True}, approval={'id': 'old'},
+                 researchResult={'sources': [shared, legacy]}, writerCheckpoint={'stale': True})
+    row = next(r for r in service.listing({'articleId': 'a'})['urls'] if r['sourceId'] == shared['id'])
+    assert service.mutate_member(dict(articleId='a', membershipId=row['id'], token=row['token'], action='remove'), LEAD) == {'ok': True}
+    restored = Store(store.path)
+    a, b = restored.state['articles']
+    assert [s['id'] for s in sources_for_article(a, restored.state)] == [legacy['id']]
+    assert [s['id'] for s in sources_for_article(b, restored.state)] == [shared['id']]
+    assert a['sourceIds'] == [shared['id'], legacy['id']]
+    assert a['citations'][0]['sourceId'] == shared['id']
+    assert [s['id'] for s in a['evidenceHistory']] == [shared['id']]
+    assert a['verification'] is None and a['approval'] is None and 'writerCheckpoint' not in a
+    assert [s['id'] for s in restored.state['sources']] == [shared['id'], legacy['id']]
+    assert restored.n5.audits('a')[0]['action'] == 'remove-article-source'
+    assert not source_is_active(a)({**shared, 'snapshotId': 'new-version'})
+    another = source(3)
+    assert merge_sources(a, [another]) == [another['id']]
+    assert a['sourceIds'] == [shared['id'], legacy['id'], another['id']]
+    attach(a, shared, kind='brand_material')
+    assert source_is_active(a)(shared)
+
+
+def test_remove_rejects_stale_token_disallowed_roles_and_locked_articles(setup):
+    store, service = setup
+    m = put(store, source())
+    body = dict(articleId='a', membershipId=m['id'], token=digest(m), action='remove')
+    writer = {'username': 'assigned', 'newsroomRole': 'writer'}
+    with store.atomic_change():
+        store.state['articles'][0]['assignment'] = {'writer': 'assigned'}
+    for request, user, expected in (
+        (body, {'username': 'viewer', 'newsroomRole': 'reviewer'}, 403),
+        (body, {**writer, 'username': 'other'}, 403),
+        ({**body, 'token': 'stale'}, writer, 409),
+        ({**body, 'articleId': 'b'}, LEAD, 404),
+    ):
+        with pytest.raises(ApiError) as error:
+            service.mutate_member(request, user)
+        assert error.value.status == expected
+    for status in ('published', 'researching', 'draft'):
+        with store.atomic_change():
+            store.state['articles'][0]['status'] = status
+        if status == 'draft':
+            store.live_activity = {'a': None}
+        with pytest.raises(ApiError) as error:
+            service.mutate_member(body, LEAD)
+        assert error.value.status == 409
+    store.live_activity.clear()
+    job = store.n5.enqueue(kind='wordpress', scope='wordpress:fixture', key='test-job',
+                           payload={'articleId': 'a'}, actor=LEAD['username'])
+    with pytest.raises(ApiError) as error:
+        service.mutate_member(body, LEAD)
+    assert error.value.status == 409 and 'WordPress' in error.value.message
+    store.n5.transition(job['id'], {'awaiting_approval'}, 'cancelled', actor=LEAD['username'])
+    assert service.mutate_member(body, writer) == {'ok': True}
+    assert service.listing()['urls'] == []
+
+
 def test_date_range_uses_saigon_days_and_never_fabricates_legacy_dates():
     assert date_match('2026-12-01T17:00:00Z', {'from': '2026-12-02', 'to': '2026-12-02'})
     assert not date_match('2026-12-01T16:59:59Z', {'from': '2026-12-02'})
@@ -256,3 +324,11 @@ def test_http_management_is_scoped_to_selected_newsroom(tmp_path):
         assert client.get('/api/research/manage/list', headers=other).json()['articles'] == []
         assert client.post('/api/research/manage/categories', headers=other, json=body).status_code == 404
         assert client.get('/api/research/manage/categories', headers=headers).status_code == 405
+    tenant = app.state.newsroom_services.get(rooms[0]['id']).store
+    with tenant.atomic_change():
+        attach(tenant.state['articles'][0], source())
+    [member] = client.get('/api/research/manage/list', headers=headers).json()['urls']
+    remove = dict(articleId=aid, membershipId=member['id'], token=member['token'], action='remove')
+    assert client.post('/api/research/manage/member', headers=other, json=remove).status_code == 404
+    assert client.post('/api/research/manage/member', headers=headers, json=remove).status_code == 200
+    assert client.get('/api/research/manage/list', headers=headers).json()['urls'] == []

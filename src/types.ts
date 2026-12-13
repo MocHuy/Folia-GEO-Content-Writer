@@ -393,7 +393,7 @@ export interface Article {
     sourceKind: 'external_source' | 'brand_material';
     contentStatus: 'not_fetched' | 'ready' | 'fetch_failed';
     tierMode: 'inherited' | 'override'; domainAssessmentId?: string | null;
-    versions: string[]; metadataOverrides?: Record<string, unknown>;
+    versions: string[]; removedAt?: string; metadataOverrides?: Record<string, unknown>;
   }[];
   sourceUsage?: { articleId: string; sourceId: string; snapshotId: string; chunkId: string;
     contentVersion: number; location: string; usedAt: string }[];
@@ -417,6 +417,7 @@ export interface Article {
   tokens?: number;
   cost?: number;
   evidenceSources?: Source[];
+  evidenceHistory?: Source[];
   validationIssues?: string[];
   lastError?: string;
   lastFailure?: { stage: string; code: string } | null;

@@ -665,11 +665,15 @@ export default function App() {
                     article ? (
                       <ArticleDetail
                         role={user.role}
+                        username={user.username}
                         canPublish={room ? room.canPublish : undefined}
                         newsroomId={room?.id}
                         key={`${listKey}:${article.id}`}
                         article={article}
-                        sources={article.evidenceSources || data.sources}
+                        sources={[
+                          ...(article.evidenceSources || data.sources),
+                          ...(article.evidenceHistory || []).filter(source => article.articleSources?.some(m => m.sourceId === source.id && m.removedAt)),
+                        ]}
                         refresh={refresh}
                         notify={setToast}
                         connected={connected}
@@ -701,6 +705,9 @@ export default function App() {
                     <Articles
                       key={listKey}
                       newsroomName={room ? workspaceName : undefined}
+                      deleteFromNewsroom={room?.role === "owner" && room.owner === account?.username
+                        ? { id: room.id, refresh, notify: setToast }
+                        : undefined}
                       brand={room ? data.brand : undefined}
                       workspace={data}
                       connected={connected}

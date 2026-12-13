@@ -2,6 +2,31 @@
   min-width: 0;
 }
 
+.article-list-table .article-table th.article-delete-cell {
+  width: 48px;
+}
+.article-delete-trigger {
+  color: var(--muted);
+}
+.article-delete-trigger:hover:not(:disabled),
+.article-delete-confirm.button-secondary {
+  color: var(--red);
+}
+@media (max-width: 640px) {
+  .article-list-table .article-table tr:has(.article-delete-cell) td.date-cell {
+    grid-column: 1;
+  }
+  .article-list-table .article-table td.article-delete-cell {
+    display: flex;
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+  .article-delete-trigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 /* Editorial getting-started roadmap when a newsroom has no articles yet */
 .newsroom-empty-card {
   border-radius: 12px;

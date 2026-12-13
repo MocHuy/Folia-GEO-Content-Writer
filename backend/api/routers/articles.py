@@ -21,6 +21,13 @@ async def get_article(article_id: str, request: Request):
     return await asyncio.to_thread(api_handlers.dispatch, f"articles/{article_id}", "GET", {}, user)
 
 
+@router.delete("/{article_id}")
+async def delete_article(article_id: str, request: Request):
+    services = getattr(request.state, "services", request.app.state)
+    return await asyncio.to_thread(services.api_handlers.dispatch,
+                                   f"articles/{article_id}", "DELETE", {}, request.state.user)
+
+
 @router.get("/{article_id}/export")
 async def export_article(article_id: str, request: Request):
     api_handlers = getattr(request.state, "services", request.app.state).api_handlers
