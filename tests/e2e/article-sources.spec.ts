@@ -30,8 +30,10 @@ test('article sources prioritize distinct used chunks over date and citation fre
   await page.goto('http://folio.test/');
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: bundle });
-  await expect(page.locator('.article-source-item h3')).toHaveText(['Nguồn dùng ba chunk', 'Nguồn dùng một chunk', 'Nguồn chưa dùng']);
-  await expect(page.locator('.article-source-item').first()).toContainText('3 chunk được dùng');
+  await expect(page.locator('.article-source-item > summary strong')).toHaveText(['Nguồn dùng ba chunk', 'Nguồn dùng một chunk', 'Nguồn chưa dùng']);
+  // Only the first source opens by default; the rest stay collapsed until the reader asks.
+  await expect(page.locator('.article-source-item[open]')).toHaveCount(1);
+  await expect(page.locator('.article-source-item').first()).toHaveAttribute('open', '');
 });
 
 test('compact article evidence and direct URL assessment without search or manual evidence fields', async ({ page }) => {
@@ -59,20 +61,27 @@ test('compact article evidence and direct URL assessment without search or manua
   await page.goto('http://folio.test/');
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: bundle });
-  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(page.locator('.article-source-item > summary strong', { hasText: title })).toBeVisible();
   await expect(page.locator('blockquote')).toHaveText(quote);
-  await expect(page.locator('.article-source-item > a')).toHaveAttribute('href', 'https://baochinhphu.vn/song-xanh');
+  await expect(page.getByRole('link', { name: 'Mở nguồn gốc' })).toHaveAttribute('href', 'https://baochinhphu.vn/song-xanh');
   await expect(page.getByRole('table')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Thêm tài liệu', exact: true })).toHaveCount(1);
+  const add = page.getByRole('button', { name: 'Thêm nguồn', exact: true });
+  await expect(add).toHaveCount(1);
   await expect(page.getByRole('textbox')).toHaveCount(0);
   const list = page.locator('.article-source-list');
   expect(await list.evaluate(element => element.scrollWidth <= element.clientWidth)).toBeTruthy();
   await page.screenshot({ path: '.local/article-sources-compact.png' });
-  await page.getByRole('button', { name: 'Thêm tài liệu', exact: true }).click();
+  // The add form opens above the list; the list stays readable until a source needs review.
+  await add.click();
+  await expect(add).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('combobox')).toHaveCount(0);
-  await page.getByLabel('URL tài liệu', { exact: true }).fill('example.org/bai-viet');
-  await page.getByRole('button', { name: 'Kiểm tra và xét duyệt tên miền', exact: true }).click();
-  await page.getByRole('button', { name: 'Đánh giá tài liệu', exact: true }).click();
+  await expect(list).toBeVisible();
+  await page.getByRole('textbox', { name: 'Đường dẫn tài liệu', exact: true }).fill('example.org/bai-viet');
+  const check = page.getByRole('button', { name: 'Kiểm tra', exact: true });
+  await check.click();
+  const discovery = page.getByRole('complementary', { name: 'Khám phá và xét duyệt tài liệu' });
+  await expect(discovery.getByRole('textbox', { name: 'URL cần đánh giá' })).toHaveValue('example.org/bai-viet');
+  await discovery.getByRole('button', { name: 'Đánh giá tài liệu', exact: true }).click();
   await expect(page.getByText('Đã đưa vào Nguồn tin cậy', { exact: true })).toBeVisible();
   expect(calls.find(call => call.path.endsWith('/assess'))?.body.url).toBe('https://example.org/bai-viet');
   expect(calls.find(call => call.path.endsWith('/decide'))?.body.usageEvidence).toEqual({ evidenceId: 'terms1', quote: 'Research allowed.' });
@@ -80,12 +89,14 @@ test('compact article evidence and direct URL assessment without search or manua
   await expect(page.getByRole('textbox')).toHaveCount(1);
   await expect(list).toBeHidden();
   await page.screenshot({ path: '.local/article-source-assessment.png', fullPage: true });
-  const discovery = page.getByRole('complementary', { name: 'Khám phá và xét duyệt tài liệu' });
   await discovery.getByRole('button', { name: 'Đóng chi tiết' }).click();
-  await expect(page.getByRole('textbox', { name: 'URL tài liệu' })).toHaveValue('example.org/bai-viet');
-  await page.getByRole('complementary', { name: 'Thêm tài liệu' }).getByRole('button', { name: 'Đóng chi tiết' }).click();
+  await expect(discovery).toBeHidden();
   await expect(list).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Thêm tài liệu', exact: true })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Đường dẫn tài liệu', exact: true })).toHaveValue('example.org/bai-viet');
+  await expect(check).toBeFocused();
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await expect(list).toBeVisible();
 });
 
 test('gỡ đúng nguồn sau xác nhận, giữ nguyên khi hủy hoặc lỗi API', async ({ page }) => {
@@ -128,13 +139,14 @@ test('gỡ đúng nguồn sau xác nhận, giữ nguyên khi hủy hoặc lỗi 
   await confirm.click();
   await expect(dialog).toBeHidden();
   await expect(trigger).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Nguồn giữ lại' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Thêm tài liệu', exact: true })).toBeFocused();
+  const kept = page.locator('.article-source-item > summary strong', { hasText: 'Nguồn giữ lại' });
+  await expect(kept).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thêm nguồn', exact: true })).toBeFocused();
   expect(mutations).toEqual(Array(2).fill({ articleId: 'article', membershipId: 'm1', token: 'membership-token', action: 'remove' }));
   await page.goto('http://folio.test/?width=280&readOnly=1');
   await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: bundle });
-  await expect(page.getByRole('heading', { name: 'Nguồn giữ lại' })).toBeVisible();
+  await expect(kept).toBeVisible();
   await expect(page.getByRole('button', { name: /^Gỡ nguồn:/ })).toHaveCount(0);
 });
 
@@ -172,36 +184,31 @@ for (const width of [255, 280, 345]) {
     const list = tab.locator('.article-source-list');
     const saved = tab.getByText('Nguồn đã trích trong bài', { exact: true });
     const intro = tab.getByText('Bài viết dùng 3 nguồn.', { exact: true });
-    const trigger = tab.locator('.article-source-actions').getByRole('button');
-    await expect(list.locator('article')).toHaveCount(3);
+    const trigger = tab.locator('.article-source-actions').getByRole('button', { name: 'Thêm nguồn', exact: true });
+    await expect(list.locator('.article-source-item')).toHaveCount(3);
     await expect(saved).toBeVisible();
     await trigger.click();
 
-    const formPanel = tab.getByRole('complementary', { name: 'Thêm tài liệu' });
-    const heading = formPanel.getByRole('heading', { name: 'Thêm tài liệu' });
-    const url = formPanel.getByRole('textbox', { name: 'URL tài liệu' });
-    await expect(heading).toBeFocused();
-    await expect(list).toBeHidden();
-    await expect(intro).toBeHidden();
-    await expect(saved).toBeHidden();
-    await expect(trigger).toBeHidden();
-    expect(await formPanel.evaluate(panel => Math.abs(panel.getBoundingClientRect().top - panel.closest('[role="tabpanel"]')!.getBoundingClientRect().top))).toBeLessThan(2);
+    // The form opens inline above the list. Nothing in the narrow sidebar may spill sideways.
+    const form = tab.locator('.article-source-add');
+    const url = form.getByRole('textbox', { name: 'Đường dẫn tài liệu', exact: true });
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await expect(form).toBeVisible();
+    await expect(list).toBeVisible();
+    await expect(intro).toBeVisible();
     expect(await tab.evaluate(panel => panel.scrollWidth <= panel.clientWidth)).toBe(true);
-    const box = (await formPanel.boundingBox())!;
-    for (const control of [url, formPanel.getByRole('button', { name: 'Kiểm tra và xét duyệt tên miền' }), formPanel.getByRole('button', { name: 'Thêm tài liệu', exact: true })]) {
+    const box = (await form.boundingBox())!;
+    const formButtons = ['Kiểm tra', 'Hủy', 'Thêm vào bài viết'].map(name => form.getByRole('button', { name, exact: true }));
+    for (const control of [url, ...formButtons]) {
       await expect(control).toBeVisible();
       const field = (await control.boundingBox())!;
-      expect(field.x - box.x).toBeGreaterThanOrEqual(12);
-      expect(box.x + box.width - field.x - field.width).toBeGreaterThanOrEqual(12);
+      expect(field.x).toBeGreaterThanOrEqual(box.x);
+      expect(field.x + field.width).toBeLessThanOrEqual(box.x + box.width + 1);
     }
-    if (width !== 280) {
-      await page.locator('.article-side-column').screenshot({ path: `.local/test-artifacts/article-source-sidebar-${width}.png` });
-      await formPanel.getByRole('button', { name: 'Đóng chi tiết' }).click();
-    } else {
-      await url.press('Escape');
-    }
-    await expect(formPanel).toBeHidden();
+    await page.locator('.article-side-column').screenshot({ path: `.local/test-artifacts/article-source-sidebar-${width}.png` });
+    await form.getByRole('button', { name: 'Hủy', exact: true }).click();
+    await expect(form).toBeHidden();
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(list).toBeVisible();
-    await expect(trigger).toBeFocused();
   });
 }
