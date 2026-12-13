@@ -484,3 +484,68 @@ def test_persona_line_that_says_unknown_is_not_asked_for_again():
     client = TwoStepStub([dict(assignments=[dict(field='name', state='present', segment_id='line-1')])],
                          [candidate([record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1')])])
     assert analyze_brief_two_step(brief, client)['repairs'] == 0
+
+
+def quoted_term_case(line, value, quote):
+    brief = f'Tên thương hiệu: Bút Mây\n{line}'
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                dict(field='forbidden', state='present', segment_id='line-2')])
+    rows = [record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1'),
+            record('forbidden', value, quote, segment_id='line-2')]
+    return brief, TwoStepStub([routing], [candidate(rows)])
+
+
+@pytest.mark.parametrize('quote', ['Không dùng cụm ', "Không dùng cụm 'rẻ nhất'.", 'Không dùng cụm "rẻ nhất".'])
+def test_forbidden_term_in_quotation_marks_keeps_the_source_sentence(quote):
+    # Run 13/12/2026: the first two quotes are what the model returned for the third, three times in a row.
+    brief, client = quoted_term_case('Viết dễ hiểu. Không dùng cụm "rẻ nhất".', ['rẻ nhất'], quote)
+    result = analyze_brief_two_step(brief, client)
+    assert result['repairs'] == 0 and result['profile']['attributes']['forbidden'] == ['rẻ nhất']
+    assert all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])
+
+
+@pytest.mark.parametrize('line, value', [
+    ('Không dùng cụm "rẻ nhất".', ['tốt nhất']),
+    ('Không dùng cụm "rẻ nhất". Đừng viết rẻ nhất.', ['rẻ nhất']),
+])
+def test_forbidden_term_absent_or_ambiguous_still_fails_with_a_readable_message(line, value):
+    brief, client = quoted_term_case(line, value, 'Không dùng cụm ')
+    with pytest.raises(BriefAnalysisError) as caught:
+        analyze_brief_two_step(brief, client)
+    assert caught.value.attempts == 4
+    assert str(caught.value) == 'AI chưa đọc được brief này, hồ sơ chưa thay đổi. Vui lòng thử lại.'
+
+
+def skipped_line_case(line, field, *others):
+    brief = f'Tên thương hiệu: Bút Mây\n{line}'
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                *(dict(field=item, state='present', segment_id='line-2') for item in (field, *others))])
+    return brief, TwoStepStub([routing], [candidate([record('name', 'Bút Mây', 'Tên thương hiệu: Bút Mây', segment_id='line-1')])])
+
+
+@pytest.mark.parametrize('line, field, value', [
+    ('Bút Mây là hãng bút số 1 Việt Nam.', 'claims', 'Bút Mây là hãng bút số 1 Việt Nam.'),
+    ('Cam kết: Bút Mây không lem mực.', 'claims', 'Bút Mây không lem mực.'),
+    ('Website: butmay.example.', 'website_domains', 'butmay.example'),
+    ('Website: https://butmay.example/gioi-thieu', 'website_domains', 'butmay.example'),
+])
+def test_routed_claim_or_website_left_out_by_the_model_is_copied_from_the_brief(line, field, value):
+    # Run 13/12/2026: the claim line was skipped in all three attempts and the whole brief was refused.
+    brief, client = skipped_line_case(line, field)
+    result = analyze_brief_two_step(brief, client)
+    found = result['profile']['attributes'][field]
+    assert result['repairs'] == 0
+    assert found == ([dict(text=value, status='unverified', evidence_refs=[])] if field == 'claims' else [value])
+    assert all(brief[p['start']:p['end']] == p['quote'] for p in result['profile']['provenance'])
+
+
+@pytest.mark.parametrize('line, field, others', [
+    ('Bút Mây bền đẹp. Bút Mây là số 1 Việt Nam.', 'claims', ()),       # which sentence is the claim is unknown
+    ('Bút Mây là hãng bút số 1 Việt Nam.', 'claims', ('description',)),  # the line also holds another field
+    ('Website: butmay.example và butmay2.example.', 'website_domains', ()),
+    ('Website: liên hệ chu@butmay.example.', 'website_domains', ()),
+])
+def test_skipped_line_that_needs_a_choice_is_still_refused(line, field, others):
+    brief, client = skipped_line_case(line, field, *others)
+    with pytest.raises(BriefAnalysisError):
+        analyze_brief_two_step(brief, client)
