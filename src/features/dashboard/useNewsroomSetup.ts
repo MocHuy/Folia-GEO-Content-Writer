@@ -10,10 +10,6 @@ type SavedDedupRun = {
   result?: { prompt_set?: { prompts?: { text?: string }[] } | null };
 };
 
-type WordPressStatus = {
-  connected?: boolean;
-};
-
 export interface NewsroomSetupState {
   promptCount: number;
   hasEnoughPrompts: boolean;
@@ -21,7 +17,6 @@ export interface NewsroomSetupState {
   questionsDone: boolean;
   knowledgeDone: boolean;
   calendarDone: boolean;
-  wordpressDone: boolean;
   completed: number;
   total: number;
   allDone: boolean;
@@ -33,7 +28,6 @@ export function useNewsroomSetup(
 ): NewsroomSetupState {
   const [promptCount, setPromptCount] = useState(0);
   const [calendarCount, setCalendarCount] = useState(0);
-  const [wordpressConnected, setWordpressConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -52,7 +46,6 @@ export function useNewsroomSetup(
     if (!roomId) {
       setPromptCount(0);
       setCalendarCount(0);
-      setWordpressConnected(false);
       setLoaded(false);
       return;
     }
@@ -63,8 +56,7 @@ export function useNewsroomSetup(
     Promise.allSettled([
       api<SavedDedupRun[]>("/b04/runs", { signal: controller.signal, headers }),
       api<unknown[]>("/content-calendars", { signal: controller.signal, headers }),
-      api<WordPressStatus>("/wordpress", { signal: controller.signal, headers }),
-    ]).then(([promptsRes, calendarsRes, wpRes]) => {
+    ]).then(([promptsRes, calendarsRes]) => {
       if (controller.signal.aborted) return;
 
       // Only a set that passed B04 (30 questions, cosine below 0.9) opens the gate, the same sets
@@ -89,10 +81,6 @@ export function useNewsroomSetup(
         setCalendarCount(calendarsRes.value.length);
       }
 
-      if (wpRes.status === "fulfilled" && wpRes.value) {
-        setWordpressConnected(!!wpRes.value.connected);
-      }
-
       setLoaded(true);
     });
 
@@ -104,12 +92,10 @@ export function useNewsroomSetup(
     (workspace?.sourceMembershipCount ?? 0) > 0 ||
     (workspace?.sources?.some((s) => s.origin !== "brand-profile") ?? false);
   const calendarDone = calendarCount > 0 || (workspace?.articles?.length ?? 0) > 0;
-  const wordpressDone = wordpressConnected;
   const completed =
     (questionsDone ? 1 : 0) +
     (knowledgeDone ? 1 : 0) +
-    (calendarDone ? 1 : 0) +
-    (wordpressDone ? 1 : 0);
+    (calendarDone ? 1 : 0);
 
   return {
     promptCount,
@@ -118,9 +104,8 @@ export function useNewsroomSetup(
     questionsDone,
     knowledgeDone,
     calendarDone,
-    wordpressDone,
     completed,
-    total: 4,
-    allDone: completed >= 4,
+    total: 3,
+    allDone: completed >= 3,
   };
 }

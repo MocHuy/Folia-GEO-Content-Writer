@@ -8,9 +8,11 @@ import {
   PanelRightClose,
   History,
   Users,
+  X,
 } from "lucide-react";
 import NewsroomOnboarding from "./NewsroomOnboarding";
 import Activity from "./Activity";
+import { useDrawerContent, useMobileDrawerFocus, useMobileViewport } from "./useMobileDrawer";
 import { ManageNewsroomMembers, NewsroomMembers } from "../newsrooms/members/NewsroomMembers";
 import ArticleComposer from "../articles/ArticleComposer";
 import { ContentCalendar } from "../articles/ContentCalendar";
@@ -52,7 +54,6 @@ export default function WorkspaceHome({
   creating = false,
   onCreatingChange,
   onChoose,
-  onOpenWordPress,
   onRetry,
   navigate,
 }: {
@@ -68,7 +69,6 @@ export default function WorkspaceHome({
   creating?: boolean;
   onCreatingChange?: (creating: boolean) => void;
   onChoose?: (room: Newsroom) => void;
-  onOpenWordPress?: (room: Newsroom) => void;
   onRetry: () => void;
   navigate: (hash: string) => void;
 }) {
@@ -78,6 +78,10 @@ export default function WorkspaceHome({
   const [overview, setOverview] = useState<{ id: string; data?: Overview }>();
   const [drawer, setDrawer] = useState<"profile" | "activity" | null>(null);
   const [membersRevision, setMembersRevision] = useState(0);
+  const shownDrawer = useDrawerContent(drawer);
+  const mobile = useMobileViewport();
+  const closeDrawer = () => setDrawer(null);
+  const mobileFocus = useMobileDrawerFocus(mobile && drawer !== null, closeDrawer);
   const profileOpen = drawer === "profile";
   const activityOpen = drawer === "activity";
   const brand = overview?.id === room?.id ? overview?.data : undefined;
@@ -177,7 +181,6 @@ export default function WorkspaceHome({
                     onOpenSources={() => navigate(`newsrooms/${room.id}/knowledge`)}
                     onOpenQuestions={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
                     onOpenCalendar={() => setDrawer("activity")}
-                    onOpenWordPress={onOpenWordPress ? () => onOpenWordPress(room) : undefined}
                   />
                 ) : (
                   <div className="workspace-home-composer-loading" role="status">
@@ -203,12 +206,24 @@ export default function WorkspaceHome({
               )}
             </div>
 
+            <div className={`workspace-home-drawer-backdrop${drawer ? " is-open" : ""}`}
+              aria-hidden="true" onMouseDown={event => event.preventDefault()} onClick={closeDrawer} />
             <div
+              ref={element => { mobileFocus.panel.current = element; }}
+              role={mobile ? "dialog" : undefined}
+              aria-modal={mobile && drawer ? true : undefined}
+              aria-label={mobile ? (shownDrawer === "activity" ? "Hoạt động" : "Hồ sơ tòa soạn") : undefined}
+              onKeyDown={mobileFocus.onKeyDown}
               className={`workspace-home-drawer${profileOpen || activityOpen ? " is-open" : ""}`}
               inert={!profileOpen && !activityOpen}
             >
+              <div className="workspace-home-drawer-toolbar">
+                <strong>{shownDrawer === "activity" ? "Hoạt động" : "Hồ sơ tòa soạn"}</strong>
+                <button type="button" className="icon-button" data-drawer-close
+                  aria-label="Đóng bảng bên phải" onClick={closeDrawer}><X size={18} aria-hidden="true" /></button>
+              </div>
               <div className="workspace-home-drawer-inner">
-                {activityOpen ? (
+                {shownDrawer === "activity" ? (
                   <>
                     <div id="workspace-home-dossier" hidden />
                     <div id="workspace-home-activity" className="workspace-home-activity-stack">
@@ -285,7 +300,7 @@ export default function WorkspaceHome({
                     )}
                   </div>
                 </aside>
-                {profileOpen && room.role === "owner" && (
+                {shownDrawer === "profile" && room.role === "owner" && (
                   <aside className="workspace-home-profile is-side workspace-home-members"
                     aria-labelledby="workspace-home-members-title" tabIndex={0}>
                     <div className="workspace-home-profile-top">

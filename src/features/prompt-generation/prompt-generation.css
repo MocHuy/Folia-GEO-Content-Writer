@@ -566,6 +566,8 @@
   font-variant-numeric: tabular-nums;
 }
 
+.prompt-mobile-field { display: none; }
+
 /* The table scrolls inside its frame so the header row stays visible over 30 or more questions. */
 .prompt-table-scroll {
   max-width: 100%;

@@ -869,3 +869,324 @@ for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-revie
     }
   });
 }
+
+test("mobile Home slides its three drawers without extending the page", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 400, height: 658 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const account = { username: `mobile_${Date.now().toString(36)}`, password: "password123" };
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  const created = await page.request.post("/api/newsrooms", { data: { name: "Tòa soạn điện thoại", brand: { name: "Thương hiệu điện thoại", ...brandDetails } } });
+  expect(created.status()).toBe(201);
+  await page.route("**/api/b04/inputs", route => route.fulfill({ json: [{
+    key: "offline-prompts", origin: "authored_fixture", brand: { name: "Thương hiệu điện thoại" },
+    prompt_set: JSON.parse(readFileSync("data/runtime/b04-trial-prompts.json", "utf8")),
+  }] }));
+  await page.goto("/#home");
+  const profile = page.getByRole("button", { name: "Hồ sơ tòa soạn", exact: true });
+  const activity = page.getByRole("button", { name: "Hoạt động", exact: true });
+  const burger = page.getByRole("button", { name: "Mở thanh điều hướng", exact: true });
+  const right = page.locator(".workspace-home-drawer");
+  const left = page.locator(".ws-sidebar-drawer");
+  await expect(profile).toBeVisible();
+  await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeEnabled();
+  await expect(page.getByText("Enter để tạo", { exact: true })).toHaveCount(0);
+  const translate = (locator: typeof right) => locator.evaluate(element => {
+    const transform = getComputedStyle(element).transform;
+    return transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m41;
+  });
+  const pageHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+  const height = await pageHeight();
+  expect(await translate(right)).toBeGreaterThan(0);
+  expect(await translate(left)).toBeLessThan(0);
+
+  await profile.click();
+  const profileDrawer = page.getByRole("dialog", { name: "Hồ sơ tòa soạn", exact: true });
+  await expect(profileDrawer.getByRole("button", { name: "Đóng bảng bên phải" })).toBeFocused();
+  await expect(profileDrawer.getByRole("heading", { name: "Thành viên", exact: true })).toBeVisible();
+  await expect.poll(() => translate(right)).toBe(0);
+  expect((await profileDrawer.boundingBox())!.x).toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath("profile-drawer-mobile.png") });
+  await page.keyboard.press("Escape");
+  await expect(profile).toBeFocused();
+  await expect.poll(() => translate(right)).toBeGreaterThan(0);
+
+  await activity.click();
+  const activityDrawer = page.getByRole("dialog", { name: "Hoạt động", exact: true });
+  await expect(activityDrawer.getByRole("heading", { name: "Hoạt động gần đây" })).toBeVisible();
+  await expect(activityDrawer.getByRole("heading", { name: "Lịch nội dung" })).toBeVisible();
+  await expect.poll(() => translate(right)).toBe(0);
+  await page.mouse.click(12, 300);
+  await expect(activity).toBeFocused();
+  await expect.poll(() => translate(right)).toBeGreaterThan(0);
+
+  await burger.click();
+  const navigation = page.getByRole("dialog", { name: "Thanh điều hướng di động" });
+  await expect(navigation.getByRole("button", { name: "Đóng thanh điều hướng" })).toBeFocused();
+  await expect.poll(() => translate(left)).toBe(0);
+  expect((await navigation.boundingBox())!.x).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath("navigation-drawer-mobile.png") });
+  await page.keyboard.press("Escape");
+  await expect(burger).toBeFocused();
+  await expect.poll(() => translate(left)).toBeLessThan(0);
+  expect(await pageHeight()).toBe(height);
+  const emptyTail = await page.locator(".composer-suggestions").evaluate(el =>
+    document.documentElement.scrollHeight - Math.max(innerHeight, el.getBoundingClientRect().bottom + scrollY));
+  expect(emptyTail).toBeLessThanOrEqual(24);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(400);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => right.evaluate(el => getComputedStyle(el).transitionDuration)).toBe("0s");
+  await expect.poll(() => left.evaluate(el => getComputedStyle(el).transitionDuration)).toBe("0s");
+});
+
+test("notification popover stays by the bell on mobile and desktop", async ({ page }) => {
+  const account = { username: `bell_${Date.now().toString(36)}`, password: "password123" };
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  const room = await page.request.post("/api/newsrooms", { data: { name: "Tòa soạn thử",
+    brand: { name: "Thương hiệu thử", ...brandDetails } } });
+  expect(room.ok()).toBeTruthy();
+  await page.route("**/api/newsrooms/invitations", route => route.fulfill({ json: [{
+    id: "example", newsroomName: "Tòa soạn thử", invitedBy: "test", role: "writer", canPublish: false,
+  }] }));
+  await page.setViewportSize({ width: 400, height: 658 });
+  await page.goto("/#home");
+  for (const width of [400, 1280]) {
+    await page.setViewportSize({ width, height: 658 });
+    const bell = page.getByRole("button", { name: /^Thông báo, 1 lời mời mới$/ });
+    const popover = page.getByRole("dialog", { name: "Thông báo", exact: true });
+    await bell.click();
+    await expect(popover.getByRole("button", { name: "Từ chối", exact: true })).toBeVisible();
+    await expect(popover).toHaveAttribute("popover", "auto");
+    const box = (await popover.boundingBox())!;
+    const anchor = (await bell.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(Math.min(Math.abs(box.y - anchor.y - anchor.height), Math.abs(anchor.y - box.y - box.height))).toBeLessThanOrEqual(12);
+    await page.keyboard.press("Escape");
+    await expect(popover).not.toBeVisible();
+    await expect(bell).toBeFocused();
+  }
+});
+
+test("empty Knowledge list and all tabs fit on a narrow phone", async ({ page }, testInfo) => {
+  const account = { username: `knowledge_${Date.now().toString(36)}`, password: "password123" };
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  const response = await page.request.post("/api/newsrooms", { data: { name: "Tòa soạn nguồn",
+    brand: { name: "Thương hiệu nguồn", ...brandDetails } } });
+  expect(response.ok()).toBeTruthy();
+  const room = await response.json();
+  await page.route("**/api/research/manage/list**", route => route.fulfill({ json: { domains: [], urls: [], topics: [], articles: [] } }));
+  await page.goto(`/#newsrooms/${room.id}/knowledge`);
+  for (const width of [320, 400]) {
+    await page.setViewportSize({ width, height: 658 });
+    const tabs = page.getByRole("navigation", { name: "Kho tri thức", exact: true });
+    await expect(tabs.getByRole("button", { name: "Tài liệu thương hiệu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Thêm tài liệu", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^URL/ }).click();
+    const empty = page.getByText("Chưa có tài liệu phù hợp", { exact: true });
+    await expect(empty).toBeVisible();
+    const box = (await empty.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThanOrEqual(4);
+    expect(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.screenshot({ path: testInfo.outputPath("knowledge-mobile.png") });
+});
+
+
+test("populated Knowledge tabs and controls stay inside the phone viewport", async ({ page }, testInfo) => {
+  const account = { username: `knowledge_full_${Date.now().toString(36)}`, password: "password123" };
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  const response = await page.request.post("/api/newsrooms", { data: { name: "Tòa soạn tài liệu",
+    brand: { name: "Thương hiệu nguồn", ...brandDetails } } });
+  expect(response.ok()).toBeTruthy();
+  const room = await response.json();
+  const title = "Hồ sơ tài liệu dùng thử trên giao diện điện thoại";
+  const host = "tailieu-thu-nghiem-ten-mien-dai.example.test";
+  const article = { id: "test-article", title: "Chọn sản phẩm phù hợp cho nhu cầu sử dụng hằng ngày" };
+  await page.route("**/api/research/manage/list**", route => route.fulfill({ json: {
+    urls: [{ id: "test-url", articleId: article.id, articleTitle: article.title, domain: host,
+      title, categories: [], citations: [], sourceKind: "external_source", contentStatus: "ready", cited: true },
+      { id: "test-url-2", articleId: article.id, articleTitle: article.title, domain: host,
+        title: "Tài liệu dùng thử thứ hai", categories: [], citations: [], sourceKind: "external_source", contentStatus: "ready", cited: false }],
+    domains: [{ domain: host, categories: [], policyStatus: "allowlist", urlCount: 2, articleCount: 1, citingArticleIds: [article.id] }],
+    articles: [article], topics: [],
+  } }));
+  await page.route("**/api/research/manage/stats**", route => route.fulfill({ json: {
+    domains: [{ label: host, count: 1, records: [{ articleId: article.id, articleTitle: article.title }] }],
+  } }));
+  await page.route("**/api/research/manage/detail", route => route.fulfill({ json: { usedExcerpts: [], history: [] } }));
+  await page.goto(`/#newsrooms/${room.id}/knowledge`);
+  const tabs = page.getByRole("navigation", { name: "Kho tri thức", exact: true });
+  for (const width of [320, 393, 430]) {
+    await page.setViewportSize({ width, height: 852 });
+    const aligned = async (selector: string) => {
+      const item = page.locator(selector).first();
+      await expect(item).toBeVisible();
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+      expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    };
+    await tabs.getByRole("button", { name: "Danh sách tài liệu" }).click();
+    await page.getByRole("button", { name: /^URL/ }).click();
+    await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible();
+    await aligned(".source-page-header");
+    const add = page.getByRole("button", { name: "Thêm tài liệu", exact: true });
+    await expect(add).toHaveCount(1);
+    const addBox = (await add.boundingBox())!;
+    const switchBox = (await page.locator(".source-kind-tabs").boundingBox())!;
+    expect(addBox.x).toBeGreaterThan(switchBox.x + switchBox.width);
+    expect(Math.abs(addBox.y + addBox.height / 2 - switchBox.y - switchBox.height / 2)).toBeLessThan(2);
+    await aligned(".source-toolbar-end");
+    await aligned(".source-table-wrap");
+    await page.getByRole("button", { name: "Chi tiết " + title, exact: true }).click();
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: /^Tên miền/ }).click();
+    await expect(page.getByRole("button", { name: host, exact: true })).toBeVisible();
+    await aligned(".source-table-wrap");
+    const citations = page.getByRole("button", { name: `1 bài trích dẫn từ ${host}`, exact: true });
+    await expect(citations).toBeVisible();
+    const citationBox = (await citations.boundingBox())!;
+    const hostBox = (await page.getByRole("button", { name: host, exact: true }).boundingBox())!;
+    expect(Math.abs(citationBox.y - hostBox.y)).toBeLessThan(4);
+    expect(citationBox.x).toBeGreaterThanOrEqual(hostBox.x + hostBox.width);
+    const detailBox = (await page.getByRole("button", { name: "Chi tiết " + host, exact: true }).boundingBox())!;
+    expect(detailBox.x).toBeGreaterThanOrEqual(citationBox.x + citationBox.width);
+    if (width === 393) await page.screenshot({ path: testInfo.outputPath("knowledge-domains.png") });
+    if (width === 393) {
+      await citations.click();
+      await expect(page.getByRole("heading", { name: `${host} (1)`, exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: article.title, exact: true })).toBeVisible();
+    }
+    await tabs.getByRole("button", { name: "Thống kê" }).click();
+    await expect(add).toHaveCount(0);
+    await expect(page.getByRole("button", { name: host + ": 1 bài" })).toBeVisible();
+    await aligned(".source-stat-grid");
+    await page.getByText("Bộ lọc thống kê", { exact: false }).first().click();
+    await aligned(".source-view-popover");
+    const filter = await page.locator(".source-view-menu > summary").boundingBox();
+    const popover = await page.locator(".source-view-popover").boundingBox();
+    expect(popover!.y).toBeGreaterThan(filter!.y + filter!.height);
+    await page.getByRole("button", { name: "Xong", exact: true }).click();
+    if (width === 393) await page.screenshot({ path: testInfo.outputPath("knowledge-stats.png") });
+    await tabs.getByRole("button", { name: "Tài liệu thương hiệu" }).click();
+    await expect(add).toHaveCount(0);
+    await aligned(".source-shared-content");
+    if (width === 393) await page.screenshot({ path: testInfo.outputPath("knowledge-brand.png") });
+  }
+  await page.setViewportSize({ width: 1280, height: 852 });
+  await tabs.getByRole("button", { name: "Danh sách tài liệu" }).click();
+  await page.getByRole("button", { name: /^URL/ }).click();
+  const cards = page.locator(".source-data-table tbody tr");
+  await expect(cards).toHaveCount(2);
+  const firstCard = (await cards.first().boundingBox())!;
+  const secondCard = (await cards.last().boundingBox())!;
+  expect(secondCard.y).toBe(firstCard.y);
+  expect(secondCard.x).toBeGreaterThan(firstCard.x + firstCard.width);
+  await expect(cards.first().locator(".source-card-label").filter({ hasText: "Độ tin cậy" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1280);
+  await page.screenshot({ path: testInfo.outputPath("knowledge-desktop-cards.png") });
+  await page.getByRole("button", { name: "Chi tiết " + title, exact: true }).click();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+});
+
+test("account profile omits the shortcut reference on phone and desktop", async ({ page }) => {
+  expect((await page.request.post("/api/auth/login", { data: { username: "user", password: "123" } })).ok()).toBeTruthy();
+  await page.goto("/#profile");
+  const profile = page.locator(".profile-page-container");
+  for (const width of [393, 1280]) {
+    await page.setViewportSize({ width, height: 852 });
+    await expect(profile.getByRole("button", { name: "Hướng dẫn sử dụng" })).toHaveCount(0);
+    await expect(profile.getByRole("button", { name: "Cài đặt tài khoản" })).toBeVisible();
+    await expect(profile.getByRole("button", { name: "Đổi mật khẩu" })).toHaveCount(0);
+    await expect(profile.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+    await expect(profile.getByText("Phím tắt và điều hướng")).toHaveCount(0);
+    await expect(profile.locator("kbd")).toHaveCount(0);
+  }
+});
+
+test("profile updates its displayed account code and changes password with an email OTP", async ({ page }, testInfo) => {
+  const username = `account_${Date.now().toString(36)}`;
+  const email = `${username}@example.org`;
+  const credentials = { username, password: "account-original123" };
+  expect((await page.request.post("/api/auth/otp", { data: { email } })).ok()).toBeTruthy();
+  const mailbox = async () => (await (await page.request.get("/api/__qa/otp", { params: { email } })).json()).otp;
+  const OTP = await mailbox();
+  expect((await page.request.post("/api/auth/register", {
+    data: { ...credentials, email, displayName: "Tên cũ", otp: OTP },
+  })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: credentials })).ok()).toBeTruthy();
+  await page.setViewportSize({ width: 393, height: 852 });
+  const created = await page.request.post("/api/newsrooms", { data: {
+    name: "Tòa soạn xác thực", brand: { name: "Thương hiệu hồ sơ", ...brandDetails },
+  } });
+  expect(created.ok()).toBeTruthy();
+  const { id } = await created.json();
+  await page.goto(`/#newsrooms/${id}/profile`);
+  const profile = page.locator(".profile-page-container");
+  await expect(profile.getByRole("heading", { name: "Không gian làm việc" })).toBeVisible();
+  await expect(profile.getByText("Bạn quản lý thành viên, hồ sơ và quy trình duyệt của tòa soạn.")).toHaveCount(0);
+  const accountCard = profile.locator(".profile-user-card");
+  const workCard = profile.locator(".profile-workspace-card");
+  const mobileAccount = (await accountCard.boundingBox())!;
+  const mobileWork = (await workCard.boundingBox())!;
+  expect(mobileWork.y).toBeGreaterThan(mobileAccount.y + mobileAccount.height);
+  await profile.getByRole("button", { name: "Cài đặt tài khoản", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Cài đặt tài khoản" });
+  const code = `${username}-moi`;
+  await edit.getByLabel("Tên hiển thị").fill("Tên mới");
+  await edit.getByLabel("Mã tài khoản").fill(code);
+  await edit.getByLabel("Mật khẩu hiện tại").fill(credentials.password);
+  await edit.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(profile.getByText(`@${code}`, { exact: true })).toBeVisible();
+  await expect(profile.getByRole("heading", { name: "Tên mới", exact: true })).toBeVisible();
+  await page.reload();
+  await expect(profile.getByText(`@${code}`, { exact: true })).toBeVisible();
+  await profile.getByRole("button", { name: "Cài đặt tài khoản", exact: true }).click();
+  const change = page.getByRole("dialog", { name: "Cài đặt tài khoản" });
+  await change.getByRole("button", { name: "Đổi mật khẩu", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(change.getByText(email, { exact: true })).toBeVisible();
+  await expect(change.getByLabel("Mật khẩu mới", { exact: true })).toHaveCount(0);
+  const sendCode = change.getByRole("button", { name: "Gửi mã OTP" });
+  const verify = change.getByRole("button", { name: "Xác nhận mật khẩu" });
+  await expect(sendCode).toBeDisabled();
+  await change.getByLabel("Mật khẩu hiện tại").fill("mật khẩu sai");
+  await verify.click();
+  await expect(change.getByRole("alert")).toContainText("Mật khẩu hiện tại không đúng");
+  await expect(sendCode).toBeDisabled();
+  await change.getByLabel("Mật khẩu hiện tại").fill(credentials.password);
+  await verify.click();
+  await expect(sendCode).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath("account-otp-mobile.png") });
+  await sendCode.click();
+  await expect(change.getByText("Đã gửi mã 6 số.", { exact: false })).toBeVisible();
+  const codeFromEmail = await mailbox();
+  const password = "account-updated123";
+  await change.getByLabel("Mật khẩu mới", { exact: true }).fill(password);
+  await change.getByLabel("Nhập lại mật khẩu mới", { exact: true }).fill(password);
+  const save = change.getByRole("button", { name: "Lưu mật khẩu mới" });
+  await change.getByLabel("Mã OTP").fill("12345");
+  await expect(save).toBeDisabled();
+  await change.getByLabel("Mã OTP").fill(codeFromEmail);
+  await save.click();
+  await expect(change).toHaveCount(0);
+  await expect(profile.getByText("Đã đổi mật khẩu.", { exact: false })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 852 });
+  const desktopAccount = (await accountCard.boundingBox())!;
+  const desktopWork = (await workCard.boundingBox())!;
+  expect(desktopAccount.y).toBe(desktopWork.y);
+  expect(Math.abs(desktopAccount.width - desktopWork.width)).toBeLessThan(2);
+  expect(Math.abs(desktopAccount.height - desktopWork.height)).toBeLessThan(2);
+  await page.screenshot({ path: testInfo.outputPath("account-desktop-balanced.png") });
+  await expect(profile.getByText(`@${code}`, { exact: true })).toBeVisible();
+  expect((await page.request.post("/api/auth/login", { data: { username: code, password: credentials.password } })).status()).toBe(401);
+  expect((await page.request.post("/api/auth/login", { data: { username: code, password } })).ok()).toBeTruthy();
+});

@@ -3138,27 +3138,98 @@ body[data-layout-footer="b"] .foot-base > span:last-child{text-align:right}
         background: var(--paper)
       }
 
+      .nav-login-mobile, .nav-dismiss { display: none; }
+
       @media(max-width:820px) {
+        :root { --nav-h: 68px; }
+        #cursor { display: none; }
+        .nav { padding-inline: clamp(12px, 4vw, 24px); gap: 8px; }
+        .nav .brand { gap: 9px; min-width: 0; flex: 1 1 auto; }
+        .nav .brand img { width: 32px; height: 32px; flex: none; }
+        .nav .brand-tx { min-width: 0; }
+        .nav .brand-tx b { font-size: 22px; }
+        .nav .brand-tx i { white-space: nowrap; }
+        .nav-login-mobile {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-height: 44px;
+          padding-inline: 12px;
+          border: 1px solid var(--rule-day);
+          border-radius: 8px;
+          color: var(--vermilion);
+          font-size: 12px;
+          font-weight: 600;
+          white-space: nowrap;
+          flex: none;
+        }
+        .nav-login-mobile:hover, .nav-login-mobile:focus-visible { background: var(--paper); }
+        .nav.menu-open .nav-login-mobile { visibility: hidden; }
+        .nav-burger {
+          z-index: 3;
+          width: 44px;
+          height: 44px;
+          margin-left: 0;
+          border-radius: 8px;
+        }
+        .nav-burger i { right: 11px; }
+        .nav-burger i:nth-child(1) { top: 17px; width: 22px; }
+        .nav-burger i:nth-child(2) { top: 24px; width: 15px; }
+        .nav-burger.active i:nth-child(n) { top: 21px; width: 22px; }
+        .nav-dismiss {
+          display: block;
+          position: fixed;
+          inset: 0;
+          z-index: 1;
+          visibility: hidden;
+          pointer-events: none;
+        }
+        .nav.menu-open .nav-dismiss { visibility: visible; pointer-events: auto; }
         .nav-links {
+          z-index: 2;
+          inset: 8px 8px 8px auto;
+          width: min(84vw, 360px);
+          padding: calc(var(--nav-h) + 5px) clamp(16px, 5vw, 28px) max(18px, env(safe-area-inset-bottom));
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          border: 1px solid var(--rule-day);
+          border-radius: 14px;
           background: var(--paper);
-          border-color: var(--rule-day)
+          background: color-mix(in srgb, var(--paper) 76%, transparent);
+          backdrop-filter: blur(5px);
+          -webkit-backdrop-filter: blur(5px);
+          box-shadow: 0 12px 36px rgba(42, 30, 23, .16);
         }
-
         .nav-links .nav-link {
-          border-color: var(--rule-day)
+          flex-shrink: 0;
+          min-height: 48px;
+          padding: 15px 0;
+          border-color: var(--rule-day);
+          color: var(--text);
+          font-size: 17px;
         }
-
-        .nav-links .nav-link .alt {
-          color: var(--text-secondary)
-        }
-
+        .nav-links .nav-link .alt { display: none; }
         .nav-links .folia-account {
-          color: var(--vermilion)
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          align-self: stretch;
+          min-height: 44px;
+          margin-top: 18px;
+          border-radius: 8px;
+          background: var(--vermilion);
+          color: var(--paper);
+          font-size: 13px;
+          font-weight: 600;
         }
-
+        .nav-links .folia-account:hover { color: var(--paper); }
         .hero::before {
           background: linear-gradient(90deg, rgba(28, 29, 28, .28), transparent)
         }
+      }
+      @media(max-width:350px) {
+        .nav .brand-tx i { display: none; }
+        .nav-login-mobile { padding-inline: 9px; }
       }
   </style>
 </head>
@@ -3186,17 +3257,19 @@ body[data-layout-footer="b"] .foot-base > span:last-child{text-align:right}
             <img alt="" height="34" src="../../favicon.svg" width="34" />
             <span class="brand-tx"><b>Folia</b><i>GEO Content Writer Agent</i></span>
           </a>
-          <nav class="nav-links" id="navlinks">
-            <a class="nav-link" data-cursor="" href="#gate"><span>Nghiên cứu</span><span class="alt">Nghiên
+          <button type="button" class="nav-dismiss" aria-label="Đóng menu" tabindex="-1"></button>
+          <nav class="nav-links" id="navlinks" aria-label="Điều hướng chính">
+            <a class="nav-link" data-cursor="" href="#gate"><span>Nghiên cứu</span><span class="alt" aria-hidden="true">Nghiên
                 cứu</span></a>
-            <a class="nav-link" data-cursor="" href="#pathways"><span>Cách làm việc</span><span class="alt">Cách làm
+            <a class="nav-link" data-cursor="" href="#pathways"><span>Cách làm việc</span><span class="alt" aria-hidden="true">Cách làm
                 việc</span></a>
-            <a class="nav-link" data-cursor="" href="#lessons"><span>Khả năng</span><span class="alt">Khả
+            <a class="nav-link" data-cursor="" href="#lessons"><span>Khả năng</span><span class="alt" aria-hidden="true">Khả
                 năng</span></a>
-            <a class="nav-link" data-cursor="" href="#eternity"><span>Bắt đầu</span><span class="alt">Bắt đầu</span></a>
+            <a class="nav-link" data-cursor="" href="#eternity"><span>Bắt đầu</span><span class="alt" aria-hidden="true">Bắt đầu</span></a>
             <a class="folia-account" data-folia-nav="login" href="#login">Đăng nhập</a>
           </nav>
-          <button aria-label="Menu" class="nav-burger" data-cursor=""><i></i><i></i></button>
+          <a class="nav-login-mobile" data-folia-nav="login" href="#login">Đăng nhập</a>
+          <button type="button" aria-label="Mở menu" aria-controls="navlinks" aria-expanded="false" class="nav-burger" data-cursor=""><i></i><i></i></button>
         </header>
         <div class="page" id="top">
           <!-- ============================================================ hero -->
@@ -6432,11 +6505,15 @@ void main () {
               const dots = $$('#rail button');
               const links = $$('.nav-link');
               const burger = $('.nav-burger');
-              const closeMenu = () => {
+              const menu = $('#navlinks');
+              const closeMenu = (restoreFocus = false) => {
+                if (!nav.classList.contains('menu-open')) return;
                 nav.classList.remove('menu-open');
                 burger.classList.remove('active');
                 burger.setAttribute('aria-expanded', 'false');
+                burger.setAttribute('aria-label', 'Mở menu');
                 document.documentElement.classList.remove('nav-open');
+                if (restoreFocus && vpW() <= 820) burger.focus({ preventScroll: true });
               };
               const setMenu = open => {
                 /* clear the scroll-hide before the sheet opens: leaving it set would ease
@@ -6445,7 +6522,9 @@ void main () {
                 nav.classList.toggle('menu-open', open);
                 burger.classList.toggle('active', open);
                 burger.setAttribute('aria-expanded', String(open));
+                burger.setAttribute('aria-label', open ? 'Đóng menu điều hướng' : 'Mở menu');
                 document.documentElement.classList.toggle('nav-open', open);
+                if (open) menu.querySelector('a')?.focus({ preventScroll: true });
               };
               burger.setAttribute('aria-controls', 'navlinks');
               burger.setAttribute('aria-expanded', 'false');
@@ -6453,8 +6532,9 @@ void main () {
                 if (vpW() > 820) return;
                 setMenu(!nav.classList.contains('menu-open'));
               });
-              links.forEach(link => link.addEventListener('click', closeMenu));
-              addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(); });
+              $('.nav-dismiss').addEventListener('click', () => closeMenu(true));
+              menu.querySelectorAll('a').forEach(link => link.addEventListener('click', () => closeMenu()));
+              addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(true); });
               addEventListener('resize', () => { if (vpW() > 820) closeMenu(); }, { passive: true });
               /* Which chapter each link actually points at, read off its href. The old
                  rule was positional — link i lit for section i+1 — which silently assumed
@@ -6945,7 +7025,8 @@ void main () {
             const link = event.target.closest('[data-folia-nav]');
             if (!link) return;
             event.preventDefault();
-            parent.postMessage({ type: 'folia:public:navigate', page: link.dataset.foliaNav }, location.origin);
+            if (parent === window) location.assign('../../#' + link.dataset.foliaNav);
+            else parent.postMessage({ type: 'folia:public:navigate', page: link.dataset.foliaNav }, location.origin);
           });
           document.querySelectorAll('[data-chip]').forEach(function (el, i) {
             el.tabIndex = 0; el.setAttribute('role', 'button');

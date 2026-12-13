@@ -297,6 +297,7 @@ test("one action generates, saves and starts dedup exactly once", async ({
 }) => {
   await mount(page, false, true);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
   await page.getByLabel("Chủ đề được chọn").fill("Chọn túi đi học");
   await page
@@ -346,6 +347,7 @@ test("a failed run says why and offers one retry", async ({ page }) => {
   await page.setContent('<html><body></body></html>');
   await page.evaluate(() => Object.assign(window, { jobFailure: true }));
   await mount(page, false, true);
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
   await page.getByLabel("Chủ đề được chọn").fill("Chọn túi đi học");
   await page.getByRole("button", { name: "Tạo bộ câu hỏi", exact: true }).click();
@@ -361,7 +363,7 @@ test("opening a saved workflow never starts provider calls automatically", async
   await mount(page, false, true, true);
   await expect(
     page.getByRole("button", { name: "Dùng hồ sơ này" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await expect(
     page.getByText("Cần bạn rà soát các cặp câu", { exact: true }),
@@ -893,4 +895,64 @@ test('a UC01 round run in two halves is shown as one round', async () => {
   expect(round.cases!.find(row=>row.case_id==='injection')!.run_id).toBe('trial-x-r1a');
   // Overlapping cases mean two different rounds, so nothing is joined.
   expect(joinHalves([half('a',['full']),half('b',['full'])])).toHaveLength(2);
+});
+
+test("saved question controls and full questions fit the mobile page", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(() => Object.assign(window, { workflow: true, restored: true, reuseQuestions: true, olderQuestionSet: true, jobRunning: false }));
+  await page.addScriptTag({ content: bundle });
+  await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") + fontCss });
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  const sheet = page.locator(".brand-questions-sheet");
+  const currentSet = sheet.locator(".brand-sets-current");
+  const table = sheet.getByRole("region", { name: "Bảng câu hỏi", exact: true });
+  const actions = sheet.locator(".brand-sets-actions button");
+  await expect(currentSet.locator("strong")).toHaveText("Pha trà tại nhà");
+  await expect(sheet.getByRole("combobox", { name: "Bộ câu hỏi", exact: true })).toHaveCount(0);
+  await expect(sheet.getByText("Bộ câu hỏi cũ", { exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /^Xóa bộ / })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /^Đổi tên bộ / })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đo độ hiện diện", exact: true })).toBeVisible();
+  await sheet.getByRole("button", { name: "Tạo lại bộ câu hỏi", exact: true }).click();
+  await page.getByRole("button", { name: "Hủy tạo bộ mới", exact: true }).click();
+  await expect(currentSet.locator("strong")).toHaveText("Pha trà tại nhà");
+  await expect(table.locator(".prompt-row-question").first()).toBeVisible();
+  await expect(sheet.getByRole("list", { name: "Tiến trình tạo bộ câu hỏi" })).toHaveCount(0);
+  await expect(sheet.getByText(/hồ sơ v1/i)).toHaveCount(0);
+  for (const width of [320, 393, 501]) {
+    await page.setViewportSize({ width, height: 852 });
+    const boundary = (await sheet.boundingBox())!;
+    for (const control of [currentSet, ...await actions.all()]) {
+      const bounds = (await control.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(boundary.x);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(boundary.x + boundary.width + 1);
+    }
+    const row = table.locator("tbody tr").first();
+    const number = (await row.locator(".prompt-row-id").boundingBox())!;
+    const question = (await row.locator(".prompt-row-question").boundingBox())!;
+    await expect(row.getByText("Từ khóa", { exact: true })).toBeVisible();
+    await expect(row.getByText("Chủ đề", { exact: true })).toBeVisible();
+    const person = (await row.locator(".prompt-row-persona-cell").boundingBox())!;
+    const intentBadge = (await row.locator(".prompt-row-intent-cell").boundingBox())!;
+    expect(Math.abs(person.x - question.x)).toBeLessThan(2);
+    expect(Math.abs(person.y - intentBadge.y)).toBeLessThan(2);
+    expect(Math.abs(number.y - question.y)).toBeLessThan(2);
+    expect(number.x + number.width).toBeLessThan(question.x);
+    expect(await table.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await table.evaluate(el => el.clientWidth + 1));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 393, height: 852 });
+  const stats = sheet.getByRole("button", { name: /^Thống kê/ });
+  await stats.click();
+  await expect(sheet.getByRole("region", { name: "Thống kê bộ câu hỏi" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Đóng thống kê" }).click();
+  const intent = sheet.getByRole("combobox", { name: "Ý định", exact: true });
+  const allRows = await table.locator("tbody tr").count();
+  await intent.selectOption({ index: 1 });
+  await expect.poll(() => table.locator("tbody tr").count()).toBeLessThan(allRows);
+  await intent.selectOption({ index: 0 });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath("saved-question-set-mobile.png") });
 });

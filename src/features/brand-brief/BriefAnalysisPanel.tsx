@@ -114,7 +114,7 @@ function SourceQuotes({ profile }: { profile: Profile }) {
 
 /** Stateless integration boundary: no fetch, storage, or automatic profile save. */
 export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initialResult, onUseProfile, onReadyProfileChange,
-  onEdit, editButtonRef, clarify, usingProfile = false }: {
+  onEdit, editButtonRef, clarify, usingProfile = false, showUseAction = true }: {
   analyze: BriefAnalyzer;
   mode: "fixture" | "provider";
   sampleBrief?: string;
@@ -126,6 +126,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
   /** Saves answers straight into a profile that has no brief, without AI. */
   clarify?: (saved: NonNullable<BriefAnalysisResult["saved"]>, attributes: Record<string, unknown>) => Promise<BriefAnalysisResult>;
   usingProfile?: boolean;
+  showUseAction?: boolean;
 }) {
   const id = useId();
   // Only a brief the user wrote is shown for editing; a profile built from the newsroom fields has no brief.
@@ -362,11 +363,11 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
               {mode === "provider" && result.origin !== "fixture" && result.saved && onEdit && <button ref={editButtonRef} type="button"
                 className="button button-secondary" disabled={dirty || busy || websiteBusy || usingProfile || !!additions.length}
                 onClick={() => onEdit(result)}><Pencil size={14} aria-hidden="true" />Chỉnh sửa</button>}
-              {result.saved && onUseProfile && <button type="button" className="button button-primary"
+              {showUseAction && result.saved && onUseProfile && <button type="button" className="button button-primary"
                 disabled={!readyProfile || usingProfile} aria-describedby={`${id}-use-hint`}
                 onClick={() => onUseProfile(profile)}>Dùng hồ sơ này <ArrowRight size={16} aria-hidden="true" /></button>}
             </div>
-            {onUseProfile && <p id={`${id}-use-hint`}>Áp dụng cho bài viết, câu hỏi và đo độ hiện diện. Các bài liên quan sẽ cần kiểm tra lại khi hồ sơ thay đổi.</p>}
+            {showUseAction && onUseProfile && <p id={`${id}-use-hint`}>Áp dụng cho bài viết, câu hỏi và đo độ hiện diện. Các bài liên quan sẽ cần kiểm tra lại khi hồ sơ thay đổi.</p>}
           </div>
         </header>
         {required.length > 0 && <p className="brief-callout"><AlertCircle size={15} aria-hidden="true" />

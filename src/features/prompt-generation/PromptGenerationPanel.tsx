@@ -337,8 +337,9 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   </details>;
   return <section className="prompt-generation" aria-label="Sinh và kiểm tra bộ câu hỏi" aria-busy={locked}>
     {/* A supplied set is shown under the brand line already on the page; fixtures keep their label. */}
-    {(!suppliedResult || mode === "fixture") && !integratedForm && <div className="prompt-toolbar">
-      <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ v{brand.version}</span>
+    {(!suppliedResult || mode === "fixture") && !integratedForm &&
+      (!compact || compactHeaderRight || mode === "fixture") && <div className="prompt-toolbar">
+      {(!compact || mode === "fixture") && <span className="prompt-profile-name">{brand.attributes.name || "Chưa có tên thương hiệu"}, hồ sơ v{brand.version}</span>}
       {mode === "fixture" && <span className="prompt-mode">{suppliedResult ? "Bộ câu hỏi mẫu" : "Mẫu offline, không gọi AI"}</span>}
       {mode === "fixture" && sampleTopics.length > 0 && <button className="button" type="button" disabled={busy}
         onClick={() => edit(sampleTopics.join("\n"))}>Điền chủ đề mẫu</button>}
@@ -792,7 +793,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         </div>
         <div className={`prompt-results-body${statsShown ? " has-stats" : ""}`}>
         {stats}
-        <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table>
+        <div className="prompt-table-scroll" role="region" aria-label="Bảng câu hỏi" tabIndex={0}><table role="table">
           <caption className="sr-only">Bộ câu hỏi và vi phạm theo từng câu</caption>
           <colgroup>
             <col className="col-id" />
@@ -805,34 +806,39 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             {dedupResult && !finalOnly && <col className="col-state" />}
             {showIssuesCol && <col className="col-issues" />}
           </colgroup>
-          <thead>
-            <tr>
-              <th>{finalOnly ? "#" : "ID"}</th>
-              <th>Câu hỏi</th>
-              <th>Từ khóa</th>
-              <th>Chân dung</th>
-              <th>Ý định</th>
-              <th>Chủ đề</th>
-              <th>Nhắc tên</th>
-              {dedupResult && !finalOnly && <th>Lọc trùng</th>}
-              {showIssuesCol && <th>Vi phạm</th>}
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">{finalOnly ? "#" : "ID"}</th>
+              <th scope="col" role="columnheader">Câu hỏi</th>
+              <th scope="col" role="columnheader">Từ khóa</th>
+              <th scope="col" role="columnheader">Chân dung</th>
+              <th scope="col" role="columnheader">Ý định</th>
+              <th scope="col" role="columnheader">Chủ đề</th>
+              <th scope="col" role="columnheader">Nhắc tên</th>
+              {dedupResult && !finalOnly && <th scope="col" role="columnheader">Lọc trùng</th>}
+              {showIssuesCol && <th scope="col" role="columnheader">Vi phạm</th>}
             </tr>
           </thead>
-          <tbody>{filtered.map((p, index) => <tr key={`${p.id}-${index}`}>
-            <td className="prompt-row-id" title={p.id}>{finalOnly ? index + 1 : promptIdLabel(p.id, manualIds)}</td>
-            <td className="prompt-row-question">{p.text}
+          <tbody role="rowgroup">{filtered.map((p, index) => {
+            const keywords = p.keywords?.join(", ") || "Chưa có";
+            const persona = brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona;
+            const mention = mentionsBrand(p) ? "Có" : "Không";
+            const issue = showIssuesCol ? issueSummary(issues.filter(i => i.prompt_id === p.id)) : undefined;
+            return <tr role="row" key={`${p.id}-${index}`}>
+            <td role="cell" className="prompt-row-id" title={p.id}>{finalOnly ? index + 1 : promptIdLabel(p.id, manualIds)}</td>
+            <td role="cell" className="prompt-row-question">{p.text}
               {isManualPrompt(p.id) && <span className="prompt-row-manual">Tự thêm</span>}</td>
-            <td className="prompt-row-keywords">{p.keywords?.length
-              ? p.keywords.join(", ") : <span className="prompt-row-muted">Chưa có</span>}</td>
-            <td><PersonaCell full={brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona} /></td>
-            <td><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td>
-            <td className="prompt-row-topic" title={p.topic}><span className="prompt-row-topic-clamp">{p.topic}</span></td>
-            <td className="prompt-row-brand">{(report?.detected_mentions?.find(x => x.prompt_id === p.id)?.mentions_brand ?? p.mentions_brand) ? "Có" : <span className="prompt-row-muted">Không</span>}</td>
-            {dedupResult && !finalOnly && <td>{keptIds.has(p.id) ? <span className="prompt-row-state is-kept">Giữ</span>
+            <td role="cell" className="prompt-row-keywords"><span className="prompt-mobile-field" aria-hidden="true">Từ khóa</span>{p.keywords?.length ? keywords : <span className="prompt-row-muted">{keywords}</span>}</td>
+            <td role="cell" className="prompt-row-persona-cell"><span className="prompt-mobile-field" aria-hidden="true">Chân dung</span><PersonaCell full={persona} /></td>
+            <td role="cell" className="prompt-row-intent-cell"><span className="prompt-mobile-field" aria-hidden="true">Ý định</span><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td>
+            <td role="cell" className="prompt-row-topic" title={p.topic}><span className="prompt-mobile-field" aria-hidden="true">Chủ đề</span><span className="prompt-row-topic-clamp">{p.topic}</span></td>
+            <td role="cell" className="prompt-row-brand"><span className="prompt-mobile-field" aria-hidden="true">Nhắc tên</span>{mentionsBrand(p) ? mention : <span className="prompt-row-muted">{mention}</span>}</td>
+            {dedupResult && !finalOnly && <td role="cell" className="prompt-row-review"><span className="prompt-mobile-field" aria-hidden="true">Lọc trùng</span>{keptIds.has(p.id) ? <span className="prompt-row-state is-kept">Giữ</span>
               : droppedIds.has(p.id) ? <span className="prompt-row-state is-dropped">Loại vì trùng</span>
                 : <span className="prompt-row-state">{dedupResult.status === "passed" ? "Dự phòng chưa dùng" : "Chưa kết luận"}</span>}</td>}
-            {showIssuesCol && <td>{issueSummary(issues.filter(i => i.prompt_id === p.id)) || <span className="prompt-row-ok">{report ? "Đạt" : "Chưa kiểm tra"}</span>}</td>}
-          </tr>)}</tbody>
+            {showIssuesCol && <td role="cell" className="prompt-row-review"><span className="prompt-mobile-field" aria-hidden="true">Vi phạm</span>{issue || <span className="prompt-row-ok">{report ? "Đạt" : "Chưa kiểm tra"}</span>}</td>}
+          </tr>;
+          })}</tbody>
         </table>
           {!filtered.length && <p className="prompt-table-empty">Không có câu hỏi khớp bộ lọc.</p>}
         </div>

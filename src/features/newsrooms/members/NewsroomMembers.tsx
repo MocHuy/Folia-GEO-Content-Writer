@@ -58,6 +58,7 @@ const recipientStatus: Record<Recipient["status"], string> = {
 type Member = {
   username: string;
   displayName?: string;
+  accountCode?: string;
   role: Newsroom["role"];
   canPublish: boolean;
 };
@@ -149,7 +150,7 @@ export function NewsroomMembers({ newsroomId, inline = false }: { newsroomId: st
         const deadline = window.setTimeout(() => controller.abort(), 10000);
         try {
           const result = await api<{ available: boolean }>("/auth/check", {
-            method: "POST", body: JSON.stringify({ username: recipient.username }), signal: controller.signal,
+            method: "POST", body: JSON.stringify({ username: recipient.username, purpose: "invite" }), signal: controller.signal,
           });
           if (typeof result.available !== "boolean") throw new Error("Kết quả kiểm tra không hợp lệ.");
           updateRecipient(recipient.username, { status: result.available ? "missing" : "found" });
@@ -305,7 +306,7 @@ export function NewsroomMembers({ newsroomId, inline = false }: { newsroomId: st
           <span className="member-avatar" aria-hidden="true">{(member.displayName || member.username).trim().slice(0, 1).toUpperCase()}</span>
           <div className="newsroom-member-identity">
             <strong>{member.displayName || member.username}</strong>
-            <small>@{member.username}</small>
+            <small>@{member.accountCode || member.username}</small>
           </div>
           {member.role === "owner" ? <span className="member-owner-label">Chủ tòa soạn</span> : inline ? (
             <span className="member-inline-role">{roleOptions[member.role]}</span>

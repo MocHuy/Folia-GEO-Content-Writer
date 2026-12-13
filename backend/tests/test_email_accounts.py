@@ -113,3 +113,95 @@ def test_invites_by_email_survive_restart_and_expire(tmp_path):
     assert guest.post("/api/newsrooms/invitations/" + invitations[0]["id"] + "/respond",
                       json={"decision": "decline"}).is_success
     assert guest.get("/api/newsrooms").json() == []
+
+
+def test_account_change_keeps_memberships_and_uses_verified_email_otp(tmp_path):
+    app = create_app(tmp_path / "account-settings.db")
+    mailbox = []
+    app.state.auth.send_mail = lambda *args: mailbox.append(args)
+    user = TestClient(app, base_url="http://localhost")
+    prior_session = TestClient(app, base_url="http://localhost")
+    address = "account@example.org"
+    credentials = {"username": "FirstCode", "password": "old-password123"}
+    assert user.get("/api/auth/account").status_code == 401
+    assert user.post("/api/auth/account/password/otp").status_code == 401
+    assert user.post("/api/auth/otp", json={"email": address}).is_success
+    register_otp = re.search(r"\d{6}", mailbox[-1][2])[0]
+    assert user.post("/api/auth/register", json={**credentials, "email": address, "displayName": "Tên đầu", "otp": register_otp}).is_success
+    assert user.post("/api/auth/login", json=credentials).is_success
+    assert prior_session.post("/api/auth/login", json=credentials).is_success
+    room = user.post("/api/newsrooms", json=room_payload("Tòa soạn xác thực")).json()["id"]
+    profile_url = "/api/auth/account"
+    assert user.get(profile_url).json()["verifiedEmail"] == address
+    changes = {"displayName": "Tên mới", "accountCode": "New.Code"}
+    assert user.patch(profile_url, json=changes).status_code == 400
+    assert user.patch(profile_url, json={**changes, "currentPassword": "wrong"}).status_code == 403
+    valid = {**changes, "currentPassword": credentials["password"]}
+    assert user.patch(profile_url, json={**valid, "accountCode": "ADMIN"}).status_code == 409
+    assert user.patch(profile_url, json=valid, headers={"X-Folio-Newsroom": "unused"}).json() == {
+        "username": "FirstCode", "role": "member", "accountCode": "New.Code", "displayName": "Tên mới",
+    }
+    assert user.get("/api/newsrooms").json()[0]["id"] == room
+    assert user.get(f"/api/newsrooms/{room}/members").json()[0]["accountCode"] == "New.Code"
+    stranger = TestClient(app, base_url="http://localhost")
+    assert stranger.post("/api/auth/login", json=credentials).status_code == 401
+    assert not stranger.post("/api/auth/check", json={"username": "firstcode"}).json()["available"]
+    assert stranger.post("/api/auth/check", json={"username": "firstcode", "purpose": "invite"}).json()["available"]
+    assert not stranger.post("/api/auth/check", json={"username": "new.code", "purpose": "invite"}).json()["available"]
+    route = "/api/auth/account/password"
+    assert user.post(route + "/otp", json={}).status_code == 403
+    assert user.post(route + "/verify", json={"currentPassword": "wrong"}).status_code == 403
+    verified = user.post(route + "/verify", json={"currentPassword": credentials["password"]})
+    assert verified.is_success
+    proof = verified.json()["proof"]
+    assert prior_session.post(route + "/otp", json={"proof": proof}).status_code == 403
+    assert user.post(route + "/otp", json={"proof": proof, "email": "not-the-user@example.org"}).is_success
+    assert mailbox[-1][0] == address
+    code = re.search(r"\d{6}", mailbox[-1][2])[0]
+    wrong = "000000" if code != "000000" else "111111"
+    assert user.post(route + "/otp", json={"proof": proof}).status_code == 429
+    assert user.post(route, json={"otp": wrong, "password": "new-password123", "proof": proof}).status_code == 400
+    assert prior_session.get("/api/auth/me").is_success
+    assert user.post(route, json={"otp": code, "password": "new-password123", "proof": proof}).is_success
+    assert user.get("/api/auth/me").is_success
+    assert prior_session.get("/api/auth/me").status_code == 401
+    assert user.post(route, json={"otp": code, "password": "new-password456", "proof": proof}).status_code == 403
+    assert stranger.post("/api/auth/login", json={"username": "new.code", "password": credentials["password"]}).status_code == 401
+    assert stranger.post("/api/auth/login", json={"username": "new.code", "password": "new-password123"}).is_success
+    assert stranger.post("/api/auth/login", json={"username": address, "password": "new-password123"}).is_success
+
+
+def test_password_change_code_expires_and_limits_attempts(tmp_path):
+    app = create_app(tmp_path / "password-code.db")
+    client = TestClient(app, base_url="http://localhost")
+    mailbox = []
+    app.state.auth.send_mail = lambda *args: mailbox.append(args)
+    address = "expiry@example.org"
+    assert client.post("/api/auth/login", json={"username": "user", "password": "123"}).is_success
+    route = "/api/auth/account/password"
+    assert client.post(route + "/verify", json={"currentPassword": "123"}).status_code == 409
+    assert not mailbox
+    assert client.post("/api/auth/otp", json={"email": address}).is_success
+    code = re.search(r"\d{6}", mailbox[-1][2])[0]
+    user = {"username": "expiring", "password": "old-password", "email": address, "displayName": "Thử mã", "otp": code}
+    assert client.post("/api/auth/register", json=user).is_success
+    assert client.post("/api/auth/login", json=user).is_success
+    for _ in range(5):
+        assert client.post(route + "/verify", json={"currentPassword": "wrong"}).status_code == 403
+    assert client.post(route + "/verify", json={"currentPassword": user["password"]}).status_code == 429
+    with app.state.store.connect() as db:
+        db.execute("UPDATE password_change_attempts SET window_start=0")
+    proof = client.post(route + "/verify", json={"currentPassword": user["password"]}).json()["proof"]
+    assert client.post(route + "/otp", json={"proof": proof}).is_success
+    code = re.search(r"\d{6}", mailbox[-1][2])[0]
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        assert client.post(route, json={"otp": wrong, "password": "new-password", "proof": proof}).status_code == 400
+    assert client.post(route, json={"otp": code, "password": "new-password", "proof": proof}).status_code == 400
+    with app.state.store.connect() as db:
+        db.execute("UPDATE password_change_codes SET sent_at=0")
+    assert client.post(route + "/otp", json={"proof": proof}).is_success
+    code = re.search(r"\d{6}", mailbox[-1][2])[0]
+    with app.state.store.connect() as db:
+        db.execute("UPDATE password_change_codes SET sent_at=0")
+    assert client.post(route, json={"otp": code, "password": "new-password", "proof": proof}).status_code == 400

@@ -74,14 +74,14 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Bài viết", exact: true })).not.toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByRole("button", { name: "Bài viết", exact: true }).and(navigation.locator('[aria-current="page"]'))).toHaveCount(0);
   await page.getByRole("button", { name: "Nhập brief mới", exact: true }).click();
   await page.getByRole("textbox", { name: "Brief thương hiệu" }).fill("Mộc Trà hướng dẫn người mới pha trà tại nhà.");
   await page.getByRole("button", { name: "Phân tích brief" }).click();
   const useProfile = page.getByRole("button", { name: "Dùng hồ sơ này" });
   await page.route("**/api/brand-profiles/*/versions/*/preview", route =>
     route.fulfill({ json: { canActivate: false } }));
-  await expect(useProfile).toBeDisabled();
+  await expect(useProfile).toHaveCount(0);
   await page.getByText(/Thông tin có thể bổ sung sau/).click();
   await expect(page.getByRole("textbox", { name: "Khẩu hiệu" })).toHaveValue("");
   const persona = page.getByRole("textbox", { name: "Chân dung khách hàng" });
@@ -90,9 +90,10 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await save.click();
   await expect(page.getByRole("alert")).toContainText("Chưa lưu được thông tin bổ sung.");
   await expect(persona).toHaveValue("Lan cần học cách pha trà.");
-  await expect(useProfile).toBeDisabled();
+  await expect(useProfile).toHaveCount(0);
   await save.click();
-  await expect(useProfile).toBeEnabled();
+  await expect(useProfile).toHaveCount(0);
+  await navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await useProfile.click();
   await expect(page).toHaveURL(/\/prompt-dedup$/);
   await expect(navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toHaveAttribute("aria-current", "page");
@@ -120,7 +121,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByRole("checkbox", { name: /Tôi đồng ý gửi câu hỏi/ })).toHaveCount(0);
   // The saved set folds the topic form to one line; the pre-dedup table moves into a closed fold.
   await expect(page.getByLabel("Chủ đề được chọn")).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(["Pha trà tại nhà"]);
+  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveAttribute("title", "Pha trà tại nhà");
 
   await page.route("**/api/b04/config", route => route.fulfill({
     json: {
@@ -149,25 +150,21 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     }]
   }));
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem")).toHaveText(updatedPromptSet.topics);
+  await expect.poll(() => page.getByRole("list", { name: "Chủ đề đã dùng" }).getByRole("listitem").evaluateAll(items => items.map(item => item.title))).toEqual(updatedPromptSet.topics);
   await expect(page.getByRole("cell", { name: updatedPromptSet.prompts[0].text, exact: true })).toBeVisible();
-  await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(page.getByRole("region", { name: "Câu hỏi khách hàng" }).getByRole("button", { name: "Đo độ hiện diện" })).toBeVisible();
-  await expect(page.getByText("1 bộ đã lưu", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Tạo bộ câu hỏi mới" }).click();
+  await expect(progress).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Câu hỏi khách hàng" }).getByRole("button", { name: "Đo độ hiện diện" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Tạo lại bộ câu hỏi" }).click();
   await expect(page.getByLabel("Chủ đề được chọn")).toHaveValue("");
   await page.getByRole("button", { name: "Hủy tạo bộ mới" }).click();
-  await expect(savedStep).toHaveAttribute("data-state", "done");
-  const setPicker = page.getByRole("combobox", { name: "Bộ câu hỏi", exact: true });
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Pha trà tại nhà: \d+ câu, Đã lưu$/);
+  await expect(progress).toHaveCount(0);
+  const setTitle = page.locator(".brand-sets-current strong");
+  await expect(setTitle).toHaveText("Pha trà tại nhà");
   await page.getByRole("button", { name: /^Đổi tên bộ / }).click();
   await page.getByRole("textbox", { name: "Tên bộ câu hỏi" }).fill("  Bộ   mùa hè ");
   await page.getByRole("button", { name: "Lưu tên" }).click();
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè: \d+ câu, Đã lưu$/);
-  await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Xác nhận xóa bộ câu hỏi" })).toContainText("Kết quả các lần đo đã dùng bộ này vẫn được giữ.");
-  await page.getByRole("button", { name: "Giữ lại" }).click();
-  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(setTitle).toHaveText("Bộ mùa hè");
+  await expect(page.getByRole("button", { name: /^Xóa bộ / })).toHaveCount(0);
 
   const questionsRegion = page.getByRole("region", { name: "Câu hỏi khách hàng" });
   await expect(dedupPanel).toHaveCount(0);
@@ -179,19 +176,9 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByText("Cần câu trả lời riêng: Một câu hỏi cách pha, một câu hỏi cách bảo quản.", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("Chi tiết kiểm tra B04", { exact: true })).toHaveCount(0);
-  await expect(savedStep).toHaveAttribute("data-state", "done");
-  await expect(setPicker.locator("option:checked")).toHaveText(/^Bộ mùa hè: /);
+  await expect(progress).toHaveCount(0);
+  await expect(setTitle).toHaveText("Bộ mùa hè");
   await expect(page.getByLabel("Vòng bổ sung khi loại trùng")).toHaveCount(0);
-
-  // Deleting the only set returns the page to the first-run generator, also after a reload.
-  await page.getByRole("button", { name: "Xóa bộ Bộ mùa hè" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Xóa bộ", exact: true }).click();
-  await expect(setPicker).toHaveCount(0);
-  await expect(page.getByLabel("Chủ đề được chọn")).toBeEditable();
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(setPicker).toHaveCount(0);
-  await expect(page.getByLabel("Chủ đề được chọn")).toBeEditable();
-
 
   // A 29-row result with no review pairs must still allow a manual addition.
   const retained = filtered.prompts.slice(0, 29);
@@ -242,7 +229,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   const manualCheck = manualForm.getByRole("button", { name: "Kiểm tra câu vừa nhập" });
   await manualCheck.click();
   await expect(manualForm).toHaveCount(0);
-  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(progress).toHaveCount(0);
   await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(dedupPanel).toHaveCount(0);
@@ -280,7 +267,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   const resumeButton = page.getByRole("button", { name: "Tiếp tục xử lý" });
   await expect(resumeButton).toBeEnabled();
   await resumeButton.click();
-  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(progress).toHaveCount(0);
   await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   // Human decisions below 0.9 are saved; high-cosine pairs cannot bypass acceptance.
@@ -358,7 +345,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page.getByText("Đang giữ 30 câu", { exact: true })).toBeVisible();
   await expect(saveReview).toBeEnabled();
   await saveReview.click();
-  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(progress).toHaveCount(0);
   await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(dedupPanel).toHaveCount(0);
@@ -397,7 +384,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(migrateButton).toBeEnabled();
   await expect(page.getByRole("radio", { name: "Giữ cả hai" })).toHaveCount(0);
   await migrateButton.click();
-  await expect(savedStep).toHaveAttribute("data-state", "done");
+  await expect(progress).toHaveCount(0);
   await expect(page.getByText("Đạt lọc trùng: bộ câu hỏi v2", { exact: true })).toHaveCount(0);
 
   await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
@@ -595,9 +582,8 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
   await expect(page.getByText("Phiên bản này có thông tin chỉnh sửa thủ công.", { exact: false })).toBeVisible();
   // A manual version not yet applied cannot feed question generation.
   await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
-  await expect(page.getByText("Cần một hồ sơ thương hiệu đã xác nhận trước khi sinh câu hỏi.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Hồ sơ thương hiệu v2 đã sẵn sàng/)).toBeVisible();
   await expect(page.getByLabel("Chủ đề được chọn")).toHaveCount(0);
-  await page.getByRole("button", { name: "Mở hồ sơ thương hiệu", exact: true }).click();
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
   await expect(page.getByLabel("Chủ đề được chọn")).toBeVisible();
   const current = await (await page.request.get("/api/workspace", { headers })).json();
@@ -652,6 +638,7 @@ test("B02 automatically previews the homepage and only saves checked information
   await page.getByRole("checkbox", { name: new RegExp(text) }).check();
   await save.click();
   await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
   await expect(page.getByText(`Mộc Trà, hồ sơ v${replacement.version}`, { exact: true })).toBeVisible();
 });

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   ArrowLeft,
-  ArrowRight,
   ChevronRight,
   CircleAlert,
   ExternalLink,
   Loader2,
   MousePointer2,
   PencilLine,
+  PanelRightOpen,
   Play,
   RefreshCw,
   RotateCcw,
@@ -28,6 +28,8 @@ import PassageComment, {
 import { AgentDocumentMark } from "./AgentDocumentMark";
 import { agentByNode, articleAgents, type ArticleAgent } from "./articleAgents";
 import ArticleActivity from "./ArticleActivity";
+import ArticleToolsDrawer from "./ArticleToolsDrawer";
+import { useMobileViewport } from "../dashboard/useMobileDrawer";
 import ResearchDisclosure from "./ResearchDisclosure";
 import RefreshProposalPanel from "./RefreshProposalPanel";
 import AIRefreshForm from "./AIRefreshForm";
@@ -82,8 +84,6 @@ export default function ArticleDetail({
   connected,
   aiConfigured,
   researchConfigured,
-  librarySourceCount,
-  onOpenSources,
   onOpenSettings,
   onBack,
   onDirtyChange,
@@ -101,8 +101,6 @@ export default function ArticleDetail({
   connected: boolean;
   aiConfigured: boolean;
   researchConfigured: boolean;
-  librarySourceCount: number;
-  onOpenSources: () => void;
   onOpenSettings: () => void;
   onBack: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -126,7 +124,12 @@ export default function ArticleDetail({
   const [pending, setPending] = useState("");
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [requestQueued, setRequestQueued] = useState(false);
-  const [followAgent, setFollowAgent] = useState(false);
+  const [followAgent, setFollowAgent] = useState(true);
+  const mobile = useMobileViewport();
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsOpenRef = useRef(false);
+  toolsOpenRef.current = mobile && toolsOpen;
+  const closeTools = () => setToolsOpen(false);
   const [sourceOpen, setSourceOpen] = useState<Source | null>(null);
   const [error, setError] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
@@ -137,9 +140,6 @@ export default function ArticleDetail({
   const outlineDirty = useRef(false);
   const proposalDirty = useRef(false);
   const documentRef = useRef<HTMLDivElement>(null);
-  const [researchMode, setResearchMode] = useState(
-    article.researchMode ?? (researchConfigured ? "web" : "library"),
-  );
   const [evidenceSource, setEvidenceSource] = useState<Source | null>(null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [sideTab, setSideTab] = useState<"activity" | "review" | "sources">("activity");
@@ -210,9 +210,7 @@ export default function ArticleDetail({
     (live && !!visibleOutline));
   const showActivity =
     activeTab === "document";
-  const sourceReady =
-    !live ||
-    (researchMode === "web" ? researchConfigured : librarySourceCount > 0);
+  const sourceReady = !live || researchConfigured;
   const canEdit =
     (role === "writer" || role === "owner") &&
     live &&
@@ -270,7 +268,7 @@ export default function ArticleDetail({
     unresolved[0] ||
     article.claims[0];
   useEffect(() => {
-    if (!followAgent || !activity || activeTab !== "document") return;
+    if (!followAgent || !activity || activeTab !== "document" || toolsOpenRef.current) return;
     const frame = requestAnimationFrame(() => {
       const target = documentRef.current?.querySelector(".agent-selection");
       target?.scrollIntoView({
@@ -311,6 +309,7 @@ export default function ArticleDetail({
       }
       markEditorDirty(false);
       setTab(next);
+      setToolsOpen(false);
       setEditLocation(undefined);
       setEditClaimId(undefined);
       setEditorOpen(false);
@@ -323,6 +322,7 @@ export default function ArticleDetail({
   function openPublicationReview() {
     if (!switchTab("document")) return;
     setSideTab("review");
+    if (mobile) setToolsOpen(true);
     setLocationMessage("");
     requestAnimationFrame(() => {
       const reviewTab = document.getElementById("article-review-tab");
@@ -366,6 +366,7 @@ export default function ArticleDetail({
     if (source) {
       setEvidenceOpen(true);
       setSideTab("review");
+      if (mobile) setToolsOpen(true);
       requestAnimationFrame(() =>
         document
           .getElementById("article-evidence-panel")
@@ -398,6 +399,7 @@ export default function ArticleDetail({
         ? "Đã mở đoạn chứa khẳng định. Câu có thể đã thay đổi."
         : "Không tìm thấy câu trong bản thảo hiện tại. Hãy đối chiếu nội dung câu và nguồn.");
       if (target) {
+        closeTools();
         target.tabIndex = -1;
         target.scrollIntoView({ block: "center" });
         target.focus({ preventScroll: true });
@@ -415,6 +417,7 @@ export default function ArticleDetail({
     if (editorOpen && location !== "article") {
       setEditClaimId(undefined);
       setEditLocation({ value: location });
+      closeTools();
       return;
     }
     if (editorOpen) {
@@ -431,6 +434,7 @@ export default function ArticleDetail({
               document.querySelectorAll<HTMLElement>("[data-location]"),
             ).find((element) => element.dataset.location === location);
       if (target) {
+        closeTools();
         const details = target.closest("details");
         if (details) details.open = true;
         target.tabIndex = -1;
@@ -448,7 +452,7 @@ export default function ArticleDetail({
     setPending(name);
     setError("");
     try {
-      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode, ...payload };
+      const runOptions = resumeWriting ? { resumeWriting: true } : { researchMode: "web", ...payload };
       const refreshOptions = name.startsWith("refresh")
         ? {
             proposalId: article.refreshProposal?.id,
@@ -482,9 +486,19 @@ export default function ArticleDetail({
   const articleHeading = (
     <>
     <header className="article-heading article-desk-heading">
-      <button type="button" className="text-link article-back" onClick={onBack}>
-        <ArrowLeft size={14} aria-hidden="true" /> Về danh sách bài viết
-      </button>
+      <div className="article-heading-actions">
+        <button type="button" className="text-link article-back" onClick={onBack}>
+          <ArrowLeft size={14} aria-hidden="true" /> Về danh sách bài viết
+        </button>
+        {mobile && showActivity && (
+          <button type="button" className="button article-tools-trigger"
+            aria-label="Tiến độ và trao đổi" aria-haspopup="dialog"
+            aria-expanded={toolsOpen} aria-controls="article-tools-drawer" onClick={() => setToolsOpen(true)}>
+            <span>Tiến độ</span>
+            <PanelRightOpen size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       <h1>
         <AgentDocumentMark
           text={
@@ -600,6 +614,7 @@ export default function ArticleDetail({
     const location = block?.dataset.location;
     setEditLocation(location ? { value: location } : undefined);
     setEditorOpen(true);
+    closeTools();
   }
 
   async function handleStop() {
@@ -635,7 +650,7 @@ export default function ArticleDetail({
     setPending("restart");
     setError("");
     try {
-      await post(`/articles/${article.id}/run`, { researchMode });
+      await post(`/articles/${article.id}/run`, { researchMode: "web" });
       await refresh();
     } catch (err) {
       setError((err as Error).message);
@@ -667,6 +682,7 @@ export default function ArticleDetail({
     setRewriteModalOpen(false);
     setEvidenceOpen(false);
     setSideTab("activity");
+    if (mobile) setToolsOpen(true);
     setComposerDraft({
       id: Date.now(),
       recipient: rewriteRecipient,
@@ -759,6 +775,31 @@ export default function ArticleDetail({
     };
   }, [onSidebarStateChange, sidebarActionsRef]);
 
+  const workflowToc = showWorkflow && !editing && draft.content.length > 0 && (
+    <ArticleToc
+      sections={draft.content}
+      documentRef={documentRef}
+      onNavigate={mobile ? closeTools : undefined}
+      onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
+    />
+  );
+  const workflowRail = showWorkflow ? (
+    <aside className="article-workbench-rail" aria-label="Tạo bản thảo">
+      <ArticleWorkflow
+        article={article}
+        onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
+        followControl={running && live && (
+          <button type="button" className="follow-agent" aria-pressed={followAgent}
+            onClick={() => setFollowAgent(!followAgent)}>
+            <MousePointer2 size={13} aria-hidden="true" />
+            <span>Theo dõi con trỏ</span>
+            <span className="follow-agent-indicator" aria-hidden="true" />
+          </button>
+        )}
+      />
+      {!mobile && workflowToc}
+    </aside>
+  ) : null;
   return (
     <>
       <Modal open={article.researchConsent?.status === 'pending' && canEdit} onOpenChange={(open) => {
@@ -852,34 +893,10 @@ export default function ArticleDetail({
           </div>
         </div>
       </Modal>
-      <div className={`article-desk-grid${showWorkflow ? "" : " article-desk-no-rail"}`}>
-        {showWorkflow && (
-          <div className="article-desk-rail">
-            <aside className="article-workbench-rail" aria-label="Tạo bản thảo">
-              <ArticleWorkflow
-                article={article}
-                onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
-                followControl={running && live && (
-                  <button type="button" className="follow-agent" aria-pressed={followAgent}
-                    onClick={() => setFollowAgent(!followAgent)}>
-                    <MousePointer2 size={13} aria-hidden="true" />
-                    <span>Theo dõi con trỏ</span>
-                    <span className="follow-agent-indicator" aria-hidden="true" />
-                  </button>
-                )}
-              />
-              {!editing && draft.content.length > 0 && (
-                <ArticleToc
-                  sections={draft.content}
-                  documentRef={documentRef}
-                  onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
-                />
-              )}
-            </aside>
-          </div>
-        )}
+      <div className={`article-desk-grid${showWorkflow && !mobile ? "" : " article-desk-no-rail"}`}>
+        {!mobile && showWorkflow && <div className="article-desk-rail">{workflowRail}</div>}
         <div className="article-desk-main">
-          {error && (
+          {error && (!mobile || !toolsOpen) && (
             <p className="error-inline" role="alert">
               {error}
             </p>
@@ -937,90 +954,51 @@ export default function ArticleDetail({
                 className={`document-panel ${tab !== "document" && !editing ? "panel-non-document" : ""}`}
               >
                 {articleHeading}
-                {showWorkflow && showRunSettings && (
-                  <section className="workflow-card form-stack">
-                    <h2>Chuẩn bị bản thảo</h2>
-                    {live && (role === "writer" || role === "owner") ? (
-                      <label>
-                        {canResumeWriting ? "Nguồn khi chạy lại từ đầu" : "Nguồn nghiên cứu"}
-                        <select
-                          value={researchMode}
-                          onChange={(event) =>
-                            setResearchMode(
-                              event.target.value === "web" ? "web" : "library",
-                            )
-                          }
-                        >
-                          <option value="web" disabled={!researchConfigured}>
-                            Tìm nguồn mới trên web
-                          </option>
-                          <option value="library">
-                            Nguồn của bài và thương hiệu ({librarySourceCount})
-                          </option>
-                        </select>
-                      </label>
-                    ) : (
-                      !live && (
-                        <p className="workflow-note">Bài dùng dữ liệu mẫu.</p>
-                      )
+                {showWorkflow && showRunSettings && isAuthorRole && (
+                  <div className="article-run-actions">
+                    {live && !aiConfigured ? (
+                      <p className="workflow-note">Tạo bài bằng AI đang không khả dụng.</p>
+                    ) : !sourceReady && !canResumeWriting && !canResumeEditor ? (
+                      <p className="workflow-note">Tìm kiếm web chưa khả dụng. Kiểm tra cấu hình tìm kiếm rồi thử lại.</p>
+                    ) : null}
+                    <button
+                      className="button button-primary"
+                      disabled={
+                        !canRun || (!canResumeWriting && !canResumeEditor && !sourceReady) || !!pending || editorOpen
+                      }
+                      onClick={() => {
+                        if (switchTab("document"))
+                          void action(canResumeEditor ? 'editor' : 'run', canResumeWriting);
+                      }}
+                    >
+                      {pending === "run" || pending === 'editor' ? (
+                        <Loader2 size={15} className="spin" aria-hidden="true" />
+                      ) : article.status === "draft" ? (
+                        <Play size={15} aria-hidden="true" />
+                      ) : (
+                        <RotateCcw size={15} aria-hidden="true" />
+                      )}
+                      {canResumeEditor ? 'Tiếp tục biên tập' : canResumeWriting
+                        ? "Tiếp tục viết"
+                        : article.status === "draft"
+                          ? "Bắt đầu tạo bài"
+                          : live
+                            ? "Chạy lại"
+                            : "Chạy lại dữ liệu mẫu"}
+                    </button>
+                    {canResumeEditor && <p className="workflow-note" role="status">
+                      Bản thảo và kết quả kiểm chứng được giữ lại. Chỉ chạy lại bước biên tập, không tự duyệt hay xuất bản.
+                    </p>}
+                    {canResumeWriting && (
+                      <button
+                        className="button button-secondary"
+                        disabled={!canRun || !sourceReady || !!pending}
+                        onClick={() => void action("run")}
+                      >
+                        Chạy lại từ đầu
+                      </button>
                     )}
-                    {(role === "writer" || role === "owner") && (
-                      <>
-                        {live && !aiConfigured && (
-                          <p className="workflow-note">
-                            Tạo bài bằng AI đang không khả dụng.
-                          </p>
-                        )}
-                        {!sourceReady && (
-                          <div className="workflow-note">
-                            <p>
-                              {researchMode === "web"
-                                ? "Tìm kiếm web chưa khả dụng. Hãy dùng nguồn của bài và tài liệu thương hiệu."
-                                : "Thêm nguồn web để tạo bản thảo."}
-                            </p>
-                            <button className="text-link" onClick={onOpenSources}>
-                              Mở nguồn tài liệu <ArrowRight size={14} />
-                            </button>
-                          </div>
-                        )}
-                        <button
-                          className="button button-primary"
-                          disabled={
-                            !canRun || (!canResumeWriting && !canResumeEditor && !sourceReady) || !!pending || editorOpen
-                          }
-                          onClick={() => {
-                            if (switchTab("document"))
-                              void action(canResumeEditor ? 'editor' : 'run', canResumeWriting);
-                          }}
-                        >
-                          {pending === "run" || pending === 'editor' ? (
-                            <Loader2 size={15} className="spin" />
-                          ) : (
-                            <Play size={15} />
-                          )}
-                          {canResumeEditor ? 'Tiếp tục biên tập' : canResumeWriting
-                            ? "Tiếp tục viết"
-                            : article.status === "draft"
-                              ? "Bắt đầu tạo bài"
-                              : live
-                                ? "Chạy lại"
-                                : "Chạy lại dữ liệu mẫu"}
-                        </button>
-                        {canResumeEditor && <p className="workflow-note" role="status">
-                          Bản thảo và kết quả kiểm chứng được giữ lại. Chỉ chạy lại bước biên tập, không tự duyệt hay xuất bản.
-                        </p>}
-                        {canResumeWriting && (
-                          <button
-                            className="button button-secondary"
-                            disabled={!canRun || !sourceReady || !!pending}
-                            onClick={() => void action("run")}
-                          >
-                            Chạy lại từ đầu
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </section>
+                  </div>
                 )}
                 {activeTab === 'document' && article.refreshProposal?.status === 'pending' && (
                   <RefreshProposalPanel key={article.refreshProposal.id} article={article}
@@ -1068,7 +1046,7 @@ export default function ArticleDetail({
                             sources={sources}
                             activeClaim={activeClaim}
                             claims={activity?.verificationSnapshot || article.verification?.contentHash === article.contentHash ? article.claims : []}
-                            onClaim={selectClaim}
+                            onClaim={id => { selectClaim(id); if (mobile) setToolsOpen(true); }}
                             highlight={evidenceOpen || running || sideTab === "review"}
                             onSource={showSource}
                           />
@@ -1119,6 +1097,10 @@ export default function ArticleDetail({
                 )}
               </section>
               {showActivity && (
+                <ArticleToolsDrawer mobile={mobile} open={toolsOpen} onClose={closeTools} trailing={workflowToc} leading={<>
+                  {error && toolsOpen && <p className="error-inline" role="alert">{error}</p>}
+                  {workflowRail}
+                </>}>
                 <div className="article-side-column">
                   {(live || showRefreshControl) && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
                     <div className="article-quick-actions" role="toolbar" aria-label="Thao tác bản thảo">
@@ -1349,6 +1331,7 @@ export default function ArticleDetail({
                   </div>
                 </div>
                 </div>
+                </ArticleToolsDrawer>
               )}
             </div>
           )}

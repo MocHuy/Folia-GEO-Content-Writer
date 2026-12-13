@@ -10,7 +10,6 @@ export default function CreateArticlePage({
   onOpenSources,
   onOpenQuestions,
   onOpenCalendar,
-  onOpenWordPress,
   navigate,
   onDirtyChange,
 }: {
@@ -20,7 +19,6 @@ export default function CreateArticlePage({
   onOpenSources: () => void;
   onOpenQuestions?: () => void;
   onOpenCalendar?: () => void;
-  onOpenWordPress?: () => void;
   navigate: (hash: string) => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
@@ -37,7 +35,6 @@ export default function CreateArticlePage({
         onOpenSources={onOpenSources}
         onOpenQuestions={onOpenQuestions ?? (() => navigate("prompt-dedup"))}
         onOpenCalendar={onOpenCalendar}
-        onOpenWordPress={onOpenWordPress}
         onDirtyChange={onDirtyChange}
       />
     </div>

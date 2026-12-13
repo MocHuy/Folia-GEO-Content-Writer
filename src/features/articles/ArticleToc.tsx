@@ -9,10 +9,12 @@ export default function ArticleToc({
   sections,
   documentRef,
   onOutline,
+  onNavigate,
 }: {
   sections: Section[];
   documentRef: RefObject<HTMLDivElement | null>;
   onOutline?: () => void;
+  onNavigate?: () => void;
 }) {
   const titleId = useId();
   const [currentSection, setCurrentSection] = useState<number | null>(null);
@@ -71,6 +73,7 @@ export default function ArticleToc({
   function goToSection(index: number) {
     const target = documentRef.current?.querySelector<HTMLElement>(`[data-location="content.${index}.heading"]`);
     if (!target) return;
+    onNavigate?.();
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
     target.scrollIntoView({

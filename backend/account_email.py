@@ -54,6 +54,17 @@ def initialize_accounts(db):
         email TEXT PRIMARY KEY, salt TEXT NOT NULL, digest TEXT NOT NULL,
         sent_at BIGINT NOT NULL, attempts INTEGER NOT NULL)""")
 
+    db.execute("""CREATE TABLE IF NOT EXISTS account_settings (
+        username TEXT PRIMARY KEY REFERENCES users(username),
+        handle TEXT, display_name TEXT NOT NULL)""")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS account_settings_handle ON account_settings(lower(handle))")
+    db.execute("""CREATE TABLE IF NOT EXISTS password_change_codes (
+        username TEXT PRIMARY KEY REFERENCES users(username), salt TEXT NOT NULL,
+        digest TEXT NOT NULL, sent_at BIGINT NOT NULL, attempts INTEGER NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS password_change_attempts (
+        username TEXT PRIMARY KEY REFERENCES users(username),
+        window_start BIGINT NOT NULL, attempts INTEGER NOT NULL)""")
+
 
 def initialize_invitations(db):
     db.execute("""CREATE TABLE IF NOT EXISTS email_invitations (
@@ -64,11 +75,22 @@ def initialize_invitations(db):
 
 
 def find_handle(db, value):
-    # Keep exact matches for legacy accounts which only differ in case.
-    row = db.execute("""SELECT username FROM users WHERE lower(username)=lower(?)
-                        ORDER BY CASE WHEN username=? THEN 0 ELSE 1 END, username LIMIT 1""",
-                     (value, value)).fetchone()
+    # Public login codes can change without moving ownership, memberships or old articles.
+    alias = db.execute("SELECT username FROM account_settings WHERE lower(handle)=lower(?)", (value,)).fetchone()
+    if alias:
+        return alias[0]
+    row = db.execute("""SELECT u.username FROM users u LEFT JOIN account_settings a ON a.username=u.username
+        WHERE lower(u.username)=lower(?) AND a.handle IS NULL
+        ORDER BY CASE WHEN u.username=? THEN 0 ELSE 1 END, u.username LIMIT 1""", (value, value)).fetchone()
     return row[0] if row else None
+
+
+def handle_in_use(db, value, except_username=None):
+    return bool(db.execute("""SELECT username FROM users
+        WHERE lower(username)=lower(?) AND username<>?
+        UNION ALL SELECT username FROM account_settings
+        WHERE lower(handle)=lower(?) AND username<>? LIMIT 1""",
+        (value, except_username or "", value, except_username or "")).fetchone())
 
 
 def find_email(db, address):

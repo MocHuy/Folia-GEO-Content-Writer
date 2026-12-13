@@ -33,6 +33,7 @@ const control = window as typeof window & {
   workflow?: boolean;
   restored?: boolean;
   reuseQuestions?: boolean;
+  olderQuestionSet?: boolean;
   evaluation?: "UC-01" | "UC-07";
   evaluationLegacy?: boolean;
   brandReader?: boolean;
@@ -111,6 +112,8 @@ if (control.evaluation) {
     origin: "user_supplied",
   };
   const reusable = { ...saved, key: "reuse-fixture-output", origin: "provider", prompt_set: { ...promptSet, version: 2 } };
+  const older = { ...saved, key: "older-input-12345678", set_name: "Bộ câu hỏi cũ",
+    prompt_set: { ...promptSet, id: "prompts-older", topics: ["Pha cà phê"] } };
   let jobPhase = control.jobRunning ? "generating" : "";
   let generated = !!control.restored;
   let filtered = !!control.restored;
@@ -142,7 +145,7 @@ if (control.evaluation) {
       if (body) {
         generated = true;
         data = { key: saved.key };
-      } else data = generated ? (control.reuseQuestions ? [reusable, saved] : [saved]) : [];
+      } else data = generated ? [...(control.reuseQuestions ? [reusable, saved] : [saved]), ...(control.olderQuestionSet ? [older] : [])] : [];
     } else if (path === "/api/b04/runs") {
       const run = {
         id: "run-12345678",

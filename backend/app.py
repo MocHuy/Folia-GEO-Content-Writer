@@ -249,7 +249,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                         newsroom_id = request.query_params.get("newsroom")
                     if request.url.path == "/api/wordpress/callback" and not newsroom_id:
                         newsroom_id = request.cookies.get("folio_oauth_newsroom")
-                    if newsroom_id and not request.url.path.startswith(("/api/newsrooms", "/api/admin/", "/api/operations")):
+                    if newsroom_id and not request.url.path.startswith(("/api/newsrooms", "/api/admin/", "/api/operations", "/api/auth/")):
                         membership = newsrooms.membership(user["username"], newsroom_id)
                         request.state.services = await asyncio.to_thread(scope.enter_context, newsroom_services.use(newsroom_id))
                         newsroom_role = membership["role"]

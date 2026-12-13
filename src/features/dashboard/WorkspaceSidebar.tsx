@@ -32,6 +32,7 @@ import {
 } from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
 import { sidebarIsPinned, type SidebarMode } from "./sidebarMode";
+import { useDrawerContent, useMobileDrawerFocus, useMobileViewport } from "./useMobileDrawer";
 import "./sidebar.css";
 
 interface WorkspaceSidebarProps {
@@ -81,7 +82,7 @@ export default function WorkspaceSidebar({
   sourceCount,
   reviewBadge,
   setupCompleted,
-  setupTotal = 4,
+  setupTotal = 3,
   hasWorkspace,
   showArticles = true,
   canCreateArticle,
@@ -160,6 +161,9 @@ export default function WorkspaceSidebar({
   }, [switcherOpen]);
 
   const closeMobile = () => setMobileOpen(false);
+  const mobile = useMobileViewport();
+  const renderMobile = useDrawerContent(mobileOpen ? true : null);
+  const mobileFocus = useMobileDrawerFocus(mobile && mobileOpen, closeMobile);
   const navAction = (fn: () => void) => () => {
     closeMobile();
     fn();
@@ -457,6 +461,8 @@ export default function WorkspaceSidebar({
           type="button"
           className="icon-button"
           aria-label="Mở thanh điều hướng"
+          aria-expanded={mobileOpen}
+          aria-controls="workspace-mobile-navigation"
           onClick={() => setMobileOpen(true)}
         >
           <Menu size={18} aria-hidden="true" />
@@ -482,25 +488,29 @@ export default function WorkspaceSidebar({
         {sidebarContent}
       </aside>
 
-      {mobileOpen && (
-        <div className="ws-mobile-overlay" onClick={closeMobile}>
-          <aside
-            className="ws-sidebar ws-sidebar-drawer"
-            aria-label="Thanh điều hướng di động"
-            onClick={(event) => event.stopPropagation()}
+      <div className={`ws-mobile-overlay${mobileOpen ? " is-open" : ""}`} onClick={closeMobile} onMouseDown={event => { if (event.target === event.currentTarget) event.preventDefault(); }} inert={!mobileOpen}>
+        <aside
+          ref={mobileFocus.panel}
+          id="workspace-mobile-navigation"
+          className="ws-sidebar ws-sidebar-drawer"
+          role="dialog"
+          aria-label="Thanh điều hướng di động"
+          aria-modal={mobileOpen || undefined}
+          onKeyDown={mobileFocus.onKeyDown}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="icon-button ws-drawer-close"
+            data-drawer-close
+            aria-label="Đóng thanh điều hướng"
+            onClick={closeMobile}
           >
-            <button
-              type="button"
-              className="icon-button ws-drawer-close"
-              aria-label="Đóng thanh điều hướng"
-              onClick={closeMobile}
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
+            <X size={16} aria-hidden="true" />
+          </button>
+          {renderMobile && sidebarContent}
+        </aside>
+      </div>
     </>
   );
 }

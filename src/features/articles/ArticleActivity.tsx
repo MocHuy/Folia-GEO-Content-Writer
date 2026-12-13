@@ -294,6 +294,7 @@ export default function ArticleActivity({
     return run ? "Soạn và rà soát bản thảo" : "Trao đổi ban đầu";
   }
   const hasMessages = messages.length > 0 || !!activeRole;
+  const headerRun = firstMessages.has(latest) || activeRole ? latest : [...firstMessages.keys()].at(-1);
   useLayoutEffect(() => {
     const scroller = chat.current;
     const list = chatList.current;
@@ -315,11 +316,13 @@ export default function ArticleActivity({
   return (
     <aside className={mode === "chat" ? "article-activity article-activity-chat" : "article-activity"} aria-label={mode === "chat" ? "Quá trình làm bài" : "Nhận xét"}>
       {mode === "chat" && <header className="article-activity-heading">
-        <h2 className="sr-only">Trao đổi</h2>
-        {article.engine !== "ai" && <small>Dữ liệu mẫu</small>}
+        <div className="activity-heading-label">
+          <h2>{headerRun === undefined ? "Trao đổi" : runTitle(headerRun)}</h2>
+          {article.engine !== "ai" && <small>Dữ liệu mẫu</small>}
+        </div>
         <button ref={historyButton} type="button" className="icon-button activity-history-toggle" aria-haspopup="dialog"
           onClick={() => setShowHistory(true)}>
-          <History size={14} /> Lịch sử
+          <History size={14} aria-hidden="true" /> Lịch sử
         </button>
       </header>}
       {mode === "chat" && showHistory && (
@@ -417,7 +420,7 @@ export default function ArticleActivity({
               <li key={event.id} className="activity-chat-message" data-agent={agent} data-recovery={recovery || undefined}
                 data-discovery={discovery || undefined} data-research={event.researchEvent ? true : undefined}
                 data-chat-run={beginsRun ? run : undefined}>
-                {beginsRun && <h3 className="activity-chat-run-title">{runTitle(run)}</h3>}
+                {beginsRun && run !== headerRun && <h3 className="activity-chat-run-title">{runTitle(run)}</h3>}
                 <span className={`activity-role-icon${!recovery && speaker && article.engine === "ai" ? " has-mascot" : ""}`}>
                   {recovery ? (
                     <RotateCcw size={15} />

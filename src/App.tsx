@@ -9,7 +9,6 @@ import {
   FlaskConical,
   Loader2,
   MessageSquareText,
-  Settings2,
   Sparkles,
   UserRound,
   X,
@@ -491,7 +490,7 @@ export default function App() {
 
       {!isFirstTimeOnboarding && (
         <WorkspaceSidebar
-          username={user.username}
+          username={user.accountCode || user.username}
           accountName={user.displayName}
           userRole={sidebarRole}
           rooms={memberships?.rooms ?? (sidebarRoom ? [sidebarRoom] : [])}
@@ -574,7 +573,6 @@ export default function App() {
               creating={!!route.createNewsroom}
               onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "home")}
               onChoose={openNewsroom}
-              onOpenWordPress={() => setDeskTool("wordpress")}
               onRetry={retryNewsrooms}
               navigate={navigate}
             />
@@ -592,7 +590,7 @@ export default function App() {
             </section>
           ) : page === "profile" ? (
             <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
-              onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
+              onLogout={() => void logout()} onAccountUpdated={setUser} />
           ) : !workspaceEnabled ? (
             <section className="newsrooms-panel newsrooms-panel-notice">
               <h1>Mở một tòa soạn để xem bài viết</h1>
@@ -674,7 +672,6 @@ export default function App() {
                       onOpenSources={() => navigateDesk("knowledge")}
                       onOpenQuestions={() => navigateDesk("prompt-dedup")}
                       onOpenCalendar={() => setCalendarOpen(true)}
-                      onOpenWordPress={() => setDeskTool("wordpress")}
                       onDirtyChange={onDirtyChange}
                     />
                   ) : route.id ? (
@@ -695,8 +692,6 @@ export default function App() {
                         connected={connected}
                         aiConfigured={!!data.ai?.configured}
                         researchConfigured={!!data.research?.configured}
-                        librarySourceCount={new Set([...(article.evidenceSources || []), ...data.sources].filter(source => source.origin === 'web').map(source => source.id)).size}
-                        onOpenSources={() => navigateDesk("knowledge")}
                         onOpenSettings={() => setDeskTool("wordpress")}
                         onBack={() => navigateDesk("articles")}
                         onDirtyChange={onDirtyChange}
@@ -754,7 +749,7 @@ export default function App() {
       {sidebarRoom && setupOpen && canCreateInRoom && !setup.allDone && (
         <Modal
           open
-          title="Hoàn thiện 4 bước khởi đầu"
+          title="Hoàn thiện 3 bước khởi đầu"
           description="Cần tối thiểu 30 câu hỏi khách hàng để mở khóa tạo bài viết. Các bước dưới đây giúp tòa soạn sẵn sàng xuất bản chuẩn GEO."
           onOpenChange={setSetupOpen}
         >
@@ -831,31 +826,6 @@ export default function App() {
               </div>
             </li>
 
-            <li className={setup.wordpressDone ? "is-done" : undefined}>
-              <span className="newsroom-start-marker" aria-hidden="true">
-                {setup.wordpressDone ? <Check size={13} strokeWidth={2.5} /> : "4"}
-              </span>
-              <div className="newsroom-start-copy">
-                <strong>Cài đặt duyệt và xuất bản WordPress</strong>
-                <p>Kết nối site WordPress thử nghiệm để gửi bản nháp và duyệt trước khi đăng.</p>
-              </div>
-              <div className="newsroom-start-actions">
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => {
-                    setSetupOpen(false);
-                    if (workspaceRoom) setDeskTool("wordpress");
-                    else {
-                      setDeskTool("wordpress");
-                      openNewsroom(sidebarRoom);
-                    }
-                  }}
-                >
-                  <Settings2 size={14} aria-hidden="true" /> Cài đặt
-                </button>
-              </div>
-            </li>
           </ol>
         </Modal>
       )}

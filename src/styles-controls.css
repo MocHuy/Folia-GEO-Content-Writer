@@ -232,3 +232,7 @@ body button:disabled, body .button:disabled { opacity: .5; box-shadow: none; cur
 .prompt-filters .prompt-filter-inline select { margin-top: 0; }
 
 .visibility-panel :is(select, input[type="number"]) { width: 100%; margin-top: .35rem; font: inherit; }
+
+@media (max-width: 760px) {
+  .brand-questions-sheet .prompt-filters select { min-width: 0; max-width: 100%; }
+}

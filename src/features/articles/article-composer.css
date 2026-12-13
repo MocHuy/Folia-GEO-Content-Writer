@@ -650,11 +650,6 @@
   font-size: var(--control-fs);
 }
 
-.composer-kbd-hint {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .composer-notices {
   display: grid;
   gap: 8px;
@@ -1008,7 +1003,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1104,5 +1099,13 @@
 
   .composer-setup-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+@media (max-width: 960px) {
+  .composer-shell.is-embedded { height: auto; max-height: none; }
+  .composer-shell.is-embedded .composer-suggestion-list.is-scrollable {
+    max-height: min(45dvh, 320px);
   }
 }

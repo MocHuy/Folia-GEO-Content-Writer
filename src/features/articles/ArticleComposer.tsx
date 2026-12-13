@@ -12,7 +12,6 @@ import {
   Lock,
   MessageSquareText,
   Search,
-  Settings2,
   Sparkles,
   Tag,
   X,
@@ -70,7 +69,6 @@ export default function ArticleComposer({
   onOpenSources,
   onOpenQuestions,
   onOpenCalendar,
-  onOpenWordPress,
   onDirtyChange,
 }: {
   data: Workspace;
@@ -81,7 +79,6 @@ export default function ArticleComposer({
   onOpenSources: () => void;
   onOpenQuestions: () => void;
   onOpenCalendar?: () => void;
-  onOpenWordPress?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [title, setTitle] = useState("");
@@ -453,7 +450,7 @@ export default function ArticleComposer({
             if (error) setError("");
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !window.matchMedia("(pointer: coarse)").matches) {
               event.preventDefault();
               if (aiReady && sourceReady && promptReady) void submitArticle();
             }
@@ -622,7 +619,6 @@ export default function ArticleComposer({
 
           </div>
           <div className="composer-actions">
-            {!composerLocked && <span className="composer-kbd-hint">Enter để tạo</span>}
             <button
               type="submit"
               className="button button-primary composer-send-btn"
@@ -631,7 +627,7 @@ export default function ArticleComposer({
               title={
                 composerLocked
                   ? `Cần tối thiểu ${MIN_PROMPTS_TO_WRITE} câu hỏi khách hàng trước khi tạo bài viết`
-                  : "Tạo bản thảo bằng AI (Enter)"
+                  : "Tạo bản thảo bằng AI"
               }
             >
               {busy ? (
@@ -807,10 +803,10 @@ export default function ArticleComposer({
             </div>
 
             {!setup.allDone && (
-              <div className="composer-setup-card" aria-label="Hoàn thiện 4 bước khởi đầu">
+              <div className="composer-setup-card" aria-label="Hoàn thiện 3 bước khởi đầu">
                 <div className="composer-setup-head">
                   <div>
-                    <strong>Trong lúc chờ, hoàn thiện 4 bước khởi đầu</strong>
+                    <strong>Trong lúc chờ, hoàn thiện 3 bước khởi đầu</strong>
                     <span>Tòa soạn sẵn sàng viết bài chuẩn GEO và xuất bản ngay khi đủ câu hỏi.</span>
                   </div>
                   <span className="composer-setup-progress">{setup.completed}/{setup.total}</span>
@@ -854,21 +850,6 @@ export default function ArticleComposer({
                       <button type="button" className="composer-setup-action" onClick={onOpenCalendar}>
                         <CalendarDays size={12} aria-hidden="true" />
                         <span>Lập lịch</span>
-                      </button>
-                    )}
-                  </li>
-                  <li className={setup.wordpressDone ? "is-done" : undefined}>
-                    <span className="composer-setup-step-num" aria-hidden="true">
-                      {setup.wordpressDone ? <Check size={12} strokeWidth={2.5} /> : "4"}
-                    </span>
-                    <div className="composer-setup-step-body">
-                      <strong>Kết nối WordPress</strong>
-                      <small>{setup.wordpressDone ? "Đã kết nối" : "Cấu hình xuất bản"}</small>
-                    </div>
-                    {onOpenWordPress && (
-                      <button type="button" className="composer-setup-action" onClick={onOpenWordPress}>
-                        <Settings2 size={12} aria-hidden="true" />
-                        <span>Cài đặt</span>
                       </button>
                     )}
                   </li>
