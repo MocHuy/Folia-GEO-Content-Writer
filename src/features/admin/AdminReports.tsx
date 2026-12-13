@@ -8,9 +8,8 @@ import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptSet, RuleIssue } from "../prompt-generation/types";
 import { OperationRunDetails } from '../operations/OperationLog';
 import type { BrandAcceptanceReport } from "./BrandModelEvaluation";
-import { Uc07Summary } from "./Uc07Report";
-import { Uc01Summary } from "./Uc01Report";
-import { formatPercent } from "../prompt-generation/issues";
+import { Uc07Result, Uc07Summary } from "./Uc07Report";
+import { Uc01Result, Uc01Summary } from "./Uc01Report";
 
 const timestamp = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" });
 
@@ -367,6 +366,7 @@ function PublishingResults({ cases, label }: { cases: PublishingCase[]; label: s
 export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
   const [domain, setDomain] = useState("");
+  const [reloads, setReloads] = useState(0);
   const detailsRef = useRef<HTMLElement>(null);
   const report = !error && data?.report ? evaluationRows(data.report) : undefined;
   const selectedDomain = useCases.find((item) => item.id === selected)?.domain;
@@ -411,7 +411,8 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
             {domains.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
-        <button type="button" className="button button-secondary" disabled={loading} onClick={refresh}>
+        <button type="button" className="button button-secondary" disabled={loading}
+          onClick={() => { refresh(); setReloads(value => value + 1); }}>
           <RefreshCw size={15} /> Tải lại
         </button>
       </div>
@@ -434,13 +435,9 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                   <ChevronRight size={15} aria-hidden="true" />
                 </button></td>
                 <td>{coverage}</td>
-                <td>{id === "UC-01" && data?.report?.brandAcceptance ? <>
-                  <strong>{data.report.brandAcceptance.uc01.metrics.intent.accuracy == null ? "Chưa chấm intent" : `Ý định: ${formatPercent(data.report.brandAcceptance.uc01.metrics.intent.accuracy)}`}</strong>
-                  <div className="role-context">{data.report.brandAcceptance.uc01.submitted}/{data.report.brandAcceptance.uc01.total} câu đã chấm</div>
-                </> : id === "UC-07" && data?.report?.brandAcceptance ? <>
-                  <strong>{data.report.brandAcceptance.uc07.metrics.mention.accuracy == null ? "Chưa chấm nhận diện" : `Nhận diện: ${formatPercent(data.report.brandAcceptance.uc07.metrics.mention.accuracy)}`}</strong>
-                  <div className="role-context">{data.report.brandAcceptance.uc07.submitted}/{data.report.brandAcceptance.uc07.total} câu đã chấm</div>
-                </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
+                <td>{id === "UC-01" && data?.report?.brandAcceptance ? <Uc01Result key={reloads} />
+                  : id === "UC-07" && data?.report?.brandAcceptance ? <Uc07Result key={reloads} />
+                  : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;
             })}
           </tbody>

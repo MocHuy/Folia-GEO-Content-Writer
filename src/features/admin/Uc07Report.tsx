@@ -317,6 +317,13 @@ function ScenarioCase({ runId, caseId }: { runId: string; caseId: string }) {
   </>;
 }
 
+/** Ô kết quả ở danh sách UC: lượt gần nhất đã chạy đủ 6 eval case. */
+export function Uc07Result() {
+  const { data, error } = useAdminData<{ runs: Run[] }>("/admin/evaluations/uc07/runs");
+  const latest = (data?.runs || []).find(run => run.readable && run.total === 6);
+  return <>{latest ? `${latest.passed}/${latest.total} đạt` : error ? "Không tải được" : data ? "Chưa có lượt đủ 6 ca" : "Đang tải…"}</>;
+}
+
 /** Tóm tắt trong khung bên của danh sách UC; số liệu đầy đủ nằm ở trang nghiệm thu. */
 export function Uc07Summary({ mentionAccuracy, submitted }: { mentionAccuracy: number | null; submitted: number }) {
   const { data, error, loading } = useAdminData<{ runs: Run[]; measurements: { jobs: Job[] } }>("/admin/evaluations/uc07/runs");
