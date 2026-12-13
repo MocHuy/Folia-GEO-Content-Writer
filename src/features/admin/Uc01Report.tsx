@@ -7,7 +7,7 @@ import { Acceptance, CaseDot, Fold, OpenRow, Progress, Row, Rows, RunDialog, Run
 import type { BrandEvaluationStatus, ScenarioDetail } from "./BrandModelEvaluation";
 import {
   CASES, TOKEN_CAP, averageRepairs, caseGoals, caseNames, caseOf, caseStatus, checkNames, criteria, criterionStatus, failedNote, failingCases,
-  formatDate, formatNumber, formatRatio, formatSeconds, formatTime, joinHalves, runLabel, tokenEstimate, type RunCase, type Uc01Run,
+  formatDate, formatNumber, formatRatio, formatSeconds, formatTime, joinHalves, runLabel, runOption, tokenEstimate, type RunCase, type Uc01Run,
 } from "./uc01-report-model";
 
 export const uc01ReportHash = "admin/evaluations/UC-01/nghiem-thu";
@@ -113,7 +113,7 @@ export function Uc01Report({ path = "", navigate }: { path?: string; navigate: (
     onRefresh={() => { runs.refresh(); status.refresh(); }} onRun={() => { setStartError(""); setDialog(true); }}
     running={running || busy} canRun={!!status.data && !status.data.unavailable}
     meta={run ? <><span>5 brief tự tạo, thương hiệu hư cấu</span><span>{formatNumber(run.tokens)} token</span></> : <span>Chưa có lượt nghiệm thu</span>}
-    picker={run && <RunPicker value={run.id} options={readable.map(item => ({ id: item.id, label: runLabel(item) }))} onChange={id => open(id)} />}
+    picker={run && <RunPicker value={run.id} options={readable.map(item => ({ id: item.id, label: runOption(readable, item) }))} onChange={id => open(id)} />}
     notices={<>
       {status.data?.unavailable && <p className="acc-note" role="status">{status.data.unavailable} Vẫn xem được các lượt đã lưu.</p>}
       {running && <RunProgress status={status.data!} />}
@@ -162,7 +162,7 @@ function Runs({ runs, current, selected, onRun, onCase }: {
         <th scope="col" className="num">Đạt</th><th scope="col" className="num">Hợp lệ schema</th><th scope="col" className="num">Sửa lỗi mỗi bước</th>
         <th scope="col" className="num">Token</th><th scope="col" className="num">Mỗi lượt gọi</th></tr></thead>
       <tbody>{(all ? runs : runs.slice(0, VISIBLE_RUNS)).map(item => <tr key={item.id} data-selected={item.id === selected || undefined}>
-        <th scope="row"><button type="button" className="acc-run-link" aria-pressed={item.id === selected} onClick={() => onRun(item.id)}>{runLabel(item)}</button></th>
+        <th scope="row"><button type="button" className="acc-run-link" aria-pressed={item.id === selected} onClick={() => onRun(item.id)}>{runLabel(runs, item)}</button></th>
         {CASES.map(id => <td key={id} className="dot"><CaseDot name={caseNames[id]} passed={caseOf(item, id)?.passed} onClick={() => onCase(item.id, id)} /></td>)}
         <td className="num"><strong>{item.passed}/{item.total}</strong></td>
         <td className="num">{item.schema_checked ? `${item.schema_valid}/${item.schema_checked}` : "Chưa có"}</td>
@@ -248,6 +248,13 @@ function IntentPart({ status }: { status?: BrandEvaluationStatus }) {
     })}</Rows>}
     <p className="acc-part-foot">{score.recording.recorded_at && `Chấm ngày ${formatDate(score.recording.recorded_at)}`}{score.measurement_kind === "stub" && ", client giả lập"}{status?.outdated?.intent && ". Lần chấm này dùng lời dặn AI cũ, nên chạy lại"}</p>
   </div>;
+}
+
+/** Ô kết quả ở danh sách UC: lượt gần nhất đã chạy đủ 5 eval case. */
+export function Uc01Result() {
+  const { data, error } = useAdminData<{ runs: Uc01Run[] }>("/admin/evaluations/uc01/runs");
+  const latest = joinHalves((data?.runs || []).filter(run => run.readable)).find(run => run.total === CASES.length);
+  return <>{latest ? `${latest.passed}/${latest.total} đạt` : error ? "Không tải được" : data ? "Chưa có lượt đủ 5 ca" : "Đang tải…"}</>;
 }
 
 /** Tóm tắt trong khung bên của danh sách UC; số liệu đầy đủ nằm ở trang nghiệm thu. */

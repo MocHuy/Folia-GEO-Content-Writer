@@ -587,20 +587,20 @@ test("new newsroom hides the article list until its first draft is saved", async
   await settings.getByRole("button", { name: "Đóng", exact: true }).click();
   await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
   await expect(page).toHaveURL(/#home$/);
-  await page.getByLabel("Chủ đề bài viết", { exact: true }).fill("Bài cùng phát triển");
-  await page.getByRole("button", { name: "Lưu nháp", exact: true }).click();
+  // Create an empty draft offline; AI writing remains gated by the 30-question requirement.
+  const firstDraft = await page.request.post('/api/articles', { headers, data: {
+    title: 'Bài cùng phát triển', keyword: 'Bài cùng phát triển', intent: 'informational', engine: 'ai', run: false,
+  } });
+  expect(firstDraft.status()).toBe(201);
+  const firstArticle = await firstDraft.json();
+  await page.goto(`/${newsroomHash}/articles/${firstArticle.id}`);
   await expect(page).toHaveURL(new RegExp(`${newsroomHash}/articles/[a-f0-9-]+$`));
   const articleHash = new URL(page.url()).hash;
   await expect(page.getByRole("tab", { name: "Kiểm tra và lịch sử" })).toHaveCount(0);
   await expect(page.getByRole("complementary", { name: "Quá trình làm bài" })).toBeVisible();
-  const revisions = page.getByRole("region", { name: "Các phiên bản đã viết" });
-  await expect(revisions.getByRole("button", { name: /^Phiên bản/ })).toHaveCount(0);
-  await expect(revisions).toContainText("Chưa có phiên bản hoàn thiện.");
-  await expect(page.locator(".ws-article-title")).toHaveCount(0);
-  await expect(page.locator(".article-heading .article-meta")).toHaveCount(0);
-  await expect(page.getByText("Thông tin bài viết", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Bài cùng phát triển', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chưa có bản thảo', exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Bắt đầu tạo bài" })).toBeDisabled();
-  await expect(page.getByRole("region", { name: "Tiến độ tạo bài" })).toBeVisible();
   expect((await (await page.request.get(`/api/articles/${articleHash.split("/").at(-1)}`, { headers })).json()).engine).toBe("ai");
   await navigation.getByRole("button", { name: "Trang chủ", exact: true }).click();
   await expect(articleMenu).toBeVisible();

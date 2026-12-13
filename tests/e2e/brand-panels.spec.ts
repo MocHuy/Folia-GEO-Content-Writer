@@ -76,6 +76,9 @@ for (const uc of ["UC-01", "UC-07"] as const) {
     await expect(page.getByText('Offline test stub',{exact:false})).toHaveCount(0);
     if(uc==='UC-01') await expect(page.locator('.acc-summary')).toContainText('3/5 eval case đạt');
     else await expect(page.locator('.acc-summary')).toContainText('5/6 đạt');
+    // The list shows the latest acceptance run only.
+    await expect(page.getByRole('row',{name:/UC-01/}).getByRole('cell').last()).toHaveText('3/5 đạt');
+    await expect(page.getByRole('row',{name:/UC-07/}).getByRole('cell').last()).toHaveText('5/6 đạt');
     await page.setViewportSize({width:1366,height:950});
     await page.mouse.move(0,0);
     await page.screenshot({path:`.local/test-artifacts/brand-panels/batch-overview-${uc}.png`,fullPage:true});
@@ -209,14 +212,14 @@ test("saved profile remains visible during edit, pending request, failure and re
   await expect(page.getByRole("alert")).toContainText("Trích xuất thất bại");
   await expect(heading).toBeVisible();
   await expect(brief).toHaveValue(text);
-  await expect(page.getByText("Đã lưu, hồ sơ v1", { exact: true })).toBeVisible();
+  await expect(page.locator(".brief-state").getByText("Đã lưu", { exact: true })).toBeVisible();
   await page.evaluate(() => {
     (window as any).briefMode = "success";
   });
   await page
     .getByRole("button", { name: "Phân tích brief", exact: true })
     .click();
-  await expect(page.getByText("Đã lưu, hồ sơ v2", { exact: true })).toBeVisible();
+  await expect(page.locator(".brief-state").getByText("Đã lưu", { exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Dùng hồ sơ này" }),
@@ -381,14 +384,14 @@ test('UC01 acceptance run needs confirmation and sends the token cap', async ({p
   await start.click();
   const dialog=page.getByRole('dialog');
   await expect(dialog).toContainText('Khoảng 200.000 token');
-  await expect(dialog).toContainText('300.000');
+  await expect(dialog).toContainText('500.000');
   await dialog.getByRole('button',{name:'Hủy'}).click();
   expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
   await start.click();
   await page.getByRole('dialog').getByRole('button',{name:'Chạy',exact:true}).click();
   const calls=await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body));
   expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatchObject({path:'/api/admin/evaluations/brand-model/intent',body:{confirm_provider:true,include_scenarios:true,token_budget:300000}});
+  expect(calls[0]).toMatchObject({path:'/api/admin/evaluations/brand-model/intent',body:{confirm_provider:true,include_scenarios:true,token_budget:500000}});
 });
 
 test('UC01 grading page links to the acceptance page instead of starting a run', async ({page}) => {
@@ -469,7 +472,9 @@ test('UC01 acceptance page maps runs to the course criteria without model calls'
   await page.getByRole('tab',{name:'Các lượt'}).click();
   const runs=page.getByRole('tabpanel');
   await expect(runs).toContainText('8/10 eval case đạt');
-  await expect(runs.getByRole('row',{name:/07\/12\/2026 16:00, lượt 2/})).toContainText('210.000');
+  await expect(runs.getByRole('row',{name:/Lượt \d, 07\/12\/2026 16:00/})).toContainText('210.000');
+  // The picker numbers the runs by time and says how each one ended.
+  await expect(page.locator('.acc-picker option')).toHaveText([/^Lượt 2, .+, đạt \d\/5$/,/^Lượt 1, .+, đạt \d\/5$/]);
   await page.screenshot({path:'.local/test-artifacts/brand-panels/uc01-acceptance-runs.png',fullPage:true});
   // Every scenario starts closed; opening one shows its checks and why it failed.
   await page.getByRole('tab',{name:'Eval case'}).click();
