@@ -74,7 +74,7 @@ const pages: {
   },
 ];
 type DeskTool = "brand" | "wordpress";
-type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; acceptance?: string };
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; factCheckReader?: boolean; acceptance?: string };
 
 function isAdminPage(page: string): page is AdminPage {
   return page === "users" || page === "agents" || page === "usage" || page === "operations" || page === "errors" || page === "evaluations";
@@ -93,6 +93,7 @@ function routeFromHash(): Route {
     id: second === "evaluations" && (/^UC-(0[1-9]|1[01])$/.test(third) || third === "safety") ? third : undefined,
     editorialCaseId: second === "evaluations" && third === "UC-05" && fourth === "bai" &&
       /^uc05-\d+$/.test(fifth) ? fifth : undefined,
+    factCheckReader: second === "evaluations" && third === "UC-04" && fourth === "bai",
     calendarMemory: second === "evaluations" && third === "UC-09" && fourth === "ghi-nho",
     brandReview: second === "evaluations" && (third === "UC-01" || third === "UC-07") && fourth === "doi-chieu",
     brandCaseId: fourth === "doi-chieu" && /^[iv]\d+$/.test(fifth) ? fifth : undefined,
@@ -298,7 +299,7 @@ export default function App() {
   }, [workspaceRoom?.id, navigate]);
   const adminPage = isAdminPage(route.page) ? route.page : "users";
   const evaluationId = adminPage === "evaluations" ? route.id : undefined;
-  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : route.acceptance != null ? `/nghiem-thu${route.acceptance ? `/${route.acceptance}` : ""}` : "";
+  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.factCheckReader ? "/bai" : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : route.acceptance != null ? `/nghiem-thu${route.acceptance ? `/${route.acceptance}` : ""}` : "";
   const adminHash = `admin/${adminPage}${route.usageLog ? "/nhat-ky" : ""}${evaluationId ? `/${evaluationId}${evaluationSuffix}` : ""}`;
   useEffect(() => {
     if (route.page === "register" && route.id) return;
@@ -437,7 +438,7 @@ export default function App() {
   if (isAdmin) {
     return <Suspense fallback={<main className="app-loading" role="status">Đang tải khu quản trị…</main>}>
       <AdminWorkspace page={adminPage} usageLog={route.usageLog} evaluationId={evaluationId} editorialCaseId={route.editorialCaseId}
-        calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} acceptance={route.acceptance} username={user.username}
+        factCheckReader={route.factCheckReader} calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} acceptance={route.acceptance} username={user.username}
         navigate={navigate} onLogout={() => void logout()} toast={toast} />
     </Suspense>;
   }

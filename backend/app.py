@@ -193,6 +193,13 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.calendar_model_evaluation = CalendarModelEvaluation(ai_client)
     from .brand_acceptance_trial import BrandModelEvaluation
     app.state.brand_model_evaluation = BrandModelEvaluation(ai_client, embedding_factory=embedding_factory)
+    from .domains.knowledge.evaluation_job import KnowledgeEvaluationJob
+    app.state.knowledge_evaluation = KnowledgeEvaluationJob()
+    from .domains.knowledge.model_evaluation import KnowledgeEvaluation
+    from .domains.knowledge.factcheck_evaluation import FactCheckEvaluation
+    app.state.knowledge_model_evaluation = KnowledgeEvaluation(ai_client)
+    app.state.factcheck_evaluation = FactCheckEvaluation(client=ai_client)
+
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):

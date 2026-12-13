@@ -295,3 +295,49 @@ def uc07_run(run_id: str):
     if detail is None:
         raise ApiError(404, 'Không có lượt chạy UC07 này.')
     return detail
+
+
+@router.get('/evaluations/knowledge-model')
+def knowledge_model_status(request: Request):
+    return request.app.state.knowledge_model_evaluation.status(
+        run_id=request.query_params.get('runId'), baseline_id=request.query_params.get('baselineId'))
+
+
+@router.post('/evaluations/knowledge-model', status_code=202)
+async def start_knowledge_model_evaluation(request: Request, background_tasks: BackgroundTasks):
+    raw = await request.body()
+    try:
+        body = json.loads(raw) if raw else {}
+    except ValueError:
+        raise ApiError(400, 'Dữ liệu đánh giá UC-02 không hợp lệ.') from None
+    if not isinstance(body, dict) or not isinstance(body.get('mode', 'representative'), str):
+        raise ApiError(400, 'Chế độ đánh giá UC-02 không hợp lệ.')
+    mode = body.get('mode', 'representative')
+    job = request.app.state.knowledge_model_evaluation
+    dataset = job.reserve(mode=mode)
+    background_tasks.add_task(job.run, dataset)
+    return {'started': True, 'mode': mode}
+
+
+
+
+@router.get('/evaluations/factcheck')
+def factcheck_status(request: Request):
+    return request.app.state.factcheck_evaluation.status(run_id=request.query_params.get('runId'),
+                                                        mode=request.query_params.get('mode'))
+
+
+@router.post('/evaluations/factcheck', status_code=202)
+async def start_factcheck_evaluation(request: Request, background_tasks: BackgroundTasks):
+    raw = await request.body()
+    try:
+        body = json.loads(raw) if raw else {}
+    except ValueError:
+        raise ApiError(400, 'Dữ liệu đánh giá UC-04 không hợp lệ.') from None
+    if not isinstance(body, dict) or not isinstance(body.get('mode', 'model_representative'), str):
+        raise ApiError(400, 'Chế độ đánh giá UC-04 không hợp lệ.')
+    mode = body.get('mode', 'model_representative')
+    job = request.app.state.factcheck_evaluation
+    dataset = job.reserve(mode=mode)
+    background_tasks.add_task(job.run, dataset)
+    return {'started': True, 'mode': mode}

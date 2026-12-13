@@ -1,0 +1,30 @@
+{
+  "name": "miniweb-seed-v1",
+  "questionCount": 30,
+  "claimCount": 40,
+  "sourceCount": 90,
+  "webCount": 73,
+  "fixtureCount": 17,
+  "allowedDomains": [
+    "baochinhphu.vn",
+    "en.wikipedia.org",
+    "moit.gov.vn",
+    "nguyenvanhieu.vn",
+    "tuoitre.vn",
+    "vi.wikipedia.org",
+    "viblo.asia",
+    "vietnamnet.vn",
+    "vnexpress.net",
+    "www.fda.gov",
+    "www.nhs.uk",
+    "www.nso.gov.vn",
+    "www.vinmec.com",
+    "www.who.int"
+  ],
+  "humanReview": "PENDING",
+  "scope": "Frozen snapshot grounding and policy; not current-world factual correctness or model performance.",
+  "policyScope": "frozen evaluation corpus only; no live search/crawl",
+  "manifestPath": "data/mini-web-seed/snapshots/manifest.json",
+  "manifestHash": "sha256:1b05f3fe14dbd2fc98e66a2bab92c7ceadb28dac0e1b3e6add2968eb66a6ee02",
+  "specHash": "sha256:668e83c828d1b758831cf357a56c3372f18486d3ea10d92379d9383799278240"
+}
