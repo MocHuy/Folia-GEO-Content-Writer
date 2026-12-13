@@ -479,6 +479,66 @@ def test_web_workflow_keeps_topic_uses_budgeted_relevance_and_preserves_brand_ru
         assert item['researchResult']['missingQuestions'] == [topic] and item['lastError']
 
 
+@pytest.mark.parametrize('has_followup_evidence', [True, False])
+def test_web_workflow_continues_after_empty_first_selection(monkeypatch, has_followup_evidence):
+    import backend.domains.knowledge.hybrid as hybrid
+    from backend.agent.workflow import advance
+    from backend.tests.n4_helpers import outline_for
+
+    monkeypatch.setattr(hybrid, 'retrieve', lambda sources, query, *a, **kw: retrieve(sources, query, top_k=32, max_sources=32))
+    topic = 'Thực hành tâm linh'
+    followup = 'Thực hành thiền định và tín ngưỡng'
+    item = copy.deepcopy(TEMPLATE['articles'][0])
+    item.pop('articleSources', None)
+    item.update(categories=['khác'], title=topic, keyword=topic, researchMode='web', stageIndex=-1,
+                runCallCount=0, content=[], sourceIds=[], evidenceSources=[], llmCalls=[], trace=[],
+                brandSnapshot=copy.deepcopy(TEMPLATE['brand']), targetPromptsOrigin='topic',
+                targetPrompts=[{'id': 'topic', 'text': topic}])
+    rejected = doc('irrelevant', 'Thực hành tâm linh: chỉ nêu tên chủ đề, không có nội dung hướng dẫn.')
+    relevant = doc('relevant', 'Thực hành tâm linh gồm thiền định và quan sát hơi thở.')
+    service = ResearchService('stub', policy=POLICY)
+    searches, snapshots = [], []
+
+    def search(query, **kwargs):
+        searches.append(query)
+        source = relevant if query == followup and has_followup_evidence else rejected
+        return {'sources': [source], 'skipped': []}
+
+    def observe(event):
+        if 'researchSnapshot' in event:
+            snapshots.append(event['researchSnapshot'])
+
+    class Client(Judge):
+        model = 'offline-fixture'
+
+        def for_model(self, model):
+            return self
+
+        def json(self, **request):
+            if request['name'] == 'research_followup_queries':
+                data = {'queries': [followup] if followup not in searches else []}
+            elif request['name'] == 'geo_outline':
+                data = outline_for(json.loads(request['user']))
+            else:
+                data = super().json(**request)['data']
+            return {'data': data, 'model': self.model, 'usage': {}}
+
+    monkeypatch.setattr(service, 'search', search)
+    advance(item, {'sources': []}, Client(['relevant']), service, observe=observe)
+
+    assert snapshots[0]['articleSources'] == snapshots[0]['sourceIds'] == []
+    assert snapshots[0]['researchResult']['coverage'] == 'insufficient'
+    assert searches.count(followup) == 1
+    if has_followup_evidence:
+        assert item['status'] == 'writing'
+        assert item['sourceIds'] == [relevant['id']]
+        assert [row['sourceId'] for row in snapshots[-1]['articleSources']] == [relevant['id']]
+    else:
+        assert item['status'] == 'review'
+        assert item['sourceIds'] == []
+        assert 'Không đủ nguồn liên quan' in item['lastError']
+
+
 def test_web_research_assesses_library_and_discovery_together(monkeypatch):
     import backend.domains.knowledge.hybrid as hybrid
     monkeypatch.setattr(hybrid, 'retrieve', lambda sources, query, *a, **kw: retrieve(sources, query, top_k=32, max_sources=32))

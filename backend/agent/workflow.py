@@ -373,7 +373,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                             request['schema'], request['name'], request['maxTokens'],
                             temperature=request.get('temperature'))
                 return {'data': data}
-        from backend.domains.knowledge.article_sources import sources_for_article, attach
+        from backend.domains.knowledge.article_sources import sources_for_article, source_is_active, attach
+        allowed = source_is_active(a)
         inputs = real_sources(sources_for_article(a, state))
         if isinstance(research_client, ResearchService):
             from backend.newsroom_scope import scoped_sources
@@ -427,17 +428,19 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     a.update(researchResult=copy.deepcopy(result), evidenceSources=copy.deepcopy(result['sources']),
                              sourceIds=[s['id'] for s in result['sources']])
                     progress('web-search', 'Đã cập nhật nguồn và các đoạn bằng chứng đã chọn.',
-                             researchSnapshot={key: copy.deepcopy(a[key]) for key in
-                                               ('articleSources', 'researchResult', 'evidenceSources', 'sourceIds')})
+                             researchSnapshot={'articleSources': copy.deepcopy(a.get('articleSources', [])),
+                                               **{key: copy.deepcopy(a[key]) for key in
+                                                  ('researchResult', 'evidenceSources', 'sourceIds')}})
                 web = checkpoint.get('web') or research_client.search_topic(topic, prompts, on_page=read_page, queries=queries,
                                                    client=BudgetedResearchClient(), library_sources=inputs,
                                                    on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
-                                                   brand=brand, intent=a.get('intent', 'informational'), time_budget=240)
+                                                   brand=brand, intent=a.get('intent', 'informational'), time_budget=240,
+                                                   source_filter=allowed)
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
             else:
                 web = research_client.search(query)
-            discovered = web.get('allSources', web['sources'])
+            discovered = list(filter(allowed, web.get('allSources', web['sources'])))
             # A fetched update is only a candidate until the writer explicitly adopts it.
             inputs = real_sources(sources_for_article(a, state) + discovered)
             if isinstance(research_client, ResearchService):
@@ -486,7 +489,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             attach(a, source, kind=source.get('sourceKind', 'external_source'))
         chosen = {(s['id'], s.get('snapshotId')) for s in research['sources']}
         a['articleSources'] = [row for row in a.get('articleSources', [])
-                               if (row.get('sourceId'), row.get('snapshotId')) in chosen]
+                               if row.get('removedAt') or (row.get('sourceId'), row.get('snapshotId')) in chosen]
         a.update(researchResult=copy.deepcopy(research), evidenceSources=copy.deepcopy(research['sources']), sourceIds=[s['id'] for s in research['sources']])
         method_label = 'Hybrid RRF (BM25 + F2LLM Vector)' if research.get('method') in ('hybrid-rrf', 'hybrid') else 'BM25'
         stored_ids = {source['id'] for source in state['sources']}
