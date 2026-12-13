@@ -7,7 +7,7 @@ import copy
 import json
 import re
 
-from .brand_brief import (BriefAnalysisError, MAX_REPAIRS, SOURCE_ID, FIELDS, SCALAR_FIELDS,
+from .brand_brief import (BriefAnalysisError, LABELS, MAX_REPAIRS, SOURCE_ID, FIELDS, SCALAR_FIELDS,
                           occurrences,
                           EXTRACTION_SCHEMA, analyze_brief as extract_records,
                           validate_brief, quarantine, source_segments, extraction_issues,
@@ -77,6 +77,10 @@ def routing_schema(segments):
     }), maxItems=len(FIELDS) * len(segments))})
 
 
+RESTRICTION = re.compile(r'[\s\-*•+]*(?:không (?:dùng|viết|nói|ghi)|đừng (?:dùng|viết|nói|ghi)|tránh)\b', re.I)
+QUOTED_TERM = re.compile(r'"([^"\n]+)"|“([^”\n]+)”|(?<!\w)\'([^\'\n]+)\'(?!\w)|‘([^’\n]+)’')
+
+
 def routing_sentences(text):
     # Preserve the original text and offsets for extraction.
     return [m.group() for m in sentence_spans(text)
@@ -89,7 +93,9 @@ def routed_sentence_fields(text):
     for sentence in routing_sentences(text):
         field = labelled_source_field(sentence) or field
         yield sentence, field
-        if voice_restriction_start(sentence) is not None:
+        # "Giọng thương hiệu: dịu dàng. Tránh cụm ..." states a restriction after the voice, not more voice.
+        if voice_restriction_start(sentence) is not None or (
+                field == 'voice' and labelled_source_field(sentence) is None and RESTRICTION.match(sentence)):
             yield sentence, 'forbidden'
 
 
@@ -155,6 +161,103 @@ def check_assignments(data, segments):
     return copy.deepcopy(data['assignments'])
 
 
+def repeats_scalar(assignment, data, segments):
+    """A second line that repeats the value already extracted, e.g. the brand name opening two lines."""
+    if assignment['state'] != 'present' or assignment['field'] not in SCALAR_FIELDS:
+        return False
+    line = next(segment['text'] for segment in segments if segment['id'] == assignment['segment_id'])
+    values = [row['value'] for row in data['scalar_records'] if row['field'] == assignment['field']]
+    return len(values) == 1 and bool(values[0]) and values[0].casefold() in line.casefold()
+
+
+def readable_assignments(rows, segments):
+    """Assignments left once the refused ones are taken out; a field stated both ways loses both."""
+    rows, dropped = list(rows), []
+    while rows:
+        try:
+            return check_assignments(dict(assignments=rows), segments), dropped
+        except ContractError as error:
+            issues = error.issues
+        bad = {int(issue['path'].split('/')[2]) for issue in issues if re.match(r'/assignments/\d+', issue['path'])}
+        states = {rows[int(issue['path'].split('/')[2])]['field'] for issue in issues
+                  if issue['code'] == 'conflicting_record_state'}
+        if not bad:
+            break
+        dropped += [row for index, row in enumerate(rows) if index in bad or row['field'] in states]
+        rows = [row for index, row in enumerate(rows) if index not in bad and row['field'] not in states]
+    return None, []
+
+
+class ReplayClient:
+    """Feeds one stored candidate to the unchanged final validation. Never calls a model."""
+    def __init__(self, data, origin):
+        self.data, self.origin = data, origin
+
+    def json(self, **_):
+        return dict(data=copy.deepcopy(self.data))
+
+
+def readable_profile(brief, data, assignments, origin):
+    """Validate a refused candidate again without the records that failed. Nothing ungrounded can enter:
+    every remaining record still passes the same source checks. Returns the result and the fields lost."""
+    allowed = {(row['field'], row['state'], row['segment_id']) for row in assignments}
+    data, lost = copy.deepcopy(data), set()
+    for group, rows in data.items():
+        if group != 'suggestions':
+            data[group] = [row for row in rows if record_key(group, row) in allowed]
+    for _ in range(100):
+        try:
+            result = extract_records(brief, ReplayClient(data, origin), max_repairs=0)
+        except BriefAnalysisError as error:
+            bad, failed = {}, set()
+            for issue in error.issues:
+                match = re.match(r'/(\w+)/(\d+)(?:/|$)', issue['path'])
+                if not match or match[1] not in data or int(match[2]) >= len(data[match[1]]):
+                    return None
+                group, index = match[1], int(match[2])
+                bad.setdefault(group, set()).add(index)
+                if group != 'suggestions':
+                    field = record_key(group, data[group][index])[0]
+                    if issue['code'].startswith('conflicting_'):
+                        # Two different statements: keep neither, so the user is asked.
+                        for other, rows in data.items():
+                            if other != 'suggestions':
+                                bad.setdefault(other, set()).update(
+                                    i for i, row in enumerate(rows) if record_key(other, row)[0] == field)
+                    if issue['code'] != 'duplicate_record':
+                        failed.add(field)
+            if not bad:
+                return None
+            lists = data['string_list_records']
+            if any(len(lists[index]['value']) > 1 for index in bad.get('string_list_records', ())):
+                # One unclear item must not take the others with it: check each item by itself first.
+                data['string_list_records'] = [dict(row, value=[value]) for row in lists for value in row['value']]
+                continue
+            lost |= failed
+            data = {group: [row for index, row in enumerate(rows) if index not in bad.get(group, ())]
+                    for group, rows in data.items()}
+            continue
+        covered = {record_key(group, row) for group, rows in data.items() if group != 'suggestions' for row in rows}
+        lost |= {field for field, state, segment in allowed - covered}
+        return result, lost
+    return None
+
+
+def drop_introduction_audience(assignments):
+    """Keep the line about the customers when the introduction line also names them.
+
+    Run 13/12/2026: "A là tiệm sửa xe dành cho ..." followed by "Khách hàng mục tiêu là ..." was routed
+    twice, so no extraction could pass: one value per field, yet one record per assignment. The
+    introduction stays whole in the description."""
+    def segments_of(field):
+        return {row['segment_id'] for row in assignments if row['field'] == field and row['state'] == 'present'}
+    audience, introduction = segments_of('audience'), segments_of('description')
+    if len(audience) < 2 or len(audience - introduction) != 1:
+        return assignments, []
+    dropped = [row for row in assignments if row['field'] == 'audience' and row['segment_id'] in introduction]
+    return [row for row in assignments if row not in dropped], dropped
+
+
 def record_key(group, row):
     field = 'personas' if group == 'persona_records' else 'competitors' if group == 'competitor_records' else row['field']
     return field, 'confirmed_absent' if group == 'absent_records' else 'present', row['segment_id']
@@ -181,6 +284,7 @@ class ScopedExtractionClient:
         self.calls = 0
         self.observer, self.route_calls = observer, route_calls
         self.metadata_observer, self.limits = metadata_observer, limits
+        self.candidates = []
 
     def json(self, **kwargs):
         self.calls += 1
@@ -208,7 +312,8 @@ class ScopedExtractionClient:
         original = json.loads(kwargs['user'])
         kwargs.update(schema=schema, maxTokens=EXTRACTION_TOKENS,
                       user=json.dumps(dict(source_id=SOURCE_ID, assignments=self.assignments,
-                                           source_segments=self.segments,
+                                           source_segments=[dict(segment, text=typographic_quotes(segment['text']))
+                                                            for segment in self.segments],
                                            repair_issues=original['repair_issues']), ensure_ascii=False))
         kwargs['system'] += '\nChỉ trích đúng bộ field/state/segment_id trong assignments, không ghép chéo các enum. Mỗi assignment cần record có nguồn hợp lệ. Không thêm trường hoặc đổi phân loại. Nếu không thể trích có căn cứ, không bịa value: bỏ record sẽ gây missing_assignment và toàn lượt thất bại, không tạo hồ sơ một phần. Extraction không được sửa routing. Mỗi value phải nằm trong quote của chính record, không mượn dữ kiện từ dòng khác. Không lặp cùng dữ kiện trong nhiều record. Binding trong lỗi chỉ định record/assignment trước, không phải dữ kiện mới.\n'
         if self.metadata_observer is not None:
@@ -249,13 +354,17 @@ class ScopedExtractionClient:
                 if key not in allowed:
                     issues.append(dict(code='unassigned_record', path=f'/{group}/{index}'))
                 covered.add(key)
-        data = restore_labelled_records(response['data'], allowed, self.segments)
-        data = restore_forbidden_quotes(data, allowed, self.segments)
+        data = restore_quotation_marks(response['data'], self.segments)
+        data = restore_labelled_records(data, allowed, self.segments)
+        data = restore_miscopied_quotes(data, allowed, self.segments)
         data, covered = restore_service_records(data, allowed, covered, self.segments)
         data, covered = restore_skipped_records(data, allowed, covered, self.segments)
+        data, covered = restore_skipped_statements(data, allowed, covered, self.segments)
         for index, row in enumerate(self.assignments):
-            if tuple(row[k] for k in ('field', 'state', 'segment_id')) not in covered:
+            if (tuple(row[k] for k in ('field', 'state', 'segment_id')) not in covered
+                    and not repeats_scalar(row, data, self.segments)):
                 issues.append(dict(code='missing_assignment', path=f'/assignments/{index}'))
+        self.candidates.append(restore_absence_quotes(data, self.segments))
         if issues:
             issues = bind_repair_issues(issues, dict(data, assignments=self.assignments), self.segments)
             if self.observer is not None:
@@ -312,25 +421,78 @@ def restore_labelled_records(data, allowed, segments):
     return repaired
 
 
-def restore_forbidden_quotes(data, allowed, segments):
-    """Use the brief's own sentence when the model miscopied the quote of a forbidden term.
+SAME_MARK = str.maketrans({mark: '"' for mark in "“”'‘’"})
 
-    Run 13/12/2026: for 'Không dùng cụm "rẻ nhất".' the quote came back cut at the quotation mark,
-    or with it changed to an apostrophe, so a correct term failed all three attempts. The term
-    itself must be in one sentence of the routed segment, word for word."""
+
+def typographic_quotes(text):
+    """'"a"' -> '“a”', same length. A straight mark ends the model's JSON string early, so quotes came back cut."""
+    marks = iter(range(text.count('"')))
+    return re.sub('"', lambda _: '”' if next(marks) % 2 else '“', text)
+
+
+def as_written(text, line):
+    """The brief's own characters for text that differs from it only in its quotation marks."""
+    if not isinstance(text, str) or not text or text in line:
+        return text
+    found = {line[start:end] for start, end in occurrences(line.translate(SAME_MARK), text.translate(SAME_MARK))}
+    return found.pop() if len(found) == 1 else text
+
+
+def restore_quotation_marks(data, segments):
     by_id = {segment['id']: segment['text'] for segment in segments}
-    restored = []
-    for row in data['string_list_records']:
+
+    def written(node, line):
+        if isinstance(node, dict):
+            return {key: written(value, line) if key in ('value', 'quote', 'name', 'need', 'aliases') else value
+                    for key, value in node.items()}
+        if isinstance(node, list):
+            return [written(item, line) for item in node]
+        return as_written(node, line)
+
+    result = {}
+    for group, rows in data.items():
+        result[group] = rows if group == 'suggestions' else [written(row, by_id.get(row['segment_id'], '')) for row in rows]
+    for row in result['string_list_records']:
+        if row['field'] == 'forbidden':
+            row['value'] = [value.strip('"“”') or value for value in row['value']]
+    for row in result['scalar_records']:
+        # 'Văn phong chân phương. Không viết "..."' is a voice, then a restriction with a record of its own.
+        cut = next((m.start() for m in sentence_spans(row['value']) if RESTRICTION.match(m.group())), 0)
+        if row['field'] == 'voice' and row['value'][:cut].strip():
+            row['value'] = row['value'][:cut].strip()
+    return result
+
+
+QUOTATION_MARKS = str.maketrans('', '', '"\'“”‘’')
+
+
+def restore_miscopied_quotes(data, allowed, segments):
+    """Use the brief's own sentence when the model miscopied the quote of a correct value.
+
+    Runs 13/12/2026: for 'Giọng văn dễ hiểu. Không dùng cụm "rẻ nhất".' the quote came back cut at the
+    quotation mark, or with it changed to an apostrophe, so a correct voice or forbidden term failed all
+    three attempts. The value itself must be in one sentence of the routed segment, word for word, and any
+    quote other than a forbidden term's may differ from the brief in its quotation marks only."""
+    by_id = {segment['id']: segment['text'] for segment in segments}
+
+    def restored(row, values):
         line = by_id.get(row['segment_id'], '')
-        if row['field'] == 'forbidden' and ('forbidden', 'present', row['segment_id']) in allowed and row['value']:
-            copied = len(occurrences(line, row['quote'])) == 1 and all(value in row['quote'] for value in row['value'])
-            if not copied and all(len(occurrences(line, value)) == 1 for value in row['value']):
-                sentences = [m.group().strip() for m in sentence_spans(line)
-                             if all(value in m.group() for value in row['value'])]
-                if len(sentences) == 1 and len(occurrences(line, sentences[0])) == 1:
-                    row = dict(row, quote=sentences[0])
-        restored.append(row)
-    return dict(data, string_list_records=restored)
+        if (row['field'], 'present', row['segment_id']) not in allowed or not values:
+            return row
+        copied = row['quote'] in line if row['field'] != 'forbidden' else len(occurrences(line, row['quote'])) == 1
+        if copied and all(value in row['quote'] for value in values):
+            return row
+        if any(len(occurrences(line, value)) != 1 for value in values):
+            return row
+        if row['field'] != 'forbidden' and row['quote'].translate(QUOTATION_MARKS) not in line.translate(QUOTATION_MARKS):
+            return row
+        sentences = [m.group().strip() for m in sentence_spans(line) if all(value in m.group() for value in values)]
+        if len(sentences) == 1 and len(occurrences(line, sentences[0])) == 1:
+            return dict(row, quote=sentences[0])
+        return row
+
+    return dict(data, scalar_records=[restored(row, [row['value']]) for row in data['scalar_records']],
+                string_list_records=[restored(row, row['value']) for row in data['string_list_records']])
 
 
 def restore_service_records(data, allowed, covered, segments):
@@ -387,6 +549,62 @@ def restore_skipped_records(data, allowed, covered, segments):
     return dict(data, string_list_records=[*data['string_list_records'], *restored]), covered
 
 
+def quoted_restrictions(text):
+    """Sentences such as 'Không dùng cụm "rẻ nhất".' with the terms between their quotation marks."""
+    return [(sentence.strip(), [''.join(groups) for groups in QUOTED_TERM.findall(sentence)])
+            for sentence in routing_sentences(text) if RESTRICTION.match(sentence) and QUOTED_TERM.search(sentence)]
+
+
+def add_quoted_restrictions(assignments, segments):
+    """Route 'Đừng viết "..."' lines the model passed over: 5 of 8 profiles lost the term without a word."""
+    if any(row['field'] == 'forbidden' and row['state'] == 'confirmed_absent' for row in assignments):
+        return assignments
+    routed = {row['segment_id'] for row in assignments if row['field'] == 'forbidden'}
+    return assignments + [dict(field='forbidden', state='present', segment_id=segment['id']) for segment in segments
+                          if segment['id'] not in routed and len(quoted_restrictions(segment['text'])) == 1]
+
+
+def labelled_value(field, sentence):
+    """The words after "Khẩu hiệu: " or "Khách hàng mục tiêu là ", exactly as written."""
+    if labelled_source_field(sentence) == field:
+        return sentence.split(':', 1)[1].strip().rstrip('.').strip()
+    match = re.match(rf'[\s\-*•+]*{re.escape(LABELS[field])}\s+là\s+(?=\S)', sentence, re.I)
+    return sentence[match.end():].strip().rstrip('.').strip() if match else ''
+
+
+def restore_skipped_statements(data, allowed, covered, segments):
+    """Copy a labelled line, or quoted forbidden terms, that the model routed but then left out.
+
+    Same runs of 13/12/2026: "Khẩu hiệu: ...", "Khách hàng mục tiêu là ..." and 'Không dùng cụm "..."' were
+    each skipped in every attempt. Only one sentence that names its own field is copied, word for word."""
+    scalars, lists = [], []
+    for segment in segments:
+        sentences = [sentence.strip() for sentence in routing_sentences(segment['text'])]
+        for field in ('tagline', 'voice', 'audience', 'description', 'forbidden'):
+            key = (field, 'present', segment['id'])
+            if key not in allowed or key in covered:
+                continue
+            if field == 'forbidden':
+                found = quoted_restrictions(segment['text'])
+                taken = {value for row in data['string_list_records'] if row['field'] == field for value in row['value']}
+                if len(found) != 1 or len(set(found[0][1])) != len(found[0][1]) or taken & set(found[0][1]):
+                    continue
+            else:
+                found = [(quote, value) for quote in sentences if (value := labelled_value(field, quote))]
+                if len(found) != 1 or any(row['field'] == field for row in [*data['scalar_records'], *scalars]):
+                    continue
+            quote, value = found[0]
+            if (unknown_information(field, quote) or explicit_absence(field, quote)
+                    or len(occurrences(segment['text'], quote)) != 1
+                    or field == 'voice' and voice_restriction_start(quote) is not None):
+                continue
+            (lists if field == 'forbidden' else scalars).append(
+                dict(field=field, value=value, quote=quote, source_id=SOURCE_ID, segment_id=segment['id']))
+            covered.add(key)
+    return dict(data, scalar_records=[*data['scalar_records'], *scalars],
+                string_list_records=[*data['string_list_records'], *lists]), covered
+
+
 def restore_absence_quotes(data, segments):
     """Restore unambiguous sentence context after schema and routing checks."""
     by_id = {segment['id']: segment['text'] for segment in segments}
@@ -411,8 +629,11 @@ def restore_absence_quotes(data, segments):
 
 
 def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_candidate_observer=None,
-                          debug_metadata_observer=None):
-    """New B02 entry point. No implicit rerouting after stage two, no fixture fallback."""
+                          debug_metadata_observer=None, keep_readable=False):
+    """New B02 entry point. No implicit rerouting after stage two, no fixture fallback.
+
+    keep_readable (the web app): when the repairs run out, keep what is grounded in the brief and name the
+    fields that were not, instead of refusing all of it. Evaluations keep the strict default."""
     limits = request_limits(max_repairs)
     brief = validate_brief(brief)
     safe, blocked = quarantine(brief)
@@ -422,7 +643,7 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
         raise BriefAnalysisError('client_unavailable', 'Chưa cung cấp client phân tích brief.')
     segments = [dict(id=s['id'], text=safe[s['start']:s['end']]) for s in source_segments(brief)]
     schema, trace, usage, issues = routing_schema(segments), [], [], []
-    previous_assignments, personas_asked = None, False
+    previous_assignments, personas_asked, refused = None, False, []
     source_labels = labelled_segment_hints(segments)
     if blocked:
         trace.append(dict(event='quarantined_sentences', count=len(blocked)))
@@ -488,7 +709,17 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
             trace.append(dict(event='validated', phase='routing', attempt=attempt))
             break
     else:
-        raise BriefAnalysisError('invalid_output', UNREADABLE_BRIEF, attempts=max_repairs + 1, issues=issues, trace=trace)
+        assignments = None
+        if keep_readable and previous_assignments:
+            assignments, refused = readable_assignments(previous_assignments, segments)
+        if not assignments:
+            raise BriefAnalysisError('invalid_output', UNREADABLE_BRIEF, attempts=max_repairs + 1, issues=issues, trace=trace)
+        trace.append(dict(event='refused_assignments_left_out', count=len(refused)))
+    assignments = add_quoted_restrictions(assignments, segments)
+    assignments, dropped = drop_introduction_audience(assignments)
+    if dropped:
+        trace.append(dict(event='introduction_audience_kept_in_description',
+                          assignments=[dict(field=row['field'], segment_id=row['segment_id']) for row in dropped]))
     route_calls = attempt
     selected = {r['segment_id'] for r in assignments}
     scoped = ScopedExtractionClient(client, assignments, [s for s in segments if s['id'] in selected], usage,
@@ -506,12 +737,28 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
                 event['attempt'] += route_calls
         combined = trace + extraction_trace
         message = UNREADABLE_BRIEF if error.code == 'invalid_output' else str(error)
-        raise BriefAnalysisError(error.code, message, attempts=route_calls + scoped.calls,
-                                 issues=error.issues, trace=combined) from None
-    extraction_trace = [dict(e, phase='extraction') for e in result['trace']]
-    for event in extraction_trace:
-        if 'attempt' in event:
-            event['attempt'] += route_calls
+        kept = [found for data in reversed(scoped.candidates)
+                if (found := readable_profile(brief, data, assignments, scoped.origin))] \
+            if keep_readable and error.code == 'invalid_output' else []
+        if not kept:
+            raise BriefAnalysisError(error.code, message, attempts=route_calls + scoped.calls,
+                                     issues=error.issues, trace=combined) from None
+        result, lost = min(kept, key=lambda found: len(found[1]))
+    else:
+        extraction_trace = [dict(e, phase='extraction') for e in result['trace']]
+        for event in extraction_trace:
+            if 'attempt' in event:
+                event['attempt'] += route_calls
+        lost = set()
+    if keep_readable:
+        attrs = result['profile']['attributes']
+        lost |= {row['field'] for row in refused if row not in assignments}
+        unread = [field for field in FIELDS if field in lost and not (field in SCALAR_FIELDS and attrs[field])]
+        routed = {row['field'] for row in [*assignments, *refused]}
+        if len(unread) * 2 > len(routed):
+            raise BriefAnalysisError('invalid_output', UNREADABLE_BRIEF, attempts=route_calls + scoped.calls,
+                                     issues=issues, trace=trace + extraction_trace)
+        result['unreadFields'] = unread
     result.update(attempts=route_calls + scoped.calls, repairs=route_calls + scoped.calls - 2,
                   usage=usage, trace=trace + extraction_trace, limits=limits,
                   routing=dict(assignments=assignments, unassigned_segment_ids=[s['id'] for s in segments if s['id'] not in selected],
