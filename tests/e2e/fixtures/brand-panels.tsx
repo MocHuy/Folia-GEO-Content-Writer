@@ -38,7 +38,7 @@ const control = window as typeof window & {
   uc01Report?: string;
   uc07Report?: string;
   uc01Nav?: string[];
-  visibility?: "setup" | "results" | "running";
+  visibility?: "setup" | "results" | "running" | "errors";
   visibilityNav?: string[];
   promptFailure?: boolean;
   promptPassed?: boolean;
@@ -216,7 +216,7 @@ function visibilityFixture() {
     rounds: [{ issues: [{ message: "Bộ đếm tìm thấy 1 lượt nhắc Cửa Hàng Mẫu, kết quả ghi 0." }] }] } });
   const measured = ([["brand_mentions", "0,33", "1,67", "+1,34"], ["citation", "0", "1", "+1"], ["share_of_voice", "25", "62,5", "+37,5"],
     ["sentiment", "Chưa có", "0,6", "Chưa có"], ["prominence", "0,33", "0,9", "+0,57"]]);
-  const report = { id: "report-1", state: "pending", created_at: "2026-12-12T02:00:00+00:00", compare_with: "older-run" as string | null, error: null,
+  const report = { id: "report-1", state: "pending", created_at: "2026-12-12T02:00:00+00:00", compare_with: "older-run" as string | null, error: null, outdated: null as string | null,
     review: null as unknown, output: null as unknown, gaps: [] as unknown[], examples: null as unknown, changed: [] as string[],
     trace: { rounds: [] as unknown[], calls: [{ status: "in_flight" }] } };
   const finishReport = () => Object.assign(report, { state: "completed", review: [], gaps: [{ prompt_id: "p2", question: questions.p2, named: "2/3", cause: "AI đọc thấy bài nhưng không dùng", passage: "Hạt rang mới giữ hương tốt hơn." }],
@@ -229,7 +229,12 @@ function visibilityFixture() {
       improved: [{ prompt_id: "p1", repeat: 1, comment: "Kho Sau có nhắc thương hiệu." }], unimproved: [{ prompt_id: "p2", repeat: 2, comment: "Kho Sau vẫn không nhắc." }],
       previous_run: report.compare_with ? measured.map(([metric, , current]) => ({ metric, previous: "1", current, delta: "+0,67" })) : [], previous_run_note: report.compare_with ? "Phần chênh này đến từ hệ thống." : "",
       limitations: ["Đây là kết quả mô phỏng."], next_steps: ["Bổ sung trang hướng dẫn pha."] },
-    trace: { ...report.trace, rounds: [{ issues: [{ message: "x" }] }, { issues: [] }], calls: [{ status: "succeeded" }, { status: "succeeded" }] } });
+    trace: { ...report.trace, rounds: [{ issues: [{ message: "x" }] }, { issues: [] }], calls: [{ status: "succeeded" }, { status: "succeeded" }],
+      usage: { calls: 4, input_tokens: 21000, output_tokens: 2300, seconds: 14.2, cost: 0.0046 },
+      agent: { turns: 3, stopped: null, compactions: [{ turn: 2, tokens_before: 9944, tokens_after: 2578, issues: [] }], checks: [{ code: "skill", label: "Agent tự chọn đúng skill", passed: true }, { code: "figures", label: "Mọi bảng và con số khớp kết quả đo", passed: true }],
+        steps: [{ turn: 1, by: "agent", label: "Đọc skill", detail: "visibility-report", status: "ok", attempts: 1, ms: 1, summary: "visibility-report" },
+          { turn: 1, by: "agent", label: "wp_publish", detail: "", status: "denied", attempts: 0, ms: 0, summary: "Không có quyền dùng công cụ này." },
+          { turn: 2, by: "agent", label: "Tìm trong bài viết", detail: "chọn hạt cho người mới", status: "ok", attempts: 2, ms: 7, summary: "Bài chưa có ý này" }] } } });
   let reportReads = -1;
   const latest = { run_id: "run-1", name: "Cửa Hàng Mẫu", brand: { version: 2 }, prompt_set: { id: "prompts-a", version: 2 },
     topics: ["Cách pha", "Chọn hạt"], prompts: Object.entries(questions).map(([id, text]) => ({ id, text })) };
@@ -243,7 +248,7 @@ function visibilityFixture() {
     articles: ready ? [{ id: "a1", title: "Cách pha cà phê phin ngon tại nhà", status: "draft", revision_id: "rev-1" }] : [],
   });
   const running = control.visibility === "running";
-  const results = control.visibility === "results" || running;
+  const results = ["results", "errors"].includes(control.visibility) || running;
   if (running) {
     // Two full pairs and one Before answer without its After: that odd answer must stay out of the figures.
     const done = keys.filter(key => key.prompt_id === "p1" && (key.repeat < 3 || key.phase === "before"));
@@ -256,6 +261,11 @@ function visibilityFixture() {
         .map(item => ({ ...item, analysis: { ...item.analysis, metrics: values(item.phase, item.repeat) } })) });
     Object.assign(job.result, { status: "running", progress: { total: 12, succeeded: 5, failed: 0, pending: 7 } });
   }
+  if (control.visibility === "errors") {
+    Object.assign(job, { stop_reason: "task_errors", retry: { answers: 1, analyses: 2 } });
+    reportReads = 9; // A report was already written from the eleven finished turns.
+    Object.assign(job.result, { status: "partial", progress: { total: 12, succeeded: 11, failed: 1, pending: 0 } });
+  }
   let created = false, olderHidden = false;
   window.fetch = async (url, init) => {
     const path = String(url);
@@ -267,6 +277,12 @@ function visibilityFixture() {
     else if (path === "/api/visibility/jobs") data = results || created ? [{ id: "fixture-run", status: job.result.status,
       article_title: job.article_title, brand_name: job.brand_name, created_at: job.result.created_at, topics: latest.topics, question_count: 2, corpus_kind: "newsroom", hidden: false },
       { id: "older-run", status: "completed", article_title: "Chọn hạt cà phê", brand_name: job.brand_name, created_at: "2026-12-01T02:00:00+00:00", topics: ["Chọn hạt rang"], question_count: 30, corpus_kind: "mini_web", hidden: olderHidden }] : [];
+    else if (path === "/api/visibility/jobs/fixture-run/resume") {
+      Object.assign(job, { stop_reason: null, retry: null, resumed_at: "2026-12-12T03:00:00.000Z" });
+      report.outdated = "Báo cáo này viết trước khi lần đo chạy tiếp, lúc mới xong 11/12 lượt. Cần viết lại báo cáo để dùng số mới.";
+      Object.assign(job.result, { status: "completed", progress: { total: 12, succeeded: 12, failed: 0, pending: 0 } });
+      data = { id: "fixture-run" };
+    }
     else if (path === "/api/visibility/jobs/older-run/hidden") { olderHidden = body.hidden; data = { id: "older-run", hidden: olderHidden }; }
     else if (path === "/api/visibility/jobs/fixture-run") data = job;
     else if (path === "/api/visibility/jobs/fixture-run/reports" && init?.method === "POST") { reportReads = 0; data = { id: report.id }; }

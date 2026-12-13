@@ -357,7 +357,9 @@ class PromptDedupAPI:
                 run = dict(json.loads(raw), status='failed', error=dict(code='worker_interrupted'))
                 db.execute("UPDATE b04_runs SET status='failed',data=? WHERE id=?", (encode(run), run_id))
 
-    def run(self,b,user):
+    def run(self,b,user,*,fresh=False):
+        """`fresh` is set by the generation job only, never read from the request: its questions were
+        written a moment ago, so a repeated one is replaced instead of waiting for the user to choose."""
         budget=b.get('max_refills',0)
         token=b.get('request_id','')
         if (type(budget) is not int or not 0<=budget<=MAX_REFILLS or not isinstance(token,str)
@@ -460,7 +462,8 @@ class PromptDedupAPI:
                 excluded_prompts=source.get('excluded', ()), refill_reserve=2, pair_observer=observe,
                 resume_checkpoint=resume_checkpoint,
                 pair_cache_seed=pair_cache_seed or source.get('reviewed_pair_cache', ()),
-                pair_decisions=source.get('pair_decisions', ()))
+                pair_decisions=source.get('pair_decisions', ()),
+                replace_repeats=fresh and not manual_ids)
             if manual_review:
                 accepted = (manual_review['status'] == 'accepted' and not manual_review['error']
                             and manual_ids.issubset(result['report']['kept_ids']))

@@ -1,6 +1,6 @@
 # Bảng hồi quy UC-01
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 12/12/2026.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 13/12/2026.
 
 Bảng này theo dõi tỉ lệ đạt của UC-01 qua các phiên bản code, để biết mỗi lần sửa làm tốt lên hay xấu đi. Mọi lượt đều chạy bằng lệnh:
 
@@ -24,10 +24,10 @@ Năm ca trong [acceptance-scenarios.json](../../../evals/brand/acceptance-scenar
 | 11/12/2026 | **Bản trước** khi làm gọn B03, không sửa giữa các lượt | `scenario-uc01-20261211-base`, `-base-r2` | 2 | 8/10 (80%) | 0/2 | 200.084 |
 | 12/12/2026 | **B03 gọn bản đầu**: server giữ ràng buộc, model tự viết | `scenario-uc01-20261212-lean-r1` đến `-r3` | 3 | 9/15 (60%) | 0/3 | 245.750 |
 | 12/12/2026 | **B03 gọn đã sửa**: giao dịch trước khi đặt, cách sửa câu điều hướng, giá là tín hiệu mua | `scenario-uc01-20261212-fix-r1` đến `-r3` | 3 | 10/15 (67%) | 0/3 | 258.930 |
-| 12/12/2026 | **B03 gọn, sửa lượt 2 và nhiều ngành**: gửi lại trả lời hỏng, hỏi lại lần rà, câu Tìm hiểu không nêu giá, gợi ý theo hàng hóa hay dịch vụ | `scenario-uc01-20261212-gen-r1` đến `-r3` | 3 | 9/15 (60%) | 0/3 | 185.924 |
+| 12/12/2026 | **B03 gọn, sửa lượt 2 và nhiều ngành**: gửi lại trả lời hỏng, hỏi lại lần rà, câu Tìm hiểu không nêu giá, gợi ý theo hàng hóa hay dịch vụ | `scenario-uc01-20261212-gen-r1` đến `-r3` | 3 | 8/15 (53%) | 0/3 | 185.924 |
 | 12/12/2026 | **Viết lại cả bộ khi lệch kế hoạch**: kế hoạch ghi kèm chủ đề, cứu câu lỗi cuối, hỏi lại chân dung bị sót | `scenario-uc01-20261212-plan-r1` đến `-r3` | 3 | 10/15 (67%) | 0/3 | 240.460 |
 | 12/12/2026 | **Sửa kế hoạch theo số vị trí, đọc ý định lần hai**: cứu tối đa 6 câu, viết lại nhiều lần ở B04 | `scenario-uc01-20261212-v3-r1a` đến `-r3b` | 3 | **15/15 (100%)** | 3/3 | 328.885 |
-| 12/12/2026 | **Bản code nộp**: cắt đuôi thừa câu giao dịch, gợi ý tiêu chí cho dịch vụ, lấy đủ đối thủ | `scenario-uc01-20261212-submit-r1a`, `-r1b` | 1 | 5/5 | 1/1 | 289.816 |
+| 12/12/2026 | **Bản cuối ngày 12/12**: cắt đuôi thừa câu giao dịch, gợi ý tiêu chí cho dịch vụ, lấy đủ đối thủ | `scenario-uc01-20261212-submit-r1a`, `-r1b` | 1 | 5/5 | 1/1 | 289.816 |
 
 Các lượt 05/12 đến 07/12/2026 có sửa code giữa các lượt, nên không phải nhiều mẫu của cùng một phiên bản. Từ 11/12/2026, mỗi phiên bản chạy nhiều lượt trên cùng một commit.
 
@@ -39,12 +39,12 @@ Các lượt 05/12 đến 07/12/2026 có sửa code giữa các lượt, nên kh
 | 06/12/2026 | 5/5 | 5/5 | 3/5 | 3/5 | 4/5 |
 | 07/12/2026 (8 lượt chạy lệnh) | 8/8 | 8/8 | 3/8 | 4/8 | 5/8 |
 | Bản trước | 2/2 | 2/2 | 2/2 | 2/2 | 0/2 |
-| B03 gọn bản đầu | 3/3 | 3/3 | 1/3 | 1/3 | 2/3 |
+| B03 gọn bản đầu | 3/3 | 3/3 | 0/3 | 1/3 | 2/3 |
 | B03 gọn đã sửa | 3/3 | 3/3 | 2/3 | 1/3 | 1/3 |
 | B03 gọn, sửa lượt 2 và nhiều ngành | 3/3 | 3/3 | 1/3 | 0/3 | 1/3 |
 | Viết lại cả bộ khi lệch kế hoạch | 3/3 | 3/3 | 0/3 | 2/3 | 2/3 |
 | Sửa kế hoạch theo số vị trí, đọc ý định lần hai | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
-| Bản code nộp | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 |
+| Bản cuối ngày 12/12 | 1/1 | 1/1 | 1/1 | 1/1 | 1/1 |
 
 Hai ca thiếu sản phẩm và chưa có bằng chứng chỉ kiểm hồ sơ (B02), không sinh câu hỏi, nên luôn đạt từ 05/12/2026. Ba ca còn lại mới đo phần sinh câu và lọc trùng.
 
@@ -56,7 +56,7 @@ Hai ca thiếu sản phẩm và chưa có bằng chứng chỉ kiểm hồ sơ (
 | Bản trước | Ngành hẹp dừng ở lập kế hoạch cả 2 lượt: server tự viết lại vị trí điều hướng bằng cách chép nguyên chủ đề, rồi luật của chính server bắt lỗi câu đó. | Tỉ lệ đạt cao, nhưng các bộ câu giống hệt nhau giữa các lượt: 6 câu điều hướng theo 6 khuôn, 6 câu cân nhắc mua theo khuôn, 6 hành động giao dịch cố định. Đây là lý do làm gọn B03. |
 | B03 gọn bản đầu | Lập kế hoạch không còn hỏng. Mọi ca hỏng dừng ở sinh câu: câu giao dịch về đơn đã đặt bị rà chất lượng loại; câu điều hướng "ở đâu để xem" giữ nguyên qua 2 lần sửa; câu nêu giá bị coi thiếu tín hiệu mua. | Bộ câu đa dạng hơn, không còn khuôn. |
 | B03 gọn đã sửa | Mỗi ca hỏng một nguyên nhân: 1 lần sửa mất vì trả lời JSON hỏng; câu Tìm hiểu nêu giá bị đọc thành Cân nhắc mua; lần rà chất lượng không đọc được; câu "trang nào để tìm" lọt luật; câu sửa đi sửa lại vẫn lỗi. | Lỗi của lượt trước không lặp lại. |
-| B03 gọn, sửa lượt 2 và nhiều ngành | 4 ca dừng ở sinh câu vì 1 đến 2 câu model không sửa được qua 2 lần (đuôi mục đích, gọi người hỏi bằng vai trò, ranh giới Tìm hiểu và Cân nhắc mua, lặp ba từ mở đầu). 2 ca dừng ở B02: một lần sót persona, một lần không trích được tên ở ca chèn lệnh. | Không ca nào hỏng vì lỗi đã sửa ở lượt trước. B02 trước đó luôn đạt, lần này 2 ca hỏng do model trích thiếu. |
+| B03 gọn, sửa lượt 2 và nhiều ngành | 5 ca dừng ở sinh câu vì 1 đến 2 câu model không sửa được qua 2 lần (đuôi mục đích, gọi người hỏi bằng vai trò, ranh giới Tìm hiểu và Cân nhắc mua, lặp ba từ mở đầu). 2 ca dừng ở B02: một lần sót persona, một lần không trích được tên ở ca chèn lệnh. | Không ca nào hỏng vì lỗi đã sửa ở lượt trước. B02 trước đó luôn đạt, lần này 2 ca hỏng do model trích thiếu. |
 | Viết lại cả bộ khi lệch kế hoạch | 2 ca dừng ở B04 (còn cặp chờ người xem), 2 ca ở sinh câu, 1 ca ở lập kế hoạch. | Nguyên nhân và cách xử lý chung với bộ nhiều chủ đề, xem mục 2.3. |
 | Sửa kế hoạch theo số vị trí, đọc ý định lần hai | Không có ca hỏng. | 3 lượt là mẫu nhỏ, chưa đủ để nói tỉ lệ đạt luôn là 100%. |
 
@@ -178,6 +178,45 @@ Chạy lại hai ca sau chỗ sửa đó (`quality-r2-*`, mỗi lượt chặn �
 | Mứt gừng (Bà Hạ) | Không đạt | 21/30 | Đủ 30 câu và lọc trùng xong, nhưng một câu sinh bù ghi là Tìm hiểu lại bị đọc thành Giao dịch. Ba câu sinh bù ở vòng lọc trùng đều yếu. |
 
 Cùng một ca mứt gừng cho 27/30 rồi 21/30, nên mức ổn khoảng 80% là ước lượng cho cả nhóm ca, không phải cho từng lượt.
+
+### 2.4. Sửa điều kiện miễn lỗi rà chất lượng (13/12/2026)
+
+Lần rà chất lượng đôi khi đánh rớt một câu đúng: câu Điều hướng vì trang không thuộc thương hiệu, câu Giao dịch vì không nêu người bán. Server có quyền miễn các lỗi đó. Đọc lại mọi lần rà đã lưu (586 lần, 6.941 lượt chấm câu) thấy điều kiện miễn quá rộng:
+
+| | Trước khi sửa | Sau khi sửa |
+| --- | --- | --- |
+| Lượt câu được miễn | 36 | 18 |
+| Câu Điều hướng chỉ bị chê lệch chủ đề | Miễn 4, cả 4 lệch thật | Miễn 0 |
+| Câu Giao dịch về đơn đã đặt (hủy, đổi trả, xem trạng thái) | Miễn 3 | Miễn 0 |
+| Câu Điều hướng bị chê vì không nêu website của đối thủ | Miễn 17 | Miễn 17 |
+
+Phần còn lại không còn được miễn là các lần rà cũ không ghi lý do, hai câu "Trang sản phẩm", "Mục giá" không nói gì về chủ đề, một lần rà nhầm trường và một câu mã giảm giá không có căn cứ. Các câu này quay lại bước sửa.
+
+Đây là phép thử trên dữ liệu đã lưu, chưa chạy lại bằng model. Tỉ lệ 15/15, 11/12 và lượt của bản cuối ngày 12/12 không đổi vì không lượt nào trong đó có câu được miễn.
+
+### 2.5. Câu lệch chủ đề không sửa được vì giữ ý trong kế hoạch (13/12/2026)
+
+Lượt trên web với hai chủ đề "Chọn trà thảo mộc làm quà tặng" và "Pha trà thảo mộc uống lạnh tại nhà" dừng ở sinh câu, không lưu bộ. Kế hoạch đặt ba ý về lượng nước và thời gian hãm vào chủ đề quà tặng. Lần rà chặn đúng cả ba câu, nhưng hai lượt sửa đều nhận lại ý đó làm mục tiêu nên viết ra câu vẫn lệch.
+
+Sau khi sửa, câu bị chê lệch chủ đề không nhận lại ý cũ ở bước sửa và bước cứu; model phải chọn ý khác thuộc chủ đề. Số vòng sửa và tiêu chí rà giữ nguyên. Câu không bị chê lệch chủ đề vẫn nhận đúng ý trong kế hoạch. Phần này đã có test offline, các số đo ở mục 5 của báo cáo là của bản trước khi sửa.
+
+### 2.6. Bộ câu hỏi dừng giữa chừng (13/12/2026)
+
+Thử trên 16 lựa chọn chủ đề của hồ sơ Hiên Trà, gọi model thật, không ghi vào tòa soạn. Đây là phép thử luồng có chạy tới cuối hay không, không phải lượt nghiệm thu UC-01.
+
+| Bản | Tự xong | Chờ người chọn câu gần nghĩa | Dừng, không lưu |
+| --- | --- | --- | --- |
+| Trước khi sửa đợt này | 6/16 | 8/16 | 2/16 |
+| Sau khi sửa | 15/16 | 1/16 | 0/16 |
+
+Các thay đổi giữa hai lần thử:
+
+- Bộ vừa sinh có hai câu cùng câu trả lời, hoặc lần rà cặp chưa phân biệt được, thì bỏ câu đứng sau và sinh bù trong giới hạn 3 lượt cũ. Hết lượt bù mới chờ người chọn. Bộ người dùng đã sửa hoặc thêm câu vẫn luôn chờ người chọn.
+- Hai câu Điều hướng tìm trang của hai thương hiệu khác nhau không bị coi là cùng câu trả lời.
+- Câu Cân nhắc mua và Giao dịch không đặt vào chủ đề về cách làm hay bảo quản khi còn chủ đề khác.
+- Bộ không đạt sau khi hết lượt sửa được lập kế hoạch và viết lại từ đầu đúng 1 lần, chỉ khi lỗi là nội dung. Lỗi schema dừng sau 2 lần sửa như đề yêu cầu; cả 5 lượt viết lại trong bảng đều do nội dung. Chủ đề có từ 2 câu mua hàng bị chê lệch không nhận câu mua hàng ở lần viết lại. Phần viết lại một lần đã có ở cả hai bản trong bảng.
+
+Mỗi bộ mất từ 74 đến 211 giây; 5/16 bộ phải viết lại một lần. Bộ còn chờ người chọn có một chủ đề hẹp "Mua bộ pha trà làm quà". Ngưỡng cosine 0,90, số lượt sửa và cơ cấu 12/6/6/6 của kế hoạch giữ nguyên. Các số đo ở mục 5 của báo cáo là của bản trước những thay đổi này.
 
 ## 3. Cách đọc
 

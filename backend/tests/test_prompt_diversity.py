@@ -853,6 +853,25 @@ def test_plan_request_shows_suggestions_for_the_brand_kind():
     assert 'gói hoặc loại dịch vụ' in payload['commercial_criteria']
 
 
+def test_buying_slots_avoid_topics_that_cannot_hold_them():
+    # Trials 13/12/2026: order questions under a brewing and a water topic failed the review in both tries.
+    from backend.domains.brand.prompt_diversity import buying_pool
+    from backend.domains.brand.prompt_generation import off_topic_buying
+    topics = ['Trà thảo mộc cho người mới', 'Cách hãm trà đúng vị', 'Bảo quản trà đã mở túi']
+    assert buying_pool(topics) == topics[:1]
+    assert buying_pool(topics[1:]) == topics[1:]
+    water, tools = 'Nước dùng để pha trà', 'Dụng cụ pha trà cơ bản'
+    assert buying_pool([water, tools]) == [water, tools] and buying_pool([water, tools], [water]) == [tools]
+    # One topic left without an alternative keeps its questions.
+    assert buying_pool([water], [water]) == [water]
+    rows = [dict(id=str(i), intent=intent, topic=topic) for i, (intent, topic) in enumerate(
+        [('transactional', water), ('commercial', water), ('transactional', tools), ('informational', tools),
+         ('informational', tools)])]
+    failure = dict(candidate_prompt_set=dict(prompts=rows), report=dict(quality_review=dict(
+        judgments=[dict(id=row['id'], useful_on_topic='fail') for row in rows])))
+    assert off_topic_buying(failure) == [water] and off_topic_buying({'report': None}) == []
+
+
 def test_buying_slots_go_to_buying_topics_when_there_are_some():
     # Multi-topic check 12/12/2026: buying questions under a storage topic do not fit it.
     from backend.domains.brand.prompt_diversity import slot_skeleton, buying_topic

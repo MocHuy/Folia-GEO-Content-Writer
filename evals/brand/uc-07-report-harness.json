@@ -1,0 +1,1619 @@
+{
+ "note": "Báo cáo thật do model viết ngày 13/12/2026 bằng backend.uc07_report_trial. before: gửi mọi số liệu trong một prompt. after: agent tự đọc qua công cụ. Không chứa nội dung báo cáo.",
+ "job": "d5ed1ea8",
+ "compared_job": "5eb9b906",
+ "before": [
+  {
+   "mode": "direct",
+   "compared": false,
+   "drafts": 2,
+   "issues": [
+    [
+     "field_name",
+     "field_name"
+    ],
+    []
+   ],
+   "usage": {
+    "calls": 2,
+    "input_tokens": 25063,
+    "output_tokens": 3715,
+    "seconds": 20.2,
+    "cost": 0.00598845
+   },
+   "agent": null
+  },
+  {
+   "mode": "direct",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 1,
+    "input_tokens": 11621,
+    "output_tokens": 1677,
+    "seconds": 9.7,
+    "cost": 0.00274935
+   },
+   "agent": null
+  },
+  {
+   "mode": "direct",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 1,
+    "input_tokens": 11621,
+    "output_tokens": 1518,
+    "seconds": 12.3,
+    "cost": 0.00265395
+   },
+   "agent": null
+  },
+  {
+   "mode": "direct",
+   "compared": false,
+   "drafts": 3,
+   "issues": [
+    [
+     "field_name"
+    ],
+    [
+     "field_name"
+    ],
+    [
+     "field_name"
+    ]
+   ],
+   "usage": {
+    "calls": 3,
+    "input_tokens": 38043,
+    "output_tokens": 5018,
+    "seconds": 26.4,
+    "cost": 0.00871725
+   },
+   "agent": null
+  },
+  {
+   "mode": "direct",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 1,
+    "input_tokens": 11621,
+    "output_tokens": 1579,
+    "seconds": 9.2,
+    "cost": 0.00269055
+   },
+   "agent": null
+  },
+  {
+   "mode": "direct",
+   "compared": false,
+   "drafts": 3,
+   "issues": [
+    [
+     "previous_in_limitations",
+     "field_name"
+    ],
+    [
+     "field_name"
+    ],
+    [
+     "field_name"
+    ]
+   ],
+   "usage": {
+    "calls": 3,
+    "input_tokens": 38469,
+    "output_tokens": 5596,
+    "seconds": 23.8,
+    "cost": 0.00912795
+   },
+   "agent": null
+  }
+ ],
+ "after": [
+  {
+   "mode": "agent",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 4,
+    "input_tokens": 21262,
+    "output_tokens": 2260,
+    "seconds": 19.2,
+    "cost": 0.0045452999999999995
+   },
+   "agent": {
+    "turns": 3,
+    "stopped": null,
+    "compactions": [],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "Lượt nhắc 0,16 ở kho Trước, 1,99 ở kho Sau"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "write_report",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã đọc đủ"
+     }
+    ]
+   }
+  },
+  {
+   "mode": "agent",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 5,
+    "input_tokens": 23591,
+    "output_tokens": 2466,
+    "seconds": 18.1,
+    "cost": 0.00501825
+   },
+   "agent": {
+    "turns": 4,
+    "stopped": null,
+    "compactions": [
+     {
+      "turn": 3,
+      "tokens_before": 9522,
+      "tokens_after": 2594,
+      "issues": []
+     }
+    ],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true,
+     "compaction": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "Lượt nhắc 0,16 ở kho Trước, 1,99 ở kho Sau"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p09",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "255 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p10",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "69 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "write_report",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã đọc đủ"
+     }
+    ]
+   }
+  },
+  {
+   "mode": "agent",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 6,
+    "input_tokens": 25712,
+    "output_tokens": 2728,
+    "seconds": 17.4,
+    "cost": 0.0054935999999999995
+   },
+   "agent": {
+    "turns": 5,
+    "stopped": "Đã đọc đủ và agent không đọc thêm gì mới.",
+    "compactions": [
+     {
+      "turn": 3,
+      "tokens_before": 10303,
+      "tokens_after": 2937,
+      "issues": []
+     }
+    ],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true,
+     "compaction": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "before",
+       "prompt_id": "p01",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "419 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p01",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "929 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "before",
+       "prompt_id": "p09",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "55 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p09",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "255 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Lượt nhắc 0,16 ở kho Trước, 1,99 ở kho Sau"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "6 câu"
+     }
+    ]
+   }
+  },
+  {
+   "mode": "agent",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 6,
+    "input_tokens": 32002,
+    "output_tokens": 3570,
+    "seconds": 27.5,
+    "cost": 0.0069423
+   },
+   "agent": {
+    "turns": 5,
+    "stopped": "Đã đọc đủ và agent không đọc thêm gì mới.",
+    "compactions": [
+     {
+      "turn": 4,
+      "tokens_before": 12355,
+      "tokens_after": 5926,
+      "issues": []
+     }
+    ],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true,
+     "compaction": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Lượt nhắc 0,16 ở kho Trước, 1,99 ở kho Sau"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p09",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "255 ký tự"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p10",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "69 ký tự"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p29",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 3,
+      "summary": "93 ký tự"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p12",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "850 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p16",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "263 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p17",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "351 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p08",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "806 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p11",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "444 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p09",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "255 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p10",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "69 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p16",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "263 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p17",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "351 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p29",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "93 ký tự"
+     }
+    ]
+   }
+  },
+  {
+   "mode": "agent",
+   "compared": false,
+   "drafts": 2,
+   "issues": [
+    [
+     "unknown_gap",
+     "gap_left_out"
+    ],
+    []
+   ],
+   "usage": {
+    "calls": 7,
+    "input_tokens": 38920,
+    "output_tokens": 4628,
+    "seconds": 27.9,
+    "cost": 0.008614799999999999
+   },
+   "agent": {
+    "turns": 5,
+    "stopped": "Đã đọc đủ và agent không đọc thêm gì mới.",
+    "compactions": [
+     {
+      "turn": 3,
+      "tokens_before": 9788,
+      "tokens_after": 2861,
+      "issues": []
+     }
+    ],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true,
+     "compaction": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Lượt nhắc 0,16 ở kho Trước, 1,99 ở kho Sau"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p09",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "255 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p10",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "69 ký tự"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p29",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 6,
+      "summary": "93 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p16",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "263 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p17",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "351 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p29",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "93 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p16",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "263 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p17",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "351 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p29",
+       "repeat": 1
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "93 ký tự"
+     }
+    ]
+   }
+  }
+ ],
+ "after_other_run": [
+  {
+   "mode": "agent",
+   "compared": false,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 6,
+    "input_tokens": 30668,
+    "output_tokens": 2866,
+    "seconds": 17.1,
+    "cost": 0.0063197999999999995
+   },
+   "agent": {
+    "turns": 5,
+    "stopped": null,
+    "compactions": [
+     {
+      "turn": 4,
+      "tokens_before": 9988,
+      "tokens_after": 2341,
+      "issues": []
+     }
+    ],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true,
+     "compaction": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Lượt nhắc 0,13 ở kho Trước, 1,08 ở kho Sau"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "write_report",
+      "arguments": {},
+      "status": "refused",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Chưa đọc: ví dụ improved, ví dụ unimproved, tìm trong bài xem đã có ý trả lời các câu AI không tìm thấy bài chưa."
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "1 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "search_article",
+      "arguments": {
+       "query": "chát"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 3,
+      "summary": "Bài chưa có ý này"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "search_article",
+      "arguments": {
+       "query": "đặt đơn"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Bài chưa có ý này"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p1",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "297 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p30",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 3,
+      "summary": "814 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "search_article",
+      "arguments": {
+       "query": "chát"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "Bài chưa có ý này"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "search_article",
+      "arguments": {
+       "query": "đặt đơn"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "Bài chưa có ý này"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "write_report",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã đọc đủ"
+     }
+    ]
+   }
+  },
+  {
+   "mode": "agent",
+   "compared": true,
+   "drafts": 1,
+   "issues": [
+    []
+   ],
+   "usage": {
+    "calls": 8,
+    "input_tokens": 38829,
+    "output_tokens": 3217,
+    "seconds": 25.2,
+    "cost": 0.007754549999999999
+   },
+   "agent": {
+    "turns": 7,
+    "stopped": null,
+    "compactions": [
+     {
+      "turn": 4,
+      "tokens_before": 10757,
+      "tokens_after": 3402,
+      "issues": []
+     }
+    ],
+    "checks": {
+     "skill": true,
+     "evidence": true,
+     "permission": true,
+     "figures": true,
+     "handover": true,
+     "compaction": true
+    },
+    "steps": [
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "get_overview",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "180/180 lượt đã đo"
+     },
+     {
+      "turn": 1,
+      "by": "agent",
+      "tool": "load_skill",
+      "arguments": {
+       "name": "visibility-report"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã nạp"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_metrics",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Lượt nhắc 0,13 ở kho Trước, 1,08 ở kho Sau"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "get_question_groups",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "4 nhóm"
+     },
+     {
+      "turn": 2,
+      "by": "agent",
+      "tool": "find_silent_questions",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "6 câu"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 3,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "1 ví dụ"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p1",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "297 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p19",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "846 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p2",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "413 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p20",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 2,
+      "summary": "250 ký tự"
+     },
+     {
+      "turn": 4,
+      "by": "agent",
+      "tool": "read_answer",
+      "arguments": {
+       "corpus": "after",
+       "prompt_id": "p30",
+       "repeat": 1
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 4,
+      "summary": "814 ký tự"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 5,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "1 ví dụ"
+     },
+     {
+      "turn": 6,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "improved"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "4 ví dụ"
+     },
+     {
+      "turn": 6,
+      "by": "agent",
+      "tool": "find_examples",
+      "arguments": {
+       "side": "unimproved"
+      },
+      "status": "reused",
+      "attempts": 0,
+      "ms": 0,
+      "summary": "1 ví dụ"
+     },
+     {
+      "turn": 6,
+      "by": "agent",
+      "tool": "compare_previous_run",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "1 thay đổi"
+     },
+     {
+      "turn": 6,
+      "by": "agent",
+      "tool": "search_article",
+      "arguments": {
+       "query": "trà thảo mộc chát"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "Bài chưa có ý này"
+     },
+     {
+      "turn": 6,
+      "by": "agent",
+      "tool": "search_article",
+      "arguments": {
+       "query": "đặt đơn trả tiền nhận hàng"
+      },
+      "status": "ok",
+      "attempts": 1,
+      "ms": 1,
+      "summary": "Bài chưa có ý này"
+     },
+     {
+      "turn": 7,
+      "by": "agent",
+      "tool": "write_report",
+      "arguments": {},
+      "status": "ok",
+      "attempts": 1,
+      "ms": 0,
+      "summary": "Đã đọc đủ"
+     }
+    ]
+   }
+  }
+ ]
+}

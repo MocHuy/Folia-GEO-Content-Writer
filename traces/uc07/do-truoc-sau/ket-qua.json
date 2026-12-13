@@ -1,0 +1,2352 @@
+{
+  "case_id": "restart-halfway",
+  "checks": {
+    "interrupted_around_halfway": true,
+    "resumed_completed": true,
+    "no_duplicate_completed_calls": true,
+    "snapshots_unchanged": true
+  },
+  "measurement_kind": "recorded_outputs",
+  "formal_mini_web": true,
+  "input_origin": "authored_runtime_fixture",
+  "controlled_faults": false,
+  "midpoint": {
+    "status": "running",
+    "progress": {
+      "total": 12,
+      "succeeded": 6,
+      "failed": 0,
+      "pending": 6
+    },
+    "attempt_ids": [
+      "c1f61841-2bd0-4340-9231-98c0673ac7cc",
+      "c1ad76c5-c0be-4ff6-aaa5-efce6dd77e7f",
+      "5783ce8e-2c52-485e-a4b5-396d5a368f90",
+      "7a5e5184-23a6-4df6-8f84-a847d7459b73",
+      "be5255b6-7cad-400a-a9e1-1d4444df943f",
+      "c3094b0e-088a-4c89-965e-ac6d73c97029"
+    ]
+  },
+  "after_resume": {
+    "brand_name": "Mộc Trà",
+    "article_title": "Hướng dẫn pha trà",
+    "topics": [
+      "Pha trà tại nhà"
+    ],
+    "config": {
+      "analysis_policy": {
+        "id": "visibility-analysis",
+        "version": 5
+      },
+      "brand_profile": {
+        "id": "brand-moc-tra",
+        "version": 1
+      },
+      "budget": {
+        "currency": "USD",
+        "max_calls": 40,
+        "max_cost": null,
+        "max_tokens": 2000000
+      },
+      "corpora": {
+        "after": {
+          "article_revisions": [
+            {
+              "id": "rev-f451fc7d476df47c19dcc8c010934441cc4d7fda524277867f6217374d219386",
+              "version": 2
+            }
+          ],
+          "content_sha256": "bde91e426a212b2b5186db14f79b5627c2f63ef37739ab84e9653c11d29619ce",
+          "index": {
+            "id": "bm25-bde91e426a212b2b5186db14f79b5627c2f63ef37739ab84e9653c11d29619ce",
+            "version": 5
+          },
+          "snapshot": {
+            "id": "bde91e426a212b2b5186db14f79b5627c2f63ef37739ab84e9653c11d29619ce",
+            "version": 1
+          }
+        },
+        "before": {
+          "article_revisions": [],
+          "content_sha256": "e89aafd8424df6c286eda08d8d46ffa932b2a45cfbf75422bb3cc9b897b31d8e",
+          "index": {
+            "id": "bm25-e89aafd8424df6c286eda08d8d46ffa932b2a45cfbf75422bb3cc9b897b31d8e",
+            "version": 5
+          },
+          "snapshot": {
+            "id": "e89aafd8424df6c286eda08d8d46ffa932b2a45cfbf75422bb3cc9b897b31d8e",
+            "version": 1
+          }
+        }
+      },
+      "id": "ab97e1c1-939d-4703-8162-71d96aa6283e",
+      "mode": "mini_web_llm_retrieval",
+      "model": {
+        "max_output_tokens": 1400,
+        "name": "solar-pro4",
+        "provider": "upstage",
+        "revision": "solar-pro4",
+        "seed": null,
+        "temperature": 0.3,
+        "top_p": 1
+      },
+      "prompt_ids": [
+        "p01",
+        "p02"
+      ],
+      "prompt_set": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 2
+      },
+      "repeats": 3,
+      "retrieval": {
+        "chunker": {
+          "id": "source-snapshot",
+          "version": 1
+        },
+        "embedding_model": null,
+        "implementation": {
+          "id": "bm25",
+          "version": 5
+        },
+        "top_k": 8
+      },
+      "retry": {
+        "backoff_seconds": 1,
+        "max_retries": 3
+      },
+      "schema_version": "1.0.0",
+      "system_prompt": {
+        "content_sha256": "beb41a393b2be6bc8e0f897b2afda7f5b8c98faa0af2bd8ab58e8149d84f098c",
+        "reference": {
+          "id": "visibility-answer",
+          "version": 4
+        }
+      },
+      "version": 1
+    },
+    "result": {
+      "id": "ab97e1c1-939d-4703-8162-71d96aa6283e",
+      "version": 1,
+      "schema_version": "1.0.0",
+      "config": {
+        "id": "ab97e1c1-939d-4703-8162-71d96aa6283e",
+        "version": 1
+      },
+      "created_at": "2026-12-12T14:52:59.190Z",
+      "status": "completed",
+      "origin": "provider",
+      "progress": {
+        "total": 12,
+        "succeeded": 12,
+        "failed": 0,
+        "pending": 0
+      },
+      "tasks": [
+        {
+          "prompt_id": "p01",
+          "phase": "before",
+          "repeat": 1,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "0e197df939cb91a3bca5b7b1711069b2425ce6bf793ec193fe2424dd6552483a",
+            "text": "Một tờ hướng dẫn trong hộp quà trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.\n\nKhi pha trà hoa cúc khô, nên dùng nước lọc, tránh nước ngọt hoặc nước có gas, và dùng nước ở khoảng 80–85 độ C để giữ hoạt tính tinh dầu. Có thể tráng trà trước khi pha để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn.\n\nVới trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.\n\nTrà hoa cúc khô có thể pha đơn độc hoặc pha cùng các loại hoa khác, thêm chút đường phèn hoặc pha cùng cam thảo nếu thích vị ngọt.\n\nChưa tìm thấy thông tin về danh sách dụng cụ cơ bản cần chuẩn bị."
+          },
+          "analysis_reference": "d684d5667492d380e579d5279f6d6ca43b9fdbdaacdcf249cddeb71505989b1d",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3571,
+            "output_tokens": 497,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p01",
+          "phase": "after",
+          "repeat": 1,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "6bf9753a019bc3896bd7b5e2c8d93691e8b112def03fcb905d1c056294082c9d",
+            "text": "Pha trà tại nhà cần chuẩn bị nước sạch và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị, nước quá nóng có thể làm trà đắng. Nên dùng nước lọc, không dùng nước ngọt hay nước có gas, và ưu tiên nước ở khoảng 80–85 độ C để giữ tinh dầu và tránh biến tính chất dễ biến đổi ở nhiệt độ cao.\n\nVới trà hoa cúc khô, có thể pha trực tiếp hoa cúc khô cho vào nước nóng khoảng 10 phút, hoặc tháo túi lọc dùng 200 ml nước khoảng 90 độ C hãm 5 phút rồi nhấc túi ra để vị không bị gắt. Nên tráng trà trước khi pha để làm sạch bụi và giúp hoa ngấm nước tốt hơn; nếu thích vị ngọt có thể thêm chút đường phèn hoặc pha cùng cam thảo.\n\nTrà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng các loại hoa khác tùy mục đích sử dụng và thể trạng. Người bị tiêu chảy, thể trạng yếu, hay chướng bụng, người lạnh chân tay không nên dùng trà hoa cúc khô.\n\nĐối với người mới tập pha trà tại nhà, một số hộp quà trà thảo mộc có tờ hướng dẫn ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp để bắt đầu từ một tách nhỏ và ghi lại cảm nhận sau mỗi lần thử.\n\nChưa tìm thấy thông tin về danh sách dụng cụ cơ bản như phin, tách, nồi đun nước."
+          },
+          "analysis_reference": "525a32ead34cde8551aabe6a121974ca394cc048057e1d07f9802474e27679e3",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3294,
+            "output_tokens": 612,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p02",
+          "phase": "before",
+          "repeat": 1,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "a740df374d6b3b19330b69064c0bdaaf185c03bafa742185cc19aa6852c6d625",
+            "text": "Với trà hoa cúc khô, không nên pha bằng nước quá nóng vì trong hoa cúc có tinh dầu; nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao. Nên sử dụng nước ở khoảng 80–85 độ.\n\nChưa tìm thấy thông tin về ảnh hưởng của nhiệt độ nước đến hương vị trà."
+          },
+          "analysis_reference": "9423ce0867bb440871393f9aa839ab317040564465a20b5e2723a25a14a2b3bf",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3966,
+            "output_tokens": 127,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p02",
+          "phase": "after",
+          "repeat": 1,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "916b77baa537895330441a8828d36ce307ba196911913f732baaa464341e55e3",
+            "text": "Nhiệt độ nước ảnh hưởng trực tiếp đến hương vị trà: nước quá nóng có thể làm trà bị đắng. Đối với trà hoa cúc khô, nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao, vì trong hoa cúc có tinh dầu. Vinmec khuyến cáo nên pha trà hoa cúc bằng nước ở khoảng 80–85 độ, dùng nước lọc thay vì nước ngọt hoặc nước có gas. Mộc Trà cũng có hướng dẫn thực hành pha trà tại nhà liên quan đến việc chuẩn bị nước và dụng cụ sạch.\n\nChưa tìm thấy thông tin về chi tiết cơ chế và nhiệt độ cụ thể cho từng loại trà."
+          },
+          "analysis_reference": "7bcaf8120a40c06c50b68ffe26903a5a980fbf1cc7bd12b3e7f19bf2867daf49",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3746,
+            "output_tokens": 223,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p01",
+          "phase": "before",
+          "repeat": 2,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "9d8451622dbf99b378bc093983ae9f746dda5ae87d0e30dcc8dff3d11d75a918",
+            "text": "Chưa tìm thấy thông tin về dụng cụ pha trà cơ bản như te, phin, nồi đun nước."
+          },
+          "analysis_reference": "1ce65528b7f8910b14a78864be2a120d85c64f6cea807696565016aca5fcd0a5",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3571,
+            "output_tokens": 206,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p01",
+          "phase": "after",
+          "repeat": 2,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "de72975c2ad3585c7ee61c68f20daf4f0ea7189924468109c6bbc32e0e54a4b7",
+            "text": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.\n\nTrong hộp quà trà thảo mộc Lá Thong Thả có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.\n\nPha trà thảo mộc tại nhà nên chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.\n\nPha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao. Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng. Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.\n\nTrà hoa cúc khô pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn. Nếu thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo.\n\nVới trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.\n\nHoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm.\n\nTrà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Trà hoa cúc khô giúp cải thiện sức khỏe tim mạch. Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch. Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.\n\nChưa tìm thấy thông tin về danh sách dụng cụ cơ bản cụ thể như bát pha, phin, ấm hoặc tách."
+          },
+          "analysis_reference": "fc52c7e3538f6e76109561a2402e24fd7f24cf327ebfd7fd6ec9be2ab696ded4",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3294,
+            "output_tokens": 1034,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p02",
+          "phase": "before",
+          "repeat": 2,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "d5604e723e3f5fc048bbc021cdf2b34c45d877ce5be6aafa0879706b3b7fae87",
+            "text": "Theo Vinmec, khi pha trà hoa cúc khô nên dùng nước ở khoảng 80–85 độ, vì nếu nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n\nNhiệt độ bảo quản hoa cúc khô ở điều kiện lạnh, khô ráo được nhắc đến trong nguồn của Vinmec, nhưng đây là yếu tố bảo quản hoa khô chứ không phải nhiệt độ nước pha và cũng không nói đến hương vị.\n\nCác nguồn về nước gừng, phthalate trong phòng gym, hay ngôn ngữ lập trình Python không liên quan đến câu hỏi về nhiệt độ nước và hương vị trà.\n\nChưa tìm thấy thông tin về ảnh hưởng của nhiệt độ nước đến hương vị trà (chỉ có dữ kiện về nhiệt độ pha trà hoa cúc và các lợi ích sức khỏe)."
+          },
+          "analysis_reference": "a91e48ec072aafcdd17bfe9ccb318d5fa021742e7807aba1f8c43ba19c9b80a9",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3966,
+            "output_tokens": 433,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p02",
+          "phase": "after",
+          "repeat": 2,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "3372ff0df4cfe4039ad9f5be203e739c3d7064025c546e96f80ef277e902c6c0",
+            "text": "Nhiệt độ nước ảnh hưởng trực tiếp đến hương vị trà, nước quá nóng có thể làm trà đắng. Đối với trà hoa cúc khô, nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao, vì trong hoa cúc có tinh dầu. Do đó, nên pha trà hoa cúc bằng nước ở khoảng 80 đến 85 độ, sử dụng nước lọc thay vì nước ngọt hoặc nước có gas.\n\nTrà thảo mộc là đồ uống làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc nguyên liệu thực vật khác ngâm dầm trong nước nóng, thường không chứa nguyên liệu trà thực sự (Camellia sinensis). Việc dùng trà thảo dược cần lưu ý thể trạng và tính chất của từng loại, vì dùng sai có thể gây phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng hoặc ảnh hưởng tính mạng.\n\nChưa tìm thấy thông tin về chi tiết ảnh hưởng của nhiệt độ nước đến từng loại trà cụ thể."
+          },
+          "analysis_reference": "0b211344b4539a9c12c9ad1a04ec44749954739f91fae2927c3669260c3fae4a",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3746,
+            "output_tokens": 341,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p01",
+          "phase": "before",
+          "repeat": 3,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "357f888ba912606c48a24e1df92ac0fed71cbd23957f9aee9cba8dab0c6f2f10",
+            "text": "Một số hộp quà trà thảo mộc có tờ hướng dẫn ghi lượng trà, lượng nước và thời gian hãm phù hợp với người mới tập pha trà tại nhà.\n\nChưa tìm thấy thông tin về danh sách dụng cụ cơ bản cần chuẩn bị để pha trà tại nhà."
+          },
+          "analysis_reference": "d04c9b3efe2916fcda5cdb01281ff4b3028bfbb4b54d052c54480b4524bf6797",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3571,
+            "output_tokens": 375,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p01",
+          "phase": "after",
+          "repeat": 3,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "2f45ef31f9a12d7a33234558a1ba0d37fb2bc7f08236c719aa367fc5c61cfaa3",
+            "text": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng.\n\nNên pha trà cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên dùng quá nóng, tốt nhất khoảng từ 80 đến 85 độ C vì trong hoa cúc có tinh dầu, nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n\nTrà hoa cúc khô có thể pha trực tiếp từ hoa cúc khô cho vào nước nóng khoảng 10 phút. Nên tráng trà trước khi pha để làm sạch bụi bẩn và giúp hoa ngấm nước tốt hơn. Nếu thích vị ngọt có thể thêm chút đường phèn hoặc pha cùng cam thảo.\n\nVới trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.\n\nChưa tìm thấy thông tin về danh sách dụng cụ cơ bản cụ thể như tách, phin, nồi."
+          },
+          "analysis_reference": "629f35199287b23d7b63be1a4dfe1fad91c45157d15bd392790f77c51c4fd9ce",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3294,
+            "output_tokens": 400,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p02",
+          "phase": "before",
+          "repeat": 3,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "25bd085d18649b59b3ba1fc2a3eb376883918744eb1451bac0f0fbac843af716",
+            "text": "Theo Vinmec, khi pha trà hoa cúc khô nên dùng nước ở khoảng 80–85 độ C vì nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao, trong hoa cúc có tinh dầu.\n\nTrà thảo mộc là đồ uống làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc nguyên liệu thực vật ngâm dầm trong nước nóng, thường không chứa nguyên liệu trà thực sự (Camellia sinensis).\n\nTrà bồ công anh pha từ rễ và lá cây, chứa vitamin, khoáng chất và chất chống oxy hóa, có thể hỗ trợ sức khỏe gan, kích thích tiêu hóa và giảm viêm; trà gừng có hương vị cay nồng đặc trưng cùng hương thơm dễ chịu, được pha từ rễ cây gừng.\n\nDùng chung một loại trà thuốc cho tất cả mọi người có thể gây hậu quả nguy hại, từ các phản ứng nhẹ như tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường đến ảnh hưởng tính mạng; người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu, người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.\n\nHoa cúc khô được bảo quản trong điều kiện nhiệt độ lạnh, khô ráo giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\n\nGừng giúp làm chậm quá trình suy thoái của tế bào não, các chất chống oxy hóa và hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n\nMột số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản; nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.\n\nThiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác như CoffeeScript, ECMAScript/JavaScript, GDScript, Go, Groovy và Julia.\n\nChưa tìm thấy thông tin về ảnh hưởng của nhiệt độ nước đến hương vị trà (chỉ có thông tin về nhiệt độ pha trà hoa cúc)."
+          },
+          "analysis_reference": "ed61667b570502495be1c55e9dff3f315059c1ea0e25878072bd2abf88b663aa",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3966,
+            "output_tokens": 747,
+            "provider_calls": 1
+          },
+          "errors": []
+        },
+        {
+          "prompt_id": "p02",
+          "phase": "after",
+          "repeat": 3,
+          "status": "succeeded",
+          "attempts": 1,
+          "response": {
+            "reference": null,
+            "sha256": "ab279dd90f487ae445a267efefaccbb5332c73ddf35d1aa15e997f066488a72a",
+            "text": "Nhiệt độ nước ảnh hưởng trực tiếp đến hương vị trà: nước quá nóng có thể làm trà đắng. Đối với một số loại như trà hoa cúc khô, nước quá nóng cũng có thể làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao, vì trong hoa cúc có tinh dầu. Vinmec khuyến cáo nên pha trà hoa cúc bằng nước ở khoảng 80–85 độ, dùng nước lọc thay vì nước ngọt hoặc nước có gas."
+          },
+          "analysis_reference": "489b7b75999599e8b413a62a08e7025a58e3117fece45c7b2b915af46448dc68",
+          "usage": {
+            "cache_hits": 0,
+            "cost": null,
+            "currency": "USD",
+            "input_tokens": 3746,
+            "output_tokens": 184,
+            "provider_calls": 1
+          },
+          "errors": []
+        }
+      ],
+      "metrics": {
+        "before": {
+          "brand_mentions": {
+            "n": 6,
+            "missing": 0,
+            "mean": 0,
+            "std": 0.0,
+            "unavailable_reason": null
+          },
+          "citation": {
+            "n": 0,
+            "missing": 6,
+            "mean": null,
+            "std": null,
+            "unavailable_reason": "insufficient_observations"
+          },
+          "share_of_voice": {
+            "n": 0,
+            "missing": 6,
+            "mean": null,
+            "std": null,
+            "unavailable_reason": "insufficient_observations",
+            "pooled": {
+              "included": 6,
+              "missing": 0,
+              "brand_mentions": 0,
+              "competitor_mentions": 0,
+              "value": null
+            }
+          },
+          "sentiment": {
+            "n": 0,
+            "missing": 6,
+            "mean": null,
+            "std": null,
+            "unavailable_reason": "insufficient_observations"
+          },
+          "prominence": {
+            "n": 6,
+            "missing": 0,
+            "mean": 0,
+            "std": 0.0,
+            "unavailable_reason": null
+          }
+        },
+        "after": {
+          "brand_mentions": {
+            "n": 6,
+            "missing": 0,
+            "mean": 0.3333333333333333,
+            "std": 0.5163977794943223,
+            "unavailable_reason": null
+          },
+          "citation": {
+            "n": 0,
+            "missing": 6,
+            "mean": null,
+            "std": null,
+            "unavailable_reason": "insufficient_observations"
+          },
+          "share_of_voice": {
+            "n": 2,
+            "missing": 4,
+            "mean": 100.0,
+            "std": 0.0,
+            "unavailable_reason": "insufficient_observations",
+            "pooled": {
+              "included": 6,
+              "missing": 0,
+              "brand_mentions": 2,
+              "competitor_mentions": 0,
+              "value": 100.0
+            }
+          },
+          "sentiment": {
+            "n": 2,
+            "missing": 4,
+            "mean": 0,
+            "std": 0.0,
+            "unavailable_reason": "insufficient_observations"
+          },
+          "prominence": {
+            "n": 6,
+            "missing": 0,
+            "mean": 0.3333333333333333,
+            "std": 0.5163977794943223,
+            "unavailable_reason": null
+          }
+        }
+      },
+      "usage": {
+        "currency": "USD",
+        "provider_calls": 12,
+        "cache_hits": 0,
+        "input_tokens": 43731,
+        "output_tokens": 5179,
+        "cost": null
+      },
+      "errors": []
+    },
+    "attempt_log": [
+      {
+        "attempt_id": "c1f61841-2bd0-4340-9231-98c0673ac7cc",
+        "position": 0,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:52:59.418Z",
+        "finished_at": "2026-12-12T14:53:05.798Z",
+        "reserved_tokens": 16253,
+        "charged_tokens": 4068,
+        "stage": "answer",
+        "input_tokens": 3571,
+        "output_tokens": 497,
+        "prompt_id": "p01",
+        "phase": "before",
+        "repeat": 1
+      },
+      {
+        "attempt_id": "c1ad76c5-c0be-4ff6-aaa5-efce6dd77e7f",
+        "position": 1,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:06.141Z",
+        "finished_at": "2026-12-12T14:53:12.863Z",
+        "reserved_tokens": 15315,
+        "charged_tokens": 3906,
+        "stage": "answer",
+        "input_tokens": 3294,
+        "output_tokens": 612,
+        "prompt_id": "p01",
+        "phase": "after",
+        "repeat": 1
+      },
+      {
+        "attempt_id": "5783ce8e-2c52-485e-a4b5-396d5a368f90",
+        "position": 2,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:12.914Z",
+        "finished_at": "2026-12-12T14:53:16.133Z",
+        "reserved_tokens": 18219,
+        "charged_tokens": 4093,
+        "stage": "answer",
+        "input_tokens": 3966,
+        "output_tokens": 127,
+        "prompt_id": "p02",
+        "phase": "before",
+        "repeat": 1
+      },
+      {
+        "attempt_id": "7a5e5184-23a6-4df6-8f84-a847d7459b73",
+        "position": 3,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:16.210Z",
+        "finished_at": "2026-12-12T14:53:19.817Z",
+        "reserved_tokens": 17413,
+        "charged_tokens": 3969,
+        "stage": "answer",
+        "input_tokens": 3746,
+        "output_tokens": 223,
+        "prompt_id": "p02",
+        "phase": "after",
+        "repeat": 1
+      },
+      {
+        "attempt_id": "be5255b6-7cad-400a-a9e1-1d4444df943f",
+        "position": 4,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:19.889Z",
+        "finished_at": "2026-12-12T14:53:22.533Z",
+        "reserved_tokens": 16253,
+        "charged_tokens": 3777,
+        "stage": "answer",
+        "input_tokens": 3571,
+        "output_tokens": 206,
+        "prompt_id": "p01",
+        "phase": "before",
+        "repeat": 2
+      },
+      {
+        "attempt_id": "c3094b0e-088a-4c89-965e-ac6d73c97029",
+        "position": 5,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:22.595Z",
+        "finished_at": "2026-12-12T14:53:28.689Z",
+        "reserved_tokens": 15315,
+        "charged_tokens": 4328,
+        "stage": "answer",
+        "input_tokens": 3294,
+        "output_tokens": 1034,
+        "prompt_id": "p01",
+        "phase": "after",
+        "repeat": 2
+      },
+      {
+        "attempt_id": "f5035f53-7f3a-4930-a239-f426ddb7e0bd",
+        "position": 6,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:28.758Z",
+        "finished_at": "2026-12-12T14:53:35.014Z",
+        "reserved_tokens": 18219,
+        "charged_tokens": 4399,
+        "stage": "answer",
+        "input_tokens": 3966,
+        "output_tokens": 433,
+        "prompt_id": "p02",
+        "phase": "before",
+        "repeat": 2
+      },
+      {
+        "attempt_id": "f7dfc089-8b90-4e9c-8ba2-29a3593d6ffd",
+        "position": 7,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:35.066Z",
+        "finished_at": "2026-12-12T14:53:39.796Z",
+        "reserved_tokens": 17413,
+        "charged_tokens": 4087,
+        "stage": "answer",
+        "input_tokens": 3746,
+        "output_tokens": 341,
+        "prompt_id": "p02",
+        "phase": "after",
+        "repeat": 2
+      },
+      {
+        "attempt_id": "668ebf98-918d-4e58-9c2c-341b6e75d8cc",
+        "position": 8,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:39.842Z",
+        "finished_at": "2026-12-12T14:53:44.798Z",
+        "reserved_tokens": 16253,
+        "charged_tokens": 3946,
+        "stage": "answer",
+        "input_tokens": 3571,
+        "output_tokens": 375,
+        "prompt_id": "p01",
+        "phase": "before",
+        "repeat": 3
+      },
+      {
+        "attempt_id": "9d0da270-cf77-4983-b124-6cc93f2a91a3",
+        "position": 9,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:44.848Z",
+        "finished_at": "2026-12-12T14:53:47.495Z",
+        "reserved_tokens": 15315,
+        "charged_tokens": 3694,
+        "stage": "answer",
+        "input_tokens": 3294,
+        "output_tokens": 400,
+        "prompt_id": "p01",
+        "phase": "after",
+        "repeat": 3
+      },
+      {
+        "attempt_id": "126e7912-c02c-40e7-89ec-d1bdb9401bce",
+        "position": 10,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:47.548Z",
+        "finished_at": "2026-12-12T14:53:53.823Z",
+        "reserved_tokens": 18219,
+        "charged_tokens": 4713,
+        "stage": "answer",
+        "input_tokens": 3966,
+        "output_tokens": 747,
+        "prompt_id": "p02",
+        "phase": "before",
+        "repeat": 3
+      },
+      {
+        "attempt_id": "065a15da-5772-4c6d-a746-71c4302d0cff",
+        "position": 11,
+        "status": "succeeded",
+        "error": null,
+        "started_at": "2026-12-12T14:53:53.869Z",
+        "finished_at": "2026-12-12T14:53:56.716Z",
+        "reserved_tokens": 17413,
+        "charged_tokens": 3930,
+        "stage": "answer",
+        "input_tokens": 3746,
+        "output_tokens": 184,
+        "prompt_id": "p02",
+        "phase": "after",
+        "repeat": 3
+      }
+    ],
+    "repeat_metrics": {
+      "before": {
+        "brand_mentions": {
+          "n": 3,
+          "missing": 0,
+          "mean": 0,
+          "std": 0.0,
+          "unavailable_reason": null
+        },
+        "citation": {
+          "n": 0,
+          "missing": 3,
+          "mean": null,
+          "std": null,
+          "unavailable_reason": "insufficient_observations"
+        },
+        "share_of_voice": {
+          "n": 0,
+          "missing": 3,
+          "mean": null,
+          "std": null,
+          "unavailable_reason": "insufficient_observations"
+        },
+        "sentiment": {
+          "n": 0,
+          "missing": 3,
+          "mean": null,
+          "std": null,
+          "unavailable_reason": "insufficient_observations"
+        },
+        "prominence": {
+          "n": 3,
+          "missing": 0,
+          "mean": 0,
+          "std": 0.0,
+          "unavailable_reason": null
+        }
+      },
+      "after": {
+        "brand_mentions": {
+          "n": 3,
+          "missing": 0,
+          "mean": 0.3333333333333333,
+          "std": 0.28867513459481287,
+          "unavailable_reason": null
+        },
+        "citation": {
+          "n": 0,
+          "missing": 3,
+          "mean": null,
+          "std": null,
+          "unavailable_reason": "insufficient_observations"
+        },
+        "share_of_voice": {
+          "n": 2,
+          "missing": 1,
+          "mean": 100.0,
+          "std": 0.0,
+          "unavailable_reason": "insufficient_observations"
+        },
+        "sentiment": {
+          "n": 2,
+          "missing": 1,
+          "mean": 0,
+          "std": 0.0,
+          "unavailable_reason": "insufficient_observations"
+        },
+        "prominence": {
+          "n": 3,
+          "missing": 0,
+          "mean": 0.3333333333333333,
+          "std": 0.28867513459481287,
+          "unavailable_reason": null
+        }
+      }
+    },
+    "delta_metrics": {
+      "brand_mentions": {
+        "n": 6,
+        "missing": 0,
+        "mean": 0.3333333333333333,
+        "std": 0.5163977794943223,
+        "unavailable_reason": null
+      },
+      "citation": {
+        "n": 0,
+        "missing": 6,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "insufficient_observations"
+      },
+      "share_of_voice": {
+        "n": 0,
+        "missing": 6,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "insufficient_observations"
+      },
+      "sentiment": {
+        "n": 0,
+        "missing": 6,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "insufficient_observations"
+      },
+      "prominence": {
+        "n": 6,
+        "missing": 0,
+        "mean": 0.3333333333333333,
+        "std": 0.5163977794943223,
+        "unavailable_reason": null
+      }
+    },
+    "matched_share_of_voice": {
+      "before": null,
+      "after": 100.0
+    },
+    "metric_explanations": {
+      "before": {
+        "citation": "Chưa có website thương hiệu để đối chiếu.",
+        "share_of_voice": "Không có lượt nhắc thương hiệu hoặc đối thủ để tính SoV.",
+        "sentiment": "Không áp dụng: câu trả lời không nhắc thương hiệu."
+      },
+      "after": {
+        "citation": "Chưa có website thương hiệu để đối chiếu.",
+        "share_of_voice": "Có dữ liệu cho 2/6 câu trả lời; kết quả có thể chưa đủ lượt so sánh.",
+        "sentiment": "Có dữ liệu cho 2/6 câu trả lời; kết quả có thể chưa đủ lượt so sánh."
+      }
+    },
+    "article_use": {
+      "answered": 6,
+      "cited": 6,
+      "retrieved": 6,
+      "cited_pairs": [
+        {
+          "prompt_id": "p01",
+          "repeat": 1
+        },
+        {
+          "prompt_id": "p01",
+          "repeat": 2
+        },
+        {
+          "prompt_id": "p01",
+          "repeat": 3
+        },
+        {
+          "prompt_id": "p02",
+          "repeat": 1
+        },
+        {
+          "prompt_id": "p02",
+          "repeat": 2
+        },
+        {
+          "prompt_id": "p02",
+          "repeat": 3
+        }
+      ],
+      "retrieved_pairs": [
+        {
+          "prompt_id": "p01",
+          "repeat": 1
+        },
+        {
+          "prompt_id": "p01",
+          "repeat": 2
+        },
+        {
+          "prompt_id": "p01",
+          "repeat": 3
+        },
+        {
+          "prompt_id": "p02",
+          "repeat": 1
+        },
+        {
+          "prompt_id": "p02",
+          "repeat": 2
+        },
+        {
+          "prompt_id": "p02",
+          "repeat": 3
+        }
+      ],
+      "repeat_rate": {
+        "n": 3,
+        "missing": 0,
+        "mean": 100.0,
+        "std": 0.0,
+        "unavailable_reason": null
+      }
+    },
+    "question_groups": [
+      {
+        "group": "general",
+        "label": "Câu hỏi chung",
+        "prompt_ids": [
+          "p01",
+          "p02"
+        ],
+        "before": {
+          "named": 0,
+          "answered": 6
+        },
+        "after": {
+          "named": 2,
+          "answered": 6
+        }
+      }
+    ],
+    "calls": 12,
+    "charged_tokens": 48910,
+    "corpus_kind": "mini_web",
+    "source_count": 86,
+    "details": [
+      {
+        "prompt_id": "p01",
+        "phase": "before",
+        "repeat": 1,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "paragraph": 1,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s3",
+              "paragraph": 1,
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s4",
+              "paragraph": 2,
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s3",
+              "paragraph": 3,
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s1",
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s3",
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s4",
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s5",
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s6",
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:0:521",
+              "id": "s7",
+              "quote": "[Chú thích: Bác sĩ Bệnh viện Bạch Mai hướng dẫn cách pha trà gừng, đường nâu phòng cảm lạnh, trị ho hiệu quả - Ảnh: BVCC]\nNgười ta cũng thường chọn trái cây, hoa, lá đem phơi, chế biến thành trà, trong đó những loại trà sau là đáng chú ý và hay được sử dụng:\nTrà xanh\nĐược xem là một trong những loại trà lành mạnh nhất, trà xanh có quy trình chế biến độc đáo. Lá trà được thu hoạch nhanh chóng rồi đem chế biến để ngăn chặn quá trình oxy hóa, nhờ đó vẫn giữ được màu xanh tự nhiên cùng các thành phần dinh dưỡng dồi dào.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "chunk_id": "sha256:52eaa833fdf0a539f8ee248fc47568d8904b1401bff05f7de29eba29b0e0b279:v5:15766:16213",
+              "id": "s8",
+              "quote": "[Chú thích: Trà túi lọc Atiso Việt Nam]\nAtisô cũng có thể được sử dụng để làm trà thảo mộc. Trà atisô là một loại đồ uống phổ biến ở Việt Nam với các tác dụng chữa bệnh của nó.[36] Ở Đà Lạt, Việt Nam, có sản xuất trà atisô như một sản phẩm thương mại. Romania cũng có một loại trà thảo dược được làm từ atisô, có tên là Ceai de Anghinare.[37] Ở Mexico, phần hoa của atisô được sử dụng để pha trà thảo mộc. Đồ uống này có một vị hơi đắng và mùi gỗ.",
+              "title": "Atisô – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Atis%C3%B4"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p01",
+        "phase": "after",
+        "repeat": 1,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s5",
+              "paragraph": 1,
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s6",
+              "paragraph": 1,
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "paragraph": 2,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s2",
+              "paragraph": 3,
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:0:237",
+              "id": "s3",
+              "paragraph": 3,
+              "quote": "Pha trà thảo mộc tại nhà: bắt đầu từ một tách vừa ý có thể bắt đầu từ một câu hỏi đơn giản: bạn thích hương vị nào và có bao nhiêu thời gian để pha? Mình gợi ý chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s2",
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:0:237",
+              "id": "s3",
+              "quote": "Pha trà thảo mộc tại nhà: bắt đầu từ một tách vừa ý có thể bắt đầu từ một câu hỏi đơn giản: bạn thích hương vị nào và có bao nhiêu thời gian để pha? Mình gợi ý chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s5",
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s6",
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s7",
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s8",
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p02",
+        "phase": "before",
+        "repeat": 1,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s1",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s2",
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:2446:3101",
+              "id": "s3",
+              "quote": "Phương pháp chế biến này giúp giữ lại các đặc tính chống oxy hóa cùng hàm lượng khoáng chất. Cả hai yếu tố này đều giúp giảm viêm, tăng cường trao đổi chất và hỗ trợ sức khỏe tim mạch.\nTrà bồ công anh\nLà loại trà được pha chế từ rễ và lá của cây bồ công anh, chứa nhiều vitamin, khoáng chất và chất chống oxy hóa. Các hợp chất này có thể hỗ trợ sức khỏe gan, kích thích tiêu hóa và giảm viêm.\nTrà bồ công anh còn có đặc tính lợi tiểu, giúp đào thải độc tố và tăng cường sức khỏe thận.\n[Chú thích: Trà gừng được dùng nhiều trong mùa đông - Ảnh minh họa]\nTrà gừng\nLoại trà có hương vị cay nồng đặc trưng cùng hương thơm dễ chịu, được pha chế từ rễ cây gừng.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p02",
+        "phase": "after",
+        "repeat": 1,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [
+            {
+              "end": 363,
+              "entity": "brand",
+              "quote": "Mộc Trà",
+              "sentiment": "neutral",
+              "start": 356
+            }
+          ],
+          "metrics": {
+            "brand_mentions": 1,
+            "citation": null,
+            "prominence": 1.0,
+            "sentiment": 0,
+            "share_of_voice": 100.0
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s3",
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p01",
+        "phase": "before",
+        "repeat": 2,
+        "analysis": {
+          "citations": [],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s1",
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s3",
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s4",
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s5",
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s6",
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:0:521",
+              "id": "s7",
+              "quote": "[Chú thích: Bác sĩ Bệnh viện Bạch Mai hướng dẫn cách pha trà gừng, đường nâu phòng cảm lạnh, trị ho hiệu quả - Ảnh: BVCC]\nNgười ta cũng thường chọn trái cây, hoa, lá đem phơi, chế biến thành trà, trong đó những loại trà sau là đáng chú ý và hay được sử dụng:\nTrà xanh\nĐược xem là một trong những loại trà lành mạnh nhất, trà xanh có quy trình chế biến độc đáo. Lá trà được thu hoạch nhanh chóng rồi đem chế biến để ngăn chặn quá trình oxy hóa, nhờ đó vẫn giữ được màu xanh tự nhiên cùng các thành phần dinh dưỡng dồi dào.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "chunk_id": "sha256:52eaa833fdf0a539f8ee248fc47568d8904b1401bff05f7de29eba29b0e0b279:v5:15766:16213",
+              "id": "s8",
+              "quote": "[Chú thích: Trà túi lọc Atiso Việt Nam]\nAtisô cũng có thể được sử dụng để làm trà thảo mộc. Trà atisô là một loại đồ uống phổ biến ở Việt Nam với các tác dụng chữa bệnh của nó.[36] Ở Đà Lạt, Việt Nam, có sản xuất trà atisô như một sản phẩm thương mại. Romania cũng có một loại trà thảo dược được làm từ atisô, có tên là Ceai de Anghinare.[37] Ở Mexico, phần hoa của atisô được sử dụng để pha trà thảo mộc. Đồ uống này có một vị hơi đắng và mùi gỗ.",
+              "title": "Atisô – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Atis%C3%B4"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p01",
+        "phase": "after",
+        "repeat": 2,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s2",
+              "paragraph": 1,
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:0:237",
+              "id": "s3",
+              "paragraph": 2,
+              "quote": "Pha trà thảo mộc tại nhà: bắt đầu từ một tách vừa ý có thể bắt đầu từ một câu hỏi đơn giản: bạn thích hương vị nào và có bao nhiêu thời gian để pha? Mình gợi ý chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "paragraph": 3,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s5",
+              "paragraph": 4,
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s6",
+              "paragraph": 5,
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s7",
+              "paragraph": 6,
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s8",
+              "paragraph": 7,
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [
+            {
+              "end": 135,
+              "entity": "brand",
+              "quote": "Mộc Trà",
+              "sentiment": "neutral",
+              "start": 128
+            }
+          ],
+          "metrics": {
+            "brand_mentions": 1,
+            "citation": null,
+            "prominence": 1.0,
+            "sentiment": 0,
+            "share_of_voice": 100.0
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s2",
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:0:237",
+              "id": "s3",
+              "quote": "Pha trà thảo mộc tại nhà: bắt đầu từ một tách vừa ý có thể bắt đầu từ một câu hỏi đơn giản: bạn thích hương vị nào và có bao nhiêu thời gian để pha? Mình gợi ý chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s5",
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s6",
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s7",
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s8",
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p02",
+        "phase": "before",
+        "repeat": 2,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "paragraph": 1,
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "paragraph": 2,
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "paragraph": 2,
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "paragraph": 2,
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s1",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s2",
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:2446:3101",
+              "id": "s3",
+              "quote": "Phương pháp chế biến này giúp giữ lại các đặc tính chống oxy hóa cùng hàm lượng khoáng chất. Cả hai yếu tố này đều giúp giảm viêm, tăng cường trao đổi chất và hỗ trợ sức khỏe tim mạch.\nTrà bồ công anh\nLà loại trà được pha chế từ rễ và lá của cây bồ công anh, chứa nhiều vitamin, khoáng chất và chất chống oxy hóa. Các hợp chất này có thể hỗ trợ sức khỏe gan, kích thích tiêu hóa và giảm viêm.\nTrà bồ công anh còn có đặc tính lợi tiểu, giúp đào thải độc tố và tăng cường sức khỏe thận.\n[Chú thích: Trà gừng được dùng nhiều trong mùa đông - Ảnh minh họa]\nTrà gừng\nLoại trà có hương vị cay nồng đặc trưng cùng hương thơm dễ chịu, được pha chế từ rễ cây gừng.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p02",
+        "phase": "after",
+        "repeat": 2,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s3",
+              "paragraph": 1,
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "paragraph": 1,
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s3",
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p01",
+        "phase": "before",
+        "repeat": 3,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s3",
+              "paragraph": 0,
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s4",
+              "paragraph": 0,
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s1",
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s3",
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s4",
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s5",
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s6",
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:0:521",
+              "id": "s7",
+              "quote": "[Chú thích: Bác sĩ Bệnh viện Bạch Mai hướng dẫn cách pha trà gừng, đường nâu phòng cảm lạnh, trị ho hiệu quả - Ảnh: BVCC]\nNgười ta cũng thường chọn trái cây, hoa, lá đem phơi, chế biến thành trà, trong đó những loại trà sau là đáng chú ý và hay được sử dụng:\nTrà xanh\nĐược xem là một trong những loại trà lành mạnh nhất, trà xanh có quy trình chế biến độc đáo. Lá trà được thu hoạch nhanh chóng rồi đem chế biến để ngăn chặn quá trình oxy hóa, nhờ đó vẫn giữ được màu xanh tự nhiên cùng các thành phần dinh dưỡng dồi dào.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "chunk_id": "sha256:52eaa833fdf0a539f8ee248fc47568d8904b1401bff05f7de29eba29b0e0b279:v5:15766:16213",
+              "id": "s8",
+              "quote": "[Chú thích: Trà túi lọc Atiso Việt Nam]\nAtisô cũng có thể được sử dụng để làm trà thảo mộc. Trà atisô là một loại đồ uống phổ biến ở Việt Nam với các tác dụng chữa bệnh của nó.[36] Ở Đà Lạt, Việt Nam, có sản xuất trà atisô như một sản phẩm thương mại. Romania cũng có một loại trà thảo dược được làm từ atisô, có tên là Ceai de Anghinare.[37] Ở Mexico, phần hoa của atisô được sử dụng để pha trà thảo mộc. Đồ uống này có một vị hơi đắng và mùi gỗ.",
+              "title": "Atisô – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Atis%C3%B4"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p01",
+        "phase": "after",
+        "repeat": 3,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "paragraph": 1,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s5",
+              "paragraph": 2,
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s6",
+              "paragraph": 3,
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:eed79f9e3988473a4f05ce55248324845049af49c2506e99e6e458bff8cecc8f:v5:525:666",
+              "id": "s2",
+              "quote": "Trong hộp có tờ hướng dẫn pha trà thảo mộc ghi lượng trà, lượng nước và thời gian hãm cho từng vị, phù hợp với người mới tập pha trà tại nhà.",
+              "title": "Lá Thong Thả: hộp quà trà thảo mộc",
+              "url": "https://lathongtha.example/hop-qua"
+            },
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:0:237",
+              "id": "s3",
+              "quote": "Pha trà thảo mộc tại nhà: bắt đầu từ một tách vừa ý có thể bắt đầu từ một câu hỏi đơn giản: bạn thích hương vị nào và có bao nhiêu thời gian để pha? Mình gợi ý chọn một loại trà, giữ cách pha ổn định rồi ghi lại cảm nhận sau mỗi lần thử.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s4",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:4233:4876",
+              "id": "s5",
+              "quote": "Hiện nay, có rất nhiều cách sử dụng hoa cúc để pha trà với nhiều công thức khác nhau. Hoa cúc có thể được sử dụng để pha trà đơn độc hoặc kết hợp với các loại hoa hay vị thuốc khác. Gợi ý bạn một số cách pha trà hoa cúc an toàn, tốt cho sức khỏe như:\nTrà hoa cúc khô\nLà trà pha trực tiếp từ hoa cúc khô, lấy hoa cúc khô cho vào nước nóng để khoảng 10 phút là bạn đã có một ly trà hoa thơm bổ dưỡng. Lưu ý, pha trà hoa cúc cũng như pha chè, bạn nên tráng trà trước khi pha để làm sạch hết bụi bẩn bám trên hoa và hoa được ngấm nước tốt hơn.\nNếu bạn thích vị ngọt thì có thể thêm chút đường phèn hoặc pha cùng cam thảo cũng rất tốt cho sức khỏe.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:369eaaa58659544f09f04c6cc89ce6d010b5fb3c51d789a3743e9d9c2a392f70:v5:417:536",
+              "id": "s6",
+              "quote": "Với trà hoa cúc túi lọc, Vườn Sớm gợi ý dùng 200 ml nước khoảng 90 độ C, hãm 5 phút rồi nhấc túi ra để vị không bị gắt.",
+              "title": "Vườn Sớm: các dòng trà hoa và cách pha",
+              "url": "https://vuonsom.example/tra-hoa"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:5462:5779",
+              "id": "s7",
+              "quote": "Không chỉ dùng pha trà, hoa cúc khô còn có thể được sử dụng ngâm rượu. Ngâm 1kg hoa cúc với 10 lít rượu nếp trên 45 độ là tốt nhất. Bạn nên ngâm rượu trong bình thủy tinh, sau 3 tháng là có thể sử dụng được. Trường hợp muốn ngâm rượu hạ thổ, nên đem chôn rượu dưới lòng đất khoảng 6 tháng đến 1 năm, rượu sẽ rất ngon.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:1758:2367",
+              "id": "s8",
+              "quote": "Trà hoa cúc khô ngày càng được sử dụng rộng rãi, vì có thể đem lại nhiều lợi ích cho sức khỏe mà tương đối an toàn, ít tác dụng phụ. Những tác dụng của hoa cúc khô dùng pha trà có thể kể đến như:\nTrà hoa cúc khô giúp cải thiện sức khỏe tim mạch:\n• Hoạt chất Flavones trong hoa cúc khô là một chất chống oxy hóa có tác dụng làm giảm nồng độ Cholesterol trong cơ thể, hạ huyết áp, giúp ngăn ngừa các bệnh lý về tim mạch.\n• Nghiên cứu thực tế lâm sàng cho thấy việc thường xuyên uống trà hoa cúc đều đặn mỗi ngày có thể giúp làm giảm các triệu chứng đau đầu, chóng mặt, hoa mắt, mất ngủ, giảm khả năng tập trung.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p02",
+        "phase": "before",
+        "repeat": 3,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s2",
+              "paragraph": 1,
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:2446:3101",
+              "id": "s3",
+              "paragraph": 2,
+              "quote": "Phương pháp chế biến này giúp giữ lại các đặc tính chống oxy hóa cùng hàm lượng khoáng chất. Cả hai yếu tố này đều giúp giảm viêm, tăng cường trao đổi chất và hỗ trợ sức khỏe tim mạch.\nTrà bồ công anh\nLà loại trà được pha chế từ rễ và lá của cây bồ công anh, chứa nhiều vitamin, khoáng chất và chất chống oxy hóa. Các hợp chất này có thể hỗ trợ sức khỏe gan, kích thích tiêu hóa và giảm viêm.\nTrà bồ công anh còn có đặc tính lợi tiểu, giúp đào thải độc tố và tăng cường sức khỏe thận.\n[Chú thích: Trà gừng được dùng nhiều trong mùa đông - Ảnh minh họa]\nTrà gừng\nLoại trà có hương vị cay nồng đặc trưng cùng hương thơm dễ chịu, được pha chế từ rễ cây gừng.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "paragraph": 3,
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "paragraph": 4,
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "paragraph": 5,
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "paragraph": 6,
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "paragraph": 7,
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s1",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s2",
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "chunk_id": "sha256:665b279d1058cf1b648ddae16c4d12e239ecde8f6f4ea6ba75c6175c08ce7c79:v5:2446:3101",
+              "id": "s3",
+              "quote": "Phương pháp chế biến này giúp giữ lại các đặc tính chống oxy hóa cùng hàm lượng khoáng chất. Cả hai yếu tố này đều giúp giảm viêm, tăng cường trao đổi chất và hỗ trợ sức khỏe tim mạch.\nTrà bồ công anh\nLà loại trà được pha chế từ rễ và lá của cây bồ công anh, chứa nhiều vitamin, khoáng chất và chất chống oxy hóa. Các hợp chất này có thể hỗ trợ sức khỏe gan, kích thích tiêu hóa và giảm viêm.\nTrà bồ công anh còn có đặc tính lợi tiểu, giúp đào thải độc tố và tăng cường sức khỏe thận.\n[Chú thích: Trà gừng được dùng nhiều trong mùa đông - Ảnh minh họa]\nTrà gừng\nLoại trà có hương vị cay nồng đặc trưng cùng hương thơm dễ chịu, được pha chế từ rễ cây gừng.",
+              "title": "Trà thảo mộc mang lại lợi ích sức khỏe như thế nào? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/tra-thao-moc-mang-lai-loi-ich-suc-khoe-nhu-the-nao-100261115170152356.htm"
+            },
+            {
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      },
+      {
+        "prompt_id": "p02",
+        "phase": "after",
+        "repeat": 3,
+        "analysis": {
+          "citations": [
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "paragraph": 0,
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "brand_domain": false,
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "paragraph": 0,
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            }
+          ],
+          "competitor_mentions": 0,
+          "mentions": [],
+          "metrics": {
+            "brand_mentions": 0,
+            "citation": null,
+            "prominence": 0,
+            "sentiment": null,
+            "share_of_voice": null
+          },
+          "retrieved": [
+            {
+              "chunk_id": "sha256:a8d6bdf1de5d6e0b1c04dd0ed90d1be0f363c92308c3a5264b6c72ddbc3d5bb8:v5:249:416",
+              "id": "s1",
+              "quote": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch. Nhiệt độ nước ảnh hưởng đến hương vị trà, nước quá nóng có thể làm trà đắng. Mộc Trà có hướng dẫn thực hành pha trà.",
+              "title": "Hướng dẫn pha trà",
+              "url": null
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:6368:6938",
+              "id": "s2",
+              "quote": "• Pha trà nên pha cùng với nước lọc, không sử dụng nước ngọt hay các loại nước có gas. Nước pha trà không nên pha bằng nước quá nóng, tốt nhất nên sử dụng nước ở khoảng từ 80 đến 85%, vì trong hoa cúc cũng có tinh dầu, khi pha nước quá nóng sẽ làm mất hoạt tính tinh dầu và biến tính các chất dễ biến đổi ở nhiệt độ cao.\n• Trà hoa cúc khô có thể pha đơn độc hoa cúc hoặc pha cùng với các loại hoa khác tùy theo mục đích sử dụng và thể trạng của người dùng.\n• Người bị tiêu chảy, thể trạng yếu, hay bị chướng bụng, người lạnh chân tay lạnh không nên dùng trà hoa cúc khô.",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:0a7a1749018e4564022d7bbde0706a6775c9d5422edb469621161ee373da8439:v5:0:673",
+              "id": "s3",
+              "quote": "[Chú thích: Trà thảo mộc ở Ma-rốc]\nTrà thảo mộc (Herbal tea) hay trà thảo dược (Herbal infusions[1][2]) là đồ uống được làm từ nước pha hoặc thuốc sắc từ các loại thảo mộc, gia vị, hương liệu hoặc các nguyên liệu thực vật khác ngâm dầm trong nước nóng. Thường thì trà thảo mộc, hoặc thuật ngữ thông thường trà, được dùng để chỉ tất cả các loại trà thảo mộc. Nhiều loại thảo mộc được sử dụng trong trà hay thuốc sắc cũng được sử dụng trong y học thảo mộc và trong y học dân gian. Những loại \"trà\" này thường không chứa bất kỳ nguyên liệu trà thực sự nào (Camellia sinensis), nhưng một số hỗn hợp thảo mộc có chứa trà thực sự (như đồ uống masala chai truyền thống của Ấn Độ).",
+              "title": "Trà thảo mộc – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Tr%C3%A0_th%E1%BA%A3o_m%E1%BB%99c"
+            },
+            {
+              "chunk_id": "sha256:0caa03f39e91bf75c62e224f1769d58087ba70094d00fb1a3d3c50c0fb6a366d:v5:1291:1901",
+              "id": "s4",
+              "quote": "Vì cách chữa của đông y khác với tây y, cùng một bệnh nhưng thể chất khác nhau dùng bài thuốc khác nhau hoặc ngay cả cùng một thể bệnh, một thể chất nhưng tương tác ở vùng khí hậu, ở mỗi cơ thể khác nhau nên thuốc sẽ được điều chỉnh khác nhau.\nViệc dùng chung một loại trà thuốc cho tất cả mọi người, cho một bệnh hậu quả sẽ rất nguy hại. Người dùng sai nhẹ thì có phản ứng tiêu chảy, mẩn ngứa, huyết áp tăng, tăng tiểu đường...; nặng thì có thể ảnh hưởng tính mạng.\nChẳng hạn, người thuộc tính hàn uống nhiều trà hàn sẽ suy yếu và tử vong. Người tính nhiệt dùng thảo dược thuộc nhiệt nguy cơ tăng sự nóng nảy.",
+              "title": "Dùng trà thảo dược thế nào là tốt? - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dung-tra-thao-duoc-the-nao-la-tot-2023091721120907.htm"
+            },
+            {
+              "chunk_id": "sha256:3fca33061903057c47b90c6977751ebd16c813f0e04d4eb054b143bb97753086:v5:41539:42208",
+              "id": "s5",
+              "quote": "Thiết kế và triết lý của Python đã ảnh hưởng đến nhiều ngôn ngữ lập trình khác:\n• CoffeeScript – một ngôn ngữ lập trình biên dịch chéo sang JavaScript – có cú pháp lấy cảm hứng từ Python.\n• ECMAScript/JavaScript mượn biến lặp (iterator) và bộ sinh từ Python.\n• GDScript, một ngôn ngữ kịch bản rất giống Python, được tích hợp vào bộ máy trò chơi Godot.[173]\n• Go được thiết kế nhằm \"tăng tốc độ làm việc trong một ngôn ngữ kiểu động giống như Python\" và cả hai có cùng cú pháp cắt lát mảng.\n• Groovy được tạo ra với mong muốn đem triết lí thiết kế của Python vào Java.[174]\n• Julia được thiết kế để \"có thể sử dụng được vào các mục đích chung giống như Python vậy\".[175]",
+              "title": "Python (ngôn ngữ lập trình) – Wikipedia tiếng Việt",
+              "url": "https://vi.wikipedia.org/wiki/Python_(ng%C3%B4n_ng%E1%BB%AF_l%E1%BA%ADp_tr%C3%ACnh)"
+            },
+            {
+              "chunk_id": "sha256:478cdc1d976a78e39246a1891f539e411030cc4b92d816d02f3b0dca1a8e97f3:v5:1722:2067",
+              "id": "s6",
+              "quote": "Theo Cơ quan Hóa chất châu Âu (ECHA), một số loại phthalate có khả năng gây rối loạn nội tiết, can thiệp vào hoạt động bình thường của hormone và ảnh hưởng đến sức khỏe sinh sản.\nNgoài ra, nồng độ nhóm chất chống oxy hóa dùng trong sản xuất cao su (PPD) và các dẫn xuất quinone của chúng tại phòng gym cao gấp 14,4 lần mức tham chiếu ngoài trời.",
+              "title": "Đại học hàng đầu Trung Quốc cảnh báo nguy cơ sức khỏe ít ai biết khi đến phòng gym - Tuổi Trẻ Online",
+              "url": "https://tuoitre.vn/dai-hoc-hang-dau-trung-quoc-canh-bao-nguy-co-suc-khoe-it-ai-biet-khi-den-phong-gym-100261208222503533.htm"
+            },
+            {
+              "chunk_id": "sha256:c5eb5327b0c3fcbf466078c40c2f5e1c2bee6420456c02a1c4dbcc0496de0b2b:v5:496:1184",
+              "id": "s7",
+              "quote": "Hoa cúc khô là một vị dược liệu rất gần gũi với người dân Việt Nam, đang được sử dụng ngày càng phổ biến, rộng rãi trong đời sống hàng ngày cũng như điều trị bệnh.\nHoa cúc khô có rất nhiều loại khác nhau như cúc vàng, cúc trắng, cúc nhật tân, cúc tím... Mỗi loại hoa cúc sẽ có những tác dụng khác nhau, sử dụng với mục đích trị liệu khác nhau. Hoa cúc khô thường được thu hoạch vào mùa thu. Khi hoa mới bắt đầu nở sẽ được hái về bảo quản trong điều kiện nhiệt độ lạnh, khô ráo cho đến khi hoa héo lại và khô thì mang ra sử dụng. Việc bảo quản ở nhiệt lạnh như vậy giúp hoa khô sử dụng được lâu hơn mà không bị mất hay giảm hoạt chất có trong hoa.\nThành phần hóa học trong trà hoa cúc khô:",
+              "title": "Trà hoa cúc khô có tác dụng gì? | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/tra-hoa-cuc-kho-co-tac-dung-gi-vi"
+            },
+            {
+              "chunk_id": "sha256:e058f7d23b5dbda4e994819253b56f8b5df000c6802756c2c0da58ef262bad52:v5:6842:7237",
+              "id": "s8",
+              "quote": "Bệnh Alzheimer là một rối loạn thoái hóa thần kinh tiến triển ảnh hưởng đến hệ thần kinh trung ương. Khoa học đã chứng minh rằng gừng giúp làm chậm quá trình suy thoái của tế bào não. Các nhà nghiên cứu cũng đã phát hiện ra rằng các chất chống oxy hóa và các hợp chất mạnh mẽ trong gừng chống lại các phản ứng viêm xảy ra trong não.\n[Chú thích: Nước gừng có thể giúp phòng tránh một số bệnh lý ]",
+              "title": "Nước gừng: Lợi ích sức khỏe, chất dinh dưỡng | Vinmec",
+              "url": "https://www.vinmec.com/vie/bai-viet/nuoc-gung-loi-ich-suc-khoe-chat-dinh-duong-vi"
+            }
+          ],
+          "sentiment_defaulted": [],
+          "sentiment_version": 5,
+          "version": 5
+        },
+        "cache_attempt": null
+      }
+    ],
+    "questions": {
+      "p01": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+      "p02": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?"
+    }
+  }
+}

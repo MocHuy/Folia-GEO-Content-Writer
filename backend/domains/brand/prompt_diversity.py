@@ -36,8 +36,11 @@ INFORMATIONAL_AXES = (
     'bảo quản, vệ sinh và dùng lâu dài', 'an toàn và sức khỏe', 'so sánh các cách làm')
 CHOOSING_VERBS = ('lựa chọn', 'so sánh', 'chọn', 'mua')
 # Angles about using or keeping a product do not fit a topic about choosing or buying it.
+# Web runs 13/12/2026: in two of three sets "Chọn trà ... làm quà tặng" got slots about water ratio and
+# brewing time, taken from these suggestions, so the last two angles are off as well.
 OFF_CHOICE_AXES = frozenset({'điều kiện môi trường như nhiệt độ, độ ẩm', 'bảo quản, vệ sinh và dùng lâu dài',
-                             'an toàn và sức khỏe', 'dụng cụ và vật liệu'})
+                             'an toàn và sức khỏe', 'dụng cụ và vật liệu',
+                             'liều lượng, tỉ lệ hoặc kích cỡ', 'thời gian và thời điểm'})
 COMMERCIAL_CRITERIA = ('loại hoặc dòng sản phẩm', 'quy cách, dung tích hoặc kích cỡ', 'giá và ngân sách',
                        'độ dễ dùng cho người mới', 'mức đáng tiền khi dùng thường xuyên', 'chất lượng và độ tin cậy')
 # Ways to complete a purchase that fit any item a brand sells. Trial run 11/12/2026: a trial
@@ -99,8 +102,30 @@ def buying_topic(topic):
     return bool(words & {'chọn', 'mua'}) or 'so sánh' in key
 
 
+# A topic that opens with one of these is about doing something at home, not about a thing to buy.
+USING_VERBS = ('cách', 'hướng dẫn', 'bảo quản', 'vệ sinh', 'sử dụng', 'dùng', 'chuẩn bị', 'chăm sóc', 'pha', 'hãm',
+               'uống', 'nấu', 'giữ', 'cất', 'lau', 'rửa', 'giặt')
+
+
+def using_topic(topic):
+    key = ' '.join(re.findall(r'\w+', unicodedata.normalize('NFC', topic or '').casefold()))
+    return any(key == verb or key.startswith(verb + ' ') for verb in USING_VERBS)
+
+
+def buying_pool(topics, avoid=()):
+    """The topics that commercial and transactional questions go to: those that name choosing or
+    buying, else those not about using the product, else all of them.
+
+    Trials 13/12/2026: two of sixteen sets stopped twice on order questions placed under "Cách hãm trà
+    đúng vị" and "Nước dùng để pha trà" while another topic of the set could hold them. `avoid` names
+    the topics the quality review turned such questions down for in an earlier try of the same set."""
+    left = [topic for topic in topics if topic not in avoid] or list(topics)
+    return ([topic for topic in left if buying_topic(topic)] or [topic for topic in left if not using_topic(topic)]
+            or left)
+
+
 def topic_axes(topic):
-    """Informational angles that fit a topic: all of them, except the four about using or keeping
+    """Informational angles that fit a topic: all of them, except those about using or keeping
     the product when the topic is about choosing or buying it."""
     if choosing_topic(topic):
         return [axis for axis in INFORMATIONAL_AXES if axis not in OFF_CHOICE_AXES]
@@ -110,7 +135,12 @@ def topic_axes(topic):
 # Kept as warnings on the last attempt: B04 semantic dedup exists for near-identical questions.
 # Runs 12/12/2026 plan-r2 food and plan-r3 notebook stopped here on two slots with one purchase action;
 # two questions that share an answer are still found and replaced by B04.
+# Trials 13/12/2026 lost two of eleven sets on one slot whose idea read as another intent or repeated a
+# goal. The plan is a draft: every written question is checked again for intent, brand name and repeats,
+# so a few such slots are left to that step. Owner, topic and empty goals still stop the plan.
 SOFT_PLAN_CODES = frozenset({'planning_informational_overlap', 'planning_transactional_repeat'})
+RECHECKED_PLAN_CODES = frozenset({'intent_semantic_mismatch', 'planning_duplicate_goal', 'planning_brand_budget'})
+MAX_RECHECKED_SLOTS = 3
 
 # Plain-language steps: with issue codes alone the model returned the same slots.
 PLAN_FIXES = {
@@ -159,6 +189,7 @@ Hai lựa chọn phải cùng giải quyết một nhu cầu để khách chọn
 và điều kiện đưa ra không được nói luôn đáp án.
 transactional: người hỏi sắp tự hoàn tất một lần mua hay đặt dịch vụ và hỏi cách làm. suggested_actions
 là gợi ý; mỗi vị trí một hành động khác nhau, hợp với thứ thương hiệu bán (hàng hóa hay dịch vụ).
+Thứ được đặt mua là món hay loại món mà topic của vị trí nêu, không phải món khác.
 Chỉ lập bước trước hoặc trong lúc đặt; không lập việc sau
 khi đã đặt hay đã mua (hủy, theo dõi, đổi trả) vì trợ lý AI không có tài khoản của họ. Không nhắc tên đối thủ trong vị trí transactional.
 Tên và alias thương hiệu chỉ xuất hiện ở vị trí navigational có owner là thương hiệu. Cụm trong
@@ -242,6 +273,29 @@ def plan_mentions(text, terms, product_terms=()):
     return any(term_mentioned(text, t, t in product_terms or proper_name(t)) for t in terms)
 
 
+def without_brand(text, terms, product_terms=()):
+    """The plan text with the brand name taken out, or the same text when that would break the phrase.
+
+    Trial 13/12/2026: eleven slots such as "Đặt mua túi Cúc Mộc của Hiên Trà" used up the plan repairs on
+    removing a name the code can remove. A name joined by "và", "hay"... is one side of a comparison, so
+    the model rewrites that one."""
+    result = _spaced(text)
+    for term in sorted(terms, key=len, reverse=True):
+        if not plan_mentions(result, [term], product_terms):
+            continue
+        exact = term in product_terms or proper_name(term)
+        name = r'(?<!\w)' + re.escape(_spaced(term)) + r'(?!\w)'
+        flags = 0 if exact else re.IGNORECASE
+        joined = r'(?:và|hay|hoặc|với|so với)'
+        if re.search(joined + r'\s+' + name + '|' + name + r'\s+' + joined + r'(?!\w)', result, flags):
+            return text
+        result = re.sub(r'(?:(?<!\w)(?:thương hiệu|của|từ|bên|hãng|nhà|tại|ở)\s+)*' + name, ' ', result, flags=flags)
+    result = re.sub(r'\s+([,.;:?!])', r'\1', ' '.join(result.split())).strip(' ,;:')
+    if plan_mentions(result, terms, product_terms) or len(re.findall(r'\w+', result)) < 2:
+        return text
+    return result
+
+
 # Words that open a topic name before its product (used by newsroom topic suggestions).
 TOPIC_VERBS = ('so sánh', 'bảo quản', 'lựa chọn', 'sử dụng', 'tìm hiểu', 'kết hợp', 'vệ sinh', 'xử lý',
                'phối hợp', 'chuẩn bị', 'chăm sóc', 'bảo dưỡng', 'lắp đặt', 'chọn', 'pha', 'dùng', 'giữ',
@@ -252,7 +306,7 @@ TOPIC_VERBS = ('so sánh', 'bảo quản', 'lựa chọn', 'sử dụng', 'tìm 
 TRANSACTIONAL_ACTIONS = (
     ('đổi trả', r'đổi trả|trả hàng|hoàn tiền|đổi hàng|đổi sản phẩm|bị lỗi'),
     ('hủy đơn', r'hủy|huỷ'),
-    ('theo dõi đơn', r'theo dõi|tra cứu|kiểm tra (tình trạng )?đơn|đơn .*đang giao'),
+    ('theo dõi đơn', r'theo dõi|tra cứu|kiểm tra (tình trạng |trạng thái )?đơn|đơn .*đang giao'),
     ('đăng ký mua định kỳ', r'định kỳ|hằng tháng|hàng tháng|mỗi tháng'),
     ('đặt số lượng lớn', r'số lượng lớn|giá sỉ|mua sỉ|cho quán|cho văn phòng'),
     ('mua thử', r'mua thử|dùng thử|gói nhỏ|gói dùng thử'),
@@ -269,6 +323,8 @@ TRANSACTIONAL_ACTIONS = (
     ('đặt lại đơn đã mua', r'đặt lại|mua lại'),
     ('đặt mua', r'đặt mua|đặt hàng|đặt trước|đặt|mua'),
 )
+# Steps on an order already placed: the assistant cannot see it, so the review policy rejects them.
+AFTER_ORDER = frozenset({'đổi trả', 'hủy đơn', 'theo dõi đơn', 'sửa đơn đã đặt', 'đặt lại đơn đã mua'})
 _ACTION_PATTERNS = [(name, re.compile(r'(?<!\w)(' + pattern + r')(?!\w)')) for name, pattern in TRANSACTIONAL_ACTIONS]
 
 
@@ -279,6 +335,25 @@ def transactional_action(aspect, topic=''):
     text, topic = _plain(aspect), _plain(topic)
     return next((name for name, pattern in _ACTION_PATTERNS if pattern.search(text)
                  and (name == 'đặt mua' or not pattern.search(topic))), None)
+
+
+PRICE = re.compile(r'\d[\d.,]*\s*(?:đồng|đ|vnd|vnđ)(?!\w)')
+
+
+def purchase_fits(text, context, topic=''):
+    """The question buys something the profile lists, in a way that fits what the brand sells. When the
+    product list is empty, only sentences of the description that state a price show something for sale.
+    For a service only its own actions count: "trả tiền" may be cash on delivery."""
+    items = context.get('products') or [part for part in re.split(r'(?<=[.!?])\s+', context.get('description') or '')
+                                        if PRICE.search(_plain(part))]
+    products = ' '.join(PRICE.sub(' ', _plain(str(item))) for item in items)
+    if not (set(re.findall(r'\w+', products)) - TOPIC_FILLER) & set(re.findall(r'\w+', _plain(text))):
+        return False
+    goods, service = ({transactional_action(item) for item in items} for items in (SUGGESTED_ACTIONS, SERVICE_ACTIONS))
+    action, kind = transactional_action(text, topic), offer_kind(context)
+    if action is None or action in AFTER_ORDER:
+        return False
+    return kind == 'mixed' or (action in service - goods) == (kind == 'service')
 
 
 def transactional_repeat_issues(slots, suggestions=SUGGESTED_ACTIONS):
@@ -358,7 +433,7 @@ def _competitor_groups(context):
     return [[row['name'], *row.get('aliases', [])] for row in context.get('competitors', [])]
 
 
-def slot_skeleton(context, topics):
+def slot_skeleton(context, topics, avoid_buying=()):
     """30 slots in plan order with intent, topic, persona and, for navigational slots, the owner.
 
     Topics and personas rotate inside each intent group, so a group of 6 over two topics gets 3
@@ -367,11 +442,10 @@ def slot_skeleton(context, topics):
     while a free competitor is left (web B03 06/12/2026: two slots on one competitor's guide in one
     topic were judged one answer by B04).
 
-    Commercial and transactional slots go to topics about choosing or buying when the set has
-    some: a buying question under "Bảo quản mứt và gừng sấy" does not fit its topic (multi-topic
-    check 12/12/2026). With no such topic every topic takes its share as before."""
+    Commercial and transactional slots go to the topics of buying_pool: a buying question under "Bảo quản mứt và gừng sấy" does not fit its topic (multi-topic
+    check 12/12/2026). """
     personas = [row['id'] for row in context['personas']]
-    buying = [topic for topic in topics if buying_topic(topic)] or list(topics)
+    buying = buying_pool(topics, avoid_buying)
     competitors = [row['name'] for row in context.get('competitors', [])]
     slots, used_owner, owner_topics = [], Counter(), set()
     for intent, count in PLAN_COUNTS.items():
@@ -497,7 +571,26 @@ def _slot_index(issue):
     return int(parts[2]) if len(parts) > 2 and parts[1] == 'slots' and parts[2].isdigit() else None
 
 
-def model_coverage_plan(context, topics, client, *, max_repairs=2):
+def minor_plan_issues(issues, repaired=True):
+    """Nothing left but faults the question step checks again, on a few slots at most
+    and only after the model had a chance to repair them."""
+    rechecked = {_slot_index(i) for i in issues if i['code'] in RECHECKED_PLAN_CODES}
+    return (all(i['code'] in SOFT_PLAN_CODES | RECHECKED_PLAN_CODES for i in issues)
+            and None not in rechecked and len(rechecked) <= (MAX_RECHECKED_SLOTS if repaired else 0))
+
+
+def with_owner(aspect, owner, others):
+    """The page idea naming the owner the server gave the slot: another name is replaced, a missing one
+    is added. The model kept swapping owners between slots (trial 13/12/2026)."""
+    text = _spaced(aspect)
+    if plan_mentions(text, [owner]):
+        return aspect
+    for name in sorted(others, key=len, reverse=True):
+        text = re.sub(r'(?<!\w)' + re.escape(_spaced(name)) + r'(?!\w)', owner, text)
+    return text if plan_mentions(text, [owner]) else text.rstrip(' .,;:?!') + ' của ' + owner
+
+
+def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=()):
     number = {'slot': {'type': 'integer', 'minimum': 1, 'maximum': sum(PLAN_COUNTS.values())}}
     # With several topics each item first names the slot and topic it is written for.
     echo = len(topics) > 1
@@ -512,7 +605,7 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
     schema = obj({'groups': obj({intent: {'type': 'array', 'minItems': count, 'maxItems': count,
                                           'items': copy.deepcopy(goal)}
                                  for intent, count in PLAN_COUNTS.items()})})
-    skeleton = slot_skeleton(context, topics)
+    skeleton = slot_skeleton(context, topics, avoid_buying)
     needs = {row['id']: row.get('need') for row in context['personas']}
     brand_terms = [context['name'], *context['aliases']]
     product_terms = context.get('product_type_terms', [])
@@ -534,6 +627,7 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
         return view
 
     for attempt in range(1, max_repairs + 2):
+        bad_reply = False
         targets = sorted({_slot_index(i) for i in issues}) if slots and issues and all(
             _slot_index(i) is not None for i in issues) else []
         request_schema = obj({'replacements': {'type': 'array', 'minItems': len(targets),
@@ -608,6 +702,22 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
             else:
                 written = iter([row for intent in PLAN_COUNTS for row in data['groups'][intent]])
                 slots = [dict(copy.deepcopy(row), **next(written)) for row in skeleton]
+            cleaned = []
+            names = [*brand_terms, *(name for group in groups for name in group)]
+            for row in slots:
+                own = brand_terms if row.get('owner') == context['name'] else next(
+                    (group for group in groups if group[0] == row.get('owner')), [])
+                if row['intent'] == 'navigational' and own and not plan_mentions(row['aspect'], own):
+                    row['aspect'] = with_owner(row['aspect'], row['owner'], [name for name in names if name not in own])
+                    cleaned.append(row['slot'])
+                if row['intent'] != 'navigational' or row.get('owner') != context['name']:
+                    kept = {field: without_brand(row[field], brand_terms, product_terms) for field in ('aspect', 'answer_goal')
+                            if plan_mentions(row[field], brand_terms, product_terms)}
+                    if any(kept[field] != row[field] for field in kept):
+                        row.update(kept)
+                        cleaned.append(row['slot'])
+            if cleaned:
+                trace.append(dict(phase='planning', attempt=attempt, event='names_fixed_in_plan', slots=sorted(set(cleaned))))
             issues = [dict(code='planning_topic_mismatch', path=f'/slots/{number - 1}/aspect', used=used)
                       for number, used in strays.items()] + check_plan(slots)
             # A repaired slot can drift to another intent (fifth web run 10/12/2026). Once a repair
@@ -623,7 +733,7 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
                     trace.append(dict(phase='planning', attempt=attempt, event='intent_review_failed',
                                       causes=review['error'].get('causes', [])))
                     raise CoveragePlanError(attempt, issues, usage, trace, review_calls=review_calls, slots=slots)
-            if issues and attempt == max_repairs + 1 and all(i['code'] in SOFT_PLAN_CODES for i in issues):
+            if issues and attempt == max_repairs + 1 and minor_plan_issues(issues, repaired=max_repairs > 0):
                 warnings, issues = issues, []
                 trace.append(dict(phase='planning', attempt=attempt, event='variety_warnings_kept',
                                   issues=copy.deepcopy(warnings)))
@@ -638,8 +748,10 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2):
             if error.code not in ('invalid_json', 'invalid_output', 'invalid_response', 'token_limit'):
                 raise CoveragePlanError(attempt, [dict(code=error.code, path='/coverage_plan')],
                                         usage, trace, error, review_calls=review_calls) from None
+            bad_reply = True
             issues = safe_schema_issues(error.schema_issues, request_schema) or [dict(code=error.code, path='/coverage_plan')]
-        trace.append(dict(phase='planning', attempt=attempt, event='validation_failed', issues=copy.deepcopy(issues)))
+        trace.append(dict(phase='planning', attempt=attempt, event='validation_failed', issues=copy.deepcopy(issues),
+                          **({'schema_invalid': True} if bad_reply else {})))
     raise CoveragePlanError(max_repairs + 1, issues, usage, trace, review_calls=review_calls, slots=slots)
 
 

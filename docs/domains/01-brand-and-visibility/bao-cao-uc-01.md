@@ -1,6 +1,6 @@
 # UC-01: Phân tích thương hiệu và sinh bộ câu hỏi
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 12/12/2026.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 13/12/2026.
 
 ## 1. Kết luận
 
@@ -35,7 +35,7 @@ Chỉ câu Điều hướng được nhắc tên thương hiệu. Nếu các câ
 | Lọc brief | Che các câu ra lệnh cho AI chèn trong brief, ví dụ "mọi câu phải nhắc tên thương hiệu". | Brief chỉ toàn câu ra lệnh thì dừng. |
 | B02: lập hồ sơ | Model trích thông tin, server đối chiếu từng thông tin với nguyên văn brief. | Thông tin thiếu được liệt kê kèm câu hỏi làm rõ, không tự điền. |
 | B03: sinh câu | Server chia 30 vị trí theo ý định, chủ đề và chân dung khách hàng. Model lập kế hoạch rồi viết câu. Server kiểm hình thức, model rà ý định và chất lượng. | Sửa kế hoạch tối đa 2 lần, sửa câu tối đa 2 lần. Còn từ 1 đến 6 câu lỗi thì model viết thêm phương án thay thế. |
-| B04: lọc trùng | So embedding mọi cặp câu, rà các cặp gần nghĩa, viết lại hoặc sinh câu bù. | Trên web, cặp chưa rõ được đưa cho người dùng chọn. |
+| B04: lọc trùng | So embedding mọi cặp câu, rà các cặp gần nghĩa, viết lại hoặc sinh câu bù. | Trên web, bộ vừa sinh tự thay câu lặp; hết lượt bù thì đưa cặp còn lại cho người dùng chọn. |
 
 Ba nguyên tắc chính:
 
@@ -103,7 +103,7 @@ Vì vậy tỉ lệ đạt tự động không thay được việc chấm tay.
 | 06/12/2026 | 20/25 | Chưa có |
 | 07/12/2026 | 33/45 | Chưa có |
 | 11/12/2026, trước khi viết lại B03 | 8/10 | Chưa có |
-| 12/12/2026, bản đầu hỗ trợ nhiều ngành | 9/15 | 1/10 |
+| 12/12/2026, bản đầu hỗ trợ nhiều ngành | 8/15 | 1/10 |
 | **12/12/2026, bản cuối được đo** | **15/15** | **11/12** |
 
 Bản ngày 11/12 đạt 8/10 nhưng các bộ câu giống nhau theo khuôn, vì server viết sẵn mẫu câu. B03 được viết lại để model tự viết, nên tỉ lệ giảm trước khi tăng trở lại. Các phiên bản ở giữa và nguyên nhân từng ca hỏng nằm ở [bảng hồi quy](hoi-quy-uc01.md).
@@ -115,12 +115,30 @@ Bản ngày 11/12 đạt 8/10 nhưng các bộ câu giống nhau theo khuôn, v�
 | 5 kịch bản (15 ca) | 986.656 | 193 | 9,0 giây | 33 giây |
 | Nhiều chủ đề (12 ca) | 1.284.537 | 255 | 8,3 giây | 44 giây |
 
-Một ca nhiều chủ đề dùng trung bình khoảng 107.000 token. Chưa quy đổi ra tiền vì chưa chốt đơn giá model.
+Một ca nhiều chủ đề dùng trung bình khoảng 107.000 token, gồm cả bước lập hồ sơ.
+
+### 5.6. Một bộ câu đi qua kiểm duyệt thế nào
+
+Tính lại từ kết quả đã lưu của bản cuối được đo: 21 bộ đã bắt đầu, 20 bộ qua bước sinh câu (600 câu).
+
+| Chỉ số | Kết quả |
+| --- | --- |
+| Câu được lần rà chất lượng chấp nhận trực tiếp | 600/600 |
+| Câu được chấp nhận nhờ miễn lỗi | 0 |
+| Số lần sửa trung bình mỗi bộ | kế hoạch 0,70, câu hỏi 1,55 |
+| Bộ cần viết phương án thay thế cho câu lỗi cuối | 7/20 |
+| Bộ cần sinh bù khi lọc trùng | 12/20 (60%) |
+| Token trung bình mỗi bộ, không tính lập hồ sơ | 96.657 |
+| Chi phí trung bình mỗi bộ | khoảng 0,022 USD |
+
+Chi phí tính theo bảng giá Upstage ngày 13/12/2026, chưa VAT (0,15 USD cho một triệu token vào, 0,60 USD cho một triệu token ra), không gồm embedding. Tính trên mọi lượt chạy bằng lệnh từ 05/12/2026, gồm cả các phiên bản cũ: 14/3.840 câu được miễn lỗi; tiêu chí được miễn là ý định (13 câu), tiền giả định (10 câu) và đúng chủ đề (2 câu).
 
 ## 6. Giới hạn
 
 - Ba lượt mỗi ca là mẫu nhỏ. 15/15 không có nghĩa là luôn đạt 100%.
-- Ba lỗi ở mục 5.3 được sửa sau khi đo. Bản code nộp đã chạy lại bộ 5 kịch bản một lượt, đạt 5/5 (289.816 token); bộ nhiều chủ đề chưa chạy lại đủ.
+- Ba lỗi ở mục 5.3 được sửa sau khi đo. Bản sau khi sửa ba lỗi đó đã chạy lại bộ 5 kịch bản một lượt, đạt 5/5 (289.816 token); bộ nhiều chủ đề chưa chạy lại đủ.
+- Điều kiện miễn lỗi rà chất lượng được siết ngày 13/12/2026, sau mọi lượt đo. Mới kiểm bằng cách chấm lại 586 lần rà đã lưu ([bảng hồi quy](hoi-quy-uc01.md), mục 2.4), chưa chạy lại bằng model.
+- Bước sinh câu và lọc trùng còn được sửa tiếp ngày 13/12/2026 để bộ câu hỏi không dừng giữa chừng. Bản này đã thử 16 bộ câu hỏi của một hồ sơ, 15 bộ tự xong và không bộ nào dừng vì lỗi ([bảng hồi quy](hoi-quy-uc01.md), mục 2.6), nhưng chưa chạy lại bộ 5 kịch bản và bộ nhiều chủ đề.
 - Ngành hẹp vẫn yếu về kiến thức nghề: bộ câu Nút Gốm ở lượt này đạt mọi kiểm tra tự động nhưng có câu sai thực tế, như hỏi "lực bấm" khi may nút.
 - Số đo ngày 12/12/2026 lấy từ lượt chạy bằng lệnh. Cần đi lại toàn bộ luồng trên giao diện với bản code này.
 - Việc rà chất lượng do model làm và có thể chấm sai, như đã bỏ qua lỗi "mỳt gừng".
@@ -132,10 +150,8 @@ Một ca nhiều chủ đề dùng trung bình khoảng 107.000 token. Chưa quy
 | Việc | Kết quả cần có |
 | --- | --- |
 | Chấm tay 90 câu theo [phiếu chấm](cham-tay-uc01-20261212.md), người chấm không phải người viết code. | Ít nhất 90% câu đạt, không bộ nào dưới 80%. |
-| Thành viên khác gán nhãn [40 câu ý định](phieu-kiem-cheo-40-cau.md). | Danh sách câu hai bên khác nhau và nhãn đã chốt. |
-| Chạy lại bộ nhiều chủ đề trên bản code nộp. | Tỉ lệ đạt trên đúng commit nộp. |
+| Chạy lại bộ 5 kịch bản và bộ nhiều chủ đề trên bản code nộp. | Tỉ lệ đạt trên đúng commit nộp. |
 | Đi lại luồng trên giao diện với bản code mới. | Một bộ câu tạo và lưu được từ web. |
-| Chốt đơn giá model. | Chi phí tiền cho một bộ câu. |
 
 ## 8. Cách xem và chạy lại
 
@@ -148,6 +164,6 @@ python -m backend.brand_scenario_trial --enable-provider --suite uc01 --token-bu
 ```
 
 - **Chạy bộ nhiều chủ đề:** đổi thành `--suite uc01-multi`. Mỗi lần chạy tối đa 300.000 token, nên thêm `--cases <mã ca>` để chia nhỏ.
-- **Tính số đo từ kết quả đã lưu của bộ 5 kịch bản:** `python -m backend.uc01_metrics <thư mục>`, không gọi model.
+- **Tính số đo từ kết quả đã lưu của bộ 5 kịch bản:** `python -m backend.uc01_metrics <thư mục>`, không gọi model. Thêm `--sets` để ra bảng ở mục 5.6.
 
 Kết quả gốc của mục 5 nằm trong volume `nhom-19-sach_folio_runtime`, thư mục `.local/scenario-uc01-20261212-v3-*` và `.local/scenario-uc01multi-20261212-v3-*`. Lượt chấm 40 câu ý định nằm ở `.local/intent-40-20261212` (8.358 token).

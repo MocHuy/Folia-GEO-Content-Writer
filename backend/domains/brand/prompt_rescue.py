@@ -29,6 +29,8 @@ aspect và answer_goal là gợi ý: nếu nhận xét cho thấy ý đó lệch
 rejected gồm các câu đã bị loại, kèm lỗi: không viết lại câu đó hay ý đó. Làm đúng fixes.
 Target có lỗi intent_semantic_mismatch: bỏ hẳn ý cũ. informational không hỏi nên chọn hay nên dùng loại nào,
 chỉ hỏi cách làm, cách dùng, nguyên nhân hay đặc điểm của một thứ; intent khác thì đổi ý theo instruction.
+Câu transactional nói rõ việc đang làm ngay trong câu, ví dụ "Tôi muốn đặt <món> online và trả tiền khi nhận thì
+chọn thế nào?"; hỏi chung có những cách nào, cần chuẩn bị gì, trả trước hay trả sau là informational.
 Viết ở ngôi thứ nhất hoặc không chủ ngữ; không gọi người hỏi bằng tên, vai trò hay nhóm người
 ("Người mới...", "Sinh viên..."). Không thêm đuôi mục đích "để mình...", "để tôi...".
 Câu commercial nói thẳng việc mua giữa các lựa chọn. Câu navigational nêu nguyên văn owner của target.

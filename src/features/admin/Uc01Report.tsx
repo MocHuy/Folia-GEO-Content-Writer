@@ -172,7 +172,7 @@ function Runs({ runs, current, selected, onRun, onCase }: {
     </table></div>
     <p className="acc-part-foot">{runs.length > VISIBLE_RUNS && <button type="button" className="button button-secondary button-small" onClick={() => setAll(value => !value)}>
       {all ? "Thu gọn" : `Hiện thêm ${runs.length - VISIBLE_RUNS} lượt cũ`}</button>}
-      <span>Bấm một chấm để mở eval case. Chưa nhập đơn giá model nên chưa đổi token ra tiền.</span></p>
+      <span>Bấm một chấm để mở eval case.</span></p>
   </div>;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, Download, FileText } from "lucide-react";
+import { ArrowRight, Check, Download, FileText, X } from "lucide-react";
 import { api, apiFile, post } from "../../api";
 import { download, formatDate, labels, type Metric } from "./format";
 
@@ -15,13 +15,22 @@ type Output = {
   suggestions?: { prompt_id: string; title: string; advice: string }[];
   limitations: string[]; next_steps: string[];
 };
+type Step = { turn: number; by: "agent" | "code"; label: string; detail: string; status: string; attempts: number; ms: number; summary: string };
+type Trace = {
+  rounds: { issues: Issue[] }[]; calls: { status: string }[];
+  /** Absent in reports written before the agent read through tools. */
+  agent?: { steps: Step[]; turns: number; stopped: string | null; compactions: { turn: number; tokens_before: number; tokens_after: number; issues: string[] }[]; checks: { code: string; label: string; passed: boolean }[] } | null;
+  usage?: { calls: number; input_tokens: number | null; output_tokens: number | null; seconds: number; cost: number | null };
+};
 type Saved = {
   id: string; state: "pending" | "completed" | "failed"; created_at: string;
+  /** Why the figures are older than the run beside them; null while they still match. */
+  outdated?: string | null;
   review: Issue[] | null; output: Output | null; error: string | null; changed: string[];
   gaps?: { prompt_id: string; question: string; named: string; cause: string; passage?: string }[];
   gaps_left?: string;
   examples: Record<"improved" | "unimproved", { prompt_id: string; repeat: number; question: string }[]> | null;
-  trace: { rounds: { issues: Issue[] }[]; calls: { status: string }[] };
+  trace: Trace;
 };
 type Reports = {
   reports: Saved[];
@@ -43,10 +52,47 @@ function Table({ caption, head, rows }: { caption: string; head: string[]; rows:
 type OpenAnswer = (promptId: string, repeat: number) => void;
 
 /** One row of the report: its name and who wrote it on the left, the content on the right. */
-function Part({ title, by, folded = false, children }: { title: string; by: "Agent viết" | "Code tính" | "Agent và code"; folded?: boolean; children: ReactNode }) {
+function Part({ title, by, folded = false, children }: { title: string; by: "Agent viết" | "Code tính" | "Nhật ký"; folded?: boolean; children: ReactNode }) {
   const name = <><strong>{title}</strong><small>{by}</small></>;
   return folded ? <details className="vr-report-part" data-folded="yes"><summary>{name}</summary><div>{children}</div></details>
     : <section className="vr-report-part" aria-label={title}><h4>{name}</h4><div>{children}</div></section>;
+}
+
+const refusals: Record<string, string> = { denied: "Bị từ chối, không có quyền", invalid: "Sai tham số", refused: "Chưa được viết, còn thiếu dữ liệu", error: "Công cụ lỗi", reused: "Đã có, không đọc lại" };
+const count = new Intl.NumberFormat("vi-VN");
+const usd = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
+
+/** What the agent chose to read, in order, and the checks code ran on it. */
+function Journal({ trace }: { trace: Trace }) {
+  const { agent, usage } = trace;
+  if (!agent) return null;
+  const tokens = usage && usage.input_tokens !== null && usage.output_tokens !== null ? usage.input_tokens + usage.output_tokens : null;
+  const spent = usage && [`${usage.calls} lời gọi model`, tokens !== null && `${count.format(tokens)} token`, `${count.format(Math.round(usage.seconds))} giây`,
+    usage.cost !== null && `${usd.format(usage.cost)} USD`].filter(Boolean).join(", ");
+  return <Part title="Agent đã làm gì" by="Nhật ký" folded>
+    <div className="vr-report-table vr-report-journal"><table>
+      <caption className="sr-only">Các bước agent đã chọn</caption>
+      <thead><tr>{["Lượt", "Việc", "Kết quả", "Thời gian"].map(cell => <th scope="col" key={cell}>{cell}</th>)}</tr></thead>
+      <tbody>{agent.steps.map((step, index) => <tr key={index} data-status={step.status}>
+        <td>{step.turn}</td>
+        <th scope="row">{step.label}{step.detail && <small>{step.detail}</small>}</th>
+        <td>{refusals[step.status] ?? step.summary}{step.by === "code" && <small>Code đọc thay agent</small>}{step.attempts > 1 && <small>Thử {step.attempts} lần</small>}</td>
+        <td>{step.ms} ms</td>
+      </tr>)}</tbody>
+    </table></div>
+    <ul className="vr-report-checks">{agent.checks.map(item => <li key={item.code} data-passed={item.passed}>
+      {item.passed ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}<span>{item.label}<span className="sr-only">{item.passed ? ": đạt" : ": chưa đạt"}</span></span></li>)}</ul>
+    {agent.compactions.length ? <div className="vr-report-table vr-report-packs"><table>
+      <caption>Nén ngữ cảnh</caption>
+      <thead><tr>{["Sau lượt", "Token trước", "Token sau", "Giảm", "Kiểm tra"].map(cell => <th scope="col" key={cell}>{cell}</th>)}</tr></thead>
+      <tbody>{agent.compactions.map((item, index) => <tr key={index}>
+        <td>{item.turn}</td><td>{count.format(item.tokens_before)}</td><td>{count.format(item.tokens_after)}</td>
+        <td>{Math.round(100 * (1 - item.tokens_after / item.tokens_before))}%</td>
+        <td data-passed={!item.issues.length}>{item.issues.length ? `Không nén: ${item.issues.join(" ")}` : "Đạt"}</td>
+      </tr>)}</tbody>
+    </table></div> : <p className="vr-muted">Ngữ cảnh còn ngắn nên chưa cần nén.</p>}
+    <p className="vr-muted">{spent && `${spent}. `}{agent.compactions.length > 0 && "Token khi nén là số ước tính. "}{agent.stopped}</p>
+  </Part>;
 }
 
 /** The figures sit right above on the page, so this holds what the agent adds to them. The PDF carries everything. */
@@ -102,6 +148,7 @@ function Body({ saved, reports, onOpenAnswer }: { saved: Saved; reports?: Report
       <dl className="vr-report-formulas">{reports.formulas.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.text}</dd></div>)}</dl>
       <p className="vr-muted">{reports.formula_note}</p>
     </Part>}
+    <Journal trace={saved.trace} />
   </article>;
 }
 
@@ -191,9 +238,11 @@ export default function VisibilityReport({ jobId, onOpenAnswer }: { jobId: strin
       <button type="button" className="button button-primary button-small" disabled={busy} onClick={() => void create()}>{saved ? "Viết lại" : "Tạo báo cáo"}</button>
     </div>}
     {latest?.state === "pending" && <p role="status" className="vr-muted">
-      {latest.trace.rounds.length ? "Bộ kiểm tra tìm thấy chỗ chưa khớp, agent đang sửa lại." : "Agent đang viết báo cáo. Có thể rời trang, báo cáo vẫn được lưu."}</p>}
+      {latest.trace.agent && !latest.trace.rounds.length && latest.trace.agent.steps.length > 0 && latest.trace.agent.steps.at(-1)!.label !== "Chuyển sang viết"
+        ? `Agent đang đọc dữ liệu, đã xong ${latest.trace.agent.steps.length} bước.` : latest.trace.rounds.length ? "Bộ kiểm tra tìm thấy chỗ chưa khớp, agent đang sửa lại." : "Agent đang viết báo cáo. Có thể rời trang, báo cáo vẫn được lưu."}</p>}
     {latest?.state === "failed" && <p className="visibility-notice">{latest.error}{saved && " Đang hiện báo cáo viết trước đó."}</p>}
     {saved?.output && <>
+      {saved.outdated && <p className="visibility-notice">{saved.outdated}</p>}
       {!!saved.review?.length && <details className="vr-review">
         <summary>Cần xem lại trước khi dùng, còn {saved.review.length} điểm chưa khớp sau {repairs} lần sửa</summary>
         <ul>{saved.review.map((item, index) => <li key={index}>{item.message}</li>)}</ul>

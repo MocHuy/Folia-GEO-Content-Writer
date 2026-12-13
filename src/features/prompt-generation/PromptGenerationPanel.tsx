@@ -11,9 +11,13 @@ const intents = Object.keys(intentLabels) as Intent[];
 const STATS_OPEN_KEY = "folio.promptStats.open";
 
 /** Injected service boundary: no fetch, secret, API writes or shared persistence. */
-/** Personas are stored as "Minh, nhân viên văn phòng..."; the table shows the name, the title keeps the rest. */
-function shortPersona(full: string) {
-  return full.split(",")[0].trim() || full;
+/** Personas are stored as "Minh, nhân viên văn phòng..."; the table shows the name with the role under it. */
+function PersonaCell({ full }: { full: string }) {
+  const [name, ...rest] = full.split(",");
+  const role = rest.join(",").trim();
+  if (!name.trim() || !role) return <span className="prompt-row-persona">{full}</span>;
+  return <><span className="prompt-row-persona">{name.trim()}</span>
+    <span className="prompt-row-persona-role">{role.charAt(0).toLocaleUpperCase("vi") + role.slice(1)}</span></>;
 }
 
 export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult, initialTopics = [], suggestTopics, showTechnical = true, compactHeaderRight, existingSets = [], topicCounts, topicFilter: sharedTopic, onTopicFilter }: {
@@ -754,10 +758,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
               {isManualPrompt(p.id) && <span className="prompt-row-manual">Tự thêm</span>}</td>
             <td className="prompt-row-keywords">{p.keywords?.length
               ? p.keywords.join(", ") : <span className="prompt-row-muted">Chưa có</span>}</td>
-            <td>{(() => {
-              const full = brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona;
-              return <span className="prompt-row-persona" title={full}>{shortPersona(full)}</span>;
-            })()}</td>
+            <td><PersonaCell full={brand.attributes.personas.find(x => x.id === p.persona)?.name || p.persona} /></td>
             <td><span className={`prompt-intent intent-${p.intent}`}>{intentLabels[p.intent]}</span></td>
             <td className="prompt-row-topic" title={p.topic}><span className="prompt-row-topic-clamp">{p.topic}</span></td>
             <td className="prompt-row-brand">{(report?.detected_mentions?.find(x => x.prompt_id === p.id)?.mentions_brand ?? p.mentions_brand) ? "Có" : <span className="prompt-row-muted">Không</span>}</td>

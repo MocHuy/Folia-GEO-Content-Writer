@@ -386,9 +386,12 @@ def test_unreadable_reply_is_resent_once_without_using_a_repair():
 
 def test_unreadable_reply_is_resent_only_once_per_run():
     bad = ProviderError('invalid_json','private upstream payload')
+    r = generate_prompts(demo_brand(),TOPICS,c := Stub(bad,bad,demo_candidate()))
+    assert r['attempts'] == 2 and len(c.calls) == 3
+    # The resend is one of the two corrections the assignment allows: a third bad reply is reported.
     c = Stub(bad,bad,bad,demo_candidate())
-    r = generate_prompts(demo_brand(),TOPICS,c)
-    assert r['attempts'] == 3 and len(c.calls) == 4
+    with pytest.raises(PromptGenerationError) as e: generate_prompts(demo_brand(),TOPICS,c)
+    assert e.value.code == 'invalid_output' and len(c.calls) == 3
 
 
 @pytest.mark.parametrize('bad', [None,[],{},dict(prompts='secret')])

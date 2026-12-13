@@ -492,6 +492,74 @@ def test_last_refill_round_still_leaves_a_repeating_row_to_a_person():
     assert result['status'] == 'needs_review' and 'repeats_retained_ids' not in result['report']['reviews'][0]
 
 
+class NearPair(Vectors):
+    """Two original questions sit at cosine 0.87; every other text is far from all."""
+    def __init__(self, left, right):
+        super().__init__(); self.pair = left, right
+    def embed(self, texts):
+        self.calls.append(texts.copy())
+        vectors = []
+        for text in texts:
+            vector = [0.0] * 128
+            if text == self.pair[0]:
+                vector[0] = 1.0
+            elif text == self.pair[1]:
+                vector[0], vector[127] = 0.87, math.sqrt(1 - 0.87 ** 2)
+            else:
+                vector[1 + self.indices.setdefault(text, len(self.indices))] = 1.0
+            vectors.append(vector)
+        return dict(vectors=vectors, model=MODEL.copy(), usage=None)
+
+
+def test_a_repeat_in_a_freshly_generated_set_is_replaced_and_a_persons_set_still_waits():
+    # Trials 13/12/2026: 7 of 11 generated sets stopped at the pair choice in the first round.
+    value = prompt_set()
+    same = [p for p in value['prompts'] if p['intent'] == 'informational'][:2]
+    texts = [p['text'] for p in same]
+    waiting = run(value, NearPair(*texts), generation_client=Generator(), review_client=SameAnswerReview())
+    assert waiting['status'] == 'needs_review' and waiting['report']['generator_calls'] == 0
+    result = run(value, NearPair(*texts), generation_client=Generator(), review_client=SameAnswerReview(),
+                 replace_repeats=True)
+    assert result['status'] == 'passed' and result['report']['generator_calls'] == 1
+    kept = {p['id'] for p in result['prompt_set']['prompts']}
+    assert same[0]['id'] in kept and same[1]['id'] not in kept and len(kept) >= 30
+    removed = result['report']['rounds'][0]['removed']
+    assert [(r['kept_id'], r['dropped_id'], r['explanation']) for r in removed] == [
+        (same[0]['id'], same[1]['id'], 'Nhãn mô phỏng.')]
+    # Without a refill left the set would be short, so the person keeps the choice.
+    last = run(value, NearPair(*texts), review_client=SameAnswerReview(), max_refills=0, replace_repeats=True)
+    assert last['status'] == 'needs_review' and len(last['candidate_prompts']) == len(value['prompts'])
+
+
+def test_a_doubtful_question_of_a_fresh_set_is_replaced_while_refills_remain():
+    class Unsure(SameAnswerReview):
+        def json(self, **kwargs):
+            response = super().json(**kwargs)
+            for row in response['data'].get('judgments', []) if kwargs['name'] == 'prompt_pair_review' else []:
+                row['verdict'] = 'uncertain'
+            return response
+    value = prompt_set()
+    texts = [p['text'] for p in value['prompts'] if p['intent'] == 'informational'][:2]
+    result = run(value, NearPair(*texts), generation_client=Generator(), review_client=Unsure(), replace_repeats=True)
+    assert result['status'] == 'passed'
+    assert [r['reason'] for r in result['report']['rounds'][0]['removed']] == ['uncertain']
+    for options in (dict(max_refills=0, replace_repeats=True), dict(generation_client=Generator())):
+        waiting = run(value, NearPair(*texts), review_client=Unsure(), **options)
+        assert waiting['status'] == 'needs_review' and waiting['report']['rounds'][0]['removed'] == []
+
+
+def test_pages_of_two_brands_are_never_one_answer():
+    from backend.domains.brand.prompt_pair_review import review_pairs
+    brand = demo_brand()
+    names = [brand['attributes']['name'], brand['attributes']['competitors'][0]['name']]
+    rows = [dict(id=str(i), intent='navigational', text=f'Trang hướng dẫn của {name} ở đâu?')
+            for i, name in enumerate([*names, names[0]])]
+    pairs = [dict(left_id='0', right_id='1', similarity=0.87), dict(left_id='0', right_id='2', similarity=0.89)]
+    judged = review_pairs(rows, pairs, SameAnswerReview(), {}, brand=brand)['judgments']
+    assert [j['verdict'] for j in judged] == ['different_answers', 'same_answer']
+    assert judged[0]['guard'] == 'different_owners'
+
+
 def test_refill_targets_go_to_the_topic_that_lost_a_row_with_new_axes():
     # Web B04 10/12/2026 (lượt 12): p12 of the grind topic was dropped; three refill rounds wrote
     # storage questions that repeated kept ones and the set stopped at 29.

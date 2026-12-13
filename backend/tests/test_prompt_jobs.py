@@ -4,6 +4,8 @@ import threading
 
 import pytest
 
+from backend.api import prompt_jobs
+from backend.contracts.llm_contracts import ProviderError
 from backend.prompt_generation_demo import TOPICS, demo_brand
 from backend.tests.test_brand_profile_api import login, make_client, path, save
 from backend.tests.test_prompt_generation_api import RecordingClient
@@ -31,7 +33,8 @@ def room(tmp_path):
     save(client, profile)
     runs = []
 
-    def dedup(body, user):
+    def dedup(body, user, fresh=False):
+        assert fresh, 'a generated set replaces its own repeats'
         runs.append(body)
         return dict(id='run-1', status='passed')
     app.state.b04.run = dedup
@@ -72,7 +75,7 @@ def test_dedup_error_keeps_the_saved_set(room):
     app, client, profile, _ = room
     app.state.ai_client = RecordingClient()
 
-    def broken(body, user):
+    def broken(body, user, fresh=False):
         raise RuntimeError('embedding down')
     app.state.b04.run = broken
     start(client, profile)
@@ -93,6 +96,80 @@ def test_failed_generation_reports_its_reason_and_can_be_retried(room):
     assert start(client, profile).json()['job']['id'] != job['id']
     wait(app)
     assert client.get(LATEST).json()['job']['phase'] == 'done'
+
+
+def short_of_content(code, **details):
+    """A failure of a set or plan that was read and judged."""
+    kept = (dict(candidate=dict(prompts=[])) if code == 'invalid_output' else
+            dict(planning=dict(rejected_plan=[dict(slot=1)])))
+    if code == 'invalid_output':
+        kept['candidate'] = dict(prompts=[dict(id='p1', intent='informational', topic=TOPICS[0])])
+    return prompt_jobs.PromptGenerationError(code, 'Bộ câu hỏi chưa đạt.', **{**kept, **details})
+
+
+@pytest.mark.parametrize('failures, code, phase, calls', [
+    (1, 'invalid_output', 'done', 2), (2, 'planning_failed', 'error', 2), (1, 'unsafe_input', 'error', 1)])
+def test_a_set_that_fails_its_checks_is_written_again_once(room, monkeypatch, failures, code, phase, calls):
+    app, client, profile, runs = room
+    app.state.ai_client = RecordingClient()
+    seen, write = [], prompt_jobs.generate_prompts
+
+    def flaky(*args, **kwargs):
+        seen.append(args)
+        assert kwargs['avoid_buying'] == []
+        if len(seen) <= failures:
+            raise short_of_content(code)
+        return write(*args, **kwargs)
+    monkeypatch.setattr(prompt_jobs, 'generate_prompts', flaky)
+    start(client, profile)
+    wait(app)
+    job = client.get(LATEST).json()['job']
+    assert (job['phase'], len(seen), job.get('restarts', 0)) == (phase, calls, calls - 1)
+    assert len(runs) == (phase == 'done') == len(client.get('/api/b04/inputs').json())
+
+
+class BadReplies(RecordingClient):
+    """Every reply of one step misses the schema, or cannot be read; the other steps answer normally."""
+    def __init__(self, step, unreadable):
+        super().__init__()
+        self.step, self.unreadable, self.bad = step, unreadable, 0
+
+    def json(self, **kwargs):
+        if not kwargs['name'].startswith(self.step):
+            return super().json(**kwargs)
+        self.bad += 1
+        if self.unreadable:
+            raise ProviderError('invalid_json', 'private upstream payload')
+        return dict(data={'sai': 'cau truc'}, usage=None)
+
+
+@pytest.mark.parametrize('unreadable', [False, True])
+@pytest.mark.parametrize('step, code', [('brand_prompt_plan', 'planning_failed'), ('brand_prompt_set', 'invalid_output')])
+def test_schema_errors_get_two_corrections_and_are_then_reported(room, step, code, unreadable):
+    # The assignment: a reply that misses its schema is corrected at most twice, then reported.
+    app, client, profile, runs = room
+    stub = app.state.ai_client = BadReplies(step, unreadable)
+    start(client, profile)
+    wait(app)
+    job = client.get(LATEST).json()['job']
+    assert stub.bad == 3
+    assert (job['phase'], job.get('restarts', 0), job['failure']['error']['code']) == ('error', 0, code)
+    assert job['error'] and 'private upstream' not in json.dumps(job) and runs == []
+
+
+def test_only_content_that_fell_short_starts_a_new_plan():
+    bad = [dict(event='validation_failed', attempt=1, issues=[], schema_invalid=True)]
+    for code in ('invalid_output', 'planning_failed'):
+        assert prompt_jobs.content_failure(short_of_content(code).as_dict())
+        # One broken reply anywhere in the run, a provider error or an unreadable review: no new start.
+        assert not prompt_jobs.content_failure(short_of_content(code, trace=bad).as_dict())
+        assert not prompt_jobs.content_failure(short_of_content(code, provider_code='token_limit').as_dict())
+        assert not prompt_jobs.content_failure(short_of_content(code, issues=[
+            dict(code='intent_review_failed', path='/slots')]).as_dict())
+        assert not prompt_jobs.content_failure(prompt_jobs.PromptGenerationError(code, 'x').as_dict())
+    assert not prompt_jobs.content_failure(short_of_content('invalid_output', planning=dict(trace=bad)).as_dict())
+    for code in ('intent_review_failed', 'quality_review_failed', 'provider_failed', 'unsafe_input'):
+        assert not prompt_jobs.content_failure(prompt_jobs.PromptGenerationError(code, 'x').as_dict())
 
 
 def test_run_cut_by_a_restart_is_reported(room):

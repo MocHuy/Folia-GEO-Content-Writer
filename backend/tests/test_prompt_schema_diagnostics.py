@@ -333,8 +333,8 @@ def test_observed_schema_failure_and_invalid_json_have_separate_attempt_files_an
         assert 'nguyên văn' in fields['topic']['description']
         if len(calls) == 1:
             return reply(json.dumps(bad))
-        if len(calls) in (2, 3):
-            # The first unreadable reply is resent once without using a repair (12/12/2026).
+        if len(calls) == 2:
+            # An unreadable reply is resent once; with the repair before it that is the second correction.
             return reply(malformed)
         # Explicit stub output for the successful repair; not model-quality evidence.
         good = demo_candidate()
@@ -345,16 +345,13 @@ def test_observed_schema_failure_and_invalid_json_have_separate_attempt_files_an
 
     result = generate_prompts(demo_brand(), OBSERVED_TOPICS, Client('private-key', transport=httpx.MockTransport(handler),
                               invalid_output_observer=recorder), max_repairs=2)
-    assert result['attempts'] == 3 and result['repairs'] == 2
+    assert result['attempts'] == 2 and result['repairs'] == 1 and len(calls) == 3
     assert json.loads(calls[1]['messages'][1]['content'])['repair_issues'] == [
         dict(code='schema_uniqueItems', path='/prompts/0/keywords', keyword='uniqueItems')]
     assert calls[2]['messages'] == calls[1]['messages']
-    assert json.loads(calls[3]['messages'][1]['content'])['repair_issues'] == [dict(code='invalid_json', path='/')]
     files = recorder.summary()['files']
-    assert len(files) == 3
-    first, second, resent = [json.loads((tmp_path / path).read_text(encoding='utf-8')) for path in files]
-    # Debug files count client calls, so the resent reply is file 3.
-    assert resent['attempt'] == 3 and resent['reason'] == 'invalid_json'
+    assert len(files) == 2
+    first, second = [json.loads((tmp_path / path).read_text(encoding='utf-8')) for path in files]
     assert 'invalid_output-attempt-1-' in files[0] and 'invalid_json-attempt-2-' in files[1]
     assert first == dict(attempt=1, reason='invalid_output', output=bad)
     assert second['attempt'] == 2 and second['reason'] == 'invalid_json' and second['content'] == malformed
@@ -424,9 +421,9 @@ def test_cli_invalid_json_capture_and_transport_retry_do_not_confuse_attempts(tm
                  '--max-repairs', '1', '--debug-invalid-output'],
                 environ={'UPSTAGE_API_KEY': 'private-key'}, client_factory=factory, output=out) == 1
     value = json.loads(out.getvalue())
-    # 429 retried by the client, then attempt 1, its one resend, and attempt 2.
-    assert value['attempts'] == 2 and len(calls) == 4
-    assert value['output_debug']['status'] == 'saved' and len(value['output_debug']['files']) == 3
+    # 429 retried by the client, then attempt 1 and its resend, the one correction --max-repairs 1 allows.
+    assert value['attempts'] == 1 and len(calls) == 3
+    assert value['output_debug']['status'] == 'saved' and len(value['output_debug']['files']) == 2
     assert [json.loads((tmp_path / file).read_text(encoding='utf-8'))['attempt']
-            for file in value['output_debug']['files']] == [1, 2, 3]  # client calls, not repairs
+            for file in value['output_debug']['files']] == [1, 2]  # client calls, not repairs
     assert 'private-key' not in out.getvalue() and 'parse_position' not in out.getvalue()

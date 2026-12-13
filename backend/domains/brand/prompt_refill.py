@@ -10,7 +10,7 @@ from ...contracts.brand_visibility import PROMPTS, obj
 from .prompt_generation import (INTENTS, MAX_PROMPTS, PromptGenerationError, prepare_inputs, check_prompt_set,
                                 detects_brand, least_used_owners, prompt_form_issues, tidy_prompt_rows)
 from ...provider import ProviderError, validate, safe_schema_issues
-from .prompt_diversity import (PLAN_COUNTS, buying_topic, coverage_plan, purchase_suggestions,
+from .prompt_diversity import (PLAN_COUNTS, buying_pool, buying_topic, coverage_plan, purchase_suggestions,
                                topic_axes, transactional_action)
 from .prompt_intent import INTENT_POLICY
 
@@ -184,9 +184,11 @@ def focus_refill_targets(targets, kept, removed_prompts, topics, *, offset=0, co
 
     Runs 12/12/2026 echo-r1..r3: choosing and buying questions were sent to "Pha cà phê phin tại
     nhà" or "Bảo quản mứt và gừng sấy" and the quality review rejected them as off topic, round
-    after round. They follow the B03 plan now: only topics about choosing or buying, when the set
-    has some, with the B03 suggestions instead of the offline aspects."""
-    buying = [topic for topic in topics if buying_topic(topic)] or list(topics)
+    after round. They follow the B03 plan now: topics about choosing or buying, else those the
+    set already has such questions for, with the B03 suggestions instead of the offline aspects."""
+    asked = {row.get('topic') for row in (*kept, *removed_prompts) if row.get('intent') in ('commercial', 'transactional')}
+    buying = ([topic for topic in topics if buying_topic(topic)] or [topic for topic in topics if topic in asked]
+              or buying_pool(topics))
     actions, criteria = purchase_suggestions(context or {}, topics)
     used = {transactional_action(row.get('text') or '', row.get('topic') or '') for row in kept if row.get('intent') == 'transactional'}
     actions = [action for action in actions if transactional_action(action) not in used] or list(actions)

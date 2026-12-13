@@ -5,14 +5,13 @@ tables and writes the prose; code then compares every table cell and every numbe
 prose with the measured data. At most MAX_REPAIRS repairs, then the report is kept but
 marked for review.
 """
-import hashlib
 import json
 import math
 import re
 
+from ...agent import skill_registry
 from ...agent.retrieval import POLICY
 from ...contracts.brand_visibility import TEXT, array, enum, obj
-from ...paths import ROOT
 from .visibility import METRICS, mention_spans, normalized, plain_words, proper_names
 
 SKILL = "visibility-report"
@@ -53,11 +52,7 @@ ARTICLE_FIGURE = re.compile(r"\d+(?:[.,]\d+)*\s?(?:gam|g|đồng)\b", re.IGNOREC
 
 def load_skill():
     """Text of the skill and its identity for the trace, or None when it is not deployed."""
-    path = ROOT / "skills" / SKILL / "SKILL.md"
-    if not path.is_file():
-        return None
-    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
-    return {"name": SKILL, "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(), "text": text}
+    return skill_registry.read(SKILL)
 
 
 def rounded(value):
@@ -323,15 +318,15 @@ INSTRUCTIONS = (
 REPAIR = "\n\nLần này có previous_output và issues do bộ kiểm tra gửi lại. Sửa đúng những chỗ được nêu, giữ nguyên phần còn lại."
 
 
-def request(data, skill, rounds=()):
-    payload = {"measurement": data}
+def request(data, skill, rounds=(), handover=None, note=""):
+    """handover is the state a reading agent kept; note tells it how its own reads are laid out."""
+    payload = {"measurement": data, **({"handover": handover} if handover else {})}
     if rounds:
         payload.update(previous_output=rounds[-1]["output"] or rounds[-1].get("rejected"), issues=[issue["message"] for issue in rounds[-1]["issues"]])
-    return INSTRUCTIONS + skill["text"] + (REPAIR if rounds else ""), json.dumps(payload, ensure_ascii=False)
+    return INSTRUCTIONS + skill["text"] + note + (REPAIR if rounds else ""), json.dumps(payload, ensure_ascii=False)
 
 
-def reservation(data, skill, rounds=()):
-    system, user = request(data, skill, rounds)
+def reservation(system, user):
     return len((system + user + POLICY).encode("utf-8")) + 4096 + MAX_OUTPUT
 
 
@@ -348,6 +343,11 @@ FIELDS = re.compile(r"\b(?:" + "|".join(FIELD_WORDS) + r")\b")
 
 def numbers(value):
     return set(NUMBER.findall(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)))
+
+
+def sentence(text, matches):
+    """The first sentence with the problem, quoted back so the agent changes that one and not another."""
+    return next((part.strip()[:160] for part in re.split(r"(?<=[.!?])\s+", text) if matches(part)), "")
 
 
 def verify(output, data):
@@ -374,6 +374,9 @@ def verify(output, data):
             issue("hidden_decrease", f"previous_run_note phải nói rõ {name} giảm từ {row['previous']} xuống {row['current']}.")
 
     measured = numbers({key: value for key, value in data.items() if key not in UNMEASURED}) | {str(len(METRICS))}
+    # How many questions still leave the brand out is counted by code, so the prose may say it.
+    silent = {str(len(data["gaps"])), data.get("gaps_left", "0")} if data.get("gaps") else set()
+    measured |= silent
     prose = {key: output[key] for key in ("conclusion", "previous_run_note")}
     prose.update({"limitations": " ".join(output["limitations"]), "next_steps": " ".join(output["next_steps"])})
     # A next step may point at the figure an example is about.
@@ -381,7 +384,8 @@ def verify(output, data):
         [row["prompt_id"] for side in ("improved", "unimproved") for row in output[side]])
     for name, text in prose.items():
         if extra := sorted(numbers(text) - measured - (shown_examples if name == "next_steps" else set())):
-            issue("unknown_number", f"Phần {name} có số không có trong dữ liệu đo: {', '.join(extra)}.")
+            wrong = sentence(text, lambda part: set(extra) & numbers(part))
+            issue("unknown_number", f"Phần {name} có số không có trong dữ liệu đo: {', '.join(extra)}. Viết lại câu \"{wrong}\" không dùng số đó.")
     # "9/33" counts answers, so a real number can still be told as the wrong thing.
     if counts := {data["scope"].get("questions"), *(row.get("questions") for row in data["groups"])} - {None}:
         counts |= {str(len(data.get("gaps", []))), data.get("gaps_left", "0")}
@@ -390,9 +394,9 @@ def verify(output, data):
             issue("question_count", f"Không có nhóm nào gồm {', '.join(wrong)} câu hỏi. Số sau dấu / là số câu trả lời; số câu hỏi xem ở trường questions.")
     if re.search(r"nhóm (?:còn lại|khác)", prose["conclusion"], re.IGNORECASE):
         issue("unnamed_groups", "Kết luận gọi tên từng nhóm câu hỏi kèm số của nhóm đó, không gộp thành nhóm còn lại.")
-    if re.search(r"lần (?:đo )?trước", prose["limitations"], re.IGNORECASE):
-        issue("previous_in_limitations", "Phần giới hạn chỉ nói về lần đo này; nhận xét về lần đo trước để ở phần so sánh.")
-    this_run = numbers({key: value for key, value in data.items() if key not in (*UNMEASURED, "previous_run")}) | {str(len(METRICS))}
+    if earlier := sentence(prose["limitations"], lambda part: re.search(r"lần (?:đo )?trước", part, re.IGNORECASE)):
+        issue("previous_in_limitations", f"Phần giới hạn chỉ nói về lần đo này. Bỏ hẳn câu \"{earlier}\"" + (", nhận xét đó để ở previous_run_note." if previous else "."))
+    this_run = numbers({key: value for key, value in data.items() if key not in (*UNMEASURED, "previous_run")}) | {str(len(METRICS))} | silent
     if previous and (borrowed := sorted(numbers(prose["conclusion"]) & measured - this_run)):
         issue("mixed_runs", f"Kết luận chỉ nói Trước và Sau của lần đo này; chuyển số của lần đo trước ({', '.join(borrowed)}) sang previous_run_note.")
     for side in ("improved", "unimproved"):
@@ -452,12 +456,23 @@ def finished(rounds):
     return bool(rounds) and (not rounds[-1]["issues"] or len(rounds) > MAX_REPAIRS)
 
 
-def document(output, data, written="", review=()):
+OUTDATED_COMPARISON = "Lần đo dùng để so sánh đã chạy tiếp sau khi báo cáo này được viết. Cần viết lại báo cáo để dùng số mới."
+
+
+def outdated_note(status):
+    """Said above a report whose run went on after it was written."""
+    at = "" if status["complete"] else f", lúc mới xong {status['succeeded']}/{status['total']} lượt"
+    return f"Báo cáo này viết trước khi lần đo chạy tiếp{at}. Cần viết lại báo cáo để dùng số mới."
+
+
+def document(output, data, written="", review=(), outdated=None):
     """The saved report as blocks in reading order; the PDF prints exactly these."""
     units = {"share_of_voice": " (%)"}
     names = {key: name + units.get(key, "") for key, name in METRIC_NAMES.items()}
     blocks = [("title", data["scope"]["article"]),
               ("meta", f"Báo cáo đo độ hiện diện trên AI. Thương hiệu {data['scope']['brand']}." + (f" Viết lúc {written}." if written else ""))]
+    if outdated:
+        blocks.append(("warning", outdated))
     if review:
         blocks.append(("warning", f"Cần xem lại trước khi dùng, còn {len(review)} điểm chưa khớp: " + " ".join(item["message"] for item in review)))
     blocks += [("heading", "Kết luận"), ("lead", output["conclusion"]),

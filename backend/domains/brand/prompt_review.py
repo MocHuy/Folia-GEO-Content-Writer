@@ -118,7 +118,9 @@ Câu navigational tìm trang của tổ chức, nền tảng hay thương hiệu
 grounded_presuppositions cũng pass: trang không cần thuộc thương hiệu và hồ sơ không
 cần nêu website của đối thủ. Câu transactional hỏi cách đặt mua, mua thử, trả tiền khi nhận, đặt giao nhanh, đặt số lượng
 lớn hay đăng ký nhận định kỳ mà không khẳng định người bán, giá hay chính sách cụ thể là có
-căn cứ: grounded_presuppositions pass, kể cả khi hồ sơ không nêu nơi bán. useful_on_topic fail
+căn cứ: grounded_presuppositions pass, kể cả khi hồ sơ không nêu nơi bán. Câu transactional đặt mua đúng
+món hay loại món topic nêu là đúng topic, dù topic nói về chọn, so sánh, pha hay bảo quản món đó:
+useful_on_topic pass; đặt mua món khác thì fail. useful_on_topic fail
 khi câu hỏi về đơn đã đặt của riêng người hỏi (hủy, theo dõi, đổi địa chỉ giao) vì trợ lý AI
 không có tài khoản của họ để trả lời. Hỏi cách đặt lịch hẹn, đặt cọc, trả tiền khi nhận hàng, nhập mã giảm giá hay chọn
 giao nhanh trong lúc đặt mua là bước của lần mua sắp làm, không phải đơn đã đặt: intent và

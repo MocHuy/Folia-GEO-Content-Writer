@@ -128,10 +128,35 @@ def remember_rejected(entry, rejected, removed_by_id, excluded_texts, reserved_i
         reserved_ids.add(row['id'])
 
 
+def repeated_rows(rows, decisions, reviewed):
+    """The later question of each reviewed pair that is, or may be, one answer; strongest pair first.
+
+    No person wrote these rows, so a doubtful one is replaced as well: another question costs one refill
+    and the set keeps the same checks. A pair the reviewer never saw is not a reason to drop anything."""
+    position = {row['id']: index for index, row in enumerate(rows)}
+    gone, repeats = set(), []
+    open_pairs = [j for j in decisions if j['verdict'] in ('same_answer', 'uncertain')
+                  and (j['left_id'], j['right_id']) in reviewed and {j['left_id'], j['right_id']} <= set(position)]
+    for pair in sorted(open_pairs, key=lambda j: -j['similarity']):
+        if gone & {pair['left_id'], pair['right_id']}:
+            continue
+        kept, dropped = sorted((pair['left_id'], pair['right_id']), key=position.get)
+        gone.add(dropped)
+        judged = reviewed[pair['left_id'], pair['right_id']]
+        repeats.append(dict(kept_id=kept, dropped_id=dropped, similarity=pair['similarity'], reason=pair['verdict'],
+                            **({'explanation': judged['reason']} if judged.get('reason') else {})))
+    return repeats
+
+
 def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
                            generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None,
-                           excluded_prompts=(), refill_reserve=0, resume_checkpoint=None, pair_cache_seed=(), pair_decisions=()):
+                           excluded_prompts=(), refill_reserve=0, resume_checkpoint=None, pair_cache_seed=(), pair_decisions=(),
+                           replace_repeats=False):
     """Return passed + a new immutable version, or failed/not_passed + no PromptSet.
+
+    replace_repeats is for a set generated a moment ago, with no question a person wrote or kept: a pair
+    the reviewer judged one answer, or could not tell apart, loses the later question and the normal
+    refills fill the gap. Pairs still open when the refills run out wait for a person.
 
     Each refill has a separate candidate schema and one JSON call, at most 3 calls.
     The caller must account for earlier B02/B03 work in the UC budget.
@@ -318,15 +343,15 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 cosine, pairs.get('review_pairs', []))
             if selected:
                 review = review_pairs(rows, selected, review_client, pair_cache,
-                                      personas=brand['attributes']['personas'])
+                                      personas=brand['attributes']['personas'], brand=brand)
                 report['pair_reviews'].append(dict(round=round_index, shortlisted_count=total_pairs, **review))
                 report['pair_review_calls'] += review['calls']
                 report['semantic_quality'] = 'model_assisted_bounded_review'
                 unresolved_pairs = review['status'] != 'reviewed' or any(
                     judgment['verdict'] in ('same_answer', 'uncertain') for judgment in review['judgments'])
                 # Only cosine >= 0.9 removes a row here. Model judgments below that
-                # threshold never mutate the candidate set: a person decides, or, in the
-                # unattended UC01 run, dedup_with_conflict_repair drops same_answer pairs.
+                # threshold never mutate a set a person works on: the person decides. A freshly generated
+                # set (replace_repeats, dedup_with_conflict_repair in the UC01 run) loses the repeated one.
                 pairs['semantic_decisions'] = copy.deepcopy(review['judgments'])
                 selected_keys = {frozenset((pair['left_id'], pair['right_id'])) for pair in selected}
                 pending = []
@@ -340,6 +365,22 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 pairs['semantic_decisions'].extend(pending)
                 pairs['unreviewed_pair_count'] = len(pending)
                 unresolved_pairs = unresolved_pairs or bool(pending)
+                if replace_repeats and unresolved_pairs and review['status'] == 'reviewed':
+                    repeats = repeated_rows(rows, pairs['semantic_decisions'], pair_cache)
+                    gone = {pair['dropped_id'] for pair in repeats}
+                    kept = [row for row in rows if row['id'] not in gone]
+                    # With no refill left, a person decides unless the set is still complete without them.
+                    if repeats and (round_index < max_refills
+                                    or check_prompt_set(dict(working, prompts=kept), brand, working['topics'])['passed']):
+                        rows = kept
+                        removed = removed + repeats
+                        # The full judgments stay in pair_reviews; only pairs still open are left here.
+                        pairs['semantic_decisions'] = [j for j in pairs['semantic_decisions']
+                                                       if not gone & {j['left_id'], j['right_id']}]
+                        pairs['review_pairs'] = [j for j in pairs.get('review_pairs', [])
+                                                 if not gone & {j['left_id'], j['right_id']}]
+                        unresolved_pairs = any(j['verdict'] in ('same_answer', 'uncertain')
+                                               for j in pairs['semantic_decisions'])
                 # A refill row the reviewer judged one answer with an older row is ours, not the
                 # user's: drop it and refill again while rounds remain (web B04 10/12/2026: p-34
                 # repeated p-07 and p-19 and the user had to choose). Uncertain pairs still wait.

@@ -1,6 +1,6 @@
 # Kiến trúc UC-01 và các chế độ lỗi
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 12/12/2026, code trên nhánh `feat/uc01-nghiem-thu`.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 13/12/2026.
 
 UC-01 nhận brief thương hiệu và 1 đến 3 chủ đề, trả về hồ sơ thương hiệu có nguồn trích và bộ 30 câu hỏi mà khách hàng thật có thể hỏi trợ lý AI. Tài liệu này mô tả luồng xử lý, phần nào do server quyết định, phần nào để model viết, và mỗi loại lỗi được bắt ở đâu. Kết quả đo nằm ở [báo cáo UC-01](bao-cao-uc-01.md).
 
@@ -45,7 +45,7 @@ flowchart TD
 | Rà | `prompt_intent.py`, `prompt_review.py` | Gộp kết quả, quyết định sửa hay dừng. | Một lần gọi phân loại ý định không thấy nhãn; một lần gọi chấm 4 tiêu chí chất lượng. |
 | B04 | `semantic_dedup.py`, `prompt_pair_review.py`, `prompt_conflict_repair.py`, `prompt_refill.py` | Ngưỡng cosine 0,90 là bất biến; chọn cặp cần rà; số lượt sinh bù. | Rà cặp gần nhau, viết lại câu xung đột, sinh câu bù. |
 
-Mỗi bước có giới hạn: kế hoạch và sinh câu mỗi bước tối đa 2 lượt sửa; trả lời không đọc được được gửi lại 1 lần, không tính là lượt sửa; lần rà chất lượng hỏng được hỏi lại 1 lần; ở B04, câu viết lại bị từ chối được viết tiếp tối đa 3 lần. Hết lượt thì dừng và không lưu, không có câu dự phòng do server tự viết.
+Mỗi bước có giới hạn: kế hoạch và sinh câu mỗi bước tối đa 2 lượt sửa; trả lời sai schema hoặc không đọc được chỉ được sửa tối đa 2 lần rồi báo lỗi, tính cả lần gửi lại; lần rà chất lượng hỏng được hỏi lại 1 lần; ở B04, câu viết lại bị từ chối được viết tiếp tối đa 3 lần. Trên web, bộ đúng schema nhưng nội dung không đạt được viết lại từ kế hoạch mới đúng 1 lần; lượt có lỗi schema, lỗi nhà cung cấp hoặc lần rà không đọc được thì không viết lại. Hết lượt thì dừng và không lưu, không có câu dự phòng do server tự viết.
 
 ## 2. Nguyên tắc thiết kế
 
@@ -85,15 +85,18 @@ Cột "Lần gặp" ghi lượt chạy đã thấy lỗi đó. Thư mục lượ
 | Câu giao hàng cho thương hiệu dịch vụ | `offer_kind` | Tên việc như "thay lốp", "vệ sinh xích" được nhận là dịch vụ nên chỉ gợi ý đặt lịch, đặt cọc, trả sau khi làm. | `v3-r1` đến `-r3` (Bánh Xe) |
 | Chữ sai chính tả không thể có trong tiếng Việt ("mỳt gừng") | `impossible_syllable` | Sửa riêng câu đó, chép đúng tên sản phẩm. Chữ người dùng tự viết trong brief được giữ. Sai chính tả thành một chữ có thật ("mức gừng") thì chỉ có lần rà chất lượng bắt. | `final-r1-food` |
 | Câu gượng, sai ngữ pháp, sai từ | Rà chất lượng (`natural_clear`) | Sửa theo lý do cụ thể của lần rà. | `lean-r2`, `fix-r1` |
-| Model trả JSON không đọc được | Client | Gửi lại 1 lần, không tính lượt sửa. | `fix-r1` |
+| Lần rà chất lượng chấm sai vì nhầm thương hiệu hoặc đòi nêu người bán | `waived_criteria` | Chỉ miễn khi lý do của lần rà nói đúng việc đó. Câu Điều hướng bị chê lệch chủ đề chỉ được miễn khi nội dung trang khớp chủ đề được gán. Câu Giao dịch phải mua thứ có trong hồ sơ, đúng kiểu hàng hóa hay dịch vụ, và là bước trước khi đặt. Lý do nghi ngờ nội dung thì không miễn. Bước sinh câu, sửa câu và cứu câu dùng chung một hàm; B04 không miễn. | Chấm lại 586 lần rà đã lưu |
+| Model trả JSON không đọc được | Client | Gửi lại 1 lần, tính vào giới hạn 2 lần sửa schema. | `fix-r1` |
 | Lần rà chất lượng trả kết quả không đọc được | `review_candidates` | Hỏi lại 1 lần; lần hai hỏng thì dừng `quality_review_failed`. | `fix-r1` |
-| Hai câu cùng câu trả lời | B04, cosine từ 0,90 trở lên | Viết lại câu xung đột hoặc bỏ và sinh bù, tối đa 3 lượt sinh bù. | Các lượt 05/12 đến 07/12/2026 |
-| Câu mua hàng không hợp chủ đề (chủ đề bảo quản, cách dùng) | Khung 30 vị trí, sinh bù B04 | Câu Cân nhắc mua và Giao dịch dồn về chủ đề chọn mua. | Kiểm offline bộ 3 chủ đề, `echo-r1` đến `-r3` |
+| Hai câu cùng câu trả lời | B04, cosine từ 0,90 trở lên | Viết lại câu xung đột hoặc bỏ và sinh bù, tối đa 3 lượt sinh bù. Trên web, bộ vừa sinh tự thay câu lặp hoặc chưa phân biệt được; hết lượt bù, hoặc bộ đã có câu người dùng sửa, thì chờ người dùng chọn. | Các lượt 05/12 đến 07/12/2026, thử 16 bộ 13/12/2026 |
+| Câu mua hàng không hợp chủ đề (chủ đề bảo quản, cách dùng) | Khung 30 vị trí, sinh bù B04 | Câu Cân nhắc mua và Giao dịch dồn về chủ đề chọn mua; không có thì tránh chủ đề cách làm, bảo quản. Lần viết lại cả bộ tránh thêm chủ đề vừa bị chê lệch. | Kiểm offline bộ 3 chủ đề, `echo-r1` đến `-r3`, thử 16 bộ 13/12/2026 |
 | Tải lại trang hoặc đổi trang khi đang sinh câu | `PromptJobs` (`backend/api/prompt_jobs.py`) | Sinh câu, lưu và lọc trùng chạy thành một lượt trên máy chủ; trang chỉ đọc tiến độ. Mỗi tòa soạn chạy một lượt một lúc. Máy chủ khởi động lại giữa chừng thì báo bị ngắt và cho thử lại. | Dùng thử trên web 12/12/2026 |
-| Hết lượt sửa vẫn còn lỗi | Cuối mỗi bước | Bước sinh câu còn tối đa 6 câu lỗi thì cứu câu. Không cứu được hoặc lỗi ở bước khác: dừng `planning_failed` hoặc `invalid_output`, không lưu. | Các ca hỏng ở bảng hồi quy |
+| Hết lượt sửa vẫn còn lỗi | Cuối mỗi bước | Bước sinh câu còn tối đa 6 câu lỗi thì cứu câu. Không cứu được hoặc lỗi ở bước khác: lỗi nội dung thì web viết lại cả bộ 1 lần; lỗi schema hoặc vẫn không đạt thì dừng `planning_failed` hoặc `invalid_output`, không lưu. | Các ca hỏng ở bảng hồi quy |
 
 ## 4. Giới hạn còn lại
 
+- Điều kiện miễn lỗi đọc lý do của lần rà bằng mẫu câu. Lý do viết theo cách lạ thì câu đi tiếp vào bước sửa, không được miễn.
+- Tên thương hiệu viết không dấu hoặc có gạch nối chỉ được nhận khi đã khai ở mục tên khác của hồ sơ. Chưa gặp trong 5.419 câu đã lưu.
 - Luật hình thức bắt được dạng câu đã gặp; câu sai dạng mới do lần rà chất lượng của model bắt, và lần rà này có thể chấm sai.
 - Cách nhận biết hàng hóa hay dịch vụ dựa trên từ trong tên sản phẩm. Sản phẩm đặt tên lạ có thể bị nhận nhầm; khi đó chỉ gợi ý hành động mua bị lệch, nhãn và luật không đổi.
 - Kết quả còn dao động giữa các lượt vì model không tất định. Số liệu đo nằm ở [bảng hồi quy](hoi-quy-uc01.md).

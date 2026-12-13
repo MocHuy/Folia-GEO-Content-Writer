@@ -23,6 +23,7 @@ Chỉ mở trang, lọc, tìm kiếm, chọn câu hoặc tải lại kết quả
 | [uc-07-mentions.json](uc-07-mentions.json) | Bộ 50 câu cũ kiểm riêng mention offline. Không dùng điểm bộ này thay điểm ba nhãn của bộ mới. |
 | [uc-07-retrieval-holdout.json](uc-07-retrieval-holdout.json) | 40 câu kiểm riêng bước tìm nguồn trên mini-web, kèm đoạn cần tìm. Không trùng 30 câu đã đo, không đưa vào runtime. |
 | [uc-07-replay.json](uc-07-replay.json) | 25 câu trả lời thật của model ghi ngày 12/12/2026. `npm run eval` phát lại để chạy 6 tình huống UC07 mà không gọi model; kết quả chấm code, không chấm model. |
+| [uc-07-report-harness.json](uc-07-report-harness.json) | Số liệu 13 báo cáo thật ngày 13/12/2026, trước và sau khi agent tự đọc qua công cụ: lỗi từng bản nháp, token, thời gian, chi phí và các bước agent đã chọn. |
 | [acceptance-scenarios.json](acceptance-scenarios.json) | Kế hoạch 5 tình huống UC01 và 6 UC07, gồm đầu vào và expected checks. Đây không phải kết quả đã chạy. |
 | [uc01-multi-topic-scenarios.json](uc01-multi-topic-scenarios.json) | 4 tình huống UC01 trên nhiều ngành (cà phê, sửa xe đạp, đồ ăn làm quà, sổ tay), mỗi bộ 2 hoặc 3 chủ đề. Chạy bằng `--suite uc01-multi`; tách khỏi kịch bản nghiệm thu và không công bố. Đây không phải kết quả đã chạy. |
 | [Manifest mẫu](mini-web-manifest.example.json), [nhãn bẫy mẫu](mini-web-labels.example.json) | Khung bàn giao UC02; ví dụ rỗng không đủ điều kiện nghiệm thu. |
@@ -47,7 +48,7 @@ Kết quả mới nhất:
 
 | Phần đo | Kết quả | Phạm vi |
 | --- | --- | --- |
-| 40 câu ý định, 12/12/2026 | 39/40, 8.358 token | Model `solar-pro4`, nhãn chưa kiểm chéo. |
+| 40 câu ý định, 12/12/2026 | 39/40, 8.358 token | Model `solar-pro4`, nhãn đã kiểm chéo. |
 | 5 kịch bản UC01, 12/12/2026 | 15/15 ca qua 3 lượt | Đo trước các chỗ sửa cuối ngày, xem [bảng hồi quy](../../docs/domains/01-brand-and-visibility/hoi-quy-uc01.md). |
 | 4 kịch bản nhiều chủ đề, 12/12/2026 | 11/12 ca qua 3 lượt | Như trên. |
 | 50 câu trả lời UC07, 12/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 50/50 sắc thái, 6.051 token | Nhãn chưa kiểm chéo. Ngày 06/12/2026 sắc thái đạt 49/50. |
