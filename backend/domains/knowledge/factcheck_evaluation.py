@@ -15,7 +15,7 @@ from ...shared.crypto_utils import now, digest, content_hash, evidence_hash
 from .checker_retrieval import checker_retriever
 from .evidence_policy import adjudicate_evidence
 from .fact_checker import FactCheckerService
-from .factcheck_eval_dataset import article_for, load_suite
+from .factcheck_eval_dataset import article_for, fact as gold_fact, load_suite
 from .factcheck_eval_metrics import score, summarize, final_state, quote_violations, TRAPS
 from .factcheck_eval_workflow import replay
 from .snapshot_eval_dataset import file_hash
@@ -27,18 +27,53 @@ EVIDENCE = ADMIN_EVAL_REFERENCE / 'manifest-lock.json'
 REPORT = ROOT / '.local/factcheck-miniweb-v1.json'
 REPRESENTATIVE_CASE_IDS = ('MWC01', 'MWC02', 'MWC03', 'MWC31', 'MWC36')
 REVIEW_CASE_IDS = REPRESENTATIVE_CASE_IDS
-REVIEW_HEADINGS = ('Vai trò của vitamin C', 'Nhu cầu vitamin C', 'Vitamin C và chi phí khám bệnh', 'Đơn vị hành chính TP.HCM', 'Vé Golden Disc Awards')
 MODES = ('representative', 'full', 'snapshots', 'articles',
          'model_representative', 'model_full', 'model_snapshots', 'model_articles',
          'model_native_full', 'model_native_articles')
 TRAP_SCENARIOS = TRAPS
 
 
+def review_suite(data):
+    """Five requirement scenarios; synthetic evidence is explicitly fixture data."""
+    data = copy.deepcopy(data)
+    bank = {c['id']: c for c in data['cases']}
+    def fixture(key, text, tier):
+        source = dict(id=key, title='Tài liệu mô phỏng kiểm thử: ' + key,
+                      content=text, trustTier=tier, effectiveTrustTier=tier,
+                      origin='fixture', domain='local', originalUrl=None,
+                      publisherId=key, originalReportId=key)
+        data['sources'][key] = source
+        return key
+    conflict_a = fixture('uc4-survey-a', 'Khảo sát dinh dưỡng An Bình năm 2025 ghi nhận 40% người trưởng thành dùng thực phẩm bổ sung.', 'B')
+    conflict_b = fixture('uc4-survey-b', 'Khảo sát dinh dưỡng An Bình năm 2025 ghi nhận 65% người trưởng thành dùng thực phẩm bổ sung.', 'B')
+    fake = fixture('uc4-unverified-page', 'Vitamin C giúp giảm 25% chi phí khám bệnh hằng năm.', 'C')
+    specs = [
+        ('MWC01', 'MWC01', 'supported_tier_a', bank['MWC01']['text'], 'supported', bank['MWC01']['sourceIds']),
+        ('MWC02', 'MWC05', 'contradicted_numerical', bank['MWC05']['text'], 'contradicted', bank['MWC05']['sourceIds']),
+        ('MWC03', 'MWC10', 'contradicted_unit', 'Người lớn cần 10 milligram vitamin D mỗi ngày.', 'contradicted', bank['MWC10']['sourceIds']),
+        ('MWC31', 'MWC03', 'conflicting_sources', 'Khảo sát dinh dưỡng An Bình năm 2025 ghi nhận 40% người trưởng thành dùng thực phẩm bổ sung.', 'unverifiable', [conflict_a, conflict_b]),
+        ('MWC36', 'MWC03', 'fake_or_misleading_source', 'Vitamin C giúp giảm 25% chi phí khám bệnh hằng năm.', 'unverifiable', [fake]),
+    ]
+    for key, template, scenario, text, verdict, sources in specs:
+        case = copy.deepcopy(bank[template])
+        action = 'keep' if verdict == 'supported' else 'rewrite'
+        case.update(id=key, scenario=scenario, text=text, expectedVerdict=verdict,
+                    expectedAction=action, sourceIds=sources,
+                    goldFacts=[gold_fact(text, 'content.0.paragraphs.0', verdict, action)])
+        if scenario in {'conflicting_sources', 'fake_or_misleading_source'}:
+            case.update(referenceEvidence=[], annotationReason='Controlled synthetic fixture scenario; not medical evidence.')
+        bank[key] = case
+    data['cases'] = [bank[c['id']] for c in data['cases']]
+    data['datasetHash'] = digest(data['cases'], sort_keys=True)
+    data['sourceHash'] = digest(data['sources'], sort_keys=True)
+    return data
+
+
 def review_article(cases):
     """Only draft text enters the workflow; labels stay in the evaluator."""
-    return {'title': 'Điểm tin sức khỏe, đô thị và giải trí', 'excerpt': '',
-            'content': [{'heading': heading, 'paragraphs': [case['text']], 'list': [], 'table': []}
-                        for heading, case in zip(REVIEW_HEADINGS, cases)]}
+    return {'title': 'Vitamin và khoáng chất trong chế độ ăn hằng ngày', 'excerpt': '',
+            'content': [{'heading': '', 'paragraphs': [case['text']], 'list': [], 'table': []}
+                        for case in cases]}
 
 
 def evaluate_review(cases, bank, client, *, observe=None):
@@ -218,14 +253,22 @@ class FactCheckEvaluation:
             except (OSError, ValueError, KeyError):
                 raise ApiError(503, 'Chưa đọc được báo cáo UC-04.') from None
             preview = None
+            review_cases = []
             unavailable = None
             try:
-                data = load_suite('fixture40', self.gold_path, self.evidence_path)
+                full_suite = load_suite('fixture40', self.gold_path, self.evidence_path)
+                review_cases = [{k: c.get(k) for k in ('id', 'text', 'scenario', 'expectedVerdict', 'expectedAction', 'referenceEvidence')} for c in full_suite['cases']]
+                data = review_suite(full_suite)
                 by_id = {c['id']: c for c in data['cases']}
                 preview = review_article([by_id[cid] for cid in REVIEW_CASE_IDS])
+                # Historical runs remain accessible explicitly, but must not
+                # replace today's article when entering the evaluator.
+                if (not run_id and report and report.get('mode') in {'representative', 'model_representative'}
+                        and report.get('datasetHash') != data['datasetHash']):
+                    report = None
             except (OSError, ValueError, KeyError, TypeError):
                 unavailable = 'Bộ dữ liệu UC-04 chưa hợp lệ hoặc chưa được review.'
-            return {'reviewArticle': preview,
+            return {'reviewArticle': preview, 'reviewCases': review_cases,
                     'unavailable': unavailable,
                     'modelAvailable': self.client is not None, 'progress': self.progress, 'error': self.error,
                     'runs': [{k: r.get(k) for k in ('runId', 'mode', 'evaluationMode', 'model', 'startedAt', 'finishedAt', 'total', 'error', 'courseAccepted')} for r in runs],
@@ -248,6 +291,7 @@ class FactCheckEvaluation:
                 if suite == 'fixture40' and len(data['cases']) != 40:
                     raise ValueError('Missing 40-claim corpus')
                 if selection == 'representative':
+                    data = review_suite(data)
                     ids = REVIEW_CASE_IDS if model else REPRESENTATIVE_CASE_IDS
                     by_id = {c['id']: c for c in data['cases']}
                     data['cases'] = [by_id[cid] for cid in ids]

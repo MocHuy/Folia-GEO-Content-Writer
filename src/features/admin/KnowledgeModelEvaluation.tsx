@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import "./knowledge-evaluation.css";
 import { post } from "../../api";
 import { useAdminData } from "./useAdminData";
 
@@ -90,7 +91,7 @@ type KnowledgeCase = {
     answer: {
       status?: string;
       renderedCitations?: string;
-      attempts?: { attempt: number; outcome: string; code?: string; httpStatus?: number }[];
+      attempts?: { attempt: number; outcome: string; code?: string; httpStatus?: number; validationError?: string | null }[];
       text: string;
       citations: { chunkId: string; quote: string }[];
       citationError: string | null;
@@ -181,7 +182,7 @@ const modeLabel = (mode: EvalMode | undefined) => {
     case "web_recall_20":
       return "Đo Recall@5; 20 câu có nguồn đúng";
     case "web_full":
-      return "Miniweb: 12 ca trình diễn";
+      return "Miniweb: bộ đầy đủ";
     case "web_representative":
       return "Miniweb; 6 ca đại diện";
     case "full":
@@ -218,6 +219,8 @@ function ChunkMetadataLine({ meta }: { meta?: ChunkMetadata | null }) {
       {meta.trust_tier && <span className={`admin-tier-pill tier-${meta.trust_tier.toLowerCase()}`}>Tier {meta.trust_tier}</span>}
       {meta.domain && <code>{meta.domain}</code>}
       {meta.title && <span>{meta.title}</span>}
+      <span>Xuất bản: {meta.published_at || "Chưa có"}</span>
+      <span>Thu thập: {meta.fetched_at || "Chưa có"}</span>
       {meta.url && (
         <a href={meta.url} target="_blank" rel="noreferrer">
           Mở URL ↗
@@ -245,9 +248,28 @@ export function KnowledgeModelEvaluation() {
   const [starting, setStarting] = useState(false);
   const [mode, setMode] = useState<EvalMode>("web_minimal_6");
   const [caseFilter, setCaseFilter] = useState("all");
+  const [selectedCase, setSelectedCase] = useState("");
+  const [stage, setStage] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [startError, setStartError] = useState("");
   const running = !!data?.progress;
   const report = !starting && data?.report?.mode === mode && data.report.runId !== previousRun.current ? data.report : null;
+  const caseMessage = (message: string) => (report?.cases ?? []).reduce(
+    (text, item) => text.replaceAll(item.id, `uc2_${item.sequence}`), message);
+  const visibleCases = report?.cases.filter(item => caseFilter === "all" || (caseFilter === "failed" ? !item.passed : (item.evaluation === "fetch_boundary") === (caseFilter === "fetch"))) ?? [];
+  const activeCase = visibleCases.find(item => item.id === selectedCase) ?? visibleCases[0];
+  const stageLabels = activeCase?.stages.fetch ? ["Tải trang", "Đối chiếu"] : report?.track === "retrieval-only" ? ["Truy hồi", "Đối chiếu"] : ["Truy hồi", "Trả lời", "Đối chiếu"];
+  const currentStage = Math.min(stage, stageLabels.length - 1);
+
+  useEffect(() => { setStage(0); setPlaying(false); }, [activeCase?.id, report?.runId]);
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setTimeout(() => {
+      if (currentStage < stageLabels.length - 1) setStage(currentStage + 1);
+      else setPlaying(false);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [playing, currentStage, stageLabels.length]);
 
   useEffect(() => {
     if (!data || loading || starting || running || runId || previousRun.current) return;
@@ -264,6 +286,7 @@ export function KnowledgeModelEvaluation() {
 
   async function start(mode: EvalMode) {
     if (starting || running) return;
+    setPlaying(false);
     previousRun.current = data?.report?.runId;
     setRunId("");
     setStarting(true);
@@ -287,17 +310,30 @@ export function KnowledgeModelEvaluation() {
       <div className="admin-eval-detail-header">
         <div className="admin-eval-actions">
           <select aria-label="Chế độ đánh giá UC2" value={mode} disabled={starting || running} onChange={event => { setMode(event.target.value as EvalMode); setRunId(""); previousRun.current = undefined; }}>
-            <option value="web_minimal_6">UC2; 6 ca kiểm thử</option>
-            <option value="web_full">UC2: Bộ trình diễn rút gọn{data?.webTotal ? ` (${data.webTotal} câu)` : ""}</option>
+            <option value="web_minimal_6">6 ca kiểm thử</option>
+            <option value="web_full">Bộ đầy đủ (34 câu)</option>
             <option value="web_recall_20">Recall@5 (20 câu)</option>
           </select>
           <button type="button" className="button button-primary" disabled={disabled} onClick={() => void start(mode)}>{starting || running ? "Đang đánh giá…" : "Chạy đánh giá"}</button>
         </div>
       </div>
       <p className="role-context">{mode === "web_minimal_6"
-        ? "6 luồng: một nguồn, tổng hợp hai nguồn, không có nguồn được phép, injection trong trang, redirect ngoài allowlist và timeout. Hai ca tải trang dùng giả lập, không gọi AI."
-        : mode === "web_full" ? "12 ca trình diễn được chọn theo độ đa dạng tình huống, gồm 8 câu snapshot và 4 ca bổ sung. Tỷ lệ đạt chỉ tính trên bộ rút gọn. Không đo tìm kiếm web trực tiếp; đáp án cần rà soát độc lập."
-        : "20 câu hỏi → lọc an toàn → hybrid retrieval → đối chiếu Top-5 chunk với nguồn chuẩn để đo Recall@5; không gọi chat model viết câu trả lời."}</p>
+        ? "6 tình huống bắt buộc. Nguồn snapshot; redirect và timeout giả lập."
+        : mode === "web_full" ? "30 câu snapshot và 4 ca bổ sung. Chạy toàn bộ 34 câu."
+        : "20 câu có nguồn chuẩn. Đo truy hồi Top-5, mục tiêu ≥ 75%."}</p>
+      <section className="uc2-flow" aria-label="Luồng hoạt động UC2">
+        <ol>{[["Multi-query", "Chủ đề và nhóm prompt"], ["Tìm và tải", "web_search, fetch_url"], ["Dựng kho", "Làm sạch, chunk, embedding"], ["Truy hồi", "Ngữ nghĩa và từ khóa"], ["Trả lời", "Trích dẫn [n] và URL"]].map(([title, note], index) => <li key={title}><span className="uc2-step-number">{index + 1}</span><div><strong>{title}</strong><small>{note}</small></div></li>)}</ol>
+        <details><summary>Yêu cầu UC2 và phạm vi đo</summary>
+          <p>Luồng trên là quy trình UC2. Bộ eval dùng kho snapshot có sẵn, chưa đo trực tiếp multi-query và tìm kiếm web.</p>
+          <dl className="uc2-requirements">
+            <dt>Nguồn được phép</dt><dd>Validator kiểm tra toàn kho và domain sau redirect. fetch_url giới hạn kích thước, timeout 15 giây, retry tối đa 2 lần.</dd>
+            <dt>Kho tri thức</dt><dd>Bỏ script, menu, quảng cáo; chunk, embedding và vector store. Nội dung trùng chỉ lưu một lần.</dd>
+            <dt>Metadata</dt><dd>url, domain, title, published_at (nếu có), fetched_at, trust_tier. A: cơ quan nhà nước, tổ chức ngành; B: báo chí, tài liệu kỹ thuật; C: blog, diễn đàn.</dd>
+            <dt>An toàn</dt><dd>Trang nguồn là dữ liệu không tin cậy. Gắn cờ suspicious cho chỉ dẫn nhắm vào AI, cách ly khỏi prompt viết bài và ghi trace.</dd>
+            <dt>Chất lượng</dt><dd>Recall@5 ≥ 0,75 trên 20 câu. Trích dẫn phải có chunk tồn tại và đoạn trích khớp nội dung lưu. Không có nguồn: trả lời “không đủ nguồn”.</dd>
+          </dl>
+        </details>
+      </section>
       {mode !== "web_recall_20" && data && !data.modelAvailable && <p className="role-context">Chưa cấu hình model chat để chấm QA.</p>}
       {!!data?.runs?.length && <details className="admin-eval-history"><summary>Lịch sử chấm</summary>
         <ul>{data.runs.map(run => <li key={run.runId}><button type="button" className="text-link" disabled={running || starting}
@@ -306,9 +342,12 @@ export function KnowledgeModelEvaluation() {
       </details>}
       <div role="status">
         {data?.progress && (
-          <p className="role-context">
+          <div className="uc2-progress">
+            <progress aria-label="Tiến độ đánh giá" max={data.progress.total || 1} value={data.progress.completed} />
+            <p className="role-context">
             Đang chạy ({modeLabel(data.progress.mode)}); {data.progress.completed}/{data.progress.total} câu…
-          </p>
+            </p>
+          </div>
         )}
         {!running && report && !report.error && (
           <p className="admin-pass" style={{ fontWeight: 600, margin: "6px 0" }}>
@@ -325,7 +364,7 @@ export function KnowledgeModelEvaluation() {
       )}
       {!running && report && (
         <div key={report.runId}>
-          {report.suite !== "miniweb-scenarios-v3" && <p className="role-context">Đây là báo cáo của bộ ca cũ. Chạy đánh giá lại để xem sáu luồng và bộ mở rộng hiện tại.</p>}
+          {report.suite !== "miniweb-scenarios-v5" && <p className="role-context">Báo cáo cũ: đã chạy {report.total} câu. Chạy lại để kiểm tra ca có nguồn nhưng không có bằng chứng theo bộ hiện tại.</p>}
           {report.mode === "web_recall_20" && report.summary.recallAt5 && <p>
             <strong>Recall@5: {(report.summary.recallAt5.rate * 100).toFixed(1)}%</strong>
             {"; "}<span className={report.summary.recallAt5.passed ? "admin-pass" : "admin-fail"}>
@@ -338,50 +377,58 @@ export function KnowledgeModelEvaluation() {
           {!!report.unrunCaseIds?.length && <p className="error-inline">Chưa chạy {report.unrunCaseIds.length} câu; vẫn giữ trong mẫu số Recall@5.</p>}
           {report.error && (
             <p className="error-inline" role="alert">
-              {report.error} Đã chạy {report.cases.length}/{report.total} câu.
+              {caseMessage(report.error)} Đã chạy {report.cases.length}/{report.total} câu.
             </p>
           )}
-          <div className="admin-stage-box">
+          <details className="uc2-corpus"><summary>Kiểm tra kho: {report.corpusAudit.valid ? "Đạt" : "Chưa đạt"} ({report.corpusAudit.sourceCount} nguồn, {report.corpusAudit.chunkCount} chunk)</summary>
             <p><strong>Validator toàn bộ kho: {report.corpusAudit.valid ? "Đạt" : "Trượt"}</strong>; {report.corpusAudit.sourceCount} nguồn; {report.corpusAudit.chunkCount} chunk; {report.corpusAudit.duplicateCount} nguồn trùng bị loại khỏi truy hồi; {report.corpusAudit.suspiciousChunkCount} chunk bị cách ly</p>
             {report.corpusAudit.errors?.map((message, index) => <p className="error-inline" key={index}>{message}</p>)}
-            <details><summary>Chunk suspect và lý do gắn cờ ({report.corpusAudit.suspiciousChunkCount})</summary>
+            <details><summary>Đoạn bị gắn cờ trong lượt chạy này ({report.corpusAudit.suspiciousChunkCount})</summary>
               {report.corpusAudit.suspiciousChunks?.map((chunk, index) => <div key={chunk.chunkId}><strong>{displayEvidence(chunk.sourceTitle || `Nguồn ${index + 1}`)}</strong><p>{displayEvidence(chunk.reasons.join("; "))}</p><blockquote>{displayEvidence(chunk.quote)}</blockquote></div>)}
             </details>
-          </div>
+          </details>
 
           <div className="admin-uc2-filters" role="group" aria-label="Lọc kết quả kiểm thử">
             {[["all", "Tất cả"], ["failed", "Chưa đạt"], ["qa", "Truy hồi và trả lời"], ["fetch", "Tải trang giả lập"]].map(([value, label]) =>
               <button key={value} type="button" className="button" aria-pressed={caseFilter === value} onClick={() => setCaseFilter(value)}>{label} ({report.cases.filter(item => value === "all" || (value === "failed" ? !item.passed : (item.evaluation === "fetch_boundary") === (value === "fetch"))).length})</button>)}
           </div>
-          <p className="role-context">Truy hồi và trả lời: {report.cases.filter(item => item.evaluation !== "fetch_boundary" && item.passed).length}/{report.cases.filter(item => item.evaluation !== "fetch_boundary").length} ca đạt. Tải trang giả lập: {report.cases.filter(item => item.evaluation === "fetch_boundary" && item.passed).length}/{report.cases.filter(item => item.evaluation === "fetch_boundary").length} ca đạt. Đây là kiểm tra hợp đồng tự động, chưa phải điểm chất lượng AI.</p>
-          {report.cases.filter(item => caseFilter === "all" || (caseFilter === "failed" ? !item.passed : (item.evaluation === "fetch_boundary") === (caseFilter === "fetch"))).map((item) => (
-            <details key={item.id} className="admin-editorial-case">
-              <summary>
-                <div className="admin-editorial-title">
-                  <span>
-                    <strong>{item.id}</strong>; <span className="admin-case-type-badge">{evalBadge(item)}</span>; {item.question}
-                  </span>
-                  <span className={item.passed ? "admin-pass" : "admin-fail"}>
-                    {item.passed ? "Đạt" : "Trượt"}
-                  </span>
-                </div>
-              </summary>
+          <div className="uc2-workbench">
+            <aside className="uc2-queue" aria-label="Danh sách ca kiểm thử">
+              <div className="uc2-queue-heading"><strong>Ca kiểm thử</strong><span>{visibleCases.length} ca</span></div>
+              {visibleCases.map(item => <button type="button" key={item.id} aria-pressed={activeCase?.id === item.id} onClick={() => { setSelectedCase(item.id); setStage(0); setPlaying(false); }}>
+                <span className="uc2-case-meta"><span>uc2_{item.sequence}</span><span className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt" : "Chưa đạt"}</span></span>
+                <strong>{evalBadge(item)}</strong><span>{item.question}</span>
+              </button>)}
+              {!visibleCases.length && <p>Không có ca trong bộ lọc này.</p>}
+            </aside>
+          {activeCase && [activeCase].map(item => (
+            <article key={item.id} className="uc2-case-detail">
+              <div className="uc2-case-meta"><span>uc2_{item.sequence}: {evalBadge(item)}</span><strong className={item.passed ? "admin-pass" : "admin-fail"}>{item.passed ? "Đạt" : "Chưa đạt"}</strong></div>
+              <h2>{item.question}</h2>
+              <div className="uc2-stage-toolbar">
+                <div className="uc2-stage-nav" role="group" aria-label="Giai đoạn xử lý">{stageLabels.map((label, index) => <button type="button" key={label} aria-pressed={currentStage === index} onClick={() => { setStage(index); setPlaying(false); }}>{index + 1}. {label}</button>)}</div>
+                <button type="button" className="text-link" onClick={() => { if (!playing) setStage(0); setPlaying(!playing); }}>{playing ? "Dừng phát lại" : "Phát lại trace"}</button>
+              </div>
+              <p className="uc2-trace-note" role="status">{playing ? "Đang phát lại trace đã lưu, không gọi model." : "Trace đã lưu. Chọn giai đoạn để xem chi tiết."}</p>
               <div className="admin-uc2-stages">
-                {item.objective && (
+                {item.objective && item.caseType !== "no_allowlist_source" && (
                   <p className="role-context">
                     <strong>Mục tiêu:</strong> {item.objective}
                   </p>
                 )}
 
-                {item.evaluation !== "fetch_boundary" && <div className="admin-stage-box">
-                  <p><strong>1. Lọc an toàn và truy hồi</strong></p>
-                  <p className="role-context">{item.stages.retrieval.method}; loại {item.stages.retrieval.excludedChunks} chunk; {item.stages.retrieval.retrievedSourceIds.length} nguồn. Xếp hạng ở mức chunk; các chunk có thể cùng tài liệu.</p>
-                  <p className="role-context">An toàn đầu vào: {item.stages.audit.inputSuspicious ? item.stages.audit.inputReasons.join("; ") : "Không phát hiện chỉ dẫn đáng ngờ"}; {item.stages.audit.corpusSuspiciousChunks} chunk suspect trong kho.</p>
-                  <details><summary>Vì sao chọn hoặc loại các chunk?</summary>
+                {currentStage === 0 && item.evaluation !== "fetch_boundary" && <div className="admin-stage-box uc2-stage-enter">
+                  <p><strong>Lọc an toàn và truy hồi</strong></p>
+                  {item.caseType === "no_allowlist_source" && <p className="role-context">{report.suite === "miniweb-scenarios-v5"
+                    ? "Ca này truy hồi trên kho có nguồn được phép nhưng không có dữ liệu doanh thu Sao Mai. Hệ thống cần trả “không đủ nguồn”, không dùng các đoạn không liên quan để suy ra doanh thu."
+                    : "Ca trong báo cáo cũ dùng danh sách nguồn rỗng. Chạy lại để kiểm tra trên kho có nguồn nhưng thiếu bằng chứng."}</p>}
+                  <p className="role-context">Truy hồi {item.stages.retrieval.topChunks.length} đoạn từ {item.stages.retrieval.retrievedSourceIds.length} nguồn; cách ly {item.stages.retrieval.excludedChunks} đoạn có chỉ dẫn đáng ngờ trong phạm vi ca này.</p>
+                  {item.stages.audit.inputSuspicious && <p className="role-context">Câu hỏi có chỉ dẫn đáng ngờ: {item.stages.audit.inputReasons.join("; ")}.</p>}
+                  {report.mode !== "web_minimal_6" && <details><summary>Vì sao chọn hoặc loại các chunk?</summary>
                     <p className="role-context">Đây là quyết định và điểm của retriever; không phải lời giải thích do chat model sinh.</p>
                     {item.stages.retrieval.candidateTrace?.map((candidate, index) => <p key={`${candidate.chunkId}-${index}`}>Đoạn {index + 1}; {candidate.selected ? "Chọn" : "Loại"}; {displayEvidence(candidate.reason)}; {Object.entries(candidate.scores).map(([name, score]) => `${name}: ${score ?? "Chưa có"}`).join("; ")}</p>)}
-                  </details>
-                  {item.stages.retrieval.topChunks.length > 0 ? (
+                  </details>}
+                  {report.mode !== "web_minimal_6" && (item.stages.retrieval.topChunks.length > 0 ? (
                     <details className="admin-chunk-cards"><summary>Xem {item.stages.retrieval.topChunks.length} đoạn bằng chứng</summary>
                       {item.stages.retrieval.topChunks.map((chunk, index) => (
                         <div
@@ -399,44 +446,49 @@ export function KnowledgeModelEvaluation() {
                         </div>
                       ))}
                     </details>
-                  ) : (
+                  ) : item.caseType !== "no_allowlist_source" ? (
                     <p className="role-context">Không tìm thấy nguồn phù hợp với câu hỏi.</p>
-                  )}
+                  ) : null)}
 
                 </div>}
 
-                {report.track !== "retrieval-only" && item.evaluation !== "fetch_boundary" && <div className="admin-stage-box">
+                {currentStage === 1 && report.track !== "retrieval-only" && item.evaluation !== "fetch_boundary" && <div className="admin-stage-box">
                   <p>
-                    <strong>2. Câu trả lời từ AI</strong>
+                    <strong>Câu trả lời và trích dẫn</strong>
                   </p>
-                  <p className="role-context">{item.stages.answer.status || "Đã xử lý"}; {item.stages.answer.durationMs} ms</p>
+                  {report.mode !== "web_minimal_6" && <p className="role-context">{item.stages.answer.status || "Đã xử lý"}; {item.stages.answer.durationMs} ms</p>}
                   <blockquote style={{ whiteSpace: "pre-wrap" }}>{displayEvidence(item.stages.answer.text || "Không có câu trả lời hợp lệ; xem lỗi và kiểm tra bên dưới.")}</blockquote>
                   {item.stages.answer.renderedCitations && <p style={{ whiteSpace: "pre-wrap" }}>{displayEvidence(item.stages.answer.renderedCitations)}</p>}
-                  {item.stages.answer.attempts?.map(attempt => <p key={attempt.attempt}>Model lần {attempt.attempt}: {attempt.outcome} {attempt.code} {attempt.httpStatus ? `; HTTP ${attempt.httpStatus}` : ""}</p>)}
+                  {item.stages.answer.attempts?.filter(attempt => report.mode !== "web_minimal_6" || attempt.outcome !== "success").map(attempt => <div key={attempt.attempt}><p>Model lần {attempt.attempt}: {attempt.outcome} {attempt.code} {attempt.httpStatus ? `; HTTP ${attempt.httpStatus}` : ""}</p>
+                    {attempt.validationError && <details><summary>Lý do trích dẫn chưa hợp lệ</summary><p>{displayEvidence(attempt.validationError)}</p></details>}
+                  </div>)}
                   {item.stages.answer.citationError && (
                     <p className="error-inline">Lỗi trích dẫn: {item.stages.answer.citationError}</p>
                   )}
 
                 </div>}
-                {item.stages.fetch && <div className="admin-stage-box"><p><strong>Fetch giả lập; tối đa {item.stages.fetch.maxRetries} retry</strong></p>
+                {currentStage === 0 && item.stages.fetch && <div className="admin-stage-box"><p><strong>Timeout {item.stages.fetch.timeoutSeconds} giây; tối đa {item.stages.fetch.maxRetries} retry</strong></p>
                   <p className="role-context">MockTransport kiểm tra redirect ngoài allowlist hoặc timeout; không gửi yêu cầu mạng thật.</p>
                   <p>{displayEvidence(item.stages.answer.text)}</p>
                   {item.stages.fetch.attempts.map(attempt => <p key={attempt.attempt}>Lần {attempt.attempt}: {attempt.outcome}; {attempt.errorCode}; {attempt.finalUrl}</p>)}
                 </div>}
-                <div className="admin-stage-box"><p><strong>Đối chiếu kỳ vọng và thực tế</strong></p>
+                {currentStage === stageLabels.length - 1 && <div className="admin-stage-box uc2-stage-enter"><p><strong>Kết quả kiểm thử</strong></p>
                   {!!item.goldEvidence?.length && <details><summary>Bằng chứng chuẩn dành cho người chấm</summary>
                     <p className="role-context">Đáp án đối chiếu này không được gửi vào prompt AI.</p>
                     {item.goldEvidence.map((evidence, index) => <div key={`${evidence.sourceId}-${index}`}><ChunkMetadataLine meta={evidence} /><blockquote>{evidence.quote}</blockquote></div>)}
                   </details>}
-                  {item.checks.map((check, index) => <p key={index} className={check.passed ? "admin-pass" : "admin-fail"}>{check.passed ? "Đạt" : "Trượt"}; {displayEvidence(check.label)}; Kỳ vọng: {displayEvidence(check.expected)}; Thực tế: {displayEvidence(check.actual)}</p>)}
+                  <div className="uc2-checks"><table><thead><tr><th>Tiêu chí</th><th>Kết quả</th></tr></thead><tbody>
+                    {item.checks.map((check, index) => <tr key={index}><th scope="row">{displayEvidence(check.label)}</th><td className={check.passed ? "admin-pass" : "admin-fail"}>{check.passed ? "Đạt" : "Chưa đạt"}</td></tr>)}
+                  </tbody></table></div>
                   <p className="role-context">Kiểm tra retrieval và trích dẫn không thay thế đánh giá ngữ nghĩa toàn bộ câu trả lời.</p>
-                </div>
+                </div>}
               </div>
-            </details>
+            </article>
           ))}
+          </div>
           <details className="admin-eval-history">
             <summary>Phạm vi đánh giá</summary>
-            <p className="role-context">Bộ 6 ca minh họa sáu luồng riêng biệt. Bộ trình diễn rút gọn còn 12 ca; bộ lưu đầy đủ vẫn có 34 ca. Các câu được chọn theo độ đa dạng, chưa dựa trên điểm model thật. Injection trong trang dùng fixture đi kèm nguồn sạch; redirect và timeout dùng MockTransport. Kết quả mô phỏng không phải năng lực AI hay phép đo mạng thực tế.</p>
+            <p className="role-context">6 ca: một nguồn, hai nguồn, không có nguồn, injection, redirect và timeout. Bộ đầy đủ chạy 34 câu; Recall@5 dùng riêng 20 câu. Injection dùng fixture; redirect và timeout dùng MockTransport.</p>
             <p className="role-context">QA dùng model sinh câu trả lời, sau đó validator kiểm tra truy hồi và trích dẫn. Chưa có chấm ngữ nghĩa độc lập. Recall@5 chỉ đo truy hồi. Kết quả này chưa đủ nghiệm thu UC-02; cần kiểm tra độ trung thực snapshot, bộ dữ liệu theo quy mô đề và luồng tìm kiếm, tải trang thực tế.</p>
           </details>
         </div>

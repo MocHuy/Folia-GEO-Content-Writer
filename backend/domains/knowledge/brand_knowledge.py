@@ -54,10 +54,7 @@ def brand_source(brand, scope='default'):
 
 
 def sync_brand_knowledge(state, scope='default'):
-    """Replace the active pointer; Store retains immutable historical snapshots."""
-    source = brand_source(state['brand'], scope)
-    previous = next((s for s in state['sources'] if s['id'] == source['id']), None)
-    if previous and previous.get('snapshotId') == source['snapshotId']:
-        return False
-    state['sources'] = [s for s in state['sources'] if s['id'] != source['id']] + [source]
-    return True
+    """Retire synthetic evidence; the brand profile remains in editorial context."""
+    sources = state['sources']
+    state['sources'] = [s for s in sources if s.get('origin') != ORIGIN]
+    return len(state['sources']) != len(sources)

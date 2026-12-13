@@ -6,7 +6,7 @@ from .domain_policy import brand_domains
 
 def is_brand_material(source, brand):
     if source.get('origin') == 'brand-profile':
-        return True
+        return False
     url = source.get('finalUrl') or source.get('originalUrl')
     return bool(source.get('origin') == 'web' and url
                 and urlsplit(url).hostname in brand_domains(brand))

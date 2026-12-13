@@ -1010,7 +1010,9 @@
 .uc04-paper { padding: 32px 40px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
 .uc04-paper h1 { font-family: var(--article-font); font-size: clamp(28px, 2.5vw, 40px); font-weight: 500; line-height: 1.2; margin-block: 24px; }
 .uc04-paper h2 { font-family: var(--article-font); font-size: 20px; font-weight: 500; margin: 32px 0 12px; }
-.uc04-paper section > p { font-family: var(--article-font); font-size: 20px; line-height: 1.75; }
+.uc04-paper > section + section { margin-block-start: 24px; }
+.uc04-paper section > p { font-family: var(--article-font); font-size: 20px; line-height: 1.9; margin-block: 0; }
+.uc04-paper section > p + p { margin-block-start: 24px; }
 .uc04-stage { font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 16px; }
 .uc04-stage strong { font-size: 13px; color: var(--ink); }
 .uc04-stage > span { display: block; margin-top: 8px; }
@@ -1019,7 +1021,7 @@
 .uc04-stage li::before { content: counter(steps) ". "; }
 .uc04-stage li[aria-current="step"] { color: var(--accent-ink); font-weight: 600; }
 .uc04-stage li[data-complete="true"]::before { content: "✓ "; }
-.uc04-highlight { display: inline; border: 0; border-radius: 4px; padding: 2px 0; font: inherit; line-height: inherit; color: inherit; background: var(--surface-cool); text-align: inherit; cursor: pointer; box-decoration-break: clone; }
+.uc04-paper .uc04-highlight { display: inline; border: 0; border-radius: 4px; padding: 0; font: inherit; letter-spacing: inherit; line-height: inherit; color: inherit; background: var(--surface-cool); text-align: inherit; white-space: normal; cursor: pointer; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .uc04-highlight[data-verdict="supported"] { background: var(--green-pale); text-decoration: underline dotted var(--green); text-underline-offset: 4px; }
 .uc04-highlight[data-verdict="contradicted"] { background: var(--red-pale); text-decoration: underline var(--red); text-underline-offset: 4px; }
 .uc04-highlight[data-verdict="unverifiable"] { background: var(--amber-pale); text-decoration: underline dashed var(--amber); text-underline-offset: 4px; }
@@ -1028,6 +1030,19 @@
 .uc04-notes h2 { font-size: 16px; margin-top: 24px; }
 .uc04-selected { border-top: 1px solid var(--line); padding-top: 16px; }
 .uc04-selected h3 { font-size: 14px; }
+.uc04-claim-details { padding-block: 16px; }
+.uc04-claim-details + .uc04-claim-details { border-top: 1px solid var(--line); }
+.uc04-finding { display: grid; gap: 12px; margin: 16px 0; padding-block: 16px; border-block: 1px solid var(--line); }
+.uc04-finding > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; }
+.uc04-finding dt { color: var(--muted); }
+.uc04-finding dd { margin: 0; font-weight: 600; }
+.uc04-finding dd[data-verdict="supported"] { color: var(--green); }
+.uc04-finding dd[data-verdict="contradicted"] { color: var(--red); }
+.uc04-finding dd[data-verdict="unverifiable"] { color: var(--amber); }
+.uc04-reason, .uc04-source-summary { margin-block: 16px; }
+.uc04-claim-details h4 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+.uc04-claim-details p { line-height: 1.65; }
+.uc04-source-summary p + p { margin-top: 8px; }
 .uc04-selected blockquote, .admin-uc04-runner blockquote { margin: 16px 0; padding-left: 16px; border-left: 2px solid var(--control-line); }
 .uc04-selected footer, .admin-uc04-runner footer { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .uc04-case-list { border-top: 1px solid var(--line); margin-top: 16px; }

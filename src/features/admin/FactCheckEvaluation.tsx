@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
+import { FactCheckCaseReview } from "./FactCheckCaseReview";
 import { ChevronDown } from "lucide-react";
 import { post } from "../../api";
 import { useAdminData } from "./useAdminData";
 import { useFactCheckPlayback } from "./useFactCheckPlayback";
 
 type Article = { title: string; content: { heading: string; paragraphs: string[] }[] };
-type Evidence = { quote: string; sourceId?: string; originalUrl?: string | null; url?: string; effectiveTrustTier?: string | null; trustTier?: string | null; trust_tier?: string };
+export type Evidence = { quote: string; sourceId?: string; originalUrl?: string | null; url?: string; effectiveTrustTier?: string | null; trustTier?: string | null; trust_tier?: string };
 type Claim = { id: string; text: string; verdict: string; checked?: boolean; action: string; evidence: Evidence[]; explanation?: string; location?: { path?: string; heading?: string; paragraphIndex?: number } };
 type Round = { id: string; round: number; complete?: boolean; claims: Claim[] };
 type Draft = { round?: number; draft: Article };
 type RevisionRequest = { prompt: string; input: unknown };
 type RevisionChange = { claimId: string; location: { heading: string; paragraphIndex: number }; action: string; before: string; after: string };
-type Case = {
+export type Case = {
   id: string; claim: string; scenario: string; passed: boolean;
   predictedVerdict: string; predictedAction: string; expectedVerdict: string; expectedAction: string;
   explanation: string; evidence: Evidence[]; error?: string;
@@ -27,6 +28,7 @@ type Status = {
   unavailable: string | null; error: string | null; modelAvailable?: boolean;
   runs?: { runId: string; mode: string; finishedAt: string; model: string }[];
   reviewArticle?: Article | null;
+  reviewCases?: { id: string; text: string; scenario: string; expectedVerdict: string; expectedAction: string; referenceEvidence: Evidence[] }[];
   progress: { completed: number; total: number; mode: string; caseIndex?: number; message?: string; rounds?: Round[]; drafts?: Draft[]; claims?: Claim[]; cases?: Case[]; revisionChanges?: RevisionChange[]; revisionRequests?: RevisionRequest[] } | null;
   report: {
     runId: string; mode: string; model: string; evaluationMode?: string; reviewArticle?: Article;
@@ -53,28 +55,6 @@ const percent = (metric: Metric) => metric.total ? `${Math.round(metric.matched 
 const tierCounts = (evidence: Evidence[]) => ["A", "B", "C"].map(tier =>
   `${new Set(evidence.filter(item => (item.effectiveTrustTier || item.trustTier || item.trust_tier) === tier)
     .map(item => item.sourceId || item.originalUrl || item.url).filter(Boolean)).size} nguồn Tier ${tier}`).join("; ");
-
-function WriterHandoff({ requests = [], changes = [] }: { requests?: RevisionRequest[]; changes?: RevisionChange[] }) {
-  return <>
-    {!!changes.length && <details className="uc04-policy">
-      <summary>Bé Gạo đã sửa gì?</summary>
-      <p>Bản sửa theo ClaimReport của Bé Đậu. Xem vòng 2 để biết kết quả kiểm chứng lại.</p>
-      {changes.map(change => <section className="uc04-revision" key={change.claimId}>
-        <h3>{change.location.heading}: đoạn {change.location.paragraphIndex + 1}</h3>
-        <p>Đề xuất của Bé Đậu: {actions[change.action] || change.action}</p>
-        <p><strong>Trước:</strong> {change.before}</p>
-        <p><strong>Sau:</strong> {change.after || "Đã gỡ câu khỏi bài."}</p>
-      </section>)}
-    </details>}
-    {!!requests.length && <details className="uc04-policy">
-      <summary>Input và prompt gửi Bé Gạo</summary>
-      {requests.map((request, index) => <div key={index}>
-        <p>{request.prompt}</p>
-        <pre>{JSON.stringify(request.input, null, 2)}</pre>
-      </div>)}
-    </details>}
-  </>;
-}
 
 function Policy() {
   return <details className="uc04-policy"><summary>Policy kiểm chứng</summary>
@@ -193,7 +173,7 @@ export function FactCheckEvaluation({ reader = false }: { reader?: boolean }) {
     <p className="role-context">{mode === "model_representative"
       ? "Bản tin kiểm thử gồm 5 tình huống: thông tin có nguồn, số liệu bị sửa, thông tin thiếu bằng chứng và số liệu chưa đủ nguồn tin cậy. Chọn đoạn được đánh dấu để xem kết luận."
       : "Kiểm chứng đủ 40 case và đối chiếu với đáp án chuẩn."}</p>
-    <p className="role-context">40 claim được xây dựng từ snapshot miniweb, gồm diễn đạt lại, claim bị sửa có chủ đích và claim thiếu bằng chứng. Đáp án đang chờ rà soát độc lập; đây không phải kết luận về thế giới hiện tại.</p>
+    <p className="role-context">40 claim được xây dựng từ snapshot miniweb, gồm diễn đạt lại, claim bị sửa có chủ đích và claim thiếu bằng chứng.</p>
     {report && <p className="role-context">{report.total} tình huống; {report.mode === "model_full" ? "Toàn bộ" : "Đại diện"}</p>}
     <Policy />
     {!reader && !!data?.runs?.length && <details className="admin-eval-history"><summary>Lịch sử chấm</summary>
@@ -215,7 +195,7 @@ export function FactCheckEvaluation({ reader = false }: { reader?: boolean }) {
 
   function evidenceList(evidence: Evidence[]) {
     return evidence.length ? evidence.map((item, index) => <blockquote key={index}><p>{item.quote}</p>
-      <footer>Tier {item.effectiveTrustTier || item.trustTier || item.trust_tier || "Chưa xác định"}; {(item.originalUrl || item.url) ? <a href={item.originalUrl || item.url} target="_blank" rel="noreferrer">{item.originalUrl || item.url}</a> : item.sourceId || "Nguồn nội bộ"}</footer>
+      <footer>Tier {item.effectiveTrustTier || item.trustTier || item.trust_tier || "chưa xác định"}; {(item.originalUrl || item.url) ? <a href={item.originalUrl || item.url} target="_blank" rel="noreferrer">{item.originalUrl || item.url}</a> : item.sourceId || "Nguồn nội bộ"}</footer>
     </blockquote>) : <p className="role-context">Không có bằng chứng đủ điều kiện.</p>;
   }
 
@@ -252,7 +232,7 @@ export function FactCheckEvaluation({ reader = false }: { reader?: boolean }) {
             onClick={() => { reset(); setRound(index); setSelected(null); setSelectedClaim(null); }}>Vòng {item.round}</button>)}
         </div>}
         {draft?.content.map((section, index) => <section key={index}>
-          <h2>{section.heading}</h2>
+          {section.heading && <h2>{section.heading}</h2>}
           {!section.paragraphs.some(text => text.trim()) && <p className="uc04-removed">Claim đã được gỡ sau vòng 1.</p>}
           {section.paragraphs.map((text, paragraph) => {
             const path = `content.${index}.paragraphs.${paragraph}`;
@@ -280,30 +260,31 @@ export function FactCheckEvaluation({ reader = false }: { reader?: boolean }) {
       <aside className="uc04-notes" aria-label="Kết luận của Bé Đậu">
         {controls}
         {modelResult && <><h2>{playing ? "Đang đối chiếu" : `Kết luận vòng ${displayRound}`}</h2>
-          <p>{playing ? phaseLabel : `${activeRound?.claims.filter(claim => claim.verdict !== "supported").length || 0} claim cần xem lại.`}</p>
+          <p>{playing ? phaseLabel : `${activeRound?.claims.filter(claim => claim.verdict !== "supported").length || 0} khẳng định cần xem lại.`}</p>
           <p className="role-context">Xanh: được xác nhận; Đỏ: mâu thuẫn; Vàng: thiếu bằng chứng</p>
           {selected !== null && <section className="uc04-selected" aria-live="polite">
-            <h3>{draft?.content[selected]?.heading}</h3>
+            <h3>{draft?.content[selected]?.heading || `Câu ${selected + 1}`}</h3>
             {(activeRound?.claims.filter(claim => claim.location?.path?.startsWith(`content.${selected}.`) && (!selectedClaim || claim.id === selectedClaim)) || []).map(claim => <div className="uc04-claim-details" key={claim.id}>
               <p><strong>{claim.text}</strong></p>
-              <p>{claim.location?.heading || draft?.content[selected]?.heading}; Đoạn {(claim.location?.paragraphIndex ?? 0) + 1}</p>
-              <p><strong>{claim.checked === false ? "Đang đối chiếu" : `${claim.verdict}; ${verdicts[claim.verdict] || "Chưa có kết luận"}`}</strong>; {claim.checked !== false && `${claim.action}; ${actions[claim.action] || claim.action}`}</p>
-              <p>{claim.explanation}</p>
+              {!!(claim.location?.heading || draft?.content[selected]?.heading) && <p className="role-context">{claim.location?.heading || draft?.content[selected]?.heading}, đoạn {(claim.location?.paragraphIndex ?? 0) + 1}</p>}
+              <dl className="uc04-finding">
+                <div><dt>Kết luận</dt><dd data-verdict={claim.checked === false ? "pending" : claim.verdict}>{claim.checked === false ? "Đang đối chiếu" : verdicts[claim.verdict] || "Chưa có kết luận"}</dd></div>
+                {claim.checked !== false && <div><dt>Đề xuất</dt><dd>{actions[claim.action] || "Cần xem lại"}</dd></div>}
+              </dl>
+              {claim.explanation && <div className="uc04-reason"><h4>Lý do</h4><p>{claim.explanation}</p></div>}
               {rows[selected]?.error && <p className="error-inline">Lỗi chưa hoàn tất: {rows[selected].error}</p>}
-              {claim.checked !== false && <><p>{tierCounts(claim.evidence)}</p>
+              {claim.checked !== false && <><div className="uc04-source-summary"><h4>Bằng chứng</h4><p>{tierCounts(claim.evidence)}</p><p className="role-context">Tier A: độ tin cậy cao; Tier B: cần đối chiếu độc lập; Tier C: chỉ tham khảo.</p></div>
                 <details><summary>Nguồn đã đối chiếu</summary>{evidenceList(claim.evidence)}</details></>}
             </div>)}
-            {!playing && displayRound === 1 && rows[selected] && <details className="uc04-case-details"><summary>Đánh giá case; {rows[selected].passed ? "Đạt" : "Trượt"}</summary><p>{scenarios[rows[selected].scenario]}</p>
+            {!playing && displayRound === 1 && rows[selected] && <details className="uc04-case-details"><summary>Đánh giá tình huống; {rows[selected].passed ? "Đạt" : "Trượt"}</summary><p>{scenarios[rows[selected].scenario]}</p>
               <p>Kỳ vọng: {verdicts[rows[selected].expectedVerdict]}; {actions[rows[selected].expectedAction]}</p>
             </details>}
           </section>}
           {rows.some(row => row.error) && <p className="error-inline">Lượt kiểm chứng có lỗi; xem các tình huống bên dưới.</p>}
           {!playing && <div className="uc04-case-list">{article?.content.map((section, index) => <p key={index}>
-            <button type="button" className="text-link" onClick={() => { reset(); setRound(0); setSelected(index); setSelectedClaim(null); }}>{section.heading}</button>
+            <button type="button" className="text-link" onClick={() => { reset(); setRound(0); setSelected(index); setSelectedClaim(null); }}>{section.heading || `Câu ${index + 1}`}</button>
             {"; "}<span className={rows[index] ? rows[index].passed ? "admin-pass" : "admin-fail" : "role-context"}>{rows[index] ? rows[index].passed ? "Đạt" : "Trượt" : running && data?.progress?.caseIndex === index + 1 ? "Đang kiểm chứng" : "Chưa chấm"}</span>
           </p>)}</div>}
-          {!playing && <WriterHandoff requests={activeProgress?.revisionRequests || rows[0]?.revisionRequests}
-            changes={activeProgress?.revisionChanges || rows[0]?.revisionChanges} />}
           {metrics}
         </>}
       </aside>
@@ -311,18 +292,9 @@ export function FactCheckEvaluation({ reader = false }: { reader?: boolean }) {
   </section>;
 
   return <div className="admin-uc04-runner">{controls}
-    {mode === "model_full" && report && <>
-      <p><strong>Đạt {rows.filter(row => row.passed).length}/{report.total} case</strong></p>{metrics}
-      {rows.map(row => <details key={row.id} className="admin-editorial-case">
-        <summary>{row.claim}; <span className={row.passed ? "admin-pass" : "admin-fail"}>{row.passed ? "Đạt" : "Chưa đạt"}</span></summary>
-        <p>{row.location?.heading || "Nội dung kiểm chứng"}; Đoạn {(row.location?.paragraphIndex ?? 0) + 1}</p>
-        <p><strong>{row.error ? "Lỗi kiểm chứng" : `${row.predictedVerdict}; ${verdicts[row.predictedVerdict]}`}</strong>; {row.predictedAction}; {actions[row.predictedAction]}</p>
-        <p>{tierCounts(row.evidence)}</p>
-        <p>{row.explanation}</p>{row.error && <p role="alert" className="error-inline">Lỗi chưa hoàn tất: {row.error}</p>}
-        <details><summary>Bằng chứng</summary>{evidenceList(row.evidence)}</details>
-        <WriterHandoff requests={row.revisionRequests} changes={row.revisionChanges} />
-        <details><summary>Đối chiếu đáp án</summary><p>{verdicts[row.expectedVerdict]}; {actions[row.expectedAction]}</p></details>
-      </details>)}
+    {mode === "model_full" && <>
+      {metrics}
+      <FactCheckCaseReview cases={data?.reviewCases || []} rows={rows} />
     </>}
   </div>;
 }

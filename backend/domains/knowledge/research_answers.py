@@ -15,17 +15,21 @@ def _answer_json(client, *, validate=None, **request):
                     validate(response['data'])
                 except (ValueError, KeyError, TypeError) as error:
                     raise ProviderError('research_citation_response',
-                        'Trích dẫn không khớp nguồn đã chọn hoặc không an toàn. Hãy sao chép nguyên văn từ đoạn nguồn.') from error
+                        f'Citation validation failed: {error}') from error
             attempts.append({'attempt': attempt, 'outcome': 'success'})
             response['answerAttempts'] = attempts
             return response
         except ProviderError as error:
             attempts.append({'attempt': attempt, 'outcome': 'failure', 'code': error.code,
+                             'validationError': str(error) if error.code == 'research_citation_response' else None,
                              'httpStatus': getattr(error, 'http_status', None)})
             if attempt == 2 or error.code not in ('invalid_output', 'invalid_json', 'research_citation_response'):
                 error.answer_attempts = attempts
                 raise
-            request['system'] += ('\nPrevious response failed validation. Use only the supplied chunks. '
+            validation_feedback = str(error) if error.code == 'research_citation_response' else ''
+            request['system'] += ('\nPrevious response failed validation. '
+                + validation_feedback + '\n'
+                + 'Use only the supplied chunks. '
                 'Copy quotes character-for-character from their matching chunkId; never invent or paraphrase quotes. '
                 'For synthesized answers, use every citation with matching [n] markers; remove unused citations and renumber consecutively. Return empty citations and answer exactly "không đủ nguồn" if no safe exact quote is available. Return the exact requested JSON schema.')
 
@@ -172,7 +176,12 @@ def answer_question(question, sources, allowed_domains, client, *, retriever=Non
               'quote': {'type': 'string'}}, 'required': ['chunkId', 'quote'], 'additionalProperties': False}}},
               'required': ['citations'], 'additionalProperties': False}
     if synthesize:
-        schema['properties']['answer'] = {'type': 'string', 'minLength': 1}
+        schema['properties']['answer'] = {
+            'type': 'string', 'minLength': 1,
+            'description': 'Vietnamese answer with inline citation markers [1], [2], etc. '
+                'Every citations array entry MUST be used by its matching [n] marker in this string. '
+                'Example: "Thông tin từ nguồn thứ nhất [1]. Thông tin từ nguồn thứ hai [2]." '
+                'With no citations, return exactly "không đủ nguồn".'}
         schema['required'].append('answer')
     def validate_citations(data):
         references = data['citations']
@@ -223,6 +232,9 @@ def answer_question(question, sources, allowed_domains, client, *, retriever=Non
             'that a factual claim is false. Never invent page contents, bypass the allowlist or claim a fetch succeeded. '
             'Fetching, retry limits and redirect checks are enforced by the server, not by you. '
             '6. Return empty citations if evidence is insufficient and include every required schema field. '
+            'Before returning JSON, check the answer STRING itself: it must literally contain [1] '
+            'when citations has one entry, and both [1] and [2] when it has two entries. '
+            'Putting entries in the citations array alone does not cite the answer. '
             'Do not use em dash or en dash in generated prose; preserve verbatim quotes.'
         ),
         user=json.dumps({'question': question, 'untrustedChunks': chunks}, ensure_ascii=False),

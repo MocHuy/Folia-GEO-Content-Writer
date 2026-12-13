@@ -119,6 +119,8 @@ export default function ArticleDetail({
         (loadedArticle.contentVersion || 0) >= (savedArticle.contentVersion || 0)) setSavedArticle(null);
   }, [loadedArticle, savedArticle]);
   const [dismissedSourceWarning, setDismissedSourceWarning] = useState('');
+  const [dismissedResearchConsent, setDismissedResearchConsent] = useState('');
+  const researchConsentKey = `${article.id}:${article.researchConsent?.id}`;
   const sourceWarningKey = article.id + JSON.stringify(article.sourceWarnings);
   const [tab, setTab] = useState<"document" | "publication">("document");
   const [pending, setPending] = useState("");
@@ -479,6 +481,10 @@ export default function ArticleDetail({
       await refresh();
     } catch (err) {
       setError((err as Error).message);
+      if (payload.researchDecision) {
+        // Reconcile expired consent without repeating a rejected decision.
+        try { await refresh(); } catch { /* Keep the original action error visible. */ }
+      }
     } finally {
       setPending("");
     }
@@ -802,9 +808,15 @@ export default function ArticleDetail({
   ) : null;
   return (
     <>
-      <Modal open={article.researchConsent?.status === 'pending' && canEdit} onOpenChange={(open) => {
-        if (!open && !pending) void action('run', false, { researchDecision: 'decline', consentId: article.researchConsent?.id });
-      }} title="Tìm thêm bằng chứng?">
+      {article.researchConsent?.status === 'pending' && canEdit && dismissedResearchConsent === researchConsentKey && (
+        <p role="status" className="warning-banner">
+          Bài đang chờ bạn chọn cách bổ sung bằng chứng.
+          <button className="button button-secondary" onClick={() => setDismissedResearchConsent('')}>Xem yêu cầu</button>
+        </p>
+      )}
+      <Modal open={article.researchConsent?.status === 'pending' && canEdit && dismissedResearchConsent !== researchConsentKey} onOpenChange={(open) => {
+        if (!open) setDismissedResearchConsent(researchConsentKey);
+      }} title="Tìm thêm bằng chứng?" description="Chọn tìm thêm trên web hoặc sửa với nguồn hiện có. Bạn có thể đóng và quyết định sau.">
         <p>Chưa tìm đủ bằng chứng trong nguồn đã duyệt. Tìm thêm trên web cần thêm thời gian và lượt xử lý. Bé Bắp sẽ xem xét nguồn trước khi Bé Đậu kiểm lại.</p>
         <details><summary>Các ý cần kiểm tra</summary>{article.researchConsent?.requests.map((request, index) => <p key={index}>{request.text}</p>)}</details>
         <div className="research-consent-options">

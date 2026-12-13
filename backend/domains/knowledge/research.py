@@ -907,4 +907,5 @@ def upsert_sources(state, sources):
 
 def real_sources(sources):
     return [source for source in retrievable_sources(sources)
-            if (source.get('origin') == 'web' and source.get('originalUrl')) or source.get('sourceKind') == 'brand_material']
+            if source.get('origin') != 'brand-profile' and source.get('domain') != 'brand.internal'
+            and ((source.get('origin') == 'web' and source.get('originalUrl')) or source.get('sourceKind') == 'brand_material')]
