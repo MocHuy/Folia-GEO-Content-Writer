@@ -12,8 +12,7 @@ import {
   isRunning,
 } from "../../components";
 import { needsAttention, readyToReview } from "./state";
-import ArticleComposer from "./ArticleComposer";
-import type { Article, Brand, Workspace } from "../../types";
+import type { Article } from "../../types";
 import type { Role } from "../../auth";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
@@ -38,14 +37,7 @@ export default function Articles({
   role,
   newsroomName,
   deleteFromNewsroom,
-  brand,
-  workspace,
   connected = true,
-  onArticleCreated,
-  openPrompts,
-  onOpenSources,
-  onOpenCalendar,
-  onOpenWordPress,
 }: {
   articles: Article[];
   onCreate: () => void;
@@ -56,14 +48,7 @@ export default function Articles({
   role: Role;
   newsroomName?: string;
   deleteFromNewsroom?: { id: string; refresh: () => Promise<void>; notify: (message: string) => void };
-  brand?: Brand;
-  workspace?: Workspace;
   connected?: boolean;
-  onArticleCreated?: (article: Article) => void;
-  openPrompts: () => void;
-  onOpenSources?: () => void;
-  onOpenCalendar?: () => void;
-  onOpenWordPress?: () => void;
 }) {
   const { query, filter, sort, mode, updatedAfter = '', updatedBefore = '' } = state;
   const filtersRef = useRef<HTMLDetailsElement>(null);
@@ -200,25 +185,7 @@ export default function Articles({
     </div>
   );
 
-  const articleList = newsroomName && !articles.length ? (
-    canCreate && workspace && onArticleCreated ? (
-      <ArticleComposer
-        data={workspace}
-        connected={connected}
-        onCreated={onArticleCreated}
-        onOpenSources={onOpenSources ?? (() => {})}
-        onOpenQuestions={openPrompts}
-        onOpenCalendar={onOpenCalendar}
-        onOpenWordPress={onOpenWordPress}
-      />
-    ) : (
-      <section className="table-panel newsroom-empty-card">
-        <Empty title="Tòa soạn chưa có bài viết">
-          Bài viết sẽ xuất hiện khi người viết lưu hoặc gửi bản thảo chờ duyệt.
-        </Empty>
-      </section>
-    )
-  ) : (
+  const articleList = (
     <>
       {showNextArticle && (
         <section className="next-article" aria-label="Bài viết tiếp theo">
@@ -406,7 +373,7 @@ export default function Articles({
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">
         {newsroomName ? `Bài viết: ${newsroomName}` : "Danh sách bài viết"}
       </h1>
-      {brand ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
+      {newsroomName ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
       {deleteFromNewsroom && (
         <Modal
           open={!!deleteTarget}

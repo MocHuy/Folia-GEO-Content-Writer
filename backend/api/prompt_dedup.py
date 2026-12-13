@@ -11,6 +11,7 @@ from ..domains.brand.prompt_generation import prepare_inputs, check_prompt_set, 
 from ..domains.brand.semantic_dedup import deduplicate_prompt_set, MAX_REFILLS, cosine
 from ..domains.brand.prompt_review import review_candidates
 from ..domains.brand.prompt_refill import plan_refill
+from ..domains.brand.prompt_conflict_repair import auto_drop_ready
 from ..embedding_provider import MODEL
 
 LOGGER = logging.getLogger(__name__)
@@ -120,7 +121,7 @@ class PromptDedupAPI:
             raise ApiError(401,'Vui lòng đăng nhập.')
         if method in ('POST','PATCH','DELETE') and user['role'] not in ('writer','admin','owner'):
             raise ApiError(403,'Chỉ writer/admin được nhập và chạy B04.')
-        if path=='b04/config' and method=='GET': return self.config()
+        if path=='b04/config' and method=='GET': return dict(self.config(), automatic_pair_review=True)
         if path=='b04/inputs' and method=='GET':
             with self.store.connect() as db:
                 meta = set_meta(db)
@@ -145,7 +146,10 @@ class PromptDedupAPI:
         if path.startswith('b04/sets/') and method in ('PATCH','DELETE'):
             return self.update_set(path.removeprefix('b04/sets/'), method, b)
         if path=='b04/inputs' and method=='POST': return self.import_input(b)
-        if path=='b04/runs' and method=='POST': return self.run(b,user)
+        if path=='b04/runs' and method=='POST':
+            if 'auto_review_of' in b:
+                return self.auto_review(b, user)
+            return self.run(b,user)
         raise ApiError(404,'Không tìm thấy thao tác B04.')
 
     def update_set(self, set_id, method, body):
@@ -173,14 +177,44 @@ class PromptDedupAPI:
                        'ON CONFLICT (set_id) DO UPDATE SET name=excluded.name', (set_id, name))
         return dict(id=set_id, name=name)
 
-    def review_input(self, body):
+    def auto_review(self, body, user):
+        run_id = body.get('auto_review_of')
+        if not isinstance(run_id, str) or body.get('confirm_provider') is not True:
+            raise ApiError(400, 'Cần lượt lọc trùng và xác nhận dùng AI.')
+        if not self.embedding_factory or not self.chat:
+            raise ApiError(503, 'Chưa cấu hình đủ embedding/chat backend.')
+        with self.store.connect() as db:
+            raw = db.execute('SELECT data FROM b04_runs WHERE id=?', (run_id,)).fetchone()
+            run = json.loads(raw[0]) if raw else None
+            if not run or set_meta(db).get(run['input']['prompt_set']['id'], {}).get('deleted'):
+                raise ApiError(404, 'Không tìm thấy lượt lọc trùng.')
+
+        source = run['input']
+        result = run.get('result') or {}
+        # A saved human edit or a previous automatic repair must get its own review.
+        if (run['status'] != 'needs_review' or run.get('origin') != 'provider'
+                or source.get('origin') != 'user_supplied' or source.get('review_of')
+                or source.get('manual_ids') or source.get('pair_decisions')):
+            return run
+        spent = source.get('refills_used', 0) + result.get('report', {}).get('generator_calls', 0)
+        if spent >= MAX_REFILLS:
+            return run
+        if not auto_drop_ready(result):
+            return run
+
+        saved = self.review_input({'review_of': run_id, 'choices': {}}, auto_review=True)
+        return self.run(dict(input_key=saved['key'], max_refills=MAX_REFILLS,
+                             request_id='auto-' + run_id, confirm_provider=True), user)
+
+    def review_input(self, body, *, auto_review=False):
         run_id, choices = body.get('review_of'), body.get('choices')
         addition = body.get('addition')
         apply_policy = body.get('apply_policy') is True
         distinct_pairs = body.get('distinct_pairs', [])
         if not isinstance(distinct_pairs, list) or len(distinct_pairs) > 36:
             raise ApiError(400, 'Danh sách cặp xác nhận không hợp lệ.')
-        if not isinstance(run_id, str) or not isinstance(choices, dict) or (not choices and addition is None and not distinct_pairs and not apply_policy):
+        if not isinstance(run_id, str) or not isinstance(choices, dict) or (
+                not choices and addition is None and not distinct_pairs and not apply_policy and not auto_review):
             raise ApiError(400, 'Cần lượt B04 và các thay đổi đã chọn.')
         with self.store.connect() as db:
             raw = db.execute('SELECT data FROM b04_runs WHERE id=?', (run_id,)).fetchone()
@@ -250,6 +284,8 @@ class PromptDedupAPI:
             for pair in review['judgments']:
                 ids = pair['left_id'], pair['right_id']
                 if all(i in revised_rows and revised_rows[i] == rows[i] for i in ids):
+                    if auto_review and pair['verdict'] == 'same_answer' and pair.get('policy_revision') != 2:
+                        continue  # Older same-answer judgments must be checked again by the current policy.
                     cache[ids] = copy.deepcopy(pair)
         manual_ids = [row['id'] for row in revised
                       if row['id'].startswith('manual-') and row['id'] in choices]
@@ -271,14 +307,21 @@ class PromptDedupAPI:
         if not report['passed'] and (not revised or plan_refill(revised, report) is None):
             raise ApiError(400, 'Tập đang rà chưa đạt quy tắc B03: ' + describe_rule_issues(report['issues']) + '.')
         excluded = [rows[key] for key in rows if key in choices and choices[key] is None]
-        revision_key = hashlib.sha256(encode([run_id, revised, excluded, decisions]).encode()).hexdigest()[:32]
+        if auto_review:
+            excluded = [row for key, row in rows.items() if key not in revised_rows]
+        identity = [run_id, revised, excluded, decisions]
+        if auto_review:
+            identity.append('automatic_pair_review')
+        revision_key = hashlib.sha256(encode(identity).encode()).hexdigest()[:32]
         prompts.update(id='prompts-' + revision_key, version=1)
         return self.import_input(dict(brand=brand, prompt_set=prompts, origin='user_supplied'),
                                  review_of=run_id, excluded=excluded, manual_ids=manual_ids,
-                                 pair_decisions=decisions, reviewed_pair_cache=list(cache.values()),
+                                 pair_decisions=decisions, reviewed_pair_cache=list(cache.values()), auto_review=auto_review,
+                                 reuse_ids=[key for key in run['input'].get('reuse_ids', [])
+                                            if key in revised_rows and revised_rows[key] == rows[key]],
                                  refills_used=min(MAX_REFILLS, run['input'].get('refills_used', 0) + result['report'].get('generator_calls', 0)))
 
-    def import_input(self,b, *, review_of=None, excluded=(), manual_ids=(), pair_decisions=(), reviewed_pair_cache=(), refills_used=0):
+    def import_input(self,b, *, review_of=None, excluded=(), manual_ids=(), pair_decisions=(), reviewed_pair_cache=(), refills_used=0, auto_review=False, reuse_ids=()):
         if 'review_of' in b:
             return self.review_input(b)
         try:
@@ -301,8 +344,12 @@ class PromptDedupAPI:
             if initial_name and len(initial_name) > SET_NAME_LIMIT:
                 initial_name = initial_name[:SET_NAME_LIMIT].rstrip()
         data=dict(brand=brand,prompt_set=ps,origin=b['origin'])
+        if reuse_ids:
+            data['reuse_ids'] = list(reuse_ids)
         if review_of:
             data['review_of'] = review_of
+            if auto_review:
+                data['automatic_pair_review'] = True
             if refills_used:
                 data['refills_used'] = refills_used
             if pair_decisions:
@@ -459,11 +506,13 @@ class PromptDedupAPI:
                 embedding_model=embedding.model,generation_client=self.chat,
                 review_client=self.chat if not manual_review or manual_review['status'] == 'accepted' else None,
                 max_refills=budget,
-                excluded_prompts=source.get('excluded', ()), refill_reserve=2, pair_observer=observe,
+                excluded_prompts=source.get('excluded', ()), refill_reserve=0 if source.get('reuse_ids') else 2,
+                pair_observer=observe, reuse_ids=source.get('reuse_ids', ()),
                 resume_checkpoint=resume_checkpoint,
                 pair_cache_seed=pair_cache_seed or source.get('reviewed_pair_cache', ()),
                 pair_decisions=source.get('pair_decisions', ()),
-                replace_repeats=fresh and not manual_ids)
+                replace_repeats=(fresh or source.get('automatic_pair_review', False)) and not manual_ids,
+                replace_uncertain=fresh and not source.get('reuse_ids'))
             if manual_review:
                 accepted = (manual_review['status'] == 'accepted' and not manual_review['error']
                             and manual_ids.issubset(result['report']['kept_ids']))

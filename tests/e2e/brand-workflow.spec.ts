@@ -404,7 +404,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
   await expect(page.getByText(/Đã lưu, hồ sơ v2/)).toBeVisible();
-  await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
+  await page.getByRole("button", { name: /Xem hoặc sửa brief/ }).click();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveValue(updatedProfile.sources[0].text);
 });
 
@@ -502,8 +502,8 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(profile.getByText(existing.description, { exact: true })).toBeVisible();
 
   // A profile built from the newsroom has no brief: answers are written into it without AI.
-  await expect(page.getByText("Xem hoặc sửa brief", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Phân tích từ brief khác", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Xem hoặc sửa brief/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Phân tích từ brief khác/ })).toBeVisible();
   let analyzed = false;
   await page.route("**/api/brand-profiles/analyze", route => { analyzed = true; return route.abort(); });
   const state = await page.locator(".brief-state").textContent();

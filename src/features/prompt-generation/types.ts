@@ -1,5 +1,7 @@
 import type { BrandProfile } from "../brand-brief/types";
 
+export const AI_TOPIC_SUGGESTION_COUNT = 5;
+
 export type Intent = "informational" | "navigational" | "commercial" | "transactional";
 export const intentLabels: Record<Intent, string> = {
   informational: "Tìm hiểu",
@@ -50,12 +52,15 @@ export interface SavedPromptInput {
   review_issues?: RuleIssue[];
 }
 
+export type ReuseQuestions = { sourceKey: string; promptIds: string[] };
+export type ReusablePromptSet = { key: string; label: string; promptSet: PromptSet };
+
 export interface PromptHandoff {
   integrated?: boolean;
   /** A set is saved and shown by Lọc trùng below: fold the topic form to one line, hide the pre-dedup table. */
   collapsed?: boolean;
   /** Starts the server job that generates, saves and dedups; the panel then only waits for it. */
-  start?: (topics: string[]) => void;
+  start?: (topics: string[], reuse?: ReuseQuestions) => void;
   /** Why the last server job failed, with the rejected questions. */
   failure?: PromptFailure;
   onProgress?: (phase: string) => void;

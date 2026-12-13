@@ -14,6 +14,7 @@ import {
 import { ApiError, api, post, sessionExpiryHandler } from "../../api";
 import BrandMark, { BrandName } from "../../BrandMark";
 import type { BrandProfile } from "../brand-brief/types";
+import { AI_TOPIC_SUGGESTION_COUNT } from "../prompt-generation/types";
 import { startBackgroundPromptJob } from "../prompt-generation/backgroundPromptJob";
 import type { Newsroom } from "../newsrooms/types";
 import { newsroomWebsite } from "../../app/newsroomIdentity";
@@ -31,6 +32,7 @@ import {
 } from "./OnboardingPlanSteps";
 import "./onboarding.css";
 import OnboardingHero from "./OnboardingHero";
+import NewsroomWelcome from "./NewsroomWelcome";
 
 interface DiscoveredSource {
   url: string;
@@ -164,11 +166,13 @@ function personaKey(name: string, need: string) {
 
 export default function NewsroomOnboarding({
   isFirstTime,
+  displayName,
   onCancel,
   onCreated,
   navigate,
 }: {
   isFirstTime: boolean;
+  displayName?: string;
   onCancel?: () => void;
   onCreated: (room: Newsroom) => void;
   navigate: (hash: string) => void;
@@ -222,7 +226,6 @@ export default function NewsroomOnboarding({
   const [topicsLoading, setTopicsLoading] = useState(false);
   const [topicsLoadError, setTopicsLoadError] = useState("");
   const [topicsFingerprint, setTopicsFingerprint] = useState("");
-  const [launchedTopicsCount, setLaunchedTopicsCount] = useState(0);
 
   const websiteInputRef = useRef<HTMLInputElement>(null);
   const planTicket = useRef(0);
@@ -263,18 +266,6 @@ export default function NewsroomOnboarding({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [deckPaused]);
-
-  useEffect(() => {
-    if (!createdRoom) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(
-      () => {
-        onCreated(createdRoom);
-      },
-      reduced ? 300 : 1200,
-    );
-    return () => window.clearTimeout(timer);
-  }, [createdRoom, onCreated]);
 
   async function runSuggest() {
     if (!canSuggest || busy) return;
@@ -602,13 +593,17 @@ export default function NewsroomOnboarding({
           need: need.trim(),
         })),
         competitors,
+        suggestionCount: AI_TOPIC_SUGGESTION_COUNT,
       });
       if (ticket !== topicsTicket.current) return;
       const nextSuggested = (result.topics || [])
         .map((t) => t.trim())
         .filter(Boolean)
-        .slice(0, MAX_ONBOARDING_TOPICS);
+        .slice(0, AI_TOPIC_SUGGESTION_COUNT);
       setSuggestedTopics(nextSuggested);
+      if (nextSuggested.length < AI_TOPIC_SUGGESTION_COUNT) {
+        setTopicsLoadError(`Tìm được ${nextSuggested.length}/${AI_TOPIC_SUGGESTION_COUNT} gợi ý. Bạn có thể chọn hoặc tự nhập thêm.`);
+      }
       setSelectedSuggested((current) => current.filter((t) => nextSuggested.includes(t)));
       setTopicsFingerprint(currentTopicsKey);
     } catch (cause) {
@@ -732,7 +727,6 @@ export default function NewsroomOnboarding({
         topics: topicsToUse,
         activate: true,
       });
-      setLaunchedTopicsCount(topicsToUse.length);
       setCreatedRoom(room);
     } catch (cause) {
       setTopicError(
@@ -774,20 +768,7 @@ export default function NewsroomOnboarding({
   const completedPersonasCount = personaRows.filter((r) => r.name.trim() && r.need.trim()).length;
 
   if (createdRoom) {
-    return (
-      <div className="onboarding-welcome-splash" role="status" aria-live="polite">
-        <div className="onboarding-welcome-inner">
-          <div className="onboarding-welcome-brand">
-            <BrandMark />
-            <BrandName />
-          </div>
-          <h2 className="onboarding-welcome-title">Chào mừng đến với Folia</h2>
-          <p className="onboarding-welcome-sub">
-            {createdRoom.name} đã sẵn sàng, đang sinh bộ câu hỏi cho {launchedTopicsCount} chủ đề ở nền…
-          </p>
-        </div>
-      </div>
-    );
+    return <NewsroomWelcome room={createdRoom} displayName={displayName} onContinue={() => onCreated(createdRoom)} />;
   }
 
   return (
@@ -1334,12 +1315,6 @@ export default function NewsroomOnboarding({
                   </>
                 )}
               </button>
-            )}
-            {step === 4 && !creatingRoom && (
-              <p className="onboarding-topic-hint onboarding-launch-note">
-                Khi bấm, hồ sơ thương hiệu v1 được lưu và kích hoạt cho tòa soạn, rồi AI sinh và lọc trùng 30 câu hỏi
-                (có gọi model). Giữ trang mở đến khi xong.
-              </p>
             )}
             {step === 4 && (
               <button

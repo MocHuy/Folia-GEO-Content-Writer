@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { ApiError, sessionExpiryHandler } from "../../api";
 import type { BrandProfile } from "../brand-brief/types";
-import type { PromptFailure } from "./types";
+import type { PromptFailure, ReuseQuestions } from "./types";
 
 /** The server runs generation, saving and dedup (backend/api/prompt_jobs.py). This file only starts
  * a run and mirrors its state, so a reload or another page never loses the result. */
@@ -19,6 +19,7 @@ interface ServerPromptJob {
   id: string;
   phase: BackgroundPromptPhase;
   topics: string[];
+  reuse?: ReuseQuestions;
   profile: ProfileRef;
   promptCount?: number;
   inputKey?: string;
@@ -33,6 +34,7 @@ export interface BackgroundPromptJob {
   id?: string;
   profile: ProfileRef;
   topics: string[];
+  reuse?: ReuseQuestions;
   /** Kept until the server accepts the run, so a retry after a lost request still applies the profile. */
   activate?: boolean;
   phase: BackgroundPromptPhase;
@@ -140,7 +142,7 @@ function describe(job: ServerPromptJob): Pick<BackgroundPromptJob, "progress" | 
 function applyServerJob(roomId: string, job: ServerPromptJob) {
   const before = jobs.get(roomId);
   const next: BackgroundPromptJob = {
-    roomId, id: job.id, profile: job.profile, topics: job.topics, phase: job.phase, ...describe(job),
+    roomId, id: job.id, profile: job.profile, topics: job.topics, reuse: job.reuse, phase: job.phase, ...describe(job),
     promptCount: job.promptCount, inputKey: job.inputKey, error: job.error, failure: job.failure,
   };
   setJob(roomId, next);
@@ -195,15 +197,16 @@ async function loadLatest(roomId: string) {
   }
 }
 
-export async function startBackgroundPromptJob({ roomId, profile, topics, activate = false }: {
+export async function startBackgroundPromptJob({ roomId, profile, topics, activate = false, reuse }: {
   roomId: string;
   profile: ProfileRef;
   topics: string[];
+  reuse?: ReuseQuestions;
   /** Apply the profile to the newsroom first (new newsroom). */
   activate?: boolean;
 }) {
   const local: BackgroundPromptJob = {
-    roomId, profile: { id: profile.id, version: profile.version }, topics, activate,
+    roomId, profile: { id: profile.id, version: profile.version }, topics, activate, reuse,
     phase: "activating", progress: 12, label: "Đang chuẩn bị sinh câu hỏi…",
   };
   loadedRooms.add(roomId);
@@ -212,7 +215,7 @@ export async function startBackgroundPromptJob({ roomId, profile, topics, activa
     const { job } = await scopedRoomFetch<{ job: ServerPromptJob }>(
       roomId,
       `/brand-profiles/${encodeURIComponent(profile.id)}/versions/${profile.version}/prompt-jobs`,
-      { method: "POST", body: JSON.stringify({ topics, activate }) },
+      { method: "POST", body: JSON.stringify({ topics, activate, ...(reuse ? { reuse } : {}) }) },
     );
     applyServerJob(roomId, job);
   } catch (cause) {
@@ -226,7 +229,7 @@ export async function startBackgroundPromptJob({ roomId, profile, topics, activa
 export function retryBackgroundPromptJob(roomId: string) {
   const current = jobs.get(roomId);
   if (!current || isBackgroundPromptRunning(current)) return;
-  void startBackgroundPromptJob({ roomId, profile: current.profile, topics: current.topics, activate: current.activate });
+  void startBackgroundPromptJob({ roomId, profile: current.profile, topics: current.topics, activate: current.activate, reuse: current.reuse });
 }
 
 export function dismissBackgroundPromptJob(roomId: string) {

@@ -132,6 +132,47 @@ test("UC07 batch grading is explicit, can repeat and handles an old analyzer", a
   expect(calls.every((r:any)=>r.path==='/api/admin/evaluations/brand-model/visibility' && r.body.new_run===true)).toBeTruthy();
 });
 
+test("brief editor opens as a compact, dismissible popover without moving the profile", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mount(page);
+  await page.addStyleTag({ content: fontCss });
+  const trigger = page.getByRole("button", { name: /Xem hoặc sửa brief/ });
+  const edit = page.getByRole("button", { name: "Chỉnh sửa", exact: true });
+  const apply = page.getByRole("button", { name: "Dùng hồ sơ này" });
+  const heading = page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" });
+  const popup = page.getByRole("dialog", { name: "Chỉnh brief thương hiệu" });
+  const brief = popup.getByRole("textbox", { name: "Brief thương hiệu", exact: true });
+
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(popup).toHaveCount(0);
+  expect((await trigger.boundingBox())!.y).toBe((await edit.boundingBox())!.y);
+  expect((await trigger.boundingBox())!.x).toBeLessThan((await edit.boundingBox())!.x);
+  const before = await heading.boundingBox();
+  await trigger.click();
+  await expect(brief).toBeFocused();
+  expect(await heading.boundingBox()).toEqual(before);
+  await brief.fill("Brief nháp về sổ tay tái chế.");
+  await expect(apply).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath("brief-popover-desktop.png") });
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(brief).toHaveValue("Brief nháp về sổ tay tái chế.");
+  await heading.click();
+  await expect(popup).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trigger.click();
+  const mobile = (await popup.boundingBox())!;
+  expect(mobile.x).toBeGreaterThanOrEqual(0);
+  expect(mobile.x + mobile.width).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: testInfo.outputPath("brief-popover-mobile.png") });
+  await popup.getByRole("button", { name: "Đóng phần nhập brief" }).click();
+  await expect(popup).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).briefCalls.length)).toBe(0);
+});
+
 test("saved profile remains visible during edit, pending request, failure and retry", async ({
   page,
 }) => {
@@ -140,7 +181,7 @@ test("saved profile remains visible during edit, pending request, failure and re
     name: "Hồ sơ thương hiệu hiện tại",
   });
   await expect(heading).toBeVisible();
-  await page.getByText("Xem hoặc sửa brief", { exact: true }).click();
+  await page.getByRole("button", { name: /Xem hoặc sửa brief/ }).click();
   const brief = page.getByRole("textbox", {
     name: "Brief thương hiệu",
     exact: true,
@@ -200,6 +241,55 @@ test("first analysis failure is visible without a saved profile", async ({
   await expect(
     page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" }),
   ).toHaveCount(0);
+});
+
+test("question composer offers five AI topics but allows only three selections", async ({ page }) => {
+  await mount(page, false, true);
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  await page.getByRole("button", { name: "Gợi ý chủ đề AI", exact: true }).click();
+  const suggestions = page.getByRole("group", { name: "Gợi ý chủ đề từ AI" }).getByRole("button");
+  await expect(suggestions).toHaveCount(5);
+  for (let i = 0; i < 3; i++) await suggestions.nth(i).click();
+  await expect(suggestions.nth(3)).toBeDisabled();
+  await expect(suggestions.nth(4)).toBeDisabled();
+  await suggestions.first().click();
+  await expect(suggestions.nth(4)).toBeEnabled();
+  expect(await page.evaluate(() => (window as any).workflowCalls.find((row: any) =>
+    row.path === "/api/newsrooms/suggest-topics")?.body.suggestionCount)).toBe(5);
+});
+
+test("recreate flow selects old questions from the chosen topic and submits only checked ids", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(() => Object.assign(window, { workflow: true, restored: true, reuseQuestions: true, jobRunning: false }));
+  await page.addScriptTag({ content: bundle });
+  await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") + fontCss });
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  await page.getByRole("button", { name: "Tạo lại bộ câu hỏi", exact: true }).click();
+  const menu = page.locator("summary").filter({ hasText: "Chọn từ câu hỏi cũ" });
+  await menu.click();
+  await page.locator(".prompt-reuse-group button").first().click();
+  await page.locator(".prompt-topic-card summary").click();
+  const checkbox = page.locator(".prompt-reuse-option input").first();
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await expect(page.getByText("Giữ nguyên 1 câu cũ, sinh thêm 29 câu mới.")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("reuse-questions-desktop.png") });
+  await page.keyboard.press("Escape");
+  await expect(checkbox).not.toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".prompt-topic-card summary").click();
+  const popover = (await page.locator(".prompt-topic-card .prompt-reuse-content").boundingBox())!;
+  expect(popover.x).toBeGreaterThanOrEqual(0);
+  expect(popover.x + popover.width).toBeLessThanOrEqual(390);
+  await page.keyboard.press("Escape");
+  await expect(checkbox).not.toBeVisible();
+  await page.getByRole("button", { name: "Tạo bộ câu hỏi", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).workflowCalls.find((row: any) =>
+    row.path.endsWith("/prompt-jobs") && row.body)?.body?.reuse)).toEqual({
+      sourceKey: "reuse-fixture-output",
+      promptIds: [JSON.parse(readFileSync("data/runtime/b04-trial-prompts.json", "utf8")).prompts[0].id],
+    });
 });
 
 test("one action generates, saves and starts dedup exactly once", async ({

@@ -160,20 +160,24 @@ export default function App() {
   const [newsroomAttempt, setNewsroomAttempt] = useState(0);
   const memberships = newsrooms?.username === account?.username ? newsrooms : null;
   const selectionKey = `folio.newsroom.${account?.username}`;
-  const requestedRoomId = isAdmin ? null : route.newsroomId ?? (deskPage && account ? readSession(selectionKey) : null);
+  const rememberedRoomId = account && !isAdmin ? readSession(selectionKey) : null;
+  const requestedRoomId = isAdmin ? null : route.newsroomId ?? (deskPage ? rememberedRoomId : null);
   const selectedRoom = memberships?.rooms.find((item) => item.id === requestedRoomId);
+  const workspaceRoom = selectedRoom ?? (!deskPage
+    ? memberships?.rooms.find((item) => item.id === rememberedRoomId) ?? memberships?.rooms[0]
+    : undefined);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const workspaceEnabled = !isAdmin && deskPage && !!account && !!memberships &&
     (!!selectedRoom || (!route.newsroomId && account.role !== "member"));
   const { data, error, connected, updatedAt, refresh } =
-    useWorkspace(workspaceEnabled, account?.username, selectedRoom?.id);
+    useWorkspace(workspaceEnabled || !!workspaceRoom, account?.username, workspaceRoom?.id);
   const room = selectedRoom && data?.membership?.id === selectedRoom.id
     ? { ...selectedRoom, ...data.membership }
     : selectedRoom;
   const user = account && room ? { ...account, role: articleRole(room.role), canPublish: room.canPublish } : account;
   useLayoutEffect(() => {
-    setActiveNewsroom(selectedRoom?.id || "");
-  }, [selectedRoom?.id]);
+    setActiveNewsroom(workspaceRoom?.id || "");
+  }, [workspaceRoom?.id]);
   useEffect(() => {
     if (!selectedRoom) return;
     try { sessionStorage.setItem(selectionKey, selectedRoom.id); }
@@ -233,7 +237,12 @@ export default function App() {
   const [focusSearch, setFocusSearch] = useState(false);
   const [deskTool, setDeskTool] = useState<DeskTool | null>(null);
   const openTool = deskTool ?? route.panel;
+  const hideEmptyArticleList = route.page === "articles" && !route.id && !route.panel &&
+    !!room && data?.articles.length === 0;
 
+  useEffect(() => {
+    if (hideEmptyArticleList) window.location.replace("#home");
+  }, [hideEmptyArticleList]);
   useEffect(() => {
     if (route.page !== "articles" || !route.id || route.id === "new") {
       setArticleControls(null);
@@ -285,8 +294,8 @@ export default function App() {
       : "Đã xóa tòa soạn vĩnh viễn.");
   }
   const navigateDesk = useCallback((page: string) => {
-    return navigate(room ? newsroomHash(room.id, page) : page);
-  }, [room?.id, navigate]);
+    return navigate(workspaceRoom ? newsroomHash(workspaceRoom.id, page) : page);
+  }, [workspaceRoom?.id, navigate]);
   const adminPage = isAdminPage(route.page) ? route.page : "users";
   const evaluationId = adminPage === "evaluations" ? route.id : undefined;
   const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : route.acceptance != null ? `/nghiem-thu${route.acceptance ? `/${route.acceptance}` : ""}` : "";
@@ -297,10 +306,11 @@ export default function App() {
     else if (account && route.page === "operations") navigate("home");
   }, [account, isAdmin, route, adminHash, navigate]);
   const openArticleSearch = useCallback(() => {
+    if (workspaceRoom && data?.articles.length === 0) return;
     if ((route.page === "articles" && !route.id) || navigateDesk("articles")) {
       setFocusSearch(true);
     }
-  }, [route.page, route.id, navigateDesk]);
+  }, [workspaceRoom, data?.articles.length, route.page, route.id, navigateDesk]);
   useEffect(() => {
     if (!focusSearch || route.page !== "articles" || route.id || !data) return;
     document.querySelector<HTMLInputElement>('#main-content [aria-label="Tìm bài viết"]')?.focus();
@@ -391,11 +401,12 @@ export default function App() {
   };
   const sidebarRoom =
     room ??
+    workspaceRoom ??
     memberships?.rooms.find((item) => item.id === readSession(selectionKey)) ??
     memberships?.rooms[0];
   const setup = useNewsroomSetup(
     !checkingAuth && user && !isAdmin ? sidebarRoom?.id : null,
-    room && sidebarRoom?.id === room.id ? data : null,
+    sidebarRoom?.id === workspaceRoom?.id ? data : null,
   );
   if (checkingAuth)
     return <main className="login-page"><div className="login-panel" role="status">Đang kiểm tra phiên đăng nhập…</div></main>;
@@ -453,7 +464,7 @@ export default function App() {
     user.role === "reviewer" && data?.articles
       ? data.articles.filter((a) => a.status === "review").length
       : undefined;
-  const workspaceName = room ? newsroomDisplayName(room.name, data?.brand.name) : data?.brand.name;
+  const workspaceName = workspaceRoom ? newsroomDisplayName(workspaceRoom.name, data?.brand.name) : data?.brand.name;
   const isFirstTimeOnboarding =
     !isAdmin &&
     !!memberships &&
@@ -491,6 +502,7 @@ export default function App() {
           setupCompleted={setup.completed}
           setupTotal={setup.total}
           hasWorkspace={!!sidebarRoom || workspaceEnabled}
+          showArticles={sidebarRoom ? sidebarRoom.id === workspaceRoom?.id && !!data?.articles.length : workspaceEnabled}
           canCreateArticle={canCreateInSidebar}
           canManageBrand={sidebarRoom?.role === "owner"}
           articleControls={articleControls}
@@ -521,7 +533,7 @@ export default function App() {
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "knowledge"));
           }}
           onOpenBrand={() => {
-            if (room || workspaceEnabled) setDeskTool("brand");
+            if (workspaceRoom || workspaceEnabled) setDeskTool("brand");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand"));
           }}
           onOpenSetupGuide={() => setSetupOpen(true)}
@@ -552,15 +564,16 @@ export default function App() {
               username={user.username}
               accountName={user.displayName}
               rooms={memberships?.rooms}
-              activeRoomId={readSession(selectionKey)}
+              activeRoomId={workspaceRoom?.id}
+              workspace={data}
+              workspaceError={error}
+              workspaceConnected={connected}
+              onArticleCreated={onCreated}
               loadError={memberships?.error}
               creating={!!route.createNewsroom}
               onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "home")}
               onChoose={openNewsroom}
-              onOpenWordPress={(target) => {
-                setDeskTool("wordpress");
-                openNewsroom(target);
-              }}
+              onOpenWordPress={() => setDeskTool("wordpress")}
               onRetry={retryNewsrooms}
               navigate={navigate}
             />
@@ -613,6 +626,8 @@ export default function App() {
                 </>
               )}
             </div>
+          ) : hideEmptyArticleList ? (
+            <div className="app-loading" role="status">Đang mở Trang chủ…</div>
           ) : (
             <>
               {!connected && (
@@ -701,21 +716,14 @@ export default function App() {
                         </button>
                       </div>
                     )
-                  ) : (
+                  ) : route.panel && room && data.articles.length === 0 ? null : (
                     <Articles
                       key={listKey}
                       newsroomName={room ? workspaceName : undefined}
                       deleteFromNewsroom={room?.role === "owner" && room.owner === account?.username
                         ? { id: room.id, refresh, notify: setToast }
                         : undefined}
-                      brand={room ? data.brand : undefined}
-                      workspace={data}
                       connected={connected}
-                      onArticleCreated={onCreated}
-                      openPrompts={() => navigateDesk("prompt-dedup")}
-                      onOpenSources={() => navigateDesk("knowledge")}
-                      onOpenCalendar={() => setCalendarOpen(true)}
-                      onOpenWordPress={() => setDeskTool("wordpress")}
                       role={user.role}
                       articles={data.articles}
                       onCreate={() => (room ? navigate("home") : navigateDesk("articles/new"))}
@@ -810,7 +818,7 @@ export default function App() {
                   className="button button-secondary"
                   onClick={() => {
                     setSetupOpen(false);
-                    if (room) setCalendarOpen(true);
+                    if (workspaceRoom) setCalendarOpen(true);
                     else {
                       setCalendarOpen(true);
                       openNewsroom(sidebarRoom);
@@ -836,7 +844,7 @@ export default function App() {
                   className="button button-secondary"
                   onClick={() => {
                     setSetupOpen(false);
-                    if (room) setDeskTool("wordpress");
+                    if (workspaceRoom) setDeskTool("wordpress");
                     else {
                       setDeskTool("wordpress");
                       openNewsroom(sidebarRoom);
@@ -886,10 +894,10 @@ export default function App() {
         >
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
-              newsroom={room ? { id: room.id, name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
-              onDeleted={room?.owner === account?.username ? newsroomDeleted : undefined}
+              newsroom={sidebarRoom ? { id: sidebarRoom.id, name: sidebarRoom.name, owner: sidebarRoom.owner, role: sidebarRoom.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
+              onDeleted={sidebarRoom?.owner === account?.username ? newsroomDeleted : undefined}
               brand={data.brand}
-              readOnly={user.role !== "admin" && room?.role !== "owner"}
+              readOnly={user.role !== "admin" && sidebarRoom?.role !== "owner"}
               showConnection={openTool === "wordpress"}
               refresh={refresh}
               notify={setToast}

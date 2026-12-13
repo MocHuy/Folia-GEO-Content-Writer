@@ -45,7 +45,8 @@ def test_timeout_retry_does_not_consume_the_two_content_repairs_for_brand_collis
         assert payload['repair_feedback'][0]['failed_checks']
 
 
-def test_quality_review_repairs_unnatural_question_and_preserves_failed_candidate_if_not_repaired():
+@pytest.mark.parametrize("parallel_reviews", [False, True])
+def test_quality_review_repairs_unnatural_question_and_preserves_failed_candidate_if_not_repaired(parallel_reviews):
     value,groups,labels=setup_case();candidate={k:value[k] for k in ('brand_profile','topics','prompts')};candidate=copy.deepcopy(candidate)
     candidate['prompts'][0]['text']='Ghi thế nào cho dễ phết lại?';labels[candidate['prompts'][0]['text']]='informational'
     replacement=dict(text='Làm sao ghi chú để dễ đọc lại sau buổi học?',keywords=['ghi chú'])
@@ -60,11 +61,11 @@ def test_quality_review_repairs_unnatural_question_and_preserves_failed_candidat
                 return dict(data=dict(judgments=judgments))
             return super().json(**kwargs)
     client=Quality(dict(groups=groups),candidate,dict(replacements=[replacement]),labels=labels)
-    result=generate_prompts(demo_brand(),TOPICS,client,plan_with_model=True,review_quality=True)
+    result=generate_prompts(demo_brand(),TOPICS,client,plan_with_model=True,review_quality=True,parallel_reviews=parallel_reviews)
     assert result['quality_review']['status']=='accepted' and result['repairs']==1
     assert json.loads(client.calls[2]['user'])['repair_feedback'][0]['quality_checks']['natural_clear']=='fail'
     with pytest.raises(PromptGenerationError) as failure:
-        generate_prompts(demo_brand(),TOPICS,Quality(dict(groups=groups),candidate,labels=labels),plan_with_model=True,review_quality=True,max_repairs=0)
+        generate_prompts(demo_brand(),TOPICS,Quality(dict(groups=groups),candidate,labels=labels),plan_with_model=True,review_quality=True,max_repairs=0,parallel_reviews=parallel_reviews)
     output=failure.value.as_dict()
     assert output['candidate_prompt_set']['prompts'][0]['text']==candidate['prompts'][0]['text']
     assert not output['report']['passed']

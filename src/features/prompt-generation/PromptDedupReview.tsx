@@ -95,9 +95,10 @@ export default function PromptDedupReview({ result, busy, onCheck }: {
       !decisionOf(`${pair.left_id}/${pair.right_id}`, pair.left_id, pair.right_id) ? [index + 1] : []),
   })).filter(item => item.numbers.length > 1 && included(item.id) && rows.has(item.id));
 
-  const list = <ol className="b04-pairs">
+  const list = (history?: boolean) => <ol className="b04-pairs">
     {visiblePairs.map((pair, index) => {
       const pairKey = `${pair.left_id}/${pair.right_id}`;
+      if (history !== undefined && droppedPairs.has(pairKey) !== history) return null;
       const decision = decisionOf(pairKey, pair.left_id, pair.right_id);
       const strict = pair.similarity >= 0.9;
       const name = `${groupId}-${index}`;
@@ -154,7 +155,7 @@ export default function PromptDedupReview({ result, busy, onCheck }: {
 
   if (done) return <details className="b04-review is-done">
     <summary>{autoOnly ? "Cặp đã tự lọc" : "Cặp đã rà"} ({visiblePairs.length})</summary>
-    {list}
+    {list()}
   </details>;
 
   const missing = 30 - count;
@@ -170,7 +171,11 @@ export default function PromptDedupReview({ result, busy, onCheck }: {
           onClick={() => { setEditing(undefined); choose(item.id, null); }}>Bỏ {promptIdLabel(item.id, manualIds)}</button>
       </li>)}
     </ul>}
-    {list}
+    {!autoOnly && list(false)}
+    {droppedPairs.size > 0 && <details>
+      <summary>Cặp đã tự lọc ({visiblePairs.filter(pair => droppedPairs.has(`${pair.left_id}/${pair.right_id}`)).length})</summary>
+      {list(true)}
+    </details>}
     <div className="b04-review-footer">
       <p role="status">
         <strong>Đã chọn {decided}/{visiblePairs.length} cặp</strong>

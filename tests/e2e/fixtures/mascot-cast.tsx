@@ -21,7 +21,7 @@ function Cast() {
   const [round, setRound] = useState(0);
   const doc = useRef<HTMLDivElement>(null);
   const sidebar = location.search.includes("sidebar");
-  const home = new URLSearchParams(location.search).has("home");
+  const [home, setHome] = useState(() => new URLSearchParams(location.search).has("home"));
   const rooms = [{ id: "fixture", name: "Tòa soạn Sony Việt Nam với tên rất dài để kiểm tra", role: "owner" }] as Newsroom[];
   const trace: Trace[] = [];
   for (let index = 1; index <= round; index++) {
@@ -61,8 +61,8 @@ function Cast() {
   if (!sidebar) return content;
   return <div className="app-shell has-sidebar">
     <WorkspaceSidebar username="fixture" userRole="writer" rooms={rooms} activePage={home ? "home" : "articles"} hasWorkspace
-      canCreateArticle articleControls={home ? null : sidebarState} onSelectHome={noop} onSelectRoom={noop}
-      onCreateNewsroom={noop} onSelectArticles={noop} onArticleDocument={noop} onArticlePublish={noop}
+      canCreateArticle articleControls={home ? null : sidebarState} onSelectHome={() => setHome(true)} onSelectRoom={noop}
+      onCreateNewsroom={noop} onSelectArticles={() => setHome(false)} onArticleDocument={noop} onArticlePublish={noop}
       onSelectQuestions={noop} onOpenSources={noop} onOpenCalendar={noop} onOpenBrand={noop}
       onOpenProfile={noop} onOpenHelp={noop} onLogout={noop} onAcceptInvitation={noop} />
     <div className="main-shell">{content}</div>

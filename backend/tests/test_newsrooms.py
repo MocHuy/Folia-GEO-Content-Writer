@@ -877,6 +877,8 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
                 if "existingTopics" in notes:
                     assert notes["existingTopics"] == ["chọn trà thảo mộc cho người mới"]
                     assert "existingTopics" in kwargs["system"]
+                if notes.get("missingTopicCount"):
+                    return {"data": {"topics": ["Kết hợp trà thảo mộc với bánh nhẹ"]}}
                 return {"data": {
                     "topics": [
                         "Cách pha trà thảo mộc tại nhà — chuẩn vị",
@@ -936,6 +938,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
         "existingTopics": ["chọn trà thảo mộc cho người mới"],
     })
     assert again.status_code == 200, again.text
+    assert len(again.json()["topics"]) == 3
     assert "Chọn trà thảo mộc cho người mới" not in again.json()["topics"]
 
     # Web onboarding 11/12/2026: topics named a persona ("Minh chọn ...") or a brand app ("ĐồiMâyGo").
@@ -988,8 +991,41 @@ def test_topic_suggestion_drops_named_topics_and_asks_once_more():
     assert result["topics"] == ["Bảo quản đồ uống đá xay sau khi mua", "Chọn bánh ngọt ăn kèm cà phê",
                                 "Đặt đồ uống mang đi cho nhóm"]
     assert len(client.calls) == 2 and "rejectedTopics" not in client.calls[0]
+    assert client.calls[1]["acceptedTopics"] == ["Bảo quản đồ uống đá xay sau khi mua"]
+    assert client.calls[1]["missingTopicCount"] == 2
     assert [row["topic"] for row in client.calls[1]["rejectedTopics"]] == [
         "Minh chọn bánh ngọt kèm cà phê sau giờ làm", "Đặt đồ uống qua ứng dụng ĐồiMâyGo"]
+
+
+@pytest.mark.parametrize("can_fill", [True, False])
+def test_topic_suggestion_requests_missing_topic_without_returning_partial_list(can_fill):
+    from backend.api.errors import ApiError
+    from backend.newsrooms import suggest_newsroom_topics
+
+    initial = ["Chọn cà phê rang cho pha phin", "Pha cà phê phin tại nhà"]
+    additional = "Bảo quản cà phê hạt tránh ẩm"
+    calls = []
+
+    class Client:
+        def json(self, **kwargs):
+            notes = json.loads(kwargs["user"])
+            calls.append(notes)
+            if len(calls) == 1:
+                return {"data": {"topics": [*initial, initial[0]]}}
+            assert notes["acceptedTopics"] == initial
+            assert notes["missingTopicCount"] == 1
+            assert kwargs["schema"]["properties"]["topics"]["maxItems"] == 2
+            return {"data": {"topics": [additional] if can_fill else [initial[0]]}}
+
+    body = {"brand": {"name": "Quán Mẫu", "description": "Cà phê rang và pha tại nhà."}}
+    if can_fill:
+        assert suggest_newsroom_topics(body, Client())["topics"] == [*initial, additional]
+        assert len(calls) == 2
+    else:
+        with pytest.raises(ApiError, match="chưa tìm đủ 3") as error:
+            suggest_newsroom_topics(body, Client())
+        assert error.value.status == 502
+        assert len(calls) == 3
 
 
 def test_topic_suggestion_keeps_one_topic_per_opening_verb():
@@ -1142,3 +1178,58 @@ def test_shop_feedback_topics_are_caught_in_any_trade(topic):
     from backend.newsrooms import _SERVICE_FEEDBACK_RE
 
     assert _SERVICE_FEEDBACK_RE.search(topic)
+
+
+def test_question_workspace_can_request_five_topic_suggestions():
+    from backend.newsrooms import suggest_newsroom_topics
+    from backend.api.errors import ApiError
+
+    class Client:
+        origin = "fixture"
+
+        def json(self, **request):
+            assert request["schema"]["properties"]["topics"]["minItems"] == 5
+            assert "Đề xuất 5 chủ đề" in request["system"]
+            return {"data": {"topics": [
+                "Chọn khăn giấy mềm cho bé",
+                "Dùng giấy ăn trong bữa tối",
+                "Bảo quản khăn giấy khỏi ẩm",
+                "So sánh độ dai giấy ăn",
+                "Nhận biết giấy ăn ít bụi",
+                "Gấp khăn giấy trang trí bàn",
+            ]}}
+
+    body = {"brand": {"name": "Nếp Nhà", "description": "Khăn giấy và giấy ăn"}, "suggestionCount": 5}
+    assert len(suggest_newsroom_topics(body, Client())["topics"]) == 5
+    with pytest.raises(ApiError) as exc:
+        suggest_newsroom_topics(dict(body, suggestionCount=6), Client())
+    assert exc.value.status == 400
+
+
+def test_five_topic_suggestions_keep_distinct_needs_with_the_same_verb():
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def json(self, **request):
+            return {"data": {"topics": [
+                "Chọn khăn giấy mềm cho bé",
+                "Chọn giấy ăn dai cho tiệc",
+                "Dùng giấy ăn trong bữa tối",
+                "Bảo quản khăn giấy khỏi ẩm",
+                "Nhận biết giấy ăn ít bụi",
+            ]}}
+
+    result = suggest_newsroom_topics({"brand": {"name": "Nếp Nhà"}, "suggestionCount": 5}, Client())
+    assert len(result["topics"]) == 5
+    assert sum(topic.startswith("Chọn") for topic in result["topics"]) == 2
+
+
+def test_short_topic_suggestion_batch_returns_valid_choices_instead_of_an_error():
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def json(self, **request):
+            return {"data": {"topics": ["Chọn khăn giấy mềm cho bé", "Góp ý về nhân viên cửa hàng"]}}
+
+    result = suggest_newsroom_topics({"brand": {"name": "Nếp Nhà"}, "suggestionCount": 5}, Client())
+    assert result["topics"] == ["Chọn khăn giấy mềm cho bé"]

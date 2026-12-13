@@ -15,7 +15,7 @@ import { ManageNewsroomMembers, NewsroomMembers } from "../newsrooms/members/New
 import ArticleComposer from "../articles/ArticleComposer";
 import { ContentCalendar } from "../articles/ContentCalendar";
 import type { Newsroom } from "../newsrooms/types";
-import type { Brand, Workspace } from "../../types";
+import type { Article, Brand, Workspace } from "../../types";
 import { api } from "../../api";
 import { newsroomDisplayName, newsroomWebsite } from "../../app/newsroomIdentity";
 
@@ -44,6 +44,10 @@ export default function WorkspaceHome({
   accountName,
   rooms,
   activeRoomId,
+  workspace,
+  workspaceError,
+  workspaceConnected,
+  onArticleCreated,
   loadError,
   creating = false,
   onCreatingChange,
@@ -56,6 +60,10 @@ export default function WorkspaceHome({
   accountName?: string;
   rooms?: Newsroom[];
   activeRoomId?: string | null;
+  workspace: Workspace | null;
+  workspaceError?: string;
+  workspaceConnected: boolean;
+  onArticleCreated: (article: Article) => void;
   loadError?: string;
   creating?: boolean;
   onCreatingChange?: (creating: boolean) => void;
@@ -68,13 +76,11 @@ export default function WorkspaceHome({
     rooms?.find((item) => item.id === activeRoomId) ??
     rooms?.[0];
   const [overview, setOverview] = useState<{ id: string; data?: Overview }>();
-  const [roomWorkspace, setRoomWorkspace] = useState<{ id: string; data?: Workspace }>();
   const [drawer, setDrawer] = useState<"profile" | "activity" | null>(null);
   const [membersRevision, setMembersRevision] = useState(0);
   const profileOpen = drawer === "profile";
   const activityOpen = drawer === "activity";
   const brand = overview?.id === room?.id ? overview?.data : undefined;
-  const activeWorkspace = roomWorkspace?.id === room?.id ? roomWorkspace?.data : undefined;
   const title = room && newsroomDisplayName(room.name, brand?.name);
   const website = newsroomWebsite(brand?.website || room?.name || "");
   const canCreateInSelected = !!room && room.role !== "reviewer";
@@ -89,16 +95,6 @@ export default function WorkspaceHome({
       })
       .catch(() => {
         if (!controller.signal.aborted) setOverview({ id });
-      });
-    api<Workspace>("/workspace", {
-      signal: controller.signal,
-      headers: { "X-Folio-Newsroom": id },
-    })
-      .then((data) => {
-        if (!controller.signal.aborted) setRoomWorkspace({ id, data });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setRoomWorkspace({ id });
       });
     return () => controller.abort();
   }, [room?.id]);
@@ -123,6 +119,7 @@ export default function WorkspaceHome({
       <h1 className="sr-only">Trang chủ</h1>
       {creating && rooms && !loadError ? (
         <NewsroomOnboarding
+          displayName={displayName}
           isFirstTime={rooms.length === 0}
           onCancel={rooms.length > 0 ? stopCreating : undefined}
           onCreated={openRoom}
@@ -169,14 +166,14 @@ export default function WorkspaceHome({
           <div className={`workspace-home-stage${profileOpen || activityOpen ? " is-drawer-open" : ""}`}>
             <div className="workspace-home-composer-col">
               {canCreateInSelected ? (
-                activeWorkspace ? (
+                workspace ? (
                   <ArticleComposer
                     key={room.id}
-                    data={activeWorkspace}
-                    connected={true}
+                    data={workspace}
+                    connected={workspaceConnected}
                     newsroomId={room.id}
                     embedded
-                    onCreated={(article) => navigate(`newsrooms/${room.id}/articles/${article.id}`)}
+                    onCreated={onArticleCreated}
                     onOpenSources={() => navigate(`newsrooms/${room.id}/knowledge`)}
                     onOpenQuestions={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
                     onOpenCalendar={() => setDrawer("activity")}
@@ -184,22 +181,24 @@ export default function WorkspaceHome({
                   />
                 ) : (
                   <div className="workspace-home-composer-loading" role="status">
-                    Đang tải khung tạo bài viết cho {title}…
+                    {workspaceError ? `Chưa tải được tòa soạn. ${workspaceError}` : `Đang tải khung tạo bài viết cho ${title}…`}
                   </div>
                 )
               ) : (
                 <section className="workspace-home-reviewer-card">
                   <h3>Chế độ duyệt bài</h3>
                   <p>
-                    Tài khoản của bạn đang có quyền duyệt bài trong {title}. Mở danh sách bài viết để xem và duyệt bản thảo.
+                    {workspace?.articles.length
+                      ? `Mở danh sách bài viết để xem và duyệt bản thảo trong ${title}.`
+                      : `Khi có bản thảo trong ${title}, bạn có thể mở danh sách để xem và duyệt bài.`}
                   </p>
-                  <button
+                  {!!workspace?.articles.length && <button
                     type="button"
                     className="button button-primary"
                     onClick={() => navigate(`newsrooms/${room.id}`)}
                   >
                     Mở danh sách bài viết <ArrowRight size={15} aria-hidden="true" />
-                  </button>
+                  </button>}
                 </section>
               )}
             </div>
@@ -227,13 +226,13 @@ export default function WorkspaceHome({
                               <CalendarDays size={15} aria-hidden="true" /> Lịch nội dung
                             </h2>
                           </div>
-                          {activeWorkspace ? (
+                          {workspace ? (
                             <ContentCalendar key={room.id} newsroomId={room.id}
-                              aiConfigured={activeWorkspace.mode === "ai-enabled"}
+                              aiConfigured={workspace.mode === "ai-enabled"}
                               openPrompts={() => navigate(`newsrooms/${room.id}/prompt-dedup`)} />
                           ) : (
                             <p className="content-calendar-note" role="status">
-                              {roomWorkspace?.id === room.id ? "Chưa tải được dữ liệu tòa soạn. Hãy tải lại trang." : "Đang tải dữ liệu tòa soạn…"}
+                              {workspaceError ? "Chưa tải được dữ liệu tòa soạn." : "Đang tải dữ liệu tòa soạn…"}
                             </p>
                           )}
                         </aside>
@@ -318,6 +317,7 @@ export default function WorkspaceHome({
         </p>
       ) : (
         <NewsroomOnboarding
+          displayName={displayName}
           isFirstTime
           onCreated={openRoom}
           navigate={navigate}

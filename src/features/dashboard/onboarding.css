@@ -966,55 +966,78 @@
   font-size: 11.5px;
 }
 
-/* Full-screen welcome splash after creating a newsroom */
+/* A brief welcome while the server prepares the customer's questions. */
 .onboarding-welcome-splash {
   position: fixed;
   inset: 0;
   z-index: 200;
   display: grid;
   place-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+  grid-template-columns: minmax(0, 1fr);
 }
-
 .onboarding-welcome-inner {
+  width: min(100%, 680px);
   display: grid;
   justify-items: center;
-  gap: 14px;
+  gap: 24px;
+  margin-block: auto;
   text-align: center;
+  overflow-wrap: anywhere;
 }
-
-.onboarding-welcome-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--paper);
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+.onboarding-welcome-mascots {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  padding-top: 12px;
 }
-
-.onboarding-welcome-brand .brand-mark {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
+.onboarding-welcome-mascots img {
+  width: min(14vw, 64px);
+  height: auto;
+  transform-origin: center bottom;
 }
-
 .onboarding-welcome-title {
   margin: 0;
-  font-family: var(--article-font);
-  font-size: clamp(26px, 3.2vw, 36px);
-  font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
-  color: var(--paper);
+  font: 500 clamp(32px, 4vw, 40px)/1.2 var(--article-font);
+  text-wrap: balance;
 }
-
-.onboarding-welcome-sub {
-  margin: 0;
-  color: color-mix(in srgb, var(--paper) 68%, transparent);
-  font-size: 13.5px;
+.onboarding-welcome-room { margin: 8px 0 0; color: var(--muted); font-size: 16px; }
+.onboarding-welcome-room strong { color: var(--ink); font-weight: 500; }
+.onboarding-welcome-job {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+.onboarding-welcome-job strong { font-weight: 500; }
+.onboarding-welcome-job-icon { display: flex; }
+.onboarding-welcome-job[data-phase="done"] { color: var(--green); }
+.onboarding-welcome-job[data-phase="error"] { color: var(--red); }
+.onboarding-welcome-job p { width: 100%; margin: 0; color: var(--muted); font-size: 13px; }
+.onboarding-welcome-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.onboarding-welcome-guide li { display: grid; justify-items: center; gap: 8px; }
+.onboarding-welcome-guide strong { display: block; margin-bottom: 4px; color: var(--ink); font-size: 13px; font-weight: 600; }
+@media (max-width: 600px) {
+  .onboarding-welcome-splash { padding: 16px; }
+  .onboarding-welcome-guide { width: auto; grid-template-columns: 1fr; gap: 12px; text-align: left; }
+  .onboarding-welcome-guide li { grid-template-columns: 16px 1fr; align-items: center; justify-items: start; }
 }
 
 @keyframes onboarding-welcome-in {
@@ -1028,10 +1051,21 @@
   }
 }
 
+@keyframes onboarding-welcome-hop {
+  0%, 58%, 100% { transform: translateY(0) scale(1); }
+  12%, 48% { transform: translateY(1px) scale(1.05, 0.95); }
+  30% { transform: translateY(-12px) scale(0.98, 1.02); }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .onboarding-welcome-inner {
     animation: onboarding-welcome-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
+  .onboarding-welcome-mascots img { animation: onboarding-welcome-hop 1.4s ease-in-out 2; }
+  .onboarding-welcome-mascots img:nth-child(2) { animation-delay: 120ms; }
+  .onboarding-welcome-mascots img:nth-child(3) { animation-delay: 240ms; }
+  .onboarding-welcome-mascots img:nth-child(4) { animation-delay: 360ms; }
+  .onboarding-welcome-mascots img:nth-child(5) { animation-delay: 480ms; }
 }
 
 @keyframes onboarding-spin {
@@ -1206,6 +1240,8 @@
 }
 
 /* Step 3: Personas summary & edit */
+.onboarding-personas-card .onboarding-card-bar { flex-wrap: wrap; }
+.onboarding-personas-card .onboarding-card-actions { flex-wrap: wrap; flex-shrink: 1; }
 .onboarding-persona-summary {
   margin: 0;
   display: grid;

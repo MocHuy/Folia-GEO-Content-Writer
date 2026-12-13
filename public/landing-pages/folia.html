@@ -43,6 +43,14 @@
     html {
       -webkit-text-size-adjust: 100%;
       scroll-behavior: auto;
+      scrollbar-width: none;
+    }
+
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
     }
 
     body {
@@ -119,6 +127,9 @@
     .page {
       position: relative;
       z-index: 10;
+      /* Parked foreground artwork must not extend the document below the footer.
+         clip preserves the section layout without creating a nested scroller. */
+      overflow: clip;
     }
 
     /* ============================================================= type */
@@ -2114,14 +2125,12 @@
       overflow-y: visible;
     }
 
-    /* the host for whichever chapter currently owns the near plane — no box of
-   its own, since every stage it holds is position:fixed to the viewport */
+    /* Clip active and retiring artwork at the viewport, including its downward
+       exit motion, so those fixed layers cannot extend the document scroll. */
     #fg-sky {
       position: fixed;
-      left: 0;
-      top: 0;
-      width: 0;
-      height: 0;
+      inset: 0;
+      overflow: clip;
       z-index: 52;
       pointer-events: none;
     }
