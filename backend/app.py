@@ -193,6 +193,13 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.calendar_model_evaluation = CalendarModelEvaluation(ai_client)
     from .brand_acceptance_trial import BrandModelEvaluation
     app.state.brand_model_evaluation = BrandModelEvaluation(ai_client, embedding_factory=embedding_factory)
+    from .domains.knowledge.evaluation_job import KnowledgeEvaluationJob
+    app.state.knowledge_evaluation = KnowledgeEvaluationJob()
+    from .domains.knowledge.model_evaluation import KnowledgeEvaluation
+    from .domains.knowledge.factcheck_evaluation import FactCheckEvaluation
+    app.state.knowledge_model_evaluation = KnowledgeEvaluation(ai_client)
+    app.state.factcheck_evaluation = FactCheckEvaluation(client=ai_client)
+
 
     @app.exception_handler(ApiError)
     async def api_error(request, error):
@@ -219,7 +226,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     parsed = urlparse(origin)
                     allowed = (
                         parsed.hostname in ("localhost", "127.0.0.1")
-                        and parsed.port in (5173, 3001, request.url.port)
+                        and parsed.port in (5173, 5174, 3001, request.url.port)
                     )
                 except ValueError:
                     allowed = False
@@ -229,7 +236,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     )
         with ExitStack() as scope:
             if request.url.path.startswith("/api/") and request.url.path not in (
-                "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me"
+                "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me",
+                "/api/auth/check", "/api/auth/otp", "/api/auth/invitation"
             ):
                 user = auth.user(request.cookies.get(COOKIE))
                 if not user:
@@ -250,7 +258,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                             path = request.url.path[5:]
                             role = "owner" if path == "articles" or path.startswith(("articles/", "publication-jobs/")) else "writer"
                         user = {**user, "role": role, "newsroomRole": newsroom_role,
-                                "canPublish": membership["canPublish"], "newsroomId": newsroom_id}
+                                "canPublish": membership["canPublish"], "newsroomId": newsroom_id,
+                                "newsroomOwner": membership["owner"]}
                     authorize(user, request.url.path[5:], request.method)
                 except ApiError as error:
                     return JSONResponse({"error": error.message}, status_code=error.status)

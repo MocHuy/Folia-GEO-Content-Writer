@@ -69,10 +69,31 @@ def test_search_persists_only_selected_sources_in_the_target_article(tmp_path, m
     app = create_app(tmp_path / 'scope.db', initial_state=state(), research_client=research)
     approve_fixture_domain(app, research)
     chosen, rejected = page('chosen'), page('rejected')
-    monkeypatch.setattr(research, 'search_topic', lambda query: {'sources': [chosen], 'allSources': [chosen, rejected]})
+    monkeypatch.setattr(research, 'search_topic', lambda query, **kwargs: {'sources': [chosen], 'allSources': [chosen, rejected]})
     app.state.api_handlers.dispatch('research/search', 'POST', {'query': 'coffee', 'articleId': 'a'}, LEAD)
     assert {s['id'] for s in app.state.store.state['sources']} == {'chosen'}
     assert {s['id'] for s in sources_for_article(app.state.store.state['articles'][0], app.state.store.state)} == {'chosen'}
+
+
+def test_search_cannot_reattach_source_removed_during_search(tmp_path, monkeypatch):
+    research = ResearchService(fetcher=fetcher(handler))
+    initial = state()
+    source = page('chosen')
+    attach(initial['articles'][0], source)
+    app = create_app(tmp_path / 'scope.db', initial_state=initial, research_client=research)
+    service = SourceManagement(app.state.store)
+
+    def search(query, *, source_filter):
+        assert source_filter(source)
+        [row] = service.listing()['urls']
+        service.mutate_member(dict(articleId='a', membershipId=row['id'], token=row['token'], action='remove'), LEAD)
+        return {'sources': [source]}
+
+    monkeypatch.setattr(research, 'search_topic', search)
+    result = app.state.api_handlers.dispatch('research/search', 'POST', {'query': 'coffee', 'articleId': 'a'}, LEAD)
+    assert not result['sources']
+    assert not service.listing()['urls']
+    assert not sources_for_article(app.state.store.state['articles'][0], app.state.store.state)
 
 
 def test_brand_checkbox_cannot_make_external_url_shared(tmp_path):
@@ -214,6 +235,43 @@ def test_recheck_keeps_six_citation_sources_and_appends_manual_sources(tmp_path,
     assert len(result['evidenceSources']) == 6 + int(extra)
     assert result['content'] == before['content'] and result['citations'] == before['citations']
     assert not [i for i in validate_article(result)['issues'] if i['rule_id'] == 'compliance-citation']
+
+
+@pytest.mark.parametrize('action', ['edit', 'recheck'])
+def test_edit_or_recheck_keeps_existing_citation_but_excludes_removed_evidence(tmp_path, action):
+    from fastapi.testclient import TestClient
+    from backend.n4_demo import FixtureClient, run_demo
+    from backend.agent.content import digest
+
+    app = create_app(tmp_path / 'recheck-removed.db', FixtureClient(), tick_seconds=100)
+    article = run_demo()
+    first, second = page('first'), page('second')
+    article.update(id='pinned', engine='ai', model='fixture', status='review', sourceIds=['first', 'second'],
+                   evidenceSources=[first, second], citations=[])
+    citation = dict(sourceId='first', chunkId=first['chunks'][0]['id'], location='content.0.paragraphs.0')
+    article['citations'].append(citation)
+    article['content'][0]['paragraphs'][0] = 'Đoạn văn có trích dẫn. [1]'
+    app.state.store.state['articles'].append(article)
+    service = SourceManagement(app.state.store)
+    row = service.member(article, 'legacy:first')
+    service.mutate_member(dict(articleId='pinned', membershipId=row['id'], token=digest(row), action='remove'),
+                          {'username': 'user', 'role': 'writer'})
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json={'username': 'user', 'password': '123'}).status_code == 200
+    payload = {}
+    if action == 'edit':
+        payload = dict(content=article['content'], contentVersion=article['contentVersion'], citations=[citation])
+        new_citation = {**citation, 'location': 'excerpt'}
+        rejected = client.post('/api/articles/pinned/edit', json={**payload, 'citations': [citation, new_citation]})
+        assert rejected.status_code == 400, rejected.text
+    response = client.post(f'/api/articles/pinned/{action}', json=payload)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result['sourceIds'] == ['first', 'second']
+    assert result['content'][0]['paragraphs'][0].endswith('[1]')
+    assert result['citations'] == [citation]
+    assert [s['id'] for s in result['evidenceSources']] == ['second']
+    assert [s['id'] for s in result['evidenceHistory']] == ['first']
 
 
 def test_reattach_keeps_marker_order_and_pinned_snapshot():

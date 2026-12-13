@@ -79,6 +79,8 @@ def reasons(a):
 
 def can_approve(a):
     errors = []
+    if (a.get('researchConsent') or {}).get('status') == 'pending':
+        errors.append('Đang chờ quyết định tìm nguồn bổ sung.')
     if a["status"] != "review":
         errors.append("Bài chưa ở trạng thái chờ duyệt.")
     if not a.get("aiDisclosure"):

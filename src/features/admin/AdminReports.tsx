@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, RefreshCw, X } from "lucide-react";
+import { ChevronRight, ExternalLink, RefreshCw, X } from "lucide-react";
 import { PageHeading } from "../../components";
 import { editorialCaseHash } from "./EditorialCaseReview";
 import { calendarMemoryHash } from "./CalendarModelEvaluation";
@@ -43,7 +43,7 @@ export function ErrorLog() {
           ))}</tbody>
         </table>
       </div>}
-      {selected && <OperationRunDetails key={selected} runId={selected} admin />}
+      {selected && <OperationRunDetails key={selected} runId={selected} />}
     </section>
   );
 }
@@ -411,6 +411,10 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
             {domains.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
+        <a className="button button-secondary" href="http://localhost:8801/" target="_blank" rel="noopener noreferrer"
+          title="Mở kho snapshot có phân loại trang trong tab mới">
+          <ExternalLink size={15} aria-hidden="true" /> Mở kho snapshot
+        </a>
         <button type="button" className="button button-secondary" disabled={loading}
           onClick={() => { refresh(); setReloads(value => value + 1); }}>
           <RefreshCw size={15} /> Tải lại

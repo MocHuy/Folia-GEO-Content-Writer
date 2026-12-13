@@ -14,7 +14,7 @@ PASSWORD = "password123"
 def login(app, username):
     client = TestClient(app, base_url="http://localhost")
     credentials = {"username": username, "password": PASSWORD}
-    assert client.post("/api/auth/register", json=credentials).status_code == 201
+    app.state.auth.register(username, PASSWORD)
     assert client.post("/api/auth/login", json=credentials).status_code == 200
     return client
 

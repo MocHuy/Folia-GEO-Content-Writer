@@ -1,5 +1,6 @@
 """Local role accounts and revocable SQLite-backed browser sessions."""
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -10,7 +11,8 @@ import time
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from .api.errors import ApiError
+from .api.errors import ApiError, text
+from . import account_email as mail
 
 COOKIE = "folio_session"
 SESSION_SECONDS = 12 * 60 * 60
@@ -22,11 +24,15 @@ def account_matches(user, username):
     return bool(username) and username in (user["username"], user.get("previousUsername"))
 
 
+def require_article_delete_owner(user):
+    if (not user or not user.get('newsroomId') or user.get('newsroomRole') != 'owner'
+            or user.get('newsroomOwner') != user['username']):
+        raise ApiError(403, 'Chỉ chủ tòa soạn được xóa bài viết.')
+
+
 def authorize(user, path, method):
     """Deny ungranted mutations even when called outside the frontend."""
     role = user["role"]
-    if (path == 'operations' or path.startswith('operations/')) and method == 'GET':
-        return
     if path.startswith("admin/"):
         if role != "admin":
             raise ApiError(403, "Chỉ quản trị viên được truy cập khu quản trị.")
@@ -62,6 +68,9 @@ def authorize(user, path, method):
         if method != "GET" and role not in {"owner", "writer"}:
             raise ApiError(403, "Tài khoản không có quyền bắt đầu hoặc tiếp tục lần đo.")
         return
+    if method == 'DELETE' and re.fullmatch(r'articles/[^/]+', path):
+        require_article_delete_owner(user)
+        return
     if role == "owner":
         return
     if role not in {"writer", "reviewer", "admin"}:
@@ -91,7 +100,7 @@ def authorize(user, path, method):
         action = path.rsplit("/", 1)[-1]
         if action == "passage-note" and role in {"writer", "reviewer"} and user.get("newsroomId"):
             return
-        allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"run", "edit", "revise", "recheck", "refresh", "refresh-restore", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
+        allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"claim-preview", "claim-save", "run", "edit", "revise", "recheck", "refresh", "refresh-restore", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
     elif path.startswith('sources/') and method == 'DELETE':
@@ -109,7 +118,10 @@ def authorize(user, path, method):
 class Auth:
     def __init__(self, store):
         self.store = store
+        self.send_mail = mail.gmail_sender({})
+        self.public_url = "http://localhost:5174"
         with store.connect() as db:
+            mail.initialize_accounts(db)
             for username, role in DEFAULT_ACCOUNTS.items():
                 if not db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
                     salt = secrets.token_bytes(16)
@@ -179,9 +191,11 @@ class Auth:
             raise ApiError(403, "Mật khẩu không đúng.")
 
     def login(self, username, password):
-        if not isinstance(username, str) or not isinstance(password, str) or len(username) > 100 or len(password) > 1000:
+        if not isinstance(username, str) or not isinstance(password, str) or len(username) > 254 or len(password) > 1000:
             raise ApiError(400, "Thông tin đăng nhập không hợp lệ.")
         with self.store.connect() as db:
+            identifier = username.strip().removeprefix("@")
+            username = mail.find_email(db, identifier.lower()) if "@" in identifier else mail.find_handle(db, identifier)
             row = db.execute("SELECT salt, password_hash, role FROM users WHERE username=? AND role!='retired'", (username,)).fetchone()
             valid = row is not None and hmac.compare_digest(self._hash(password, row[0]), row[1])
             if not valid:
@@ -190,30 +204,55 @@ class Auth:
             now = int(time.time())
             db.execute("DELETE FROM sessions WHERE expires_at<=?", (now,))
             db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (self._token_hash(token), username, now + SESSION_SECONDS))
-        return token, {"username": username, "role": row[2]}
+            profile = self.profile(db, username, row[2])
+        return token, profile
 
-    def register(self, username, password):
-        if not isinstance(username, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}", username):
+    @staticmethod
+    def profile(db, username, role):
+        row = db.execute("SELECT display_name FROM account_profiles WHERE username=?", (username,)).fetchone()
+        user = {"username": username, "role": role}
+        if row:
+            user["displayName"] = row[0]
+        return user
+
+    def register(self, username, password, *, registration=None):
+        if not isinstance(username, str) or not mail.HANDLE.fullmatch(username):
             raise ApiError(400, "Tên tài khoản cần 3-32 ký tự chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.")
         if not isinstance(password, str) or not 8 <= len(password) <= 1000:
             raise ApiError(400, "Mật khẩu cần ít nhất 8 ký tự.")
+        if registration is not None:
+            address = mail.email_address(registration.get("email"))
+            display_name = text(registration.get("displayName"), "Tên hiển thị", 1, 80)
+            code = text(registration.get("otp"), "Mã OTP", 6, 6)
         salt = secrets.token_bytes(16)
         digest = self._hash(password, salt)
         with self.store.connect() as db:
-            result = db.execute(
-                "INSERT INTO users (username, salt, password_hash, role) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING username",
-                (username, salt, digest, "member"),
-            ).fetchone()
-        if not result:
-            raise ApiError(409, "Tên tài khoản đã được sử dụng.")
-        return {"username": username}
+            db.execute("BEGIN IMMEDIATE")
+            if mail.find_handle(db, username):
+                raise ApiError(409, "Mã tài khoản đã được sử dụng.")
+            if registration is not None:
+                if mail.find_email(db, address):
+                    raise ApiError(409, "Email đã được sử dụng.")
+                if registration.get("invitation"):
+                    invitation = mail.preview_invitation(db, registration["invitation"])
+                    if invitation["email"] != address:
+                        raise ApiError(403, "Hãy dùng đúng email được mời.")
+            if registration is None or mail.verify_code(db, address, code):
+                db.execute("INSERT INTO users (username, salt, password_hash, role) VALUES (?, ?, ?, ?)",
+                           (username, salt, digest, "member"))
+                if registration is not None:
+                    db.execute("INSERT INTO account_profiles VALUES (?, ?, ?)", (username, address, display_name))
+                    mail.attach_invitations(db, address, username)
+                return {"username": username}
+        # Commit the failed attempt before returning the error.
+        raise ApiError(400, "Mã OTP chưa đúng. Hãy kiểm tra lại email.")
 
     def user(self, token):
         if not token:
             return None
         with self.store.connect() as db:
             row = db.execute("SELECT users.username, users.role FROM sessions JOIN users USING (username) WHERE token_hash=? AND expires_at>? AND users.role!='retired'", (self._token_hash(token), int(time.time()))).fetchone()
-        return {"username": row[0], "role": row[1]} if row else None
+            return self.profile(db, row[0], row[1]) if row else None
 
     def logout(self, token):
         if token:
@@ -222,11 +261,34 @@ class Auth:
 
 
 def register_auth_routes(app, auth):
+    from .api.routers.dependencies import parse_body
+
     @app.post("/api/auth/register", status_code=201)
     async def register(request: Request):
-        from .api.routers.dependencies import parse_body
         body = await parse_body(request, max_size=4096)
-        return auth.register(body.get("username"), body.get("password"))
+        return await asyncio.to_thread(auth.register, body.get("username"), body.get("password"), registration=body)
+
+    @app.post("/api/auth/otp")
+    async def otp(request: Request):
+        body = await parse_body(request, max_size=4096)
+        return await asyncio.to_thread(mail.issue_code, auth, body.get("email"))
+
+    @app.post("/api/auth/check")
+    async def check(request: Request):
+        body = await parse_body(request, max_size=4096)
+        with auth.store.connect() as db:
+            if "email" in body:
+                return {"available": not mail.find_email(db, mail.email_address(body["email"]))}
+            handle = text(body.get("username"), "Mã tài khoản", 3, 32)
+            if not mail.HANDLE.fullmatch(handle):
+                raise ApiError(400, "Mã tài khoản không hợp lệ.")
+            return {"available": not mail.find_handle(db, handle)}
+
+    @app.post("/api/auth/invitation")
+    async def invitation(request: Request):
+        body = await parse_body(request, max_size=4096)
+        with auth.store.connect() as db:
+            return mail.preview_invitation(db, body.get("token"))
 
     @app.post("/api/auth/login")
     async def login(request: Request):

@@ -22,6 +22,8 @@ export default function ArticleDocument({
   approvalCurrent,
   pendingSections,
   reviewItems = [],
+  claims = [],
+  onClaim,
 }: {
   article: Pick<
     Article,
@@ -45,8 +47,10 @@ export default function ArticleDocument({
   approvalCurrent?: boolean;
   pendingSections?: Set<string>;
   reviewItems?: EditorItem[];
+  claims?: Claim[];
+  onClaim?: (id: string) => void;
 }) {
-  function text(value: string) {
+  function text(value: string, location: string) {
     return value.split(/(\[\d+\])/g).map((part, index) => {
       if (/^\[\d+\]$/.test(part)) {
         const source = sources.find(
@@ -65,6 +69,29 @@ export default function ArticleDocument({
         ) : (
           part
         );
+      }
+      const matches = highlight ? claims.filter(c => c.text &&
+        c.location?.path.replace(/\.sentence\.\d+$/, '') === location && part.includes(c.text)) : [];
+      if (matches.length) {
+        const pieces = [];
+        let offset = 0;
+        const spans = matches.map(c => ({ c, start: part.indexOf(c.text) })).sort((a, b) => a.start - b.start);
+        for (const { c, start } of spans) {
+          if (start < offset) continue;
+          pieces.push(part.slice(offset, start));
+          const checking = running && activity?.claimIds?.includes(c.id);
+          const state = checking ? 'checking' : c.checked ? c.verdict : 'pending';
+          const label = checking ? 'Đang đối chiếu lại với nguồn' : !c.checked ? 'Chờ kiểm chứng' :
+            (c.verdict === 'supported' ? 'Có bằng chứng hỗ trợ' : c.verdict === 'contradicted' ? 'Mâu thuẫn với bằng chứng' : 'Chưa đủ bằng chứng') +
+            (c.reused ? '. Giữ kết quả còn hiệu lực, không gọi kiểm lại' : '. Đã đối chiếu trong lượt này');
+          pieces.push(<mark key={c.id} className={`claim-verdict claim-verdict-${state}`} title={label}
+            data-active-claim={activeClaim?.id === c.id ? 'true' : undefined}>
+            {c.text}<button type="button" className="claim-detail-button" aria-label={`${label}. Xem kiểm chứng: ${c.text}`} onClick={() => onClaim?.(c.id)}>{checking ? '◌' : c.reused ? '↺' : 'ⓘ'}</button>
+          </mark>);
+          offset = start + c.text.length;
+        }
+        pieces.push(part.slice(offset));
+        return <span key={index}>{pieces}</span>;
       }
       if (!highlight || !activeClaim?.text || !part.includes(activeClaim.text))
         return part;
@@ -113,7 +140,7 @@ export default function ArticleDocument({
           agent={agent}
           revising={activity?.revising}
         >
-          {text(value)}
+          {text(value, location)}
         </AgentDocumentMark>
         <AgentReviewNotes notes={notes} />
       </>
@@ -131,6 +158,10 @@ export default function ArticleDocument({
       <div className="document-topline">
         <span>{documentLabel}</span>
       </div>
+      {highlight && claims.length > 0 && <p className="claim-color-legend" aria-label="Chú giải kiểm chứng">
+        <span data-state="supported">Xanh: có bằng chứng</span><span data-state="contradicted">Đỏ: mâu thuẫn</span>
+        <span data-state="unverifiable">Vàng: chưa đủ căn cứ</span><span>Viền chấm: đang kiểm; ↺: giữ kết quả còn hiệu lực</span>
+      </p>}
       <article className="prose">
         {article.excerpt && (
           <p className="document-lede" data-location="excerpt">

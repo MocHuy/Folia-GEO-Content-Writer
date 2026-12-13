@@ -16,7 +16,7 @@ CONTACT_DETAIL = re.compile(r'@|https?://|(?:\+?\d[ .()-]*){8,}', re.I)
 def active_notes(state):
     cutoff = datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)
     return [note for note in state.get('brandMemory', [])
-            if datetime.fromisoformat(note['updatedAt']) > cutoff]
+            if datetime.fromisoformat(note['updatedAt'].replace('Z', '+00:00')) > cutoff]
 
 
 def purge_expired_notes(store):

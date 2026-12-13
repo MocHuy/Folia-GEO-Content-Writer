@@ -13,7 +13,6 @@ export type Status =
   | "failed_budget"
   | "failed";
 export type Page =
-  | "operations"
   | "knowledge"
   | "brand-workflow"
   | "prompt-dedup"
@@ -21,7 +20,7 @@ export type Page =
   | "articles"
   | "preview"
   | "profile";
-export type AdminPage = "users" | "agents" | "usage" | "errors" | "evaluations";
+export type AdminPage = "users" | "agents" | "usage" | "operations" | "errors" | "evaluations";
 export type NavigationPage = Page | AdminPage | "home" | "newsrooms" | "collaboration";
 export type TrustTier = "A" | "B" | "C";
 
@@ -87,6 +86,8 @@ export interface EvidenceChunk {
 }
 
 export interface Source {
+  effectiveTrustTier?: TrustTier | null;
+  sourceCredibility?: SourceCredibility;
   id: string;
   title: string;
   author?: string | null;
@@ -155,6 +156,7 @@ export interface ClaimEvidenceItem {
 }
 
 export interface Claim {
+  reused?: boolean;
   id: string;
   unitId?: string;
   claimType?: "numerical" | "quantitative" | "comparative" | "qualitative";
@@ -231,12 +233,49 @@ export interface ActivityPage {
   reason?: string;
 }
 
+export interface SourceCredibility {
+  errorCode?: string;
+  cacheHit?: boolean;
+  knownWeight?: number;
+  attempts?: { attempt: number; repair: boolean; durationMs: number; status: string; code?: string;
+    issues?: { criterion?: string; field?: string; issue?: string }[] }[];
+  rubricVersion: string;
+  sourceId: string;
+  url: string;
+  snapshotId?: string;
+  assessedAt: string;
+  method: 'llm' | 'fixture' | 'unavailable';
+  score: number | null;
+  threshold: number;
+  status: 'accepted' | 'rejected' | 'insufficient' | 'unavailable';
+  reason: string;
+  criteria: Partial<Record<'trust' | 'expertise' | 'authority' | 'experience' | 'transparency', {
+    rating: number | null;
+    reason: string;
+    evidence: { field: string; quote: string }[];
+  }>>;
+}
+
 export interface ResearchEvent {
+  elapsedMs?: number;
+  remainingMs?: number;
+  searched?: number;
+  assessmentCounts?: Record<string, number>;
+  diagnostics?: {
+    candidateChunks: number;
+    coverage?: string;
+    missingQuestions?: string[];
+    chunks: { chunkId: string; question: string; retrievalScore?: number;
+      scores: Record<string, number>; passedCredibility: boolean; relevanceAssessed: boolean;
+      relevant: boolean | null; selected: boolean; questionIndexes: number[] }[];
+  };
+  sourceId?: string;
+  sourceCredibility?: SourceCredibility;
   sourceType?: string | null;
   researchStage?: "discovery" | "allowlist";
   citations?: string;
   missingQuestions?: string[];
-  phase: "answer" | "plan" | "query" | "domain" | "check" | "policy" | "fetch" | "coverage" | "expansion" | "complete";
+  phase: "answer" | "plan" | "query" | "domain" | "check" | "policy" | "fetch" | "credibility" | "selection" | "coverage" | "expansion" | "complete";
   status: string;
   message: string;
   at?: string;
@@ -274,6 +313,8 @@ export interface DraftPreview {
 }
 
 export interface ActiveArticleActivity {
+  verificationSnapshot?: { claims: Claim[] };
+  claimIds?: string[];
   runningNodes?: string[];
   stopRequested?: boolean;
   node: string;
@@ -360,6 +401,7 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  researchConsent?: { id: string; status: 'pending' | 'accepted' | 'declined' | 'consumed'; requests: { text: string; reason: string; section_id: string }[] };
   stageBudgets?: Record<string, { limit: number; calls: number; retries: number; fallbacks: number }>;
   categoryAssignment?: { mode: "auto" | "manual"; status: "applied" | "failed" | "deferred"; model?: string };
   id: string;
@@ -394,7 +436,7 @@ export interface Article {
     sourceKind: 'external_source' | 'brand_material';
     contentStatus: 'not_fetched' | 'ready' | 'fetch_failed';
     tierMode: 'inherited' | 'override'; domainAssessmentId?: string | null;
-    versions: string[]; metadataOverrides?: Record<string, unknown>;
+    versions: string[]; removedAt?: string; metadataOverrides?: Record<string, unknown>;
   }[];
   sourceUsage?: { articleId: string; sourceId: string; snapshotId: string; chunkId: string;
     contentVersion: number; location: string; usedAt: string }[];
@@ -418,12 +460,14 @@ export interface Article {
   tokens?: number;
   cost?: number;
   evidenceSources?: Source[];
+  evidenceHistory?: Source[];
   validationIssues?: string[];
   lastError?: string;
   lastFailure?: { stage: string; code: string } | null;
   review?: { score: number; summary: string; issues: string[] };
   verification?: Verification | null;
   verificationHistory?: Verification[];
+  factcheckExhausted?: boolean;
   contentVersion?: number;
   contentHash?: string;
   approvalReasons?: string[];
@@ -459,7 +503,9 @@ export interface Article {
   editorialRequest?: { kind: "outline" | "comment" | "chat" };
   refreshState?: string;
   refreshProposal?: RefreshProposal;
-  webResearch?: { skipped?: { url: string }[]; fetchedAt?: string };
+  researchResult?: { sourceAssessments?: SourceCredibility[] };
+  webResearch?: { skipped?: { url: string }[]; fetchedAt?: string;
+    budget?: { timeBudgetSeconds: number; searches: number; maxSearches: number } };
 }
 
 export interface Citation {

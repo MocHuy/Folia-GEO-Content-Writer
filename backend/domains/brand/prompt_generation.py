@@ -8,6 +8,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 from ...agent.retrieval import inspect_text
@@ -931,7 +932,7 @@ def check_prompt_set(value, brand, topics):
 
 
 def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_with_model=False, review_quality=False,
-                     avoid_buying=()):
+                     avoid_buying=(), parallel_reviews=False):
     if type(max_repairs) is not int or not 0 <= max_repairs <= MAX_REPAIRS:
         raise PromptGenerationError('invalid_repair_limit', 'Số lần sửa phải là số nguyên 0-2.')
     # Work on snapshots so a caller/client cannot silently change the input mid-run.
@@ -1273,10 +1274,25 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 report['issues'].extend(issue('repeated_rejected_text', f'/prompts/{index}/text',
                                               value['prompts'][index]['id']) for index in repeated)
                 report['passed'] = not report['issues']
-            if plan_with_model and all(i['code'] in REVIEWABLE_CODES for i in report['issues']):
+            can_review_intents = plan_with_model and all(i['code'] in REVIEWABLE_CODES for i in report['issues'])
+            prepared_intents = prepared_quality = None
+            if parallel_reviews and can_review_intents and review_quality:
+                from .prompt_review import review_candidates
+                kept = [row for row in value['prompts'] if quality_key(row) in quality_accepted]
+                batch = [row for row in value['prompts'] if quality_key(row) not in quality_accepted]
+                if batch:
+                    # Both readers see the same fixed candidate, not each other's judgments.
+                    # Apply results and fail closed below in the original order. Only the
+                    # intent worker owns intent_cache; quality_accepted is updated afterwards.
+                    with ThreadPoolExecutor(max_workers=2, thread_name_prefix='prompt-review') as readers:
+                        intent_future = readers.submit(review_intents, value['prompts'], client, intent_cache)
+                        quality_future = readers.submit(review_candidates, dict(attributes=context), kept, batch, client)
+                        prepared_intents = intent_future.result()
+                        prepared_quality = quality_future.result()
+            if can_review_intents:
                 # Form issues are wording only: review intent in the same attempt so every issue is
                 # repaired together (web test 05/12/2026 found an intent mismatch only at the end).
-                latest_intent_review = review_intents(value['prompts'], client, intent_cache)
+                latest_intent_review = prepared_intents if prepared_intents is not None else review_intents(value['prompts'], client, intent_cache)
                 intent_review_calls += latest_intent_review['calls']
                 if latest_intent_review['calls']:
                     usage.append(latest_intent_review['usage'])
@@ -1293,6 +1309,9 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 report['passed'] = not report['issues']
                 report['semantic_quality'] = 'model_assisted_intent_review'
                 if latest_intent_review['error']:
+                    if prepared_quality is not None:
+                        usage.append(prepared_quality.get('usage'))
+                        report['quality_review'] = copy.deepcopy(prepared_quality)
                     # Codes only (timeout_read, invalid_output, ...), never model text.
                     report['intent_review_causes'] = latest_intent_review['error'].get('causes', [])
                     trace.append(dict(event='intent_review_failed', attempt=attempt,
@@ -1304,7 +1323,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 kept = [row for row in value['prompts'] if quality_key(row) in quality_accepted]
                 batch = [row for row in value['prompts'] if quality_key(row) not in quality_accepted]
                 if batch:
-                    latest_quality_review = review_candidates(dict(attributes=context), kept, batch, client)
+                    latest_quality_review = prepared_quality if prepared_quality is not None else review_candidates(dict(attributes=context), kept, batch, client)
                     usage.append(latest_quality_review.get('usage'))
                     if latest_quality_review['error']:
                         report['quality_review'] = copy.deepcopy(latest_quality_review)

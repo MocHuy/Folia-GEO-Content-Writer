@@ -339,7 +339,7 @@ export function PersonasStep({
     );
   }
 
-  if (!editing && incomplete === 0) {
+  if (!editing) {
     return (
       <div className="onboarding-summary-card">
         <div className="onboarding-card-bar">
@@ -374,12 +374,16 @@ export function PersonasStep({
           </p>
         )}
 
+        {incomplete > 0 && <p className="onboarding-soft-notice" role="status">
+          Còn {incomplete} chân dung thiếu tên hoặc nhu cầu. Bấm Chỉnh sửa để bổ sung trước khi tiếp tục.
+        </p>}
+
         <dl className="onboarding-persona-summary">
           {rows.map((row, index) => (
             <div key={row.key} className="onboarding-persona-summary-item">
               <dt>Chân dung {index + 1}</dt>
-              <dd className="onboarding-persona-summary-name">{row.name}</dd>
-              <dd className="onboarding-persona-summary-need">{row.need}</dd>
+              <dd className="onboarding-persona-summary-name">{row.name.trim() || "Chưa nhập tên"}</dd>
+              <dd className="onboarding-persona-summary-need">{row.need.trim() || "Chưa nhập nhu cầu"}</dd>
             </div>
           ))}
         </dl>
@@ -437,17 +441,15 @@ export function PersonasStep({
             <RefreshCw size={12} aria-hidden="true" />
             Gợi ý lại
           </button>
-          {incomplete === 0 && (
-            <button
-              type="button"
-              className="button button-secondary onboarding-mini-btn"
-              disabled={busy}
-              onClick={() => onToggleEdit(false)}
-            >
-              <Check size={13} aria-hidden="true" />
-              Xong
-            </button>
-          )}
+          <button
+            type="button"
+            className="button button-secondary onboarding-mini-btn"
+            disabled={busy}
+            onClick={() => onToggleEdit(false)}
+          >
+            <Check size={13} aria-hidden="true" />
+            Thoát chỉnh sửa
+          </button>
         </div>
       </div>
 

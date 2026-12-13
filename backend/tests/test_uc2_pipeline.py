@@ -55,14 +55,27 @@ def doc(sid, content, tier='A'):
                      'domain': 'example.org', 'originalUrl': 'https://example.org/' + sid, 'trustTier': tier})
 
 
+def stub_assessments(payload, ratings=None):
+    """Scripted ratings with real input quotes. No claim about actual credibility."""
+    ratings = ratings or {}
+    return {'assessments': [{'id': item['id'], 'criteria': {
+        name: {'rating': ratings.get(item['url'], {}).get(name, 4), 'reason': 'Căn cứ mẫu offline.',
+               'evidence': [] if ratings.get(item['url'], {}).get(name, 4) is None else
+                   [{'field': 'content', 'quote': item['fields']['content'][:60]}]}
+        for name in ('trust', 'expertise', 'authority', 'experience', 'transparency')}} for item in payload['sources']]}
+
+
 class Judge:
     """Scripted relevance decisions by source ID; NOT a semantic-quality measurement."""
+    is_fixture = True
     def __init__(self, allowed=(), complete=True):
         self.allowed, self.complete, self.calls = set(allowed), complete, []
 
     def json(self, **request):
         self.calls.append(request)
         payload = json.loads(request['user'])
+        if request['name'] == 'source_credibility':
+            return {'data': stub_assessments(payload)}
         if request['name'] == 'research_query_expansion':
             return {'data': {'queries': [f'{q} trong bối cảnh {payload["topic"]}' for q in payload['targetQuestions']]}}
         if request['name'] == 'research_followup_queries':
@@ -135,7 +148,7 @@ def test_tenant_registry_restart_and_exact_website(tmp_path):
     store.save()
     restarted = ResearchService(policy=POLICY, store=Store(tmp_path / 'a.db'))
     assert restarted.domains == ('newsroom.org',)
-    assert restarted.get_trust_tier('newsroom.org') == 'B'
+    assert restarted.get_trust_tier('newsroom.org') == 'A'
     assert not ResearchService(policy=POLICY, store=Store(tmp_path / 'b.db', initial_state=empty_state())).domains
     with pytest.raises(ProviderError):
         restarted.fetch('https://www.newsroom.org/a')
@@ -260,8 +273,8 @@ def test_initial_discovery_then_followup_for_evidence_gaps(monkeypatch, initial_
         return {'sources': [source], 'skipped': []}
     service.search = search
     result = service.search_topic(topic, max_searches=5)
-    assert searches == ([topic] if initial_sufficient else [topic, followup])
-    assert [t['stage'] for t in result['trace']] == (['vi'] if initial_sufficient else ['vi', 'followup'])
+    assert searches == [topic, followup]
+    assert [t['stage'] for t in result['trace']] == ['vi', 'followup']
     assert result['coverage'] == ('sufficient' if initial_sufficient or followup_sufficient else 'insufficient')
     assert [s['id'] for s in result['sources']] == (['initial'] if initial_sufficient else ['followup'] if followup_sufficient else [])
     assert result['budget']['searches'] == len(searches)
@@ -424,6 +437,8 @@ def test_web_workflow_keeps_topic_uses_budgeted_relevance_and_preserves_brand_ru
         model = 'offline-fixture'
         def for_model(self, model): return self
         def json(self, **request):
+            if request['name'] == 'source_credibility':
+                return {**super().json(**request), 'model': self.model, 'usage': {}}
             if request['name'] == 'geo_outline':
                 from backend.tests.n4_helpers import outline_for
                 payload = json.loads(request['user'])
@@ -472,11 +487,71 @@ def test_web_workflow_keeps_topic_uses_budgeted_relevance_and_preserves_brand_ru
     followup = 'Thực hành thiền định và tín ngưỡng'
     if complete:
         assert item['status'] == 'writing' and item['runCallCount'] >= 2
-        assert followup not in queries and item['researchResult']['coverage'] == 'sufficient'
+        assert followup in queries and item['researchResult']['coverage'] == 'sufficient'
     else:
         assert item['status'] == 'review' and item['researchResult']['coverage'] == 'partial'
         assert queries[-1] == followup and queries.count(followup) == 1
         assert item['researchResult']['missingQuestions'] == [topic] and item['lastError']
+
+
+@pytest.mark.parametrize('has_followup_evidence', [True, False])
+def test_web_workflow_continues_after_empty_first_selection(monkeypatch, has_followup_evidence):
+    import backend.domains.knowledge.hybrid as hybrid
+    from backend.agent.workflow import advance
+    from backend.tests.n4_helpers import outline_for
+
+    monkeypatch.setattr(hybrid, 'retrieve', lambda sources, query, *a, **kw: retrieve(sources, query, top_k=32, max_sources=32))
+    topic = 'Thực hành tâm linh'
+    followup = 'Thực hành thiền định và tín ngưỡng'
+    item = copy.deepcopy(TEMPLATE['articles'][0])
+    item.pop('articleSources', None)
+    item.update(categories=['khác'], title=topic, keyword=topic, researchMode='web', stageIndex=-1,
+                runCallCount=0, content=[], sourceIds=[], evidenceSources=[], llmCalls=[], trace=[],
+                brandSnapshot=copy.deepcopy(TEMPLATE['brand']), targetPromptsOrigin='topic',
+                targetPrompts=[{'id': 'topic', 'text': topic}])
+    rejected = doc('irrelevant', 'Thực hành tâm linh: chỉ nêu tên chủ đề, không có nội dung hướng dẫn.')
+    relevant = doc('relevant', 'Thực hành tâm linh gồm thiền định và quan sát hơi thở.')
+    service = ResearchService('stub', policy=POLICY)
+    searches, snapshots = [], []
+
+    def search(query, **kwargs):
+        searches.append(query)
+        source = relevant if query == followup and has_followup_evidence else rejected
+        return {'sources': [source], 'skipped': []}
+
+    def observe(event):
+        if 'researchSnapshot' in event:
+            snapshots.append(event['researchSnapshot'])
+
+    class Client(Judge):
+        model = 'offline-fixture'
+
+        def for_model(self, model):
+            return self
+
+        def json(self, **request):
+            if request['name'] == 'research_followup_queries':
+                data = {'queries': [followup] if followup not in searches else []}
+            elif request['name'] == 'geo_outline':
+                data = outline_for(json.loads(request['user']))
+            else:
+                data = super().json(**request)['data']
+            return {'data': data, 'model': self.model, 'usage': {}}
+
+    monkeypatch.setattr(service, 'search', search)
+    advance(item, {'sources': []}, Client(['relevant']), service, observe=observe)
+
+    assert snapshots[0]['articleSources'] == snapshots[0]['sourceIds'] == []
+    assert snapshots[0]['researchResult']['coverage'] == 'insufficient'
+    assert searches.count(followup) == 1
+    if has_followup_evidence:
+        assert item['status'] == 'writing'
+        assert item['sourceIds'] == [relevant['id']]
+        assert [row['sourceId'] for row in snapshots[-1]['articleSources']] == [relevant['id']]
+    else:
+        assert item['status'] == 'review'
+        assert item['sourceIds'] == []
+        assert 'Không đủ nguồn liên quan' in item['lastError']
 
 
 def test_web_research_assesses_library_and_discovery_together(monkeypatch):

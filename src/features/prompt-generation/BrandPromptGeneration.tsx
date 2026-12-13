@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 import { post } from "../../api";
 import type { BrandProfile } from "../brand-brief/types";
 import PromptGenerationPanel from "./PromptGenerationPanel";
-import type { PromptGenerator, PromptHandoff, PromptResult, PromptSet } from "./types";
+import { AI_TOPIC_SUGGESTION_COUNT } from "./types";
+import type { PromptGenerator, PromptHandoff, PromptResult, PromptSet, ReusablePromptSet } from "./types";
 
 export function savePromptInput(brand: BrandProfile, promptSet: PromptSet, setName?: string) {
   return post<{ key: string }>("/b04/inputs", {
@@ -33,16 +34,18 @@ function suggestTopicsFor(existingTopics: string[]) {
       personas: attrs.personas.map(({ name, need }) => ({ name, need })),
       competitors: (attrs.competitors || []).map(c => c.name),
       existingTopics,
+      suggestionCount: AI_TOPIC_SUGGESTION_COUNT,
     });
-    return (result.topics || []).map(t => t.trim()).filter(Boolean).slice(0, 3);
+    return (result.topics || []).map(t => t.trim()).filter(Boolean).slice(0, AI_TOPIC_SUGGESTION_COUNT);
   };
 }
 
-export default function BrandPromptGeneration({ profile, handoff, initialResult, initialTopics, showTechnical = false, compactHeaderRight, existingSets = [], topicCounts, topicFilter, onTopicFilter }: {
+export default function BrandPromptGeneration({ profile, handoff, initialResult, initialTopics, showTechnical = false, compactHeaderRight, existingSets = [], reuseSets, topicCounts, topicFilter, onTopicFilter }: {
   profile: BrandProfile;
   /** Saved sets of this profile: their topics are kept out of AI suggestions and flagged when repeated. */
   existingSets?: { label: string; topics: string[] }[];
   /** Questions per topic in the set that passed B04. */
+  reuseSets?: ReusablePromptSet[];
   topicCounts?: Record<string, number>;
   topicFilter?: string;
   onTopicFilter?: (topic: string) => void;
@@ -56,7 +59,7 @@ export default function BrandPromptGeneration({ profile, handoff, initialResult,
     <h2 id="brand-prompt-title" className="sr-only">Sinh bộ câu hỏi</h2>
     <PromptGenerationPanel brand={profile} generate={generate} mode="provider" handoff={handoff}
       initialResult={initialResult} initialTopics={initialTopics} suggestTopics={suggestTopicsFor([...new Set(existingSets.flatMap(item => item.topics))])}
-      existingSets={existingSets} topicCounts={topicCounts}
+      existingSets={existingSets} reuseSets={reuseSets} topicCounts={topicCounts}
       topicFilter={topicFilter} onTopicFilter={onTopicFilter}
       showTechnical={showTechnical} compactHeaderRight={compactHeaderRight} />
   </section>;

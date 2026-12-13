@@ -210,7 +210,7 @@ def test_unrelated_search_metadata_is_rejected_before_reading_any_page():
 
 
 @pytest.mark.parametrize('objective_count', [2, 3, 7, 12])
-def test_allowlist_candidate_budget_is_at_most_one_hundred(objective_count):
+def test_allowlist_collection_stops_at_target_with_twenty_url_cap(objective_count):
     requests = []
     def search(request):
         import json
@@ -227,11 +227,11 @@ def test_allowlist_candidate_budget_is_at_most_one_hundred(objective_count):
     service.fetch = fetch
     result = service.search_topic('article topic', queries=['article topic', *[
         f'research objective {i}' for i in range(objective_count)]])
-    assert len(requests) == min(objective_count, 10)
+    assert len(requests) == 1
     assert all(r['max_results'] == 10 and r['include_domains'] == ['example.org'] for r in requests)
     assert sum(t.get('resultCount', 0) for t in result['trace']) == len(requests) * 10
-    assert result['budget']['maxUrls'] == 100
-    assert result['budget']['urlsFound'] == min(100, objective_count * 10)
+    assert result['budget']['maxUrls'] == 20
+    assert result['budget']['urlsFound'] == 10
+    assert result['budget']['collectionTargetMet']
     assert len(fetched) == len(requests) * 5
-    if objective_count > 10:
-        assert result['stopReason'] == 'url_budget_exhausted'
+    assert result['stopReason'] == 'search_plan_exhausted'

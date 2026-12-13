@@ -20,6 +20,7 @@ from fastapi import Request
 from fastapi.responses import StreamingResponse
 
 from .api.errors import ApiError, text
+from . import account_email as mail
 from .api.routers.dependencies import parse_body
 from .api.workspace import parse_brand_fields
 from .brand_brief import quarantine
@@ -548,13 +549,25 @@ def suggest_newsroom_topics(body, client):
     if not notes["brandName"] and not notes["description"]:
         raise ApiError(400, "Cần thông tin thương hiệu để gợi ý chủ đề trọng tâm.")
 
+    target_count = body.get("suggestionCount", 3)
+    if type(target_count) is not int or target_count not in (3, 5):
+        raise ApiError(400, "Chỉ hỗ trợ gợi ý 3 hoặc 5 chủ đề.")
+    coverage = (
+        "Ưu tiên ba giai đoạn khác nhau: "
+        if target_count == 3 else
+        "Phủ ít nhất ba giai đoạn, rồi bổ sung hai nhu cầu riêng về dịp dùng, so sánh lựa chọn hoặc tiêu chí phù hợp: "
+    )
+    opening_rule = (
+        "Mỗi chủ đề mở đầu bằng một động từ khác nhau. "
+        if target_count == 3 else
+        "Có thể dùng cùng động từ mở đầu nếu chủ đề hỏi về đối tượng hoặc nhu cầu khác và cần câu trả lời khác. "
+    )
+    reserve = 1 if target_count == 3 else 3
     schema = {
         "type": "object",
         "properties": {
             "topics": {
                 "type": "array",
-                "minItems": 3,
-                "maxItems": 4,
                 "items": {"type": "string"},
             },
         },
@@ -573,17 +586,23 @@ def suggest_newsroom_topics(body, client):
         # stages start with three different verbs, so a topic opening like a kept one is dropped too.
         # The examples come from another trade: a café brand got "Pha trà thảo mộc tại nhà theo khẩu
         # vị", pieced together from the tea examples used before.
-        for _ in range(3):
+        for attempt in range(3):
+            missing = target_count - len(topics)
+            schema["properties"]["topics"].update(minItems=missing, maxItems=missing + reserve)
+            if attempt:
+                notes["acceptedTopics"] = list(topics)
+                notes["missingTopicCount"] = missing
             if rejected:
                 notes["rejectedTopics"] = rejected
             result = client.json(
                 system=(
-                    "Đề xuất 3 chủ đề nội dung bằng tiếng Việt cho bộ câu hỏi khách hàng hỏi AI, "
-                    "có thể thêm một chủ đề dự phòng thứ tư theo cùng quy tắc. "
+                    f"Đề xuất {missing} chủ đề nội dung mới bằng tiếng Việt cho bộ câu hỏi khách hàng hỏi AI, "
+                    f"có thể thêm tối đa {reserve} chủ đề dự phòng theo cùng quy tắc. "
                     "Mỗi chủ đề là một việc cụ thể khách cần làm hoặc một băn khoăn cụ thể họ sẽ hỏi AI, "
                     "nằm trong phạm vi sản phẩm hay dịch vụ nêu ở products và description; không phải khẩu hiệu hay tính năng quảng cáo. "
                     "Mỗi chủ đề bám nhu cầu của một chân dung trong personas nhưng không chứa tên chân dung hay tên người: "
-                    "chủ đề nói về việc, không kể một người làm việc đó. Ba chủ đề thuộc ba giai đoạn khác nhau: "
+                    "chủ đề nói về việc, không kể một người làm việc đó. "
+                    + coverage +
                     "chọn hoặc mua, cách dùng hoặc cách làm, giữ gìn hoặc xử lý sự cố. Nếu sản phẩm dùng hết ngay "
                     "hay là dịch vụ không có gì để giữ gìn thì chủ đề thứ ba là một băn khoăn khác khách thật sự hỏi AI, "
                     "như chọn theo sức khỏe, nhu cầu hay dịp dùng. Chủ đề cách dùng là kiến thức về chính sản phẩm, "
@@ -596,16 +615,19 @@ def suggest_newsroom_topics(body, client):
                     "đây chỉ là ví dụ về độ rộng, không chép cách đặt chủ đề này. "
                     "Chủ đề phải đủ hẹp để một bài viết trả lời trọn, và đủ rộng để có khoảng 10 câu hỏi khác nhau: "
                     "không quá rộng như 'Văn phòng phẩm' hay 'Kiến thức về giấy', không quá hẹp chỉ có một đáp án như 'Khổ giấy A5'. "
-                    "Ba chủ đề không trùng việc; được dùng chung một dòng sản phẩm khi description chỉ có một dòng; mỗi chủ đề chỉ một dòng sản phẩm và một vấn đề hẹp, không nối hai thứ bằng chữ 'và'. "
+                    "Các chủ đề không trùng việc; được dùng chung một dòng sản phẩm khi description chỉ có một dòng; mỗi chủ đề chỉ một dòng sản phẩm và một vấn đề hẹp, không nối hai thứ bằng chữ 'và'. "
                     "Đối tượng là một dòng sản phẩm hay dịch vụ cụ thể lấy từ products hoặc description, không dùng tên nhóm chung của cả ngành "
                     "(như đồ uống, thực phẩm, mỹ phẩm, đồ dùng) hay chữ món, sản phẩm. "
                     "Không nêu tên thương hiệu, tên đối thủ, tên ứng dụng hay sản phẩm mang tên riêng, giá, khuyến mãi hay chứng nhận. "
-                    "Ba chủ đề mở đầu bằng ba động từ khác nhau, mỗi động từ ứng với một giai đoạn. "
+                    + opening_rule +
                     "Động từ phải là việc người ta thật sự làm với món hay dịch vụ đó và nói ra nghe tự nhiên; "
                     "thà dùng động từ quen thuộc như chọn, dùng, bảo quản còn hơn tìm động từ lạ; chỉ nói sửa với đồ vật, máy móc. "
                     "Không chép khối lượng, dung tích hay quy cách đóng gói của sản phẩm. "
                     "Nếu có rejectedTopics thì đó là chủ đề vừa bị loại, kèm lý do: không lặp lại, "
                     "viết chủ đề khác cho giai đoạn còn thiếu. "
+                    "Nếu có missingTopicCount thì điền số chủ đề mới còn thiếu, có thể thêm dự phòng. "
+                    "acceptedTopics là các chủ đề đã giữ. Không trả lại hay diễn đạt lại các chủ đề đó. "
+                    "Chọn khía cạnh khác để bổ sung cho chúng. "
                     "Nếu có existingTopics thì đó là chủ đề đã có bộ câu hỏi: không lặp lại hay diễn đạt lại chúng, "
                     "chọn sản phẩm, dịch vụ hoặc việc khác chưa có. Giữ nguyên việc và đối tượng rồi chỉ đổi tính từ "
                     "hay hoàn cảnh vẫn là lặp lại. "
@@ -615,7 +637,7 @@ def suggest_newsroom_topics(body, client):
                 user=json.dumps(notes, ensure_ascii=False),
                 schema=schema,
                 name="newsroom_onboarding_topics",
-                maxTokens=600,
+                maxTokens=1000 if target_count == 5 else 600,
             )["data"]
             raw_topics = result.get("topics")
             if not isinstance(raw_topics, list):
@@ -644,18 +666,22 @@ def suggest_newsroom_topics(body, client):
                 if " và " in f" {key} ":
                     rejected.append({"topic": topic, "reason": "gộp hai đối tượng hoặc hai việc bằng chữ và"})
                     continue
-                if _topic_verb(key) in {_topic_verb(t.lower()) for t in topics}:
-                    rejected.append({"topic": topic, "reason": "cùng kiểu việc với một chủ đề đã chọn"})
+                if (target_count == 5 and any(_restates_topic(topic, t) for t in topics)) or (
+                        target_count == 3 and _topic_verb(key) in {_topic_verb(t.lower()) for t in topics}):
+                    rejected.append({"topic": topic, "reason": ("lặp nhu cầu đã có trong danh sách gợi ý"
+                        if target_count == 5 else "cùng kiểu việc với một chủ đề đã chọn")})
                     continue
                 topics.append(topic)
-                if len(topics) >= 3:
+                if len(topics) == target_count:
                     break
-            if len(topics) >= 3 or not rejected:
+            if len(topics) == target_count:
                 break
-        if not topics:
-            raise ValueError("Empty topics")
     except (ProviderError, ApiError, KeyError, TypeError, ValueError):
-        raise ApiError(502, "AI chưa gợi ý được chủ đề. Bạn có thể thử lại hoặc nhập thủ công bên dưới.") from None
+        if not topics or target_count != 5:
+            raise ApiError(502, "AI chưa gợi ý được chủ đề. Bạn có thể thử lại hoặc nhập thủ công bên dưới.") from None
+
+    if not topics or (target_count == 3 and len(topics) != target_count):
+        raise ApiError(502, f"AI chưa tìm đủ {target_count} chủ đề khác nhau. Bạn có thể gợi ý lại hoặc tự nhập chủ đề.")
 
     return {
         "topics": topics,
@@ -828,6 +854,7 @@ class Newsrooms:
             if "can_publish" not in columns:
                 db.execute("ALTER TABLE newsroom_invitations ADD COLUMN can_publish INTEGER NOT NULL DEFAULT 0 CHECK (can_publish IN (0, 1))")
             self._allow_editor_in_chief(db)
+            mail.initialize_invitations(db)
             db.execute("CREATE INDEX IF NOT EXISTS newsroom_invitations_inbox ON newsroom_invitations (invitee, status)")
 
     def _allow_editor_in_chief(self, db):
@@ -869,6 +896,11 @@ class Newsrooms:
             for row in rows
         ]
 
+    def list_with_owners(self):
+        with self.store.connect() as db:
+            rows = db.execute('SELECT id, name, owner FROM newsrooms ORDER BY name, id').fetchall()
+        return [dict(id=row[0], name=row[1], owner=row[2]) for row in rows]
+
     def create(self, username, name, brand):
         name = text(name, "Tên tòa soạn", 1, 80)
         if not isinstance(brand, dict):
@@ -906,10 +938,39 @@ class Newsrooms:
             if not member:
                 raise ApiError(404, "Không tìm thấy tòa soạn.")
             rows = db.execute(
-                "SELECT username, role, can_publish FROM newsroom_members WHERE newsroom_id=? ORDER BY username",
+                "SELECT m.username, m.role, m.can_publish, p.display_name FROM newsroom_members m LEFT JOIN account_profiles p ON m.username=p.username WHERE m.newsroom_id=? ORDER BY m.username",
                 (newsroom_id,),
             ).fetchall()
-        return [{"username": row[0], "role": row[1], "canPublish": bool(row[2])} for row in rows]
+        return [{"username": row[0], "role": row[1], "canPublish": bool(row[2]),
+                 **({"displayName": row[3]} if row[3] else {})} for row in rows]
+
+    def send_invitation(self, auth, username, newsroom_id, body):
+        role = body.get("role", "writer")
+        if role not in INVITED_ROLES:
+            raise ApiError(400, "Vai trò không hợp lệ.")
+        if self.membership(username, newsroom_id)["role"] != "owner":
+            raise ApiError(403, "Chỉ chủ tòa soạn được gửi lời mời.")
+        raw = text(body.get("username"), "Email hoặc mã tài khoản", 3, 254)
+        handle = raw.removeprefix("@")
+        with self.store.connect() as db:
+            if "@" in handle and not raw.startswith("@"):
+                address = mail.email_address(raw)
+                handle = ""
+                target = mail.find_email(db, address)
+            else:
+                if not mail.HANDLE.fullmatch(handle):
+                    raise ApiError(400, "Mã tài khoản không hợp lệ.")
+                target = mail.find_handle(db, handle)
+                if body.get("email"):
+                    address = mail.email_address(body["email"])
+                    if target:
+                        raise ApiError(409, "Mã tài khoản vừa được sử dụng. Hãy gửi lời mời bằng email.")
+                    target = mail.find_email(db, address)
+                elif not target:
+                    raise ApiError(404, "Không tìm thấy tài khoản để mời.")
+        if target:
+            return self.invite_member(username, newsroom_id, target, role)
+        return mail.invite_by_email(auth, newsroom_id, username, address, handle, role)
 
     def invite_member(self, username, newsroom_id, invitee, role):
         invitee = text(invitee, "Tên tài khoản", 3, 33).removeprefix("@")
@@ -1032,14 +1093,14 @@ class Newsrooms:
             raise ApiError(404, "Không tìm thấy tòa soạn.")
         with self.store.connect() as db:
             row = db.execute(
-                """SELECT n.name, m.role, m.can_publish FROM newsrooms n
+                """SELECT n.name, m.role, m.can_publish, n.owner FROM newsrooms n
                    JOIN newsroom_members m ON m.newsroom_id=n.id
                    WHERE n.id=? AND m.username=?""",
                 (newsroom_id, username),
             ).fetchone()
         if not row:
             raise ApiError(404, "Không tìm thấy tòa soạn.")
-        return {"name": row[0], "role": row[1], "canPublish": bool(row[2])}
+        return {"name": row[0], "role": row[1], "canPublish": bool(row[2]), "owner": row[3]}
 
 
 class NewsroomServices:
@@ -1487,8 +1548,7 @@ def register_newsroom_routes(app, store):
     async def invite_member(newsroom_id: str, request: Request):
         body = await parse_body(request, max_size=4096)
         return await asyncio.to_thread(
-            newsrooms.invite_member, request.state.user["username"], newsroom_id,
-            body.get("username"), body.get("role", "writer"),
+            newsrooms.send_invitation, app.state.auth, request.state.user["username"], newsroom_id, body,
         )
 
     @app.post("/api/newsrooms/invitations/{invitation_id}/respond")

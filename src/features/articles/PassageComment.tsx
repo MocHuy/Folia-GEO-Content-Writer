@@ -11,11 +11,13 @@ export default function PassageComment({
   onSubmit,
   canRevise,
   canSave,
+  canCheck = true,
 }: {
   root: React.RefObject<HTMLDivElement | null>;
   onSubmit: (passage: Passage, note: string, action: PassageAction) => Promise<void>;
   canRevise: boolean;
   canSave: boolean;
+  canCheck?: boolean;
 }) {
   const [anchor, setAnchor] = useState<Anchor>();
   const [passage, setPassage] = useState<Passage>();
@@ -138,8 +140,8 @@ export default function PassageComment({
             <label>
               Xử lý đoạn
               <select value={action} onChange={(event) => setAction(event.target.value as PassageAction)} disabled={busy}>
-                {canRevise && <option value="writer">Bé Gạo: sửa đoạn</option>}
-                {canRevise && <option value="check">Bé Đậu: kiểm chứng rồi chuyển Bé Gạo sửa</option>}
+                {canRevise && <option value="writer">Bé Gạo: sửa và lưu đoạn</option>}
+                {canRevise && canCheck && <option value="check">Bé Đậu: kiểm chứng rồi chuyển Bé Gạo sửa</option>}
                 {canSave && <option value="save">Lưu ghi chú cho tòa soạn</option>}
               </select>
             </label>

@@ -41,7 +41,30 @@ if __name__ == '__main__':
     store.save()
     remote.timeout_after_write = True
 
+    # Only the isolated browser fixture server exposes its in-memory mailbox.
+    import re
+    from fastapi import Request
+    from backend.api.errors import ApiError
+
+    mailbox = {}
+
+    def capture_email(address, subject, body):
+        mailbox[address] = body
+
+    app.state.auth.send_mail = capture_email
+
     async def test_origin(scope, receive, send):
+        if scope.get('type') == 'http' and scope.get('path') == '/api/__qa/account':
+            credentials = await Request(scope, receive).json()
+            try:
+                result = app.state.auth.register(credentials['username'], credentials['password'])
+            except ApiError as error:
+                return await JSONResponse({'error': error.message}, status_code=error.status)(scope, receive, send)
+            return await JSONResponse(result, status_code=201)(scope, receive, send)
+        if scope.get('type') == 'http' and scope.get('path') == '/api/__qa/otp':
+            address = Request(scope).query_params.get('email', '').lower()
+            code = re.search(r'[0-9]{6}', mailbox.get(address, ''))
+            return await JSONResponse({'otp': code[0] if code else None})(scope, receive, send)
         if scope.get('type') == 'http' and scope.get('path') == '/__qa/calls':
             return await JSONResponse({'writes':remote.writes,'reads':remote.reads,'realNetworkCalls':0})(scope,receive,send)
         if scope.get('type') == 'http' and scope.get('path') == '/api/__qa/newsroom-fixture' and scope.get('method') == 'POST':

@@ -180,9 +180,9 @@ Dự án hỗ trợ 2 hình thức khởi chạy: **Chạy tự động bằng D
 
 Đây là phương thức nhanh nhất. Bạn **không cần cài đặt Python, Node.js hay PostgreSQL trên máy tính**. Docker sẽ tự động thiết lập toàn bộ 3 dịch vụ:
 
-- **Database:** PostgreSQL 16 tại cổng `5432`. Backend tự tạo schema khi khởi động và lưu dữ liệu trong volume `folio_pgdata`.
-- **Backend:** FastAPI Server tại cổng `3001`.
-- **Frontend:** React + Vite tại cổng `5173`.
+- **Database:** PostgreSQL 16 tại cổng máy chủ `5433`. Backend tự tạo schema khi khởi động và lưu dữ liệu trong volume `folio_pgdata`.
+- **Backend:** FastAPI tại cổng máy chủ `3002`.
+- **Frontend:** React và Vite tại cổng máy chủ `5174`.
 
 #### 1. Yêu cầu môi trường
 - Đã cài đặt **Docker Desktop** (trên Windows/macOS) hoặc **Docker Engine & Docker Compose** (trên Linux).
@@ -195,9 +195,11 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-- Truy cập giao diện ứng dụng: **[http://localhost:5173](http://localhost:5173)**
-- Kiểm tra API: **[http://localhost:3001/api/health](http://localhost:3001/api/health)**
-- Kết nối trực tiếp cơ sở dữ liệu: `127.0.0.1:5432`, user `folio`, database `folio_db`. Dùng mật khẩu trong `.env`.
+- Truy cập giao diện ứng dụng: **[http://localhost:5174](http://localhost:5174)**
+- Kiểm tra API: **[http://localhost:3002/api/health](http://localhost:3002/api/health)**
+- Kết nối trực tiếp cơ sở dữ liệu: `127.0.0.1:5433`, user `folio`, database `folio_db`. Dùng mật khẩu trong `.env`.
+
+Docker chạy embedding trên CPU.
 
 Vite tự cập nhật khi sửa mã nguồn frontend. Sau khi sửa mã Python, chạy `docker compose restart backend`. Sau khi sửa biến trong `.env`, chạy `docker compose up -d backend` để nạp cấu hình mới. Xem [kết nối WordPress.com và giao diện Hiên Trà](docs/wordpress-hien-tra.md).
 

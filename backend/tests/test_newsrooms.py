@@ -67,7 +67,7 @@ def test_newsroom_suggestion_uses_website_and_leaves_creation_to_user(tmp_path, 
     client = TestClient(app, base_url="http://localhost")
     path = "/api/newsrooms/suggest"
     assert client.post(path, json={}).status_code == 401
-    assert client.post("/api/auth/register", json={"username": "tea_owner", "password": "passphrase"}).status_code == 201
+    client.app.state.auth.register("tea_owner", "passphrase")
     assert client.post("/api/auth/login", json={"username": "tea_owner", "password": "passphrase"}).status_code == 200
     assert client.post(path, json={}).status_code == 400
     assert client.post(path, json={"website": "https://private.example/"}).status_code == 422
@@ -156,7 +156,7 @@ def test_newsroom_suggestion_stream_discovers_same_host_subpages(tmp_path, monke
         research_client=ResearchService(transport=httpx.MockTransport(fetch)),
     )
     client = TestClient(app, base_url="http://localhost")
-    assert client.post("/api/auth/register", json={"username": "multi_owner", "password": "passphrase"}).status_code == 201
+    client.app.state.auth.register("multi_owner", "passphrase")
     assert client.post("/api/auth/login", json={"username": "multi_owner", "password": "passphrase"}).status_code == 200
 
     response = client.post("/api/newsrooms/suggest/stream", json={"website": "https://brand.example/"})
@@ -198,10 +198,10 @@ def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     outsider = TestClient(app, base_url="http://localhost")
 
     for client, username in ((owner, "owner1"), (writer, "writer1"), (outsider, "outsider1")):
-        assert client.post("/api/auth/register", json={"username": username, "password": "passphrase"}).status_code == 201
+        client.app.state.auth.register(username, "passphrase")
         assert client.post("/api/auth/login", json={"username": username, "password": "passphrase"}).status_code == 200
 
-    assert owner.post("/api/auth/register", json={"username": "owner1", "password": "passphrase"}).status_code == 409
+    assert owner.post("/api/auth/register", json={"username": "owner1", "password": "passphrase"}).status_code == 400
     assert owner.get("/api/workspace").status_code == 403
     assert owner.post("/api/newsrooms", json={"name": "Thiếu hồ sơ"}).status_code == 400
     incomplete = room_payload("Chưa đủ hồ sơ")
@@ -381,7 +381,7 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
         wordpress_transport=httpx.MockTransport(remote),
     )
     client = TestClient(app, base_url="http://localhost")
-    assert client.post("/api/auth/register", json={"username": "solo_owner", "password": "password123"}).status_code == 201
+    client.app.state.auth.register("solo_owner", "password123")
     assert client.post("/api/auth/login", json={"username": "solo_owner", "password": "password123"}).status_code == 200
     room = client.post("/api/newsrooms", json=room_payload("Solo")).json()
     headers = {"X-Folio-Newsroom": room["id"]}
@@ -439,12 +439,12 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
     assert client.get(f"/api/publication-jobs/{job['id']}", headers=headers).json()["state"] == "succeeded"
 
     writer = TestClient(app, base_url="http://localhost")
-    assert writer.post("/api/auth/register", json={"username": "team_writer", "password": "password123"}).status_code == 201
+    writer.app.state.auth.register("team_writer", "password123")
     assert writer.post("/api/auth/login", json={"username": "team_writer", "password": "password123"}).status_code == 200
     invite_collaborator(client, writer, room["id"], "team_writer")
     editor = TestClient(app, base_url="http://localhost")
     credentials = {"username": "team_editor", "password": "password123"}
-    assert editor.post("/api/auth/register", json=credentials).status_code == 201
+    editor.app.state.auth.register(**credentials)
     assert editor.post("/api/auth/login", json=credentials).status_code == 200
     invite = client.post(f"/api/newsrooms/{room['id']}/invitations", json={
         "username": credentials["username"], "role": "editor_in_chief",
@@ -487,7 +487,7 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
 def draft_approval(tmp_path):
     app, client, remote, _ = prepare(tmp_path)
     credentials = {"username": "draft_owner", "password": "password123"}
-    assert client.post("/api/auth/register", json=credentials).status_code == 201
+    client.app.state.auth.register(**credentials)
     assert client.post("/api/auth/login", json=credentials).status_code == 200
     room = client.post("/api/newsrooms", json=room_payload("Draft")).json()
     tenant = app.state.newsroom_services.get(room["id"], room["name"])
@@ -682,7 +682,7 @@ def test_only_newsroom_owner_can_approve_internally(draft_approval, role):
     body.pop("draftSite")
     credentials = {"username": "internal_" + role, "password": "password123"}
     actor = TestClient(app, base_url="http://localhost")
-    assert actor.post("/api/auth/register", json=credentials).status_code == 201
+    actor.app.state.auth.register(**credentials)
     assert actor.post("/api/auth/login", json=credentials).status_code == 200
     room_id = headers["X-Folio-Newsroom"]
     invite = owner.post(f"/api/newsrooms/{room_id}/invitations", json={"username": credentials["username"], "role": role})
@@ -705,7 +705,7 @@ def test_draft_approval_checks_review_and_wordpress_permissions_separately(draft
     for role, can_publish in (("writer", True), ("reviewer", False)):
         actor = TestClient(app, base_url="http://localhost")
         credentials = {"username": "draft_" + role, "password": "password123"}
-        assert actor.post("/api/auth/register", json=credentials).status_code == 201
+        actor.app.state.auth.register(**credentials)
         assert actor.post("/api/auth/login", json=credentials).status_code == 200
         invited = owner.post(f"/api/newsrooms/{room_id}/invitations", json={"username": credentials["username"], "role": role})
         assert invited.status_code == 201
@@ -737,7 +737,7 @@ def test_writer_can_edit_after_owner_requests_changes(tmp_path):
     owner = TestClient(app, base_url="http://localhost")
     writer = TestClient(app, base_url="http://localhost")
     for client, username in ((owner, "author_owner"), (writer, "author_writer")):
-        assert client.post("/api/auth/register", json={"username": username, "password": "password123"}).status_code == 201
+        client.app.state.auth.register(username, "password123")
         assert client.post("/api/auth/login", json={"username": username, "password": "password123"}).status_code == 200
     room = owner.post("/api/newsrooms", json=room_payload("Nhóm biên tập")).json()
     invite_collaborator(owner, writer, room["id"], "author_writer")
@@ -784,7 +784,7 @@ def test_postgres_newsroom_persists_after_restart():
     newsroom_ids = []
     try:
         owner = TestClient(create_app(isolated_dsn), base_url="http://localhost")
-        assert owner.post("/api/auth/register", json={"username": "owner_test", "password": "password123"}).status_code == 201
+        owner.app.state.auth.register("owner_test", "password123")
         assert owner.post("/api/auth/login", json={"username": "owner_test", "password": "password123"}).status_code == 200
         newsroom_id = owner.post("/api/newsrooms", json=room_payload("Tòa soạn PG")).json()["id"]
         newsroom_ids.append(newsroom_id)
@@ -798,7 +798,7 @@ def test_postgres_newsroom_persists_after_restart():
         assert owner.get("/api/workspace", headers={"X-Folio-Newsroom": other_id}).json()["articles"] == []
         writer = TestClient(owner.app, base_url="http://localhost")
         credentials = {"username": "postgres_writer", "password": "password123"}
-        assert writer.post("/api/auth/register", json=credentials).status_code == 201
+        writer.app.state.auth.register(**credentials)
         assert writer.post("/api/auth/login", json=credentials).status_code == 200
         invite = owner.post(f"/api/newsrooms/{newsroom_id}/invitations", json={
             "username": credentials["username"], "role": "reviewer",
@@ -877,6 +877,8 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
                 if "existingTopics" in notes:
                     assert notes["existingTopics"] == ["chọn trà thảo mộc cho người mới"]
                     assert "existingTopics" in kwargs["system"]
+                if notes.get("missingTopicCount"):
+                    return {"data": {"topics": ["Kết hợp trà thảo mộc với bánh nhẹ"]}}
                 return {"data": {
                     "topics": [
                         "Cách pha trà thảo mộc tại nhà — chuẩn vị",
@@ -898,7 +900,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
     app = create_app(tmp_path / "workspace.sqlite3", brief_client=PlanClient())
     client = TestClient(app, base_url="http://localhost")
     assert client.post("/api/newsrooms/suggest-plan", json={}).status_code == 401
-    assert client.post("/api/auth/register", json={"username": "plan_owner", "password": "passphrase"}).status_code == 201
+    client.app.state.auth.register("plan_owner", "passphrase")
     assert client.post("/api/auth/login", json={"username": "plan_owner", "password": "passphrase"}).status_code == 200
     assert client.post("/api/newsrooms/suggest-plan", json={"brand": {}}).status_code == 400
 
@@ -936,6 +938,7 @@ def test_newsroom_plan_suggestion_returns_personas_and_topics(tmp_path):
         "existingTopics": ["chọn trà thảo mộc cho người mới"],
     })
     assert again.status_code == 200, again.text
+    assert len(again.json()["topics"]) == 3
     assert "Chọn trà thảo mộc cho người mới" not in again.json()["topics"]
 
     # Web onboarding 11/12/2026: topics named a persona ("Minh chọn ...") or a brand app ("ĐồiMâyGo").
@@ -988,8 +991,41 @@ def test_topic_suggestion_drops_named_topics_and_asks_once_more():
     assert result["topics"] == ["Bảo quản đồ uống đá xay sau khi mua", "Chọn bánh ngọt ăn kèm cà phê",
                                 "Đặt đồ uống mang đi cho nhóm"]
     assert len(client.calls) == 2 and "rejectedTopics" not in client.calls[0]
+    assert client.calls[1]["acceptedTopics"] == ["Bảo quản đồ uống đá xay sau khi mua"]
+    assert client.calls[1]["missingTopicCount"] == 2
     assert [row["topic"] for row in client.calls[1]["rejectedTopics"]] == [
         "Minh chọn bánh ngọt kèm cà phê sau giờ làm", "Đặt đồ uống qua ứng dụng ĐồiMâyGo"]
+
+
+@pytest.mark.parametrize("can_fill", [True, False])
+def test_topic_suggestion_requests_missing_topic_without_returning_partial_list(can_fill):
+    from backend.api.errors import ApiError
+    from backend.newsrooms import suggest_newsroom_topics
+
+    initial = ["Chọn cà phê rang cho pha phin", "Pha cà phê phin tại nhà"]
+    additional = "Bảo quản cà phê hạt tránh ẩm"
+    calls = []
+
+    class Client:
+        def json(self, **kwargs):
+            notes = json.loads(kwargs["user"])
+            calls.append(notes)
+            if len(calls) == 1:
+                return {"data": {"topics": [*initial, initial[0]]}}
+            assert notes["acceptedTopics"] == initial
+            assert notes["missingTopicCount"] == 1
+            assert kwargs["schema"]["properties"]["topics"]["maxItems"] == 2
+            return {"data": {"topics": [additional] if can_fill else [initial[0]]}}
+
+    body = {"brand": {"name": "Quán Mẫu", "description": "Cà phê rang và pha tại nhà."}}
+    if can_fill:
+        assert suggest_newsroom_topics(body, Client())["topics"] == [*initial, additional]
+        assert len(calls) == 2
+    else:
+        with pytest.raises(ApiError, match="chưa tìm đủ 3") as error:
+            suggest_newsroom_topics(body, Client())
+        assert error.value.status == 502
+        assert len(calls) == 3
 
 
 def test_topic_suggestion_keeps_one_topic_per_opening_verb():
@@ -1142,3 +1178,58 @@ def test_shop_feedback_topics_are_caught_in_any_trade(topic):
     from backend.newsrooms import _SERVICE_FEEDBACK_RE
 
     assert _SERVICE_FEEDBACK_RE.search(topic)
+
+
+def test_question_workspace_can_request_five_topic_suggestions():
+    from backend.newsrooms import suggest_newsroom_topics
+    from backend.api.errors import ApiError
+
+    class Client:
+        origin = "fixture"
+
+        def json(self, **request):
+            assert request["schema"]["properties"]["topics"]["minItems"] == 5
+            assert "Đề xuất 5 chủ đề" in request["system"]
+            return {"data": {"topics": [
+                "Chọn khăn giấy mềm cho bé",
+                "Dùng giấy ăn trong bữa tối",
+                "Bảo quản khăn giấy khỏi ẩm",
+                "So sánh độ dai giấy ăn",
+                "Nhận biết giấy ăn ít bụi",
+                "Gấp khăn giấy trang trí bàn",
+            ]}}
+
+    body = {"brand": {"name": "Nếp Nhà", "description": "Khăn giấy và giấy ăn"}, "suggestionCount": 5}
+    assert len(suggest_newsroom_topics(body, Client())["topics"]) == 5
+    with pytest.raises(ApiError) as exc:
+        suggest_newsroom_topics(dict(body, suggestionCount=6), Client())
+    assert exc.value.status == 400
+
+
+def test_five_topic_suggestions_keep_distinct_needs_with_the_same_verb():
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def json(self, **request):
+            return {"data": {"topics": [
+                "Chọn khăn giấy mềm cho bé",
+                "Chọn giấy ăn dai cho tiệc",
+                "Dùng giấy ăn trong bữa tối",
+                "Bảo quản khăn giấy khỏi ẩm",
+                "Nhận biết giấy ăn ít bụi",
+            ]}}
+
+    result = suggest_newsroom_topics({"brand": {"name": "Nếp Nhà"}, "suggestionCount": 5}, Client())
+    assert len(result["topics"]) == 5
+    assert sum(topic.startswith("Chọn") for topic in result["topics"]) == 2
+
+
+def test_short_topic_suggestion_batch_returns_valid_choices_instead_of_an_error():
+    from backend.newsrooms import suggest_newsroom_topics
+
+    class Client:
+        def json(self, **request):
+            return {"data": {"topics": ["Chọn khăn giấy mềm cho bé", "Góp ý về nhân viên cửa hàng"]}}
+
+    result = suggest_newsroom_topics({"brand": {"name": "Nếp Nhà"}, "suggestionCount": 5}, Client())
+    assert result["topics"] == ["Chọn khăn giấy mềm cho bé"]

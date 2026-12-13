@@ -33,7 +33,6 @@ import BrandWorkflow from "./pages/BrandWorkflow";
 import PromptDedup from "./pages/PromptDedup";
 import Profile from "./features/dashboard/Profile";
 import WorkspaceSidebar from "./features/dashboard/WorkspaceSidebar";
-import OperationLog from "./features/operations/OperationLog";
 import { useNewsroomSetup } from "./features/dashboard/useNewsroomSetup";
 import { articleRole, type Newsroom } from "./features/newsrooms/types";
 import Collaboration from "./pages/Collaboration";
@@ -54,7 +53,6 @@ const pages: {
   group: string;
   description?: string;
 }[] = [
-  { id: "operations", name: "Nhật ký vận hành", icon: FileText, group: "Công việc" },
   { id: "articles", name: "Bài viết", icon: FileText, group: "Công việc" },
   { id: "knowledge", name: "Kho tri thức", icon: BookOpen, group: "Công việc" },
   { id: "brand-workflow", name: "Thương hiệu", icon: Sparkles, group: "Công việc" },
@@ -76,10 +74,10 @@ const pages: {
   },
 ];
 type DeskTool = "brand" | "wordpress";
-type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; acceptance?: string };
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; factCheckReader?: boolean; acceptance?: string };
 
 function isAdminPage(page: string): page is AdminPage {
-  return page === "users" || page === "agents" || page === "usage" || page === "errors" || page === "evaluations";
+  return page === "users" || page === "agents" || page === "usage" || page === "operations" || page === "errors" || page === "evaluations";
 }
 
 function routeFromHash(): Route {
@@ -88,12 +86,14 @@ function routeFromHash(): Route {
     .replace(/^\/+/, "")
     .split("/");
   const [requested, second, third, fourth, fifth] = segments;
+  if (requested === "register" && second) return { page: "register", id: second };
   if (requested === "admin") return {
     page: isAdminPage(second) ? second : "users",
     usageLog: second === "usage" && third === "nhat-ky",
     id: second === "evaluations" && (/^UC-(0[1-9]|1[01])$/.test(third) || third === "safety") ? third : undefined,
     editorialCaseId: second === "evaluations" && third === "UC-05" && fourth === "bai" &&
       /^uc05-\d+$/.test(fifth) ? fifth : undefined,
+    factCheckReader: second === "evaluations" && third === "UC-04" && fourth === "bai",
     calendarMemory: second === "evaluations" && third === "UC-09" && fourth === "ghi-nho",
     brandReview: second === "evaluations" && (third === "UC-01" || third === "UC-07") && fourth === "doi-chieu",
     brandCaseId: fourth === "doi-chieu" && /^[iv]\d+$/.test(fifth) ? fifth : undefined,
@@ -101,7 +101,7 @@ function routeFromHash(): Route {
       ? (/^(trial|web)-[\w.-]+$/.test(fifth || "") ? [fifth, ...(/^[a-z0-9-]+$/.test(segments[5] || "") ? [segments[5]] : [])].join("/") : "")
       : undefined,
   };
-  if (requested === "users") return { page: "users" };
+  if (requested === "users" || requested === "operations") return { page: requested };
   if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
   const newsroomId = requested === "newsrooms" ? second : undefined;
   if (!requested) return { page: "home" };
@@ -161,20 +161,24 @@ export default function App() {
   const [newsroomAttempt, setNewsroomAttempt] = useState(0);
   const memberships = newsrooms?.username === account?.username ? newsrooms : null;
   const selectionKey = `folio.newsroom.${account?.username}`;
-  const requestedRoomId = isAdmin ? null : route.newsroomId ?? (deskPage && account ? readSession(selectionKey) : null);
+  const rememberedRoomId = account && !isAdmin ? readSession(selectionKey) : null;
+  const requestedRoomId = isAdmin ? null : route.newsroomId ?? (deskPage ? rememberedRoomId : null);
   const selectedRoom = memberships?.rooms.find((item) => item.id === requestedRoomId);
+  const workspaceRoom = selectedRoom ?? (!deskPage
+    ? memberships?.rooms.find((item) => item.id === rememberedRoomId) ?? memberships?.rooms[0]
+    : undefined);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const workspaceEnabled = !isAdmin && deskPage && !!account && !!memberships &&
     (!!selectedRoom || (!route.newsroomId && account.role !== "member"));
   const { data, error, connected, updatedAt, refresh } =
-    useWorkspace(workspaceEnabled, account?.username, selectedRoom?.id);
+    useWorkspace(workspaceEnabled || !!workspaceRoom, account?.username, workspaceRoom?.id);
   const room = selectedRoom && data?.membership?.id === selectedRoom.id
     ? { ...selectedRoom, ...data.membership }
     : selectedRoom;
   const user = account && room ? { ...account, role: articleRole(room.role), canPublish: room.canPublish } : account;
   useLayoutEffect(() => {
-    setActiveNewsroom(selectedRoom?.id || "");
-  }, [selectedRoom?.id]);
+    setActiveNewsroom(workspaceRoom?.id || "");
+  }, [workspaceRoom?.id]);
   useEffect(() => {
     if (!selectedRoom) return;
     try { sessionStorage.setItem(selectionKey, selectedRoom.id); }
@@ -213,7 +217,7 @@ export default function App() {
       });
     return () => { active = false; };
   }, [account?.username, isAdmin, route.newsroomId, viewingNewsrooms, newsroomAttempt]);
-  const logout = async () => {
+  const logout = async (keepInvitation = false) => {
     if (dirtyRef.current && !window.confirm("Bạn có thay đổi chưa lưu. Bỏ thay đổi và đăng xuất?")) return;
     try {
       await post("/auth/logout");
@@ -221,7 +225,7 @@ export default function App() {
       setActiveNewsroom("");
       setNewsrooms(null);
       setUser(null);
-      navigate("");
+      if (!keepInvitation) navigate("");
     } catch (cause) {
       setToast(cause instanceof Error ? cause.message : "Chưa đăng xuất được. Hãy thử lại.");
     }
@@ -234,7 +238,12 @@ export default function App() {
   const [focusSearch, setFocusSearch] = useState(false);
   const [deskTool, setDeskTool] = useState<DeskTool | null>(null);
   const openTool = deskTool ?? route.panel;
+  const hideEmptyArticleList = route.page === "articles" && !route.id && !route.panel &&
+    !!room && data?.articles.length === 0;
 
+  useEffect(() => {
+    if (hideEmptyArticleList) window.location.replace("#home");
+  }, [hideEmptyArticleList]);
   useEffect(() => {
     if (route.page !== "articles" || !route.id || route.id === "new") {
       setArticleControls(null);
@@ -286,20 +295,23 @@ export default function App() {
       : "Đã xóa tòa soạn vĩnh viễn.");
   }
   const navigateDesk = useCallback((page: string) => {
-    return navigate(room ? newsroomHash(room.id, page) : page);
-  }, [room?.id, navigate]);
+    return navigate(workspaceRoom ? newsroomHash(workspaceRoom.id, page) : page);
+  }, [workspaceRoom?.id, navigate]);
   const adminPage = isAdminPage(route.page) ? route.page : "users";
   const evaluationId = adminPage === "evaluations" ? route.id : undefined;
-  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : route.acceptance != null ? `/nghiem-thu${route.acceptance ? `/${route.acceptance}` : ""}` : "";
+  const evaluationSuffix = route.editorialCaseId ? `/bai/${route.editorialCaseId}` : route.factCheckReader ? "/bai" : route.calendarMemory ? "/ghi-nho" : route.brandReview ? `/doi-chieu${route.brandCaseId ? `/${route.brandCaseId}` : ""}` : route.acceptance != null ? `/nghiem-thu${route.acceptance ? `/${route.acceptance}` : ""}` : "";
   const adminHash = `admin/${adminPage}${route.usageLog ? "/nhat-ky" : ""}${evaluationId ? `/${evaluationId}${evaluationSuffix}` : ""}`;
   useEffect(() => {
+    if (route.page === "register" && route.id) return;
     if (isAdmin) navigate(adminHash);
-  }, [isAdmin, route, adminHash, navigate]);
+    else if (account && route.page === "operations") navigate("home");
+  }, [account, isAdmin, route, adminHash, navigate]);
   const openArticleSearch = useCallback(() => {
+    if (workspaceRoom && data?.articles.length === 0) return;
     if ((route.page === "articles" && !route.id) || navigateDesk("articles")) {
       setFocusSearch(true);
     }
-  }, [route.page, route.id, navigateDesk]);
+  }, [workspaceRoom, data?.articles.length, route.page, route.id, navigateDesk]);
   useEffect(() => {
     if (!focusSearch || route.page !== "articles" || route.id || !data) return;
     document.querySelector<HTMLInputElement>('#main-content [aria-label="Tìm bài viết"]')?.focus();
@@ -390,19 +402,32 @@ export default function App() {
   };
   const sidebarRoom =
     room ??
+    workspaceRoom ??
     memberships?.rooms.find((item) => item.id === readSession(selectionKey)) ??
     memberships?.rooms[0];
   const setup = useNewsroomSetup(
     !checkingAuth && user && !isAdmin ? sidebarRoom?.id : null,
-    room && sidebarRoom?.id === room.id ? data : null,
+    sidebarRoom?.id === workspaceRoom?.id ? data : null,
   );
   if (checkingAuth)
     return <main className="login-page"><div className="login-panel" role="status">Đang kiểm tra phiên đăng nhập…</div></main>;
+  if (user && route.page === "register" && route.id) {
+    return <main className="login-page">
+      <section className="login-panel">
+        <p className="login-kicker">Lời mời cộng tác</p>
+        <h1>Chọn tài khoản</h1>
+        <p className="login-subtitle">Bạn đang đăng nhập bằng @{user.username}. Đăng xuất để tạo tài khoản cho email được mời.</p>
+        <button className="button button-primary" onClick={() => void logout(true)}>Đăng xuất và mở lời mời</button>
+        <button className="button button-secondary" onClick={() => navigate("home")}>Về trang chủ</button>
+        {toast && <p role="alert">{toast}</p>}
+      </section>
+    </main>;
+  }
   if (!user) {
     if (route.page === "home" || route.page === "sample") {
       return <Home sample={route.page === "sample"} navigate={navigate} />;
     }
-    return <Login initialRegister={route.page === "register"} onHome={() => navigate("")} onLogin={(value) => {
+    return <Login key={route.id && route.page === "register" ? route.id : "auth"} invitation={route.page === "register" ? route.id : undefined} initialRegister={route.page === "register"} onHome={() => navigate("")} onLogin={(value) => {
       setActiveNewsroom("");
       setNewsrooms(null);
       setUser(value);
@@ -413,16 +438,19 @@ export default function App() {
   if (isAdmin) {
     return <Suspense fallback={<main className="app-loading" role="status">Đang tải khu quản trị…</main>}>
       <AdminWorkspace page={adminPage} usageLog={route.usageLog} evaluationId={evaluationId} editorialCaseId={route.editorialCaseId}
-        calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} acceptance={route.acceptance} username={user.username}
+        factCheckReader={route.factCheckReader} calendarMemory={route.calendarMemory} brandReview={route.brandReview} brandCaseId={route.brandCaseId} acceptance={route.acceptance} username={user.username}
         navigate={navigate} onLogout={() => void logout()} toast={toast} />
     </Suspense>;
   }
-  const page = route.page === "login" || route.page === "register" ? "home" : route.page;
+  const page = route.page === "login" || route.page === "register" || route.page === "operations" ? "home" : route.page;
   const retryNewsrooms = () => setNewsroomAttempt((attempt) => attempt + 1);
   const checkingRoom = deskPage && (!memberships || (!!route.newsroomId && !room && memberships.checkedRoomId !== route.newsroomId));
   const missingRoom = !!route.newsroomId && !room;
   const openNewsroom = (selected: Newsroom, articleId?: string) => {
     if (!navigate(newsroomHash(selected.id, articleId ? `articles/${articleId}` : "articles"))) return;
+    if (selected.role !== "owner" && !memberships?.rooms.some(item => item.id === selected.id)) {
+      setToast(`Chào mừng bạn đến với ${selected.name}! Vai trò của bạn là ${roleLabels[selected.role].toLowerCase()}.`);
+    }
     setNewsrooms({
       username: user.username,
       rooms: [...(memberships?.rooms ?? []).filter((item) => item.id !== selected.id), selected],
@@ -437,7 +465,7 @@ export default function App() {
     user.role === "reviewer" && data?.articles
       ? data.articles.filter((a) => a.status === "review").length
       : undefined;
-  const workspaceName = room ? newsroomDisplayName(room.name, data?.brand.name) : data?.brand.name;
+  const workspaceName = workspaceRoom ? newsroomDisplayName(workspaceRoom.name, data?.brand.name) : data?.brand.name;
   const isFirstTimeOnboarding =
     !isAdmin &&
     !!memberships &&
@@ -464,6 +492,7 @@ export default function App() {
       {!isFirstTimeOnboarding && (
         <WorkspaceSidebar
           username={user.username}
+          accountName={user.displayName}
           userRole={sidebarRole}
           rooms={memberships?.rooms ?? (sidebarRoom ? [sidebarRoom] : [])}
           activeRoom={sidebarRoom}
@@ -474,11 +503,11 @@ export default function App() {
           setupCompleted={setup.completed}
           setupTotal={setup.total}
           hasWorkspace={!!sidebarRoom || workspaceEnabled}
+          showArticles={sidebarRoom ? sidebarRoom.id === workspaceRoom?.id && !!data?.articles.length : workspaceEnabled}
           canCreateArticle={canCreateInSidebar}
           canManageBrand={sidebarRoom?.role === "owner"}
           articleControls={articleControls}
           onSelectHome={() => navigate("home")}
-          onOpenOperations={() => navigate("operations")}
           onSelectRoom={(selected) => openNewsroom(selected)}
           onCreateNewsroom={() => navigate("newsrooms/new")}
           onSelectArticles={() => {
@@ -504,15 +533,8 @@ export default function App() {
             if (room || workspaceEnabled) navigateDesk("knowledge");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "knowledge"));
           }}
-          onOpenCalendar={() => {
-            if (room || workspaceEnabled) setCalendarOpen(true);
-            else if (sidebarRoom) {
-              setCalendarOpen(true);
-              openNewsroom(sidebarRoom);
-            }
-          }}
           onOpenBrand={() => {
-            if (room || workspaceEnabled) setDeskTool("brand");
+            if (workspaceRoom || workspaceEnabled) setDeskTool("brand");
             else if (sidebarRoom) navigate(newsroomHash(sidebarRoom.id, "brand"));
           }}
           onOpenSetupGuide={() => setSetupOpen(true)}
@@ -541,20 +563,18 @@ export default function App() {
             <WorkspaceHome
               key={user.username}
               username={user.username}
+              accountName={user.displayName}
               rooms={memberships?.rooms}
-              activeRoomId={readSession(selectionKey)}
+              activeRoomId={workspaceRoom?.id}
+              workspace={data}
+              workspaceError={error}
+              workspaceConnected={connected}
+              onArticleCreated={onCreated}
               loadError={memberships?.error}
               creating={!!route.createNewsroom}
               onCreatingChange={(creating) => navigate(creating ? "newsrooms/new" : "home")}
               onChoose={openNewsroom}
-              onOpenCalendar={(target) => {
-                setCalendarOpen(true);
-                openNewsroom(target);
-              }}
-              onOpenWordPress={(target) => {
-                setDeskTool("wordpress");
-                openNewsroom(target);
-              }}
+              onOpenWordPress={() => setDeskTool("wordpress")}
               onRetry={retryNewsrooms}
               navigate={navigate}
             />
@@ -570,8 +590,6 @@ export default function App() {
               <p>{memberships?.error || "Tòa soạn không có trong danh sách của tài khoản này."}</p>
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
             </section>
-          ) : page === "operations" ? (
-            <OperationLog />
           ) : page === "profile" ? (
             <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
               onLogout={() => void logout()} onOpenHelp={() => setHelpOpen(true)} />
@@ -609,6 +627,8 @@ export default function App() {
                 </>
               )}
             </div>
+          ) : hideEmptyArticleList ? (
+            <div className="app-loading" role="status">Đang mở Trang chủ…</div>
           ) : (
             <>
               {!connected && (
@@ -661,11 +681,15 @@ export default function App() {
                     article ? (
                       <ArticleDetail
                         role={user.role}
+                        username={user.username}
                         canPublish={room ? room.canPublish : undefined}
                         newsroomId={room?.id}
                         key={`${listKey}:${article.id}`}
                         article={article}
-                        sources={article.evidenceSources || data.sources}
+                        sources={[
+                          ...(article.evidenceSources || data.sources),
+                          ...(article.evidenceHistory || []).filter(source => article.articleSources?.some(m => m.sourceId === source.id && m.removedAt)),
+                        ]}
                         refresh={refresh}
                         notify={setToast}
                         connected={connected}
@@ -693,18 +717,14 @@ export default function App() {
                         </button>
                       </div>
                     )
-                  ) : (
+                  ) : route.panel && room && data.articles.length === 0 ? null : (
                     <Articles
                       key={listKey}
                       newsroomName={room ? workspaceName : undefined}
-                      brand={room ? data.brand : undefined}
-                      workspace={data}
+                      deleteFromNewsroom={room?.role === "owner" && room.owner === account?.username
+                        ? { id: room.id, refresh, notify: setToast }
+                        : undefined}
                       connected={connected}
-                      onArticleCreated={onCreated}
-                      openPrompts={() => navigateDesk("prompt-dedup")}
-                      onOpenSources={() => navigateDesk("knowledge")}
-                      onOpenCalendar={() => setCalendarOpen(true)}
-                      onOpenWordPress={() => setDeskTool("wordpress")}
                       role={user.role}
                       articles={data.articles}
                       onCreate={() => (room ? navigate("home") : navigateDesk("articles/new"))}
@@ -799,7 +819,7 @@ export default function App() {
                   className="button button-secondary"
                   onClick={() => {
                     setSetupOpen(false);
-                    if (room) setCalendarOpen(true);
+                    if (workspaceRoom) setCalendarOpen(true);
                     else {
                       setCalendarOpen(true);
                       openNewsroom(sidebarRoom);
@@ -825,7 +845,7 @@ export default function App() {
                   className="button button-secondary"
                   onClick={() => {
                     setSetupOpen(false);
-                    if (room) setDeskTool("wordpress");
+                    if (workspaceRoom) setDeskTool("wordpress");
                     else {
                       setDeskTool("wordpress");
                       openNewsroom(sidebarRoom);
@@ -875,10 +895,10 @@ export default function App() {
         >
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
-              newsroom={room ? { id: room.id, name: room.name, owner: room.owner, role: room.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
-              onDeleted={room?.owner === account?.username ? newsroomDeleted : undefined}
+              newsroom={sidebarRoom ? { id: sidebarRoom.id, name: sidebarRoom.name, owner: sidebarRoom.owner, role: sidebarRoom.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
+              onDeleted={sidebarRoom?.owner === account?.username ? newsroomDeleted : undefined}
               brand={data.brand}
-              readOnly={user.role !== "admin" && room?.role !== "owner"}
+              readOnly={user.role !== "admin" && sidebarRoom?.role !== "owner"}
               showConnection={openTool === "wordpress"}
               refresh={refresh}
               notify={setToast}

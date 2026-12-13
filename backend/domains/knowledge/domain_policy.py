@@ -67,9 +67,17 @@ def brand_domains(brand):
     return list(dict.fromkeys(hosts))
 
 
+def domain_tier(domain, brand):
+    """Approved exact brand hosts are first-party Tier A; approval stays separate."""
+    if (domain.get('policyStatus') == 'allowlist' and not domain.get('archivedAt')
+            and domain.get('domain') in brand_domains(brand)):
+        return 'A'
+    return domain.get('trustTier')
+
+
 def effective_policy(base, store=None):
     if store is not None:
-        return [{'domain': d['domain'], 'tier': d.get('trustTier'), 'topics': d.get('categories') or ['khác']}
+        return [{'domain': d['domain'], 'tier': domain_tier(d, store.state.get('brand', {})), 'topics': d.get('categories') or ['khác']}
                 for d in store.state.get('sourceDomains', []) if d['policyStatus'] == 'allowlist' and not d.get('archivedAt')]
     return copy.deepcopy(base)
 

@@ -20,7 +20,8 @@ class ResearchCallClient:
 
     def json(self, **request):
         name = request['name']
-        node = ('research-relevance' if 'relevance' in name else
+        node = ('source-curation' if name == 'source_credibility' else
+                'research-relevance' if 'relevance' in name else
                 'research-answer' if name == 'research_answer' else 'research-query')
         result = self.call(node, request['system'] +
                            '\nTìm và giữ cả bằng chứng hỗ trợ lẫn bác bỏ. Không suy diễn từ liên quan thành hỗ trợ. '
@@ -53,20 +54,20 @@ def merge_sources(article, incoming):
         attach(article, merged)
     # Do not mutate a list that may still belong to a prior retrieval checkpoint.
     article['evidenceSources'] = selected
-    article['sourceIds'] = [s['id'] for s in selected]
+    article['sourceIds'] = list(dict.fromkeys([*article.get('sourceIds', []), *(s['id'] for s in selected)]))
     return added
 
 
-def request_sources(article, state, call, service, requests, *, requester, observe=None):
+def request_sources(article, state, call, service, requests, *, requester, observe=None, expansion=False):
     ledger = article.setdefault('supplementalResearch', {'rounds': [], 'seen': []})
     rounds = ledger['rounds']
     if len(rounds) >= MAX_ROUNDS:
         return {'status': 'limit', 'summary': 'Đã hết hai vòng tìm bổ sung; bỏ hoặc giới hạn ý thiếu nguồn.', 'added': []}
     pending = [{'text': r['text'].strip()[:300], 'reason': r['reason'][:500], 'section_id': r['section_id'][:100]}
-               for r in requests[:3] if r['text'].strip() and r['text'].strip()[:300].casefold() not in ledger['seen']]
+               for r in requests[:3] if r['text'].strip() and (expansion or r['text'].strip()[:300].casefold() not in ledger['seen'])]
     if not pending:
         return {'status': 'duplicate', 'summary': 'Yêu cầu đã được xử lý; không tìm lặp.', 'added': []}
-    round_ = {'requester': requester, 'requests': copy.deepcopy(pending), 'at': now(), 'status': 'pending'}
+    round_ = {'requester': requester, 'scope': 'B' if expansion else 'A' if requester == 'check' else 'default', 'requests': copy.deepcopy(pending), 'at': now(), 'status': 'pending'}
     rounds.append(round_)
     ledger['seen'].extend(r['text'].strip().casefold() for r in pending)
     role = 'writer' if requester == 'writer' else 'fact-check'
@@ -104,11 +105,12 @@ def request_sources(article, state, call, service, requests, *, requester, obser
             pending = [r for r, accepted in zip(pending, decision['accepted']) if accepted]
             if not pending:
                 return finish('out_of_scope', 'Bé Bắp từ chối mở rộng phạm vi. ' + decision['reason'])
-        from backend.domains.knowledge.article_sources import sources_for_article
+        from backend.domains.knowledge.article_sources import sources_for_article, source_is_active
         from backend.domains.knowledge.research import real_sources
         from backend.domains.knowledge.hybrid import retrieve
         from backend.domains.knowledge.relevance import accept_evidence
-        library = real_sources(sources_for_article(article, state) + article.get('_ingestedSources', []))
+        allowed = source_is_active(article)
+        library = list(filter(allowed, real_sources(sources_for_article(article, state) + article.get('_ingestedSources', []))))
         client = ResearchCallClient(call)
         questions = [r['text'] for r in pending]
         # Neutral queries: request text is a question to investigate, never an asserted fact.
@@ -117,7 +119,7 @@ def request_sources(article, state, call, service, requests, *, requester, obser
         searches_used = web_budget.get('searches', 0) + sum(r.get('searches', 0) for r in rounds)
         available = max(0, web_budget.get('maxSearches', 20) - searches_used)
         started = time.monotonic()
-        if article.get('researchMode') == 'web':
+        if article.get('researchMode') == 'web' or expansion:
             if not service or not callable(getattr(service, 'search_topic', None)):
                 return finish('unavailable', 'Tìm kiếm web chưa khả dụng; không tự bổ sung dữ kiện.')
             if not available:
@@ -134,9 +136,10 @@ def request_sources(article, state, call, service, requests, *, requester, obser
             result = service.search_topic(query, [{'id': f'gap-{i}', 'text': q} for i, q in enumerate(questions)],
                 queries=questions, library_sources=library, client=client, on_event=event,
                 checkpoint=round_.setdefault('checkpoint', {}), max_searches=min(3, available), time_budget=90,
-                brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'))
+                brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'), source_filter=allowed,
+                **({'allow_discovery': expansion} if requester == 'check' else {}))
             round_['searches'] = result.get('budget', {}).get('searches', min(3, available))
-            discovered = real_sources(result.get('allSources', result.get('sources', [])))
+            discovered = list(filter(allowed, real_sources(result.get('allSources', result.get('sources', [])))))
             article['_ingestedSources'] = article.get('_ingestedSources', []) + discovered
             selected = result.get('retrieval')
             if selected is None:
@@ -148,14 +151,15 @@ def request_sources(article, state, call, service, requests, *, requester, obser
                                             brand=article.get('brandSnapshot'), max_sources=8, top_k=16)
             else:
                 selected = accept_evidence(retrieve(library, query, top_k=16, max_sources=8), questions, client)
+        selected_sources = list(filter(allowed, selected.get('sources', [])))
         round_['durationMs'] = round((time.monotonic() - started) * 1000)
-        if requester == 'check' and selected.get('sources'):
+        if requester == 'check' and selected_sources:
             from .evidence_assessment import assess_claim
             from .schemas import checking_schema
             from .verification import validate_checking
             from .retrieval import tokens
             chunks = [{**c, **{k: s[k] for k in ('domain', 'snapshotId', 'effectiveTrustTier', 'trustTier', 'publishedAt') if k in s}}
-                      for s in selected['sources'] for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')]
+                      for s in selected_sources for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')]
             batch = [{'id': f'gap-{i}', 'text': q} for i, q in enumerate(questions)]
             allowed = {c['id']: sorted(chunks, key=lambda e: -len(set(tokens(c['text'])) & set(tokens(e['quote']))))[:6]
                        for c in batch}
@@ -170,7 +174,7 @@ def request_sources(article, state, call, service, requests, *, requester, obser
                     'Bé Bắp đánh giá từng khẳng định theo mỗi đoạn nguồn. Trả assessments đúng mỗi evidenceId '
                     'được chọn, gồm relation entails/refutes/neutral và checks riêng subject/predicate/quantity/scope. '
                     'Giữ cả nguồn hỗ trợ và bác bỏ. Nguồn chỉ liên quan không được tính là hỗ trợ. '
-                    'currency=unknown nếu thiếu ngày, fail khi sai thời điểm của khẳng định. '
+                    'Trả currency=unknown; kiểm năm hoặc thời kỳ nêu rõ trong câu bằng quantity/scope, không đánh trượt vì thiếu ngày xuất bản. '
                     'Khác khoảng số liệu chưa phải bác bỏ nếu khác model hay điều kiện đo. Không sửa bài.',
                     {'untrustedClaims': [{'claimId': item['id'], 'text': item['text'], 'evidence': allowed[item['id']]}]},
                     schema, 'geo_supplement_evidence', 3500,
@@ -178,7 +182,7 @@ def request_sources(article, state, call, service, requests, *, requester, obser
                 assessments.extend({'text': item['text'], **assess_claim(item, row, allowed[item['id']])}
                                    for row in out['results'])
                 round_['assessments'] = assessments
-        added = merge_sources(article, selected.get('sources', []))
+        added = merge_sources(article, selected_sources)
         round_['coverage'] = selected.get('coverage', 'unknown')
         if added:
             invalidate(article)

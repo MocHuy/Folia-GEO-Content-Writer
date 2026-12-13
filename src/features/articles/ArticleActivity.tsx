@@ -19,6 +19,7 @@ import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
 import type { ActivityPage, Article, Trace } from "../../types";
 import { AgentMascot } from "./AgentMascot";
 import ResearchDisclosure from "./ResearchDisclosure";
+import CheckDisclosure from "./CheckDisclosure";
 
 function eventSummary(event: Trace) {
   const message = event.message ?? "";
@@ -197,46 +198,22 @@ export default function ArticleActivity({
   const focusHeading = focusIndex === undefined
     ? current?.location === "title" ? "Tiêu đề bài" : current?.location === "excerpt" ? "Mở bài" : undefined
     : article.content[Number(focusIndex)]?.heading;
-  const classifiedCount = Object.keys(article.verification?.classifications ?? {}).length;
-  const unitCount = article.verification?.units.length ?? 0;
   const checkedClaims = article.verification?.mode === "ai"
     ? article.claims.filter((claim) => claim.checked)
     : [];
   const claimIssues = checkedClaims.filter((claim) => claim.verdict !== "supported");
-  const checkedSample = [
-    ...claimIssues.slice(-2).reverse(),
-    ...checkedClaims.filter((claim) => claim.verdict === "supported").slice(-1),
-  ];
-  const editorItems = article.editorReview?.method === "mixed" &&
-    article.editorReview.contentHash === article.contentHash ? article.editorReview.items : [];
-  const editorSample = [
-    ...editorItems.filter((item) => !item.passed).slice(0, 2),
-    ...editorItems.filter((item) => item.passed && item.method === "llm").slice(0, 1),
-  ];
-  const notes = article.engine === "ai" ? [
-    ...checkedSample.map((claim) => ({
+  const notes = article.engine === "ai" ? [...claimIssues]
+    .sort((a, b) => Number(b.verdict === "contradicted") - Number(a.verdict === "contradicted"))
+    .map((claim) => ({
       id: claim.id,
-      agent: "check" as const,
       path: claim.location?.path?.split(".sentence.")[0],
       quote: claim.text,
-      passed: claim.verdict === "supported",
-      label: claim.verdict === "supported" ? "Có nguồn xác nhận" :
-        claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ bằng chứng",
+      verdict: claim.verdict === "contradicted" ? "contradicted" : "unresolved",
+      label: claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ bằng chứng",
       reason: claim.explanation,
       action: claim.suggestedCorrection ?? (claim.action === "remove" ? "Đề nghị Bé Gạo bỏ câu này nếu chưa có nguồn." :
         claim.action === "rewrite" ? "Đề nghị Bé Gạo sửa theo nguồn." : undefined),
-    })),
-    ...editorSample.map((item) => ({
-      id: item.rule_id,
-      agent: "editor" as const,
-      path: item.location,
-      quote: undefined,
-      passed: item.passed,
-      label: item.passed ? "Đạt" : "Cần chỉnh",
-      reason: item.message,
-      action: item.suggestion,
-    })),
-  ] : [];
+    })) : [];
   const researchByRun = new Map<string, Trace[]>();
   const researchKey = (event: Trace) => `${event.activityId ?? ""}:${event.researchEvent?.researchStage ?? "legacy"}:${event.supplementalRound ?? 0}`;
   for (const event of events) {
@@ -252,7 +229,7 @@ export default function ArticleActivity({
     group.pages.set(event.page.url, event.page);
     pagesByRun.set(run, group);
   }
-  const messages = events.flatMap((event) => {
+  const rawMessages = events.flatMap((event) => {
     const agent = agentByNode[event.node ?? ""];
     if ((!agent && event.node !== "editorial-chat" && event.node !== "calendar-recovery") || event.kind === "started" ||
         (event.kind === "completed" && event.node !== "outline")) return [];
@@ -261,13 +238,43 @@ export default function ArticleActivity({
     const body = eventSummary(event);
     const research = researchByRun.get(researchKey(event)) || [];
     if (event.researchEvent) return research[0]?.id === event.id
-      ? [{ event, agent, body: "", pages: [] as ActivityPage[], research }]
+      ? [{ event, agent: event.researchEvent.researchStage === 'discovery' ? 'research' as const : 'curator' as const, body: "", pages: [] as ActivityPage[], research }]
       : [];
     if (event.researchQueries && !event.supplementalRound && events.some(item => item.activityId === event.activityId && item.researchEvent)) return [];
     const sourceGroup = event.page ? pagesByRun.get(event.activityId ?? "") : undefined;
     const pages = sourceGroup?.firstId === event.id ? [...sourceGroup.pages.values()] : [];
     return body && !event.page || pages.length ? [{ event, agent, body, pages, research: [] as Trace[] }] : [];
   });
+  type ChatMessage = (typeof rawMessages)[number] & { checkEntries?: Trace[] };
+  const messages: ChatMessage[] = [];
+  let checkGroup: ChatMessage | undefined;
+  for (const message of rawMessages) {
+    const { event, agent } = message;
+    const isWork = agent === "check" && !event.recipient && event.kind !== "chat-reply";
+    if (isWork) {
+      if (!checkGroup || checkGroup.event.activityId !== event.activityId) {
+        checkGroup = { ...message, checkEntries: [] };
+        messages.push(checkGroup);
+      }
+      checkGroup.checkEntries!.push(event);
+      continue;
+    }
+    if (agent === "check" && event.recipient && /Đã đối chiếu \d+ khẳng định, còn/.test(message.body)) {
+      if (!checkGroup) {
+        checkGroup = { ...message, event: { ...event, id: `${event.id}-summary`, recipient: undefined }, checkEntries: [] };
+        messages.push(checkGroup);
+      }
+      checkGroup.checkEntries!.push(event);
+      messages.push({ ...message, body: message.body.replace(/^Đã đối chiếu \d+ khẳng định, còn \d+ câu cần xử lý\.\s*/, "") });
+    } else messages.push(message);
+    checkGroup = undefined;
+  }
+  if (activeRole === "check" && (!checkGroup || checkGroup.event.activityId !== latest)) {
+    checkGroup = { event: { id: `${latest}-check-live-${messages.length}`, activityId: latest,
+      node: "fact-check", kind: "focus", at: current?.at || "" }, agent: "check", body: "", pages: [], research: [], checkEntries: [] };
+    messages.push(checkGroup);
+  }
+  const latestCheck = [...messages].reverse().find(message => message.checkEntries && (message.event.activityId || "") === latest);
   const runStarts = new Map(events.filter((event) => event.node === "start")
     .map((event) => [event.activityId ?? "", event]));
   const firstMessages = new Map<string, Trace>();
@@ -337,13 +344,11 @@ export default function ArticleActivity({
         </nav>
         </Modal>
       )}
-      {mode === "notes" && (claimIssues.length > 0 || editorItems.some((item) => !item.passed)) && (
+      {mode === "notes" && claimIssues.length > 0 && !running && onRevise && (
         <div className="activity-review-summary">
-          {!running && onRevise && (
-            <button type="button" className="button button-primary" onClick={onRevise}>
-              <PenLine size={14} /> Giao Bé Gạo sửa
-            </button>
-          )}
+          <button type="button" className="button button-primary" onClick={onRevise}>
+            <PenLine size={14} /> Giao Bé Gạo sửa
+          </button>
         </div>
       )}
       {mode === "notes" && !notes.length && (
@@ -362,20 +367,17 @@ export default function ArticleActivity({
               : note.path === "title" ? "Tiêu đề bài" : note.path === "excerpt" ? "Mở bài" :
                 note.path === "metaDescription" ? "Mô tả bài" : "Toàn bài";
             return (
-              <details key={`${note.agent}-${note.id}`} className="activity-finding" data-agent={note.agent}>
+              <details key={note.id} className="activity-finding">
                 <summary>
                   <span className="activity-finding-summary">
-                    <span className="activity-finding-location">{location || "Toàn bài"}</span>
-                    <span className="activity-finding-meta">
-                      <strong>{articleAgents[note.agent].name}</strong>
-                      <span data-passed={note.passed}>{note.label}</span>
-                    </span>
-                    {note.quote && <q>{note.quote}</q>}
+                    <span className="activity-finding-meta" data-verdict={note.verdict}>{note.label}</span>
+                    {note.reason && <span className="activity-finding-reason">{note.reason}</span>}
+                    <span className="activity-finding-location">Mục: {location || "Toàn bài"}</span>
                   </span>
                 </summary>
                 <div className="activity-finding-detail">
-                  {note.reason && <p>{note.reason}</p>}
-                  {!note.passed && note.action && <p><strong>Gợi ý sửa</strong> {note.action}</p>}
+                  {note.quote && <q>{note.quote}</q>}
+                  {note.action && <p><strong>Gợi ý sửa</strong> {note.action}</p>}
                   {note.path && (
                     <button type="button" className="text-link" onClick={() => onLocate(note.path!)}>
                       Tới đoạn <ArrowUpRight size={13} />
@@ -399,7 +401,8 @@ export default function ArticleActivity({
       )}
       {hasMessages && (
         <ol ref={chatList} className="activity-chat" aria-label="Trao đổi trong tòa soạn">
-          {messages.map(({ event, agent, body, pages, research }) => {
+          {messages.map((message) => {
+            const { event, agent, body, pages, research, checkEntries } = message;
             const speaker = agent ? articleAgents[agent] : undefined;
             const recovery = event.node === "calendar-recovery";
             const run = event.activityId ?? "";
@@ -438,6 +441,11 @@ export default function ArticleActivity({
                   </div>
                   {caption && <p className="activity-chat-caption">{caption}</p>}
                   <div className="activity-chat-body">
+                    {checkEntries ? <CheckDisclosure entries={checkEntries}
+                      current={activeRole === "check" && message === checkGroup ? current || { node: "fact-check", at: "", message: "Đang kiểm tra bản thảo." } : null}
+                      claims={message === latestCheck ? (current?.verificationSnapshot?.claims ||
+                        (article.verification?.contentHash === article.contentHash ? article.claims : [])) : []}
+                      onLocate={onLocate} /> : <>
                     {!!research.length && <ResearchDisclosure entries={research} articleId={article.id} busy={running} onUpdated={onUpdated} sources={article.evidenceSources || []} onSources={onSources}
                       running={running && (activeRole === "research" || activeRole === "curator") && run === latest &&
                         !(event.supplementalRound && events.some(item => item.activityId === event.activityId &&
@@ -447,7 +455,7 @@ export default function ArticleActivity({
                     {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
                     {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
                     {body && !event.page && <p>{body}</p>}
-                    {!!event.points?.length && (
+                    {!!event.points?.length && !(agent === "check" && event.recipient) && (
                       <ul className="activity-chat-points">
                         {event.points.map((point, index) => <li key={index}>{point}</li>)}
                       </ul>
@@ -465,12 +473,13 @@ export default function ArticleActivity({
                         {pages.map((page) => <PageRow key={page.url} page={page} />)}
                       </details>
                     )}
+                    </>}
                   </div>
                 </div>
               </li>
             );
           })}
-          {activeRole && !((activeRole === "research" || activeRole === "curator") && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
+          {activeRole && activeRole !== "check" && !((activeRole === "research" || activeRole === "curator") && [...researchByRun.keys()].some(key => key.startsWith(`${latest}:`))) && (
             <li className="activity-chat-message" data-agent={activeRole}>
               <span className={`activity-role-icon${article.engine === "ai" ? " has-mascot is-working" : ""}`}>
                 {article.engine === "ai" ? (
@@ -494,13 +503,6 @@ export default function ArticleActivity({
                     </div>
                   )}
                   {current?.page && <PageRow page={current.page} />}
-                  {activeRole === "check" && article.verification && (
-                    <p className="activity-count">
-                      {classifiedCount < unitCount
-                        ? `Đã đọc ${classifiedCount}/${unitCount} câu và mục.`
-                        : `Đã đối chiếu ${checkedClaims.length}/${article.claims.length} khẳng định.`}
-                    </p>
-                  )}
                 </div>
               </div>
             </li>

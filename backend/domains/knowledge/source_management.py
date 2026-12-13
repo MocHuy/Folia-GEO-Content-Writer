@@ -110,6 +110,7 @@ class SourceManagement:
         return row
 
     def rows(self):
+        from .domain_policy import domain_tier
         library = self.store.state['sources']
         domains = {d['domain']: d for d in self.store.state.get('sourceDomains', [])}
         rows = []
@@ -159,7 +160,7 @@ class SourceManagement:
                 rows.append({**{k: copy.deepcopy(v) for k, v in m.items() if k not in ('selectedSource', 'candidateSource')},
                     'articleTitle': a.get('title', a['id']), 'title': override.get('title', s.get('title')) or m.get('originalUrl') or 'Tài liệu thương hiệu',
                     'author': override.get('author', s.get('author')), 'categories': override.get('categories', s.get('categories') or d.get('categories', [])),
-                    'trustTier': override.get('trustTier', d.get('trustTier', s.get('trustTier'))),
+                    'trustTier': override.get('trustTier', domain_tier(d, self.store.state.get('brand', {})) if d else s.get('trustTier')),
                     'sourceRelation': relation_info['sourceRelation'], 'matchedEntities': relation_info['matchedEntities'],
                     'publishedAt': s.get('publishedAt'), 'sourceUpdatedAt': s.get('sourceUpdatedAt'),
                     'fetchedAt': m.get('lastFetchedAt') or m.get('fetchedAt') or s.get('fetchedAt'),
@@ -170,6 +171,7 @@ class SourceManagement:
         return rows
 
     def listing(self, filters=None):
+        from .domain_policy import domain_tier
         filters = filters or {}
         with self.store.lock:
             rows = self.rows()
@@ -177,7 +179,7 @@ class SourceManagement:
             for d in self.store.state.get('sourceDomains', []):
                 related = [r for r in rows if r.get('domain') == d['domain']]
                 attempts = [x for x in self.store.state.get('domainAssessments', []) if x['domain'] == d['domain']]
-                domains.append({**copy.deepcopy(d), 'token': digest(d), 'assessedAt': attempts[-1].get('checkedAt') if attempts else d.get('checkedAt'),
+                domains.append({**copy.deepcopy(d), 'trustTier': domain_tier(d, self.store.state.get('brand', {})), 'token': digest(d), 'assessedAt': attempts[-1].get('checkedAt') if attempts else d.get('checkedAt'),
                     'urlCount': len({r['normalizedUrl'] for r in related if not r.get('removedAt')}),
                     'citingArticleIds': sorted({r['articleId'] for r in related if r['cited']}),
                     'articleCount': len({r['articleId'] for r in related if r['cited']})})
@@ -227,6 +229,7 @@ class SourceManagement:
                                                     for sid in m.get('versions', [])]}
 
     def statistics(self, filters=None):
+        from .domain_policy import domain_tier
         filters = filters or {}
         for key in ('from', 'to'):
             if filters.get(key):
@@ -262,7 +265,7 @@ class SourceManagement:
             for d in self.store.state.get('sourceDomains', []):
                 if d.get('archivedAt') or not date_match(d.get('registeredAt'), filters):
                     continue
-                if filters.get('tier') and (d.get('trustTier') or 'unknown') != filters['tier']:
+                if filters.get('tier') and (domain_tier(d, self.store.state.get('brand', {})) or 'unknown') != filters['tier']:
                     continue
                 for category in d.get('categories', []):
                     if not filters.get('category') or filters['category'] == category:
@@ -306,6 +309,10 @@ class SourceManagement:
             elif action == 'block':
                 d['policyStatus'] = 'blocklist'
             elif action == 'metadata':
+                if 'trustTier' in body:
+                    if body['trustTier'] not in ('A', 'B', 'C'):
+                        raise ApiError(400, 'Tier chỉ nhận A/B/C.')
+                    d['trustTier'] = body['trustTier']
                 d['categories'] = labels(body.get('categories', d.get('categories', [])))
                 organization = body.get('organization', d.get('organization'))
                 if organization is not None and (not isinstance(organization, str) or len(organization) > 300):
@@ -321,7 +328,7 @@ class SourceManagement:
         return {'ok': True}
 
     def mutate_member(self, body, user):
-        with self.store.atomic_change():
+        with self.store.atomic_change() as db:
             a = self.article(body.get('articleId'), user, True)
             if 'articleSources' not in a:
                 a['articleSources'] = copy.deepcopy(memberships(a))
@@ -330,7 +337,17 @@ class SourceManagement:
                 raise ApiError(409, 'Nguồn đã thay đổi; tải lại trước khi lưu.')
             action = body.get('action')
             if action == 'remove':
-                m['removedAt'] = now()
+                if a.get('status') == 'published' or a['id'] in getattr(self.store, 'live_activity', {}):
+                    raise ApiError(409, 'Không thể gỡ nguồn khi bài đang xử lý hoặc đã xuất bản.')
+                if m.get('removedAt'):
+                    raise ApiError(409, 'Nguồn đã được gỡ khỏi bài.')
+                jobs = self.store.n5.jobs('wordpress', a['id'], db=db)
+                if any(job['state'] in {'awaiting_approval', 'queued', 'running', 'uncertain'} for job in jobs):
+                    raise ApiError(409, 'Hủy, hoàn tất hoặc đối soát tác vụ WordPress trước khi gỡ nguồn.')
+                from .article_sources import remove_attachment
+                remove_attachment(a, m)
+                self.store.n5.audit(user['username'], 'remove-article-source', 'removed', db,
+                                    articleId=a['id'], membershipId=m['id'])
             elif action == 'adopt':
                 candidate = m.get('candidateSource')
                 if not candidate or m.get('removedAt'):

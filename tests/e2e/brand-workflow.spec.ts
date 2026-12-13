@@ -9,7 +9,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   // so the shared 45 s budget failed it at whichever step was running. Each step keeps its own expect timeout.
   test.setTimeout(90_000);
   const account = { username: `brand_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const workspace = await page.request.post("/api/newsrooms", {
     data: { name: "Tòa soạn thử", brand: { name: "Mộc Trà", description: "Thương hiệu trà thảo mộc của nhóm", audience: "Người pha trà", voice: "Gần gũi", forbidden: "Tuyên bố chưa kiểm chứng" } },
@@ -75,7 +75,8 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await navigation.getByRole("button", { name: "Thương hiệu", exact: true }).click();
   await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(navigation.getByRole("button", { name: "Thương hiệu", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(navigation.getByRole("button", { name: "Bài viết", exact: true })).not.toHaveAttribute("aria-current", "page");
+  // The article list stays off the menu until the newsroom has an article.
+  await expect(navigation.getByRole("button", { name: "Bài viết", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Nhập brief mới", exact: true }).click();
   await page.getByRole("textbox", { name: "Brief thương hiệu" }).fill("Mộc Trà hướng dẫn người mới pha trà tại nhà.");
   await page.getByRole("button", { name: "Phân tích brief" }).click();
@@ -156,7 +157,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(savedStep).toHaveAttribute("data-state", "done");
   await expect(page.getByRole("region", { name: "Câu hỏi khách hàng" }).getByRole("button", { name: "Đo độ hiện diện" })).toBeVisible();
   await expect(page.getByText("1 bộ đã lưu", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Tạo bộ câu hỏi mới" }).click();
+  await page.getByRole("button", { name: "Tạo lại bộ câu hỏi" }).click();
   await expect(page.getByLabel("Chủ đề được chọn")).toHaveValue("");
   await page.getByRole("button", { name: "Hủy tạo bộ mới" }).click();
   await expect(savedStep).toHaveAttribute("data-state", "done");
@@ -334,6 +335,8 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
     return route.fulfill({ json: route.request().method() === "POST" ? finished : humanSaved ? [finished, humanRun, missingRun] : [showHighPair ? high : humanRun, missingRun] });
   });
   await page.reload({ waitUntil: "domcontentloaded" });
+  // Pairs the limit already settled sit in a closed list.
+  await page.getByText(/^Cặp đã tự lọc \(1\)$/).click();
   await expect(page.getByText("Giống từ 90%: chỉ giữ một câu, hoặc sửa một câu cho khác đi.", { exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Giữ cả hai" })).toBeDisabled();
   await expect(page.getByText("Trùng theo ngưỡng cosine", { exact: false })).toBeVisible();
@@ -406,13 +409,13 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await expect(page).toHaveURL(/\/brand-workflow$/);
   await expect(page.getByRole("heading", { name: "Hồ sơ thương hiệu hiện tại" })).toBeVisible();
   await expect(page.locator(".brief-state").getByText("Đã lưu", { exact: true })).toBeVisible();
-  await page.getByText("Xem, sửa hoặc nhập brief khác", { exact: true }).click();
+  await page.getByRole("button", { name: /Xem hoặc sửa brief/ }).click();
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu", exact: true })).toHaveValue(updatedProfile.sources[0].text);
 });
 
 test("the newsroom profile supplies B03 and Writer without re-entering the brief", async ({ page }) => {
   const account = { username: "shared_" + Date.now().toString(36), password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const existing = {
     name: "Nếp Giấy", description: "Sổ tay giấy dành cho sinh viên đại học.",
@@ -504,8 +507,8 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(profile.getByText(existing.description, { exact: true })).toBeVisible();
 
   // A profile built from the newsroom has no brief: answers are written into it without AI.
-  await expect(page.getByText("Xem, sửa hoặc nhập brief khác", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Phân tích từ brief khác", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Xem hoặc sửa brief/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Phân tích từ brief khác/ })).toBeVisible();
   let analyzed = false;
   await page.route("**/api/brand-profiles/analyze", route => { analyzed = true; return route.abort(); });
   const versions = async () => (await (await page.request.get("/api/brand-profiles", { headers })).json()).items.length;
@@ -516,7 +519,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
   await expect(profile.getByText("Nep Giay", { exact: true })).toBeVisible();
   expect(await versions()).toBe(before + 1);
   expect(analyzed).toBe(false);
-  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Bài viết", exact: true }).click();
+  await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Đo độ hiện diện", exact: true }).click();
   await expect(page.getByRole("complementary", { name: "Hồ sơ thương hiệu", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: /mở menu tài khoản$/ }).click();
   await page.getByRole("menuitem", { name: "Cài đặt tòa soạn" }).click();
@@ -529,7 +532,7 @@ test("the newsroom profile supplies B03 and Writer without re-entering the brief
 
 test("manual edits to a versioned Brand profile stay inactive until applied", async ({ page }, testInfo) => {
   const account = { username: `edit_brand_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const response = await page.request.post("/api/newsrooms", {
     data: {
@@ -609,7 +612,7 @@ test("manual edits to a versioned Brand profile stay inactive until applied", as
 
 test("a brief profile sits beside the newsroom profile and neither replaces the other", async ({ page }, testInfo) => {
   const account = { username: `two_profiles_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const { id } = await (await page.request.post("/api/newsrooms", {
     data: { name: "Tòa soạn hai hồ sơ", brand: { name: "Trạm Giấy", description: "Văn phòng phẩm làm từ giấy tái chế", audience: "Học sinh, sinh viên", voice: "Gần gũi", forbidden: "" } },
@@ -661,13 +664,13 @@ test("a brief profile sits beside the newsroom profile and neither replaces the 
   await expect(own).toContainText("Đang dùng");
   await expect(brief).not.toContainText("Đang dùng");
   // Briefs are entered on the brief profile only.
-  await expect(page.getByText("Phân tích từ brief khác", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Phân tích từ brief khác/ })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Brief thương hiệu" })).toHaveCount(0);
   await expect(page.getByText(/hồ sơ v\d/)).toHaveCount(0);
   await brief.click();
   await expect(brief).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".brand-workflow-panel").first()).toContainText("Trạm Giấy Brief");
-  await expect(page.getByText("Xem, sửa hoặc nhập brief khác", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Xem hoặc sửa brief/ })).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: testInfo.outputPath("two-profiles-1440.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -706,7 +709,7 @@ test("a brief profile sits beside the newsroom profile and neither replaces the 
 
 test("B02 automatically previews the homepage and only saves checked information", async ({ page }) => {
   const account = { username: `website_${Date.now().toString(36)}`, password: "password123" };
-  expect((await page.request.post("/api/auth/register", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
   expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
   const workspace = await page.request.post("/api/newsrooms", {
     data: { name: "Tòa soạn website", brand: { name: "Mộc Trà", description: "Thương hiệu trà thảo mộc của nhóm", audience: "Người pha trà", voice: "Gần gũi", forbidden: "Tuyên bố chưa kiểm chứng" } },

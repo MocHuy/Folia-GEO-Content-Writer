@@ -57,7 +57,7 @@ test('date range, time dropdown and sort filter actual articles and close predic
 
 test('newsroom profile groups identity and fields, article keeps tools separate from the draft', async ({ page }, testInfo) => {
   const username = `ux_owner_${Date.now().toString(36)}`;
-  await page.request.post('/api/auth/register', { data: { username, password: 'password123' } });
+  await page.request.post('/api/__qa/account', { data: { username, password: 'password123' } });
   await page.request.post('/api/auth/login', { data: { username, password: 'password123' } });
   const room = await (await page.request.post('/api/newsrooms', { data: { name: 'Bàn biên tập Hiên Trà', brand: {
     name: 'Hiên Trà', description: 'Chia sẻ cách pha trà tại nhà từ tài liệu đã lưu.', audience: 'Người thích pha trà tại nhà',

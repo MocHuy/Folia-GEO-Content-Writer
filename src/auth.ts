@@ -1,5 +1,5 @@
 export type Role = "writer" | "reviewer" | "admin" | "member" | "owner";
-export type User = { username: string; role: Role };
+export type User = { username: string; displayName?: string; role: Role };
 
 export const roleLabels: Record<Role | "editor_in_chief", string> = {
   writer: "Người viết bài",

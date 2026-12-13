@@ -205,6 +205,8 @@ class Client:
         return response
 
     def _json(self, system, user, schema, name, maxTokens, *, max_attempts, usage_unknown, temperature, event=None):
+        if name == 'geo_verify_claims' and self.provider.lower() != 'upstage' and self.model not in {'fixture', 'offline-fixture'}:
+            raise ProviderError('upstage_unconfigured', 'Đối chiếu bằng chứng cần cấu hình Upstage.')
         self.json_calls += 1
         json_attempt = self.json_calls
         start = time.monotonic()

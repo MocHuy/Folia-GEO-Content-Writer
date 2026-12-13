@@ -25,7 +25,7 @@ export default function Profile({
   onLogout,
   onOpenHelp,
 }: ProfileProps) {
-  const displayName = user.username.charAt(0).toUpperCase() + user.username.slice(1);
+  const displayName = user.displayName || user.username.charAt(0).toUpperCase() + user.username.slice(1);
   const role = newsroomRole ?? user.role;
   const roleDescription = {
     member: "Bạn có thể tạo tòa soạn hoặc chia sẻ tên tài khoản để nhận lời mời.",
@@ -45,7 +45,7 @@ export default function Profile({
         <div className="profile-card profile-user-card">
           <div className="profile-user-header">
             <div className="profile-avatar" aria-hidden="true">
-              {user.username.charAt(0).toUpperCase()}
+              {displayName.charAt(0).toUpperCase()}
             </div>
             <div className="profile-user-titles">
               <h2>{displayName}</h2>

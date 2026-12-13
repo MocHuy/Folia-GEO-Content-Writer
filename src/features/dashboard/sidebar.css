@@ -655,7 +655,7 @@ html:has(.main-content.page-detail .article-desk-grid) {
   background: transparent;
   color: var(--muted);
 }
-.ws-sidebar-pin:hover { background: var(--paper-warm); color: var(--ink); }
+.ws-sidebar-pin:hover:not(:disabled) { background: var(--paper-warm); color: var(--ink); }
 .ws-sidebar-pin[aria-pressed="true"] { color: var(--accent-ink); }
 .ws-gs-icon { display: none; }
 @media (min-width: 961px) {

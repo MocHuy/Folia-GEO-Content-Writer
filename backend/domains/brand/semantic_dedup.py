@@ -81,7 +81,7 @@ def cosine(a, b):
     return min(1.0, max(-1.0, math.fsum(x * y for x, y in zip(a, b)) / (norm_a * norm_b)))
 
 
-def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
+def filter_vectors(rows, vectors, confirmed_distinct=frozenset(), reuse_ids=frozenset()):
     """Greedy in immutable input order; first retained conflicting row wins.
 
     This is deliberately not transitive clustering: A~B and B~C do not imply A~C.
@@ -90,7 +90,7 @@ def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
     kept, kept_vectors, removed = [], [], []
     for row, vector in zip(rows, vectors):
         conflicts = [(old, cosine(old_vector, vector)) for old, old_vector in zip(kept, kept_vectors)]
-        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD), None)
+        conflict = next(((old, score) for old, score in conflicts if score >= THRESHOLD and not {old['id'], row['id']} <= reuse_ids), None)
         if conflict is not None:
             old, score = conflict
             removed.append(dict(kept_id=old['id'], dropped_id=row['id'], similarity=score))
@@ -98,14 +98,17 @@ def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
             kept.append(row)
             kept_vectors.append(vector)
     # Independently scan ALL retained pairs, rather than infer success from removals.
-    scores, review_pairs = [], []
+    scores, review_pairs, reuse_conflicts = [], [], []
     for i, left in enumerate(kept):
         for j in range(i + 1, len(kept)):
             score = cosine(kept_vectors[i], kept_vectors[j])
             scores.append(score)
             right = kept[j]
             if score >= THRESHOLD:
-                raise DedupError('retained_pair_above_threshold', '/prompts')
+                if not {left['id'], right['id']} <= reuse_ids:
+                    raise DedupError('retained_pair_above_threshold', '/prompts')
+                reuse_conflicts.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
+                    verdict='uncertain', reason='Hai câu cũ đều được chọn giữ. Hãy sửa hoặc bỏ một câu trước khi lưu.'))
             same_purchase = same_purchase_pattern(left, right)
             if score >= REVIEW_THRESHOLD or same_purchase:
                 review_pairs.append(dict(left_id=left['id'], right_id=right['id'], similarity=score,
@@ -115,6 +118,8 @@ def filter_vectors(rows, vectors, confirmed_distinct=frozenset()):
                        all_pairs_below_threshold=all(score < THRESHOLD for score in scores))
     if review_pairs:
         pair_report.update(review_pairs=review_pairs[:MAX_REVIEW_PAIRS], review_pair_count=len(review_pairs))
+    if reuse_conflicts:
+        pair_report['reuse_conflicts'] = reuse_conflicts
     return kept, removed, pair_report
 
 
@@ -128,19 +133,23 @@ def remember_rejected(entry, rejected, removed_by_id, excluded_texts, reserved_i
         reserved_ids.add(row['id'])
 
 
-def repeated_rows(rows, decisions, reviewed):
+def repeated_rows(rows, decisions, reviewed, *, replace_uncertain=True, reuse_ids=frozenset()):
     """The later question of each reviewed pair that is, or may be, one answer; strongest pair first.
 
     No person wrote these rows, so a doubtful one is replaced as well: another question costs one refill
     and the set keeps the same checks. A pair the reviewer never saw is not a reason to drop anything."""
     position = {row['id']: index for index, row in enumerate(rows)}
     gone, repeats = set(), []
-    open_pairs = [j for j in decisions if j['verdict'] in ('same_answer', 'uncertain')
+    eligible = ('same_answer', 'uncertain') if replace_uncertain else ('same_answer',)
+    open_pairs = [j for j in decisions if j['verdict'] in eligible
                   and (j['left_id'], j['right_id']) in reviewed and {j['left_id'], j['right_id']} <= set(position)]
     for pair in sorted(open_pairs, key=lambda j: -j['similarity']):
         if gone & {pair['left_id'], pair['right_id']}:
             continue
-        kept, dropped = sorted((pair['left_id'], pair['right_id']), key=position.get)
+        if {pair['left_id'], pair['right_id']} <= reuse_ids:
+            continue
+        kept, dropped = sorted((pair['left_id'], pair['right_id']),
+                               key=lambda key: (key not in reuse_ids, position[key]))
         gone.add(dropped)
         judged = reviewed[pair['left_id'], pair['right_id']]
         repeats.append(dict(kept_id=kept, dropped_id=dropped, similarity=pair['similarity'], reason=pair['verdict'],
@@ -151,7 +160,7 @@ def repeated_rows(rows, decisions, reviewed):
 def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
                            generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None,
                            excluded_prompts=(), refill_reserve=0, resume_checkpoint=None, pair_cache_seed=(), pair_decisions=(),
-                           replace_repeats=False):
+                           replace_repeats=False, replace_uncertain=True, reuse_ids=()):
     """Return passed + a new immutable version, or failed/not_passed + no PromptSet.
 
     replace_repeats is for a set generated a moment ago, with no question a person wrote or kept: a pair
@@ -199,7 +208,8 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
         result['proposed_ref'] = dict(id=prompt_set['id'], version=prompt_set['version'] + 1)
         working = copy.deepcopy(prompt_set)
         working['version'] += 1
-        rows, dimension = working['prompts'], None
+        reuse_ids = frozenset(reuse_ids)
+        rows, dimension = sorted(working['prompts'], key=lambda row: row['id'] not in reuse_ids), None
         compared = {}
         reserved_ids = {row['id'] for row in rows} | {row['id'] for row in excluded_prompts}
         excluded_texts = {normalized(row['text']) for row in excluded_prompts}
@@ -323,7 +333,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             report['compared_count'] = len(compared)
             before = len(rows)
             embedded = {row['id']: vector for row, vector in zip(rows, vectors)}
-            rows, removed, pairs = filter_vectors(rows, vectors, confirmed_distinct)
+            rows, removed, pairs = filter_vectors(rows, vectors, confirmed_distinct, reuse_ids)
             reserve_ids = []
             if round_index and report['reviews'] and report['reviews'][-1]['round'] == round_index:
                 generated_ids = set(report['reviews'][-1]['quality_accepted_ids'])
@@ -335,7 +345,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                         rows = trial
                         reserve_ids.append(row['id'])
                 if reserve_ids:
-                    rows, _, pairs = filter_vectors(rows, [embedded[row['id']] for row in rows], confirmed_distinct)
+                    rows, _, pairs = filter_vectors(rows, [embedded[row['id']] for row in rows], confirmed_distinct, reuse_ids)
                 if reserve_ids:
                     report['reviews'][-1]['reserve_not_selected_ids'] = reserve_ids
             unresolved_pairs = False
@@ -366,7 +376,8 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 pairs['unreviewed_pair_count'] = len(pending)
                 unresolved_pairs = unresolved_pairs or bool(pending)
                 if replace_repeats and unresolved_pairs and review['status'] == 'reviewed':
-                    repeats = repeated_rows(rows, pairs['semantic_decisions'], pair_cache)
+                    repeats = repeated_rows(rows, pairs['semantic_decisions'], pair_cache,
+                                            replace_uncertain=replace_uncertain, reuse_ids=reuse_ids)
                     gone = {pair['dropped_id'] for pair in repeats}
                     kept = [row for row in rows if row['id'] not in gone]
                     # With no refill left, a person decides unless the set is still complete without them.
@@ -405,6 +416,11 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     decision = pair_cache.get((pair['left_id'], pair['right_id']))
                     if decision:
                         pair.update(semantic_verdict=decision['verdict'], explanation=decision['reason'])
+            if pairs.get('reuse_conflicts'):
+                forced = {(row['left_id'], row['right_id']): row for row in pairs['reuse_conflicts']}
+                decisions = {(row['left_id'], row['right_id']): row for row in pairs.get('semantic_decisions', [])}
+                pairs['semantic_decisions'] = list({**decisions, **forced}.values())
+                unresolved_pairs = True
             for pair in removed:
                 removed_by_id[pair['dropped_id']] = copy.deepcopy(compared[pair['dropped_id']])
                 excluded_texts.add(normalized(compared[pair['dropped_id']]['text']))

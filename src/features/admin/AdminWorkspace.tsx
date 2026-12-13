@@ -1,4 +1,4 @@
-import { Activity, Bot, ChevronRight, ClipboardCheck, FileWarning, LogOut, Users as UsersIcon } from "lucide-react";
+import { Activity, Bot, ChevronRight, ClipboardCheck, FileWarning, LogOut, ScrollText, Users as UsersIcon } from "lucide-react";
 import { AiUsage } from "./AiUsage";
 import { AiUsageLog } from "./AiUsageLog";
 import type { UsageRange } from "./usageFormat";
@@ -14,22 +14,27 @@ import { CalendarModelEvaluation } from "./CalendarModelEvaluation";
 import { BrandCaseReview } from "./BrandCaseReview";
 import { Uc01Report } from "./Uc01Report";
 import { Uc07Report } from "./Uc07Report";
+import OperationLog from "../operations/OperationLog";
+import { KnowledgeModelEvaluation } from "./KnowledgeModelEvaluation";
+import { FactCheckEvaluation } from "./FactCheckEvaluation";
 import "./admin.css";
 
 const tabs: (WorkspaceNavItem & { id: AdminPage })[] = [
   { id: "users", name: "Người dùng", icon: UsersIcon },
   { id: "agents", name: "Quản lý agent", icon: Bot },
   { id: "usage", name: "Sử dụng AI", icon: Activity },
+  { id: "operations", name: "Nhật ký vận hành", icon: ScrollText },
   { id: "errors", name: "Nhật ký lỗi", icon: FileWarning },
   { id: "evaluations", name: "Đánh giá UC", icon: ClipboardCheck },
 ];
 
-export default function AdminWorkspace({ page, usageLog, evaluationId, editorialCaseId, calendarMemory, brandReview, brandCaseId, acceptance, username, navigate, onLogout, toast }: {
+export default function AdminWorkspace({ page, usageLog, evaluationId, editorialCaseId, calendarMemory, factCheckReader, brandReview, brandCaseId, acceptance, username, navigate, onLogout, toast }: {
   page: AdminPage;
   usageLog?: boolean;
   evaluationId?: string;
   editorialCaseId?: string;
   calendarMemory?: boolean;
+  factCheckReader?: boolean;
   brandReview?: boolean;
   brandCaseId?: string;
   acceptance?: string;
@@ -64,7 +69,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
             </button>
           </div>
         </header>
-        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview || acceptance != null ? " admin-editorial-reader" : ""}${page === "usage" ? " admin-usage-content" : ""}`} tabIndex={-1}>
+        <main id="admin-main" className={`main-content admin-content${editorialCaseId || calendarMemory || brandReview || factCheckReader || acceptance != null ? " admin-editorial-reader" : ""}${page === "usage" ? " admin-usage-content" : ""}`} tabIndex={-1}>
           <nav className="admin-breadcrumb" aria-label="Đường dẫn điều hướng">
             <span>Quản trị</span><ChevronRight size={12} aria-hidden="true" />
             {readingUsageLog ? <><a href="#admin/usage">{title}</a><ChevronRight size={12} aria-hidden="true" />
@@ -75,6 +80,7 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
           {page === "usage" && (readingUsageLog
             ? <AiUsageLog range={usageRange} onRange={setUsageRange} />
             : <AiUsage range={usageRange} onRange={setUsageRange} />)}
+          {page === "operations" && <OperationLog />}
           {page === "errors" && <ErrorLog />}
           {page === "evaluations" && (editorialCaseId
             ? <EditorialCaseReview key={editorialCaseId} caseId={editorialCaseId}
@@ -83,6 +89,11 @@ export default function AdminWorkspace({ page, usageLog, evaluationId, editorial
             : acceptance != null && evaluationId === "UC-07" ? <Uc07Report path={acceptance} navigate={navigate} />
             : brandReview && (evaluationId === "UC-01" || evaluationId === "UC-07")
               ? <BrandCaseReview uc={evaluationId} caseId={brandCaseId} onSelect={id => navigate(`admin/evaluations/${evaluationId}/doi-chieu/${id}`)} />
+            : evaluationId === "UC-02" || evaluationId === "UC-04" ? <section className="admin-knowledge-evaluation">
+                <h1 className="sr-only">{evaluationId === "UC-02" ? "Đánh giá tìm nguồn UC2" : "Đánh giá kiểm chứng UC4"}</h1>
+                <a className="text-link" href="#admin/evaluations">← Danh sách use case</a>
+                {evaluationId === "UC-02" ? <KnowledgeModelEvaluation /> : <FactCheckEvaluation key={factCheckReader ? "reader" : "evaluation"} reader={factCheckReader} />}
+              </section>
             : calendarMemory ? <CalendarModelEvaluation />
               : <Evaluations selected={evaluationId} onSelect={(id) => navigate(id ? `admin/evaluations/${id}` : "admin/evaluations")} />)}
           {toast && <p className="error-inline" role="alert">{toast}</p>}

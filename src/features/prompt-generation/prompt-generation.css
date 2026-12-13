@@ -337,8 +337,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding-top: 8px;
+  padding-block: 12px max(20px, env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
+  scroll-margin-block-end: 16px;
 }
 
 .prompt-topic-new-foot small {
@@ -1694,4 +1695,55 @@ label.b04-option-body { cursor: pointer; }
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.prompt-topic-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.prompt-reuse-popover { position: relative; min-width: 0; }
+.prompt-reuse-popover > summary { list-style: none; cursor: pointer; gap: 8px; font-size: 12px; }
+.prompt-reuse-popover > summary::before, .prompt-reuse-popover > summary::-webkit-details-marker { display: none; }
+.prompt-reuse-popover[open] > summary { background: var(--accent-pale); }
+.prompt-reuse-popover[open] > summary svg:last-child { transform: rotate(180deg); }
+.prompt-reuse-content {
+  position: absolute;
+  z-index: 12;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  width: min(26rem, calc(100vw - 32px));
+  max-height: min(22rem, 48dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.prompt-reuse-list { display: grid; gap: 4px; white-space: normal; }
+.prompt-reuse-group { display: grid; gap: 4px; }
+.prompt-reuse-group > strong { padding: 6px 8px; color: var(--muted); font-size: 12px; }
+.prompt-reuse-group > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.prompt-reuse-group > button:disabled { opacity: .5; cursor: default; }
+.prompt-generation .prompt-reuse-option { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: 8px; padding: 8px; border-radius: var(--radius-sm); cursor: pointer; }
+.prompt-reuse-option input { accent-color: var(--accent); margin: 3px 0 0; }
+.prompt-reuse-option small { display: block; }
+.prompt-reuse-list small { color: var(--muted); font-size: 12px; }
+.prompt-reuse-group > button:not(:disabled):hover, .prompt-reuse-option:hover { background: var(--accent-pale); }
+@media (max-width: 640px) {
+  .prompt-topic-head-actions .prompt-reuse-content { inset-inline: 0 auto; width: min(24rem, calc(100vw - 64px)); }
+  .prompt-topic-card { flex-wrap: wrap; }
+  .prompt-topic-card-actions { margin-inline-start: auto; }
+  .prompt-topic-card-actions .prompt-reuse-content { inset-inline-end: -60px; width: min(24rem, calc(100vw - 64px)); }
 }

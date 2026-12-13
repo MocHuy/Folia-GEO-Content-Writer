@@ -308,7 +308,7 @@ export default function ArticleEditor({
           <h3>Các câu sẽ được gỡ nếu trùng nguyên văn</h3>
           <p>
             Chỉ gỡ khỏi đoạn văn và danh sách; chưa thay đổi mở bài, tiêu đề
-            hoặc bảng. Bản sửa vẫn phải kiểm tra lại.
+            hoặc bảng. Bạn có thể lưu rồi chủ động kiểm chứng lại.
           </p>
           <ul>
             {unsupported.map((text, index) => (
@@ -546,7 +546,7 @@ export default function ArticleEditor({
             disabled={busy || stale || !connected || !dirty}
           >
             {busy ? <Loader2 className="spin" size={15} /> : <Save size={15} />}
-            Lưu và kiểm tra lại
+            Lưu bài
           </button>
         </div>
       </form>

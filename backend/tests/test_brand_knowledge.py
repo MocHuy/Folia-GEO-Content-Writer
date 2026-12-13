@@ -2,6 +2,7 @@
 import copy
 
 from backend.agent.context_manager import compact_brand_summary
+from backend.agent.evidence_policy import resolve_trust_tier
 from backend.domains.knowledge.brand_knowledge import brand_source, sync_brand_knowledge
 from backend.domains.knowledge.research import real_sources
 from backend.domains.knowledge.source_retrieval import retrieve
@@ -18,10 +19,11 @@ def test_brand_knowledge_keeps_competitors_and_scope_without_web_evidence():
     assert brand == original
     assert a['id'] != b['id'] and a['snapshotId'] != b['snapshotId']
     assert a['newsroomId'] == 'room-a' and a['origin'] == 'brand-profile'
-    assert a['trustTier'] == 'C' and real_sources([a]) == []
+    assert a['trustTier'] == 'A' and real_sources([a]) == []
     assert 'Other Tea' in a['content'] and 'Trà Khác' in a['content']
     for chunk in a['chunks']:
         assert a['content'][chunk['start']:chunk['end']] == chunk['quote']
+        assert resolve_trust_tier(chunk)[0] == 'A'
     assert retrieve([a], 'Other Tea')['sources'][0]['id'] == a['id']
     summary = compact_brand_summary(brand)
     assert summary['competitors'] == brand['competitors']
@@ -47,6 +49,7 @@ def test_activation_persists_brand_knowledge_and_keeps_previous_snapshot(tmp_pat
     assert not any(s['origin'] == 'brand-profile' for s in app.state.store.state['sources'])
     assert activate(client, first).status_code == 200
     current = next(s for s in app.state.store.state['sources'] if s['origin'] == 'brand-profile')
+    assert current['trustTier'] == 'A'
     previous_id, previous_content = current['snapshotId'], current['content']
     assert 'Other Tea' in current['content']
     second = copy.deepcopy(first)

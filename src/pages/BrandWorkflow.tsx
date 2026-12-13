@@ -18,7 +18,7 @@ import {
   useBackgroundPromptJob,
 } from "../features/prompt-generation/backgroundPromptJob";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
-import type { PromptResult, PromptSet, SavedPromptInput } from "../features/prompt-generation/types";
+import type { PromptResult, PromptSet, ReuseQuestions, ReusablePromptSet, SavedPromptInput } from "../features/prompt-generation/types";
 import PromptDedup from "./PromptDedup";
 import VisibilityPanel from "../features/visibility/VisibilityPanel";
 import "./brand-workflow.css";
@@ -33,7 +33,7 @@ type StepState = "todo" | "active" | "done" | "attention";
 const stepStateText: Record<StepState, string> = {
   todo: "chưa bắt đầu", active: "đang chạy", done: "đã xong", attention: "cần xử lý",
 };
-type SavedSet = { key: string; promptSet: PromptSet; status: string; name?: string };
+type SavedSet = { key: string; promptSet: PromptSet; status: string; name?: string; reusable?: ReusablePromptSet };
 const SET_NAME_LIMIT = 80;
 const CLAUSE_SPLIT_RE = /\s+(?:và|cho|để|với)\s+|[,;:]\s*/i;
 function shortTopicSetLabel(topics: string[], fallbackNumber?: number) {
@@ -251,7 +251,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
 
         const [inputs, runs] = await Promise.all([
           api<SavedPromptInput[]>("/b04/inputs", { signal }),
-          api<{ status: string; input?: { prompt_set?: { id: string } } }[]>("/b04/runs", { signal }),
+          api<{ status: string; output_key?: string | null; input?: { prompt_set?: { id: string } } }[]>("/b04/runs", { signal }),
         ]);
         if (signal.aborted) return;
         const mine = inputs.filter(item => item.origin === "user_supplied" && !item.review_of &&
@@ -263,8 +263,14 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
         // Reviews save under new set ids that point back to the set the user created.
         const rootOf = new Map(inputs.map(item => [item.prompt_set.id, item.set_root ?? item.prompt_set.id]));
         const setOf = (id?: string) => id ? rootOf.get(id) ?? id : undefined;
-        setSets(mine.map(item => ({ key: item.key, promptSet: item.prompt_set, name: item.set_name,
-          status: runs.find(run => setOf(run.input?.prompt_set?.id) === item.prompt_set.id)?.status ?? "idle" })));
+        setSets(mine.map(item => {
+          const relevant = runs.filter(run => setOf(run.input?.prompt_set?.id) === item.prompt_set.id);
+          const finished = relevant.find(run => run.status === "passed" && run.output_key);
+          const snapshot = inputs.find(row => row.key === finished?.output_key);
+          const set: SavedSet = { key: item.key, promptSet: item.prompt_set, name: item.set_name, status: relevant[0]?.status ?? "idle" };
+          if (snapshot) set.reusable = { key: snapshot.key, label: setLabel(set), promptSet: snapshot.prompt_set };
+          return set;
+        }));
         let openKey: string | null = null;
         try { openKey = sessionStorage.getItem(resumeKey + ".set"); } catch { /* Storage may be disabled. */ }
         const saved = mine.find(item => item.key === openKey) ?? mine[0];
@@ -549,12 +555,12 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
     }
   }
 
-  function startGeneration(topics: string[]) {
+  function startGeneration(topics: string[], reuse?: ReuseQuestions) {
     if (!profile) return;
     setGenPhase("idle");
     setHandoffError("");
     setReplacedNote("");
-    void startBackgroundPromptJob({ roomId: activeRoomId, profile, topics });
+    void startBackgroundPromptJob({ roomId: activeRoomId, profile, topics, reuse });
   }
 
   if (restoring) return <p role="status">Đang tải tiến độ thương hiệu đã lưu…</p>;
@@ -772,7 +778,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                     </div>
                     <div className="brand-sets-actions">
                       <button type="button" className="button button-secondary" disabled={busyPhase || setSaving} onClick={startNewSet}>
-                        <Plus size={15} aria-hidden="true" /> Tạo bộ câu hỏi mới
+                        <Plus size={15} aria-hidden="true" /> Tạo lại bộ câu hỏi
                       </button>
                       {passed && measureKey && <button type="button" className="button button-primary" onClick={() => {
                         setMeasurementInput(measureKey);
@@ -819,6 +825,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                   initialResult={restoredPrompt}
                   initialTopics={!creating && sets.length === 0 ? (onboardingTopics.length > 0 ? onboardingTopics : (bgPromptJob?.topics ?? [])) : []}
                   showTechnical={isAdmin}
+                  reuseSets={creating ? sets.flatMap(item => item.reusable ? [item.reusable] : []) : []}
                   existingSets={sets.filter(item => creating || item.key !== inputKey)
                     .map(item => ({ label: setLabel(item), topics: item.promptSet.topics }))}
                   handoff={{ integrated: true, collapsed: !!inputKey, start: startGeneration, onProgress: setGenPhase,

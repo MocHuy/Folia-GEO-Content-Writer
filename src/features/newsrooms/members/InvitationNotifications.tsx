@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell } from "lucide-react";
+import { Bell, MailOpen } from "lucide-react";
 import { api, post } from "../../../api";
 import { roleLabels } from "../../../auth";
 import { Modal } from "../../../components";
@@ -14,10 +14,10 @@ type Invitation = Pick<Newsroom, "canPublish"> & {
 
 export function InvitationNotifications({
   onAccept,
-  hideWhenEmpty = false,
+  prominent = false,
 }: {
   onAccept: (room: Newsroom) => void;
-  hideWhenEmpty?: boolean;
+  prominent?: boolean;
 }) {
   const [invitations, setInvitations] = useState<Invitation[]>();
   const [loadError, setLoadError] = useState("");
@@ -74,7 +74,24 @@ export function InvitationNotifications({
   }
 
   const count = invitations?.length ?? 0;
-  if (hideWhenEmpty && count === 0 && !open) return null;
+  if (prominent) {
+    if (loadError) return <p role="alert" className="error-inline">{loadError}</p>;
+    if (!count) return null;
+    return <section className="invitation-welcome" aria-label="Lời mời cộng tác">
+      <h2><MailOpen size={22} aria-hidden="true" /> Bạn có {count} lời mời cộng tác</h2>
+      {invitations?.map(item => <div className="invitation-offer" key={item.id}>
+        <h3>{item.newsroomName}</h3>
+        <p>@{item.invitedBy} mời bạn tham gia với vai trò <strong>{roleLabels[item.role]}</strong>.</p>
+        <div className="newsroom-invite-actions">
+          <button type="button" className="button button-primary" disabled={busy}
+            onClick={() => void respond(item.id, "accept")}>Chấp nhận và vào tòa soạn</button>
+          <button type="button" className="button button-secondary" disabled={busy}
+            onClick={() => void respond(item.id, "decline")}>Từ chối</button>
+        </div>
+      </div>)}
+      {actionError && <p className="error-inline" role="alert">{actionError}</p>}
+    </section>;
+  }
   return <>
     <button ref={trigger} type="button" className="icon-button newsroom-notification" title="Thông báo"
       aria-label={count ? `Thông báo, ${count} lời mời mới` : "Thông báo"}

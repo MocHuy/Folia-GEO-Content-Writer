@@ -20,8 +20,17 @@ def retrieve(sources, query, brand=None, top_k=16, max_sources=4, *, provider=No
         result['embeddingStatus'] = 'unconfigured; keyword-only fallback'
         result['securityTrace'] = security_trace
         return result
+    transient_vectors = False
     try:
-        service = RetrievalService(embedding_provider=provider, db_path_or_store=db_path)
+        try:
+            service = RetrievalService(embedding_provider=provider, db_path_or_store=db_path)
+        except Exception as error:
+            # PostgreSQL without pgvector can still run genuine dense retrieval
+            # in an isolated transient index. Do not discard working embeddings.
+            if getattr(error, 'sqlstate', None) != '0A000':
+                raise
+            service = RetrievalService(embedding_provider=provider)
+            transient_vectors = True
         response = service.retrieve(query, sources=sources, top_k=top_k,
                                     options=RetrievalOptions(max_sources=max_sources))
         result = response.to_dict()
@@ -43,5 +52,7 @@ def retrieve(sources, query, brand=None, top_k=16, max_sources=4, *, provider=No
     result['sources'] = projected
     result['chunks'] = [c for s in projected for c in s['chunks']]
     result['embeddingStatus'] = provider.provider_name
+    if transient_vectors:
+        result['vectorStorage'] = 'transient; pgvector unavailable'
     result['securityTrace'] = security_trace
     return result

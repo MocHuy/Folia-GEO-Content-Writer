@@ -49,7 +49,12 @@ async function submit(page: Page) {
 test("picking one question sends only that question", async ({ page }) => {
   await page.getByRole("button", { name: questions[0], exact: true }).click();
   await expect(page.getByRole("button", { name: "1 câu mục tiêu" })).toBeVisible();
-  expect((await submit(page)).targetPrompts).toEqual([{ id: "p1", text: questions[0] }]);
+  await expect(page.getByRole("combobox", { name: "Nguồn nghiên cứu" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Lưu bản nháp", exact: true })).toHaveCount(0);
+  expect(await submit(page)).toMatchObject({
+    researchMode: "web", run: true,
+    targetPrompts: [{ id: "p1", text: questions[0] }],
+  });
 });
 
 test("secondary questions require explicit selection and can be removed", async ({ page }) => {
@@ -59,6 +64,10 @@ test("secondary questions require explicit selection and can be removed", async 
   const secondary = dialog.getByRole("checkbox", { name: questions[1] });
   await expect(secondary).not.toBeChecked();
   await secondary.check();
+  await dialog.getByRole("button", { name: "Đóng câu hỏi mục tiêu" }).click();
+  await expect(page.getByRole("button", { name: "2 câu mục tiêu" })).toBeFocused();
+  await page.getByRole("button", { name: "2 câu mục tiêu" }).click();
+  await expect(secondary).toBeChecked();
   expect((await submit(page)).targetPrompts).toEqual([
     { id: "p1", text: questions[0] }, { id: "p2", text: questions[1] },
   ]);
@@ -82,7 +91,7 @@ const savedSource = {
   chunks: [{ id: "saved-chunk", quote: "Tài liệu mẫu về cách chọn điện thoại." }],
 };
 
-async function useOfflineLibrary(page: Page, sources: unknown[], ready = true) {
+async function useUnavailableSearch(page: Page, sources: unknown[], ready = true) {
   await page.route("**/api/workspace", async (route) => {
     const response = await route.fetch();
     const workspace = await response.json();
@@ -96,37 +105,68 @@ async function useOfflineLibrary(page: Page, sources: unknown[], ready = true) {
   else await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeDisabled();
 }
 
-test("saved sources allow library writing without web search configuration", async ({ page }) => {
-  await useOfflineLibrary(page, [savedSource]);
-  await page.getByLabel("Chủ đề bài viết", { exact: true }).fill(questions[0]);
-  await expect(page.getByRole("combobox", { name: "Nguồn nghiên cứu" })).toHaveValue("library");
-  await expect(page.getByRole("option", { name: "Tìm thêm trên web" })).toBeDisabled();
-  expect(await submit(page)).toMatchObject({ researchMode: "library", run: true });
-});
+for (const [label, sources] of [["with saved sources", [savedSource]], ["without saved sources", []]] as const) {
+  test(`unavailable web search blocks generation ${label}`, async ({ page }) => {
+    await useUnavailableSearch(page, [...sources]);
+    await page.getByLabel("Chủ đề bài viết", { exact: true }).fill(questions[0]);
+    await expect(page.getByRole("combobox", { name: "Nguồn nghiên cứu" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Tạo bản thảo", exact: true })).toBeDisabled();
+    await expect(page.getByText("Tìm kiếm web chưa sẵn sàng.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lưu bản nháp", exact: true })).toHaveCount(0);
+  });
+}
 
-test("library without usable sources keeps generation blocked but allows saving a draft", async ({ page }) => {
-  await useOfflineLibrary(page, [
-    { ...savedSource, id: "duplicate", duplicateOf: "original" },
-    { ...savedSource, id: "unsafe", chunks: [{ id: "unsafe-chunk", quote: "Mẫu", security: { suspicious: true } }] },
-    { ...savedSource, id: "incomplete", extraction: { status: "incomplete" } },
-    { ...savedSource, id: "empty", chunks: [] },
-  ]);
-  await page.getByLabel("Chủ đề bài viết", { exact: true }).fill(questions[0]);
-  await expect(page.getByRole("button", { name: "Tạo bản thảo", exact: true })).toBeDisabled();
-  await expect(page.getByText("Chưa có nguồn dùng chung sẵn sàng.", { exact: false })).toBeVisible();
-  const request = page.waitForRequest(r => new URL(r.url()).pathname === "/api/articles" && r.method() === "POST");
-  await page.getByRole("button", { name: "Lưu bản nháp", exact: true }).click();
-  expect((await request).postDataJSON()).toMatchObject({ researchMode: "library", run: false });
-});
-
-test("library mode still requires thirty customer questions", async ({ page }) => {
+test("generating still requires thirty customer questions", async ({ page }) => {
   await page.route("**/api/b04/inputs", route => route.fulfill({ json: [
     { origin: "provider", prompt_set: { topics: ["Sản phẩm Sony"], prompts: prompts.slice(0, 29) } },
   ] }));
-  await useOfflineLibrary(page, [savedSource], false);
+  await useUnavailableSearch(page, [savedSource], false);
   await expect(page.getByLabel("Chủ đề bài viết", { exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Tạo bản thảo", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Lưu bản nháp", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Lưu bản nháp", exact: true })).toHaveCount(0);
+});
+
+test("target picker fits desktop and mobile and separates closing from clearing", async ({ page }, testInfo) => {
+  await page.getByRole("button", { name: questions[0], exact: true }).click();
+  for (const [name, width, height] of [["desktop", 1440, 900], ["compact", 1280, 600], ["mobile", 390, 780]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "1 câu mục tiêu" }).click();
+    const dialog = page.getByRole("dialog", { name: "Nhóm câu hỏi mục tiêu" });
+    const help = dialog.getByRole("button", { name: "Giải thích câu hỏi mục tiêu" });
+    const tooltip = dialog.getByRole("tooltip");
+    await expect(tooltip).not.toBeVisible();
+    await help.hover();
+    await expect(tooltip).toContainText("Thêm câu hỏi phụ cùng vấn đề");
+    await expect(tooltip).toBeVisible();
+    await help.focus();
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeVisible();
+    const secondary = dialog.getByRole("checkbox", { name: questions[1] });
+    await secondary.check();
+    await expect(tooltip).not.toBeVisible();
+    const visibleRows = await dialog.getByRole("list", { name: "Câu hỏi phụ", exact: true }).evaluate(list => {
+      const viewport = list.getBoundingClientRect();
+      return [...list.querySelectorAll("li")].filter(row => {
+        const box = row.getBoundingClientRect();
+        return box.top >= viewport.top && box.bottom <= viewport.bottom + 1;
+      }).length;
+    });
+    expect(visibleRows).toBeGreaterThanOrEqual(3);
+    await expect(dialog.getByText("1 đã chọn", { exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`target-questions-${name}.png`) });
+    const box = await dialog.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.x).toBeGreaterThanOrEqual(16);
+    expect(box!.y).toBeGreaterThanOrEqual(16);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width - 15);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(height - 15);
+    await dialog.getByRole("button", { name: "Bỏ chọn câu phụ" }).click();
+    await expect(secondary).not.toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Bỏ chọn câu phụ" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "1 câu mục tiêu" })).toBeFocused();
+  }
 });
 
 for (const width of [1280, 390]) {
@@ -141,41 +181,31 @@ for (const width of [1280, 390]) {
         await page.reload();
         await expect(box.getByRole("status")).toContainText("29/30");
       }
-      const source = box.getByRole("combobox", { name: "Nguồn nghiên cứu", exact: true });
-      await expect(source).toBeVisible();
+      await expect(box.getByRole("combobox", { name: "Nguồn nghiên cứu", exact: true })).toHaveCount(0);
+      await expect(box.getByRole("button", { name: "Lưu bản nháp", exact: true })).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready.then(() => true));
       await box.screenshot({ path: testInfo.outputPath("composer.png"), animations: "disabled" });
-      const [first, select, save, create] = await box.locator(
-        ".composer-topic-btn, .composer-lock-pill, .composer-source-mode select, .composer-actions button",
+      const [first, create] = await box.locator(
+        ".composer-topic-btn, .composer-lock-pill, .composer-actions button",
       ).evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
       const contentLeft = await box.locator("textarea").evaluate(el =>
         el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft));
       expect(Math.abs(first.left - contentLeft)).toBeLessThanOrEqual(1);
-      const beside = select.left - first.right;
-      const below = select.top - first.bottom;
-      if (width === 1280) expect(beside).toBeGreaterThanOrEqual(7);
-      else expect(Math.max(beside, below)).toBeGreaterThanOrEqual(7);
-      expect(Math.abs(save.top - create.top)).toBeLessThanOrEqual(1);
-      expect(create.left - save.right).toBeGreaterThanOrEqual(7);
-      for (const control of locked ? [save, create] : [first, save, create]) {
-        expect(Math.abs(control.height - select.height)).toBeLessThanOrEqual(1);
+      expect(create.height).toBe(36);
+      if (width === 1280) {
+        expect(Math.abs(first.top - create.top)).toBeLessThanOrEqual(1);
+        expect(create.left - first.right).toBeGreaterThanOrEqual(7);
+      } else {
+        expect(await box.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       }
-      if (!locked) expect(Math.abs(first.top - select.top)).toBeLessThanOrEqual(1);
-      else {
+      if (locked) {
         const lines = await box.getByRole("status").locator("span").evaluate(el => {
           const range = document.createRange();
           range.selectNodeContents(el);
           return range.getClientRects().length;
         });
         expect(lines).toBe(1);
-      }
-      if (width === 1280) {
-        expect(select.height).toBe(36);
-        expect(Math.abs(select.top - save.top)).toBeLessThanOrEqual(1);
-      } else {
-        expect(save.top - select.bottom).toBeGreaterThanOrEqual(8);
-        expect(await box.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       }
     });
   }

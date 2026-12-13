@@ -41,7 +41,9 @@ def demo_step(a, state):
     a['stageIndex'] = stage
     a['updatedAt'] = now()
     if stage == 0:
-        r = retrieve(state['sources'], a['title'] + ' ' + a.get('keyword', ''), brand=a['brandSnapshot'], top_k=16)
+        from .domains.knowledge.article_sources import source_is_active
+        sources = list(filter(source_is_active(a), state['sources']))
+        r = retrieve(sources, a['title'] + ' ' + a.get('keyword', ''), brand=a['brandSnapshot'], top_k=16)
         a.update(researchResult=r, evidenceSources=r['sources'], sourceIds=[s['id'] for s in r['sources']], status='researching', progress=20)
     elif stage == 1:
         content = copy.deepcopy(TEMPLATE['articles'][0]['content'])

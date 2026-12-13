@@ -210,3 +210,56 @@ def test_start_checks_role_topics_and_profile(room):
     login(client, 'writer')
     assert start(client, profile).status_code == 403
     assert stub.requests == [] and client.get(LATEST).json() == {'job': None}
+
+
+def test_recreate_keeps_checked_rows_and_only_generates_missing_questions(tmp_path, monkeypatch):
+    from backend.prompt_generation_demo import run_demo
+    from backend.tests.test_b04_workspace import Vectors
+
+    app, client = make_client(tmp_path)
+    profile = demo_brand()
+    save(client, profile)
+    app.state.b04.embedding_factory = Vectors
+    original = run_demo()['result']['prompt_set']
+    key = client.post('/api/b04/inputs', json=dict(brand=profile, prompt_set=original, origin='user_supplied')).json()['key']
+    old = client.post('/api/b04/runs', json=dict(input_key=key, request_id='create-original',
+        confirm_provider=True, max_refills=0)).json()
+    assert old['status'] == 'passed', old
+    final = old['result']['prompt_set']['prompts']
+    kept = final[:-1]
+    reuse = dict(sourceKey=old['output_key'], promptIds=[row['id'] for row in kept])
+    assert start(client, profile, reuse={**reuse, 'sourceKey': key}).status_code == 400
+    assert start(client, profile, reuse={**reuse, 'promptIds': ['not-in-old-set']}).status_code == 400
+
+    requested = []
+    def refill(brand, topics, retained, model, **kwargs):
+        assert retained == kept
+        requested.append(kwargs['count'])
+        return dict(prompts=[dict(final[-1], id='new-question')], issues=[])
+
+    app.state.ai_client = app.state.b04.chat = RecordingClient()
+    monkeypatch.setattr(prompt_jobs, 'generate_refill_candidates', refill)
+    assert start(client, profile, reuse=reuse).status_code == 202
+    wait(app)
+    job = client.get(LATEST).json()['job']
+    assert job['phase'] == 'done', job
+    assert job['reuse'] == reuse and requested == [1]
+    inputs = client.get('/api/b04/inputs').json()
+    fresh = next(row for row in inputs if row['key'] == job['inputKey'])
+    assert fresh['prompt_set']['prompts'] == [*kept, dict(final[-1], id='new-question')]
+    assert old['result']['prompt_set']['prompts'] == final
+
+
+def test_pinned_questions_are_not_silently_removed_during_dedup():
+    from backend.domains.brand.semantic_dedup import filter_vectors, repeated_rows
+
+    old1 = {'id': 'old1'}
+    old2 = {'id': 'old2'}
+    new = {'id': 'new'}
+    ids = {'old1', 'old2'}
+    kept, removed, report = filter_vectors([old1, old2, new], [[1, 0], [1, 0], [1, 0]], reuse_ids=ids)
+    assert kept == [old1, old2]
+    assert [item['dropped_id'] for item in removed] == ['new']
+    assert report['reuse_conflicts'][0]['verdict'] == 'uncertain'
+    decision = [dict(left_id='old1', right_id='old2', similarity=0.85, verdict='same_answer')]
+    assert repeated_rows(kept, decision, {('old1', 'old2'): decision[0]}, reuse_ids=ids) == []

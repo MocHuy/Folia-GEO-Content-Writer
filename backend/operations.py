@@ -80,6 +80,15 @@ def compact_article_diagnostics(article):
         if e.get('researchEvent'):
             r = e['researchEvent']
             value['researchEvent'] = {k: r[k] for k in ('researchStage', 'phase', 'scope', 'status', 'check', 'domain', 'code', 'coverage', 'stopReason', 'trustTier', 'sourceType', 'targetDomains', 'maxAssessments') if k in r}
+            for k in ('sourceId', 'elapsedMs', 'remainingMs', 'searched', 'maxSearches', 'timeBudgetSeconds',
+                      'selectedSources', 'selectedDomains', 'pendingUrls', 'assessmentCounts'):
+                if k in r:
+                    value['researchEvent'][k] = r[k]
+            # Server-generated bounded assessments and scores, without source bodies.
+            if r.get('sourceCredibility'):
+                value['researchEvent']['sourceCredibility'] = r['sourceCredibility']
+            if r.get('diagnostics'):
+                value['researchEvent']['diagnostics'] = {**r['diagnostics'], 'chunks': r['diagnostics'].get('chunks', [])[:32]}
             value['researchEvent']['message'] = safe_text(r.get('message'))
             for k in ('query', 'url', 'title', 'reason', 'organization'):
                 if k in r:

@@ -128,12 +128,46 @@ def test_duplicate_provenance_is_not_two_independent_b_sources(relation):
     assert assess_claim(CLAIM, output(bank), bank)['verdict'] == 'unverifiable'
 
 
-def test_stale_time_scope_cannot_pass_a_numerical_claim():
+@pytest.mark.parametrize('tiers,cited_indices', [('ABB', [0]), ('BBB', [0, 1])])
+def test_sufficient_citation_subset_does_not_require_every_supporting_source(tiers, cited_indices):
+    bank = chunks(*(source(str(i), tier=tier) for i, tier in enumerate(tiers)))
+    article = {'writerContractVersion': 1, 'citations': [
+        {'location': 'content.0.paragraphs.0', 'sourceId': bank[i]['sourceId'], 'chunkId': bank[i]['id']}
+        for i in cited_indices]}
+    before = copy.deepcopy(article)
+    result = assess_claim(CLAIM, output(bank), bank, article=article)
+    assert result['verdict'] == 'supported'
+    assert result['evidenceAssessment']['metrics']['citationBinding'] == 'partial'
+    assert article == before
+
+
+def test_final_contradiction_hands_to_human_without_more_search_or_writing(monkeypatch):
+    from backend.agent.workflow import advance
+    a = article()
+    a.update(stageIndex=1, status='checking', writerContractVersion=1, runCallCount=0,
+             verification={'complete': True, 'round': 2}, approval={'id': 'old'},
+             claims=[{**CLAIM, 'checked': True, 'verdict': 'contradicted'}])
+    monkeypatch.setattr('backend.agent.workflow.advance_verification', lambda *args: True)
+    def unexpected(*args, **kwargs):
+        raise AssertionError('Final contradiction must wait for a human')
+    monkeypatch.setattr('backend.agent.supplemental_research.request_sources', unexpected)
+    class Client:
+        model = 'stub'
+        def for_model(self, model):
+            return self
+        json = unexpected
+    advance(a, {'sources': []}, Client())
+    assert a['stageIndex'] == 3 and a['status'] == 'review'
+    assert a['approval'] is None
+    assert 'chủ động kiểm chứng lại' in a['trace'][-1]['message']
+
+
+def test_currency_alone_does_not_reject_supported_claim():
     bank = chunks(source('one', tier='A'))
     bank[0]['publishedAt'] = '2015-01-01'
     out = output(bank)
     out['assessments'][0]['currency'] = 'fail'
-    assert assess_claim(CLAIM, out, bank)['abstainReason'] == 'time_scope_mismatch'
+    assert assess_claim(CLAIM, out, bank)['verdict'] == 'supported'
 
 
 def test_missing_date_cannot_be_reported_as_current_by_the_model():
@@ -141,6 +175,37 @@ def test_missing_date_cannot_be_reported_as_current_by_the_model():
     out = output(bank)
     out['assessments'][0]['currency'] = 'pass'
     assert assess_claim(CLAIM, out, bank)['evidenceAssessment']['metrics']['currency'] == 'unknown'
+
+
+def test_wrong_explicit_year_still_fails_without_currency_gate():
+    bank = chunks(source('one', 'Aquafina ra mắt năm 2002.', tier='A'))
+    claim = {**CLAIM, 'text': 'Aquafina ra mắt năm 2020.'}
+    assert assess_claim(claim, output(bank), bank)['verdict'] == 'unverifiable'
+
+
+def test_recheck_uses_current_domain_tier_and_restarts_stale_evidence_report(monkeypatch):
+    from backend.agent.workflow import advance
+    from backend.agent.content import begin
+    a = article()
+    page = source('brand', tier='C')
+    a.update(stageIndex=1, status='checking', evidenceSources=[page], runCallCount=0)
+    begin(a)['round'] = 2
+    previous_report = a['verification']['id']
+
+    def checking(value, call, limit):
+        assert value['evidenceSources'][0]['effectiveTrustTier'] == 'A'
+        assert value['verification']['evidenceHash'] == evidence_hash(value)
+        assert value['verification']['id'] != previous_report
+        assert value['verification']['round'] == 2
+        return False
+
+    monkeypatch.setattr('backend.agent.workflow.advance_verification', checking)
+    class Client:
+        model = 'stub'
+        def for_model(self, model):
+            return self
+    advance(a, {'sources': [], 'sourceDomains': [dict(domain='brand.example',
+        policyStatus='allowlist', trustTier='A')]}, Client())
 
 
 def test_fast_charging_without_hours_never_counts_as_a_second_support_even_if_model_says_so():
@@ -216,6 +281,21 @@ def test_writer_handoff_finds_sources_and_shared_round_limit_stops_search():
     assert len(service.calls) == 2
     assert all(c['max_searches'] <= 3 for c in service.calls)
     assert any(t.get('recipient') == 'research' for t in a['trace'])
+
+
+def test_supplemental_research_does_not_use_rediscovered_removed_url():
+    from backend.domains.knowledge.article_sources import attach, remove_attachment
+
+    a = article()
+    removed = source('removed')
+    remove_attachment(a, attach(a, removed))
+    rediscovered = {**removed, 'id': 'different-id'}
+    service = Service([rediscovered])
+    result = request_sources(a, {}, scope_call(), service, [REQUEST], requester='check')
+    assert result['status'] == 'no_evidence'
+    assert not service.calls[0]['source_filter'](rediscovered)
+    assert [s['id'] for s in a['evidenceSources']] == ['tea-guide']
+    assert a['sourceIds'] == ['tea-guide', 'removed']
 
 
 @pytest.mark.parametrize('case,expected', [('none', 'no_evidence'), ('scope', 'out_of_scope'),
@@ -416,3 +496,72 @@ def test_curator_checks_each_requested_claim_in_a_separate_bounded_response():
          for suffix in (' Một lần sạc.', ' Khi nghe nhạc.', ' Ở chế độ mặc định.')], requester='check')
     assert result['status'] == 'found'
     assert len(batches) == len(result['assessments']) == 3
+
+
+def test_checker_consent_decline_continues_editor_without_search(monkeypatch):
+    from backend.agent.workflow import advance
+    a = article()
+    a.update(stageIndex=1, status='checking', writerContractVersion=1, runCallCount=0,
+             researchConsent={'status': 'declined'},
+             claims=[{**CLAIM, 'verdict': 'unverifiable', 'explanation': 'Missing'}])
+    monkeypatch.setattr('backend.agent.workflow.advance_verification', lambda *args: True)
+    def unexpected(*args, **kwargs):
+        raise AssertionError('Declined search must not execute')
+    monkeypatch.setattr('backend.agent.supplemental_research.request_sources', unexpected)
+    class Client:
+        model = 'stub'
+        def for_model(self, model):
+            return self
+    advance(a, {'sources': []}, Client())
+    assert a['stageIndex'] == 2 and a['status'] == 'checking'
+
+
+def test_checker_waits_for_consent_after_allowlist_search(monkeypatch):
+    from backend.agent.workflow import advance
+    a = article()
+    a.update(stageIndex=1, status='checking', writerContractVersion=1, runCallCount=0,
+             claims=[{**CLAIM, 'verdict': 'unverifiable', 'explanation': 'Missing'}])
+    monkeypatch.setattr('backend.agent.workflow.advance_verification', lambda *args: True)
+    calls = []
+    def research(article, *args, **kwargs):
+        calls.append(kwargs)
+        article['supplementalResearch'] = {'rounds': [{'requester': 'check'}], 'seen': [CLAIM['text'].casefold()]}
+        return {'added': []}
+    monkeypatch.setattr('backend.agent.supplemental_research.request_sources', research)
+    class Client:
+        model = 'stub'
+        def for_model(self, model):
+            return self
+    class Research:
+        def search_topic(self, *args, **kwargs):
+            raise AssertionError('No expansion before consent')
+    advance(a, {'sources': []}, Client(), research_client=Research())
+    assert a['researchConsent']['status'] == 'pending'
+    assert a['status'] == 'review'
+    assert len(calls) == 1 and not calls[0].get('expansion')
+
+
+def test_checker_expansion_requires_current_consent(monkeypatch):
+    from backend.agent.workflow import advance
+    from backend.agent.content import content_hash, evidence_hash
+    a = article()
+    a.update(stageIndex=1, status='checking', writerContractVersion=1, runCallCount=0,
+             claims=[{**CLAIM, 'verdict': 'unverifiable', 'explanation': 'Missing'}])
+    a['researchConsent'] = {'status': 'accepted', 'requests': [REQUEST],
+                            'contentHash': content_hash(a), 'evidenceHash': evidence_hash(a)}
+    monkeypatch.setattr('backend.agent.workflow.advance_verification', lambda *args: True)
+    calls = []
+    def research(*args, **kwargs):
+        calls.append(kwargs)
+        return {'added': []}
+    monkeypatch.setattr('backend.agent.supplemental_research.request_sources', research)
+    class Client:
+        model = 'stub'
+        def for_model(self, model):
+            return self
+    advance(a, {'sources': []}, Client())
+    assert len(calls) == 1 and calls[0]['expansion'] is True
+    assert a['researchConsent']['status'] == 'consumed'
+    a.update(stageIndex=1, status='checking')
+    advance(a, {'sources': []}, Client())
+    assert len(calls) == 1

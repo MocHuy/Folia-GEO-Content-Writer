@@ -32,6 +32,7 @@ const control = window as typeof window & {
   briefNew?: boolean;
   workflow?: boolean;
   restored?: boolean;
+  reuseQuestions?: boolean;
   evaluation?: "UC-01" | "UC-07";
   evaluationLegacy?: boolean;
   brandReader?: boolean;
@@ -109,6 +110,7 @@ if (control.evaluation) {
     prompt_set: promptSet,
     origin: "user_supplied",
   };
+  const reusable = { ...saved, key: "reuse-fixture-output", origin: "provider", prompt_set: { ...promptSet, version: 2 } };
   let jobPhase = control.jobRunning ? "generating" : "";
   let generated = !!control.restored;
   let filtered = !!control.restored;
@@ -133,17 +135,21 @@ if (control.evaluation) {
         ...(generated ? { inputKey: saved.key, promptCount: 30 } : {}),
         ...(jobPhase === "error" ? { error: "Chưa tạo được bộ câu hỏi đạt chuẩn." } : {}),
       } : null };
+    } else if (path === "/api/newsrooms/suggest-topics") {
+      data = { topics: ["Chọn trà uống buổi sáng", "Pha trà ở văn phòng", "Bảo quản trà khi trời ẩm",
+        "So sánh hương trà nhẹ", "Kết hợp trà với bánh"] };
     } else if (path === "/api/b04/inputs") {
       if (body) {
         generated = true;
         data = { key: saved.key };
-      } else data = generated ? [saved] : [];
+      } else data = generated ? (control.reuseQuestions ? [reusable, saved] : [saved]) : [];
     } else if (path === "/api/b04/runs") {
       const run = {
         id: "run-12345678",
         input_key: saved.key,
         input: saved,
-        status: "needs_review",
+        status: control.reuseQuestions ? "passed" : "needs_review",
+        output_key: control.reuseQuestions ? reusable.key : null,
         origin: "provider",
         result: null,
       };
@@ -440,6 +446,7 @@ createRoot(document.getElementById("root")!).render(
       mode="provider"
       initialResult={control.briefNew ? undefined : initial}
       onUseProfile={() => undefined}
+      onEdit={() => undefined}
       analyze={async (text, previous) => {
         control.briefCalls!.push({ text, previous });
         if (control.briefMode === "pending")

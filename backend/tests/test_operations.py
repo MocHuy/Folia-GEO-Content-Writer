@@ -1,10 +1,11 @@
-"""Offline journal contracts: bounds, expiry, correlation and tenant access."""
+"""Offline journal contracts: bounds, expiry, correlation and admin access."""
 import copy
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi.testclient import TestClient
+import pytest
+from httpx import ASGITransport, AsyncClient
 from backend.app import create_app
 from backend.operations import OperationJournal
 from backend.store import Store, TEMPLATE
@@ -119,30 +120,46 @@ def test_attribution_metadata_is_curator_and_secrets_are_redacted(tmp_path):
     assert 'u:pass' not in json.dumps(result)
 
 
-def test_api_membership_scope_is_rechecked_and_admin_reads_same_records(tmp_path):
+@pytest.mark.anyio
+@pytest.mark.parametrize('anyio_backend', ['asyncio'])
+async def test_only_admin_can_filter_journal_by_owner_and_newsroom(tmp_path, anyio_backend):
     from backend.tests.test_newsrooms import room_payload
     app = create_app(tmp_path / 'api.db', tick_seconds=100)
-    owner = TestClient(app, base_url='http://localhost')
-    outsider = TestClient(app, base_url='http://localhost')
-    admin = TestClient(app, base_url='http://localhost')
-    assert owner.get('/api/operations').status_code == 401
-    for client, username in ((owner, 'journal_owner'), (outsider, 'journal_other')):
-        assert client.post('/api/auth/register', json={'username': username, 'password': 'password123'}).status_code == 201
-        assert client.post('/api/auth/login', json={'username': username, 'password': 'password123'}).status_code == 200
-    room = owner.post('/api/newsrooms', json=room_payload('Nhật ký thử')).json()['id']
-    journal = app.state.operations
-    key = journal.summary(article(), room)
-    journal.event(key, {'node': 'source-curation', 'code': 'search_timeout', 'message': 'Tavily chậm.'})
-    response = owner.get('/api/operations')
-    assert response.status_code == 200, response.text
-    assert response.json()['runs'][0]['id'] == key
-    assert outsider.get('/api/operations').json()['runs'] == []
-    assert outsider.get('/api/operations/runs/' + key).status_code == 404
-    assert outsider.get('/api/operations?room=' + room).status_code == 403
-    assert owner.get('/api/admin/errors').status_code == 403
-    assert admin.post('/api/auth/login', json={'username': 'admin', 'password': '123'}).status_code == 200
-    assert admin.get('/api/admin/errors').json()[0]['runId'] == key
-    assert admin.get('/api/admin/operations/runs/' + key).json()['events'][0]['code'] == 'search_timeout'
-    with app.state.store.connect() as db:
-        db.execute('DELETE FROM newsroom_members WHERE newsroom_id=? AND username=?', (room, 'journal_owner'))
-    assert owner.get('/api/operations/runs/' + key).status_code == 404
+    transport = ASGITransport(app=app)
+    owner, outsider, admin = [AsyncClient(transport=transport, base_url='http://localhost') for _ in range(3)]
+    endpoint = '/api/admin/operations'
+    async with owner, outsider, admin:
+        assert (await owner.get(endpoint)).status_code == 401
+        for client, username in ((owner, 'journal_owner'), (outsider, 'journal_other')):
+            credentials = {'username': username, 'password': 'password123'}
+            app.state.auth.register(**credentials)
+            assert (await client.post('/api/auth/login', json=credentials)).status_code == 200
+        room = (await owner.post('/api/newsrooms', json=room_payload('Nhật ký thử'))).json()['id']
+        second_room = (await owner.post('/api/newsrooms', json=room_payload('Tòa soạn thứ hai'))).json()['id']
+        other_room = (await outsider.post('/api/newsrooms', json=room_payload('Tòa soạn bên ngoài'))).json()['id']
+        journal = app.state.operations
+        key = journal.summary(article(), room)
+        second_key = journal.summary(article('second'), second_room)
+        other_key = journal.summary(article('other'), other_room)
+        journal.event(key, {'node': 'source-curation', 'code': 'search_timeout', 'message': 'Tavily chậm.'})
+        detail = f'{endpoint}/runs/{key}'
+        for client in (owner, outsider):
+            assert (await client.get(endpoint)).status_code == 403
+            assert (await client.get(detail)).status_code == 403
+            assert (await client.get('/api/operations')).status_code in (403, 404)
+            assert (await client.get('/api/operations/runs/' + key)).status_code in (403, 404)
+        assert (await admin.post('/api/auth/login', json={'username': 'admin', 'password': '123'})).status_code == 200
+        response = await admin.get(endpoint)
+        assert response.status_code == 200, response.text
+        assert {run['id'] for run in response.json()['runs']} == {key, second_key, other_key}
+        assert {entry['id']: entry['owner'] for entry in response.json()['rooms']} == {
+            room: 'journal_owner', second_room: 'journal_owner', other_room: 'journal_other',
+        }
+        filtered = (await admin.get(endpoint, params={'account': 'journal_owner'})).json()
+        assert {run['id'] for run in filtered['runs']} == {key, second_key}
+        filtered = (await admin.get(endpoint, params={'account': 'journal_owner', 'room': room})).json()
+        assert [run['id'] for run in filtered['runs']] == [key]
+        filtered = (await admin.get(endpoint, params={'account': 'journal_owner', 'room': other_room})).json()
+        assert filtered['runs'] == []
+        assert (await admin.get('/api/admin/errors')).json()[0]['runId'] == key
+        assert (await admin.get(detail)).json()['events'][0]['code'] == 'search_timeout'

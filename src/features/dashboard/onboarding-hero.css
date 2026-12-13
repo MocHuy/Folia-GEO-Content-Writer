@@ -1,0 +1,186 @@
+/* Lucian #419 motion, scoped to the Folia onboarding screen. */
+.u419.onboarding-split {
+  color-scheme: light dark;
+  --paper: light-dark(var(--paper-light), var(--paper-dark));
+  --surface: light-dark(var(--surface-light), var(--surface-dark));
+  --paper-warm: light-dark(var(--paper-warm-light), var(--paper-warm-dark));
+  --ink: light-dark(var(--ink-light), var(--ink-dark));
+  --muted: light-dark(var(--muted-light), var(--muted-dark));
+  --line: light-dark(var(--line-light), var(--line-dark));
+  --control-line: light-dark(var(--control-line-light), var(--control-line-dark));
+  --accent: light-dark(var(--accent-light), var(--accent-dark));
+  --accent-strong: light-dark(var(--accent-strong-light), var(--accent-ink-dark));
+  --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+  --accent-pale: light-dark(var(--accent-pale-light), var(--accent-pale-dark));
+  --surface-cool: light-dark(var(--paper-warm-light), var(--paper-warm-dark));
+  --accent-border: var(--control-line);
+  --green-pale: color-mix(in srgb, var(--green) 12%, var(--surface));
+  --red-pale: color-mix(in srgb, var(--red) 12%, var(--surface));
+  --amber-pale: color-mix(in srgb, var(--amber) 12%, var(--surface));
+  --green: light-dark(var(--green-light), var(--green-dark));
+  --red: light-dark(var(--red-light), var(--red-dark));
+  --ux-ink: var(--ink);
+  --ux-ink-2: var(--muted);
+  --ux-surface: var(--surface);
+  --ux-surface-2: var(--paper);
+  --ux-surface-3: var(--paper-warm);
+  --ux-line-2: var(--control-line);
+  --ux-accent: var(--accent);
+  --ux-accent-2: var(--accent-strong);
+  --ux-accent-ink: light-dark(var(--surface-light), var(--public-action-ink-dark));
+  --ux-shadow: color-mix(in srgb, var(--ink) 14%, transparent);
+  --ux-shadow-strong: color-mix(in srgb, var(--ink) 30%, transparent);
+  --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
+  color: var(--ink);
+}
+:where([data-theme="light"]) .u419.onboarding-split { color-scheme: light; }
+:where([data-theme="dark"]) .u419.onboarding-split { color-scheme: dark; }
+
+.u419 .u419-hero {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  color: var(--ux-ink);
+}
+.u419 .u419-rv {
+  animation: u419-up .8s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: var(--d, 0s);
+}
+@keyframes u419-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.u419 .u419-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  background: var(--ux-surface);
+  box-shadow: 0 0 0 1px var(--ux-line-2), 0 1px 2px var(--ux-shadow);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+}
+.u419 .u419-pill b {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--ux-accent), var(--ux-accent-2)); /* ui-lint-ignore: user-requested Lucian #419 badge gradient, mapped to Folia tokens. */
+  color: var(--ux-accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+.u419 .u419-hero :is(h2, h3) {
+  width: 100%;
+  margin: 16px 0 0;
+  font-family: var(--article-font);
+  font-size: clamp(28px, 2.5vw, 40px);
+  line-height: 1.16;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  color: var(--ux-ink);
+}
+.u419 .onboarding-right-head h3 {
+  margin-top: 0;
+  font-size: clamp(28px, 3.1vw, 44px);
+}
+.u419 .u419-ln { display: block; }
+.u419 .u419-w {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0 .02em .12em;
+  margin-bottom: -.12em;
+  vertical-align: top;
+}
+.u419 .u419-w > span {
+  display: inline-block;
+  transform: translateY(105%) rotate(4deg);
+  transform-origin: 0 100%;
+  animation: u419-word .9s cubic-bezier(.25, 1.35, .45, 1) forwards;
+  animation-delay: calc(.15s + var(--i) * 80ms);
+}
+@keyframes u419-word { to { transform: none; } }
+.u419 .u419-gr > span {
+  background: linear-gradient(100deg, var(--ux-accent), var(--ux-accent-2)); /* ui-lint-ignore: user-requested Lucian #419 last-word gradient, mapped to Folia tokens. */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.u419 .u419-sub {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ux-ink-2);
+  opacity: 1;
+}
+.u419 .u419-p,
+.u419 .u419-s {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform .45s var(--ux-spring), box-shadow .25s, background-color .2s;
+}
+.u419 .u419-p {
+  background: var(--ux-accent);
+  color: var(--ux-accent-ink);
+  box-shadow: 0 1px 2px var(--ux-shadow), 0 10px 22px -12px var(--ux-shadow-strong);
+}
+.u419 .u419-p:hover:not(:disabled) {
+  background: var(--ux-accent-2);
+  transform: translateY(-2px);
+  box-shadow: 0 2px 4px var(--ux-shadow), 0 16px 28px -14px var(--ux-shadow-strong);
+}
+.u419 .u419-p .u419-arrow {
+  transition: transform .45s cubic-bezier(.3, 1.8, .5, 1);
+}
+.u419 .u419-p:hover:not(:disabled) .u419-arrow { transform: translateX(4px); }
+.u419 .u419-s {
+  background: var(--ux-surface);
+  color: var(--ux-ink);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2), 0 1px 2px var(--ux-shadow);
+}
+.u419 .u419-s:hover:not(:disabled) {
+  background: var(--ux-surface-2);
+  transform: translateY(-2px);
+}
+.u419 .u419-s i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ux-surface-3);
+  transition: transform .45s cubic-bezier(.3, 1.8, .5, 1);
+}
+.u419 .u419-s:hover:not(:disabled) i { transform: scale(1.15); }
+.u419 :is(.u419-p, .u419-s):active:not(:disabled) { transform: scale(.96); }
+.u419 :is(.u419-p, .u419-s):disabled { box-shadow: none; }
+.u419 :is(.u419-p, .u419-s):focus-visible { outline: 2px solid var(--ux-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .u419 .u419-rv,
+  .u419 .u419-w > span { animation: none; transform: none; opacity: 1; }
+  .u419 :is(.u419-p, .u419-s, .u419-arrow, .u419-s i) { transition: none; }
+  .u419 :is(.u419-p, .u419-s):is(:hover, :active),
+  .u419 .u419-p:hover .u419-arrow,
+  .u419 .u419-s:hover i { transform: none; }
+}

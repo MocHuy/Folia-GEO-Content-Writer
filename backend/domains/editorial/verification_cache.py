@@ -7,8 +7,7 @@ invalidates all entries, including newly discovered contradictory evidence.
 import copy
 from ...shared.crypto_utils import digest, evidence_hash
 
-# Bump when a claim-level decision rule changes, so reused units never keep results from an older rule.
-CACHE_VERSION = 2
+CACHE_VERSION = 4
 
 
 def signature(article, unit, common):
@@ -50,7 +49,7 @@ def seed(article, report):
         saved = cache.get(unit['id'])
         if saved and saved['key'] == report['reuseKeys'][unit['id']]:
             report['classifications'][unit['id']] = copy.deepcopy(saved['classification'])
-            report['claims'].extend(copy.deepcopy(saved['claims']))
+            report['claims'].extend({**copy.deepcopy(claim), 'reused': True} for claim in saved['claims'])
             reused_units += 1
             reused_claims += sum(c.get('checked', False) for c in saved['claims'])
     report['reuse'] = {'units': reused_units, 'checkedClaims': reused_claims}

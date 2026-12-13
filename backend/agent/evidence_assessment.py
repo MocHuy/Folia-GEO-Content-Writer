@@ -121,9 +121,6 @@ def assess_claim(claim, output, candidates, *, article=None):
         'consistency': 'fail' if supports and refutes else 'pass' if supports or refutes else 'unknown',
         'citationBinding': binding,
     }
-    if verdict == 'supported' and metrics['currency'] == 'fail':
-        verdict, reason = 'unverifiable', 'time_scope_mismatch'
-        explanation = 'Bằng chứng chưa phù hợp mốc thời gian của khẳng định; cần giới hạn phạm vi hoặc bổ sung nguồn.'
     relations = {r['evidenceId']: r['relation'] for r in rows}
     selected = [e for e in selected if e['id'] in relations]
     selected.sort(key=lambda e: ({'entails': 0, 'refutes': 1, 'neutral': 2}[relations[e['id']]],

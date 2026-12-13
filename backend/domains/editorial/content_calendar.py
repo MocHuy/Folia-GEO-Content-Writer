@@ -14,7 +14,7 @@ from .brand_memory import active_notes
 
 ARTICLE_COUNT = 8
 HISTORY_CHAR_LIMIT = 4000
-FINISHED = {'review', 'approved', 'failed'}
+FINISHED = {'review', 'approved', 'failed', 'deleted'}
 ARTICLE_STATES = {'writing': 'drafting', 'checking': 'drafting', 'published': 'approved'}
 SUMMARY_FIELDS = {'goal', 'constraints', 'completedSteps', 'currentState', 'risksAndNextActions'}
 
@@ -161,6 +161,22 @@ def checkpoint(state, article, active_statuses, compaction=None):
     if (item['status'], item['checkpoint']) != (status, point):
         item.update(status=status, checkpoint=point)
         record(plan, status, item)
+    finish_calendar(plan)
+
+
+def mark_article_deleted(state, article):
+    if not article.get('calendarId'):
+        return
+    plan = find_calendar(state, article['calendarId'])
+    item = next(i for i in plan['items'] if i['articleId'] == article['id'])
+    item.update(status='deleted', checkpoint={})
+    for other in plan['items']:
+        other['internalLinks'] = [link for link in other['internalLinks'] if link != article['id']]
+    record(plan, 'deleted', item)
+    finish_calendar(plan)
+
+
+def finish_calendar(plan):
     if plan['status'] == 'running' and all(i['status'] in FINISHED for i in plan['items']):
         plan['status'] = 'completed_with_errors' if any(i['status'] == 'failed' for i in plan['items']) else 'completed'
         record(plan, plan['status'])

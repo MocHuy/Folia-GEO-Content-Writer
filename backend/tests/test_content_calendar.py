@@ -45,7 +45,7 @@ def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path):
     app = create_app(path)
     client = TestClient(app, base_url='http://localhost')
     credentials = {'username': 'calendar-owner', 'password': 'passphrase-test'}
-    assert client.post('/api/auth/register', json=credentials).status_code == 201
+    client.app.state.auth.register(**credentials)
     assert client.post('/api/auth/login', json=credentials).status_code == 200
 
     def create_room(name):

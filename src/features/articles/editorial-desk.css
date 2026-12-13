@@ -406,17 +406,7 @@
 .activity-research-stream:not(.activity-discovery-stream) > details + p[role="alert"] { margin-block-start: 8px; }
 .activity-outline-shortcut { margin-bottom: 10px; color: var(--accent-ink); font-size: 12px; }
 .modal-content .article-outline { position: static; max-height: none; }
-.activity-review-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 8px 0 12px;
-  border-bottom: 1px solid var(--line);
-}
-.activity-review-summary p { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 12px; color: var(--muted); }
+.activity-review-summary { display: flex; margin-bottom: 12px; }
 .activity-review-summary .button { min-height: 30px; font-size: 12px; }
 .activity-findings { display: grid; gap: 4px; margin: 0; }
 .activity-findings h3 { margin: 0 0 4px; font-size: 13px; }
@@ -433,23 +423,22 @@
 .activity-findings .activity-finding > summary::before { grid-column: 2; grid-row: 1; margin-top: 3px; }
 .activity-finding > summary:hover { background: var(--paper); }
 .activity-finding[open] > summary { background: var(--paper-warm); }
-.activity-finding-summary { grid-column: 1; grid-row: 1; min-width: 0; }
-.activity-finding-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 4px; font-size: 12px; }
-.activity-finding-meta strong { color: var(--muted); font-weight: 500; }
-.activity-finding-meta span { color: var(--accent-ink); }
-.activity-finding-meta [data-passed="true"] { color: var(--green); }
-.activity-finding-location { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-.activity-finding q {
+.activity-finding-summary { display: grid; grid-column: 1; grid-row: 1; gap: 2px; min-width: 0; }
+.activity-finding-meta { color: var(--accent-ink); font-size: 12px; font-weight: 600; }
+.activity-finding-meta[data-verdict="contradicted"] { color: var(--red); }
+.activity-finding-reason {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  margin-top: 4px;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.activity-finding[open] q { display: block; }
+.activity-finding[open] .activity-finding-reason { display: block; overflow: visible; }
+.activity-finding-location { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.activity-finding-detail q { display: block; margin: 0 0 8px; color: var(--muted); }
 .activity-finding-detail { padding: 8px; font-size: 12px; line-height: 1.5; }
 .activity-finding-detail p { margin: 0 0 8px; }
 .activity-finding-detail .text-link { font-size: 12px; }
@@ -535,6 +524,7 @@
 .activity-research-result { padding-top: 7px; border-top: 1px solid var(--line); }
 .activity-detail ul { margin: 7px 0 0; padding: 0; list-style: none; }
 .activity-detail li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 5px; margin: 6px 0; line-height: 1.45; }
+.activity-detail .activity-chat-points > li { display: block; }
 .activity-detail time { color: var(--muted); }
 .article-report-sections { display: grid; gap: 12px; margin-top: 20px; }
 .article-report-sections > details > summary { font-weight: 600; }
@@ -987,7 +977,7 @@
 .agent-workflow-timer.is-running { color: var(--accent-ink); background: var(--accent-pale); }
 .agent-workflow-controls:empty { display: none; }
 .agent-workflow-controls { margin: 12px 0 4px; }
-.follow-agent { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted); background: var(--surface); }
+.follow-agent { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted); background: var(--surface); }
 .follow-agent > svg { flex: none; }
 .follow-agent:focus-visible { outline-offset: 1px; }
 .follow-agent > span:first-of-type { flex: 1; text-align: left; }
@@ -1223,8 +1213,8 @@
 }
 .activity-chat-caption { margin: 1px 0 6px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .activity-chat-message[data-discovery] .activity-chat-body {
-  padding: 0;
-  background: transparent;
+  padding: 6px 8px;
+  background: var(--paper-warm);
   font-size: 12px;
 }
 .activity-discovery-stream { display: grid; gap: 8px; }

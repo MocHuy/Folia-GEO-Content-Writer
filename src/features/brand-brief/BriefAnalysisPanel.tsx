@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown, FileText, Globe2, Pencil, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, ChevronDown, FileText, Globe2, Pencil, Sparkles, X } from "lucide-react";
 import type { BriefAnalyzer, BriefAnalysisResult } from "./types";
 import { fieldLabels } from "./types";
 import BrandWebsite from "./BrandWebsite";
@@ -145,6 +145,39 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
   const [clarificationError, setClarificationError] = useState("");
   const request = useRef(0);
   useEffect(() => () => { request.current += 1; }, []);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const editorTrigger = useRef<HTMLButtonElement>(null);
+  const editorPopover = useRef<HTMLDivElement>(null);
+  const editorInput = useRef<HTMLTextAreaElement>(null);
+
+  function closeEditor() {
+    setEditorOpen(false);
+    editorTrigger.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    (editorInput.current?.disabled ? editorPopover.current : editorInput.current)?.focus();
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Node && !editorPopover.current?.contains(target) && !editorTrigger.current?.contains(target)) {
+        setEditorOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        closeEditor();
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [editorOpen]);
+
   const count = Array.from(draft).length; // Unicode code points, matching Python.
 
   function resetAnalysis() {
@@ -186,6 +219,7 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
       if (previous && (!value.saved || value.saved.id !== previous.id || value.saved.version <= previous.version)) {
         throw new Error("Chưa xác nhận được phiên bản hồ sơ mới.");
       }
+      if (!clarification && editorPopover.current) closeEditor();
       setBrief(input);
       setDraft(input);
       const domain = value.profile.attributes.website_domains.find(host => !/\.(?:example|test|invalid|localhost)$/i.test(host));
@@ -256,47 +290,52 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
       if (ticket === request.current) setBusy(false);
     }
   }
+  const editorLabel = brief ? "Xem hoặc sửa brief" : "Phân tích từ brief khác";
+  const editorFields = <>
+    {mode === "fixture" && <div className="brief-toolbar">
+      <span className="brief-mode">Mẫu offline, không gọi AI</span>
+      {sampleBrief && <button type="button" className="button" disabled={busy}
+        onClick={() => editPaste(sampleBrief)}>Điền brief mẫu</button>}
+    </div>}
+    {mode === "provider" && !profile && <div className="brief-toolbar">
+      <span className="brief-side-note">Dán brief tự do. AI trích từng thông tin kèm đoạn nguồn và hỏi lại phần còn thiếu.</span>
+      <button type="button" className="button button-secondary" disabled={busy || websiteBusy}
+        onClick={() => editPaste(SAMPLE_BRIEF)}>Điền brief mẫu</button>
+    </div>}
+    {profile && !brief && <p className="brief-side-note brief-editor-note">Hồ sơ hiện tại lấy từ thông tin tòa soạn, không có brief.
+      Kết quả phân tích brief được lưu riêng, hồ sơ này vẫn giữ nguyên.</p>}
+    <form onSubmit={submit} noValidate>
+      <label htmlFor={id + "-brief"}>Brief thương hiệu</label>
+      <textarea ref={editorInput} id={id + "-brief"} rows={profile ? 4 : 8} value={draft} disabled={busy || websiteBusy}
+        aria-describedby={id + "-hint"} aria-invalid={!!error}
+        onChange={(event) => editPaste(event.target.value)}
+        placeholder="Tên thương hiệu, sản phẩm, khách hàng mục tiêu và nhu cầu của họ…" />
+      {mode === "provider" && onUseProfile && <p className="brief-form-note">
+        <Globe2 size={15} aria-hidden="true" /> Có tên miền công khai thì Folia sẽ tự đọc tối đa 5 trang và gửi đoạn văn bản tới AI để đề xuất thông tin.
+      </p>}
+      <div className="brief-actions">
+        <small id={`${id}-hint`}>{count.toLocaleString("vi-VN")}/12.000 ký tự</small>
+        <button className="button button-primary" disabled={busy || websiteBusy || !draft.trim() || count > MAX_CHARS}>
+          <Sparkles size={16} aria-hidden="true" />
+          {busy ? "Đang xử lý…" : mode === "fixture" ? "Xem kết quả mẫu" : "Phân tích brief"}
+        </button>
+      </div>
+      {editorOpen && error && <p className="error-inline" role="alert">{error}</p>}
+      {editorOpen && busy && <p className="sr-only" role="status">Đang phân tích brief…</p>}
+    </form>
+  </>;
   return (
     <section className="brief-analysis" aria-label="Phân tích brief thương hiệu" aria-busy={busy}>
-      {(!profile || brief || !hasBriefProfile) && <details className="brief-editor" open={!profile}>
-        <summary><FileText size={16} aria-hidden="true" />
-          {!profile ? "Nhập brief để tạo hồ sơ" : brief ? "Xem, sửa hoặc nhập brief khác" : "Phân tích từ brief khác"}
+      {!profile && <details className="brief-editor" open>
+        <summary><FileText size={16} aria-hidden="true" />Nhập brief để tạo hồ sơ
           <ChevronDown size={16} aria-hidden="true" /></summary>
-        {mode === "fixture" && <div className="brief-toolbar">
-          <span className="brief-mode">Mẫu offline, không gọi AI</span>
-          {sampleBrief && <button type="button" className="button" disabled={busy}
-            onClick={() => editPaste(sampleBrief)}>Điền brief mẫu</button>}
-        </div>}
-        {mode === "provider" && !profile && <div className="brief-toolbar">
-          <span className="brief-side-note">Dán brief tự do. AI trích từng thông tin kèm đoạn nguồn và hỏi lại phần còn thiếu.</span>
-          <button type="button" className="button button-secondary" disabled={busy || websiteBusy}
-            onClick={() => editPaste(SAMPLE_BRIEF)}>Điền brief mẫu</button>
-        </div>}
-        {profile && !brief && <p className="brief-side-note brief-editor-note">Hồ sơ hiện tại lấy từ thông tin tòa soạn, không có brief.
-          Kết quả phân tích brief được lưu riêng, hồ sơ này vẫn giữ nguyên.</p>}
-        <form onSubmit={submit} noValidate>
-          <label htmlFor={id + "-brief"}>Brief thương hiệu</label>
-          <textarea id={id + "-brief"} rows={8} value={draft} disabled={busy || websiteBusy}
-            aria-describedby={id + "-hint"} aria-invalid={!!error}
-            onChange={(event) => editPaste(event.target.value)}
-            placeholder="Tên thương hiệu, sản phẩm, khách hàng mục tiêu và nhu cầu của họ…" />
-          {mode === "provider" && onUseProfile && <p className="brief-form-note">
-            <Globe2 size={15} aria-hidden="true" /> Có tên miền công khai thì Folia sẽ tự đọc tối đa 5 trang và gửi đoạn văn bản tới AI để đề xuất thông tin.
-          </p>}
-          <div className="brief-actions">
-            <small id={`${id}-hint`}>{count.toLocaleString("vi-VN")}/12.000 ký tự</small>
-            <button className="button button-primary" disabled={busy || websiteBusy || !draft.trim() || count > MAX_CHARS}>
-              <Sparkles size={16} aria-hidden="true" />
-              {busy ? "Đang xử lý…" : mode === "fixture" ? "Xem kết quả mẫu" : "Phân tích brief"}
-            </button>
-          </div>
-        </form>
+        {editorFields}
       </details>}
       <div className="brief-live-status" role="status" aria-live="polite">
-        {busy && <p>Đang phân tích brief…</p>}
+        {busy && !editorOpen && <p>Đang phân tích brief…</p>}
         {!busy && websiteBusy && <p>Đang xử lý thông tin từ website…</p>}
       </div>
-      {error && <p className="error-inline" role="alert">{error}</p>}
+      {error && !editorOpen && <p className="error-inline" role="alert">{error}</p>}
       {dirty && <p className="brief-notice" role="status">Brief đang có thay đổi chưa được lưu. Hồ sơ bên dưới là phiên bản đã lưu trước đó.</p>}
       {profile && <>
         <header className="brief-head">
@@ -311,7 +350,21 @@ export default function BriefAnalysisPanel({ analyze, mode, sampleBrief, initial
               : "Thông tin trong hồ sơ được trích từ các nguồn bên dưới và chưa được kiểm chứng độc lập."}</p>
           </div>
           <div className="brief-head-actions">
-            <div className="brand-heading-actions">
+            <div className="brand-heading-actions brief-heading-toolbar">
+              {(brief || !hasBriefProfile) && <button ref={editorTrigger} type="button" className="button button-secondary brief-editor-trigger"
+                aria-label={`${brief ? "Sửa brief" : "Brief khác"}: ${editorLabel}`} aria-haspopup="dialog" aria-expanded={editorOpen} aria-controls={editorOpen ? `${id}-editor` : undefined}
+                onClick={() => setEditorOpen(open => !open)}>
+                <FileText size={14} aria-hidden="true" />{brief ? "Sửa brief" : "Brief khác"}<ChevronDown size={14} aria-hidden="true" />
+              </button>}
+              {editorOpen && <div ref={editorPopover} id={`${id}-editor`} className="brief-editor-popover"
+                role="dialog" aria-labelledby={`${id}-editor-title`} tabIndex={-1}>
+                <div className="brief-editor-popover-head">
+                  <h3 id={`${id}-editor-title`}>{brief ? "Chỉnh brief thương hiệu" : "Phân tích brief mới"}</h3>
+                  <button type="button" className="button button-secondary brief-editor-close"
+                    aria-label="Đóng phần nhập brief" onClick={closeEditor}><X size={16} aria-hidden="true" /></button>
+                </div>
+                {editorFields}
+              </div>}
               {mode === "provider" && result.origin !== "fixture" && result.saved && onEdit && <button ref={editButtonRef} type="button"
                 className="button button-secondary" disabled={dirty || busy || websiteBusy || usingProfile || !!additions.length}
                 onClick={() => onEdit(result)}><Pencil size={14} aria-hidden="true" />Chỉnh sửa</button>}

@@ -14,6 +14,7 @@ from backend.prompt_review import CRITERIA, review_candidates
 from backend.provider import ProviderError
 from backend.embedding_evaluation import summarize
 from backend.semantic_dedup_trial import validate_pairs
+from backend.tests.test_semantic_dedup import MODEL as SYNTHETIC_MODEL, Generator, NearPair, SameAnswerReview
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -219,6 +220,51 @@ def test_api_review_result_persisted_and_not_published(tmp_path,review_state,exp
     assert client.get('/api/b04/runs').json()==[result]
     assert client.post('/api/b04/runs',json={**request,'max_refills':1}).status_code==409
     if review_state!='pass':assert result['result']['prompt_set'] is None
+
+
+@pytest.mark.parametrize('verdict', ['same_answer', 'uncertain'])
+def test_automatic_saved_pair_review_refills_only_confirmed_duplicates(tmp_path, verdict):
+    body = {**data(), 'origin': 'user_supplied'}
+    first, second = [row for row in body['prompt_set']['prompts'] if row['intent'] == 'informational'][:2]
+
+    class MockEmbedding(NearPair):
+        # Exercise production routing using synthetic vectors only.
+        origin = 'provider'
+        model = SYNTHETIC_MODEL
+
+    generator = Generator()
+
+    class MockChat(SameAnswerReview):
+        def json(self, **kwargs):
+            if kwargs['name'] == 'brand_prompt_refill':
+                return generator.json(**kwargs)
+            response = super().json(**kwargs)
+            if kwargs['name'] == 'prompt_pair_review':
+                for judgment in response['data']['judgments']:
+                    judgment['verdict'] = verdict
+            return response
+
+    b04 = create_app(tmp_path/'automatic.sqlite3', ai_client=MockChat(),
+                     embedding_factory=lambda: MockEmbedding(first['text'], second['text'])).state.b04
+    writer = {'username': 'user', 'role': 'writer'}
+    source = b04.dispatch('b04/inputs', 'POST', body, writer)
+    initial = b04.dispatch('b04/runs', 'POST', {
+        'input_key': source['key'], 'request_id': 'original-pair-review', 'confirm_provider': True, 'max_refills': 3,
+    }, writer)
+    assert initial['status'] == 'needs_review'
+    request = {'auto_review_of': initial['id'], 'confirm_provider': True}
+    repaired = b04.dispatch('b04/runs', 'POST', request, writer)
+    if verdict == 'uncertain':
+        assert repaired == initial
+        assert not generator.calls
+    else:
+        assert repaired['status'] == 'passed'
+        assert repaired['input']['review_of'] == initial['id']
+        assert len(repaired['result']['prompt_set']['prompts']) == 30
+        assert second['id'] not in repaired['result']['report']['kept_ids']
+        assert second['id'] in initial['result']['report']['kept_ids']
+        assert b04.dispatch('b04/runs', 'POST', request, writer) == repaired
+        assert len(generator.calls) == 1
 
 
 def test_reviewed_input_preserves_original_and_rechecks_replacement(tmp_path):

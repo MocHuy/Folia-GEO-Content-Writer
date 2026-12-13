@@ -4,14 +4,19 @@ Before 12/12/2026 the browser held this chain: it waited for the 30 questions, t
 to save and filter them. A reload lost the questions after the tokens were spent. The job now lives
 in a thread here and its state in the workspace database, so any page can read it back.
 """
+import copy
 import json
+from collections import Counter
 import logging
 import threading
 from datetime import datetime, timezone
 from uuid import uuid4
 
 from .errors import ApiError
-from ..domains.brand.prompt_generation import PromptGenerationError, content_failure, generate_prompts, off_topic_buying
+from ..domains.brand.prompt_generation import (
+    INTENTS, PromptGenerationError, check_prompt_set, content_failure, generate_prompts, off_topic_buying,
+)
+from ..domains.brand.prompt_refill import generate_refill_candidates, plan_refill
 
 LOGGER = logging.getLogger(__name__)
 RUNNING = ('activating', 'generating', 'deduping')
@@ -66,12 +71,15 @@ class PromptJobs:
 
     def start(self, profile_id, version, body, user):
         self.brand_profiles.admin(user)
-        if not {'topics'} <= set(body) <= {'topics', 'activate'} or not isinstance(body.get('activate', False), bool):
+        if not {'topics'} <= set(body) <= {'topics', 'activate', 'reuse'} or not isinstance(body.get('activate', False), bool):
             raise ApiError(400, 'Chỉ nhận danh sách chủ đề cho phiên bản hồ sơ đã lưu.')
         topics = body['topics']
         if (not isinstance(topics, list) or not 1 <= len(topics) <= 3
                 or not all(isinstance(t, str) and t.strip() and len(t) <= 160 for t in topics)):
             raise ApiError(400, 'Nhập 1 đến 3 chủ đề, mỗi chủ đề tối đa 160 ký tự.')
+        topics = [' '.join(topic.split()) for topic in topics]
+        if len({topic.casefold() for topic in topics}) != len(topics):
+            raise ApiError(400, 'Các chủ đề được chọn phải khác nhau.')
         path = f'brand-profiles/{profile_id}/versions/{version}'
         record = self.brand_profiles.dispatch(path, 'GET', {}, user)
         with self.lock:
@@ -79,25 +87,89 @@ class PromptJobs:
             if current and current['phase'] in RUNNING:
                 # A second click or tab follows the same run instead of paying for another one.
                 return current
+            reuse = body.get('reuse')
+            kept = self.load_reusable(reuse, record['profile'], topics, user) if reuse is not None else []
             job = dict(id=uuid4().hex, phase='activating' if body.get('activate') else 'generating',
                        topics=topics, profile=dict(id=profile_id, version=version),
                        startedBy=user['username'], startedAt=now(), updatedAt=now())
+            if kept:
+                job['reuse'] = reuse
             with self.store.connect() as db:
                 db.execute('INSERT INTO prompt_jobs (id,phase,data) VALUES (?,?,?)',
                            (job['id'], job['phase'], json.dumps(job, ensure_ascii=False)))
             self.active = job['id']
             answer = dict(job)
-            self.thread = threading.Thread(target=self.run, args=(job, record['profile'], path, user), daemon=True)
+            self.thread = threading.Thread(target=self.run, args=(job, record['profile'], path, user, kept), daemon=True)
             self.thread.start()
             return answer
 
-    def run(self, job, profile, path, user):
+    def load_reusable(self, reuse, profile, topics, user):
+        if (not isinstance(reuse, dict) or set(reuse) != {'sourceKey', 'promptIds'}
+                or not isinstance(reuse['sourceKey'], str) or len(reuse['sourceKey']) != 64
+                or not isinstance(reuse['promptIds'], list) or not 1 <= len(reuse['promptIds']) <= 30
+                or not all(isinstance(key, str) and 1 <= len(key) <= 128 for key in reuse['promptIds'])
+                or len(set(reuse['promptIds'])) != len(reuse['promptIds'])):
+            raise ApiError(400, 'Danh sách câu hỏi cũ không hợp lệ.')
+        source = next((row for row in self.b04.dispatch('b04/inputs', 'GET', {}, user)
+                       if row['key'] == reuse['sourceKey']), None)
+        ref = dict(id=profile['id'], version=profile['version'])
+        if (not source or source['prompt_set']['brand_profile'] != ref
+                or source['prompt_set']['version'] <= 1
+                or not any(run.get('output_key') == source['key'] and run.get('status') == 'passed'
+                           for run in self.b04.dispatch('b04/runs', 'GET', {}, user))):
+            raise ApiError(400, 'Bộ câu hỏi cũ phải đã lọc trùng và thuộc hồ sơ hiện tại.')
+        ids = set(reuse['promptIds'])
+        kept = [copy.deepcopy(row) for row in source['prompt_set']['prompts'] if row['id'] in ids]
+        names = {topic.casefold(): topic for topic in topics}
+        for row in kept:
+            topic = names.get(' '.join(row['topic'].split()).casefold())
+            if topic is None:
+                raise ApiError(400, 'Câu hỏi cũ phải thuộc một chủ đề đang chọn.')
+            row['topic'] = topic
+        if ids != {row['id'] for row in kept}:
+            raise ApiError(400, 'Có câu hỏi không thuộc bộ cũ đã chọn.')
+        missing_topics = set(topics) - {row['topic'] for row in kept}
+        counts = Counter(row['intent'] for row in kept)
+        shortfall = sum(max(0, 5 - counts[intent]) for intent in INTENTS)
+        if max(len(missing_topics), shortfall) > 30 - len(kept):
+            raise ApiError(400, 'Bỏ chọn bớt câu cũ để đủ chỗ cho các chủ đề và ý định còn thiếu.')
+        return kept
+
+    def generate_reused(self, job, profile, kept):
+        topics = job['topics']
+        saved = dict(schema_version='1.0.0', id='prompts-' + job['id'], version=1,
+                     brand_profile=job['profile'], topics=topics, errors=[], prompts=kept)
+        count = 30 - len(kept)
+        rules = check_prompt_set(saved, profile, topics)
+        if not count and rules['passed']:
+            return dict(prompt_set=saved, report=rules)
+        plan = plan_refill(kept, rules)
+        if not plan or plan['count'] != count:
+            raise ApiError(400, 'Không thể giữ các câu đã chọn trong bộ 30 câu đạt quy tắc. Hãy bỏ chọn bớt.')
+        issues = []
+        for _ in range(3):
+            try:
+                batch = generate_refill_candidates(profile, topics, kept, self.client(), count=count,
+                    deficits=plan, reserved_ids={row['id'] for row in kept}, previous_issues=issues)
+            except PromptGenerationError as error:
+                issues = error.issues
+                continue
+            merged = dict(saved, prompts=[*kept, *batch['prompts']])
+            rules = check_prompt_set(merged, profile, topics)
+            missing_topics = set(topics) - {row['topic'] for row in merged['prompts']}
+            if rules['passed'] and len(merged['prompts']) == 30 and not missing_topics:
+                return dict(prompt_set=merged, report=rules)
+            issues = [*batch.get('issues', []), *rules['issues']]
+        raise ApiError(502, 'Chưa sinh đủ câu mới đạt quy tắc. Các câu trong bộ cũ vẫn nguyên vẹn.')
+
+    def run(self, job, profile, path, user, kept=None):
         try:
             if job['phase'] == 'activating':
                 self.activate(path, user)
                 self.update(job, phase='generating')
-            result = self.generate(job, profile)
-            self.keep_plan(job, result)
+            result = self.generate_reused(job, profile, kept) if kept else self.generate(job, profile)
+            if not kept:
+                self.keep_plan(job, result)
             self.finish(job, profile, result, user)
         except PromptGenerationError as error:
             failure = error.as_dict()
@@ -123,7 +195,7 @@ class PromptJobs:
         while True:
             try:
                 return generate_prompts(profile, job['topics'], self.client(), plan_with_model=True, review_quality=True,
-                                        avoid_buying=avoid)
+                                        avoid_buying=avoid, parallel_reviews=True)
             except PromptGenerationError as error:
                 failure = error.as_dict()
                 if not content_failure(failure) or job.get('restarts', 0) >= RESTARTS:
@@ -148,9 +220,11 @@ class PromptJobs:
             raise ApiError(502, 'Bộ câu hỏi sinh ra chưa đạt đủ tiêu chí quy tắc. Bạn có thể thử lại.')
         name = self.suggest_name(job['topics'], (profile.get('attributes') or {}).get('name') or '', self.client()) \
             if self.suggest_name else None
-        saved = self.b04.dispatch('b04/inputs', 'POST', dict(
-            brand=profile, prompt_set=result['prompt_set'], origin='user_supplied',
-            **(dict(set_name=name) if name else {})), user)
+        payload = dict(brand=profile, prompt_set=result['prompt_set'], origin='user_supplied',
+                       **(dict(set_name=name) if name else {}))
+        reuse_ids = (job.get('reuse') or {}).get('promptIds', [])
+        saved = (self.b04.import_input(payload, reuse_ids=reuse_ids) if reuse_ids else
+                 self.b04.dispatch('b04/inputs', 'POST', payload, user))
         self.update(job, phase='deduping', inputKey=saved['key'], promptCount=len(prompts))
         run = self.b04.run(dict(
             input_key=saved['key'], request_id='job-' + job['id'], max_refills=3, refill_policy='automatic',

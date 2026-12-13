@@ -37,7 +37,7 @@ def brand_source(brand, scope='default'):
         ('profileRef', 'Phiên bản hồ sơ'),
     )
     lines = ['# Hồ sơ thương hiệu',
-             'Thông tin nội bộ do thương hiệu cung cấp, dùng làm ngữ cảnh biên tập. '
+             'Thông tin chính thức do thương hiệu cung cấp, mặc định Tier A, dùng làm căn cứ về thương hiệu. '
              'Không phải bằng chứng độc lập về công dụng, hiệu quả hoặc đối thủ.']
     for key, label in fields:
         value = brand.get(key)
@@ -47,9 +47,9 @@ def brand_source(brand, scope='default'):
     return snapshot(assign_source({
         'id': 'brand-context', 'title': 'Hồ sơ thương hiệu ' + brand.get('name', ''),
         'content': '\n\n'.join(lines), 'origin': ORIGIN, 'collection': 'Thương hiệu',
-        'domain': 'brand.internal', 'originalUrl': None, 'trustTier': 'C',
+        'domain': 'brand.internal', 'originalUrl': None, 'trustTier': 'A',
         'textScope': 'brand-context', 'updatedAt': now(),
-        'usageBasis': 'Ngữ cảnh nội bộ; không thay thế bằng chứng web độc lập.',
+        'usageBasis': 'Nguồn thương hiệu mặc định Tier A; không phải nguồn độc lập.',
     }, scope))
 
 

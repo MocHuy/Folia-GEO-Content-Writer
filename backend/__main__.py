@@ -3,6 +3,7 @@ import os
 import uvicorn
 from dotenv import load_dotenv
 from .app import create_app
+from .account_email import gmail_sender
 from .provider import configured_client
 from .wordpress import WordPressConfig
 from .research import ResearchService
@@ -31,6 +32,8 @@ def main():
     upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
     app = create_app(database_url, client, wordpress_config=wordpress, research_client=research,
                      embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None)
+    app.state.auth.send_mail = gmail_sender(os.environ)
+    app.state.auth.public_url = os.environ.get("FOLIA_PUBLIC_URL", "http://localhost:5174").rstrip("/")
     uvicorn.run(app, host=os.environ.get('HOST', '127.0.0.1'), port=int(os.environ.get('PORT', '3001')))
 if __name__ == '__main__':
     main()

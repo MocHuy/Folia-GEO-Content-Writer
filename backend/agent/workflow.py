@@ -12,7 +12,7 @@ from .retrieval import POLICY, tokens
 from ..domains.knowledge.hybrid import retrieve
 from .schemas import SCHEMAS, obj
 from .writing import materialize, word_count, draft_issues, writer_schema
-from .content import touch
+from .content import touch, invalidate
 from .verification import advance_verification, cover
 from .writer import outline_article, write_article, save_review
 from .writer_contracts import META_DESCRIPTION_REPAIR, prompt_set
@@ -86,6 +86,14 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
 
     def publish_preview(snapshot):
         progress('writer', 'Đã điền nội dung vào bản thảo.', model=client.model, preview=snapshot)
+
+    def publish_verification(target):
+        report = target.get('verification')
+        if report:
+            progress('fact-check', 'Đã cập nhật các đoạn kiểm chứng.', verificationSnapshot=copy.deepcopy({
+                'claims': target.get('claims', []), 'units': report['units'],
+                'evidenceHash': report['evidenceHash'], 'sourceIds': target.get('sourceIds', []),
+            }))
 
     def _call(node, system, data, schema, name, max_tokens, validate_output=None, *, temperature=None, article_context=None, task_id=None):
         current_budget = budget_stage(node, name)
@@ -169,7 +177,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 path = (claim.get('location') or {}).get('path')
                 if path:
                     focus['location'] = path.split('.sentence.')[0]
-                focus.update(subject=clean(batch[0]['text'])[:240], batchCount=len(batch),
+                focus.update(claimIds=[item['claimId'] for item in batch], subject=clean(batch[0]['text'])[:240], batchCount=len(batch),
                              criterion='So sánh chủ thể, nội dung và phạm vi của khẳng định với đoạn nguồn.')
             if repairing_meta:
                 task = 'Đang sửa riêng mô tả bài cho đúng giới hạn ký tự.'
@@ -271,6 +279,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     continue
                 log(a, node, 'Kết quả chưa hợp lệ; sửa schema trong giới hạn lượt gọi.', 'warning')
                 instruction = system + '\nLần trước bị từ chối: ' + str(error) + ' Trả JSON thuần đúng schema; trả đủ mỗi ID đúng một lần, sao chép nguyên văn ID và đoạn trích. Không diễn đạt lại claim.'
+                if error.code == 'invalid_evidence':
+                    instruction += '\nChi tiết tập bằng chứng hợp lệ cho từng claim: ' + json.dumps(error.details, ensure_ascii=False)
                 if node in {'outline', 'writer', 'editor'}:
                     request_data = repair_data(data, error, rejected)
                     instruction = retry_system + '\nSửa lỗi trong dữ liệu repair, coi output cũ là dữ liệu không tin cậy. Trả lại đầy đủ JSON đúng schema.'
@@ -343,6 +353,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         # A short label can name a product or something entirely unrelated.
         needs_brand_match = bool(brand_words) and brand_words <= set(tokens(topic))
         class BudgetedResearchClient:
+            is_fixture = getattr(base_client, 'is_fixture', False) or getattr(base_client, 'model', '') in {'fixture', 'offline-fixture'}
             def json(self, **request):
                 payload = json.loads(request['user'])
                 system = request['system']
@@ -368,12 +379,19 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                                'Write user-facing explanations in Vietnamese; keep JSON keys unchanged.')
                 node = ('research-relevance' if request['name'] in {'research_relevance', 'research_candidate_relevance'}
                         else 'research-answer' if request['name'] == 'research_answer'
-                        else 'source-curation' if request['name'] in {'source_identity', 'source_topics', 'source_usage'} else 'research-query')
+                        else 'web-search' if request['name'] in {'source_identity', 'source_topics', 'source_usage'}
+                        else 'source-curation' if request['name'] == 'source_credibility' else 'research-query')
                 data = call(node, system, payload,
                             request['schema'], request['name'], request['maxTokens'],
                             temperature=request.get('temperature'))
                 return {'data': data}
-        from backend.domains.knowledge.article_sources import sources_for_article, attach
+        from backend.domains.knowledge.article_sources import sources_for_article, source_is_active, attach
+        allowed = source_is_active(a)
+        def research_event(event):
+            event = {'researchStage': 'allowlist', **event}
+            node = 'source-curation' if event.get('researchStage') == 'allowlist' else 'web-search'
+            log(a, node, event['message'], 'research-step', researchEvent=event)
+            progress(node, event['message'], researchEventEntry=a['trace'][-1])
         inputs = real_sources(sources_for_article(a, state))
         if isinstance(research_client, ResearchService):
             from backend.newsroom_scope import scoped_sources
@@ -386,18 +404,13 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             log(a, 'web-search', 'Khám phá web tự do, đánh giá domain rồi tải nguồn được phép.')
             if not research_client:
                 raise ProviderError('search_unconfigured', 'Tìm kiếm web chưa khả dụng.')
-            def research_event(event):
-                event = {'researchStage': 'allowlist', **event}
-                node = 'source-curation' if event.get('researchStage') == 'allowlist' or event.get('check') in {'moderation', 'metadata'} else 'web-search'
-                log(a, node, event['message'], 'research-step', researchEvent=event)
-                progress(node, event['message'], researchEventEntry=a['trace'][-1])
             def read_page(url, state, title=None, code=None, reason=None):
                 page = {'url': url, 'status': state, **({'title': title} if title else {}),
                         **({'code': code, 'reason': reason} if reason else {})}
                 if state == 'opening':
                     research_event({'phase': 'fetch', 'status': state, 'url': url,
                         'title': title, 'message': 'Đang đọc bài từ domain được phép.'})
-                    progress('web-search', 'Đang đọc trang nguồn.', page=page)
+                    progress('source-curation', 'Đang đọc trang nguồn.', page=page)
                 else:
                     message = ('Đã đọc trang nguồn.' if state == 'read' else
                                'Không chọn trang làm bằng chứng.' if state == 'excluded' else 'Chưa đọc được trang nguồn.')
@@ -405,7 +418,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         message += ' ' + reason
                     research_event({'phase': 'fetch', 'status': state, 'url': url, 'title': title,
                                     'code': code, 'reason': reason, 'message': message})
-                    progress('web-search', message, page=page)
+                    progress('source-curation', message, page=page)
 
             if isinstance(research_client, ResearchService):
                 prompts = a.get('targetPrompts') or ()
@@ -421,23 +434,31 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 a['researchQueries'] = queries
                 log(a, 'web-search', 'Truy vấn nghiên cứu', 'info', researchQueries=queries, points=queries)
                 def selected_sources(result, discovered):
+                    if 'articleSources' not in a:
+                        from backend.domains.knowledge.source_management import memberships
+                        a['articleSources'] = copy.deepcopy(memberships(a))
                     for source in result['sources']:
                         attach(a, source)
+                    chosen = {(s['id'], s.get('snapshotId')) for s in result['sources']}
+                    a['articleSources'] = [row for row in a['articleSources']
+                                           if (row.get('sourceId'), row.get('snapshotId')) in chosen]
                     a['_ingestedSources'] = discovered
                     a.update(researchResult=copy.deepcopy(result), evidenceSources=copy.deepcopy(result['sources']),
                              sourceIds=[s['id'] for s in result['sources']])
-                    progress('web-search', 'Đã cập nhật nguồn và các đoạn bằng chứng đã chọn.',
-                             researchSnapshot={key: copy.deepcopy(a[key]) for key in
-                                               ('articleSources', 'researchResult', 'evidenceSources', 'sourceIds')})
+                    progress('source-curation', 'Đã cập nhật nguồn và các đoạn bằng chứng đã chọn.',
+                             researchSnapshot={'articleSources': copy.deepcopy(a.get('articleSources', [])),
+                                               **{key: copy.deepcopy(a[key]) for key in
+                                                  ('researchResult', 'evidenceSources', 'sourceIds')}})
                 web = checkpoint.get('web') or research_client.search_topic(topic, prompts, on_page=read_page, queries=queries,
                                                    client=BudgetedResearchClient(), library_sources=inputs,
                                                    on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
-                                                   brand=brand, intent=a.get('intent', 'informational'), time_budget=240)
+                                                   brand=brand, intent=a.get('intent', 'informational'), time_budget=600,
+                                                   source_filter=allowed)
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
             else:
                 web = research_client.search(query)
-            discovered = web.get('allSources', web['sources'])
+            discovered = list(filter(allowed, web.get('allSources', web['sources'])))
             # A fetched update is only a candidate until the writer explicitly adopts it.
             inputs = real_sources(sources_for_article(a, state) + discovered)
             if isinstance(research_client, ResearchService):
@@ -455,7 +476,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 if isinstance(research_client, ResearchService):
                     return research_client.retrieve(inputs, query, brand=brand, top_k=16, max_sources=8,
                                                     questions=[topic], client=BudgetedResearchClient(),
-                                                    intent=a.get('intent', 'informational'))
+                                                    intent=a.get('intent', 'informational'), on_event=research_event)
                 return retrieve(inputs, query, brand=brand, top_k=16, max_sources=8)
             result, request_id, run_id = library_search(inputs, query, brand)
             log(a, 'kb-search', 'Đã gọi kb_search qua MCP.', tool='kb_search',
@@ -463,10 +484,15 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             if isinstance(research_client, ResearchService):
                 from backend.domains.knowledge.relevance import accept_evidence
                 research_client.project_policy(result)
+                result = research_client.assess_evidence(result, [topic], BudgetedResearchClient(), on_event=research_event)
                 return accept_evidence(result, [topic], BudgetedResearchClient())
             return result
 
         research = web.get('retrieval') if a.get('researchMode') == 'web' and isinstance(research_client, ResearchService) else None
+        if research is not None:
+            from backend.domains.knowledge.source_credibility import VERSION as CREDIBILITY_VERSION
+            if research.get('rerankPolicy', {}).get('version') != CREDIBILITY_VERSION:
+                research = None
         if research is not None:
             selected_versions = {s.get('snapshotId') for s in inputs}
             if any(s.get('snapshotId') not in selected_versions for s in web.get('allSources', web['sources'])):
@@ -486,7 +512,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             attach(a, source, kind=source.get('sourceKind', 'external_source'))
         chosen = {(s['id'], s.get('snapshotId')) for s in research['sources']}
         a['articleSources'] = [row for row in a.get('articleSources', [])
-                               if (row.get('sourceId'), row.get('snapshotId')) in chosen]
+                               if row.get('removedAt') or (row.get('sourceId'), row.get('snapshotId')) in chosen]
         a.update(researchResult=copy.deepcopy(research), evidenceSources=copy.deepcopy(research['sources']), sourceIds=[s['id'] for s in research['sources']])
         method_label = 'Hybrid RRF (BM25 + F2LLM Vector)' if research.get('method') in ('hybrid-rrf', 'hybrid') else 'BM25'
         stored_ids = {source['id'] for source in state['sources']}
@@ -503,6 +529,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
             message = ('Chưa tìm thấy nguồn nhắc đến thương hiệu cho chủ đề ngắn này. Hãy dùng tên sản phẩm đầy đủ hoặc bổ sung nguồn.'
                        if needs_brand_match else 'Không đủ nguồn liên quan; không bịa nguồn.')
+            if not a['sourceIds'] and any(r.get('status') == 'unavailable' for r in research.get('sourceAssessments', [])):
+                message = 'Chưa hoàn tất đánh giá uy tín nguồn; chưa thể chọn bằng chứng. Xem nhật ký nguồn để biết lỗi đánh giá.'
             if research.get('missingQuestions'):
                 message += ' Còn thiếu bằng chứng cho: ' + '; '.join(research['missingQuestions'])
             if a.get('researchMode') == 'web':
@@ -527,9 +555,13 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         outline_article(a, call, topic=topic)
         a.update(stageIndex=0, status='writing', progress=30)
     elif stage == 0:
+        writer_only = a.get('saveAfterRevision', False)
         from .streaming_check import SealedDraftChecker
         def write_streamed(**kwargs):
-            with SealedDraftChecker(a, call) as checker:
+            if writer_only:
+                kwargs.pop('request_research', None)
+                return write_article(a, call, **kwargs)
+            with SealedDraftChecker(a, call, publish=publish_verification) as checker:
                 write_article(a, call, seal=checker.submit, **kwargs)
         from .supplemental_research import request_sources
         def writer_research(requests):
@@ -550,6 +582,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 a['outline'] = old_outline
                 raise
             finish_revision(a)
+        elif a.get('verificationScope') == 'frozen-claim-review' and a.get('feedback'):
+            from .eval_revision import revise_eval
+            revise_eval(a, call)
         elif a.get('writerContractVersion') or not a.get('feedback'):
             if not a.get('targetPrompts'):
                 a['targetPrompts'] = prompt_set(a.get('targetPrompts') or [{'id': 'topic', 'text': a['title']}])
@@ -582,18 +617,54 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             a['writerValidation'] = validate_article(a, state.get('articles', []), comparison_sources(a, state))
             a['wordCount'] = a['writerValidation']['wordCount']
             a['validationIssues'] = [i['message'] for i in a['writerValidation']['issues'] if i['severity'] == 'error']
+        if writer_only:
+            invalidate(a)
+            a.pop('saveAfterRevision', None)
+            a.update(claims=[], score=None, review=None)
+            a.update(stageIndex=3, status='review', progress=100, approval=None)
+            log(a, 'writer', 'Đã lưu bản sửa theo yêu cầu của bạn.')
+            return
         a.update(stageIndex=1, status='checking', progress=65)
         log(a, 'writer', 'Bản thảo đã sẵn sàng để đối chiếu với nguồn.', 'handoff', recipient='check')
     elif stage == 1:
+        # Recheck pinned evidence against the newsroom's current domain tiers.
+        previous_evidence_hash = evidence_hash(a)
+        current_sources = {s['id']: s for s in current_tier_sources(comparison_sources(a, state), state)}
+        a['evidenceSources'] = [current_sources.get(s['id'], s) for s in a.get('evidenceSources', [])]
+        if evidence_hash(a) != previous_evidence_hash and a.get('verification'):
+            round_number = a['verification'].get('round')
+            begin(a)
+            if round_number is not None:
+                a['verification']['round'] = round_number
         if not advance_verification(a, call, limit):
+            return
+        from ..domains.knowledge.factcheck_policy import requires_human_decision
+        if requires_human_decision((a.get('verification') or {}).get('round', 0), a.get('claims', [])):
+            a.update(stageIndex=3, status='review', progress=100, approval=None)
+            log(a, 'fact-check', 'Còn khẳng định mâu thuẫn. Bạn có thể sửa và lưu bài, rồi chủ động kiểm chứng lại.', 'warning')
             return
         if a.get('writerContractVersion'):
             from .supplemental_research import request_sources, MAX_ROUNDS
+            consent = a.get('researchConsent') or {}
+            if consent.get('status') in {'pending', 'accepted'} and (
+                    consent.get('contentHash') != content_hash(a) or consent.get('evidenceHash') != evidence_hash(a)):
+                consent['status'] = 'expired'
+            if consent.get('status') == 'pending':
+                a.update(status='review', stageIndex=1)
+                return
+            if consent.get('status') == 'accepted':
+                consent['status'] = 'consumed'
+                outcome = request_sources(a, state, call, research_client, consent['requests'],
+                    requester='check', observe=observe, expansion=True)
+                if outcome['added']:
+                    a.update(stageIndex=1, status='checking', progress=65)
+                    return
             ledger = a.get('supplementalResearch', {})
             seen = ledger.get('seen', [])
             unresolved = [c for c in a.get('claims', []) if c['verdict'] != 'supported'
                           and c.get('abstainReason') != 'citation_mismatch' and c['text'].casefold() not in seen]
-            if unresolved and len(ledger.get('rounds', [])) < MAX_ROUNDS:
+            if (unresolved and not consent and len(ledger.get('rounds', [])) < MAX_ROUNDS
+                    and not any(r.get('requester') == 'check' for r in ledger.get('rounds', []))):
                 outcome = request_sources(a, state, call, research_client,
                     [{'text': c['text'][:300], 'reason': c.get('explanation', 'Cần kiểm tra độc lập.'),
                       'section_id': (c.get('location') or {}).get('path', 'article')} for c in unresolved[:3]],
@@ -602,6 +673,24 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     a.update(stageIndex=1, status='checking', progress=65)
                     log(a, 'fact-check', 'Nguồn đã đổi; kiểm lại toàn bộ bản hiện tại, giữ nguyên nội dung bài.')
                     return
+            ledger = a.get('supplementalResearch', {})
+            unresolved_all = [c for c in a.get('claims', []) if c['verdict'] != 'supported'
+                              and c.get('abstainReason') != 'citation_mismatch']
+            if (unresolved_all and not consent and ledger.get('rounds')
+                    and len(ledger['rounds']) < MAX_ROUNDS and research_client
+                    and callable(getattr(research_client, 'search_topic', None))
+                    and a.get('webResearch', {}).get('budget', {}).get('searches', 0)
+                        + sum(r.get('searches', 0) for r in ledger['rounds'])
+                        < a.get('webResearch', {}).get('budget', {}).get('maxSearches', 20)
+                    and non_stage_calls(a) + 2 < limit):
+                a['researchConsent'] = {'id': str(uuid4()), 'status': 'pending',
+                    'contentHash': content_hash(a), 'evidenceHash': evidence_hash(a),
+                    'requests': [{'text': c['text'][:300], 'reason': c.get('explanation', ''),
+                                  'section_id': (c.get('location') or {}).get('path', 'article')}
+                                 for c in unresolved_all[:3]]}
+                a.update(status='review', stageIndex=1)
+                log(a, 'fact-check', 'Chưa đủ bằng chứng trong nguồn đã duyệt. Chờ quyết định tìm thêm trên web.', 'warning')
+                return
         if a.get('writerContractVersion'):
             a.update(stageIndex=2, status='checking', progress=90)
             claims = a.get('claims', [])
@@ -610,7 +699,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 'handoff', recipient='editor', points=[clean(claim['text'])[:240] for claim in flagged[:2]])
     elif stage == 2 and a.get('writerContractVersion'):
         report, validation = review_article(a, call, state.get('articles', []), comparison_sources(a, state))
-        a.update(editorReview=report, writerValidation=validation, wordCount=validation['wordCount'])
+        a.update(editorReview=report, score=report['score'], writerValidation=validation, wordCount=validation['wordCount'])
         a['validationIssues'] = [i['message'] for i in validation['issues'] if i['severity'] == 'error']
         save_review(a)
         log(a, 'editor', f"Editor toàn bài: {report['score']}/100, {report['verdict']}.",
@@ -644,3 +733,23 @@ def comparison_sources(article, state):
     for source in article.get('evidenceSources', []):
         bank.setdefault(source['id'], source)
     return list(bank.values())
+
+
+def current_tier_sources(sources, state):
+    """Project domain policy without changing pinned snapshots or URL overrides."""
+    from urllib.parse import urlsplit
+    from ..domains.knowledge.domain_policy import domain_tier
+    policies = {d['domain']: d for d in state.get('sourceDomains', [])}
+    result = copy.deepcopy(sources)
+    for source in result:
+        if source.get('origin') != 'web' or source.get('tierOverrideEvidence'):
+            continue
+        host = urlsplit(source.get('finalUrl') or source.get('originalUrl') or '').hostname or source.get('domain')
+        policy = policies.get(host)
+        if policy is None:
+            continue
+        tier = domain_tier(policy, state.get('brand', {})) if policy.get('policyStatus') == 'allowlist' and not policy.get('archivedAt') else 'C'
+        source['effectiveTrustTier'] = tier or 'C'
+        for chunk in source.get('chunks', []):
+            chunk['effectiveTrustTier'] = source['effectiveTrustTier']
+    return result

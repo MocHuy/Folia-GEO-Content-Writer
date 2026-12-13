@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi.responses import JSONResponse, Response
 from .errors import ApiError, text
 from .views import article_view, revoke_stale_approval
-from ..auth import account_matches
+from ..auth import account_matches, require_article_delete_owner
 from ..agent.content import approve, approval_current, can_approve, content_hash, evidence_hash, invalidate, touch, now
 from ..agent.retrieval import retrieve
 from ..agent.workflow import log, word_count, SCHEMAS
@@ -54,6 +54,25 @@ class ArticleAPI:
     def __init__(self, store, ai_client):
         self.store = store
         self.ai_client = ai_client
+
+    def claim_preview(self, article_id, body):
+        from ..domains.authoring.claim_edit import preview, target
+        with self.store.lock:
+            article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+            if not article:
+                raise ApiError(404, 'Không tìm thấy bài viết.')
+            target(article, body)
+            snapshot = copy.deepcopy(article)
+        try:
+            result = preview(snapshot, body, self.ai_client)
+        except (ProviderError, ValueError, KeyError, TypeError):
+            raise ApiError(502, 'Bé Gạo chưa tạo được bản sửa hợp lệ. Hãy thử lại.') from None
+        with self.store.lock:
+            article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
+            if not article or evidence_hash(article) != evidence_hash(snapshot):
+                raise ApiError(409, 'Nguồn đã thay đổi trong lúc Bé Gạo sửa. Hãy thử lại.')
+            target(article, body)
+        return result
 
     def use_current_model(self, article):
         """Bind a new run to current configuration without rewriting prior traces/revisions."""
@@ -316,7 +335,7 @@ class ArticleAPI:
             else:
                 article.pop('writerFeedback', None)
             article.update(status='writing', stageIndex=0, progress=45, runCallCount=0, model=model,
-                           editorRevisionCount=2, lastError=None, lastFailure=None, updatedAt=now())
+                           editorRevisionCount=2, saveAfterRevision=True, lastError=None, lastFailure=None, updatedAt=now())
             begin_activity(article, 'Đã giao Bé Gạo sửa các góp ý trên bản thảo.')
             log(article, 'writer-revision', 'Bé Gạo nhận các góp ý của bản thảo để chỉnh bài.', 'warning')
             return
@@ -375,21 +394,45 @@ class ArticleAPI:
         invalidate(article)
         article.update(editorialRequest=request, status='writing', stageIndex=0, progress=45, model=model,
                        claims=[], score=None, review=None, validationIssues=[], runCallCount=0,
-                       editorRevisionCount=2, revisionCount=1, lastError=None, lastFailure=None, updatedAt=now())
+                       editorRevisionCount=2, revisionCount=1, saveAfterRevision=True,
+                       lastError=None, lastFailure=None, updatedAt=now())
         if not article.get('brandSnapshot'):
             article['brandSnapshot'] = copy.deepcopy(self.store.state['brand'])
         if kind == 'chat':
             begin_activity(article, 'Đã nhận yêu cầu sửa bài trong chat.')
             if body.get('kind') != 'retry':
                 log(article, 'editorial-chat', request['note'], actor=request['actor'], recipient='writer')
-            log(article, 'writer-revision', 'Mình sẽ chỉnh bản thảo theo yêu cầu rồi gửi Bé Đậu kiểm chứng.', 'info')
+            log(article, 'writer-revision', 'Mình sẽ chỉnh và lưu bản thảo theo yêu cầu của bạn.', 'info')
         else:
             begin_activity(article, 'Đã nhận nhận xét biên tập.' if kind == 'comment' else 'Đã nhận dàn ý do biên tập viên chỉnh.')
             if kind == 'comment' and body.get('kind') != 'retry':
                 log(article, 'editorial-chat', request['note'], actor=request['actor'], recipient=request.get('recipient', 'writer'),
                     selection=request['selection'])
 
+    def delete(self, article_id, user):
+        require_article_delete_owner(user)
+        store = self.store
+        if user['newsroomId'] != store.newsroom_id:
+            raise ApiError(404, 'Không tìm thấy bài viết.')
+        with store.lock:
+            article = next((a for a in store.state['articles'] if a['id'] == article_id), None)
+            if article is None:
+                raise ApiError(404, 'Không tìm thấy bài viết.')
+            if article['status'] in ACTIVE or article_id in store.live_activity:
+                raise ApiError(409, 'Dừng hoặc chờ bài xử lý xong trước khi xóa.')
+            with store.atomic_change() as db:
+                jobs = store.n5.jobs('wordpress', article_id, db=db)
+                if any(job['state'] in {'awaiting_approval', 'queued', 'running', 'uncertain'} for job in jobs):
+                    raise ApiError(409, 'Hủy, hoàn tất hoặc đối soát tác vụ WordPress của bài trước khi xóa.')
+                from ..domains.editorial.content_calendar import mark_article_deleted
+                mark_article_deleted(store.state, article)
+                store.state['articles'].remove(article)
+                store.n5.audit(user['username'], 'delete-article', 'deleted', db, articleId=article_id)
+        return {'ok': True}
+
     def action(self, match, method, b, user=None):
+        if method == 'DELETE' and not match[2]:
+            return self.delete(match[1], user)
         store = self.store
         state = store.state
         ai_client = self.ai_client
@@ -413,6 +456,12 @@ class ArticleAPI:
         if (action in ('approve', 'reject', 'refresh-approve', 'refresh-reject') and user and user.get('newsroomId')
                 and user.get('role') != 'owner' and account_matches(user, a.get('createdBy'))):
             raise ApiError(403, 'Không tự duyệt bài của chính mình.')
+        if action == 'claim-save':
+            from ..domains.authoring.claim_edit import save
+            save(a, b)
+            log(a, 'draft', 'Đã lưu câu chỉnh sửa. Cần kiểm chứng lại trước khi duyệt.')
+            store.save()
+            return view(a)
         if action == 'refresh':
             return self.refresh(a, b, user)
         if action == 'refresh-restore':
@@ -439,6 +488,23 @@ class ArticleAPI:
             a.pop('n5ApprovalId', None)
             log(a, 'review', 'Yêu cầu sửa: ' + reason, 'warning')
         elif action == 'run':
+            if 'researchDecision' in b:
+                consent = a.get('researchConsent') or {}
+                if (consent.get('status') != 'pending' or a['status'] != 'review'
+                        or b.get('consentId') != consent.get('id')
+                        or consent.get('contentHash') != content_hash(a)
+                        or consent.get('evidenceHash') != evidence_hash(a)):
+                    raise ApiError(409, 'Yêu cầu tìm bổ sung đã đổi. Hãy tải lại bài.')
+                if b['researchDecision'] not in ('accept', 'decline'):
+                    raise ApiError(400, 'Quyết định không hợp lệ.')
+                consent.update(status='accepted' if b['researchDecision'] == 'accept' else 'declined',
+                               decidedAt=now(), actor=user['username'] if user else 'local-editor')
+                a.update(status='checking', stageIndex=1)
+                begin_activity(a, 'Tiếp tục tìm nguồn.' if b['researchDecision'] == 'accept' else 'Tiếp tục rà soát để sửa bài theo nguồn hiện có.')
+                store.save()
+                return view(a)
+            if (a.get('researchConsent') or {}).get('status') == 'pending':
+                raise ApiError(409, 'Cần chọn tìm thêm trên web hoặc tiếp tục sửa với nguồn hiện có.')
             if b.get('stop') is True or b.get('stopResearch') is True:
                 if b.get('stopResearch') is True and not b.get('stop') and (a['status'] != 'researching' or a.get('stageIndex', -1) >= 0):
                     raise ApiError(409, 'Chỉ dừng nghiên cứu đang chạy.')
@@ -583,9 +649,10 @@ class ArticleAPI:
         elif action in ('edit', 'recheck', 'editor'):
             if action == 'editor' and b:
                 raise ApiError(403, 'EditorReview chỉ do server tính, không nhận điểm hoặc verdict từ trình duyệt.')
-            if not ai_client or a.get('engine') != 'ai' or a['status'] in ACTIVE or (a['status'] == 'published'):
+            save_only = action == 'edit'
+            if (not ai_client and not save_only) or a.get('engine') != 'ai' or a['status'] in ACTIVE or (a['status'] == 'published'):
                 raise ApiError(409, 'Bài hiện không thể sửa/kiểm lại; cần AI đã cấu hình.')
-            model = configured_article_model(a, ai_client)
+            model = a.get('model') if save_only else configured_article_model(a, ai_client)
             switched_model = bool(a.get('model')) and model != a['model']
             if (action == 'recheck' and not switched_model and a['status'] == 'failed' and a.get('stageIndex') == 1
                     and (a.get('lastFailure') or {}).get('stage') in {'claim-extraction', 'fact-check'}
@@ -651,9 +718,13 @@ class ArticleAPI:
                                       'citations': {'type': 'array', 'maxItems': 500, 'items': obj({**REF['properties'], 'location': STR})}}), metadata)
                         allowed = locations({**a, 'content': sections})
                         pairs = {(s['id'], c['id']) for s in a.get('evidenceSources', []) for c in s.get('chunks', []) if not c.get('security', {}).get('suspicious')}
-                        if any(ref['location'] not in allowed or (ref['sourceId'], ref['chunkId']) not in pairs for ref in metadata['citations']):
-                            raise ValueError('Invalid citation')
+                        removed_ids = {m.get('sourceId') for m in a.get('articleSources', []) if m.get('removedAt')}
+                        historical = {(ref['sourceId'], ref['chunkId'], ref['location']) for ref in a.get('citations', [])
+                                      if ref['sourceId'] in removed_ids}
                         keys = [(ref['sourceId'], ref['chunkId'], ref['location']) for ref in metadata['citations']]
+                        if any(location not in allowed or ((sid, cid) not in pairs and (sid, cid, location) not in historical)
+                               for sid, cid, location in keys):
+                            raise ValueError('Invalid citation')
                         if len(set(keys)) != len(keys):
                             raise ValueError('Duplicate citation')
                         metadata['secondaryKeywords'] = [value.strip() for value in metadata['secondaryKeywords'] if value.strip()]
@@ -670,20 +741,27 @@ class ArticleAPI:
                 elif 'faq' in a:
                     a['faq'] = [f for f in a['faq'] if any(s['heading'] == f['question'] and f['answer'] in s['paragraphs'] for s in sections)]
             else:
-                if not a['content'] or (a.get('writerContractVersion') and not a.get('evidenceSources')):
-                    raise ApiError(409, 'Chưa có nội dung/nguồn để kiểm lại.')
+                if not a['content']:
+                    raise ApiError(409, 'Chưa có nội dung để kiểm lại.')
+                removed = any(m.get('removedAt') for m in a.get('articleSources', []))
+                if a.get('writerContractVersion') and not a.get('evidenceSources') and not removed:
+                    raise ApiError(409, 'Chưa có nguồn để kiểm lại.')
                 if switched_model:
                     # Recheck the saved draft against its original sources, without mixing model verdicts.
                     a.pop('editorialRequest', None)
-                from ..domains.knowledge.article_sources import attached_sources, sources_for_article
-                if a.get('evidenceSources'):
-                    # Citation markers bind to this order, not a fresh retrieval ranking.
-                    sources = copy.deepcopy(a['evidenceSources'])
+                from ..domains.knowledge.article_sources import attached_sources, source_is_active, sources_for_article
+                if a.get('evidenceSources') or removed:
+                    # Keep historical marker numbers, but never use removed evidence for recheck.
+                    allowed = source_is_active(a)
+                    sources = copy.deepcopy(list(filter(allowed, a.get('evidenceSources', []))))
                     ids = list(a.get('sourceIds') or [s['id'] for s in sources])
+                    active_ids = {s['id'] for s in sources}
                     for source in real_sources(attached_sources(a, state.get('sources', []))):
-                        if source['id'] not in ids:
+                        if allowed(source) and source['id'] not in active_ids:
                             sources.append(copy.deepcopy(source))
-                            ids.append(source['id'])
+                            active_ids.add(source['id'])
+                            if source['id'] not in ids:
+                                ids.append(source['id'])
                     a.update(evidenceSources=sources, sourceIds=ids)
                     if not switched_model:
                         a['brandSnapshot'] = copy.deepcopy(state['brand'])
@@ -693,9 +771,18 @@ class ArticleAPI:
                     a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
             invalidate(a)
             touch(a)
+            a.pop('saveAfterRevision', None)
+            if save_only:
+                a.update(status='review', stageIndex=3, progress=100, claims=[], score=None,
+                         review=None, validationIssues=[], lastError=None, lastFailure=None, updatedAt=now())
+                log(a, 'draft', 'Đã lưu bản sửa của bạn.')
+                store.save()
+                return view(a)
+            # An explicit check starts a new bounded session, retaining earlier reports.
+            a['factcheckHistoryStart'] = len(a.get('verificationHistory', []))
             a.update(status='checking', stageIndex=1, progress=65, model=model, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
             a['editorRevisionCount'] = 2
-            begin_activity(a, 'Đã lưu bản sửa và gửi kiểm chứng.' if action == 'edit' else 'Đã nhận yêu cầu kiểm chứng lại.')
+            begin_activity(a, 'Đã nhận yêu cầu kiểm chứng lại.')
         else:
             raise ApiError(404, 'Hành động không tồn tại.')
         store.save()

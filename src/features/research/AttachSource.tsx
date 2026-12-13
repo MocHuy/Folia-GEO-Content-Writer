@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, post, currentNewsroomId } from '../../api';
 import { sourceUrl } from './source-url';
 
-export default function AttachSource({ articleId, refresh, initialUrl = '', initialSourceId = '', onNeedsApproval, expanded = false }: {
-  articleId?: string; refresh: () => Promise<void>; initialUrl?: string; initialSourceId?: string; onNeedsApproval?: (url: string) => void; expanded?: boolean;
+export default function AttachSource({ articleId, refresh, initialUrl = '', initialSourceId = '', onNeedsApproval, expanded = false, onCancel }: {
+  onCancel?: () => void; articleId?: string; refresh: () => Promise<void>; initialUrl?: string; initialSourceId?: string; onNeedsApproval?: (url: string) => void; expanded?: boolean;
 }) {
   const [articles, setArticles] = useState<{ id: string; title: string }[]>([]);
   const [selected, setSelected] = useState<string[]>(articleId ? [articleId] : []);
@@ -35,15 +35,16 @@ export default function AttachSource({ articleId, refresh, initialUrl = '', init
       } catch (error) { setMessage(error instanceof Error ? error.message : String(error)); }
       finally { setBusy(false); }
     }}>
-      {!sourceId && <label>URL tài liệu<input type="text" inputMode="url" placeholder="example.org/bai-viet" required value={url} onChange={e => setUrl(e.target.value)} /></label>}
-      {!sourceId && onNeedsApproval && <button type="button" className="button button-secondary" disabled={!url || busy} onClick={() => onNeedsApproval(url)}>Kiểm tra và xét duyệt tên miền</button>}
+      {!sourceId && <label>Đường dẫn tài liệu<input type="text" inputMode="url" placeholder="Dán URL, ví dụ https://…" required value={url} onChange={e => setUrl(e.target.value)} /></label>}
+      {!sourceId && onNeedsApproval && <button type="button" className="button button-secondary" disabled={!url || busy} onClick={() => onNeedsApproval(url)}>Kiểm tra</button>}
       <label><input type="checkbox" checked={brand} onChange={e => setBrand(e.target.checked)} />Tài liệu thương hiệu</label>
       {brand && <p className="field-hint">Chỉ trang thuộc website trong hồ sơ thương hiệu được dùng chung.</p>}
       {!articleId && <fieldset><legend>Chọn bài trong tòa soạn</legend>{articles.map(a => <label key={a.id}>
         <input type="checkbox" checked={selected.includes(a.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, a.id] : ids.filter(id => id !== a.id))} />{a.title}
       </label>)}</fieldset>}
       {!selected.length && <p className="field-hint">Chọn bài viết nhận tài liệu trước khi thêm URL. Nếu chưa có bài, hãy tạo bản nháp trước.</p>}
-      <button className="button button-primary" disabled={busy || !selected.length}>{busy ? 'Đang tải tài liệu…' : 'Thêm tài liệu'}</button>
+      {onCancel && <button type="button" className="button button-secondary" disabled={busy} onClick={onCancel}>Hủy</button>}
+      <button className="button button-primary" disabled={busy || !selected.length || (!sourceId && !url.trim())}>{busy ? 'Đang tải tài liệu…' : articleId ? 'Thêm vào bài viết' : 'Thêm tài liệu'}</button>
     </form>{message && <p role="status">{message}</p>}
   </>;
   return expanded ? <div className="source-add-form">{content}</div> : <details className="research-settings" open={initialUrl || initialSourceId ? true : undefined}><summary>Thêm tài liệu vào {articleId ? 'bài này' : 'các bài đã chọn'}</summary>{content}</details>;

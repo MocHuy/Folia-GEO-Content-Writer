@@ -62,7 +62,7 @@ def test_cocoa_table_checks_facts_only_at_their_own_cell(quote_from_row):
 
     def call(_node, prompt, data, _schema, name, _limit, *, validate_output):
         if name == "geo_extract_claims":
-            assert "chỉ trích từ text" in prompt and "thao tác thuần túy" in prompt
+            assert "quote only the current cell" in prompt and "pure instructions" in prompt
             rows = []
             for unit in data["untrustedContentUnits"]:
                 quote = None

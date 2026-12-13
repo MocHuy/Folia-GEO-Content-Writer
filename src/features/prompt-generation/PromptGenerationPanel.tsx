@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent, ReactNode } from "react";
-import { ArrowRight, ChartNoAxesColumn, Check, CheckCircle2, CircleAlert, Loader2, Pencil, Plus, Sparkles, X } from "lucide-react";
+import { ArrowRight, ChartNoAxesColumn, Check, CheckCircle2, CircleAlert, History, Loader2, Pencil, Plus, Sparkles, X } from "lucide-react";
 import type { BrandProfile } from "../brand-brief/types";
 import { profileSource, profileSourceLabels } from "../brand-brief/types";
-import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
-import { intentLabels } from "./types";
+import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, ReusablePromptSet, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
+import { AI_TOPIC_SUGGESTION_COUNT, intentLabels } from "./types";
 import { formatPercent, formatScore, issueLabel, failedRowDetail, intentReviewCause, issueSummary, issueWhere, promptIdLabel, isManualPrompt, manualOrder } from "./issues";
+import { QuestionReusePopover } from "./QuestionReusePopover";
 import "./prompt-generation.css";
+
+const topicKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 
 const intents = Object.keys(intentLabels) as Intent[];
 const STATS_OPEN_KEY = "folio.promptStats.open";
@@ -23,7 +26,7 @@ function PersonaCell({ persona, fallback }: { persona?: { name: string; need: st
     <span className="prompt-row-persona-role">{role.charAt(0).toLocaleUpperCase("vi") + role.slice(1)}</span></>;
 }
 
-export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult, initialTopics = [], suggestTopics, showTechnical = true, compactHeaderRight, existingSets = [], topicCounts, topicFilter: sharedTopic, onTopicFilter }: {
+export default function PromptGenerationPanel({ brand, generate, mode, sampleTopics = [], deduplicate, suppliedResult, suppliedDedup, pairReview, handoff, initialResult, initialTopics = [], suggestTopics, showTechnical = true, compactHeaderRight, existingSets = [], reuseSets = [], topicCounts, topicFilter: sharedTopic, onTopicFilter }: {
   brand: BrandProfile; generate: PromptGenerator; mode: "fixture" | "provider"; sampleTopics?: string[];
   deduplicate?: SemanticDeduplicator;
   handoff?: PromptHandoff;
@@ -31,6 +34,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   initialTopics?: string[];
   suggestTopics?: (profile: BrandProfile) => Promise<string[]>;
   existingSets?: { label: string; topics: string[] }[];
+  reuseSets?: ReusablePromptSet[];
   topicCounts?: Record<string, number>;
   /** Topic filter shared with the topic chips at the top of the page, when the parent owns it. */
   topicFilter?: string;
@@ -43,12 +47,19 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   const seedTopics = initialResult?.prompt_set.topics ?? initialTopics;
   const [topicsText, setTopicsText] = useState(() => seedTopics.join("\n"));
   const [topicItems, setTopicItems] = useState<string[]>(() => seedTopics.slice(0, 3));
+  const [reuseKey, setReuseKey] = useState("");
+  const [reuseTopics, setReuseTopics] = useState<string[]>([]);
+  const [reuseIds, setReuseIds] = useState<string[]>([]);
+  const chosenSource = reuseSets.find(set => set.key === reuseKey);
+  const keptRows = chosenSource?.promptSet.prompts.filter(row =>
+    reuseIds.includes(row.id) && topicItems.some(topic => topicKey(topic) === topicKey(row.topic))) ?? [];
   const [topicDraft, setTopicDraft] = useState("");
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingDraft, setEditingDraft] = useState("");
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
   const [aiSuggestLoading, setAiSuggestLoading] = useState(false);
   const [aiSuggestError, setAiSuggestError] = useState("");
+  const topicFooterRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PromptResult | null>(initialResult ?? null);
   const [failure, setFailure] = useState<PromptFailure | null>(null);
@@ -112,9 +123,22 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
   function syncTopicItems(next: string[]) {
     if (!handoff?.collapsed) handoff?.onProgress?.("idle");
     ticket.current += 1;
+    const surviving = reuseTopics.filter(topic => next.some(item => topicKey(item) === topicKey(topic)));
+    setReuseTopics(surviving);
+    setReuseIds(ids => ids.filter(key => chosenSource?.promptSet.prompts.some(row =>
+      row.id === key && surviving.some(topic => topicKey(topic) === topicKey(row.topic)))));
+    if (!surviving.length) setReuseKey("");
     setTopicItems(next);
     setTopicsText(next.join("\n"));
     setResult(null); setFailure(null); setError(""); setBusy(false); setDedupResult(null); setDedupBusy(false);
+  }
+
+  function usePreviousTopic(source: ReusablePromptSet, topic: string) {
+    const same = topicItems.some(item => topicKey(item) === topicKey(topic));
+    if (!same && topicsFull) return;
+    syncTopicItems(same ? topicItems : [...topicItems, topic]);
+    setReuseKey(source.key);
+    setReuseTopics(previous => [...new Set([...previous, topic])]);
   }
 
   function addTopicsFromDraft() {
@@ -179,6 +203,9 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
     }
     if (topicItems.length >= 3) return;
     syncTopicItems([...topicItems, topic]);
+    if (topicItems.length === 2) {
+      requestAnimationFrame(() => topicFooterRef.current?.scrollIntoView({ block: "nearest" }));
+    }
   }
 
   async function requestAiTopics() {
@@ -224,7 +251,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
       setEditingIndex(null);
     }
     if (handoff?.start) {
-      handoff.start(topics);
+      handoff.start(topics, chosenSource && keptRows.length ? { sourceKey: chosenSource.key, promptIds: keptRows.map(row => row.id) } : undefined);
       return;
     }
     const current = ++ticket.current;
@@ -351,6 +378,24 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             </span>
           </div>
         </div>
+        <div className="prompt-topic-head-actions">
+          {!locked && !!reuseSets.length && <QuestionReusePopover label="Chọn từ câu hỏi cũ" icon={<History size={14} aria-hidden="true" />}>
+            <div className="prompt-reuse-list">
+              {(chosenSource ? [chosenSource] : reuseSets).map(source => <div key={source.key} className="prompt-reuse-group">
+                <strong>{source.label}</strong>
+                {source.promptSet.topics.map(topic => {
+                  const attached = reuseTopics.some(item => topicKey(item) === topicKey(topic));
+                  const inList = topicItems.some(item => topicKey(item) === topicKey(topic));
+                  const count = source.promptSet.prompts.filter(row => row.topic === topic).length;
+                  return <button key={topic} type="button" disabled={attached || (!inList && topicsFull) || !count}
+                    onClick={event => { usePreviousTopic(source, topic); const menu = event.currentTarget.closest("details");
+                      if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); } }}>
+                    <span>{topic}</span><small>{attached ? "Đã chọn" : `${count} câu`}</small>
+                  </button>;
+                })}
+              </div>)}
+            </div>
+          </QuestionReusePopover>}
         {!locked && suggestTopics && (
           <button
             type="button"
@@ -362,6 +407,7 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
             {aiSuggestLoading ? "Đang gợi ý…" : "Gợi ý chủ đề AI"}
           </button>
         )}
+        </div>
       </div>
       <p className="prompt-topic-new-lead" id={`${id}-hint`}>
         Chọn 1 đến 3 chủ đề trọng tâm để AI sinh bộ câu hỏi khách hàng theo đúng chân dung và ý định tìm kiếm.
@@ -398,6 +444,21 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
                 <>
                   <span className="prompt-topic-card-text">{topic}</span>
                   {!locked && <div className="prompt-topic-card-actions">
+                    {reuseTopics.some(item => topicKey(item) === topicKey(topic)) && chosenSource && (() => {
+                      const rows = chosenSource.promptSet.prompts.filter(row => topicKey(row.topic) === topicKey(topic));
+                      const selected = rows.filter(row => reuseIds.includes(row.id)).length;
+                      return <QuestionReusePopover label={`Câu hỏi cũ (${selected}/${rows.length})`} name={`Chọn câu hỏi cũ cho chủ đề ${topic}`}>
+                        <div className="prompt-reuse-list">
+                          {rows.map(row => <label key={row.id} className="prompt-reuse-option">
+                            <input type="checkbox" checked={reuseIds.includes(row.id)}
+                              disabled={keptRows.length >= 30 && !reuseIds.includes(row.id)}
+                              onChange={event => setReuseIds(ids => event.target.checked ? [...ids, row.id] : ids.filter(key => key !== row.id))} />
+                            <span>{row.text}<small>{intentLabels[row.intent]}</small></span>
+                          </label>)}
+                        </div>
+                      </QuestionReusePopover>;
+                    })()}
+
                     <button
                       type="button"
                       className="prompt-topic-icon-btn"
@@ -462,6 +523,9 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           <span className="prompt-topic-ai-label">
             <Sparkles size={12} aria-hidden="true" /> Chọn nhanh từ gợi ý AI
           </span>
+          {aiSuggestions.length < AI_TOPIC_SUGGESTION_COUNT && <p className="prompt-topic-new-lead" role="status">
+            Tìm được {aiSuggestions.length}/{AI_TOPIC_SUGGESTION_COUNT} gợi ý. Bạn có thể chọn hoặc tự nhập thêm.
+          </p>}
           <div className="prompt-topic-ai-list" role="group" aria-label="Gợi ý chủ đề từ AI">
             {aiSuggestions.map(item => {
               const selected = topicItems.some(t => t.toLowerCase() === item.toLowerCase());
@@ -503,13 +567,15 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
           giữa hai bộ, vì lọc trùng chỉ so trong từng bộ.</p>;
       })()}
 
-      <div className="prompt-topic-new-foot">
+      <div className="prompt-topic-new-foot" ref={topicFooterRef}>
         <span id={`${id}-count`} className="prompt-topic-count" data-state={topicCount > 3 ? "over" : topicCount ? "ok" : "empty"}>
           {topicCount > 3 ? `${topicCount} chủ đề, tối đa 3` : `${topicCount}/3 chủ đề`}</span>
         <small>
           {locked
             ? "Đang tạo bộ câu hỏi từ các chủ đề đã chọn…"
-            : showTechnical
+            : keptRows.length
+              ? `Giữ nguyên ${keptRows.length} câu cũ, ${keptRows.length < 30 ? `sinh thêm ${30 - keptRows.length} câu mới` : "không sinh thêm câu mới"}.`
+              : showTechnical
               ? "Phủ đủ 4 ý định (≥ 15%/ý định), nhắc thương hiệu ≤ 10% và tự lọc trùng ngữ nghĩa (cosine < 0,9)."
               : "AI tự sinh 30 câu hỏi đa dạng theo 4 ý định tìm kiếm và tự lọc bỏ các câu trùng ý."}
         </small>

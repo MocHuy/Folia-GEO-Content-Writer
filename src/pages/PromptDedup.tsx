@@ -9,7 +9,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { api, post } from "../api";
+import { api, currentNewsroomId, post } from "../api";
 import { Empty, PageHeading } from "../components";
 import type {
   PromptResult,
@@ -19,6 +19,7 @@ import type {
 import PromptManualAddition from "../features/prompt-generation/PromptManualAddition";
 import PromptDedupReview from "../features/prompt-generation/PromptDedupReview";
 import PromptGenerationPanel from "../features/prompt-generation/PromptGenerationPanel";
+import { dismissBackgroundPromptJob, useBackgroundPromptJob } from "../features/prompt-generation/backgroundPromptJob";
 import { issueSummary } from "../features/prompt-generation/issues";
 import trialBrand from "../../data/runtime/b04-trial-brand.json";
 import trialPrompts from "../../data/runtime/b04-trial-prompts.json";
@@ -36,6 +37,7 @@ type Run = {
   embedding_requests?: { request: number; error: string | null; http_status: number | null }[];
 };
 type Config = {
+  automatic_pair_review?: boolean;
   retained_pair_report_version?: number;
   max_refills?: number;
   workflow_revision?: string;
@@ -68,8 +70,12 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
   const [prompts, setPrompts] = useState("");
   const [origin, setOrigin] = useState("authored_fixture");
   const [busy, setBusy] = useState(false);
+  const [autoReviewing, setAutoReviewing] = useState(false);
   const [error, setError] = useState("");
   const guard = useRef(false);
+  const automaticAttempts = useRef(new Set<string>());
+  const roomId = currentNewsroomId();
+  const promptJob = useBackgroundPromptJob(inputKey ? roomId : undefined);
 
   async function refresh() {
     const [i, r, c] = await Promise.all([
@@ -135,9 +141,36 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
     if (!run) return;
     const counts: Record<string, number> = {};
     (finalPrompts ?? []).forEach(p => { counts[p.topic] = (counts[p.topic] ?? 0) + 1; });
-    onState?.(run.status, measureKey, finalPrompts ? counts : undefined);
+    onState?.(autoReviewing ? "pending" : run.status, measureKey, finalPrompts ? counts : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run?.status, measureKey, onState, topicCountKey]);
+  }, [run?.status, measureKey, onState, topicCountKey, autoReviewing]);
+
+  const report = run?.result?.report;
+  const pairDecisions = report?.final_pairs?.semantic_decisions ?? [];
+  const autoReviewId = inputKey && !readOnly &&
+    config?.automatic_pair_review && config.configured && config.chat_configured &&
+    run?.status === "needs_review" && run.origin === "provider" && input?.origin === "user_supplied" &&
+    !input.review_of && !input.manual_ids?.length && budget > (report?.generator_calls ?? 0) &&
+    report?.pair_reviews?.at(-1)?.status === "reviewed" &&
+    pairDecisions.some(pair => pair.verdict === "same_answer") &&
+    !pairDecisions.some(pair => pair.verdict === "uncertain") ? run.id : undefined;
+  useEffect(() => {
+    if (!autoReviewId || busy || guard.current || automaticAttempts.current.has(autoReviewId)) return;
+    automaticAttempts.current.add(autoReviewId);
+    setAutoReviewing(true);
+    void perform(async () => {
+      const checked = await post<Run>("/b04/runs", { auto_review_of: autoReviewId, confirm_provider: true });
+      if (checked.id !== autoReviewId) setReviewedKey(checked.input_key);
+      if (checked.status === "passed" && checked.output_key) {
+        if (promptJob?.phase === "needs_review" && promptJob.inputKey === run?.input_key) {
+          dismissBackgroundPromptJob(roomId);
+        }
+        window.dispatchEvent(new CustomEvent("folio:prompts-updated", { detail: { roomId } }));
+      }
+    }).finally(() => setAutoReviewing(false));
+    // A stored run is repaired at most once per mounted view. The server also deduplicates across tabs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoReviewId, busy]);
 
   const staleRun = !!(run?.config?.retained_pair_report_version && config?.retained_pair_report_version &&
     run.config.retained_pair_report_version !== config.retained_pair_report_version);
@@ -432,7 +465,9 @@ export default function PromptDedup({ readOnly, inputKey, showTechnical, onMeasu
       {run?.max_refills !== undefined && run.max_refills < budget && run.status !== "passed" &&
         <p role="status">Kết quả đang xem dùng tối đa {run.max_refills} lượt bổ sung. Lượt mới dùng tối đa {budget} lượt.</p>}
       {/* Main Results Panel */}
-      {input && display ? (
+      {autoReviewing ? <p role="status">
+        AI đang xử lý câu trùng, sinh bù và kiểm tra lại…
+      </p> : input && display ? (
         <div className="prompt-dedup-panel-card">
           <PromptGenerationPanel
             key={input.key}

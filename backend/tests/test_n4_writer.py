@@ -395,6 +395,73 @@ def test_repair_ignores_cited_tier_a_without_the_number_even_in_faq():
     assert error.value.details[0]['path'] == 'faq.faq-2.text'
 
 
+def test_repair_blocks_only_the_restated_quantity_not_other_sentences_with_the_same_number():
+    data, raw = numeric_case('C')
+    paragraph = raw['sections']['prepare']['paragraphs'][0]
+    gaps = [{'text': 'Nắng gắt trên 250 độ làm cháy lá.', 'abstainReason': 'tier_insufficient', 'verdict': 'unverifiable'}]
+    # A different statement that happens to reuse the number is not the rejected claim.
+    assert expand_draft(raw, data['outline'], data['sources'], gaps)
+    # The rejected quantity returns with a hedge: still blocked, and the model is shown the sentence.
+    gaps = [{'text': 'Dùng 250 ml nước.', 'abstainReason': 'tier_insufficient', 'verdict': 'unverifiable'}]
+    paragraph['text'] = 'Có thể dùng khoảng 250 ml nước, tùy khẩu vị.'
+    with pytest.raises(ProviderError) as error:
+        expand_draft(raw, data['outline'], data['sources'], gaps)
+    assert error.value.details[0]['rule'] == 'numeric_tier'
+    assert 'Có thể dùng khoảng 250 ml nước' in error.value.details[0]['expected']
+    # Dropping the number resolves it.
+    paragraph['text'] = 'Dùng lượng nước vừa đủ theo khẩu vị.'
+    assert expand_draft(raw, data['outline'], data['sources'], gaps)
+
+
+def batched_repair_case(path, number_in):
+    """Two one-section batches; an open claim at `path`; `number_in` is the section that restates it."""
+    article = run_demo()
+    source = article['evidenceSources'][0]
+    source.update(domain='blog.example', trustTier='C', origin='web')
+    source['chunks'][0]['quote'] += ' Pha 250 ml nước.'
+    ref = {'sourceId': source['id'], 'chunkId': source['chunks'][0]['id']}
+    article['outline']['sections'].append({**article['outline']['sections'][0], 'id': 'second',
+                                           'heading': 'Mục tiếp theo', 'level': 3, 'format': 'paragraph'})
+    article['content'].insert(1, {'id': 'second', 'heading': 'Mục tiếp theo', 'level': 3, 'paragraphs': ['x'],
+                                  'list': [], 'table': [], 'targetPromptIds': []})
+    article['claims'] = [{'id': 'c1', 'text': 'Dùng 250 ml nước.', 'verdict': 'unverifiable',
+                          'abstainReason': 'tier_insufficient', 'location': {'path': path}}]
+    article['writerBatchSize'] = 1
+    valid = draft_output(sample()['draft'])
+    second = copy.deepcopy(valid['sections']['prepare'])
+    second['paragraphs'].insert(0, second.pop('answer_first'))
+    valid['sections']['second'] = second
+    valid['sections'][number_in]['paragraphs'] = [{'text': 'Dùng 250 ml nước.', 'citations': [ref]}]
+
+    def call(node, system, payload, schema, name, max_tokens, validate_output=None):
+        result = {key: copy.deepcopy(valid[key]) for key in schema['properties']}
+        ids = schema['properties']['sections']['properties']
+        result['sections'] = {key: result['sections'][key] for key in ids}
+        validate(schema, result)
+        validate_output(result)
+        return result
+    return article, call
+
+
+@pytest.mark.parametrize('path, section', [
+    ('content.0.paragraphs.1', 'prepare'), ('excerpt', 'prepare'), ('content.1.paragraphs.0', 'second')])
+def test_batch_that_owns_the_open_claim_cannot_restate_the_quantity(path, section):
+    article, call = batched_repair_case(path, section)
+    with pytest.raises(ProviderError) as error:
+        write_article(article, call)
+    assert error.value.details[0]['rule'] == 'numeric_tier'
+    assert error.value.details[0]['path'].startswith(f'sections.{section}.')
+
+
+@pytest.mark.parametrize('path, section', [
+    ('content.0.paragraphs.1', 'second'), ('excerpt', 'second'), ('content.1.paragraphs.0', 'prepare')])
+def test_other_batches_may_reuse_the_number_and_final_assembly_does_not_recheck(path, section):
+    article, call = batched_repair_case(path, section)
+    write_article(article, call)
+    body = [p for s in article['content'] if s['id'] == section for p in s['paragraphs']]
+    assert any(p.startswith('Dùng 250 ml nước.') for p in body)
+
+
 def test_numeric_guard_does_not_trust_quarantined_chunks():
     data = sample()
     source = copy.deepcopy(data['sources'][0])
@@ -1100,7 +1167,8 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
     assert client.post(path, json=payload).status_code == 409
     assert dict(blocks(article)) == content
     app.state.tick()
-    assert article["status"] == "checking", article.get("lastError")
+    assert article["status"] == "review", article.get("lastError")
+    assert article['verification'] is None
     assert article["contentVersion"] > version and not article.get("approval")
     if kind == "outline":
         assert article["title"] == outline["title"]

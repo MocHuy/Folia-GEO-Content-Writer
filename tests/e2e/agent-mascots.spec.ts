@@ -90,7 +90,7 @@ test("table of contents scrolls without moving the fixed cast", async ({ page })
 
 test("writing sidebar unfolds on hover and stays open only when pinned", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.route("**/api/**", (route) => route.fulfill({ json: route.request().url().endswith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
+  await page.route("**/api/**", (route) => route.fulfill({ json: route.request().url().endsWith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
   await page.goto("/tests/e2e/fixtures/mascot-cast.html?sidebar");
   const sidebar = page.getByRole("complementary", { name: "Thanh điều hướng chính", exact: true });
   await expect(sidebar).toHaveAttribute("data-compact", "true");
@@ -101,15 +101,17 @@ test("writing sidebar unfolds on hover and stays open only when pinned", async (
   await page.mouse.move(900, 30);
   await expect(sidebar).toHaveAttribute("data-compact", "false");
   await page.reload();
-  await expect(sidebar.getByRole("button", { name: "Bỏ ghim thanh điều hướng" })).toHaveAttribute("aria-pressed", "true");
+  await expect(sidebar).toHaveAttribute("data-compact", "true");
+  await sidebar.hover();
+  await sidebar.getByRole("button", { name: "Ghim thanh điều hướng", exact: true }).click();
   await sidebar.getByRole("button", { name: "Bỏ ghim thanh điều hướng" }).click();
   await page.mouse.move(900, 30);
   await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(64);
 });
 
-test("Home pin toggles collapse and the room switcher fits beside it in one row", async ({ page }) => {
+test("Home always stays pinned and the room switcher fits beside its pin", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.route("**/api/**", (route) => route.fulfill({ json: route.request().url().endswith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
+  await page.route("**/api/**", (route) => route.fulfill({ json: route.request().url().endsWith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
   await page.goto("/tests/e2e/fixtures/mascot-cast.html?sidebar&home");
   const sidebar = page.getByRole("complementary", { name: "Thanh điều hướng chính", exact: true });
   await expect(sidebar).toHaveAttribute("data-compact", "false");
@@ -121,21 +123,41 @@ test("Home pin toggles collapse and the room switcher fits beside it in one row"
     return top.height <= 61 && room.left >= edge.left + 11 && pin.right <= edge.right - 11 &&
       room.right + 5 <= pin.left && Math.abs((room.top + room.height / 2) - (pin.top + pin.height / 2)) <= 1;
   })).toBe(true);
-  await sidebar.getByRole("button", { name: "Bỏ ghim thanh điều hướng" }).click();
-  await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(64);
-  await sidebar.hover();
-  await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(244);
-  await page.mouse.move(900, 30);
-  await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(64);
+  await expect(sidebar.getByRole("button", { name: "Thanh điều hướng luôn được ghim" })).toBeDisabled();
   await page.reload();
-  await expect(sidebar).toHaveAttribute("data-compact", "true");
+  await expect(sidebar).toHaveAttribute("data-compact", "false");
 });
 
 test("inactive drafts still use the automatic compact sidebar", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.route("**/api/**", (route) => route.fulfill({ json: route.request().url().endswith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
+  await page.route("**/api/**", (route) => route.fulfill({ json: route.request().url().endsWith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
   await page.goto("/tests/e2e/fixtures/mascot-cast.html?sidebar#completed");
   const sidebar = page.getByRole("complementary", { name: "Thanh điều hướng chính", exact: true });
   await expect(sidebar).toHaveAttribute("data-compact", "true");
   await expect.poll(() => sidebar.evaluate((element) => Math.round(element.getBoundingClientRect().width))).toBe(64);
 });
+
+
+for (const savedMode of ["pinned", "collapsed"]) {
+  test(`article pin resets on navigation despite saved ${savedMode} preference`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(mode => {
+    localStorage.setItem("folia.sidebar.mode", mode);
+    localStorage.setItem("folia.sidebar.pinned", "true");
+  }, savedMode);
+  await page.route("**/api/**", route => route.fulfill({ json: route.request().url().endsWith("/revisions") ? { currentRevisionId: "", items: [] } : [] }));
+  await page.goto("/tests/e2e/fixtures/mascot-cast.html?sidebar&home");
+  const sidebar = page.getByRole("complementary", { name: "Thanh điều hướng chính", exact: true });
+  await expect(sidebar).toHaveAttribute("data-compact", "false");
+  await sidebar.getByRole("button", { name: "Bài viết", exact: true }).click();
+  await expect(sidebar).toHaveAttribute("data-compact", "true");
+  await sidebar.hover();
+  await sidebar.getByRole("button", { name: "Ghim thanh điều hướng", exact: true }).click();
+  await expect(sidebar).toHaveAttribute("data-compact", "false");
+  await sidebar.getByRole("button", { name: "Trang chủ", exact: true }).click();
+  await expect(sidebar).toHaveAttribute("data-compact", "false");
+  await expect(sidebar.getByRole("button", { name: "Thanh điều hướng luôn được ghim" })).toBeDisabled();
+  await sidebar.getByRole("button", { name: "Bài viết", exact: true }).click();
+  await expect(sidebar).toHaveAttribute("data-compact", "true");
+});
+}

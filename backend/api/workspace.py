@@ -91,6 +91,8 @@ class WorkspaceAPI:
         # Network requests must not hold the workspace lock or block polling.
         if method == 'POST' and re.fullmatch(r'articles/[^/]+/refresh', path) and b.get('mode') == 'ai':
             return self.articles.refresh_ai(path.split('/')[1], b, user)
+        if method == 'POST' and re.fullmatch(r'articles/[^/]+/claim-preview', path):
+            return self.articles.claim_preview(path.split('/')[1], b)
         if method == 'POST' and path == 'research/website':
             from backend.domains.knowledge.website_collection import collect_website
             return collect_website(store, self.research_client)
@@ -125,20 +127,22 @@ class WorkspaceAPI:
                         with store.lock:
                             brand = copy.deepcopy(state['brand'])
                             from ..domains.knowledge.source_scope import shared_brand_sources
-                            from ..domains.knowledge.article_sources import attached_sources
-                            library = shared_brand_sources(state)
+                            from ..domains.knowledge.article_sources import sources_for_article
                             if b.get('articleId'):
                                 from ..domains.knowledge.source_management import SourceManagement
                                 article = SourceManagement(store).article(b['articleId'])
-                                library += attached_sources(article, state['sources'])
+                                library = sources_for_article(article, state)
+                            else:
+                                library = shared_brand_sources(state)
                         library = [s for s in library if s.get('origin') in {'web', 'brand-profile'}]
                         library, _ = self.research_client.eligible_sources(library)
                         plan = plan_search(query, brand, library, ai_client, depth)
                         if not self.research_client.status()['configured']:
                             return {**plan, 'candidates': [], 'webUnavailable': True}
                         return {**self.research_client.search(plan['query'], fetch_pages=False), **plan}
-                    result = (self.research_client.search_topic(query) if isinstance(self.research_client, ResearchService)
-                              else self.research_client.search(query))
+                    from ..domains.knowledge.article_sources import source_is_active
+                    result = (self.research_client.search_topic(query, source_filter=source_is_active(target_article))
+                              if isinstance(self.research_client, ResearchService) else self.research_client.search(query))
                     sources = result['sources']
                 elif path == 'research/fetch':
                     if 'refresh' in b and type(b['refresh']) is not bool:
@@ -177,7 +181,9 @@ class WorkspaceAPI:
                             sources.append(fetched)
                         result = {'sources': sources, 'discoveryMode': 'direct-url-fetch'}
                     elif topic:
-                        result = self.research_client.search_topic(topic, [*prompts, *questions])
+                        from ..domains.knowledge.article_sources import source_is_active
+                        result = self.research_client.search_topic(topic, [*prompts, *questions],
+                                                                   source_filter=source_is_active(target_article))
                         sources = result['sources']
                     else:
                         raise ApiError(400, 'Cần chủ đề (topic) hoặc danh sách URLs.')
@@ -193,6 +199,9 @@ class WorkspaceAPI:
                         raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
                     if not any(a is target_article for a in state['articles']):
                         raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
+                    if path == 'research/search' or (path in {'research/answers', 'research/query-and-answer'} and not urls):
+                        from ..domains.knowledge.article_sources import source_is_active
+                        sources = list(filter(source_is_active(target_article), sources))
                 upsert_sources(state, sources)
                 if target_article is not None:
                     for source in sources:
@@ -303,7 +312,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|recheck))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|claim-preview|claim-save|recheck))?', path)
             if match:
                 return self.articles.action(match, method, b, user)
             match = re.fullmatch(r'sources/([^/]+)/snapshots/([^/]+)', path)

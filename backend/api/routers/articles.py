@@ -21,6 +21,13 @@ async def get_article(article_id: str, request: Request):
     return await asyncio.to_thread(api_handlers.dispatch, f"articles/{article_id}", "GET", {}, user)
 
 
+@router.delete("/{article_id}")
+async def delete_article(article_id: str, request: Request):
+    services = getattr(request.state, "services", request.app.state)
+    return await asyncio.to_thread(services.api_handlers.dispatch,
+                                   f"articles/{article_id}", "DELETE", {}, request.state.user)
+
+
 @router.get("/{article_id}/export")
 async def export_article(article_id: str, request: Request):
     api_handlers = getattr(request.state, "services", request.app.state).api_handlers
@@ -44,7 +51,7 @@ async def preview_article(article_id: str, request: Request):
 
 @router.post("/{article_id}/{action}")
 async def article_action(article_id: str, action: str, request: Request):
-    if action not in ("run", "edit", "revise", "passage-note", "recheck", "editor", "validate", "approve", "reject", "refresh", "refresh-approve", "refresh-reject", "refresh-restore"):
+    if action not in ("claim-preview", "claim-save", "run", "edit", "revise", "passage-note", "recheck", "editor", "validate", "approve", "reject", "refresh", "refresh-approve", "refresh-reject", "refresh-restore"):
         raise ApiError(404, "Không tìm thấy thao tác bài viết.")
     body = await parse_body(request)
     api_handlers = getattr(request.state, "services", request.app.state).api_handlers

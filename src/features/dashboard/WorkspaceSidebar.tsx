@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen,
-  CalendarDays,
   ChartNoAxesColumnIncreasing,
   Check,
   ChevronDown,
@@ -13,7 +12,6 @@ import {
   Loader2,
   Menu,
   MessageSquareText,
-  ScrollText,
   Plus,
   Pin,
   PinOff,
@@ -33,11 +31,12 @@ import {
   useBackgroundPromptJob,
 } from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
-import { readSidebarMode, sidebarIsPinned, type SidebarMode } from "./sidebarMode";
+import { sidebarIsPinned, type SidebarMode } from "./sidebarMode";
 import "./sidebar.css";
 
 interface WorkspaceSidebarProps {
   username: string;
+  accountName?: string;
   userRole: Role;
   rooms: Newsroom[];
   activeRoom?: Newsroom;
@@ -48,11 +47,11 @@ interface WorkspaceSidebarProps {
   setupCompleted?: number;
   setupTotal?: number;
   hasWorkspace?: boolean;
+  showArticles?: boolean;
   canCreateArticle: boolean;
   canManageBrand?: boolean;
   articleControls?: ArticleSidebarState | null;
   onSelectHome: () => void;
-  onOpenOperations?: () => void;
   onSelectRoom: (room: Newsroom) => void;
   onCreateNewsroom: () => void;
   onSelectArticles: () => void;
@@ -63,7 +62,6 @@ interface WorkspaceSidebarProps {
   onSelectQuestions: () => void;
   onSelectVisibility?: () => void;
   onOpenSources: () => void;
-  onOpenCalendar: () => void;
   onOpenBrand: () => void;
   onOpenSetupGuide?: () => void;
   onOpenProfile: () => void;
@@ -74,6 +72,7 @@ interface WorkspaceSidebarProps {
 
 export default function WorkspaceSidebar({
   username,
+  accountName,
   userRole,
   rooms,
   activeRoom,
@@ -84,11 +83,11 @@ export default function WorkspaceSidebar({
   setupCompleted,
   setupTotal = 4,
   hasWorkspace,
+  showArticles = true,
   canCreateArticle,
   canManageBrand,
   articleControls,
   onSelectHome,
-  onOpenOperations,
   onSelectRoom,
   onCreateNewsroom,
   onSelectArticles,
@@ -99,7 +98,6 @@ export default function WorkspaceSidebar({
   onSelectQuestions,
   onSelectVisibility,
   onOpenSources,
-  onOpenCalendar,
   onOpenBrand,
   onOpenSetupGuide,
   onOpenProfile,
@@ -109,16 +107,23 @@ export default function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => {
-    try { return readSidebarMode(localStorage.getItem("folia.sidebar.mode"), localStorage.getItem("folia.sidebar.pinned")); }
-    catch { return "auto"; }
-  });
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>("auto");
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const pinned = sidebarIsPinned(sidebarMode, !!articleControls);
   const compact = !pinned;
   const expanded = !compact || hovered || keyboardFocus || switcherOpen;
   const switcherRef = useRef<HTMLDivElement>(null);
+  const articleKey = articleControls
+    ? `${articleControls.newsroomId ?? "default"}:${articleControls.articleId}`
+    : null;
+
+  useEffect(() => {
+    setSidebarMode("auto");
+    setHovered(false);
+    setKeyboardFocus(false);
+    setSwitcherOpen(false);
+  }, [articleKey]);
 
   const currentRoom = activeRoom ?? rooms[0];
   const promptJob = useBackgroundPromptJob(activeRoom?.id);
@@ -233,17 +238,18 @@ export default function WorkspaceSidebar({
         </div>
         <div className="ws-sidebar-pinbar">
           <button type="button" className="ws-sidebar-pin" aria-pressed={pinned}
-            aria-label={pinned ? "Bỏ ghim thanh điều hướng" : "Ghim thanh điều hướng"}
-            title={pinned ? "Bỏ ghim và thu gọn thanh điều hướng" : "Ghim để luôn mở thanh điều hướng"}
+            disabled={!articleControls}
+            aria-label={!articleControls ? "Thanh điều hướng luôn được ghim" : pinned ? "Bỏ ghim thanh điều hướng" : "Ghim thanh điều hướng"}
+            title={!articleControls ? "Thanh điều hướng luôn mở ở trang này" : pinned ? "Bỏ ghim và thu gọn thanh điều hướng" : "Ghim khi đọc và viết bài"}
             onClick={(event) => {
+              if (!articleControls) return;
               const next = pinned ? "collapsed" : "pinned";
               setSidebarMode(next);
               setHovered(false);
               setSwitcherOpen(false);
               setKeyboardFocus(event.detail === 0);
-              try { localStorage.setItem("folia.sidebar.mode", next); } catch { /* Session preference still works. */ }
             }}>
-            {pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+            {articleControls && pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -259,12 +265,11 @@ export default function WorkspaceSidebar({
           <span>Trang chủ</span>
         </button>
 
-        {onOpenOperations && <button type="button" className={`ws-nav-item${activePage === 'operations' ? ' is-active' : ''}`} aria-current={activePage === 'operations' ? 'page' : undefined} onClick={navAction(onOpenOperations)}><ScrollText size={15} aria-hidden="true" /><span>Nhật ký vận hành</span></button>}
         {inWorkspace && (
           <>
             <div className="ws-nav-section">
               <span className="ws-nav-label">Biên tập</span>
-              <button
+              {showArticles && <button
                 type="button"
                 className={`ws-nav-item${articlesActive ? " is-active" : articleControls ? " is-parent" : ""}`}
                 aria-current={articlesActive ? "page" : undefined}
@@ -275,7 +280,7 @@ export default function WorkspaceSidebar({
                 {!!reviewBadge && reviewBadge > 0 && (
                   <span className="ws-nav-badge">{reviewBadge}</span>
                 )}
-              </button>
+              </button>}
 
               <button
                 type="button"
@@ -289,17 +294,6 @@ export default function WorkspaceSidebar({
                   <span className="ws-nav-count">{sourceCount}</span>
                 )}
               </button>
-
-              {canCreateArticle && (
-                <button
-                  type="button"
-                  className="ws-nav-item"
-                  onClick={navAction(onOpenCalendar)}
-                >
-                  <CalendarDays size={15} aria-hidden="true" />
-                  <span>Lịch nội dung</span>
-                </button>
-              )}
 
               {canManageBrand && onSelectBrand && (
                 <button
@@ -439,6 +433,7 @@ export default function WorkspaceSidebar({
             <InvitationNotifications key={username} onAccept={onAcceptInvitation} />
             <AccountMenu
               username={username}
+              accountName={accountName}
               subtitle={accountSubtitle}
               roleLabel={effectiveRoleLabel}
               variant="avatar"
