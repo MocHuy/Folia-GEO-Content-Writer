@@ -987,7 +987,7 @@
 .agent-workflow-timer.is-running { color: var(--accent-ink); background: var(--accent-pale); }
 .agent-workflow-controls:empty { display: none; }
 .agent-workflow-controls { margin: 12px 0 4px; }
-.follow-agent { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted); background: var(--surface); }
+.follow-agent { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--control-h); padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--muted); background: var(--surface); }
 .follow-agent > svg { flex: none; }
 .follow-agent:focus-visible { outline-offset: 1px; }
 .follow-agent > span:first-of-type { flex: 1; text-align: left; }
