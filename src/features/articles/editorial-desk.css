@@ -441,6 +441,7 @@
 .activity-finding-summary { display: grid; grid-column: 1; grid-row: 1; gap: 2px; min-width: 0; }
 .activity-finding-meta { color: var(--accent-ink); font-size: 12px; font-weight: 600; }
 .activity-finding-meta[data-verdict="contradicted"] { color: var(--red); }
+.activity-finding-meta [data-passed="true"] { color: var(--green); }
 .activity-finding-reason {
   display: -webkit-box;
   -webkit-box-orient: vertical;
