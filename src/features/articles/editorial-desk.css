@@ -406,17 +406,7 @@
 .activity-research-stream:not(.activity-discovery-stream) > details + p[role="alert"] { margin-block-start: 8px; }
 .activity-outline-shortcut { margin-bottom: 10px; color: var(--accent-ink); font-size: 12px; }
 .modal-content .article-outline { position: static; max-height: none; }
-.activity-review-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 8px 0 12px;
-  border-bottom: 1px solid var(--line);
-}
-.activity-review-summary p { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 12px; color: var(--muted); }
+.activity-review-summary { display: flex; margin-bottom: 12px; }
 .activity-review-summary .button { min-height: 30px; font-size: 12px; }
 .activity-findings { display: grid; gap: 4px; margin: 0; }
 .activity-findings h3 { margin: 0 0 4px; font-size: 13px; }
@@ -433,23 +423,22 @@
 .activity-findings .activity-finding > summary::before { grid-column: 2; grid-row: 1; margin-top: 3px; }
 .activity-finding > summary:hover { background: var(--paper); }
 .activity-finding[open] > summary { background: var(--paper-warm); }
-.activity-finding-summary { grid-column: 1; grid-row: 1; min-width: 0; }
-.activity-finding-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 4px; font-size: 12px; }
-.activity-finding-meta strong { color: var(--muted); font-weight: 500; }
-.activity-finding-meta span { color: var(--accent-ink); }
-.activity-finding-meta [data-passed="true"] { color: var(--green); }
-.activity-finding-location { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-.activity-finding q {
+.activity-finding-summary { display: grid; grid-column: 1; grid-row: 1; gap: 2px; min-width: 0; }
+.activity-finding-meta { color: var(--accent-ink); font-size: 12px; font-weight: 600; }
+.activity-finding-meta[data-verdict="contradicted"] { color: var(--red); }
+.activity-finding-reason {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  margin-top: 4px;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 12px;
   line-height: 1.5;
+  overflow-wrap: anywhere;
 }
-.activity-finding[open] q { display: block; }
+.activity-finding[open] .activity-finding-reason { display: block; overflow: visible; }
+.activity-finding-location { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.activity-finding-detail q { display: block; margin: 0 0 8px; color: var(--muted); }
 .activity-finding-detail { padding: 8px; font-size: 12px; line-height: 1.5; }
 .activity-finding-detail p { margin: 0 0 8px; }
 .activity-finding-detail .text-link { font-size: 12px; }

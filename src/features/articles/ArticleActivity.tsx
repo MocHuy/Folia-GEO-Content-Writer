@@ -203,40 +203,18 @@ export default function ArticleActivity({
     ? article.claims.filter((claim) => claim.checked)
     : [];
   const claimIssues = checkedClaims.filter((claim) => claim.verdict !== "supported");
-  const checkedSample = [
-    ...claimIssues.slice(-2).reverse(),
-    ...checkedClaims.filter((claim) => claim.verdict === "supported").slice(-1),
-  ];
-  const editorItems = article.editorReview?.method === "mixed" &&
-    article.editorReview.contentHash === article.contentHash ? article.editorReview.items : [];
-  const editorSample = [
-    ...editorItems.filter((item) => !item.passed).slice(0, 2),
-    ...editorItems.filter((item) => item.passed && item.method === "llm").slice(0, 1),
-  ];
-  const notes = article.engine === "ai" ? [
-    ...checkedSample.map((claim) => ({
+  const notes = article.engine === "ai" ? [...claimIssues]
+    .sort((a, b) => Number(b.verdict === "contradicted") - Number(a.verdict === "contradicted"))
+    .map((claim) => ({
       id: claim.id,
-      agent: "check" as const,
       path: claim.location?.path?.split(".sentence.")[0],
       quote: claim.text,
-      passed: claim.verdict === "supported",
-      label: claim.verdict === "supported" ? "Có nguồn xác nhận" :
-        claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ bằng chứng",
+      verdict: claim.verdict === "contradicted" ? "contradicted" : "unresolved",
+      label: claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ bằng chứng",
       reason: claim.explanation,
       action: claim.suggestedCorrection ?? (claim.action === "remove" ? "Đề nghị Bé Gạo bỏ câu này nếu chưa có nguồn." :
         claim.action === "rewrite" ? "Đề nghị Bé Gạo sửa theo nguồn." : undefined),
-    })),
-    ...editorSample.map((item) => ({
-      id: item.rule_id,
-      agent: "editor" as const,
-      path: item.location,
-      quote: undefined,
-      passed: item.passed,
-      label: item.passed ? "Đạt" : "Cần chỉnh",
-      reason: item.message,
-      action: item.suggestion,
-    })),
-  ] : [];
+    })) : [];
   const researchByRun = new Map<string, Trace[]>();
   const researchKey = (event: Trace) => `${event.activityId ?? ""}:${event.researchEvent?.researchStage ?? "legacy"}:${event.supplementalRound ?? 0}`;
   for (const event of events) {
@@ -337,13 +315,11 @@ export default function ArticleActivity({
         </nav>
         </Modal>
       )}
-      {mode === "notes" && (claimIssues.length > 0 || editorItems.some((item) => !item.passed)) && (
+      {mode === "notes" && claimIssues.length > 0 && !running && onRevise && (
         <div className="activity-review-summary">
-          {!running && onRevise && (
-            <button type="button" className="button button-primary" onClick={onRevise}>
-              <PenLine size={14} /> Giao Bé Gạo sửa
-            </button>
-          )}
+          <button type="button" className="button button-primary" onClick={onRevise}>
+            <PenLine size={14} /> Giao Bé Gạo sửa
+          </button>
         </div>
       )}
       {mode === "notes" && !notes.length && (
@@ -362,20 +338,17 @@ export default function ArticleActivity({
               : note.path === "title" ? "Tiêu đề bài" : note.path === "excerpt" ? "Mở bài" :
                 note.path === "metaDescription" ? "Mô tả bài" : "Toàn bài";
             return (
-              <details key={`${note.agent}-${note.id}`} className="activity-finding" data-agent={note.agent}>
+              <details key={note.id} className="activity-finding">
                 <summary>
                   <span className="activity-finding-summary">
-                    <span className="activity-finding-location">{location || "Toàn bài"}</span>
-                    <span className="activity-finding-meta">
-                      <strong>{articleAgents[note.agent].name}</strong>
-                      <span data-passed={note.passed}>{note.label}</span>
-                    </span>
-                    {note.quote && <q>{note.quote}</q>}
+                    <span className="activity-finding-meta" data-verdict={note.verdict}>{note.label}</span>
+                    {note.reason && <span className="activity-finding-reason">{note.reason}</span>}
+                    <span className="activity-finding-location">Mục: {location || "Toàn bài"}</span>
                   </span>
                 </summary>
                 <div className="activity-finding-detail">
-                  {note.reason && <p>{note.reason}</p>}
-                  {!note.passed && note.action && <p><strong>Gợi ý sửa</strong> {note.action}</p>}
+                  {note.quote && <q>{note.quote}</q>}
+                  {note.action && <p><strong>Gợi ý sửa</strong> {note.action}</p>}
                   {note.path && (
                     <button type="button" className="text-link" onClick={() => onLocate(note.path!)}>
                       Tới đoạn <ArrowUpRight size={13} />

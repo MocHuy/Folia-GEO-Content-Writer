@@ -23,9 +23,9 @@ export function actionLabel(action?: string) {
     case "keep":
       return "Giữ lại";
     case "rewrite":
-      return "Cần viết lại";
+      return "Đề xuất viết lại";
     case "remove":
-      return "Cần xóa bỏ";
+      return "Đề xuất xóa câu";
     default:
       return null;
   }
@@ -51,6 +51,17 @@ const evidenceCriteria: Record<string, string> = {
   tierSufficiency: "Đủ nguồn theo quy tắc Tier",
 };
 const evidenceStatus = { pass: "Đạt", partial: "Đạt một phần", fail: "Chưa đạt", unknown: "Chưa rõ" };
+const evidenceStatusRank: Record<string, number> = { fail: 0, partial: 1, unknown: 2, pass: 3 };
+
+function assessmentSummary(metrics: Record<string, string>) {
+  const values = Object.values(metrics);
+  const parts = [
+    [values.filter((status) => status === "fail").length, "chưa đạt"],
+    [values.filter((status) => status === "partial").length, "đạt một phần"],
+    [values.filter((status) => status === "unknown").length, "chưa rõ"],
+  ].filter(([count]) => count).map(([count, label]) => `${count} ${label}`);
+  return parts.length ? parts.join(", ") : "Đạt mọi tiêu chí";
+}
 
 export default function EvidenceInspector({
   article,
@@ -106,6 +117,8 @@ export default function EvidenceInspector({
     onSelect(visibleClaims[next].id);
   };
   const evidenceSource = sources.find((item) => item.id === claim?.sourceId);
+  const claimVerdict = claim?.checked === true && claim.verdict === "supported" ? "supported" : "unresolved";
+  const claimTone = claim?.checked === true && claim.verdict === "contradicted" ? "contradicted" : claimVerdict;
   return (
     <section
       className="inspector-block evidence-inspector"
@@ -130,11 +143,6 @@ export default function EvidenceInspector({
         </>
       ) : claim ? (
         <>
-          <ul className="evidence-summary" aria-label="Kết quả đối chiếu">
-            <li className="supported"><strong>{article.claims.length - unresolved.length}</strong> Có bằng chứng</li>
-            <li className="unresolved"><strong>{unresolved.length - contradicted}</strong> Chưa đủ căn cứ</li>
-            <li className="contradicted"><strong>{contradicted}</strong> Mâu thuẫn</li>
-          </ul>
           <div
             className="evidence-summary-bar"
             role="img"
@@ -144,6 +152,11 @@ export default function EvidenceInspector({
             <span className="unresolved" style={{ flexGrow: unresolved.length - contradicted }} />
             <span className="contradicted" style={{ flexGrow: contradicted }} />
           </div>
+          <ul className="evidence-summary" aria-label="Kết quả đối chiếu">
+            <li className="supported"><span>Có bằng chứng</span><strong>{article.claims.length - unresolved.length}</strong></li>
+            <li className="unresolved"><span>Chưa đủ căn cứ</span><strong>{unresolved.length - contradicted}</strong></li>
+            <li className="contradicted"><span>Mâu thuẫn</span><strong>{contradicted}</strong></li>
+          </ul>
           {!unresolved.length && <p className="evidence-all-supported">
             Mọi khẳng định trong báo cáo đều có bằng chứng hỗ trợ.
           </p>}
@@ -172,18 +185,17 @@ export default function EvidenceInspector({
               type="button"
               aria-expanded={listOpen}
               aria-controls={listId}
+              aria-label={`Danh sách khẳng định, đang xem ${claimIndex + 1} trên ${visibleClaims.length}`}
               ref={listToggle}
               onClick={() => setListOpen(!listOpen)}
             >
-              <ChevronRight size={14} aria-hidden="true" /> Danh sách
+              <ChevronRight size={14} aria-hidden="true" /> Khẳng định {claimIndex + 1}/{visibleClaims.length}
             </button>
+            <span className="sr-only" aria-live="polite">Khẳng định {claimIndex + 1} trên {visibleClaims.length}</span>
             <div className="evidence-claim-pager" role="group" aria-label="Điều hướng khẳng định">
               <button type="button" aria-label="Khẳng định trước" onClick={() => moveClaim(-1)} disabled={visibleClaims.length < 2}>
                 <ChevronLeft size={16} aria-hidden="true" />
               </button>
-              <span aria-live="polite" aria-label={`Khẳng định ${claimIndex + 1} trên ${visibleClaims.length}`}>
-                {claimIndex + 1}/{visibleClaims.length}
-              </span>
               <button type="button" aria-label="Khẳng định tiếp theo" onClick={() => moveClaim(1)} disabled={visibleClaims.length < 2}>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
@@ -221,7 +233,7 @@ export default function EvidenceInspector({
               </div>
             )}
           </div>
-          <div className="selected-claim">
+          <div className="selected-claim" data-verdict={claimTone}>
             {claim.location && (
               <div className="evidence-location">
                 <span>{claim.location.heading}</span>
@@ -230,19 +242,13 @@ export default function EvidenceInspector({
                 )}
               </div>
             )}
+            <h3 aria-live="polite">{claim.text}</h3>
             <div className="evidence-badges">
-              <span
-                className={
-                  "evidence-verdict " +
-                  (claim.checked === true && claim.verdict === "supported"
-                    ? "supported"
-                    : "unresolved")
-                }
-              >
-                {claim.checked === true && claim.verdict === "supported" ? (
-                  <CheckCircle2 size={15} />
+              <span className={"evidence-verdict " + claimVerdict}>
+                {claimVerdict === "supported" ? (
+                  <CheckCircle2 size={15} aria-hidden="true" />
                 ) : (
-                  <CircleAlert size={15} />
+                  <CircleAlert size={15} aria-hidden="true" />
                 )}{" "}
                 {claimLabel(claim)}
               </span>
@@ -257,47 +263,7 @@ export default function EvidenceInspector({
                 </span>
               )}
             </div>
-            <h3 aria-live="polite">{claim.text}</h3>
             {claim.explanation && <ClampText className="evidence-explanation">{claim.explanation}</ClampText>}
-            {claim.evidenceAssessment && (
-              <details className="evidence-assessment">
-                <summary>Kiểm tra dẫn chứng</summary>
-                <p>Đánh giá từng khẳng định, kèm Tier của nguồn.</p>
-                <dl>{Object.entries(claim.evidenceAssessment.metrics).map(([key, status]) => (
-                  <div key={key}><dt>{evidenceCriteria[key] || key}</dt><dd data-status={status}>{evidenceStatus[status]}</dd></div>
-                ))}</dl>
-                {claim.evidenceAssessment.items.map((item) => (
-                  <div key={item.evidenceId} className="evidence-assessment-item">
-                    <strong>{claim.evidence?.some(ev => ev.sourceId === item.sourceId && ev.origin === "article_brand_snapshot")
-                      ? "Theo hồ sơ thương hiệu" : sources.find((s) => s.id === item.sourceId)?.title || "Chưa có tên nguồn"}</strong>
-                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"}{item.tier && `, Tier ${item.tier}`}</p>
-                    <ClampText>{item.reason}</ClampText>
-                  </div>
-                ))}
-              </details>
-            )}
-            {claim.suggestedCorrection && (
-              <div className="evidence-correction">
-                <strong>Gợi ý sửa</strong>
-                <ClampText>{claim.suggestedCorrection}</ClampText>
-              </div>
-            )}
-            <div className="evidence-claim-actions">
-              <button
-                className="button button-secondary"
-                onClick={() => onLocate(claim.id)}
-              >
-                Xem trong bài
-              </button>
-              {onEdit && (
-                <button
-                  className="button button-secondary"
-                  onClick={() => onEdit(claim.id)}
-                >
-                  Sửa câu này
-                </button>
-              )}
-            </div>
             {claim.evidence && claim.evidence.length > 0 ? (
               <>
                 <span className="evidence-caption">
@@ -362,10 +328,51 @@ export default function EvidenceInspector({
                 )}
               </>
             ) : (
-              <p className="source-security-note">
-                Chưa có đoạn bằng chứng hỗ trợ khẳng định này.
-              </p>
+              <p className="evidence-empty">Chưa có đoạn bằng chứng.</p>
             )}
+            {claim.suggestedCorrection && (
+              <div className="evidence-correction">
+                <strong>Gợi ý sửa</strong>
+                <ClampText>{claim.suggestedCorrection}</ClampText>
+              </div>
+            )}
+            {claim.evidenceAssessment && (
+              <details className="evidence-assessment">
+                <summary>
+                  <span>Kiểm tra dẫn chứng</span>
+                  <small>{assessmentSummary(claim.evidenceAssessment.metrics)}</small>
+                </summary>
+                <dl>{Object.entries(claim.evidenceAssessment.metrics)
+                  .sort(([, a], [, b]) => (evidenceStatusRank[a] ?? 4) - (evidenceStatusRank[b] ?? 4))
+                  .map(([key, status]) => (
+                    <div key={key}><dt>{evidenceCriteria[key] || key}</dt><dd data-status={status}>{evidenceStatus[status]}</dd></div>
+                  ))}</dl>
+                {claim.evidenceAssessment.items.map((item) => (
+                  <div key={item.evidenceId} className="evidence-assessment-item">
+                    <strong>{claim.evidence?.some(ev => ev.sourceId === item.sourceId && ev.origin === "article_brand_snapshot")
+                      ? "Theo hồ sơ thương hiệu" : sources.find((s) => s.id === item.sourceId)?.title || "Chưa có tên nguồn"}</strong>
+                    <p>{item.relation === "entails" ? "Hỗ trợ" : item.relation === "refutes" ? "Bác bỏ" : "Chưa đủ hỗ trợ"}{item.tier && `, Tier ${item.tier}`}</p>
+                    <ClampText>{item.reason}</ClampText>
+                  </div>
+                ))}
+              </details>
+            )}
+            <div className="evidence-claim-actions">
+              <button
+                className="button button-secondary"
+                onClick={() => onLocate(claim.id)}
+              >
+                Xem trong bài
+              </button>
+              {onEdit && (
+                <button
+                  className="button button-secondary"
+                  onClick={() => onEdit(claim.id)}
+                >
+                  Sửa câu này
+                </button>
+              )}
+            </div>
           </div>
         </>
       ) : (
