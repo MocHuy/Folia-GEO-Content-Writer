@@ -25,6 +25,11 @@ if __name__ == '__main__':
         app.state.api_handlers.ai_client = refresh_stub
         app.state.api_handlers.articles.ai_client = refresh_stub
         app.state.newsroom_services.ai_client = refresh_stub
+    if frozen_day := os.environ.get('E2E_CALENDAR_DAY'):
+        from datetime import date
+        from backend.api.routers import content_calendar
+        calendar_day = date.fromisoformat(frozen_day)
+        content_calendar.calendar_today = lambda: calendar_day
     store = app.state.store
     article = store.state['articles'][0]
     article.pop('schemaResult', None)

@@ -19,11 +19,11 @@ ARTICLE_STATES = {'writing': 'drafting', 'checking': 'drafting', 'published': 'a
 SUMMARY_FIELDS = {'goal', 'constraints', 'completedSteps', 'currentState', 'risksAndNextActions'}
 
 
-def plan_calendar(prompt_set, start_date):
+def calendar_candidates(prompt_set):
     groups = {}
     for prompt in prompt_set['prompts']:
         groups.setdefault(prompt['topic'], []).append(prompt)
-    items, keywords, titles = [], set(), set()
+    keywords, titles = set(), set()
     for batch in zip_longest(*groups.values()):
         for prompt in filter(None, batch):
             title = prompt['text'].strip()[:180]
@@ -37,28 +37,40 @@ def plan_calendar(prompt_set, start_date):
                 continue
             titles.add(title_key)
             keywords.add(normalized(keyword))
-            week, position = divmod(len(items), 2)
-            items.append({
-                'articleId': str(uuid4()), 'title': title, 'topic': prompt['topic'],
-                'keyword': keyword, 'intent': prompt['intent'],
-                'targetPrompt': {'id': prompt['id'], 'text': title},
-                'week': week + 1, 'plannedFor': (start_date + timedelta(days=7 * week + 3 * position)).isoformat(),
-                'status': 'todo', 'checkpoint': None,
-            })
-            if len(items) == ARTICLE_COUNT:
-                break
-        if len(items) == ARTICLE_COUNT:
-            break
-    if len(items) != ARTICLE_COUNT:
-        raise ApiError(422, 'Bộ prompt cần đủ 8 chủ đề bài viết với từ khóa chính khác nhau.')
+            yield {'title': title, 'topic': prompt['topic'], 'keyword': keyword,
+                   'intent': prompt['intent'], 'targetPrompt': {'id': prompt['id'], 'text': title}}
+
+
+def calendar_item(candidate, planned_date, week):
+    return {**candidate, 'articleId': str(uuid4()), 'week': week,
+            'plannedFor': planned_date.isoformat(), 'status': 'todo', 'checkpoint': None}
+
+
+def link_calendar_items(items):
     for item in items:
         neighbors = sorted((other for other in items if other is not item),
                            key=lambda other: other['topic'] != item['topic'])
         item['internalLinks'] = [other['articleId'] for other in neighbors[:2]]
+
+
+def plan_calendar(prompt_set, start_date):
+    from itertools import islice
+    items = []
+    for index, candidate in enumerate(islice(calendar_candidates(prompt_set), ARTICLE_COUNT)):
+        week, position = divmod(index, 2)
+        items.append(calendar_item(candidate, start_date + timedelta(days=7 * week + 2 * position), week + 1))
+    if len(items) != ARTICLE_COUNT:
+        raise ApiError(422, 'Bộ prompt cần đủ 8 chủ đề bài viết với từ khóa chính khác nhau.')
+    link_calendar_items(items)
     return items
 
 
-def save_calendar(store, body, username):
+def require_calendar_date(day, not_before):
+    if not_before is not None and day < not_before:
+        raise ApiError(422, 'Không thể chọn ngày đã qua. Hãy chọn từ hôm nay trở đi.')
+
+
+def save_calendar(store, body, username, *, not_before=None):
     key = text(body.get('promptSetKey'), 'Bộ prompt UC-01', 1, 80)
     try:
         raw_date = body.get('startDate')
@@ -68,6 +80,7 @@ def save_calendar(store, body, username):
         end_date = start_date + timedelta(days=27)
     except (ValueError, TypeError, OverflowError):
         raise ApiError(400, 'Ngày bắt đầu phải có định dạng YYYY-MM-DD.') from None
+    require_calendar_date(start_date, not_before)
     engine = body.get('engine', 'ai')
     if engine not in ('ai', 'demo'):
         raise ApiError(400, 'Chế độ tạo bài không hợp lệ.')
@@ -98,6 +111,112 @@ def find_calendar(state, calendar_id):
     return calendar
 
 
+def shift_calendar_window(state, plan, start_date):
+    try:
+        end_date = start_date + timedelta(days=27)
+    except OverflowError:
+        raise ApiError(422, 'Ngày bắt đầu không hợp lệ cho lịch bốn tuần.') from None
+    start_value = start_date.isoformat()
+    if any(other is not plan and other['startDate'] == start_value
+           and other['promptSetKey'] == plan['promptSetKey'] and other['engine'] == plan['engine']
+           for other in state.get('contentCalendars', [])):
+        raise ApiError(409, 'Đã có lịch cùng bộ câu hỏi bắt đầu vào ngày này.')
+    previous_start = date.fromisoformat(plan['startDate'])
+    dates = [start_date + (date.fromisoformat(item['plannedFor']) - previous_start) for item in plan['items']]
+    plan.update(startDate=start_value, endDate=end_date.isoformat())
+    for item, day in zip(plan['items'], dates):
+        item['plannedFor'] = day.isoformat()
+
+
+def update_calendar_date(store, calendar_id, body, *, not_before=None):
+    shifts_window = 'startDate' in body
+    if shifts_window and ('plannedFor' in body or 'articleId' in body):
+        raise ApiError(422, 'Chỉ chọn một thao tác đổi ngày mỗi lần.')
+    raw_date = body.get('startDate' if shifts_window else 'plannedFor')
+    try:
+        day = date.fromisoformat(raw_date)
+        if day.isoformat() != raw_date:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise ApiError(422, 'Ngày phải có định dạng YYYY-MM-DD.') from None
+    with store.atomic_change() as db:
+        plan = find_calendar(store.state, calendar_id)
+        if plan['status'] != 'planned':
+            raise ApiError(409, 'Chỉ sửa ngày trước khi bắt đầu tạo bài.')
+        require_calendar_date(day, not_before)
+        if shifts_window:
+            shift_calendar_window(store.state, plan, day)
+            return copy.deepcopy(plan)
+        offset = (day - date.fromisoformat(plan['startDate'])).days
+        if not 0 <= offset < 28:
+            raise ApiError(422, 'Chọn ngày trong bốn tuần của lịch.')
+        week = offset // 7 + 1
+        article_id = body.get('articleId')
+        item = next((entry for entry in plan['items'] if entry['articleId'] == article_id), None)
+        if article_id is not None and item is None:
+            raise ApiError(404, 'Không tìm thấy bài trong lịch này.')
+        if item is not None and item['week'] != week:
+            raise ApiError(422, 'Chỉ có thể chuyển bài sang ngày khác trong cùng tuần.')
+        if any(entry is not item and entry['plannedFor'] == raw_date for entry in plan['items']):
+            raise ApiError(409, 'Ngày này đã có bài. Hãy chọn một ngày trống.')
+        if item is not None:
+            item['plannedFor'] = raw_date
+        else:
+            source = db.execute('SELECT data FROM b04_inputs WHERE key=?', (plan['promptSetKey'],)).fetchone()
+            if source is None:
+                raise ApiError(409, 'Bộ câu hỏi của lịch không còn sẵn để thêm bài.')
+            used_prompts = {entry['targetPrompt']['id'] for entry in plan['items']}
+            used_keywords = {normalized(entry['keyword']) for entry in plan['items']}
+            candidate = next((c for c in calendar_candidates(json.loads(source[0])['prompt_set'])
+                              if c['targetPrompt']['id'] not in used_prompts
+                              and normalized(c['keyword']) not in used_keywords), None)
+            if candidate is None:
+                raise ApiError(422, 'Bộ câu hỏi không còn chủ đề có từ khóa riêng để thêm ngày.')
+            plan['items'].append(calendar_item(candidate, day, week))
+        plan['items'].sort(key=lambda entry: entry['plannedFor'])
+        if item is None:
+            link_calendar_items(plan['items'])
+        return copy.deepcopy(plan)
+
+
+def calendar_topic_choices(store, calendar_id):
+    with store.lock, store.connect() as db:
+        plan = find_calendar(store.state, calendar_id)
+        if plan['status'] != 'planned':
+            return []
+        source = db.execute('SELECT data FROM b04_inputs WHERE key=?', (plan['promptSetKey'],)).fetchone()
+        if source is None:
+            return []
+        return list(calendar_candidates(json.loads(source[0])['prompt_set']))
+
+
+def replace_calendar_topic(store, calendar_id, article_id, prompt_id):
+    if not isinstance(prompt_id, str) or not prompt_id.strip():
+        raise ApiError(422, 'Hãy chọn một câu hỏi để đổi chủ đề.')
+    with store.atomic_change() as db:
+        plan = find_calendar(store.state, calendar_id)
+        if plan['status'] != 'planned':
+            raise ApiError(409, 'Chỉ đổi được chủ đề trước khi bắt đầu tạo bài.')
+        item = next((entry for entry in plan['items'] if entry['articleId'] == article_id), None)
+        if item is None:
+            raise ApiError(404, 'Không tìm thấy bài trong lịch.')
+        source = db.execute('SELECT data FROM b04_inputs WHERE key=?', (plan['promptSetKey'],)).fetchone()
+        if source is None:
+            raise ApiError(409, 'Bộ câu hỏi của lịch không còn sẵn để đổi chủ đề.')
+        replacement = next((candidate for candidate in calendar_candidates(json.loads(source[0])['prompt_set'])
+                            if candidate['targetPrompt']['id'] == prompt_id), None)
+        if replacement is None:
+            raise ApiError(422, 'Câu hỏi đã chọn không thuộc bộ câu hỏi của lịch.')
+        if any(other is not item and (other['targetPrompt']['id'] == prompt_id
+                                     or normalized(other['keyword']) == normalized(replacement['keyword']))
+               for other in plan['items']):
+            raise ApiError(409, 'Chủ đề hoặc từ khóa này đã được dùng trong lịch.')
+        item.update(replacement)
+        link_calendar_items(plan['items'])
+        record(plan, 'topic-changed')
+        return copy.deepcopy(plan)
+
+
 def record(plan, status, item=None):
     event = {'at': now(), 'status': status}
     if item is not None:
@@ -105,12 +224,18 @@ def record(plan, status, item=None):
     plan['events'].append(event)
 
 
-def start_calendar(store, calendar_id, username, ai_client):
+def start_calendar(store, calendar_id, username, ai_client, *, not_before=None):
     with store.atomic_change():
         plan = find_calendar(store.state, calendar_id)
         if plan['status'] == 'planned':
-            if plan['engine'] == 'ai' and not ai_client:
-                raise ApiError(503, 'Chưa cấu hình AI để chạy lịch.')
+            if not_before is not None and any(date.fromisoformat(item['plannedFor']) < not_before for item in plan['items']):
+                raise ApiError(422, 'Lịch có ngày đã qua. Hãy đổi ngày bắt đầu hoặc dời các ngày đã qua trước khi tạo bài.')
+            if plan['engine'] == 'ai':
+                if not ai_client:
+                    raise ApiError(503, 'Chưa cấu hình AI để chạy lịch.')
+                search = getattr(store, 'research_client', None)
+                if not search or not search.status()['configured']:
+                    raise ApiError(503, 'Tìm kiếm web chưa khả dụng. Hãy kiểm tra cấu hình tìm kiếm trước khi chạy lịch.')
             if any(p['status'] == 'running' for p in store.state['contentCalendars']):
                 raise ApiError(409, 'Tòa soạn đang chạy một lịch nội dung.')
             plan.update(status='running', startedBy=username)
@@ -134,7 +259,8 @@ def queue_next(store, articles, ai_client, active_statuses):
         with store.atomic_change():
             article = articles.prepare({
                 'title': item['title'], 'keyword': item['keyword'], 'intent': item['intent'],
-                'targetPrompts': [item['targetPrompt']], 'engine': plan['engine'], 'researchMode': 'library',
+                'targetPrompts': [item['targetPrompt']], 'engine': plan['engine'],
+                'researchMode': 'web' if plan['engine'] == 'ai' else 'library',
             }, {'model': model, 'models': getattr(ai_client, 'models', [model])},
                 {'username': plan['startedBy']}, article_id=item['articleId'])
             article['calendarId'] = plan['id']
@@ -161,7 +287,7 @@ def checkpoint(state, article, active_statuses, compaction=None):
     if (item['status'], item['checkpoint']) != (status, point):
         item.update(status=status, checkpoint=point)
         record(plan, status, item)
-    finish_calendar(plan)
+    finish_calendar(plan, state)
 
 
 def mark_article_deleted(state, article):
@@ -173,13 +299,33 @@ def mark_article_deleted(state, article):
     for other in plan['items']:
         other['internalLinks'] = [link for link in other['internalLinks'] if link != article['id']]
     record(plan, 'deleted', item)
-    finish_calendar(plan)
+    finish_calendar(plan, state)
 
 
-def finish_calendar(plan):
+def sync_calendar_article_links(state, plan):
+    # References are owned by the calendar and rendered inside the draft, not
+    # part of model-authored prose or the public WordPress payload.
+    authored = {a['id']: a for a in state['articles']
+                if a.get('calendarId') == plan['id'] and a.get('content')}
+    ready = {item['articleId']: authored[item['articleId']] for item in plan['items']
+             if item['status'] in {'review', 'approved'} and item['articleId'] in authored}
+    for item in plan['items']:
+        article_id = item['articleId']
+        if article_id not in authored:
+            continue
+        authored[article_id]['calendarRelatedArticles'] = [
+            {'articleId': target, 'title': ready[target]['title']}
+            for target in dict.fromkeys(item['internalLinks'])
+            if article_id in ready and target != article_id and target in ready
+        ][:2]
+
+
+def finish_calendar(plan, state):
     if plan['status'] == 'running' and all(i['status'] in FINISHED for i in plan['items']):
         plan['status'] = 'completed_with_errors' if any(i['status'] == 'failed' for i in plan['items']) else 'completed'
         record(plan, plan['status'])
+    if plan['status'] in {'completed', 'completed_with_errors'}:
+        sync_calendar_article_links(state, plan)
 
 
 def record_calendar_recovery(store, active_statuses):

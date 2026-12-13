@@ -1,4 +1,5 @@
 import json
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
@@ -40,7 +41,9 @@ def test_offline_eval_reports_the_exact_failed_check(monkeypatch):
     ]
 
 
-def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path):
+def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path, monkeypatch):
+    from backend.api.routers import content_calendar as routes
+    monkeypatch.setattr(routes, 'calendar_today', lambda: date(2026, 11, 23))
     path = tmp_path / 'workspace.sqlite3'
     app = create_app(path)
     client = TestClient(app, base_url='http://localhost')
@@ -104,6 +107,30 @@ def test_calendar_stays_in_its_newsroom_and_worker_restores_it(tmp_path):
         assert fresh.put(note_path, headers=headers, json={'text': 'Dùng giọng văn trung tính.'}).status_code == 200
         assert fresh.delete(note_path, headers=headers).status_code == 204
         assert fresh.get('/api/brand-memory', headers=headers).json() == []
+
+        for _ in range(35):
+            restored[0].tick()
+        finished = fresh.get(detail, headers=headers).json()
+        assert finished['status'] == 'completed'
+        for item in finished['items']:
+            path = f"/api/articles/{item['articleId']}"
+            article = fresh.get(path, headers=headers).json()
+            links = article['calendarRelatedArticles']
+            assert [link['articleId'] for link in links] == item['internalLinks']
+            export = fresh.get(f'{path}/export', headers=headers).text
+            assert 'Đọc thêm trong cùng lịch nội dung' in export
+            for link in links:
+                target = f"/api/articles/{link['articleId']}"
+                assert fresh.get(target, headers=other_headers).status_code == 404
+                assert fresh.get(target, headers=headers).json()['title'] == link['title']
+                assert f"#newsrooms/{room}/articles/{link['articleId']}" in export
+
+        first = finished['items'][0]
+        removed = fresh.delete(f"/api/articles/{first['articleId']}", headers=headers)
+        assert removed.status_code == 200
+        for item in finished['items'][1:]:
+            body = fresh.get(f"/api/articles/{item['articleId']}", headers=headers).json()
+            assert first['articleId'] not in {link['articleId'] for link in body['calendarRelatedArticles']}
 
 
 def test_writer_receives_current_memory_without_storing_it_in_input_trace(tmp_path):
@@ -212,3 +239,112 @@ def test_admin_calendar_model_eval_reopens_after_editing_and_deleting_memory(tmp
     assert all(fixture['editedOpening']['phrase'] not in json.dumps(payload, ensure_ascii=False)
                for payload in after_delete)
     assert app.state.store.state.get('brandMemory') is None
+
+
+def test_calendar_can_move_only_within_week_and_add_an_unused_prompt(tmp_path, monkeypatch):
+    from backend.api.routers import content_calendar as routes
+    monkeypatch.setattr(routes, 'calendar_today', lambda: date(2026, 12, 13))
+    app = create_app(tmp_path / 'schedule.sqlite3', tick_seconds=600)
+    credentials = {'username': 'schedule_owner', 'password': 'Folia sample password 2026!'}
+    app.state.auth.register(**credentials)
+    client = TestClient(app, base_url='http://localhost')
+    assert client.post('/api/auth/login', json=credentials).status_code == 200
+
+    def room(name):
+        return client.post('/api/newsrooms', json={'name': name, 'brand': {'name': name,
+            'description': 'Tòa soạn kiểm tra lịch', 'audience': 'Độc giả mới', 'voice': 'Trung tính'}}).json()['id']
+
+    headers = {'X-Folio-Newsroom': room('Lịch Trà')}
+    other = {'X-Folio-Newsroom': room('Tòa soạn khác')}
+    prompt_input = json.loads((eval_calendar.FIXTURE_DIR / 'prompt-set.json').read_text(encoding='utf-8'))
+    source = client.post('/api/b04/inputs', headers=headers, json=prompt_input).json()
+    past = client.post('/api/content-calendars', headers=headers,
+                       json={'startDate': '2026-12-12', 'promptSetKey': source['key'], 'engine': 'demo'})
+    assert past.status_code == 422 and 'ngày đã qua' in past.json()['error']
+    plan = client.post('/api/content-calendars', headers=headers,
+                       json={'startDate': '2026-12-14', 'promptSetKey': source['key'], 'engine': 'demo'}).json()
+    assert [entry['plannedFor'] for entry in plan['items'][:2]] == ['2026-12-14', '2026-12-16']
+    path = f"/api/content-calendars/{plan['id']}"
+    first, second = plan['items'][:2]
+
+    def patch(day, article_id=None, using=headers):
+        payload = {'plannedFor': day, **({'articleId': article_id} if article_id else {})}
+        return client.patch(path, headers=using, json=payload)
+
+    assert patch('2026-12-21', first['articleId']).status_code == 422
+    assert patch('2026-12-16', first['articleId']).status_code == 409
+    past = patch('2026-12-12')
+    assert past.status_code == 422 and 'ngày đã qua' in past.json()['error']
+    assert client.patch(path, headers=headers, json={'startDate': '2026-12-12'}).status_code == 422
+    assert patch('2026-12-13').status_code == 422
+    assert patch('2026-12-18', first['articleId'], other).status_code == 404
+    changed = patch('2026-12-18', first['articleId']).json()
+    assert [entry['articleId'] for entry in changed['items'][:2]] == [second['articleId'], first['articleId']]
+    added = patch('2026-12-22').json()
+    assert len(added['items']) == 9
+    new = next(entry for entry in added['items'] if entry['plannedFor'] == '2026-12-22')
+    assert new['week'] == 2 and new['targetPrompt']['id'] not in {entry['targetPrompt']['id'] for entry in plan['items']}
+    assert added['items'] == client.get(path, headers=headers).json()['items']
+    rebased = client.patch(path, headers=headers, json={'startDate': '2026-12-15'}).json()
+    assert (rebased['startDate'], rebased['endDate']) == ('2026-12-15', '2027-01-11')
+    for previous, shifted in zip(added['items'], rebased['items'], strict=True):
+        assert shifted['plannedFor'] == (date.fromisoformat(previous['plannedFor']) + timedelta(days=1)).isoformat()
+        assert {k: v for k, v in shifted.items() if k != 'plannedFor'} == {
+            k: v for k, v in previous.items() if k != 'plannedFor'}
+    assert client.patch(path, headers=headers, json={'startDate': '9999-12-30'}).status_code == 422
+    assert client.patch(path, headers=headers, json={'startDate': '2026-12-15', 'plannedFor': '2026-12-16'}).status_code == 422
+    choices_response = client.get(f'{path}/topics', headers=headers)
+    assert choices_response.status_code == 200
+    used = {entry['targetPrompt']['id'] for entry in rebased['items']}
+    replacement = next(topic for topic in choices_response.json() if topic['targetPrompt']['id'] not in used)
+    chosen = rebased['items'][0]
+    topic_path = f"{path}/items/{chosen['articleId']}/topic"
+    assert client.get(f'{path}/topics', headers=other).status_code == 404
+    assert client.patch(topic_path, headers=other, json={'promptId': replacement['targetPrompt']['id']}).status_code == 404
+    assert client.patch(topic_path, headers=headers, json={'promptId': rebased['items'][1]['targetPrompt']['id']}).status_code == 409
+    assert client.patch(topic_path, headers=headers, json={'promptId': 'nonexistent'}).status_code == 422
+    changed = client.patch(topic_path, headers=headers, json={'promptId': replacement['targetPrompt']['id']}).json()
+    actual = next(entry for entry in changed['items'] if entry['articleId'] == chosen['articleId'])
+    assert actual['title'] == replacement['title'] and actual['keyword'] == replacement['keyword']
+    assert actual['plannedFor'] == chosen['plannedFor'] and actual['week'] == chosen['week']
+    assert client.get('/api/workspace', headers=headers).json()['articles'] == []
+    monkeypatch.setattr(routes, 'calendar_today', lambda: date(2026, 12, 25))
+    assert client.post(f'{path}/start', headers=headers).status_code == 422
+    monkeypatch.setattr(routes, 'calendar_today', lambda: date(2026, 12, 13))
+    assert client.post(f'{path}/start', headers=headers).status_code == 202
+    assert patch('2026-12-23').status_code == 409
+    assert client.patch(path, headers=headers, json={'startDate': '2026-12-17'}).status_code == 409
+    assert client.patch(topic_path, headers=headers, json={'promptId': chosen['targetPrompt']['id']}).status_code == 409
+
+
+def test_ai_calendar_defaults_to_web_and_does_not_start_without_search(tmp_path):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from backend.api.articles import ArticleAPI
+    from backend.api.errors import ApiError
+    from backend.api.prompt_dedup import PromptDedupAPI
+    from backend.domains.editorial.content_calendar import queue_next, save_calendar, start_calendar
+    from backend.runtime import ACTIVE
+
+    store = Store(tmp_path / 'calendar-web.sqlite3', initial_state={**eval_calendar.TEMPLATE, 'articles': [], 'sources': []})
+    prompt_input = json.loads((eval_calendar.FIXTURE_DIR / 'prompt-set.json').read_text(encoding='utf-8'))
+    key = PromptDedupAPI(store).import_input(prompt_input)['key']
+    provider = SimpleNamespace(model='fixture-model', models=['fixture-model'])
+    calendar = save_calendar(store, {'promptSetKey': key, 'startDate': '2026-12-14', 'engine': 'ai'}, 'writer')
+
+    with pytest.raises(ApiError, match='Tìm kiếm web chưa khả dụng') as error:
+        start_calendar(store, calendar['id'], 'writer', provider)
+    assert error.value.status == 503
+    assert store.state['contentCalendars'][0]['status'] == 'planned'
+    assert not store.state['articles']
+
+    store.research_client = SimpleNamespace(status=lambda: {'configured': True})
+    start_calendar(store, calendar['id'], 'writer', provider)
+    queue_next(store, ArticleAPI(store, provider), provider, ACTIVE)
+
+    article, = store.state['articles']
+    assert article['id'] == calendar['items'][0]['articleId']
+    assert article['researchMode'] == 'web'
+    assert article['status'] == 'researching'

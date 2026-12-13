@@ -26,6 +26,7 @@ import ArticleDetail, {
 } from "./features/articles/ArticleDetail";
 import CreateArticlePage from "./features/articles/CreateArticlePage";
 import { ContentCalendar } from "./features/articles/ContentCalendar";
+import CalendarTopicPage from "./features/articles/CalendarTopicPage";
 import Knowledge from "./pages/Knowledge";
 import Brand from "./pages/Brand";
 import BrandWorkflow from "./pages/BrandWorkflow";
@@ -73,7 +74,7 @@ const pages: {
   },
 ];
 type DeskTool = "brand" | "wordpress";
-type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; factCheckReader?: boolean; acceptance?: string };
+type Route = { page: NavigationPage | "sample" | "login" | "register"; id?: string; newsroomId?: string; panel?: DeskTool; createNewsroom?: boolean; editorialCaseId?: string; calendarMemory?: boolean; brandReview?: boolean; brandCaseId?: string; usageLog?: boolean; factCheckReader?: boolean; acceptance?: string; calendarPlanId?: string; homeCalendarId?: string };
 
 function isAdminPage(page: string): page is AdminPage {
   return page === "users" || page === "agents" || page === "usage" || page === "operations" || page === "errors" || page === "evaluations";
@@ -104,6 +105,10 @@ function routeFromHash(): Route {
   if (requested === "newsrooms" && second === "new") return { page: "newsrooms", createNewsroom: true };
   const newsroomId = requested === "newsrooms" ? second : undefined;
   if (!requested) return { page: "home" };
+  if (requested === "home" && second === "calendar" && /^[a-f0-9]{32}$/.test(third || ""))
+    return { page: "home", homeCalendarId: third };
+  if (newsroomId && third === "calendar" && /^[a-f0-9]{32}$/.test(fourth || ""))
+    return { page: "articles", newsroomId, calendarPlanId: fourth };
   if (!newsroomId && (requested === "home" || requested === "sample" || requested === "login" || requested === "register" || requested === "newsrooms" || requested === "collaboration"))
     return { page: requested };
   const section = newsroomId ? segments[2] : requested;
@@ -237,7 +242,7 @@ export default function App() {
   const [focusSearch, setFocusSearch] = useState(false);
   const [deskTool, setDeskTool] = useState<DeskTool | null>(null);
   const openTool = deskTool ?? route.panel;
-  const hideEmptyArticleList = route.page === "articles" && !route.id && !route.panel &&
+  const hideEmptyArticleList = route.page === "articles" && !route.id && !route.panel && !route.calendarPlanId &&
     !!room && data?.articles.length === 0;
 
   useEffect(() => {
@@ -560,7 +565,8 @@ export default function App() {
             </section>
           ) : page === "home" || page === "newsrooms" ? (
             <WorkspaceHome
-              key={user.username}
+              key={`${user.username}:${route.homeCalendarId || ""}`}
+              initialCalendarId={route.homeCalendarId}
               username={user.username}
               accountName={user.displayName}
               rooms={memberships?.rooms}
@@ -662,7 +668,12 @@ export default function App() {
                     onApplied={refresh} onDirtyChange={onDirtyChange}
                     onOpenSources={() => navigateDesk("knowledge")} onOpenArticles={() => navigateDesk("articles")} />
                 : <p role="alert">Bạn cần quyền chủ tòa soạn để quản lý hồ sơ và bộ câu hỏi.</p>)}
-                {route.page === "articles" &&
+                {route.calendarPlanId && room && <CalendarTopicPage key={`${room.id}:${route.calendarPlanId}`}
+                  planId={route.calendarPlanId} newsroomId={room.id} aiConfigured={!!data.ai?.configured}
+                  canEdit={room.role !== "reviewer"} connected={connected}
+                  onCancel={() => navigate(`home/calendar/${route.calendarPlanId}`)}
+                  onOpenArticle={id => navigateDesk(`articles/${id}`)} />}
+                {route.page === "articles" && !route.calendarPlanId &&
                   (route.id === "new" ? (
                     <CreateArticlePage
                       data={data}
@@ -838,7 +849,14 @@ export default function App() {
         >
           {calendarOpen && (
             <ContentCalendar
+              newsroomId={room?.id}
               aiConfigured={data.mode === "ai-enabled"}
+              onCancel={() => setCalendarOpen(false)}
+              onReview={id => {
+                if (!room) return;
+                setCalendarOpen(false);
+                navigate(`newsrooms/${room.id}/calendar/${id}`);
+              }}
               openPrompts={() => {
                 setCalendarOpen(false);
                 navigateDesk("prompt-dedup");

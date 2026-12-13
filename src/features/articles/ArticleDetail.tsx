@@ -1046,6 +1046,8 @@ export default function ArticleDetail({
                         <div ref={documentRef}>
                           <ArticleDocument
                             article={draft}
+                            newsroomId={newsroomId}
+                            calendarRelatedArticles={article.calendarRelatedArticles}
                             status={article.status}
                             approvalCurrent={article.approvalCurrent}
                             running={running && live}

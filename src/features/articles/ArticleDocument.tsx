@@ -24,6 +24,8 @@ export default function ArticleDocument({
   reviewItems = [],
   claims = [],
   onClaim,
+  newsroomId,
+  calendarRelatedArticles = [],
 }: {
   article: Pick<
     Article,
@@ -49,6 +51,8 @@ export default function ArticleDocument({
   reviewItems?: EditorItem[];
   claims?: Claim[];
   onClaim?: (id: string) => void;
+  newsroomId?: string;
+  calendarRelatedArticles?: Article["calendarRelatedArticles"];
 }) {
   function text(value: string, location: string) {
     return value.split(/(\[\d+\])/g).map((part, index) => {
@@ -274,6 +278,20 @@ export default function ArticleDocument({
             )}
           </section>
         ))}
+        {!preview && newsroomId && calendarRelatedArticles.length > 0 && (
+          <section aria-label="Bài liên quan trong lịch">
+            <h2>Đọc thêm trong cùng lịch nội dung</h2>
+            <ul>
+              {calendarRelatedArticles.map(({ articleId, title }) => (
+                <li key={articleId}>
+                  <a href={`#newsrooms/${encodeURIComponent(newsroomId)}/articles/${encodeURIComponent(articleId)}`}>
+                    {title}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {!saved && !preview && (
           <p className="ai-disclosure">
             {article.engine === "ai"
