@@ -23,7 +23,7 @@ Ngày đối chiếu: 27/10/2026. Nguồn: [PDF đề tài, trang 15](../../../d
 | Vô hiệu duyệt khi dữ liệu đổi | [content.py](../../../backend/agent/content.py) có content/evidence hash và version; [workspace.py](../../../backend/api/workspace.py) vô hiệu báo cáo khi brand đổi. | Giữ tính nhất quán của báo cáo, nhưng không phân tích bài lệch brand voice hay sinh đề xuất cập nhật. |
 | Lưu state bền vững | [Store SQLite](../../../backend/storage/workspace.py) lưu articles/sources/metadata. | Có lưu danh sách `versions` nằm trong dữ liệu bài; chưa có API/UI restore một phiên bản hoặc workflow interrupt/resume để áp diff. |
 
-Không thấy endpoint/workflow nhập bài WordPress đã đăng, kiểm tuổi số liệu, kiểm link, tính tỷ lệ đoạn đổi, duyệt diff hoặc cập nhật bài WordPress. [Kết nối WordPress](../../../backend/wordpress.py) hiện chỉ OAuth và đọc site.
+Không thấy endpoint/workflow nhập bài WordPress đã đăng, kiểm tuổi số liệu, kiểm link, tính tỷ lệ đoạn đổi, duyệt diff hoặc cập nhật bài WordPress. [Kết nối WordPress](../../../backend/integrations/wordpress/connection.py) hiện chỉ OAuth và đọc site.
 
 ## 3. Từng tiêu chí chấp nhận
 
@@ -44,10 +44,10 @@ Không thấy endpoint/workflow nhập bài WordPress đã đăng, kiểm tuổi
 | Bài có số liệu cũ | Chưa thấy case UC-08. | Bài có mốc dữ liệu và đáp án vị trí lỗi thời; kiểm phát hiện và nguồn thay thế. |
 | Bài có link hỏng | Chưa có link checker/bộ bài lỗi link. | Case link hỏng và phản ứng đề xuất patch có lý do. |
 | Bài còn tốt, phải `keep` | Chưa có. | So trước-sau bằng hash để chứng minh không sửa vô cớ. |
-| Bài lệch brand voice mới | Có test brand đổi làm mất hiệu lực báo cáo ở [test_backend.py](../../../backend/tests/test_backend.py), chưa phải case refresh. | Thay brand voice, xác định đúng đoạn lệch và chỉ đề xuất chỉnh có căn cứ. |
+| Bài lệch brand voice mới | Có test brand đổi làm mất hiệu lực báo cáo ở [test_backend.py](../../../backend/tests/core/test_backend.py), chưa phải case refresh. | Thay brand voice, xác định đúng đoạn lệch và chỉ đề xuất chỉnh có căn cứ. |
 | Nguồn mới mâu thuẫn nguồn cũ | Fact-check có nền tảng verdict, chưa có case cập nhật bài. | Lưu cả hai nguồn, giải thích xung đột và chờ người duyệt diff. |
 
-[test_backend.py](../../../backend/tests/test_backend.py) kiểm lưu bản trước edit và report bị vô hiệu; đây là kiểm tra cấu phần, không phải bộ 5 bài cũ đạt ≥80%. [eval.py](../../../backend/eval.py) chỉ là eval nhỏ offline trên fixture, không đo UC-08.
+[test_backend.py](../../../backend/tests/core/test_backend.py) kiểm lưu bản trước edit và report bị vô hiệu; đây là kiểm tra cấu phần, không phải bộ 5 bài cũ đạt ≥80%. [eval.py](../../../backend/tools/evaluations/offline.py) chỉ là eval nhỏ offline trên fixture, không đo UC-08.
 
 ## 5. U1/U2/U3 và phần cần làm
 

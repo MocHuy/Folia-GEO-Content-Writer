@@ -39,7 +39,7 @@ API quản lý dưới `/api/research/manage/`, gồm danh sách, thống kê, c
 | `src/features/articles/ArticleDetail.tsx`, `CitationFields.tsx`, `editorial-desk.css` | Chỉ lấy phần còn lại về nút Gắn trích dẫn, nhãn/vị trí phần trích dẫn và cập nhật panel nguồn khi evidence thay đổi; phần nghiên cứu và scope đã đi ở task 1/2. |
 | `src/App.tsx`, `src/types.ts` | Nếu còn hunk đếm nguồn/kiểu phục vụ quản lý thì đưa vào cùng nơi dùng; tránh lặp hunk đã đi ở task 2. |
 | `backend/domains/knowledge/source_management.py` | Phần còn lại về sửa chủ đề, phân loại, thông tin bản lưu và dữ liệu cho màn hình quản lý; phần ingest/scope đã đi task 2. |
-| `backend/tests/test_source_management.py`, `test_article_auto_categories.py`, `test_quick_source_categories.py` | Test sửa metadata/chủ đề và bảo toàn phân loại thủ công. Hai file sau là file mới trong `backend/tests/`. |
+| `backend/tests/knowledge/test_source_management.py`, `test_article_auto_categories.py`, `test_quick_source_categories.py` | Test sửa metadata/chủ đề và bảo toàn phân loại thủ công. Hai file sau là file mới trong `backend/tests/`. |
 | `tests/e2e/source-management.spec.ts` | Cập nhật kiểm thử thao tác quản lý nguồn theo hành vi hiện tại. |
 | `tests/e2e/article-sources.config.ts`, `article-sources.spec.ts`, `fixtures/article-sources.tsx` (mới) | Fixture và kiểm tra panel nguồn của bài. Các đường dẫn rút gọn cùng gốc `tests/e2e/`. |
 | `docs/members/elaine-tran-24/README.md` | Chỉ mục dẫn tới đúng ba tài liệu bàn giao, ghi env cần bổ sung và liên hệ hỗ trợ. Stage cùng task 3 để các link đều đã tồn tại sau commit. |
@@ -48,7 +48,7 @@ API quản lý dưới `/api/research/manage/`, gồm danh sách, thống kê, c
 
 Không dùng `git add .` hoặc stage cả `backend/domains/knowledge/`. Working tree còn thay đổi UC04 (claim extraction, fact-check, revision, report, evaluation), trang admin đánh giá, tập eval/snapshot, scripts thử live và provider failover. Chúng cần task riêng; ba task ở đây không tự cho phép gom hết những file đó.
 
-Giữ ngoài các thay đổi riêng Writer/Bé Mè trong `backend/agent/writer.py`, phần không cần cho research của `context_manager.py`, `backend/llm/fallback.py`, `backend/provider.py`, `backend/contracts/llm_contracts.py`, DNS trong `docker-compose.yml`/`.env.example`, `.dirac-cache/` và file lạ tên bắt đầu `ource workflow`. Không stage `.env` hoặc dữ liệu runtime/key. Test liên quan các phần ngoài phạm vi cũng không được gom chỉ vì tên có UC02/UC04.
+Giữ ngoài các thay đổi riêng Writer/Bé Mè trong `backend/agent/writer.py`, phần không cần cho research của `context_manager.py`, `backend/llm/fallback.py`, `backend/llm/provider.py`, `backend/contracts/llm_contracts.py`, DNS trong `docker-compose.yml`/`.env.example`, `.dirac-cache/` và file lạ tên bắt đầu `ource workflow`. Không stage `.env` hoặc dữ liệu runtime/key. Test liên quan các phần ngoài phạm vi cũng không được gom chỉ vì tên có UC02/UC04.
 
 ## Kiểm tra và commit
 

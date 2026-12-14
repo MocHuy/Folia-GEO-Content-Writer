@@ -47,7 +47,7 @@ Ngày kiểm tra: 16/11/2026. Phạm vi: API và giao diện với database th�
 
 ```powershell
 conda activate se373
-python -m pytest backend/tests/test_n5_publication.py backend/tests/test_publication_v3.py backend/tests/test_newsrooms.py backend/tests/test_n5_repository.py backend/tests/test_n5_preflight.py -q
+python -m pytest backend/tests/publishing/test_n5_publication.py backend/tests/publishing/test_publication_v3.py backend/tests/newsroom/test_newsrooms.py backend/tests/storage/test_n5_repository.py backend/tests/publishing/test_n5_preflight.py -q
 $env:E2E_PYTHON = (Get-Command python).Source
 $env:E2E_BROWSER_CHANNEL = "msedge"
 npm run test:e2e

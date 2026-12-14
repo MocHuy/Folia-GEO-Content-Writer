@@ -15,13 +15,13 @@ Mỗi commit kèm một file doc. Các file test mới, E2E và các file test k
 
 Các JSON trong `evals/knowledge/miniweb/` liệt kê bên dưới là dữ liệu phụ thuộc của tính năng admin eval, cần commit để tránh lỗi thiếu dataset khi chạy ở máy khác. Chúng không phải file test runner. `data/mini-web-seed/snapshots/manifest.json` đã tracked và không sửa nên không cần add lại. `previous-suite-audit.json` và `UC2-CURATED.md` là báo cáo/tài liệu, không cần cho loader nên để ngoài.
 
-`Dockerfile` chỉ đổi gói Torch CPU sang CUDA 12.6 và assertion CUDA. `docker-compose.yml` đổi EMBEDDING_DEVICE từ cpu sang cuda và yêu cầu một GPU NVIDIA. Cả hai giữ ở máy, không add vào commit: cấu hình main tiếp tục dùng CPU, không buộc thành viên phải có GPU.
+`deploy/docker/Dockerfile.backend` chỉ đổi gói Torch CPU sang CUDA 12.6 và assertion CUDA. `docker-compose.yml` đổi EMBEDDING_DEVICE từ cpu sang cuda và yêu cầu một GPU NVIDIA. Cả hai giữ ở máy, không add vào commit: cấu hình main tiếp tục dùng CPU, không buộc thành viên phải có GPU.
 
 Không xóa file. Không commit `.env`, `.local/`, báo cáo chạy hoặc secrets. Các commit chuẩn bị trên main cục bộ, chưa push remote.
 
 ## Ghi chú file không đưa vào commit
 
-`Dockerfile` và `docker-compose.yml` không đưa vào commit vì chỉ đổi Torch CPU sang CUDA/GPU. Các báo cáo Markdown khác, test mới và E2E cũng giữ ngoài commit.
+`deploy/docker/Dockerfile.backend` và `docker-compose.yml` không đưa vào commit vì chỉ đổi Torch CPU sang CUDA/GPU. Các báo cáo Markdown khác, test mới và E2E cũng giữ ngoài commit.
 
 ## Danh sách file của commit
 

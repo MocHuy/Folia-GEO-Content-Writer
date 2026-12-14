@@ -21,7 +21,7 @@ ROOT = PROJECT_ROOT
 
 
 def complete_profile(version=1):
-    value = json.loads((ROOT / 'contracts/n2-b01/examples/valid/BrandProfile.json').read_text(encoding='utf-8'))
+    value = json.loads((ROOT / 'backend/assets/contracts/n2-b01/examples/valid/BrandProfile.json').read_text(encoding='utf-8'))
     attrs = {'description': 'Thương hiệu thử nghiệm phục vụ đồ án của nhóm.',
              'audience': 'Người pha trà tại nhà.', 'voice': 'Gần gũi, rõ ràng và cụ thể.'}
     source = {'id': 'clarification-1', 'kind': 'clarification', 'reference': 'fixture:details', 'text': '\n'.join(attrs.values())}

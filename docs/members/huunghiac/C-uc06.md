@@ -5,7 +5,7 @@ Ngày: 15/11/2026. Tài liệu đối chiếu: [UC-06](../../TongQuanDoAn/KiemTr
 ## Luồng và phạm vi
 
 - `N5API` kiểm revision và yêu cầu bài đã duyệt nội dung trước khi sinh schema. Với mode AI, nó chụp bài/brand, sau đó kiểm tra lại revision, phê duyệt và binding trước khi lưu kết quả. Gate xuất bản kiểm lại schema; duyệt nội dung và xác nhận xuất bản là các bước riêng.
-- `backend/n5_schema.py` sinh/kiểm tra tập con `Article`, `Organization`, `FAQPage` khi có FAQ gắn nguyên văn và `HowTo` khi có các bước gắn theo thứ tự. `author`/`publisher` lấy từ brand kit; ngày dùng `createdAt` và `contentModifiedAt`, hoặc dùng ngày tạo khi chưa có ngày sửa.
+- `backend/domains/publishing/schema.py` sinh/kiểm tra tập con `Article`, `Organization`, `FAQPage` khi có FAQ gắn nguyên văn và `HowTo` khi có các bước gắn theo thứ tự. `author`/`publisher` lấy từ brand kit; ngày dùng `createdAt` và `contentModifiedAt`, hoặc dùng ngày tạo khi chưa có ngày sửa.
 - Thay profile schema làm mất hiệu lực các bài qua `invalidate`; test tích hợp kiểm revision cũ, sửa nội dung, schema sai và thay profile. Việc đổi tòa soạn và cách trạng thái hiển thị trong giao diện vẫn cần kiểm tra đầu cuối ở đợt D.
 - Bộ này không hỗ trợ trường rating/review kể cả khi có dữ liệu thật; không thêm các trường đó từ suy đoán. Cần quyết định mở rộng tập con nếu nhóm có yêu cầu dữ liệu thực tế.
 
@@ -14,10 +14,10 @@ Ngày: 15/11/2026. Tài liệu đối chiếu: [UC-06](../../TongQuanDoAn/KiemTr
 Chạy tại thư mục repo sau `conda activate se373`:
 
 ```powershell
-python -m backend.eval_n5_schema
+python -m backend.tools.evaluations.eval_n5_schema
 ```
 
-Runner in JSON chứa kết quả từng case, JSON-LD, lỗi validation, số lần sửa và tổng hợp. Có thể lưu bằng `python -m backend.eval_n5_schema | Set-Content -Encoding utf8 .local/uc06-eval.json` sau khi tạo thư mục `.local` nếu chưa có. Không đọc `.env` hay gọi provider.
+Runner in JSON chứa kết quả từng case, JSON-LD, lỗi validation, số lần sửa và tổng hợp. Có thể lưu bằng `python -m backend.tools.evaluations.eval_n5_schema | Set-Content -Encoding utf8 .local/uc06-eval.json` sau khi tạo thư mục `.local` nếu chưa có. Không đọc `.env` hay gọi provider.
 
 | Tình huống | Kết quả |
 | --- | --- |
@@ -31,7 +31,7 @@ Runner in JSON chứa kết quả từng case, JSON-LD, lỗi validation, số l
 
 Kết quả: **9/9 case đạt**, **6/6 case kỳ vọng hợp lệ** hợp lệ; trong các output được chấp nhận phép so sánh với bản chuẩn fixture đếm **0 trường/giá trị sai nguồn**. Số lần sửa tối đa quan sát được: **2**. Đây là tập nhỏ tự tạo; phép so sánh dùng cùng logic `build` với validator nên không phải phép đo độc lập về khả năng chống bịa hay chất lượng AI.
 
-Kiểm thử liên quan: `python -m pytest backend/tests/test_n5_schema.py backend/tests/test_n5_publication.py backend/tests/test_publication_v3.py -q` → **53 passed**; có cảnh báo deprecation Starlette TestClient. Các test dùng fixture/mock. Kiểm tra dự án: `npm test` đạt 992, bỏ qua 1; `npm run eval` đạt; `npm run build` thành công nhưng cảnh báo Node 22.11.0 thấp hơn mức Vite yêu cầu (22.12+).
+Kiểm thử liên quan: `python -m pytest backend/tests/publishing/test_n5_schema.py backend/tests/publishing/test_n5_publication.py backend/tests/publishing/test_publication_v3.py -q` → **53 passed**; có cảnh báo deprecation Starlette TestClient. Các test dùng fixture/mock. Kiểm tra dự án: `npm test` đạt 992, bỏ qua 1; `npm run eval` đạt; `npm run build` thành công nhưng cảnh báo Node 22.11.0 thấp hơn mức Vite yêu cầu (22.12+).
 
 ## Việc còn lại
 

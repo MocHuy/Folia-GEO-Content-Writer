@@ -5,7 +5,7 @@ Commit đầu `cf669ee` đã đưa các module tìm kiếm vào repo. Commit b�
 ## Thay đổi và lý do
 
 - `backend/agent/workflow.py`: nối sinh truy vấn, discovery, research, chọn nguồn, tổng hợp, checkpoint và ngân sách theo giai đoạn. Chỉ nguồn được chọn mới gắn vào bài.
-- `backend/runtime.py`, `backend/api/views.py`: lưu và trả sự kiện công khai, evidence đang được chọn và yêu cầu dừng; không trả checkpoint nội bộ.
+- `backend/core/runtime.py`, `backend/api/views.py`: lưu và trả sự kiện công khai, evidence đang được chọn và yêu cầu dừng; không trả checkpoint nội bộ.
 - `backend/api/articles.py`: kiểm tra câu hỏi mục tiêu, dừng/chạy tiếp và thử lại domain lỗi tạm thời.
 - `src/features/articles/ArticleComposer.tsx`, `ArticleActivity.tsx`, `ArticleDetail.tsx`, `articleAgents.ts`, `state.ts`, `editorial-desk.css`, `src/components.tsx`, `src/types.ts`: nhập câu hỏi, hiện tiến độ hai giai đoạn và trạng thái ngân sách/dừng. Các hunk về scope và quản lý nguồn đã được chia sang commit tương ứng.
 - `src/features/research/SourceDiscovery.tsx`: đồng bộ thao tác khám phá nguồn với URL và policy hiện tại.

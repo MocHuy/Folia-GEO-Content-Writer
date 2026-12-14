@@ -298,7 +298,7 @@ def validate_contract(kind, value, *, brand=None, prompts=None, config=None):
 
 
 if __name__ == '__main__':
-    target = Path(__file__).resolve().parents[2] / 'contracts/n2-b01'
+    target = Path(__file__).resolve().parents[2] / 'backend/assets/contracts/n2-b01'
     target.mkdir(parents=True, exist_ok=True)
     for name, schema in SCHEMAS.items():
         (target / f'{name}.schema.json').write_text(json.dumps(schema, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

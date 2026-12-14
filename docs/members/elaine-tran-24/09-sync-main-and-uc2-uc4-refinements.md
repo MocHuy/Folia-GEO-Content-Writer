@@ -6,7 +6,7 @@ Ngày 13/12/2026. Ghi nhận các thay đổi local được giữ lại trong �
 
 1. Lưu toàn bộ thay đổi tracked và untracked bằng stash `codex-backup-before-origin-main-2026-12-13`, hash `1fb4cb735fcd46f63412317c4362afd914ba2238`. Giữ nguyên stash dự phòng sau khi áp lại.
 2. Fetch `origin/main`, fast-forward main từ `b39bb3a` lên `f4b049f`. Remote bổ sung bảo mật tài khoản, xử lý brief và hồ sơ thương hiệu, giao diện mobile, nguồn bài viết và các kiểm tra liên quan. Các file đã có trong commit remote không cần add lại.
-3. Áp lại stash lên main mới. `backend/tests/test_source_management.py` và `src/features/articles/ArticleDetail.tsx` gộp tự động. Chỉ `src/features/admin/AdminReports.tsx` có xung đột nội dung.
+3. Áp lại stash lên main mới. `backend/tests/knowledge/test_source_management.py` và `src/features/articles/ArticleDetail.tsx` gộp tự động. Chỉ `src/features/admin/AdminReports.tsx` có xung đột nội dung.
 4. Người dùng đồng ý giữ component kết quả UC-01/UC-07 mới từ origin, thêm kết quả UC-04 local và cho nút tải lại cập nhật cả hai nguồn dữ liệu. Không thay thế toàn bộ file bằng một phía.
 5. Chọn code tính năng và tài liệu này cho phạm vi git add. Giữ Docker, test cục bộ và báo cáo phụ ngoài index, không xóa các file đó. Không commit hoặc push trong đợt này.
 
@@ -39,7 +39,7 @@ File tài liệu thêm: chính file `09-sync-main-and-uc2-uc4-refinements.md`. K
 
 ## Phạm vi không add
 
-- `Dockerfile`, `docker-compose.yml`: thay đổi CUDA/GPU riêng của máy.
+- `deploy/docker/Dockerfile.backend`, `docker-compose.yml`: thay đổi CUDA/GPU riêng của máy.
 - Các thay đổi trong `backend/tests/` và các file E2E mới `tests/e2e/claim-review.config.ts`, `tests/e2e/claim-review.spec.ts`, `tests/e2e/fixtures/claim-review.tsx`: giữ cục bộ trong đợt chuẩn bị này. Không kết luận mọi test này đều thừa về mặt kỹ thuật.
 - `docs/uc4-review-audit.md`, `docs/uc4-writer-revision.md`, `evals/knowledge/miniweb/UC2-CURATED.md`, `evals/knowledge/miniweb/previous-suite-audit.json`: ghi chú/báo cáo phụ, không phải phụ thuộc runtime mới.
 - `.env`, `.local/`, file build, cache và báo cáo kiểm tra không thuộc phạm vi commit.

@@ -114,7 +114,7 @@ def main():
     parser.add_argument('--export-contracts', action='store_true')
     args = parser.parse_args()
     result = run_demo()
-    root = Path('contracts/n4') if args.export_contracts else Path('.local/n4-demo')
+    root = Path('backend/assets/contracts/n4') if args.export_contracts else Path('.local/n4-demo')
     root.mkdir(parents=True, exist_ok=True)
     files = {'sample.json': sample(), 'article.fixture.json': result}
     if args.export_contracts:

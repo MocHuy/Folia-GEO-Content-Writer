@@ -7,11 +7,12 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 
-COPY index.html vite.config.ts tsconfig.json ./
+COPY index.html tsconfig.json ./
+COPY config ./config
 COPY src ./src
 COPY public ./public
 COPY data/runtime ./data/runtime
-COPY contracts ./contracts
+COPY backend/assets/contracts ./backend/assets/contracts
 
 # Mở cổng Vite dev server
 EXPOSE 5173

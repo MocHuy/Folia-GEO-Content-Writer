@@ -30,6 +30,6 @@ Tiêu chí hỗ trợ theo đoạn nguồn tham khảo cách đặt vấn đề 
 
 ## Kiểm tra
 
-`backend/tests/test_supplemental_research.py` dùng stub, không đọc `.env` hay gọi provider. Bao phủ tìm được nguồn, không có nguồn, nguồn bác bỏ, hết ngân sách, ngoài phạm vi, vòng lặp, snapshot, trích dẫn và việc Đậu không sửa nội dung. Test trình duyệt kiểm tra hiển thị lý do và trạng thái chưa rõ. Đây là kiểm thử hợp đồng; không trình bày tỷ lệ test qua là độ chính xác của AI. Đo citation precision/recall và độ đúng verdict thực tế cần bộ khẳng định được người đánh giá gắn nhãn riêng, giữ ngoài đầu vào runtime.
+`backend/tests/agent/test_supplemental_research.py` dùng stub, không đọc `.env` hay gọi provider. Bao phủ tìm được nguồn, không có nguồn, nguồn bác bỏ, hết ngân sách, ngoài phạm vi, vòng lặp, snapshot, trích dẫn và việc Đậu không sửa nội dung. Test trình duyệt kiểm tra hiển thị lý do và trạng thái chưa rõ. Đây là kiểm thử hợp đồng; không trình bày tỷ lệ test qua là độ chính xác của AI. Đo citation precision/recall và độ đúng verdict thực tế cần bộ khẳng định được người đánh giá gắn nhãn riêng, giữ ngoài đầu vào runtime.
 
 Thay đổi áp dụng cho lần viết hoặc kiểm lại tiếp theo; không tự sửa bài và dữ liệu đã lưu.

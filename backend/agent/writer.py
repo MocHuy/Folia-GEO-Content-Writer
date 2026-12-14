@@ -10,7 +10,7 @@ from .writer_contracts import META_DESCRIPTION, OUTLINE, draft_batch_request_sch
 
 
 def load_skills():
-    return '\n'.join((ROOT / 'skills' / name / 'SKILL.md').read_text(encoding='utf-8')
+    return '\n'.join((ROOT / 'backend/assets/skills' / name / 'SKILL.md').read_text(encoding='utf-8')
                      for name in ['brand-voice', 'geo-outline'])
 
 

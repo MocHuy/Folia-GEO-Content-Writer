@@ -16,11 +16,11 @@ Khi bàn giao UC-06, UC-10 và UC-11, cập nhật bản đồ mã nguồn bên 
 | File cũ | Hàm hoặc nghiệp vụ đã thay | File mới và chức năng | Nơi gọi hiện tại | Phần còn dùng hoặc đề xuất bỏ |
 | --- | --- | --- | --- | --- |
 | backend/agent/content.py | Facade reasons/can_approve, invalidate/touch | domains/editorial/approval_gate.py, units.py và shared/crypto_utils.py | N5API, workflow/verification và caller cũ | Giữ facade còn được gọi |
-| backend/n5_api.py | Dispatch và điều phối duyệt/schema/job | domains/publishing/publishing_service.py tách binding/gate | api/routers/publications.py chọn request.state.services.n5 | Giữ; chưa thay thế toàn bộ file |
-| backend/n5_repository.py | capture/record/audit/enqueue/claim/finish/recover | Chưa có repo thay thế toàn bộ | Store và N5API theo tòa soạn | Giữ; bảng audit là n5_audit |
-| backend/n5_wordpress.py | target/render/read/write/result | Chưa có adapter thay thế | N5API.posts; wordpress.py quản lý OAuth | Giữ; lease thuộc repository |
+| backend/api/publishing.py | Dispatch và điều phối duyệt/schema/job | domains/publishing/publishing_service.py tách binding/gate | api/routers/publications.py chọn request.state.services.n5 | Giữ; chưa thay thế toàn bộ file |
+| backend/storage/publication_repository.py | capture/record/audit/enqueue/claim/finish/recover | Chưa có repo thay thế toàn bộ | Store và N5API theo tòa soạn | Giữ; bảng audit là n5_audit |
+| backend/integrations/wordpress/posts.py | target/render/read/write/result | Chưa có adapter thay thế | N5API.posts; wordpress.py quản lý OAuth | Giữ; lease thuộc repository |
 | src/pages/ArticleDetail.tsx | Ghép giao diện báo cáo/xuất bản | src/features/articles/PublicationPanel.tsx | ArticleDetail render PublicationPanel | Giữ shell và component |
-| backend/provider.py | configured_client và facade tương thích | backend/llm/config.py, client.py, cleaner.py và contracts/llm_contracts.py | __main__, workflow/service/trial | Giữ facade; rà caller trước khi bỏ |
+| backend/llm/provider.py | configured_client và facade tương thích | backend/llm/config.py, client.py, cleaner.py và backend/assets/contracts/llm_contracts.py | __main__, workflow/service/trial | Giữ facade; rà caller trước khi bỏ |
 
 
 ## 1. Mục tiêu Nghiệp vụ của Domain
@@ -50,9 +50,9 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
 | Thành phần | Vị trí File | Chức năng Kỹ thuật |
 |---|---|---|
 | **Frontend** | `src/features/articles/PublicationPanel.tsx`<br>`src/features/articles/ArticleDetail.tsx`<br>`src/App.tsx` | Màn hình xem trước JSON-LD, nút gửi duyệt, nút phê duyệt của Reviewer, trạng thái kết nối WordPress |
-| **API Endpoints** | `backend/n5_api.py` | `POST /api/articles/{id}/schema`<br>`GET /api/articles/{id}/schema`<br>`POST /api/articles/{id}/submit`<br>`POST /api/articles/{id}/decide`<br>`POST /api/articles/{id}/publication`<br>`POST /api/publication-jobs/{id}/confirm` |
-| **Core Logic** | `backend/n5_schema.py`<br>`backend/n5_wordpress.py`<br>`backend/n5_repository.py`<br>`backend/n5_contracts.py` | Engine sinh JSON-LD, client gọi WordPress API, quản lý trạng thái job xuất bản, lưu trữ audit log |
-| **Kiểm thử** | `backend/tests/test_n5_schema.py`<br>`backend/tests/test_n5_publication.py`<br>`backend/tests/test_n5_repository.py`<br>`backend/tests/test_wordpress.py` | Kiểm thử validator JSON-LD, quy trình gửi duyệt, khóa chống trùng xuất bản, từ chối tự duyệt bài |
+| **API Endpoints** | `backend/api/publishing.py` | `POST /api/articles/{id}/schema`<br>`GET /api/articles/{id}/schema`<br>`POST /api/articles/{id}/submit`<br>`POST /api/articles/{id}/decide`<br>`POST /api/articles/{id}/publication`<br>`POST /api/publication-jobs/{id}/confirm` |
+| **Core Logic** | `backend/domains/publishing/schema.py`<br>`backend/integrations/wordpress/posts.py`<br>`backend/storage/publication_repository.py`<br>`backend/domains/publishing/contracts.py` | Engine sinh JSON-LD, client gọi WordPress API, quản lý trạng thái job xuất bản, lưu trữ audit log |
+| **Kiểm thử** | `backend/tests/publishing/test_n5_schema.py`<br>`backend/tests/publishing/test_n5_publication.py`<br>`backend/tests/storage/test_n5_repository.py`<br>`backend/tests/integrations/test_wordpress.py` | Kiểm thử validator JSON-LD, quy trình gửi duyệt, khóa chống trùng xuất bản, từ chối tự duyệt bài |
 
 ---
 
@@ -68,4 +68,4 @@ Xem [baseline, đường gọi theo tòa soạn và contract chờ xác nhận](
 
 ## Nền tảng MCP đợt E
 
-`backend/mcp_gateway/` bọc retrieval, research, similarity, JSON-LD validator và N5API bằng SDK MCP qua stdio; contracts ở `contracts/mcp-v1/`. Các service hiện có tiếp tục được dùng; chưa chuyển workflow agent sang MCP. Xem [hướng dẫn và phần cần phối hợp](../../members/huunghiac/E-mcp.md).
+`backend/mcp_gateway/` bọc retrieval, research, similarity, JSON-LD validator và N5API bằng SDK MCP qua stdio; contracts ở `backend/assets/contracts/mcp-v1/`. Các service hiện có tiếp tục được dùng; chưa chuyển workflow agent sang MCP. Xem [hướng dẫn và phần cần phối hợp](../../members/huunghiac/E-mcp.md).

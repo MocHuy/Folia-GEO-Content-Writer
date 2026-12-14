@@ -33,7 +33,7 @@ Mục đo bằng code (độ dài, heading, mật độ từ khóa...) **phải 
 | 2 | Mục rule cho kết quả giống nhau 100% khi chạy lại. | **Một phần** | Hàm `draft_issues` là code tất định theo cùng nội dung/brand; tests có một số gate/contract. | Chưa có bộ rule Editor, test chạy lại toàn checklist và số đo 100%. Không lấy tính tất định của vài guard làm nghiệm thu cả Editor. |
 | 3 | LLM judge đồng thuận với chấm tay ≥80% trên 10 bài. | **Chưa có** | Fact-checker trả score/summary nhưng không có rubric Editor. | 10 bài, nhãn chấm tay, judge rubric và phép tính agreement. |
 | 4 | Bắt ≥80% lỗi cài sẵn trên 10 bài; finding đúng heading/đoạn. | **Chưa có** | [gold.json](../../../evals/gold.json) không có bộ 10 bài Editor; `review.issues` là chuỗi, không có location. | Bộ bài lỗi và đáp án; finding có vị trí; đo recall lỗi theo nhóm. |
-| 5 | Editor không có tool ghi; vòng lặp có giới hạn và coordination trace. | **Một phần** | Provider từ chối tool call ([provider.py](../../../backend/provider.py)); workflow có budget, rewrite có giới hạn, [events.py](../../../backend/agent/events.py) ghi node. | Chưa có Editor riêng với quyền chỉ đọc và vòng phối hợp Writer ↔ Editor có trace đầy đủ. Trần tối đa 2 vòng không đòi chạy đủ 2 nếu bài đã đạt. |
+| 5 | Editor không có tool ghi; vòng lặp có giới hạn và coordination trace. | **Một phần** | Provider từ chối tool call ([provider.py](../../../backend/llm/provider.py)); workflow có budget, rewrite có giới hạn, [events.py](../../../backend/agent/events.py) ghi node. | Chưa có Editor riêng với quyền chỉ đọc và vòng phối hợp Writer ↔ Editor có trace đầy đủ. Trần tối đa 2 vòng không đòi chạy đủ 2 nếu bài đã đạt. |
 
 ## 4. Năm eval case tối thiểu
 
@@ -41,7 +41,7 @@ Mục đo bằng code (độ dài, heading, mật độ từ khóa...) **phải 
 | --- | --- | --- |
 | Bài đạt phải pass | Chưa có Editor verdict `pass`. Score fixture hoặc score batch Fact-checker không đủ. | Bài gold đạt đủ 4 nhóm, review từng rule và verdict đúng ngưỡng đã chọn. |
 | Bài thiếu answer-first | Prompt/skill khuyến khích answer-first, chưa có rule/judge Editor phát hiện. | Lỗi đúng H2/đoạn; rule/LLM có rubric và suggestion. |
-| Bài nhồi keyword | [geo-outline](../../../skills/geo-outline/SKILL.md) dặn không nhồi, chưa có bộ đếm mật độ trong Editor. | Kiểm mật độ tất định, feedback và chấm lại sau Writer sửa. |
+| Bài nhồi keyword | [geo-outline](../../../backend/assets/skills/geo-outline/SKILL.md) dặn không nhồi, chưa có bộ đếm mật độ trong Editor. | Kiểm mật độ tất định, feedback và chấm lại sau Writer sửa. |
 | Bài trùng tiêu đề bài đã có | Chưa thấy lookup tiêu đề/site uniqueness trong Editor. | Kho bài site, normalized comparison và finding trỏ title. |
 | Bài chê bai đối thủ | Chưa thấy moderation/checklist hoặc judge rubric tương ứng. | Bài lỗi có đối thủ hư cấu, finding tuân thủ và chặn pass. |
 

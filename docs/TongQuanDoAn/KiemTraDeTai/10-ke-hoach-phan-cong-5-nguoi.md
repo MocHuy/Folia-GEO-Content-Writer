@@ -282,7 +282,7 @@ Mỗi hợp đồng có schema, JSON ví dụ và lỗi. Route tương lai chố
 | --- | --- | --- |
 | **N1** | Khung `src/App.tsx`, điều hướng/page composition, shared types/control/client, global styles và host preview | Điều phối file chung; ghép component và hoàn thiện thiết kế, không nhận làm toàn bộ FE module |
 | **N2** | Service brand/prompt, visibility, `backend/api/measurements.py`; component/adapter/fixture/style FE của thương hiệu, prompt và phép đo | N5 review route/lưu job; N3 cung cấp retrieval; N1 ghép FE |
-| **N3** | `backend/research*.py`, `backend/agent/retrieval.py`, `verification.py`; component/adapter/fixture/style FE nguồn và ClaimReport | Cung cấp checker/retrieval để N4 ghép workflow; N1 ghép FE |
+| **N3** | `backend/domains/knowledge/research*.py`, `backend/agent/retrieval.py`, `verification.py`; component/adapter/fixture/style FE nguồn và ClaimReport | Cung cấp checker/retrieval để N4 ghép workflow; N1 ghép FE |
 | **N4** | `backend/agent/writing.py`, `workflow.py`, skills viết/Editor, adapter model; component/adapter/fixture/style FE dàn ý/bản thảo/Editor | Provider/trace dùng chung thống nhất với N2/N3; reuse trình sửa bài, N1 ghép FE |
 | **N5** | `backend/app.py`, dispatcher API, `auth.py`, `storage/`, `wordpress.py`, gate trong `agent/content.py`; panel FE tối thiểu JSON-LD/lỗi/trạng thái CMS | Điều phối migration/quyền/commit, review route các cụm; N1 làm màn duyệt tổng thể |
 | **Cả nhóm** | Test/dataset/eval/tài liệu phần mình | Tách file theo UC, đáp án kiểm tra chéo |

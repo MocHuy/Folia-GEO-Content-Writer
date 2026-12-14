@@ -1,5 +1,5 @@
 import { useState } from "react";
-import fixture from "../../../contracts/n4/article.fixture.json";
+import fixture from "../../../backend/assets/contracts/n4/article.fixture.json";
 import type { Article } from "../../types";
 import ArticleDocument from "../articles/ArticleDocument";
 import OutlinePanel from "../articles/OutlinePanel";

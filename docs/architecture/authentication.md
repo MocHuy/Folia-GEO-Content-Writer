@@ -27,8 +27,8 @@ Tài khoản theo quy tắc cũ vẫn đăng nhập và được mời vào tòa
 
 ## Lưu trữ và tương thích
 
-`backend/account_security.py` quản lý chính sách, PBKDF2-SHA256 600.000 vòng, throttle và mã khôi phục.
-`backend/auth.py` giữ account facade, cookie và các route. `backend/web_security.py` kiểm origin và yêu cầu HTTPS.
+`backend/security/account_security.py` quản lý chính sách, PBKDF2-SHA256 600.000 vòng, throttle và mã khôi phục.
+`backend/security/auth.py` giữ account facade, cookie và các route. `backend/security/web_security.py` kiểm origin và yêu cầu HTTPS.
 
 Salt ngẫu nhiên riêng cho từng tài khoản. Bảng `auth_password_meta` lưu số vòng hash; tài khoản cũ không có metadata
 được kiểm với 260.000 vòng và nâng lên 600.000 khi đăng nhập đúng. Không thay thuật toán kiểm tra một cách làm mất
@@ -67,7 +67,7 @@ TRUSTED_PROXY_IPS=127.0.0.1
 
 ## Kiểm tra offline
 
-`backend/tests/test_account_security.py` kiểm nâng hash cũ, salt riêng, mật khẩu yếu, throttle qua restart,
+`backend/tests/security/test_account_security.py` kiểm nâng hash cũ, salt riêng, mật khẩu yếu, throttle qua restart,
 đổi mật khẩu/thu hồi phiên, mã khôi phục một lần và concurrent replay, quyền admin, hạn mã, origin và HTTPS.
 `tests/e2e/account-security.spec.ts` kiểm đăng ký/lưu mã, đổi mật khẩu, khôi phục, thông báo 429 và admin cấp mã.
 Các fixture tạo tài khoản mới của test khác dùng mật khẩu dài hơn; fixture mặc định `123` không đổi.

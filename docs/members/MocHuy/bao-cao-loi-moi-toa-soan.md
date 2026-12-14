@@ -18,7 +18,7 @@
 | [App.tsx](../../../src/App.tsx) | Gắn chuông vào thanh đầu trang, nút Thành viên vào màn hình bài viết và điều hướng sau khi chấp nhận. |
 | [Newsrooms.tsx](../../../src/features/dashboard/Newsrooms.tsx), [Profile.tsx](../../../src/features/dashboard/Profile.tsx), [WorkspaceHome.tsx](../../../src/features/dashboard/WorkspaceHome.tsx) | Gắn nút trên danh sách tòa soạn, hiện vai trò Cộng tác viên và dẫn đến tên tài khoản trong Hồ sơ. |
 | [dashboard.css](../../../src/features/dashboard/dashboard.css) | Bỏ kiểu trình bày của nút sao chép tên tài khoản cũ trên Trang chủ. |
-| [newsrooms.py](../../../backend/newsrooms.py) | Tìm người nhận theo tên tài khoản, lưu lời mời và kiểm quyền trước khi tạo membership. |
+| [newsrooms.py](../../../backend/domains/newsroom/service.py) | Tìm người nhận theo tên tài khoản, lưu lời mời và kiểm quyền trước khi tạo membership. |
 
 ## Kiểm thử với hai tài khoản
 

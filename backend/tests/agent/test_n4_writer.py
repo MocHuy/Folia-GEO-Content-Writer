@@ -817,10 +817,10 @@ def test_edit_checks_version_and_updates_metadata_and_faq(tmp_path, section_coun
 def test_exported_contracts_and_samples_match():
     from pathlib import Path
     for name, schema in [('OutlinePlan', OUTLINE), ('ArticleDraft', DRAFT), ('EditorJudge', JUDGE)]:
-        exported = json.loads(Path(f'contracts/n4/{name}.schema.json').read_text(encoding='utf-8'))
+        exported = json.loads(Path(f'backend/assets/contracts/n4/{name}.schema.json').read_text(encoding='utf-8'))
         assert exported == schema
         Draft202012Validator.check_schema(exported)
-    data = json.loads(Path('contracts/n4/sample.json').read_text(encoding='utf-8'))
+    data = json.loads(Path('backend/assets/contracts/n4/sample.json').read_text(encoding='utf-8'))
     validate_outline(data['outline'], data['outline']['target_prompts'])
     validate_draft(data['draft'], data['outline'], data['sources'])
 

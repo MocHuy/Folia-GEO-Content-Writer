@@ -63,9 +63,9 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
 Các module dùng chung bao gồm:
 - **LLM Gateway:** `backend/llm/` (Nghĩa làm chủ).
 - **Storage Engine:** `backend/storage/` (Huy làm chủ).
-- **Hybrid Retrieval:** `backend/retrieval/` (Dương làm chủ).
+- **Hybrid Retrieval:** `backend/domains/knowledge/retrieval/` (Dương làm chủ).
 - **Workflow State Machine:** `backend/agent/workflow.py` (Quỳnh làm chủ).
-- **Shared Contracts:** `contracts/` và `backend/contracts/`.
+- **Shared Contracts:** `backend/assets/contracts/` và `backend/contracts/`.
 
 **Quy tắc thay đổi:**
 1. **Cấm sửa trực tiếp:** Không được tự ý sửa đổi hàm hoặc thay đổi kiểu dữ liệu của module dùng chung khi chưa có sự đồng ý của Owner module đó.

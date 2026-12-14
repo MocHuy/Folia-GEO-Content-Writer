@@ -2,7 +2,7 @@
 
 **Owner Kỹ thuật Chính:** Lai Mộc Huy (`MocHuy`)  
 **Người Phối hợp:** Đặng Bá Đông (`donguit2006`)  
-**Mã nguồn Triển khai:** [`backend/agent/content.py`](../../backend/agent/content.py), [`backend/n5_api.py`](../../backend/n5_api.py)
+**Mã nguồn Triển khai:** [`backend/agent/content.py`](../../backend/agent/content.py), [`backend/api/publishing.py`](../../backend/api/publishing.py)
 
 ---
 
@@ -27,8 +27,8 @@ Server Approval Gate là **chốt chặn an toàn nghiệp vụ tối cao (Highe
 ## 2. Kiểm thử Tự động Bảo vệ Gate
 
 Bộ kiểm thử tự động nghiêm ngặt đã được thiết lập để đảm bảo không ai có thể vô tình làm vô hiệu hóa Gate:
-- `backend/tests/test_backend.py:test_gate_rejects_bad_claim`
-- `backend/tests/test_backend.py:test_gate_rejects_draft`
-- `backend/tests/test_backend.py:test_tamper_revokes_preview`
-- `backend/tests/test_n5_publication.py:test_missing_or_stale_artifact_blocks_before_any_cms_call`
+- `backend/tests/core/test_backend.py:test_gate_rejects_bad_claim`
+- `backend/tests/core/test_backend.py:test_gate_rejects_draft`
+- `backend/tests/core/test_backend.py:test_tamper_revokes_preview`
+- `backend/tests/publishing/test_n5_publication.py:test_missing_or_stale_artifact_blocks_before_any_cms_call`
 

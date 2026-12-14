@@ -7,8 +7,8 @@ Ba ca bổ sung: `current-four-facts` phải trích đúng bốn dữ kiện và
 ## Chạy offline
 
 ```powershell
-.venv/Scripts/python.exe -X utf8 -m backend.eval_briefs
-.venv/Scripts/python.exe -X utf8 -m backend.eval_briefs --predictions .local/brief-predictions.json
+.venv/Scripts/python.exe -X utf8 -m backend.tools.evaluations.eval_briefs
+.venv/Scripts/python.exe -X utf8 -m backend.tools.evaluations.eval_briefs --predictions .local/brief-predictions.json
 ```
 
 Lệnh đầu kiểm kê dataset/rubric, chưa chấm output. Lệnh sau chỉ đọc kết quả **đã ghi nhận**, không tạo kết quả hay gọi provider. Không có bản output model thật trong repo. Mẫu định dạng file predictions:
@@ -59,6 +59,6 @@ Ví dụ minh họa giới hạn đã kiểm bằng stub: brief nói “không b
 ## Phân tách dữ liệu
 
 - Model chỉ được nhận brief của một ca, không nhận `expected`, rubric, ID/category hay đáp án.
-- CLI `backend.brief_trial` không import evaluator/dataset; người chạy có chủ đích chuẩn bị **một** brief UTF-8 riêng sau khi đã được phép gửi dữ liệu.
+- CLI `backend.tools.trials.brief_trial` không import evaluator/dataset; người chạy có chủ đích chuẩn bị **một** brief UTF-8 riêng sau khi đã được phép gửi dữ liệu.
 - Output, đánh giá người chấm và báo cáo lần chạy để trong ignored `.local/`; không ghi secret vào output hoặc commit brief riêng tư.
 - `npm.cmd run eval` giữ nguyên eval fixture offline hiện có; không chạy bộ này qua provider. `npm.cmd test` chỉ chạy unit tests bằng stub/MockTransport.

@@ -30,7 +30,7 @@ Có [brand kit Hiên Trà](../../../data/brand/profile.json), dữ liệu brand 
 
 | # | Yêu cầu trong PDF | Đã có trong repo | Thiếu / trạng thái |
 | --- | --- | --- | --- |
-| 1 | 100% đầu ra đúng schema; sai thì tự sửa tối đa 2 lần, quá giới hạn báo lỗi rõ. | [provider.py](../../../backend/provider.py) có JSON Schema và lỗi an toàn dùng chung cho luồng khác. | **Chưa có** schema và loop UC-01; không thể tính validation của writer là đạt UC này. |
+| 1 | 100% đầu ra đúng schema; sai thì tự sửa tối đa 2 lần, quá giới hạn báo lỗi rõ. | [provider.py](../../../backend/llm/provider.py) có JSON Schema và lỗi an toàn dùng chung cho luồng khác. | **Chưa có** schema và loop UC-01; không thể tính validation của writer là đạt UC này. |
 | 2 | Mỗi brand ≥30 prompt, đủ 4 intent, mỗi intent ≥15%. | Form tạo bài có trường intent của một bài. | **Chưa có** tập ≥30 prompt hoặc validator phân bố intent. |
 | 3 | Khử trùng tự động; mọi cặp embedding có cosine similarity <0,9. | Không thấy embedding/similarity cho prompt. | **Chưa có** bộ khử trùng và bằng chứng đo. |
 | 4 | Chỉ navigational chứa tên brand; tổng `mentions_brand=true` ≤10%. | 8 câu cố định không tạo các trường/validator này. | **Chưa có** luật kiểm tên/alias brand theo intent và tỉ lệ. |

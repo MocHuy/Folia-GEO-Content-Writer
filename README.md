@@ -7,13 +7,12 @@
 [Đề bài SE373](docs/TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf) · [Rubric đánh giá đồ án cuối kỳ v3](docs/TongQuanDoAn/2026-10-06_rubric_danh_gia_do_an_cuoi_ky.md.pdf)
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-18.3-61DAFB.svg?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg?style=for-the-badge&logo=react&logoColor=black)](https://reactjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6.svg?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Database](https://img.shields.io/badge/Database-PostgreSQL%2016-336791.svg?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![AI Gateway](https://img.shields.io/badge/UIT_LLM-Gemma%20%7C%20Qwen-8E75C2.svg?style=for-the-badge&logo=google&logoColor=white)](https://uit.edu.vn)
-[![Vite](https://img.shields.io/badge/Vite-6.0-646CFF.svg?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF.svg?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 
 [Giới Thiệu](#gioi-thieu-overview) • [Mô Hình Vận Hành](#mo-hinh-van-hanh--cong-tac-how-it-works) • [Tính Năng Nổi Bật](#tinh-nang-noi-bat-key-features) • [Kiến Trúc Hệ Thống](#kien-truc-he-thong-system-architecture) • [Cấu Trúc Thư Mục](#cau-truc-du-an-project-structure) • [Cài Đặt & Khởi Chạy](#huong-dan-cai-dat-va-khoi-chay) • [Tài Khoản Thử Nghiệm](#tai-khoan-thu-nghiem-demo-accounts) • [Tổng Quan API](#tong-quan-api-api-overview) • [Kiểm Thử & Đánh Giá](#kiem-thu--danh-gia-testing--evaluation)
@@ -27,12 +26,6 @@
 Người dùng ngày càng tìm câu trả lời trên ChatGPT, Gemini, Perplexity hoặc Google AI Overviews. GEO (Generative Engine Optimization) hướng đến việc thương hiệu được AI nhắc đến (*mention*) và website được AI trích dẫn (*citation*). SEO vẫn là nền để hệ thống truy xuất web tìm thấy nội dung.
 
 Folia hỗ trợ nghiên cứu nguồn, viết và kiểm chứng bài tiếng Việt theo thương hiệu, rồi đưa bản thảo vào luồng duyệt và xuất bản.
-
-- **Nghiên cứu tài liệu đa nguồn (Hybrid RAG):** Kết hợp tìm kiếm từ khóa BM25 tiếng Việt và tìm kiếm ngữ nghĩa Dense Vector, tự động phân hạng nguồn tin cậy (Trust Tiers A/B/C) và chống trùng lặp dữ liệu.
-- **Tạo nội dung chuẩn cấu trúc GEO:** Tự động tạo dàn ý và bản thảo với cấu trúc trực diện (Answer-First), danh mục câu hỏi thường gặp (FAQ), bảng dữ liệu so sánh và thẻ dữ liệu cấu trúc JSON-LD (Schema.org).
-- **Hệ thống kiểm chứng độc lập (Fact-Checking Pipeline):** Trích xuất khẳng định nguyên tử, đối chiếu từng câu với kho bằng chứng có trích dẫn nguồn nhằm triệt tiêu hiện tượng ảo giác (AI Hallucination).
-- **Mô hình Tòa soạn linh hoạt (Flexible Publication Model):** Mỗi tài khoản đều có thể tự tạo không gian làm việc riêng để bắt đầu ngay. Hệ thống hỗ trợ chuyển đổi mượt mà giữa **Chế độ Cá nhân (Solo Mode)** giúp một người làm trọn vẹn từ viết đến đăng, và **Chế độ Đội ngũ (Team Collaboration)** cho phép mời đồng đội qua tên tài khoản để cùng cộng tác.
-- **Vòng lặp góp ý & Hoàn thiện bản thảo (Revision & Feedback Loop):** Lưu giữ các phiên bản bài viết rõ ràng, cho phép người duyệt để lại lời nhắn góp ý để người viết tinh chỉnh bài ngày càng hoàn thiện hơn.
 
 ---
 
@@ -78,45 +71,21 @@ Folia hỗ trợ làm việc cá nhân và cộng tác trong cùng một tòa so
 
 ## Tính Năng Nổi Bật (Key Features)
 
-### 1. Quản Trị Tòa Soạn & Cơ Chế Cộng Tác (Editorial Workspace & Collaboration)
+Các chức năng được nhóm theo công việc trong tòa soạn. Quyền thao tác phụ thuộc vào vai trò của từng thành viên.
 
-- **Không gian xuất bản độc lập:** Khởi tạo và quản lý Tòa soạn theo từng thương hiệu, tách biệt kho dữ liệu bài viết, tài liệu tham khảo và cấu hình xuất bản.
-- **Mời cộng tác viên theo tên người dùng:** Chủ tòa soạn dễ dàng mời thành viên khác cùng tham gia tác nghiệp thông qua tên tài khoản (`username`) với vai trò tương ứng (`writer` hoặc `reviewer`).
-- **Chuyển đổi quy chế kiểm duyệt:**
-  - **Chế độ Cá nhân (Solo Mode):** Không áp đặt rào cản phân quyền, tác giả vừa chỉ đạo AI viết bài vừa có quyền phê duyệt xuất bản thẳng lên WordPress.
-  - **Chế độ Đội ngũ (Strict Team Mode):** Kích hoạt cổng kiểm duyệt nghiêm ngặt trên máy chủ (Approval Gate), tách bạch nghĩa vụ giữa người soạn thảo và người phê duyệt.
+| Nhóm chức năng | Nội dung chính | Use case |
+| --- | --- | --- |
+| **Không gian làm việc và cộng tác** | Tạo tòa soạn riêng cho từng thương hiệu, tách dữ liệu bài viết, nguồn và cấu hình. Mời thành viên bằng tên tài khoản hoặc email, phân vai người viết, người duyệt và biên tập trưởng. | Nền tảng dùng chung |
+| **Hồ sơ thương hiệu và câu hỏi khách hàng** | Phân tích hồ sơ tòa soạn hoặc brief để xác định giọng văn, độc giả, đối thủ và thông tin cần bổ sung. Sinh bộ 30 câu hỏi theo chủ đề, kiểm tra quy tắc và lọc trùng ngữ nghĩa trước khi dùng để lên nội dung. | UC-01 |
+| **Nghiên cứu và quản lý nguồn** | Tìm kiếm, thu thập website và lưu tài liệu thành snapshot có nguồn gốc. Kết hợp truy xuất từ khóa và ngữ nghĩa, lọc theo phạm vi bài viết và chính sách nguồn của tòa soạn. | UC-02 |
+| **Soạn thảo và biên tập GEO** | Tạo dàn ý, viết bản thảo theo cấu trúc Answer-First và FAQ, hỗ trợ chỉnh sửa nội dung. Editor đánh giá độc lập theo 15 tiêu chí SEO/GEO, trả điểm và góp ý tại vị trí cần sửa. | UC-03, UC-05 |
+| **Kiểm chứng thông tin** | Trích xuất khẳng định trong bài và đối chiếu với bằng chứng. Hiển thị kết luận cùng trích đoạn, tài liệu gốc và cảnh báo khi chưa đủ căn cứ để người viết hoặc người duyệt kiểm tra. | UC-04 |
+| **Lịch nội dung và cập nhật bài cũ** | Lập kế hoạch 4 tuần, theo dõi tiến độ từng bài và dùng lại ghi nhớ biên tập. Đề xuất cập nhật bài cũ theo dạng giữ nguyên, sửa một phần hoặc viết lại; xem thay đổi, duyệt đề xuất và khôi phục từ lịch sử phiên bản. | UC-08, UC-09 |
+| **Duyệt bài và xuất bản WordPress** | Gửi duyệt, rút bản thảo hoặc trả bài kèm góp ý. Kiểm tra điều kiện duyệt trên máy chủ, sinh và kiểm tra JSON-LD từ nội dung đã duyệt, yêu cầu xác nhận trước khi gửi WordPress và đối soát khi tác vụ mất phản hồi. | UC-06, UC-10 |
+| **Đo độ hiện diện AI** | Cho LLM trả lời cùng bộ câu hỏi trên hai kho nguồn trước/sau khi bổ sung bài viết. So sánh lượt nhắc, trích dẫn, thị phần nhắc, sắc thái và độ nổi bật của thương hiệu; xem báo cáo và tiếp tục lần đo bị gián đoạn. | UC-07 |
+| **Quản trị và kết nối tác tử** | Quản lý tài khoản, phiên đăng nhập, hỗ trợ khôi phục và theo dõi nhật ký tác vụ, lỗi, sử dụng AI. Cung cấp công cụ và tài nguyên cho tác tử qua MCP; các công cụ dùng lại kiểm tra quyền và điều kiện nghiệp vụ hiện có. | Quản trị, UC-11 |
 
-### 2. Dành Cho Người Tạo Nội Dung & Cộng Tác Viên (Writer Experience)
-
-- **Trợ lý lập kế hoạch nội dung:** Phân tích hồ sơ nhận diện thương hiệu (Brand Voice, thông điệp cốt lõi, từ khóa cấm) và sinh 30 prompt tìm kiếm định hướng nội dung (UC-01).
-- **Rà soát & Lọc trùng prompt (Prompt Dedup):** Thuật toán đối chiếu khoảng cách ngữ nghĩa nhằm loại bỏ các câu hỏi trùng lặp trước khi bắt đầu tạo bài viết (UC-01, bước B04).
-- **Đo độ hiện diện AI (AI Visibility):** Cho LLM trả lời bộ câu hỏi trên hai kho nguồn Trước và Sau khi có bài, đo 5 chỉ số: lượt nhắc, trích dẫn, thị phần nhắc (SoV), sắc thái và độ nổi bật của thương hiệu (UC-07).
-- **Không gian soạn thảo cộng tác cùng AI:**
-  - Soạn thảo bản thảo tự do hoặc yêu cầu AI tạo nháp nhanh theo cấu trúc GEO (UC-03).
-  - Tự động sinh cấu trúc dữ liệu JSON-LD Schema (Article, FAQPage) sẵn sàng nhúng vào website (UC-06).
-  - Bảng cảnh báo kiểm chứng: Hiển thị danh sách các câu khẳng định chưa đủ nguồn dẫn để tác giả bổ sung trước khi nộp duyệt (UC-04).
-- **Quản lý vòng đời bản thảo:** Nộp bản thảo sang hàng chờ duyệt (tự động cố định snapshot phiên bản), chủ động rút lại bài để chỉnh sửa khi cần, tiếp nhận góp ý chi tiết từ người duyệt để nâng cấp phiên bản (UC-10).
-
-### 3. Dành Cho Người Kiểm Duyệt & Chủ Biên (Reviewer Experience)
-
-- **Hàng chờ thẩm định chuyên dụng (Review Queue):** Phân loại và sắp xếp bản thảo theo thời gian nộp, tác giả và mức độ rủi ro thông tin.
-- **Giao diện đối chiếu hai màn hình (Inspection Split-Screen):**
-  - **Khung bản thảo chỉ đọc (Read-only Snapshot):** Khóa cứng nội dung bản thảo đã nộp để bảo toàn tính toàn vẹn, highlight trực quan các câu khẳng định đã được kiểm chứng.
-  - **Bảng bằng chứng thực tế:** Bấm vào từng câu để hiển thị trích đoạn nguyên văn từ tài liệu gốc, tên miền nguồn và thời gian thu thập.
-- **Báo cáo thẩm định chất lượng (Editor Critique):** AI Editor tự động chấm điểm và đánh giá bản thảo dựa trên 15 tiêu chí chất lượng nội dung khắt khe (UC-05).
-- **Quyết định xuất bản an toàn:**
-  - Yêu cầu sửa đổi (Reject): Nhập phản hồi cụ thể kèm lý do gửi ngược lại cho tác giả để yêu cầu nâng cấp bản thảo.
-  - Phê duyệt & Đăng bài (Approve & Publish): Ký duyệt số hóa và kích hoạt tiến trình tự động xuất bản lên CMS WordPress (UC-10).
-
-### 4. Dành Cho Quản Trị Viên & Vận Hành Kỹ Thuật (Admin & Operations)
-
-- **Quản trị toàn diện tài khoản & Phân quyền (User Management & RBAC):** Cấp phát tài khoản, phân định vai trò (`writer`, `reviewer`), thu hồi phiên làm việc tức thời khi có rủi ro bảo mật và hỗ trợ khôi phục tài khoản.
-- **Xử lý sự cố & Cứu hộ tác vụ (System Troubleshooting & Recovery):**
-  - Giám sát và can thiệp sửa chữa khi tiến trình xuất bản WordPress gặp sự cố mạng hoặc lỗi kết nối (cơ chế `reconcile` và chạy lại tác vụ thất bại).
-  - Kiểm thử và chẩn đoán đường truyền đến cổng AI Gateway (`/api/ai/test`), chủ động xử lý khi LLM bị gián đoạn hoặc vượt ngưỡng hạn ngạch.
-  - Phân tích nhật ký kiểm toán bất biến (Audit Trail) để điều tra và xử lý triệt để các xung đột dữ liệu hoặc cảnh báo sai lệch.
-- **Quản lý tích hợp WordPress an toàn:** Kết nối thông qua Application Password / OAuth 2.0, bảo mật toàn bộ thông tin xác thực tách biệt khỏi kho dữ liệu bài viết.
-- **Bảo toàn nhận diện thương hiệu (Brand Voice):** Độc quyền thiết lập bộ quy chuẩn thương hiệu, đối tượng độc giả và danh mục từ khóa cấm kỵ nhằm bảo đảm nội dung do AI sinh ra luôn chuẩn mực.
+Xem [bản đồ use case](docs/architecture/use-case-map.md) để tra API và mã xử lý tương ứng.
 
 ---
 
@@ -133,16 +102,24 @@ Xem [tài liệu kỹ thuật](docs/README.md) để tra bản đồ use case, �
 ```text
 nhom-19/
 ├── backend/                    # API, workflow tác tử và lưu trữ
-│   ├── api/routers/            # Các nhóm API FastAPI
+│   ├── app.py                  # Lắp ghép ứng dụng FastAPI
+│   ├── api/                    # HTTP handlers, routers và preview
+│   ├── core/                   # Runtime, nhật ký vận hành và fixture
+│   ├── security/               # Đăng nhập, tài khoản và bảo mật web
 │   ├── agent/                  # Workflow và công cụ của tác tử
+│   ├── assets/                 # Fonts, skills và hợp đồng JSON Schema
 │   ├── domains/
 │   │   ├── brand/              # Thương hiệu và AI Visibility
 │   │   ├── knowledge/          # Kho tri thức và kiểm chứng
 │   │   ├── authoring/          # Soạn thảo và làm mới bài
 │   │   ├── editorial/          # Biên tập, lịch nội dung và bộ nhớ
-│   │   └── publishing/         # JSON-LD và xuất bản
+│   │   ├── publishing/         # JSON-LD và xuất bản
+│   │   └── newsroom/           # Tòa soạn, thành viên và phạm vi dữ liệu
+│   ├── integrations/wordpress/ # OAuth và gửi bài WordPress
+│   ├── llm/                    # Client, cấu hình và embeddings
 │   ├── mcp_gateway/            # Server và client MCP qua stdio
 │   ├── storage/                # Adapter PostgreSQL và SQLite
+│   ├── tools/                  # Demo, trial, chẩn đoán và eval offline
 │   └── tests/                  # Kiểm thử backend
 ├── src/                        # Frontend React và TypeScript
 │   ├── App.tsx                 # Điều hướng và trạng thái chung
@@ -156,135 +133,90 @@ nhom-19/
 ├── docs/                       # Đề bài, kiến trúc và báo cáo bàn giao
 ├── evals/                      # Dữ liệu và ca đánh giá
 ├── tests/e2e/                  # Kiểm thử trình duyệt
-├── data/                       # Dữ liệu mẫu và tài nguyên cho ứng dụng
-├── contracts/                  # Hợp đồng dữ liệu
-├── skills/                     # Hướng dẫn dùng trong workflow tác tử
+├── data/                       # Fixture và snapshot mẫu được quản lý phiên bản
 ├── public/                     # Tài nguyên tĩnh của frontend
 ├── scripts/                    # Lệnh phát triển và công cụ kiểm thử
+├── config/vite.config.ts       # Cấu hình Vite
+├── deploy/                     # Compose, deploy/docker/Dockerfile.backend và triển khai production
 ├── .github/workflows/          # Kiểm thử tự động trên GitHub
-├── docker-compose.yml          # Khởi chạy frontend, backend và PostgreSQL
+├── docker-compose.yml          # Điểm vào Compose, nạp deploy/compose.dev.yml
 └── README.md
 ```
 
-Cấu hình ở thư mục gốc gồm `Dockerfile`, `Dockerfile.frontend`, `.env.example` và `requirements.txt` cho môi trường chạy. `index.html` là trang HTML đầu vào của Vite, nạp `src/main.tsx` để chạy giao diện React. Các file `package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json` và `playwright.config.ts` phục vụ frontend và kiểm thử trình duyệt.
+Các deploy/docker/Dockerfile.backend nằm trong `deploy/docker/`, cấu hình dịch vụ trong `deploy/compose.dev.yml` và `deploy/compose.prod.yml`. File `docker-compose.yml` ở gốc nạp cấu hình phát triển để giữ nguyên lệnh `docker compose up`. Cấu hình Vite nằm trong `config/vite.config.ts`, Playwright trong `tests/e2e/playwright.config.ts`, quy tắc UI trong `docs/UI_RULES.md`.
+
+Thư mục gốc giữ các điểm vào thông dụng: `package.json`, `package-lock.json`, `requirements.txt`, `tsconfig.json`, `index.html`, `docker-compose.yml`, `README.md` và `AGENTS.md`. File `.env`, `.env.production`, `.env.example` và các file cấu hình Git/Docker ẩn vẫn ở vị trí hiện tại. Cache TypeScript được ghi vào `.local/typescript/`, kết quả Playwright vào `.local/`.
+
+Chi tiết cách đặt module, import và các lệnh Python nằm trong [hướng dẫn backend](backend/README.md). Tài nguyên agent và schema ở `backend/assets/`, minh chứng mẫu ở `docs/traces/`. [Dữ liệu mẫu](data/README.md) được giữ trong Git; dữ liệu sinh khi chạy nằm trong `.local/` đã được ignore.
 
 ---
 
 ## Hướng Dẫn Cài Đặt và Khởi Chạy
 
-Dự án hỗ trợ 2 hình thức khởi chạy: **Chạy tự động bằng Docker (Khuyến nghị)** hoặc **Chạy thủ công cục bộ**.
+Chạy các lệnh tại thư mục gốc repo. Tạo `.env` nếu chưa có, giữ nguyên cấu hình đang dùng:
 
----
+| Hệ điều hành | Lệnh tạo `.env` lần đầu |
+| --- | --- |
+| Linux | `cp .env.example .env` |
+| macOS | `cp .env.example .env` |
+| Windows (PowerShell) | `Copy-Item .env.example .env` |
 
-### Phương Án 1: Khởi Chạy Trọn Gói Bằng Docker (Khuyến nghị)
+Điền `POSTGRES_PASSWORD`; nếu database đã có dữ liệu, dùng lại mật khẩu hiện tại. API key chỉ cần khi sử dụng provider AI thật.
 
-Đây là phương thức nhanh nhất. Bạn **không cần cài đặt Python, Node.js hay PostgreSQL trên máy tính**. Docker sẽ tự động thiết lập toàn bộ 3 dịch vụ:
+### Cách 1: Docker
 
-- **Database:** PostgreSQL 16 tại cổng máy chủ `5433`. Backend tự tạo schema khi khởi động và lưu dữ liệu trong volume `folio_pgdata`.
-- **Backend:** FastAPI tại cổng máy chủ `3002`.
-- **Frontend:** React và Vite tại cổng máy chủ `5174`.
+Linux cài Docker Engine cùng Compose; macOS/Windows cài và mở Docker Desktop. Dùng bản Compose hỗ trợ [`include`](https://docs.docker.com/compose/how-tos/multiple-compose-files/include/).
 
-#### 1. Yêu cầu môi trường
-- Đã cài đặt **Docker Desktop** (trên Windows/macOS) hoặc **Docker Engine & Docker Compose** (trên Linux).
+Cả ba hệ điều hành dùng cùng lệnh:
 
-#### 2. Khởi chạy
-Mở terminal tại thư mục gốc. Tạo `.env` từ `.env.example` nếu chưa có. Điền `POSTGRES_PASSWORD` bằng mật khẩu đang dùng nếu volume PostgreSQL đã tồn tại.
-
-```bash
-docker compose config --quiet
+```sh
 docker compose up -d --build
 ```
 
-- Truy cập giao diện ứng dụng: **[http://localhost:5174](http://localhost:5174)**
-- Kiểm tra API: **[http://localhost:3002/api/health](http://localhost:3002/api/health)**
-- Kết nối trực tiếp cơ sở dữ liệu: `127.0.0.1:5433`, user `folio`, database `folio_db`. Dùng mật khẩu trong `.env`.
+Mở [http://localhost:5174](http://localhost:5174). API: [http://localhost:3002/api/health](http://localhost:3002/api/health). Lần đầu cần tải image và mô hình embedding, nên khởi động lâu hơn.
 
-Docker chạy embedding trên CPU.
+Dừng: `docker compose stop`. Khi sửa Python: `docker compose restart backend`. Khi đổi `.env`: `docker compose up -d backend`.
 
-Vite tự cập nhật khi sửa mã nguồn frontend. Sau khi sửa mã Python, chạy `docker compose restart backend`. Sau khi sửa biến trong `.env`, chạy `docker compose up -d backend` để nạp cấu hình mới. Xem [kết nối WordPress.com và giao diện Hiên Trà](docs/wordpress-hien-tra.md).
+### Cách 2: Chạy code cục bộ
 
-Lần khởi động đầu tiên trên database trống sẽ tạo dữ liệu demo. Nếu cần chuyển dữ liệu từ `.local/workspace.sqlite3`, chạy các lệnh sau trước khi khởi động backend lần đầu trên volume mới:
+Cài **Python 3.12**, **Node.js từ 22.12** và **PostgreSQL 16**. Tạo môi trường Python theo hệ điều hành:
 
-```bash
-docker compose up -d --wait postgres
-.venv/bin/python -m backend.storage.export_to_postgres
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U folio -d folio_db < .local/workspace_postgres_dump.sql
-docker compose up --build
+**Linux**
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-File SQL chứa dữ liệu workspace và thông tin xác thực đã băm. Giữ file trong `.local/`. HTML thu thập ở bản SQLite cũ có thể nằm trong các file riêng dưới `.local/raw-snapshots/`; lệnh xuất SQL chỉ chuyển dữ liệu trong database.
+**macOS**
 
-#### 3. Dừng ứng dụng
-Khi không sử dụng nữa:
-
-```bash
-docker compose stop
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
----
+**Windows (PowerShell)**
 
-### Phương Án 2: Khởi Chạy Thủ Công Cục Bộ (Không dùng Docker)
-
-Dành cho các thành viên muốn chạy trực tiếp bằng trình thông dịch trên máy cá nhân:
-
-#### 1. Yêu cầu môi trường
-- **Python:** Phiên bản `3.11` trở lên.
-- **Node.js:** Phiên bản `20.0` trở lên (Khuyến nghị `22.x`).
-- **npm:** Phiên bản `10.x` trở lên.
-- **PostgreSQL:** Một database PostgreSQL mà backend có quyền tạo bảng và ghi dữ liệu.
-
-#### 2. Cài đặt các gói phụ thuộc
-```bash
-# 1. Khởi tạo môi trường ảo Python
-python -m venv .venv
-
-# 2. Kích hoạt môi trường ảo
-# Trên Linux/macOS:
-source .venv/bin/activate
-# Trên Windows (Command Prompt / PowerShell):
-# .venv\Scripts\activate
-
-# 3. Cài đặt thư viện Python
-pip install -r requirements.txt
-
-# 4. Cài đặt các gói phụ thuộc Frontend
-npm install
+```powershell
+py -3.12 -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
 ```
 
-#### 3. Cấu hình biến môi trường
-```bash
-cp .env.example .env
-```
-Đặt `DATABASE_URL` trong `.env` theo database của bạn. API key là tùy chọn khi chạy demo.
+Đặt `DATABASE_URL` và `PGPASSWORD` trong `.env` theo PostgreSQL đang dùng. Nếu chạy database bằng `docker compose up -d postgres`, dùng `DATABASE_URL=postgresql://folio@127.0.0.1:5433/folio_db` và đặt `PGPASSWORD` giống `POSTGRES_PASSWORD`.
 
-#### 4. Khởi chạy đồng thời Backend và Frontend
-Tại thư mục gốc, chạy lệnh:
+Sau đó chạy trên cả ba hệ điều hành:
 
-```bash
+```sh
+npm ci
 npm run dev
 ```
 
-Hệ thống sẽ khởi động song song:
-- **Backend FastAPI:** `http://127.0.0.1:3001`
-- **Frontend Vite:** `http://127.0.0.1:5173`
+Mở [http://localhost:5173](http://localhost:5173); API ở cổng `3001`. Không cần kích hoạt `.venv`, script tự chọn Python theo hệ điều hành. Nếu chuyển từ Docker sang chạy cục bộ, dừng hai dịch vụ bằng `docker compose stop frontend backend` trước.
 
-Mở trình duyệt truy cập: **[http://127.0.0.1:5173](http://127.0.0.1:5173)**.
+**Về macOS:** cấu hình Docker hiện có thể chạy trên Mac Intel và Apple Silicon; PyTorch 2.6 dùng trong image có [wheel CPU cho Linux x86_64 và ARM64](https://download.pytorch.org/whl/cpu/torch/). Ưu tiên [Docker Desktop cho Mac](https://docs.docker.com/desktop/setup/install/mac-install/); nếu chạy trực tiếp trên Apple Silicon, dùng Python ARM64. Embedding hiện dùng CPU trên Mac.
 
----
 
-### Phương Án 3: Chạy Kết Hợp (PostgreSQL Docker + Code Cục Bộ)
-
-Nếu bạn muốn chạy database PostgreSQL bằng Docker nhưng muốn chạy code ngoài máy thật để debug nhanh:
-
-```bash
-# 1. Bật riêng cơ sở dữ liệu PostgreSQL chạy ngầm
-docker compose up -d postgres
-
-# 2. Khởi chạy ứng dụng ngoài máy thật
-# Đặt DATABASE_URL và PGPASSWORD cục bộ theo .env.example.
-docker compose stop frontend backend
-npm run dev
-```
+Xem thêm [hướng dẫn triển khai production](deploy/README.md).
 
 ---
 
@@ -328,11 +260,11 @@ FastAPI tự động cung cấp tài liệu OpenAPI / Swagger UI tại đường
 Toàn bộ hệ thống kiểm thử được thiết kế độc lập, không gọi mạng ngoài và không tiêu tốn quota LLM:
 
 ```bash
-# 1. Chạy toàn bộ 899+ ca kiểm thử Backend (Python unittest/pytest)
-pytest backend/tests/
-
-# 2. Kiểm thử Frontend và Type Checking
+# 1. Kiểm thử backend bằng pytest và stub provider
 npm test
+
+# 2. Kiểm tra kiểu TypeScript
+npm run typecheck
 
 # 3. Kiểm tra tính toàn vẹn bản dựng (Build check)
 npm run build

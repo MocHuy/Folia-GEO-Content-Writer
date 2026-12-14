@@ -7,7 +7,7 @@ tests/
 ├── agent/          # Workflow, writer, verification và ngân sách
 ├── authoring/      # Soạn thảo, làm mới và xóa bài
 ├── brand/          # Brief, prompt, semantic dedup và AI Visibility
-├── contracts/      # Schema và hợp đồng dữ liệu
+├── backend/assets/contracts/      # Schema và hợp đồng dữ liệu
 ├── core/           # Ứng dụng, vận hành và hiệu năng pipeline
 ├── editorial/      # Biên tập, phiên bản và lịch nội dung
 ├── integrations/   # WordPress và MCP

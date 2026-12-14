@@ -1,0 +1,98 @@
+name: folia-prod
+
+x-logs: &logs
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: folia
+      POSTGRES_DB: folia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U folia -d folia"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    mem_limit: 1g
+    logging: *logs
+    networks: [app]
+
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.backend
+    restart: unless-stopped
+    init: true
+    env_file: .env.production
+    environment:
+      FOLIA_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3001"
+      DATABASE_URL: postgresql://folia@postgres:5432/folia
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PUBLIC_ORIGIN: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+      FOLIA_PUBLIC_URL: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+      TRUSTED_PROXY_IPS: 172.30.19.10
+      WORDPRESS_REDIRECT_URI: https://${PUBLIC_DOMAIN}/api/wordpress/callback
+      EMBEDDING_DEVICE: cpu
+      HF_HOME: /app/.local/huggingface
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - runtime_data:/app/.local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:3001/api/health]
+      interval: 15s
+      timeout: 5s
+      start_period: 300s
+      retries: 5
+    mem_limit: 5g
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+    networks: [app]
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 256m
+    logging: *logs
+    networks:
+      app:
+        ipv4_address: 172.30.19.10
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.30.19.0/24
+
+volumes:
+  postgres_data:
+  runtime_data:
+  caddy_data:
+  caddy_config:

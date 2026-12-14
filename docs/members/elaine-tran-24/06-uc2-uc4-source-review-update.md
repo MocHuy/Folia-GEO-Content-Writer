@@ -30,7 +30,7 @@ Phần kiểm chứng, sửa bài và popup hỏi ý kiến người dùng nằm
 | Sửa | `backend/domains/knowledge/source_management.py` | Trả tier hiệu lực cho domain và URL trong quản lý nguồn. |
 | Sửa | `backend/domains/knowledge/source_retrieval.py` | Giữ metadata organization/sourceType khi chiếu dữ liệu nguồn cho đánh giá. |
 | Sửa | `backend/domains/editorial/brand_memory.py` | Đọc timestamp có hậu tố Z của bộ nhớ thương hiệu. |
-| Sửa | `backend/operations.py` | Ghi diagnostics và đánh giá nguồn có giới hạn vào dữ liệu vận hành. |
+| Sửa | `backend/core/operations.py` | Ghi diagnostics và đánh giá nguồn có giới hạn vào dữ liệu vận hành. |
 | Sửa | `config/allowlist.json` | Bổ sung policy domain nguồn được phép nghiên cứu. |
 | Sửa | `src/features/research/AttachSource.tsx` | Làm gọn chọn/gắn nguồn và hiển thị thông tin liên quan. |
 | Sửa | `src/features/research/SourceManager.tsx` | Làm gọn quản lý nguồn và giữ thao tác gỡ nguồn từ main. |
@@ -38,14 +38,14 @@ Phần kiểm chứng, sửa bài và popup hỏi ý kiến người dùng nằm
 | Sửa | `src/features/articles/ResearchDisclosure.tsx` | Hiển thị tiến trình, kết quả chọn nguồn và lý do theo từng URL. |
 | Sửa | `src/features/articles/editorial-desk.css` | Điều chỉnh bố cục chat, giữ nền ấm cho discovery của Bé Tiêu. |
 | Sửa | `src/types.ts` | Bổ sung kiểu uy tín, diagnostics, effectiveTrustTier và payload kiểm chứng/sửa bài dùng chung. |
-| Sửa | `backend/tests/test_brand_knowledge.py` | Đồng bộ Tier A của hồ sơ thương hiệu dùng làm nguồn UC2/UC4. |
-| Sửa | `backend/tests/test_research_auto_discovery.py` | Đồng bộ mục tiêu khám phá và phân biệt quyền truy cập với chọn bằng chứng. |
-| Sửa | `backend/tests/test_research_disclosure.py` | Đồng bộ ngân sách, mục tiêu thu thập và disclosure nguồn UC2. |
-| Sửa | `backend/tests/test_research_discovery_repairs.py` | Đồng bộ giới hạn 20 URL và mục tiêu 5 trang đọc thành công. |
-| Sửa | `backend/tests/test_research_followups.py` | Đồng bộ điều kiện dừng tìm nguồn theo mục tiêu và ngân sách. |
-| Sửa | `backend/tests/test_search_brand_context.py` | Kiểm Tier A đúng host, allowlist và policy URL đích. |
-| Sửa | `backend/tests/test_source_relation.py` | Dùng stub uy tín và bỏ kỳ vọng bù quota nguồn thương hiệu/đối thủ. |
-| Sửa | `backend/tests/test_uc2_pipeline.py` | Bổ sung stub source_credibility và đồng bộ hợp đồng nghiên cứu UC2. |
+| Sửa | `backend/tests/knowledge/test_brand_knowledge.py` | Đồng bộ Tier A của hồ sơ thương hiệu dùng làm nguồn UC2/UC4. |
+| Sửa | `backend/tests/knowledge/test_research_auto_discovery.py` | Đồng bộ mục tiêu khám phá và phân biệt quyền truy cập với chọn bằng chứng. |
+| Sửa | `backend/tests/knowledge/test_research_disclosure.py` | Đồng bộ ngân sách, mục tiêu thu thập và disclosure nguồn UC2. |
+| Sửa | `backend/tests/knowledge/test_research_discovery_repairs.py` | Đồng bộ giới hạn 20 URL và mục tiêu 5 trang đọc thành công. |
+| Sửa | `backend/tests/knowledge/test_research_followups.py` | Đồng bộ điều kiện dừng tìm nguồn theo mục tiêu và ngân sách. |
+| Sửa | `backend/tests/knowledge/test_search_brand_context.py` | Kiểm Tier A đúng host, allowlist và policy URL đích. |
+| Sửa | `backend/tests/knowledge/test_source_relation.py` | Dùng stub uy tín và bỏ kỳ vọng bù quota nguồn thương hiệu/đối thủ. |
+| Sửa | `backend/tests/knowledge/test_uc2_pipeline.py` | Bổ sung stub source_credibility và đồng bộ hợp đồng nghiên cứu UC2. |
 | Thêm | `docs/members/elaine-tran-24/06-uc2-uc4-source-review-update.md` | Ghi công việc, file thêm/sửa/xóa, mục đích và phạm vi của chính commit này. |
 
 File xóa: không có.

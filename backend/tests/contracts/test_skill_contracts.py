@@ -5,7 +5,7 @@ import pytest
 
 from backend.paths import ROOT
 
-SKILLS = sorted(path.parent for path in (ROOT / 'skills').glob('*/SKILL.md'))
+SKILLS = sorted(path.parent for path in (ROOT / 'backend/assets/skills').glob('*/SKILL.md'))
 SECTIONS = ['Khi dùng', 'Đầu vào', 'Đầu ra', 'Các bước', 'Ràng buộc', 'Ví dụ', 'Final check']
 
 
@@ -20,5 +20,5 @@ def test_skill_contract_is_complete(folder):
 
 def test_visibility_report_names_the_five_measured_metrics():
     from backend.domains.brand.visibility import METRICS
-    text = (ROOT / 'skills/visibility-report/SKILL.md').read_text(encoding='utf-8')
+    text = (ROOT / 'backend/assets/skills/visibility-report/SKILL.md').read_text(encoding='utf-8')
     assert all(f'`{name}`' in text for name in METRICS)

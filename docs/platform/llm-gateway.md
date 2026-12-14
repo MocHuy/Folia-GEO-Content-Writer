@@ -2,7 +2,7 @@
 
 **Owner Kỹ thuật Chính:** Nguyễn Hữu Nghĩa (`huunghiac`)  
 **Người Phối hợp:** Võ Thị Xuân Quỳnh (`wuindapoet`), Lai Mộc Huy (`MocHuy`)  
-**Mã nguồn Triển khai:** [`backend/llm/client.py`](../../backend/llm/client.py), [`backend/llm/config.py`](../../backend/llm/config.py), [`backend/provider.py`](../../backend/provider.py)
+**Mã nguồn Triển khai:** [`backend/llm/client.py`](../../backend/llm/client.py), [`backend/llm/config.py`](../../backend/llm/config.py), [`backend/llm/provider.py`](../../backend/llm/provider.py)
 
 ---
 
@@ -34,7 +34,7 @@ Toàn bộ các Domain nghiệp vụ đều gọi LLM thông qua Gateway này:
 - **Hợp đồng gọi hàm:** `Client.json(system, user, schema, name, maxTokens=...)` là interface hiện tại. Giữ tương thích chữ ký và dữ liệu trả về khi thay đổi; phối hợp với Domain Owners nếu cần thay đổi contract.
 - **Kiểm thử hợp đồng bắt buộc:** Sau khi cập nhật, phải chạy bộ kiểm thử:
   ```bash
-  PYTHONPATH=. .venv/bin/pytest backend/tests/test_uit_llm_provider.py backend/tests/test_provider_*.py
+  PYTHONPATH=. .venv/bin/pytest backend/tests/llm/test_uit_llm_provider.py backend/tests/llm/test_provider_*.py
   ```
 
 

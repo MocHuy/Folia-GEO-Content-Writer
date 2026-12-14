@@ -12,10 +12,10 @@
 
 | Phần việc | Nội dung | Mã chính |
 | --- | --- | --- |
-| Hồ sơ B02 | Nhập brief, phân tích hai bước, provenance, làm rõ thông tin thiếu, bổ sung website có chọn lọc và lưu phiên bản. | `backend/domains/brand/`, `backend/brand_profiles.py`, `src/features/brand-brief/` |
+| Hồ sơ B02 | Nhập brief, phân tích hai bước, provenance, làm rõ thông tin thiếu, bổ sung website có chọn lọc và lưu phiên bản. | `backend/domains/brand/`, `backend/api/brand_profiles.py`, `src/features/brand-brief/` |
 | Câu hỏi B03/B04 | Lập kế hoạch 30 câu, kiểm 4 intent và tỷ lệ nhắc tên, lọc cosine, sinh bù/rà cặp, lưu tập hoàn tất. | `prompt_generation.py`, `semantic_dedup.py`, `backend/api/prompt_dedup.py`, `src/features/prompt-generation/` |
 | Đo UC07 | LLM và retrieval trên hai kho, 3 lượt/câu/kho, 5 chỉ số, nguồn cố định, cache, ledger và tiếp tục. | `backend/domains/brand/visibility.py`, `backend/api/visibility_jobs.py`, `src/features/visibility/` |
-| Eval | Bộ 40 câu intent, 50 câu trả lời mẫu, runner tình huống và giao diện đối chiếu/trace. | `evals/brand/`, `backend/brand_acceptance*.py`, `backend/brand_scenario*.py`, `src/features/admin/` |
+| Eval | Bộ 40 câu intent, 50 câu trả lời mẫu, runner tình huống và giao diện đối chiếu/trace. | `evals/brand/`, `backend/domains/brand/evaluation/acceptance.py và runner.py`, `backend/domains/brand/evaluation/scenarios.py và scenario_details.py`, `src/features/admin/` |
 
 Trang chủ sau đăng nhập, hồ sơ và UI shell là khu vực có tham gia trước đây. Các file dùng chung hiện còn chứa thay đổi của thành viên khác; không coi toàn bộ code tại đó là đóng góp riêng. Mốc tích hợp cuối cùng đã giữ sidebar/onboarding và giao diện biên tập mới của nhóm.
 

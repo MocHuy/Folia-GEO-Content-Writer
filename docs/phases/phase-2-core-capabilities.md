@@ -22,10 +22,10 @@ Triển khai và tích hợp hoàn chỉnh các pipeline thông minh của hệ 
 
 | Pipeline / Chức năng | Hiện vật Mã nguồn & Bằng chứng | Kết quả Test Suite | Trạng thái Đánh giá |
 |---|---|---|---|
-| **Hybrid RAG & Fact-Checker** | `backend/retrieval/service.py`<br>`backend/agent/fact_checker.py` | `test_retrieval_fusion.py` (PASS)<br>`test_factcheck_m1.py` (PASS) | **Đã có code & test** |
+| **Hybrid RAG & Fact-Checker** | `backend/domains/knowledge/retrieval/service.py`<br>`backend/agent/fact_checker.py` | `test_retrieval_fusion.py` (PASS)<br>`test_factcheck_m1.py` (PASS) | **Đã có code & test** |
 | **Writer Agent & Section Batching** | `backend/agent/writer.py`<br>`backend/agent/workflow.py` | `test_n4_writer.py` (PASS)<br>`test_writer_contract.py` (PASS) | **Đã có code & test** |
 | **Editor v2 15 Tiêu chí** | `backend/agent/editor.py`<br>`backend/agent/validators.py` | `test_editor_v2.py` (PASS)<br>`test_n4_validation.py` (PASS) | **Đã có code & test** |
-| **Server Gate & WordPress** | `backend/agent/content.py`<br>`backend/n5_wordpress.py` | `test_n5_publication.py` (PASS)<br>`test_wordpress.py` (PASS) | **Đã có code & test** |
+| **Server Gate & WordPress** | `backend/agent/content.py`<br>`backend/integrations/wordpress/posts.py` | `test_n5_publication.py` (PASS)<br>`test_wordpress.py` (PASS) | **Đã có code & test** |
 
 ---
 

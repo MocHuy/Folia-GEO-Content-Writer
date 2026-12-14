@@ -20,9 +20,9 @@ Dùng [Python SDK chính thức](https://github.com/modelcontextprotocol/python-
 | `backend/mcp_gateway/client.py` | Adapter ClientSession để các owner ghép vào agent |
 | `backend/mcp_gateway/demo.py` | Client SDK chạy tiến trình server riêng để kiểm protocol |
 | `scripts/mcp_server.py` | Launcher đường dẫn tuyệt đối cho client ngoài |
-| `contracts/mcp-v1/tools.json` | Input/output JSON Schema cho năm tools |
-| `contracts/mcp-v1/resources.json` | JSON Schema của ba resources |
-| `backend/tests/test_mcp_gateway.py` | Kiểm protocol, scope, URL/redirect, schema, tenant, secret, membership và stdio |
+| `backend/assets/contracts/mcp-v1/tools.json` | Input/output JSON Schema cho năm tools |
+| `backend/assets/contracts/mcp-v1/resources.json` | JSON Schema của ba resources |
+| `backend/tests/integrations/test_mcp_gateway.py` | Kiểm protocol, scope, URL/redirect, schema, tenant, secret, membership và stdio |
 
 | Tool | Input bắt buộc | Service bên dưới và side effect |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Tại repo:
 conda activate se373
 python -m pip install -r requirements.txt
 python -m backend.mcp_gateway.demo
-python -m pytest backend/tests/test_mcp_gateway.py -q
+python -m pytest backend/tests/integrations/test_mcp_gateway.py -q
 ```
 
 Demo tự khởi chạy tiến trình MCP server qua SDK, initialize, list tools/resources, đọc resource, search và chứng minh read không gọi draft. Tất cả dữ liệu và transport nguồn/CMS là fixture. Bài test khác gọi thành công cả năm tools, kiểm draft lặp chỉ ghi một lần, chặn URL/redirect ngoài allowlist, input thừa/sai, ID chéo tenant, secret và thu hồi membership.

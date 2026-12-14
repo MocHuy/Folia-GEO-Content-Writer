@@ -20,11 +20,11 @@ Agent của nhóm phải dùng công cụ qua **MCP client**, thay cho gọi hà
 
 | Cấu phần có thể tái sử dụng | Bằng chứng | Giới hạn |
 | --- | --- | --- |
-| Tra cứu và tải nguồn | [retrieval.py](../../../backend/agent/retrieval.py), [research.py](../../../backend/research.py), [research_fetch.py](../../../backend/research_fetch.py). | Là hàm Python và HTTP routes, chưa đăng ký MCP tool hoặc được gọi qua MCP client. |
+| Tra cứu và tải nguồn | [retrieval.py](../../../backend/agent/retrieval.py), [research.py](../../../backend/domains/knowledge/research.py), [research_fetch.py](../../../backend/domains/knowledge/research_fetch.py). | Là hàm Python và HTTP routes, chưa đăng ký MCP tool hoặc được gọi qua MCP client. |
 | Allowlist/timeout/robots | `PageFetcher` kiểm URL phía server, gồm redirect và IP công khai. | Có bảo vệ công cụ nguồn, nhưng chưa chứng minh boundary tương ứng qua MCP protocol/client. |
-| Dữ liệu làm resource | [profile.json](../../../data/brand/profile.json), [brand-voice](../../../skills/brand-voice/SKILL.md), `DEFAULT_DOMAINS` trong `research_fetch.py`. | Chưa có resource URI/schema/handler của MCP. |
-| Quyền đọc giới hạn | `assert_read_tool` trong `retrieval.py` chỉ chấp nhận `kb_search/evidence_lookup`; provider từ chối `tool_calls` trong [provider.py](../../../backend/provider.py). | Chưa có authenticated MCP scope `read/research/cms_draft`. Workflow hiện tự gọi retrieval/provider bằng hàm trực tiếp. |
-| Trace và tránh lộ secret | [events.py](../../../backend/agent/events.py); [wordpress.py](../../../backend/wordpress.py) giữ token phía server; [test_wordpress.py](../../../backend/tests/test_wordpress.py) kiểm response/workspace không chứa token. | Chưa có trace/audit từng MCP request/resource response hoặc test secret qua MCP. |
+| Dữ liệu làm resource | [profile.json](../../../data/brand/profile.json), [brand-voice](../../../backend/assets/skills/brand-voice/SKILL.md), `DEFAULT_DOMAINS` trong `research_fetch.py`. | Chưa có resource URI/schema/handler của MCP. |
+| Quyền đọc giới hạn | `assert_read_tool` trong `retrieval.py` chỉ chấp nhận `kb_search/evidence_lookup`; provider từ chối `tool_calls` trong [provider.py](../../../backend/llm/provider.py). | Chưa có authenticated MCP scope `read/research/cms_draft`. Workflow hiện tự gọi retrieval/provider bằng hàm trực tiếp. |
+| Trace và tránh lộ secret | [events.py](../../../backend/agent/events.py); [wordpress.py](../../../backend/integrations/wordpress/connection.py) giữ token phía server; [test_wordpress.py](../../../backend/tests/integrations/test_wordpress.py) kiểm response/workspace không chứa token. | Chưa có trace/audit từng MCP request/resource response hoặc test secret qua MCP. |
 
 Không thấy MCP server entry point, transport/handshake, tool/resource registration, scope middleware hoặc MCP client trong runtime. [requirements.txt](../../../requirements.txt) và [package.json](../../../package.json) cũng chưa khai báo dependency MCP. Việc thiếu dependency không đủ để kết luận một mình (có thể tự cài protocol), nhưng kết hợp việc không có server/client/interface trong code cho thấy UC chưa được triển khai. `check_similarity`, validator **JSON-LD**, `wp_create_draft` cũng chưa có chức năng hoàn chỉnh để bọc thành tool; JSON Schema output model không phải validator schema markup của UC-06.
 
@@ -46,11 +46,11 @@ Không thấy MCP server entry point, transport/handshake, tool/resource registr
 | --- | --- | --- |
 | Gọi hợp lệ từng tool | Có một số test hàm/API nguồn. | MCP client gọi cả 5 tool, xác nhận schema và kết quả. |
 | Gọi vượt quyền | Có guard read-tool nội bộ. | Client scope `read` gọi `wp_create_draft` và bị server từ chối trước side effect. |
-| `fetch_url` ngoài allowlist | [test_research.py](../../../backend/tests/test_research.py) kiểm PageFetcher/redirect. | Lặp case qua MCP boundary, không dựa vào client tự chặn. |
+| `fetch_url` ngoài allowlist | [test_research.py](../../../backend/tests/knowledge/test_research.py) kiểm PageFetcher/redirect. | Lặp case qua MCP boundary, không dựa vào client tự chặn. |
 | Tham số sai schema | Có test output JSON Schema LLM. | MCP tool input sai schema bị từ chối có lỗi đúng contract và không side effect. |
 | Client bên ngoài kết nối | Chưa có. | Kết nối từ một MCP client ngoài code nhóm, liệt kê resources/tools và thực hiện lời gọi hợp lệ. |
 
-Không có bộ eval MCP trong [evals](../../../evals/). Kết quả fixture retrieval/injection của [eval.py](../../../backend/eval.py) không đo protocol, phân quyền hay interoperability của MCP. Kết quả baseline offline chung xem [mục lục mục 3](../03-DanhSachUseCase.md); không gọi provider để chấm UC này.
+Không có bộ eval MCP trong [evals](../../../evals/). Kết quả fixture retrieval/injection của [eval.py](../../../backend/tools/evaluations/offline.py) không đo protocol, phân quyền hay interoperability của MCP. Kết quả baseline offline chung xem [mục lục mục 3](../03-DanhSachUseCase.md); không gọi provider để chấm UC này.
 
 ## 5. U1/U2/U3 và phần cần làm
 

@@ -12,7 +12,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 
 ROOT = PROJECT_ROOT
-CONTRACTS = ROOT / "contracts" / "n3-01"
+CONTRACTS = ROOT / "backend/assets/contracts" / "n3-01"
 EXAMPLES = CONTRACTS / "examples"
 
 

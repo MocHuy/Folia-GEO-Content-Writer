@@ -81,7 +81,7 @@ def normalize_claim_report(report, article):
     from jsonschema import Draft202012Validator
     import json
     from pathlib import Path
-    schema = json.loads((ROOT / 'contracts/n3-03/ClaimReport.schema.json').read_text(encoding='utf-8'))
+    schema = json.loads((ROOT / 'backend/assets/contracts/n3-03/ClaimReport.schema.json').read_text(encoding='utf-8'))
     if list(Draft202012Validator(schema).iter_errors(report)):
         reject('ClaimReport không đúng contract N3.')
     plan = units(article)

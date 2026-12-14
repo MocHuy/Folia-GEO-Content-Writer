@@ -22,9 +22,7 @@ RUN python -c "import torch, transformers; assert torch.version.cuda is None, 'C
 COPY backend ./backend
 COPY data ./data
 COPY evals ./evals
-COPY contracts ./contracts
 COPY config ./config
-COPY skills ./skills
 
 # Mở cổng Backend
 EXPOSE 3001

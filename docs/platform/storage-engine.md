@@ -2,7 +2,7 @@
 
 **Owner Kỹ thuật Chính:** Lai Mộc Huy (`MocHuy`)  
 **Người Phối hợp:** Đặng Bá Đông (`donguit2006`), Trần Ánh Dương (`elaine-tran-24`)  
-**Mã nguồn Triển khai:** [`backend/storage/workspace.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/storage/workspace.py), [`backend/retrieval/vector_store.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/retrieval/vector_store.py), [`backend/paths.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/paths.py)
+**Mã nguồn Triển khai:** [`backend/storage/workspace.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/storage/workspace.py), [`backend/domains/knowledge/retrieval/vector_store.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/domains/knowledge/retrieval/vector_store.py), [`backend/paths.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/paths.py)
 
 ---
 
@@ -12,8 +12,8 @@ Storage Engine chịu trách nhiệm bảo đảm tính bền vững (Persistenc
 1. **Thread-Safe Lock & Concurrency Control:**
    - Toàn bộ thao tác đọc/ghi vào workspace state được đồng bộ thông qua `store.lock` (sử dụng `threading.RLock`), bảo đảm không có race condition giữa tiến trình nền của Agent (`tick_seconds`) và các request HTTP từ người dùng.
 2. **Mô hình Lưu trữ SQLite Kép Cục bộ (Dual Local SQLite Databases):**
-   - **Workspace Database (`.local/workspace.sqlite3`):** Do `Store` ([`backend/storage/workspace.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/storage/workspace.py)), `SourceRepository` ([`backend/source_repository.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/source_repository.py)), `N5Repository` ([`backend/n5_repository.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/n5_repository.py)) và `PromptDedupAPI` ([`backend/api/prompt_dedup.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/api/prompt_dedup.py)) quản lý.
-   - **Vector Database (`.local/retrieval_vectors.sqlite3`):** Do `SQLiteBlobVectorStore` ([`backend/retrieval/vector_store.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/retrieval/vector_store.py)) quản lý riêng biệt, lưu trữ dense embeddings của các chunk bài viết.
+   - **Workspace Database (`.local/workspace.sqlite3`):** Do `Store` ([`backend/storage/workspace.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/storage/workspace.py)), `SourceRepository` ([`backend/domains/knowledge/source_repository.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/domains/knowledge/source_repository.py)), `N5Repository` ([`backend/storage/publication_repository.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/storage/publication_repository.py)) và `PromptDedupAPI` ([`backend/api/prompt_dedup.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/api/prompt_dedup.py)) quản lý.
+   - **Vector Database (`.local/retrieval_vectors.sqlite3`):** Do `SQLiteBlobVectorStore` ([`backend/domains/knowledge/retrieval/vector_store.py`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/backend/domains/knowledge/retrieval/vector_store.py)) quản lý riêng biệt, lưu trữ dense embeddings của các chunk bài viết.
 3. **Atomic Transactions & Cơ chế Bất biến (Immutability Enforced by Triggers):**
    - Áp dụng các SQLite Triggers chặt chẽ để cấm hoàn toàn hành vi `UPDATE` và `DELETE` trên các bảng lịch sử kiểm toán, bản chụp bằng chứng nguồn và phiên bản bài viết.
    - Đảm bảo tính nguyên tử qua khối `with store.connect() as conn:` và `atomic_change()`.
@@ -222,5 +222,5 @@ flowchart TD
 3. **Bảo toàn dữ liệu cũ:** Bất kỳ thay đổi nào đều phải tương thích ngược với file dữ liệu `.local/workspace.sqlite3` hiện có.
 4. **Kiểm thử bắt buộc:**
    ```bash
-   PYTHONPATH=. .venv/bin/pytest backend/tests/test_backend.py backend/tests/test_auth_storage.py backend/tests/test_n5_repository.py
+   PYTHONPATH=. .venv/bin/pytest backend/tests/core/test_backend.py backend/tests/security/test_auth_storage.py backend/tests/storage/test_n5_repository.py
    ```

@@ -41,8 +41,8 @@ Folia xóa metadata, membership, lời mời và nhật ký vận hành theo tò
 
 ## Tổ chức mã nguồn
 
-- `backend/auth.py` quản lý đăng ký và phiên đăng nhập. Tài khoản mới có vai trò hệ thống `member`; quyền làm việc được xác định từ membership của tòa soạn.
-- `backend/newsrooms.py` lưu tòa soạn, membership và khởi tạo các service hiện có cho từng tòa soạn. Request gửi `X-Folio-Newsroom`, middleware xác minh membership rồi cung cấp service riêng cho router. Người dùng không có membership không truy cập được workspace theo ID tòa soạn.
+- `backend/security/auth.py` quản lý đăng ký và phiên đăng nhập. Tài khoản mới có vai trò hệ thống `member`; quyền làm việc được xác định từ membership của tòa soạn.
+- `backend/domains/newsroom/service.py` lưu tòa soạn, membership và khởi tạo các service hiện có cho từng tòa soạn. Request gửi `X-Folio-Newsroom`, middleware xác minh membership rồi cung cấp service riêng cho router. Người dùng không có membership không truy cập được workspace theo ID tòa soạn.
 - Lời mời được lưu trong `newsroom_invitations` cùng vai trò đã chọn và quyền đăng tương ứng. Khi người nhận chấp nhận, hệ thống cấp quyền trong tòa soạn. Chủ tòa soạn quản lý vai trò trong mục **Thành viên**.
 - PostgreSQL dùng schema `folio_newsroom_<id>` riêng cho dữ liệu mỗi tòa soạn. Tài khoản kết nối database cần quyền tạo schema. Các service bài viết, nguồn, kiểm chứng và xuất bản tiếp tục sử dụng các module hiện có. Với SQLite dùng cho kiểm thử, mỗi tòa soạn có file riêng trong thư mục `newsrooms/` cạnh database chính.
 - `src/features/dashboard/Newsrooms.tsx` cung cấp màn tạo và chọn tòa soạn. `src/features/newsrooms/members/NewsroomMembers.tsx` quản lý thành viên. `src/pages/Collaboration.tsx` hiển thị danh sách bài từ `GET /api/newsrooms/collaboration`, giới hạn theo membership ở server. `src/api.ts` gửi ID tòa soạn đang chọn. `src/WorkspaceNavigation.tsx` giữ điểm tích hợp thanh điều hướng.
@@ -55,7 +55,7 @@ Không gian mẫu Hiên Trà được nạp từ `data/runtime/demo-workspace.js
 - `npm test`, `npm run build` và `npm run eval` là các kiểm tra chính. Eval sử dụng fixture offline, không đo chất lượng model.
 - `E2E_PYTHON="$PWD/.venv/bin/python" E2E_BROWSER_CHANNEL=chrome npm run test:e2e` chạy các kịch bản trình duyệt với SQLite và WordPress giả lập.
 - Cấu hình Playwright đặt `FOLIO_OFFLINE_TEST=1` để Vite không đọc file `.env` trong các lượt kiểm thử này.
-- `FOLIO_TEST_POSTGRES_URL=<địa chỉ database thử nghiệm> .venv/bin/python -m pytest backend/tests/test_newsrooms.py -q` kiểm tra tòa soạn trên PostgreSQL. Test tạo và xóa schema thử nghiệm riêng, cần database dành cho kiểm thử.
+- `FOLIO_TEST_POSTGRES_URL=<địa chỉ database thử nghiệm> .venv/bin/python -m pytest backend/tests/newsroom/test_newsrooms.py -q` kiểm tra tòa soạn trên PostgreSQL. Test tạo và xóa schema thử nghiệm riêng, cần database dành cho kiểm thử.
 
 Luồng trình duyệt kiểm tra Trang chủ, tạo tòa soạn có thương hiệu, lưu bài đầu tiên, đổi giữa hai tòa soạn, gửi lời mời theo tên tài khoản, chấp nhận từ chuông thông báo, hiển thị vai trò Cộng tác viên và mở đúng bài từ Cộng tác. Kiểm thử PostgreSQL dùng database riêng và kiểm tra dữ liệu sau khi khởi động lại ứng dụng.
 

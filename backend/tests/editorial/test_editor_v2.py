@@ -126,7 +126,7 @@ def test_complete_v2_fixture_flows_through_submission_and_publication(tmp_path):
 
 
 def test_exported_editor_schema_and_labelled_example_match_contract():
-    folder = PROJECT_ROOT / 'contracts/n5-editor-v2'
+    folder = PROJECT_ROOT / 'backend/assets/contracts/n5-editor-v2'
     exported = json.loads((folder / 'EditorReview.schema.json').read_text(encoding='utf-8'))
     exported.pop('$schema')
     assert exported == FULL_EDITOR_SCHEMA

@@ -8,7 +8,7 @@
 - **Hạ tầng Chung Quản lý (Platform Ownership):**
   - **Storage Engine:** [`backend/storage/workspace.py`](../../../backend/storage/workspace.py)
   - **Server Approval Gate:** [`backend/agent/content.py`](../../../backend/agent/content.py)
-  - **Contract Specifications:** [`backend/n5_contracts.py`](../../../backend/n5_contracts.py)
+  - **Contract Specifications:** [`backend/domains/publishing/contracts.py`](../../../backend/domains/publishing/contracts.py)
   - **Frontend Integration Lead:** Điều phối toàn bộ luồng kết nối giữa giao diện React và Backend API.
 
 ---

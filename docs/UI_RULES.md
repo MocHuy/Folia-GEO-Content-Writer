@@ -181,4 +181,4 @@ Con số trên chọn theo giá trị đang chiếm đa số trong code (12px d�
 Thêm vào `package.json`: `"lint:ui": "node scripts/ui-lint.mjs src"`. Dòng nào cố ý giữ thì thêm comment `ui-lint-ignore` cuối dòng. Script là kiểm tra heuristic: có thể bỏ sót chuỗi JSX nhiều dòng; nội dung động (từ API, từ AI) phải kiểm bằng Playwright trên DOM, không bắt được bằng lint tĩnh.
 
 Thêm vào `AGENTS.md` một đoạn:
-> UI: theo `UI_RULES.md`. Không em/en dash, không `a / b` (viết `a/b`), không `&` trong chữ tiếng Việt, không hex ngoài `tokens.css`, mọi `select` định kiểu ở `styles-controls.css`. Chạy `npm run lint:ui` trước khi xong.
+> UI: theo `docs/UI_RULES.md`. Không em/en dash, không `a / b` (viết `a/b`), không `&` trong chữ tiếng Việt, không hex ngoài `tokens.css`, mọi `select` định kiểu ở `styles-controls.css`. Chạy `npm run lint:ui` trước khi xong.

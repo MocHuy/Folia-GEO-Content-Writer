@@ -43,9 +43,9 @@ Lỗi kiểm tra ngữ cảnh phát hiện trước khi gửi HTTP không thuộ
 
 | File | Thay đổi | Lý do |
 | --- | --- | --- |
-| `backend/provider.py` | Tạo các client độc lập, ghép chuỗi dự phòng khi có key và model. | Provider chính lỗi không làm dừng ngay nếu còn provider được cấu hình. |
+| `backend/llm/provider.py` | Tạo các client độc lập, ghép chuỗi dự phòng khi có key và model. | Provider chính lỗi không làm dừng ngay nếu còn provider được cấu hình. |
 | `backend/llm/fallback.py` | Thêm bộ điều phối fallback, nhận lỗi HTTP 4xx/5xx và redirect, cooldown, đếm request và giữ ngân sách. | Xử lý lỗi dịch vụ mà không trộn credentials hay vượt ngân sách workflow. |
-| `backend/tests/test_llm_failover.py` | Test offline bằng MockTransport cho thứ tự, 302, 4xx/429/5xx, key riêng, cooldown và hết ngân sách. | Kiểm tra logic mà không tốn API hoặc đọc key thật. |
+| `backend/tests/llm/test_llm_failover.py` | Test offline bằng MockTransport cho thứ tự, 302, 4xx/429/5xx, key riêng, cooldown và hết ngân sách. | Kiểm tra logic mà không tốn API hoặc đọc key thật. |
 | `.env.example` | Bổ sung hướng dẫn Upstage fallback và cấu hình OpenAI tùy chọn; giữ key/model là placeholder. | Người clone mới biết phải điền gì để bật fallback. |
 | `docs/members/elaine-tran-24/05-model-fallback.md` | Tài liệu này. | Hướng dẫn cấu hình, sử dụng và phạm vi thay đổi. |
 | `docs/members/elaine-tran-24/README.md` | Thêm liên kết tài liệu fallback. | Tìm được hướng dẫn từ trang bàn giao của thành viên. |

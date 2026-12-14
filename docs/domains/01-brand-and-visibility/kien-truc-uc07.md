@@ -62,7 +62,7 @@ Agent báo cáo chạy hai bước: đọc rồi mới viết. Mỗi lượt đ�
 
 | Công cụ | Tham số | Trả về |
 | --- | --- | --- |
-| `load_skill` | `name` | Nội dung một skill trong `skills/` |
+| `load_skill` | `name` | Nội dung một skill trong `backend/assets/skills/` |
 | `get_overview` | không | Trạng thái, phạm vi, chi phí, và lần đo này có gì để đọc tiếp |
 | `get_metrics` | không | 5 chỉ số |
 | `get_question_groups` | không | Số câu có nhắc thương hiệu theo nhóm câu hỏi |
@@ -157,7 +157,7 @@ Các lỗi gặp khi thử trên model và cách sửa:
 | Bộ kiểm coi số câu chưa nhắc thương hiệu là số bịa | Thêm số đếm này vào danh sách số được dùng |
 | Quên bước so với lần đo trước, code phải đọc thay | Lượt không có gì mới thì báo phần còn thiếu |
 
-Số liệu từng báo cáo: [uc-07-report-harness.json](../../../evals/brand/uc-07-report-harness.json). Chạy lại: `python -m backend.uc07_report_trial --enable-provider --job <mã> --repeats 3 --token-budget 200000`.
+Số liệu từng báo cáo: [uc-07-report-harness.json](../../../evals/brand/uc-07-report-harness.json). Chạy lại: `python -m backend.tools.trials.uc07_report_trial --enable-provider --job <mã> --repeats 3 --token-budget 200000`.
 
 ## 7. Giới hạn còn lại
 

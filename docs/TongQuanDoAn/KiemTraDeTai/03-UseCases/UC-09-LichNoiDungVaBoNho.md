@@ -17,12 +17,12 @@ Ngày đối chiếu: 27/10/2026. Nguồn: [PDF đề tài, trang 15-16](../../.
 
 | Thành phần | Bằng chứng | Còn thiếu so với UC-09 |
 | --- | --- | --- |
-| Lưu bài và trạng thái qua khởi động lại | [Store](../../../backend/storage/workspace.py) hiện là **SQLite**, tạo bảng articles/sources/workspace_meta/users/sessions và đọc lại state khi mở. [runtime.py](../../../backend/runtime.py) lưu sau tick. | Chưa có đối tượng lịch 4 tuần/8 bài, checkpoint cấp lịch hay ID/record của lời gọi đang chạy để chống replay khi crash giữa network call và commit. |
-| Worker xử lý nhiều bài | [runtime.py](../../../backend/runtime.py) duyệt các bài active; [articles.py](../../../backend/api/articles.py) giới hạn 5 bài active cùng lúc. | Đây là danh sách tác vụ độc lập; không phải kế hoạch 8 bài theo lịch, dependency hoặc bộ điều phối lịch. |
+| Lưu bài và trạng thái qua khởi động lại | [Store](../../../backend/storage/workspace.py) hiện là **SQLite**, tạo bảng articles/sources/workspace_meta/users/sessions và đọc lại state khi mở. [runtime.py](../../../backend/core/runtime.py) lưu sau tick. | Chưa có đối tượng lịch 4 tuần/8 bài, checkpoint cấp lịch hay ID/record của lời gọi đang chạy để chống replay khi crash giữa network call và commit. |
+| Worker xử lý nhiều bài | [runtime.py](../../../backend/core/runtime.py) duyệt các bài active; [articles.py](../../../backend/api/articles.py) giới hạn 5 bài active cùng lúc. | Đây là danh sách tác vụ độc lập; không phải kế hoạch 8 bài theo lịch, dependency hoặc bộ điều phối lịch. |
 | State và trace mỗi bài | Bài lưu `stageIndex`, progress, trace; [events.py](../../../backend/agent/events.py) ghi sự kiện. | Chưa có crash/resume chứng minh ở bài thứ 3/8, không trùng bài/lượt gọi. `/run` gọi `start` để bắt đầu lại, không phải resume checkpoint cũ. |
-| Brand được lưu | Workspace lưu brand; `start` trong [demo.py](../../../backend/demo.py) sao chép `brandSnapshot`; workflow nạp [brand-voice](../../../skills/brand-voice/SKILL.md). | Đây là cấu hình hiện tại và snapshot bài, chưa phải memory phản hồi biên tập nhiều phiên có item ID/nguồn/thời hạn lưu. |
+| Brand được lưu | Workspace lưu brand; `start` trong [demo.py](../../../backend/core/fixtures.py) sao chép `brandSnapshot`; workflow nạp [brand-voice](../../../backend/assets/skills/brand-voice/SKILL.md). | Đây là cấu hình hiện tại và snapshot bài, chưa phải memory phản hồi biên tập nhiều phiên có item ID/nguồn/thời hạn lưu. |
 
-Không thấy lịch nội dung, thuật toán gom prompt, validator cannibalization/internal link, context compaction, memory CRUD hoặc kiểm tuân thủ phản hồi từ phiên trước trong runtime. [test_auth_storage.py](../../../backend/tests/test_auth_storage.py) kiểm SQLite import/persistence và session qua restart; không phải phép thử checkpoint pipeline nhiều bài.
+Không thấy lịch nội dung, thuật toán gom prompt, validator cannibalization/internal link, context compaction, memory CRUD hoặc kiểm tuân thủ phản hồi từ phiên trước trong runtime. [test_auth_storage.py](../../../backend/tests/security/test_auth_storage.py) kiểm SQLite import/persistence và session qua restart; không phải phép thử checkpoint pipeline nhiều bài.
 
 ## 3. Từng tiêu chí chấp nhận
 
@@ -47,7 +47,7 @@ Không thấy lịch nội dung, thuật toán gom prompt, validator cannibaliza
 | Phiên mới dùng lại memory | Chưa có. | Phản hồi phiên trước có tác động quan sát được ở phiên sau mà không nhập lại. |
 | Xóa memory rồi chạy lại | Chưa có. | Item xóa không được đưa vào context và không còn tác dụng. |
 
-[evals/gold.json](../../../evals/gold.json) hiện không có bộ case lịch/memory; [eval.py](../../../backend/eval.py) đo fixture retrieval/guard, không đo UC-09. Kết quả baseline offline chung xem [mục lục mục 3](../03-DanhSachUseCase.md); không gọi provider để chấm UC này.
+[evals/gold.json](../../../evals/gold.json) hiện không có bộ case lịch/memory; [eval.py](../../../backend/tools/evaluations/offline.py) đo fixture retrieval/guard, không đo UC-09. Kết quả baseline offline chung xem [mục lục mục 3](../03-DanhSachUseCase.md); không gọi provider để chấm UC này.
 
 ## 5. U1/U2/U3 và phần cần làm
 

@@ -5,7 +5,7 @@
 Bảng này theo dõi tỉ lệ đạt của UC-01 qua các phiên bản code, để biết mỗi lần sửa làm tốt lên hay xấu đi. Mọi lượt đều chạy bằng lệnh:
 
 ```text
-python -m backend.brand_scenario_trial --enable-provider --token-budget <trần> --suite uc01 --directory .local/<thư mục>
+python -m backend.domains.brand.evaluation.scenarios --enable-provider --token-budget <trần> --suite uc01 --directory .local/<thư mục>
 ```
 
 trong container backend, model `solar-pro4`. Kết quả nằm trong volume Docker `nhom-19-sach_folio_runtime`. "Đạt" là mọi check của ca đều đúng; một ca không đạt khi pipeline dừng ở bất kỳ bước nào. Không ghép ca đạt của nhiều lượt thành một lượt đạt.

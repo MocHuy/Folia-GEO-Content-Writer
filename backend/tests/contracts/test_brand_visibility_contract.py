@@ -13,7 +13,7 @@ from backend.contracts.brand_visibility import (
     SCHEMAS, ContractError, validate_contract, validate_structure,
 )
 
-ROOT = PROJECT_ROOT / 'contracts/n2-b01'
+ROOT = PROJECT_ROOT / 'backend/assets/contracts/n2-b01'
 
 
 def load(kind, folder='valid'):

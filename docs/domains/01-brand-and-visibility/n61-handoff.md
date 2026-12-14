@@ -5,12 +5,12 @@
 | Nghiệp vụ | Implementation | Adapter/giao diện và tương thích |
 | --- | --- | --- |
 | Phân tích brief | `backend/domains/brand/brand_brief.py`, `brief_analysis.py` | API hồ sơ gọi phân tích hai bước, có provenance, thông tin thiếu và sửa hữu hạn. Facade một bước/hai bước cũ vẫn giữ. |
-| Hồ sơ tòa soạn | `brand_service.py`, `workspace_profile.py` trong domain | `backend/brand_profiles.py` giữ quyền, phiên bản, transaction và kích hoạt; giao diện dùng lại hồ sơ đã lưu. |
-| Website | `website_enrichment.py`, `backend/research.py`, `research_fetch.py` | Đọc trang phù hợp, giới hạn phạm vi, hiển thị nguồn để người dùng chọn trước khi lưu. |
+| Hồ sơ tòa soạn | `brand_service.py`, `workspace_profile.py` trong domain | `backend/api/brand_profiles.py` giữ quyền, phiên bản, transaction và kích hoạt; giao diện dùng lại hồ sơ đã lưu. |
+| Website | `website_enrichment.py`, `backend/domains/knowledge/research.py`, `research_fetch.py` | Đọc trang phù hợp, giới hạn phạm vi, hiển thị nguồn để người dùng chọn trước khi lưu. |
 | Sinh câu hỏi | `prompt_generation.py`, `prompt_intent.py`, `prompt_diversity.py` | API dùng đúng phiên bản hồ sơ; kiểm 30 câu, 4 intent và quy tắc nhắc thương hiệu. |
 | Lọc/bổ sung | `semantic_dedup.py`, `prompt_refill.py`, `prompt_review.py`, `prompt_pair_review.py`, `prompt_conflict_repair.py` | `backend/api/prompt_dedup.py` giữ HTTP, quyền và snapshot. Tập hoàn tất không có cặp cosine từ 0,9 trở lên. |
 | Đo UC07 | `backend/domains/brand/visibility.py` | `backend/api/visibility_jobs.py`, `backend/api/routers/visibility.py`; job theo tòa soạn, cố định nguồn, task/cache/ledger/resume. |
-| Eval | `backend/brand_acceptance.py`, `brand_acceptance_trial.py`, `brand_scenario_trial.py`, `brand_scenario_details.py` | `src/features/admin/`; gold nằm riêng trong `evals/brand/`, không gửi cho agent. |
+| Eval | `backend/domains/brand/evaluation/acceptance.py`, `brand_acceptance_trial.py`, `brand_scenario_trial.py`, `brand_scenario_details.py` | `src/features/admin/`; gold nằm riêng trong `evals/brand/`, không gửi cho agent. |
 | Luồng UI | `src/pages/BrandWorkflow.tsx`, `src/features/brand-brief/`, `src/features/prompt-generation/`, `src/features/visibility/` | Hồ sơ → tạo câu hỏi → tự lọc trùng → đo. `src/pages/Brand.tsx` là trang hồ sơ/cài đặt, không phải nơi duy nhất của luồng B02. |
 | Phép thử từ khóa cũ | `backend/api/measurements.py` | Giữ lịch sử/tương thích, không thay phép đo câu trả lời AI của UC07 mới. |
 

@@ -17,7 +17,7 @@ Thư mục gốc chỉ giữ `__init__.py`, `__main__.py`, `app.py` và `paths.p
 | `integrations/wordpress/` | Kết nối OAuth và thao tác bài viết WordPress. |
 | `llm/` | Client, cấu hình, fallback, usage log và embeddings. |
 | `storage/` | Adapter PostgreSQL/SQLite, migration và repository xuất bản. |
-| `contracts/`, `shared/` | Hợp đồng dùng chung và tiện ích nền tảng. |
+| `backend/assets/contracts/`, `shared/` | Hợp đồng dùng chung và tiện ích nền tảng. |
 | `mcp_gateway/` | Server, client và ranh giới công cụ MCP. |
 | `tools/` | Các công cụ chạy có chủ đích: `demos/`, `trials/`, `diagnostics/`, `evaluations/`. |
 | `tests/` | Kiểm thử theo nhóm nghiệp vụ, dùng fixture và stub provider. Xem [cấu trúc kiểm thử](tests/README.md). |

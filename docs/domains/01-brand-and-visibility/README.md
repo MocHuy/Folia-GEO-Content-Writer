@@ -14,14 +14,14 @@
 | Nhóm | Nơi xử lý | Trách nhiệm |
 | --- | --- | --- |
 | Hồ sơ | `backend/domains/brand/brand_brief.py`, `brief_analysis.py`, `brand_service.py`, `workspace_profile.py` | Trích dữ kiện, xác thực nguồn, thông tin thiếu và chiếu hồ sơ. API phân tích dùng luồng hai bước. |
-| Lưu và HTTP | `backend/brand_profiles.py`, `backend/api/routers/brand.py` | Quyền, phiên bản, transaction và dùng hồ sơ đúng tòa soạn. Không tự kích hoạt hồ sơ chỉ vì phân tích thành công. |
+| Lưu và HTTP | `backend/api/brand_profiles.py`, `backend/api/routers/brand.py` | Quyền, phiên bản, transaction và dùng hồ sơ đúng tòa soạn. Không tự kích hoạt hồ sơ chỉ vì phân tích thành công. |
 | Câu hỏi | `backend/domains/brand/prompt_generation.py`, `prompt_intent.py`, `prompt_diversity.py` | Lập kế hoạch, sinh, kiểm ý định, kiểm luật và sửa có giới hạn. |
 | Lọc trùng | `semantic_dedup.py`, `prompt_refill.py`, `prompt_review.py`, `prompt_pair_review.py`, `prompt_conflict_repair.py` trong cùng domain; `backend/api/prompt_dedup.py` | Embedding/cosine, rà cặp, sinh bù, xử lý câu bổ sung và lưu phiên bản. |
-| UC07 | `backend/domains/brand/visibility.py`, `visibility_analysis.py`, `visibility_report.py`; `backend/api/visibility_jobs.py`, `visibility_reports.py`, `routers/visibility.py`; `skills/visibility-report/` | Engine, agent phân tích, agent báo cáo, thống kê, trạng thái tác vụ, ngân sách và API. |
-| Eval | `backend/brand_acceptance.py`, `brand_acceptance_trial.py`, `brand_scenario_trial.py`, `brand_scenario_details.py` | Chấm đối chiếu và đọc trace. Nhãn trong `evals/brand/` không được đưa vào agent/retriever. |
+| UC07 | `backend/domains/brand/visibility.py`, `visibility_analysis.py`, `visibility_report.py`; `backend/api/visibility_jobs.py`, `visibility_reports.py`, `routers/visibility.py`; `backend/assets/skills/visibility-report/` | Engine, agent phân tích, agent báo cáo, thống kê, trạng thái tác vụ, ngân sách và API. |
+| Eval | `backend/domains/brand/evaluation/acceptance.py`, `brand_acceptance_trial.py`, `brand_scenario_trial.py`, `brand_scenario_details.py` | Chấm đối chiếu và đọc trace. Nhãn trong `evals/brand/` không được đưa vào agent/retriever. |
 | Giao diện | `src/pages/BrandWorkflow.tsx`, `src/features/brand-brief/`, `src/features/prompt-generation/`, `src/features/visibility/`, `src/features/admin/` | Hồ sơ, câu hỏi, lọc trùng, đo và đọc/chạy eval. |
 
-Các module cũ như `backend/brand_brief.py`, `brief_analysis.py`, `prompt_generation.py`, `semantic_dedup.py`, `prompt_refill.py`, `prompt_review.py` giữ facade tương thích, không giữ bản sao thuật toán. `backend/brand_profiles.py` vẫn là adapter HTTP/lưu trữ. Phép đếm từ khóa cũ tại `backend/api/measurements.py` được giữ, không dùng thay phép đo UC07 mới.
+Các module cũ như `backend/domains/brand/brand_brief.py`, `brief_analysis.py`, `prompt_generation.py`, `semantic_dedup.py`, `prompt_refill.py`, `prompt_review.py` giữ facade tương thích, không giữ bản sao thuật toán. `backend/api/brand_profiles.py` vẫn là adapter HTTP/lưu trữ. Phép đếm từ khóa cũ tại `backend/api/measurements.py` được giữ, không dùng thay phép đo UC07 mới.
 
 ## Những điều cần giữ khi bàn giao
 

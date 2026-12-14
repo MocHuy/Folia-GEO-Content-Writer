@@ -34,8 +34,8 @@ from backend.domains.knowledge.retrieval import RetrievalService, VectorStore
 from backend.domains.knowledge.retrieval.provider import MockEmbeddingProvider
 from backend.core.fixtures import TEMPLATE
 
-SCHEMA_PATH = Path("contracts/n3-03/ClaimReport.schema.json")
-EXAMPLES_DIR = Path("contracts/n3-03/examples")
+SCHEMA_PATH = Path("backend/assets/contracts/n3-03/ClaimReport.schema.json")
+EXAMPLES_DIR = Path("backend/assets/contracts/n3-03/examples")
 
 
 # ==============================================================================
