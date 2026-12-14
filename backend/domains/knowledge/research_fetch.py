@@ -7,6 +7,7 @@ import re
 import socket
 import threading
 import time
+from xml.etree import ElementTree
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
@@ -15,7 +16,7 @@ from uuid import uuid4
 import httpx
 
 from backend.domains.knowledge.source_retrieval import digest
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from backend.domains.knowledge.source_repository import normalized_content_hash, save_raw_html
 
 USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 FolioResearch/1.0'
@@ -461,6 +462,54 @@ class PageFetcher:
             rate = parser.request_rate(USER_AGENT)
             return max(parser.crawl_delay(USER_AGENT) or 0, rate.seconds / rate.requests if rate and rate.requests else 0)
         raise failure('fetch_redirect', 'Trang chuyển hướng quá nhiều lần.')
+
+    def sitemap_pages(self, url):
+        """Read bounded sitemap metadata through the same pinned HTTPS transport."""
+        self.crawl_context.token = object()
+        root = permitted_url(url, self.domains)
+        deadline = time.monotonic() + 10
+        robots = urljoin(root, '/robots.txt')
+        default_sitemap = urljoin(root, '/sitemap.xml')
+        locations = []
+        try:
+            status, _, body = self._get(robots, deadline)
+            if status == 200:
+                for line in body.decode('utf-8', errors='replace').splitlines():
+                    if line.lower().startswith('sitemap:'):
+                        locations.append(line.split(':', 1)[1].strip())
+        except ProviderError:
+            pass
+
+        pending = list(dict.fromkeys([*locations, default_sitemap]))
+        visited, pages = set(), []
+        for _ in range(2):
+            while pending:
+                try:
+                    sitemap = permitted_url(pending.pop(0), self.domains)
+                except ProviderError:
+                    continue
+                if sitemap not in visited:
+                    break
+            else:
+                break
+            visited.add(sitemap)
+            try:
+                status, _, body = self._get(sitemap, deadline)
+                if status != 200:
+                    continue
+                xml = body.decode('utf-8-sig')
+                if '<!doctype' in xml.lower() or '<!entity' in xml.lower():
+                    continue
+                tree = ElementTree.fromstring(xml)
+            except (ProviderError, UnicodeError, ElementTree.ParseError):
+                continue
+            entries = [element.text.strip() for element in tree.findall('./*/{*}loc') if element.text]
+            if tree.tag.rsplit('}', 1)[-1] == 'sitemapindex':
+                entries.sort(key=lambda entry: not re.search(r'product|page|collection', entry, re.I))
+                pending[:0] = entries
+            elif tree.tag.rsplit('}', 1)[-1] == 'urlset':
+                pages.extend(entries)
+        return pages
 
     def discover_links(self, url, limit=20, *, sitemap=False):
         """Bounded same-host discovery using the same network and robots boundary."""

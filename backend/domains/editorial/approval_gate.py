@@ -72,7 +72,7 @@ def reasons(a):
         if c["quote"] != "\n".join((bank[i]["quote"] for i in ids)) or c.get("sourceId") != bank[ids[0]]["sourceId"]:
             errors.append("Quote/source không khớp snapshot.")
             break
-    from ...claim_report_boundary import grounding_errors
+    from backend.domains.knowledge.claim_report_boundary import grounding_errors
     errors += grounding_errors(a, r.get('claims', []))
     return list(dict.fromkeys(errors))
 

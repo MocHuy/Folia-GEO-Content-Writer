@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from ..errors import ApiError
 from ...domains.brand.prompt_generation import PromptGenerationError, generate_prompts
-from ...newsrooms import suggest_prompt_set_name
+from backend.domains.newsroom.service import suggest_prompt_set_name
 from .dependencies import parse_body
 
 router = APIRouter(prefix="/api", tags=["brand"])

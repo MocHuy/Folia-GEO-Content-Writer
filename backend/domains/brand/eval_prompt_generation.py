@@ -2,7 +2,7 @@
 import json
 
 from ...paths import ROOT
-from ...prompt_generation_demo import run_demo
+from backend.tools.demos.prompt_generation_demo import run_demo
 
 
 def evaluate_prompt_generation():

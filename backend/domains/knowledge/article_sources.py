@@ -4,7 +4,7 @@ from uuid import uuid4
 from urllib.parse import urlsplit
 from backend.agent.content import now, invalidate
 from backend.api.errors import ApiError
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .discovery import normalize_url, TOPICS
 from .research import upsert_sources
 from .research_fetch import permitted_url
@@ -136,7 +136,7 @@ def attach(article, source, original_url=None, kind='external_source'):
 
 
 def ingest(store, research, body, user):
-    from backend.runtime import ACTIVE
+    from backend.core.runtime import ACTIVE
     ids = body.get('articleIds')
     if not isinstance(ids, list) or not 1 <= len(ids) <= 50 or any(not isinstance(i, str) for i in ids):
         raise ApiError(400, 'Chọn từ 1 đến 50 bài trong cùng tòa soạn.')

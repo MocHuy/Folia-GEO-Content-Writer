@@ -6,7 +6,7 @@ from ...domains.knowledge.article_sources import attach, sources_for_article
 from ...domains.knowledge.research import real_sources
 from ...domains.knowledge.source_retrieval import snapshot
 from ...shared.crypto_utils import digest
-from ...provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 
 
 def membership_hash(article):
@@ -14,7 +14,7 @@ def membership_hash(article):
 
 
 def permitted_sources(store, sources):
-    from ...newsroom_scope import scoped_sources
+    from backend.domains.newsroom.scope import scoped_sources
     sources = scoped_sources(sources, getattr(store, 'newsroom_id', 'default'))
     sources = [s for s in sources if real_sources([s])]
     research = getattr(store, 'research_client', None)
@@ -25,7 +25,7 @@ def permitted_sources(store, sources):
 
 
 def saved_bank(store, article):
-    from ...newsroom_scope import scoped_sources
+    from backend.domains.newsroom.scope import scoped_sources
     values = [*store.state.get('sources', []), *sources_for_article(article, store.state)]
     return {s['id']: s for s in scoped_sources(values, getattr(store, 'newsroom_id', 'default'))}
 

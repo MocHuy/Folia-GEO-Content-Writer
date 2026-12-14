@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from .workspace import Store
 from ..llm.usage_log import USAGE_SCHEMA_SQL
-from ..account_security import SCHEMA as ACCOUNT_SECURITY_SCHEMA
+from backend.security.account_security import SCHEMA as ACCOUNT_SECURITY_SCHEMA
 
 POSTGRES_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS workspace_meta (

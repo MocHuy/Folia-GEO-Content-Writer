@@ -8,13 +8,14 @@ from uuid import uuid4
 
 from ...agent.events import log
 from ...api.errors import ApiError, text
-from ...prompt_generation import normalized
+from backend.domains.brand.prompt_generation import normalized
 from ...shared.crypto_utils import now
 from .brand_memory import active_notes
 
 ARTICLE_COUNT = 8
+CALENDAR_PARALLELISM = 3
 HISTORY_CHAR_LIMIT = 4000
-FINISHED = {'review', 'approved', 'failed', 'deleted'}
+FINISHED = {'review', 'approved', 'failed', 'deleted', 'cancelled'}
 ARTICLE_STATES = {'writing': 'drafting', 'checking': 'drafting', 'published': 'approved'}
 SUMMARY_FIELDS = {'goal', 'constraints', 'completedSteps', 'currentState', 'risksAndNextActions'}
 
@@ -243,29 +244,58 @@ def start_calendar(store, calendar_id, username, ai_client, *, not_before=None):
         return copy.deepcopy(plan)
 
 
+def cancel_calendar(store, calendar_id, active_statuses):
+    """Stop a running plan at rest, preserving saved article content and history."""
+    with store.atomic_change():
+        plan = find_calendar(store.state, calendar_id)
+        if plan['status'] != 'running':
+            return copy.deepcopy(plan)
+        if getattr(store, 'live_activity', None):
+            raise ApiError(409, 'Đợi tác vụ đang xử lý dừng trước khi hủy lịch.')
+        plan['status'] = 'cancelled'
+        articles = {article['id']: article for article in store.state['articles']
+                    if article.get('calendarId') == calendar_id}
+        for item in plan['items']:
+            article = articles.get(item['articleId'])
+            was_active = bool(article and article['status'] in active_statuses)
+            if was_active:
+                article.update(status='failed', lastError='Đã dừng lịch nội dung theo yêu cầu.',
+                               lastFailure={'stage': 'workflow', 'code': 'user_stopped'})
+                log(article, 'error', article['lastError'], 'warning')
+            if item['status'] not in FINISHED or was_active:
+                item['status'] = 'cancelled'
+        record(plan, 'cancelled')
+        return copy.deepcopy(plan)
+
+
 def queue_next(store, articles, ai_client, active_statuses):
     with store.lock:
         plan = next((p for p in store.state.get('contentCalendars', []) if p['status'] == 'running'), None)
-        if plan is None or any(i['status'] not in FINISHED | {'todo'} for i in plan['items']):
+        if plan is None:
             return
-        if sum(a['status'] in active_statuses for a in store.state['articles']) >= 5:
+        active = [a for a in store.state['articles'] if a['status'] in active_statuses]
+        active_ids = {a['id'] for a in active if a.get('calendarId') == plan['id']}
+        active_ids.update(i['articleId'] for i in plan['items'] if i['status'] not in FINISHED | {'todo'})
+        uses_ai = plan['engine'] == 'ai'
+        limit = CALENDAR_PARALLELISM if uses_ai else 1
+        capacity = min(limit - len(active_ids), 5 - len(active))
+        if capacity <= 0:
             return
-        item = next((i for i in plan['items'] if i['status'] == 'todo'), None)
-        if item is None:
-            return
+        queue = [i for i in plan['items'] if i['status'] == 'todo'][:capacity]
         model = getattr(ai_client, 'model', None)
-        if plan['engine'] == 'ai' and not model:
+        if not queue or (uses_ai and not model):
             return
         with store.atomic_change():
-            article = articles.prepare({
-                'title': item['title'], 'keyword': item['keyword'], 'intent': item['intent'],
-                'targetPrompts': [item['targetPrompt']], 'engine': plan['engine'],
-                'researchMode': 'web' if plan['engine'] == 'ai' else 'library',
-            }, {'model': model, 'models': getattr(ai_client, 'models', [model])},
-                {'username': plan['startedBy']}, article_id=item['articleId'])
-            article['calendarId'] = plan['id']
-            store.state['articles'].insert(0, article)
-            checkpoint(store.state, article, active_statuses)
+            for item in queue:
+                article = articles.prepare({
+                    'title': item['title'], 'keyword': item['keyword'], 'intent': item['intent'],
+                    'targetPrompts': [item['targetPrompt']], 'engine': plan['engine'],
+                    'researchMode': 'web' if uses_ai else 'library',
+                }, {'model': model, 'models': getattr(ai_client, 'models', [model])},
+                    {'username': plan['startedBy']}, article_id=item['articleId'])
+                article['calendarId'] = plan['id']
+                store.state['articles'].insert(0, article)
+                checkpoint(store.state, article, active_statuses)
 
 
 def checkpoint(state, article, active_statuses, compaction=None):

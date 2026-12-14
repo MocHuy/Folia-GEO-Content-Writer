@@ -6,7 +6,7 @@ import time
 from urllib.parse import urlsplit
 
 from backend.api.errors import ApiError
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .domain_policy import brand_domains
 from .research import upsert_sources
 from .research_fetch import permitted_url

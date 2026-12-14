@@ -13,7 +13,7 @@ from ..contracts.llm_contracts import ProviderError
 from ..domains.brand import visibility_report as report, visibility_report_agent as reader
 from ..domains.brand.visibility import single_call
 from ..domains.brand.visibility_analysis import failed_round
-from ..n5_repository import encode
+from backend.storage.publication_repository import encode
 from ..shared.crypto_utils import now
 
 SCHEMA = (

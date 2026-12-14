@@ -17,7 +17,7 @@ from ..contracts.claim_report import (
     ClaimReport,
     ClaimReportSummary,
 )
-from ..retrieval import (
+from backend.domains.knowledge.retrieval import (
     AbstainPolicy,
     RetrievalOptions,
     RetrievalScope,
@@ -41,7 +41,7 @@ class FactCheckerService:
     def check_and_attach(self, store, article_id: str):
         """Compute outside workspace lock, then validate against the current revision."""
         import copy
-        from ..claim_report_boundary import attach_claim_report
+        from backend.domains.knowledge.claim_report_boundary import attach_claim_report
         from ..api.errors import ApiError
         with store.lock:
             article = next((a for a in store.state['articles'] if a['id'] == article_id), None)

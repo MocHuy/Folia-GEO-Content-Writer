@@ -2,7 +2,7 @@
 import json
 import time
 
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .source_retrieval import POLICY
 
 RECENCY_POLICY = (

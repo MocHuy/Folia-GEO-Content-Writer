@@ -1,7 +1,7 @@
 from ...shared.crypto_utils import content_hash, digest, evidence_hash
 from ..editorial.approval_gate import reasons
-from ...n5_contracts import GROUPS, editor_gate_errors
-from ...n5_schema import validate as validate_schema_jsonld
+from backend.domains.publishing.contracts import GROUPS, editor_gate_errors
+from backend.domains.publishing.schema import validate as validate_schema_jsonld
 
 
 class PublishingDomainError(Exception):

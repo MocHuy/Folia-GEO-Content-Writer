@@ -13,7 +13,7 @@ from ...agent.retrieval import POLICY, STOP
 from ...contracts.brand_visibility import TEXT, array, enum, obj
 from ...contracts.llm_contracts import ProviderError
 from ...llm.client import Client
-from ...retrieval.bm25 import BM25Index
+from backend.domains.knowledge.retrieval.bm25 import BM25Index
 from ...shared.crypto_utils import digest
 
 PHASES = ("before", "after")

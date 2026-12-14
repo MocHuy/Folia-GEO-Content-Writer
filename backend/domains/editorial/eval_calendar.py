@@ -9,10 +9,10 @@ from textwrap import shorten
 
 from ...api.articles import ArticleAPI
 from ...api.prompt_dedup import PromptDedupAPI
-from ...demo import TEMPLATE
+from backend.core.fixtures import TEMPLATE
 from ...paths import ROOT
-from ...prompt_generation import normalized
-from ...runtime import ACTIVE, tick
+from backend.domains.brand.prompt_generation import normalized
+from backend.core.runtime import ACTIVE, tick
 from ...storage.workspace import Store
 from .brand_memory import update_note
 from .content_calendar import (

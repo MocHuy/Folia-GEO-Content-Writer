@@ -12,7 +12,7 @@ from ..domains.brand.semantic_dedup import deduplicate_prompt_set, MAX_REFILLS, 
 from ..domains.brand.prompt_review import review_candidates
 from ..domains.brand.prompt_refill import plan_refill
 from ..domains.brand.prompt_conflict_repair import auto_drop_ready
-from ..embedding_provider import MODEL
+from backend.llm.embeddings import MODEL
 
 LOGGER = logging.getLogger(__name__)
 SET_ID = re.compile(r'[A-Za-z0-9_-]{1,128}')
@@ -512,7 +512,8 @@ class PromptDedupAPI:
                 pair_cache_seed=pair_cache_seed or source.get('reviewed_pair_cache', ()),
                 pair_decisions=source.get('pair_decisions', ()),
                 replace_repeats=(fresh or source.get('automatic_pair_review', False)) and not manual_ids,
-                replace_uncertain=fresh and not source.get('reuse_ids'))
+                replace_uncertain=fresh and not source.get('reuse_ids'),
+                rescue_refill=fresh and not (manual_ids or source.get('reuse_ids')))
             if manual_review:
                 accepted = (manual_review['status'] == 'accepted' and not manual_review['error']
                             and manual_ids.issubset(result['report']['kept_ids']))

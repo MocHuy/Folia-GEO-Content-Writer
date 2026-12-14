@@ -60,7 +60,7 @@ def take_snapshot(store, calendar_id):
 
 def run_child(directory, phase):
     from fastapi.testclient import TestClient
-    from ... import runtime
+    from backend.core import runtime
     from ...app import create_app
 
     run = json.loads((directory / 'run.json').read_text(encoding='utf-8'))

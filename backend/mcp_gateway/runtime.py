@@ -39,18 +39,19 @@ def from_config(path):
 def demo_boundary(directory, scopes=frozenset({"read"}), agent="assistant"):
     """Labelled fixture sandbox only. Never used by from_config or production."""
     import httpx
-    from ..tests.test_n5_publication import prepare, approve_content
-    from ..research import ResearchService
-    from ..research_fetch import PageFetcher
+    from backend.tests.publishing.test_n5_publication import prepare, approve_content
+    from backend.domains.knowledge.research import ResearchService
+    from backend.domains.knowledge.research_fetch import PageFetcher
 
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    app, client, remote, revision = prepare(directory)
+    app, client, remote, revision = prepare(directory, website_domains=("offline-brand.example",))
     approve_content(client, revision)
     client.close()
 
     app.state.store.state['sources'].append({
-        'id': 'mcp-demo-brand-tea', 'origin': 'brand-profile', 'title': 'Hướng dẫn pha trà mẫu',
+        'id': 'mcp-demo-brand-tea', 'origin': 'web', 'fixture': True, 'title': 'Hướng dẫn pha trà mẫu',
+        'domain': 'offline-brand.example', 'originalUrl': 'https://offline-brand.example/tea',
         'content': 'Tài liệu thương hiệu giả lập: tráng ấm bằng nước ấm rồi cho trà vào ấm. '
                    'Để riêng từng loại trà trong hộp kín để giữ hương vị.',
     })

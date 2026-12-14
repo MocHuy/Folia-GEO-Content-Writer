@@ -1,7 +1,7 @@
 """LLM wire schema adaptation, provider error types and boundary validators.
 
 Isolates wire-format transformations from provider client and runtime dispatchers,
-preventing circular dependencies between backend.provider and backend.llm.client.
+preventing circular dependencies between backend.llm.provider and backend.llm.client.
 """
 from copy import deepcopy
 from itertools import islice

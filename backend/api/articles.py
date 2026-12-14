@@ -5,17 +5,17 @@ from uuid import uuid4
 from fastapi.responses import JSONResponse, Response
 from .errors import ApiError, text
 from .views import article_view, revoke_stale_approval
-from ..auth import account_matches, require_article_delete_owner
+from backend.security.auth import account_matches, require_article_delete_owner
 from ..agent.content import approve, approval_current, can_approve, content_hash, evidence_hash, invalidate, touch, now
 from ..agent.retrieval import retrieve
 from ..agent.workflow import log, word_count, SCHEMAS
-from ..provider import validate
-from ..store import start
-from ..runtime import ACTIVE
-from ..web import markdown
-from ..research import real_sources
+from backend.contracts.llm_contracts import validate
+from backend.core.fixtures import start
+from backend.core.runtime import ACTIVE
+from backend.api.web import markdown
+from backend.domains.knowledge.research import real_sources
 from ..agent.writer_contracts import prompt_set
-from ..provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from ..domains.editorial.validators import validate_article
 from ..agent.workflow import comparison_sources
 from ..agent.article_text import blocks, locations

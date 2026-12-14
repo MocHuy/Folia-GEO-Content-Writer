@@ -9,9 +9,9 @@ from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import uvicorn
-from backend.tests.test_n5_publication import FakeWordPress, prepare
-from backend.tests.test_editor_v2 import report_for
-from backend.n5_contracts import attach_editor_review
+from backend.tests.publishing.test_n5_publication import FakeWordPress, prepare
+from backend.tests.editorial.test_editor_v2 import report_for
+from backend.domains.publishing.contracts import attach_editor_review
 from backend.agent.content import content_hash
 from fastapi.responses import JSONResponse
 
@@ -20,7 +20,7 @@ if __name__ == '__main__':
     root.mkdir(parents=True, exist_ok=True)
     app, client, remote, revision = prepare(Path(tempfile.mkdtemp(dir=root)))
     if os.environ.get('E2E_REFRESH_AI') == '1':
-        from backend.tests.test_ai_refresh import RefreshStub
+        from backend.tests.authoring.test_ai_refresh import RefreshStub
         refresh_stub = RefreshStub()
         app.state.api_handlers.ai_client = refresh_stub
         app.state.api_handlers.articles.ai_client = refresh_stub
@@ -34,7 +34,7 @@ if __name__ == '__main__':
     article = store.state['articles'][0]
     article.pop('schemaResult', None)
     attach_editor_review(store, article['id'], report_for(store, fixture=True))
-    from backend.n5_repository import revision_data
+    from backend.storage.publication_repository import revision_data
     for identifier, disclosure in [('e2e-reject', True), ('e2e-blocked', False)]:
         example = copy.deepcopy(article)
         example.update(id=identifier, aiDisclosure=disclosure)
@@ -87,7 +87,7 @@ if __name__ == '__main__':
                 return await JSONResponse({'error': 'owner required'}, status_code=403)(scope, receive, send)
             tenant = app.state.newsroom_services.get(newsroom_id, membership['name'])
             if scenario == 'editable-draft':
-                from backend.n4_demo import run_demo
+                from backend.tools.demos.n4_demo import run_demo
                 fixture = run_demo()
                 fixture.update(engine='ai', stageIndex=3, createdBy=user['username'])
                 tenant.store.state['articles'] = [fixture]

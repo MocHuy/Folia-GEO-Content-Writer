@@ -63,54 +63,6 @@ class FactCheckerService:
             scope=RetrievalScope(source_ids=source_ids, exclude_duplicates=True),
         )
 
-    @staticmethod
-    def advance_workflow(article: Dict[str, Any], call, run_call_limit: int, *, discover=None) -> bool:
-        """Run the workflow's single authoritative Writer→Fact-checker pass.
-
-        The workflow path needs its provider callback and persisted batching
-        state, while ``check_article`` is the synchronous report API. Both are
-        exposed by this service so orchestration cannot accidentally select a
-        second checker implementation.
-        """
-        from backend.domains.knowledge.workflow_verification import advance_verification
-
-        return advance_verification(article, call, run_call_limit, discover=discover)
-
-    def check_and_attach(self, store, article_id: str):
-        """Compute outside workspace lock, then validate against the current revision."""
-        import copy
-        from backend.claim_report_boundary import attach_claim_report
-        from backend.api.errors import ApiError
-        with store.lock:
-            article = next((a for a in store.state['articles'] if a['id'] == article_id), None)
-            if article is None:
-                raise ApiError(404, 'Không tìm thấy bài.')
-            snapshot = copy.deepcopy(article)
-        from .factcheck_policy import completed_factcheck_round, MAX_FACTCHECK_ROUNDS
-        previous = completed_factcheck_round(snapshot)
-        if previous >= MAX_FACTCHECK_ROUNDS:
-            raise ApiError(409, 'Đã hết hai lượt kiểm chứng; cần người quyết định.')
-        # This helper is an orchestration entry point. Tool ingestion and
-        # attaching the expanded article context happen outside check_article.
-        if snapshot.get('engine') == 'ai':
-            from .evidence_discovery import discovery_for_store
-            before_content, before_evidence = content_hash(snapshot), evidence_hash(snapshot)
-            discovery_for_store(store)(snapshot, extract_atomic_claims(snapshot))
-            with store.lock:
-                current = next(a for a in store.state['articles'] if a['id'] == article_id)
-                if content_hash(current) != before_content or evidence_hash(current) != before_evidence:
-                    raise ApiError(409, 'Bài hoặc bằng chứng đã đổi trong lúc tìm nguồn.')
-                from .research import upsert_sources
-                ingested = snapshot.pop('_ingestedSources', [])
-                if ingested:
-                    upsert_sources(store.state, ingested)
-                for key in ('evidenceSources', 'sourceIds', 'evidenceDiscovery'):
-                    current[key] = copy.deepcopy(snapshot[key])
-                current['approval'] = None
-                store.save()
-        report = self.check_article(snapshot, round_num=previous + 1)
-        return attach_claim_report(store, article_id, report)
-
     def check_article(
         self,
         article: Dict[str, Any],

@@ -3,7 +3,7 @@ import copy
 import json
 import time
 
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .content import invalidate, now
 from .events import log
 from .schemas import STR, obj

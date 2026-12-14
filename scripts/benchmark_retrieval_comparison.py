@@ -17,15 +17,15 @@ from typing import Any, Dict, List
 # Ensure project root is in sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from backend.retrieval.provider import (
+from backend.domains.knowledge.retrieval.provider import (
     EmbeddingProvider,
     F2LLMEmbeddingProvider,
     MockEmbeddingProvider,
     UpstageEmbeddingProvider,
 )
-from backend.retrieval.schemas import AbstainPolicy, RetrievalOptions, RetrievalScope
-from backend.retrieval.service import RetrievalService
-from backend.retrieval.vector_store import SQLiteBlobVectorStore
+from backend.domains.knowledge.retrieval.schemas import AbstainPolicy, RetrievalOptions, RetrievalScope
+from backend.domains.knowledge.retrieval.service import RetrievalService
+from backend.domains.knowledge.retrieval.vector_store import SQLiteBlobVectorStore
 
 
 def load_corpus(subset_count: int | None = None) -> List[Dict[str, Any]]:

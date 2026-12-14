@@ -3,7 +3,7 @@ import json
 import re
 import unicodedata
 from ...contracts.brand_visibility import obj
-from ...provider import validate, ProviderError
+from backend.contracts.llm_contracts import validate, ProviderError
 from .prompt_intent import INTENT_POLICY, INTENTS
 
 CRITERIA = ('intent', 'natural_clear', 'useful_on_topic', 'grounded_presuppositions')

@@ -8,7 +8,7 @@ import json
 import time
 
 from backend.agent.content import now
-from backend.provider import ProviderError, validate
+from backend.contracts.llm_contracts import ProviderError, validate
 from .source_retrieval import POLICY, digest
 
 VERSION = 'folia-source-eeat-v3'

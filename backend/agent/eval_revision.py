@@ -9,7 +9,7 @@ from .writing import word_count
 from .retrieval import POLICY
 from .evidence_policy import resolve_trust_tier
 from ..domains.authoring.claim_edit import claim_span
-from ..provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 
 
 PROMPT = (

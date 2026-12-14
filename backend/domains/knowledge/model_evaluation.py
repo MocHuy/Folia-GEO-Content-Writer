@@ -16,7 +16,7 @@ import httpx
 
 from ...api.errors import ApiError
 from ...paths import ROOT, UC02_EVAL_CASES, UC02_EVAL_SOURCES, UC02_WEB_EVAL_CASES, UC02_WEB_EVAL_SOURCES
-from ...provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from ...shared.crypto_utils import digest, now
 from .hybrid import retrieve
 from .research_answers import answer_question

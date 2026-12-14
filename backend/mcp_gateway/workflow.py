@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from ..agent.retrieval import retrieve
-from ..provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .boundary import Boundary, Principal
 from .client import GeoToolsClient
 from .server import build_server

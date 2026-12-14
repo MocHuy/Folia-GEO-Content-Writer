@@ -1,7 +1,7 @@
 """Article topic classification, separate from source/domain topic metadata."""
 from backend.agent.content import digest, now
 from backend.agent.events import log
-from backend.provider import ProviderError, validate
+from backend.contracts.llm_contracts import ProviderError, validate
 from .discovery import TOPICS
 
 CATEGORY_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['categories'], 'properties': {

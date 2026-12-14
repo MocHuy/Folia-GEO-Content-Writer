@@ -3,7 +3,7 @@ import re
 
 from .article_text import words
 from .schemas import STR, STRINGS, obj
-from ..provider import ProviderError, validate
+from backend.contracts.llm_contracts import ProviderError, validate
 
 
 PROMPT = obj({'id': STR, 'text': STR})

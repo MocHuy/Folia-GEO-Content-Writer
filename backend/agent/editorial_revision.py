@@ -1,7 +1,7 @@
 """Version-bound editorial requests from the article workspace."""
 import re
 
-from ..provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 
 from .article_text import blocks
 from .content import touch

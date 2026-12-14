@@ -1,6 +1,6 @@
 """Versioned, tenant-local brand context, separate from independent evidence."""
 from backend.agent.content import now
-from backend.newsroom_scope import assign_source
+from backend.domains.newsroom.scope import assign_source
 from .source_retrieval import snapshot
 
 ORIGIN = 'brand-profile'

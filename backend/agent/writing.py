@@ -1,7 +1,7 @@
 """Draft normalization and deterministic content validation."""
 import copy
 import re
-from ..provider import ProviderError, validate
+from backend.contracts.llm_contracts import ProviderError, validate
 from .schemas import SCHEMAS
 
 def writer_schema(sources):

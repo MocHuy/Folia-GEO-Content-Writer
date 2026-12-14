@@ -1,0 +1,425 @@
+"""UC-10 fault/permission contracts with a stateful WordPress stub. No live CMS."""
+import copy
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app import create_app
+from backend.agent.content import content_hash, touch
+from backend.domains.publishing.contracts import attach_editor_review
+from backend.integrations.wordpress.connection import WordPressConfig
+
+
+SITE = {'id': '77', 'url': 'https://n5-example.wordpress.com'}
+
+
+class FakeWordPress:
+    """Can accept a write and then lose its response, like a real network timeout."""
+    def __init__(self):
+        self.posts = {}
+        self.writes = 0
+        self.reads = 0
+        self.timeout_after_write = False
+        self.timeout_before_write = False
+        self.strip_markup = False
+        self.strip_marker = False
+        self.redirect = False
+
+    def __call__(self, request):
+        assert request.url.host == 'public-api.wordpress.com'
+        assert request.headers['authorization'] == 'Bearer n5-stub-token'
+        prefix = '/rest/v1.1/sites/77/posts/'
+        assert request.url.path.startswith(prefix)
+        suffix = request.url.path.removeprefix(prefix)
+        assert request.url.params['context'] == 'edit'
+        if request.method == 'GET':
+            self.reads += 1
+            if suffix.startswith('slug:'):
+                post = next((p for p in self.posts.values() if p['slug'] == suffix[5:]), None)
+            else:
+                post = self.posts.get(suffix)
+            return httpx.Response(200, json=post) if post else httpx.Response(404, json={'error': 'unknown_post'})
+        assert request.method == 'POST'
+        self.writes += 1
+        if self.redirect:
+            return httpx.Response(302, headers={'Location': 'https://forbidden.example'})
+        if self.timeout_before_write:
+            raise httpx.ReadTimeout('stub timeout with sensitive text', request=request)
+        values = {key: vals[0] for key, vals in parse_qs(request.content.decode(), keep_blank_values=True).items()}
+        if suffix == 'new':
+            post_id = str(len(self.posts) + 100)
+            post = {'ID': int(post_id), 'URL': SITE['url'] + '/?p=' + post_id, **values}
+        else:
+            post_id = suffix.split('/')[0]
+            post = {**self.posts[post_id], **values}
+            if suffix.endswith('/delete'):
+                post['status'] = 'trash'
+        post['modified'] = 'version-' + str(self.writes)
+        stored = post.copy()
+        if self.strip_markup:
+            stored['content'] = stored['content'].replace('application/ld+json', 'removed-by-cms')
+        if self.strip_marker:
+            stored['content'] = stored['content'].rsplit('\n<!-- folio-action:', 1)[0]
+        self.posts[post_id] = stored
+        if self.timeout_after_write:
+            raise httpx.ReadTimeout('accepted remotely then response lost', request=request)
+        return httpx.Response(200, json=post)
+
+
+def login(client, role):
+    assert client.post('/api/auth/login', json={'username': {'writer': 'user', 'reviewer': 'user2'}.get(role, role), 'password': '123'}).status_code == 200
+
+
+def ok(response, code=200):
+    assert response.status_code == code, response.text
+    return response.json()
+
+
+def prepare(tmp_path, *, fixture=True, website_domains=()):
+    remote = FakeWordPress()
+    config = WordPressConfig(publish_site_id=SITE['id'], publish_site_url=SITE['url'], allow_fixture_publish=fixture)
+    app = create_app(tmp_path / 'workspace.sqlite3', wordpress_config=config, wordpress_transport=httpx.MockTransport(remote))
+    app.state.wordpress._token = 'n5-stub-token'
+    app.state.wordpress._site = {**SITE, 'name': 'Offline N5 site'}
+    store = app.state.store
+    if website_domains:
+        store.state['brand']['websiteDomains'] = list(website_domains)
+    store.state['brand']['schemaProfile'] = {
+        'author': {'@type': 'Person', 'name': 'Tác giả fixture'},
+        'publisher': {'@type': 'Organization', 'name': store.state['brand']['name']}}
+    article = store.state['articles'][0]
+    article['createdBy'] = 'user'
+    store.save()
+    revision_id = app.state.n5.current(article)
+    attach_editor_review(store, article['id'], {
+        'id': 'editor-fixture-1', 'revisionId': revision_id, 'contentHash': content_hash(article),
+        'score': 90, 'verdict': 'pass', 'compliance': True,
+        'rubricVersion': 'n5-test-only', 'method': 'fixture', 'issues': []})
+    client = TestClient(app, base_url='http://localhost')
+    login(client, 'writer')
+    # Arrange a precomputed fixture; HTTP ordering is exercised in the v3 tests.
+    from backend.domains.publishing.schema import generate
+    schema = generate(article, store.state['brand'], revision_id)
+    article['schemaResult'] = schema
+    store.save()
+    assert schema['valid'], schema['errors']
+    return app, client, remote, revision_id
+
+
+def approve_content(client, revision_id):
+    login(client, 'writer')
+    submission = ok(client.post('/api/articles/a1/submit', json={'revisionId': revision_id}))
+    assert submission['gateReasons'] == []
+    login(client, 'reviewer')
+    return ok(client.post('/api/articles/a1/decide', json={
+        'revisionId': revision_id, 'submissionId': submission['submissionId'],
+        'decision': 'approve', 'reason': 'Đã xem đủ báo cáo fixture'}))
+
+
+def proposal(client, revision_id, action='publish', request_id='request-one', remote_id=None, **extra):
+    login(client, 'writer')
+    payload = {'revisionId': revision_id, 'action': action, 'site': SITE, 'requestId': request_id, **extra}
+    if remote_id:
+        payload['remoteId'] = remote_id
+    return client.post('/api/articles/a1/publication', json=payload)
+
+
+def confirm(client, job):
+    login(client, 'reviewer')
+    return client.post('/api/publication-jobs/' + job['id'] + '/confirm', json={
+        'payloadHash': job['payloadHash'], 'reason': 'Xác nhận đúng site, bản và thao tác'})
+
+
+def test_approved_publish_and_duplicate_execute_one_write(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    assert job['state'] == 'awaiting_approval' and remote.writes == 0
+    assert client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code == 409
+    ok(confirm(client, job))
+    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
+    assert result['state'] == 'succeeded' and result['result']['status'] == 'publish'
+    assert result['result']['url'].startswith(SITE['url'])
+    ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
+    assert remote.writes == 1
+    audit = ok(client.get('/api/articles/a1/audit'))
+    assert any(item['action'] == 'publication-decision' and item['actor'] == 'user2' for item in audit)
+    assert any(item.get('url') == result['result']['url'] for item in audit)
+    data = (tmp_path / 'workspace.sqlite3').read_bytes()
+    assert b'n5-stub-token' not in data
+
+
+def test_rejection_withdrawal_and_stale_submissions_cannot_publish(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    submitted = ok(client.post('/api/articles/a1/submit', json={'revisionId': revision}))
+    ok(client.post('/api/articles/a1/withdraw', json={'revisionId': revision, 'submissionId': submitted['submissionId']}))
+    login(client, 'reviewer')
+    stale = {'revisionId': revision, 'submissionId': submitted['submissionId'], 'decision': 'approve', 'reason': 'Đã kiểm tra'}
+    assert client.post('/api/articles/a1/decide', json=stale).status_code == 409
+    login(client, 'writer')
+    new = ok(client.post('/api/articles/a1/submit', json={'revisionId': revision}))
+    login(client, 'reviewer')
+    ok(client.post('/api/articles/a1/decide', json={**stale, 'submissionId': new['submissionId'], 'decision': 'reject'}))
+    assert proposal(client, revision).status_code == 409 and remote.writes == 0
+
+
+@pytest.mark.parametrize('change', ['disclosure', 'editor', 'schema', 'verification', 'content'])
+def test_missing_or_stale_artifact_blocks_before_any_cms_call(tmp_path, change):
+    app, client, remote, revision = prepare(tmp_path)
+    article = app.state.store.state['articles'][0]
+    if change == 'disclosure':
+        article['aiDisclosure'] = False
+    elif change == 'editor':
+        article['editorReview']['compliance'] = False
+    elif change == 'schema':
+        article['schemaResult']['jsonld']['@graph'][0]['aggregateRating'] = 5
+    elif change == 'verification':
+        article['verification']['complete'] = False
+    else:
+        article['title'] += ' changed'
+    assert proposal(client, app.state.n5.current(article), action='draft').status_code == 409
+    assert remote.writes == 0 and remote.reads == 0
+
+
+def test_fixtures_not_allowed_by_default_and_no_editor_shortcut(tmp_path):
+    app, client, remote, revision = prepare(tmp_path, fixture=False)
+    assert proposal(client, revision, action='draft').status_code == 409
+    assert client.post('/api/articles/a1/editor', json={'verdict': 'pass'}).status_code == 403
+    assert remote.writes == 0
+
+
+def test_forbidden_site_and_direct_writer_admin_publish_are_denied(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    assert client.post('/api/publication-jobs/' + job['id'] + '/confirm', json={
+        'payloadHash': job['payloadHash'], 'reason': 'Tự duyệt không hợp lệ'}).status_code == 403
+    login(client, 'admin')
+    assert client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code == 403
+    login(client, 'writer')
+    response = client.post('/api/articles/a1/publication', json={
+        'revisionId': revision, 'site': {'id': '88', 'url': 'https://forbidden.example'},
+        'action': 'publish', 'requestId': 'wrong-site'})
+    assert response.status_code == 409 and remote.writes == 0
+    app.state.wordpress._site = {'id': '88', 'url': 'https://forbidden.example'}
+    assert proposal(client, revision).status_code == 403
+
+
+def test_accepted_then_timeout_restart_reconcile_never_creates_duplicate(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    ok(confirm(client, job))
+    remote.timeout_after_write = True
+    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
+    assert result['state'] == 'uncertain' and remote.writes == 1
+    assert client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code == 409
+    restarted = create_app(tmp_path / 'workspace.sqlite3', wordpress_config=app.state.wordpress.config,
+                           wordpress_transport=httpx.MockTransport(remote))
+    restarted.state.wordpress._token = 'n5-stub-token'
+    restarted.state.wordpress._site = {**SITE, 'name': 'stub'}
+    second = TestClient(restarted, base_url='http://localhost')
+    login(second, 'reviewer')
+    recovered = ok(second.post('/api/publication-jobs/' + job['id'] + '/reconcile'))
+    assert recovered['state'] == 'succeeded' and remote.writes == 1
+    assert len(remote.posts) == 1
+
+
+def test_timeout_with_no_post_stays_uncertain_and_blocks_alternate_job(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    ok(confirm(client, job))
+    remote.timeout_before_write = True
+    assert ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))['state'] == 'uncertain'
+    assert ok(client.post('/api/publication-jobs/' + job['id'] + '/reconcile'))['state'] == 'uncertain'
+    other = ok(proposal(client, revision, request_id='another-request'))
+    ok(confirm(client, other))
+    assert client.post('/api/publication-jobs/' + other['id'] + '/execute').status_code == 409
+    assert remote.writes == 1
+
+
+def test_content_changed_before_confirmation_requires_new_decision(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    article = app.state.store.state['articles'][0]
+    article['title'] += ' bản mới'
+    touch(article)
+    app.state.store.save()
+    assert confirm(client, job).status_code == 409 and remote.writes == 0
+
+
+def test_confirmed_old_revision_keeps_immutable_payload(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    original_title = job['payload']['body']['title']
+    ok(confirm(client, job))
+    article = app.state.store.state['articles'][0]
+    article['title'] += ' Bản mới chưa duyệt'
+    touch(article)
+    app.state.store.save()
+    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
+    assert result['state'] == 'succeeded'
+    assert next(iter(remote.posts.values()))['title'] == original_title
+
+
+def test_draft_publish_update_slug_delete_and_remote_conflict(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    draft = ok(proposal(client, revision, action='draft', request_id='draft-request'))
+    result = ok(client.post('/api/publication-jobs/' + draft['id'] + '/execute'))
+    remote_id = result['result']['remoteId']
+    assert result['result']['status'] == 'draft'
+    assert remote.reads == 2  # Check the slug, then verify persisted markup by ID.
+    approve_content(client, revision)
+    publish = ok(proposal(client, revision, remote_id=remote_id, request_id='publish-request'))
+    ok(confirm(client, publish))
+    assert ok(client.post('/api/publication-jobs/' + publish['id'] + '/execute'))['result']['status'] == 'publish'
+    update = ok(proposal(client, revision, action='update', remote_id=remote_id, request_id='update-request'))
+    ok(confirm(client, update))
+    ok(client.post('/api/publication-jobs/' + update['id'] + '/execute'))
+    slug = ok(proposal(client, revision, action='slug', remote_id=remote_id, request_id='slug-request', slug='ten-moi'))
+    ok(confirm(client, slug))
+    assert ok(client.post('/api/publication-jobs/' + slug['id'] + '/execute'))['result']['slug'] == 'ten-moi'
+    delete = ok(proposal(client, revision, action='delete', remote_id=remote_id, request_id='delete-request'))
+    ok(confirm(client, delete))
+    remote.posts[remote_id]['modified'] = 'external-edit'
+    writes = remote.writes
+    assert client.post('/api/publication-jobs/' + delete['id'] + '/execute').status_code == 409
+    assert remote.writes == writes
+    delete2 = ok(proposal(client, revision, action='delete', remote_id=remote_id, request_id='delete-new-request'))
+    ok(confirm(client, delete2))
+    assert ok(client.post('/api/publication-jobs/' + delete2['id'] + '/execute'))['result']['status'] == 'trash'
+
+
+def test_two_reviewers_race_only_one_confirmation_wins(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    def decide(_):
+        other = TestClient(app, base_url='http://localhost')
+        return confirm(other, job).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(decide, [1, 2])) == [200, 409]
+
+
+@pytest.mark.parametrize('removed', ['strip_markup', 'strip_marker'])
+def test_removed_markup_is_not_reported_as_success(tmp_path, removed):
+    app, client, remote, revision = prepare(tmp_path)
+    job = ok(proposal(client, revision, action='draft'))
+    setattr(remote, removed, True)
+    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
+    assert result['state'] == 'uncertain'
+    assert remote.writes == 1 and remote.reads == 2
+    assert next(iter(remote.posts.values()))['status'] == 'draft'
+    login(client, 'reviewer')
+    assert ok(client.post('/api/publication-jobs/' + job['id'] + '/reconcile'))['state'] == 'uncertain'
+
+
+def test_legacy_reject_revokes_n5_content_approval(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    login(client, 'reviewer')
+    ok(client.post('/api/articles/a1/reject', json={'reason': 'Cần chỉnh sửa thêm'}))
+    assert proposal(client, revision).status_code == 409
+    assert remote.writes == 0
+
+
+def test_profile_roles_schema_stale_request_and_regeneration(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    login(client, 'writer')
+    profile = app.state.store.state['brand']['schemaProfile']
+    assert client.put('/api/brand/schema-profile', json=profile).status_code == 403
+    assert client.post('/api/articles/a1/schema', json={'revisionId': 'old'}).status_code == 409
+    assert client.post('/api/articles/a1/schema', json={'revisionId': revision, 'mode': 'ai'}).status_code == 503
+    ok(client.post('/api/articles/a1/schema', json={'revisionId': revision}))
+    ok(client.post('/api/articles/a1/schema', json={'revisionId': revision}))
+    login(client, 'admin')
+    assert client.put('/api/brand/schema-profile', json={'author': 'invented'}).status_code == 400
+    ok(client.put('/api/brand/schema-profile', json=profile))
+    assert app.state.store.state['articles'][0].get('verification') is None
+    assert remote.writes == 0
+
+
+def test_schema_ai_network_does_not_hold_workspace_lock_and_rejects_stale_result(tmp_path):
+    import threading
+    from backend.domains.publishing.schema import build
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    login(client, 'writer')
+    captured_article = copy.deepcopy(app.state.store.state['articles'][0])
+    brand = copy.deepcopy(app.state.store.state['brand'])
+    started, release = threading.Event(), threading.Event()
+    class Stub:
+        def json(self, **kwargs):
+            started.set()
+            assert release.wait(10)
+            return {'data': build(captured_article, brand), 'usage': {}}
+    app.state.n5.ai_client = Stub()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        request = pool.submit(client.post, '/api/articles/a1/schema', json={'revisionId': revision, 'mode': 'ai'})
+        assert started.wait(10)
+        with app.state.store.lock:
+            article = app.state.store.state['articles'][0]
+            article['title'] += ' thay đổi trong lúc gọi'
+            touch(article)
+            app.state.store.save()
+        release.set()
+        assert request.result().status_code == 409
+
+
+def test_reconciliation_detects_remote_content_tampering_even_with_marker(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    ok(confirm(client, job))
+    remote.timeout_after_write = True
+    assert ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))['state'] == 'uncertain'
+    post = next(iter(remote.posts.values()))
+    post['content'] += '<p>Changed externally after write.</p>'
+    assert ok(client.post('/api/publication-jobs/' + job['id'] + '/reconcile'))['state'] == 'uncertain'
+
+
+def test_cancelled_job_cannot_execute_and_api_lists_remote_status(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    ok(confirm(client, job))
+    assert client.post('/api/publication-jobs/' + job['id'] + '/cancel', json={
+        'payloadHash': 'different', 'reason': 'Hủy yêu cầu đã đổi'}).status_code == 409
+    ok(client.post('/api/publication-jobs/' + job['id'] + '/cancel', json={
+        'payloadHash': job['payloadHash'], 'reason': 'Hủy yêu cầu đã xác nhận'}))
+    assert client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code == 409
+    assert ok(client.get('/api/articles/a1/publication'))['items'][0]['state'] == 'cancelled'
+    assert ok(client.get('/api/wordpress/publication-config'))['site'] == SITE
+    assert remote.writes == 0
+
+
+def test_content_decisions_are_single_use_under_concurrency(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    submission = ok(client.post('/api/articles/a1/submit', json={'revisionId': revision}))
+    def decide(_):
+        reviewer = TestClient(app, base_url='http://localhost')
+        login(reviewer, 'reviewer')
+        return reviewer.post('/api/articles/a1/decide', json={
+            'revisionId': revision, 'submissionId': submission['submissionId'],
+            'decision': 'approve', 'reason': 'Kiểm đủ báo cáo và phiên bản'}).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(decide, [1, 2])) == [200, 409]
+    assert remote.writes == 0
+
+
+def test_outbound_redirect_is_not_followed(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    ok(confirm(client, job))
+    remote.redirect = True
+    assert client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code == 502
+    assert app.state.store.n5.job(job['id'])['state'] == 'failed'
+    assert remote.writes == 1 and not remote.posts

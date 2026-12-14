@@ -3,7 +3,7 @@ from collections import defaultdict
 from urllib.parse import urlsplit
 
 from backend.agent.content import now
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .discovery import normalize_url
 
 MIGRATION_KEY = 'savedSourceDomainMigration'
