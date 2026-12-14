@@ -208,7 +208,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByRole("button", {name: /^Đổi chủ đề/})).toHaveCount(0);
     const currentDate = runningPlan.items[2].plannedFor;
     const fixtureProgress = {...runningPlan, items: runningPlan.items.map((item: object, index: number) => ({
-      ...item, status: index < 2 ? "failed" : index === 2 ? "researching" : "todo",
+      ...item, status: index < 2 ? "failed" : index === 2 ? "researching" : index === 3 ? "drafting" : "todo",
     }))};
     const exactPlanPath = startResponse.url().replace(/\/start$/, "");
     await page.route(exactPlanPath, route => route.fulfill({json: fixtureProgress}));
@@ -221,6 +221,9 @@ for (const width of [1440, 390]) {
     await expect(inCalendar).toContainText(`Bài 3/${count}`);
     await expect(inCalendar.getByText(`Bài 3/${count}`, {exact: false}).locator("time")).toHaveAttribute("datetime", currentDate);
     await expect(inCalendar).toContainText("Đang tìm nguồn");
+    await expect(inCalendar).toContainText("Đang xử lý song song 2 bài");
+    await expect(inCalendar).toContainText(`Bài 4/${count}`);
+    await expect(inCalendar).toContainText("Đang soạn");
     await page.screenshot({path: testInfo.outputPath(`calendar-live-progress-${width}.png`)});
     await inCalendar.getByRole("button", {name: "Xem chi tiết"}).click();
     await expect(progress).toContainText(`Bài 3/${count}`);

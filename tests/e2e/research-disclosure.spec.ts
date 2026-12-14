@@ -164,3 +164,35 @@ test('supplemental handoffs appear live as a separate round and retain research 
   await expect(page.locator('.activity-research-stream')).toHaveCount(3);
   await expect(page.getByText('Nhờ Bé Tiêu tìm nguồn về vệ sinh loa.', { exact: true })).toHaveCount(1);
 });
+
+test('live chat keeps the reading position until following the latest messages again', async ({ page }) => {
+  await page.setViewportSize({ width: 440, height: 820 });
+  await page.setContent('<html><body><div id="root"></div></body></html>');
+  await page.addStyleTag({ content: css + '\n.activity-chat-scroll { max-height: 240px; }' });
+  await page.addScriptTag({ content: bundle });
+
+  const scroller = page.locator('.activity-chat-scroll');
+  const gap = () => scroller.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  const latest = page.getByRole('button', { name: /Về tin mới nhất/ });
+  const receive = page.getByRole('button', { name: 'Nhận tin mới', exact: true });
+  await page.getByRole('button', { name: 'Nạp tin trao đổi' }).click();
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+
+  await scroller.hover();
+  await page.mouse.wheel(0, -140);
+  await expect(latest).toBeVisible();
+  const oldPosition = await scroller.evaluate(el => el.scrollTop);
+  expect(await gap()).toBeGreaterThan(100);
+
+  await receive.click();
+  await expect(page.getByText('Tin trao đổi 25 từ Bé Gạo.', { exact: true })).toHaveCount(1);
+  await expect.poll(async () => Math.abs(await scroller.evaluate(el => el.scrollTop) - oldPosition)).toBeLessThanOrEqual(1);
+  await expect(latest).toBeVisible();
+
+  await latest.click();
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+  await expect(latest).toHaveCount(0);
+  await receive.click();
+  await expect(page.getByText('Tin trao đổi 26 từ Bé Gạo.', { exact: true })).toBeVisible();
+  await expect.poll(gap).toBeLessThanOrEqual(1);
+});

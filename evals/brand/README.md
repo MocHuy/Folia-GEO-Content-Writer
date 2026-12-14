@@ -72,7 +72,7 @@ Các số chỉ thuộc gói local đang được rà. Docker và máy khác có
 Dùng môi trường Python đã cài dependency. Lệnh sau không đọc `.env`, không tạo client và không gọi provider:
 
 ```powershell
-python -m backend.brand_acceptance --export-inputs .local/acceptance-inputs --output .local/uc01-uc07-acceptance.json
+python -m backend.domains.brand.evaluation.acceptance --export-inputs .local/acceptance-inputs --output .local/uc01-uc07-acceptance.json
 ```
 
 Không có predictions thì báo `not_measured`, accuracy `null`. Các packet xuất chỉ có ID trung tính, nội dung, hash và tham chiếu cần thiết; thứ tự không theo nhóm intent. Không gửi nguyên file gold hoặc `expected_checks` vào agent. Hash input không đổi chỉ vì duyệt nhãn/đổi ghi chú; hash gold riêng giúp truy lại bản đáp án.
@@ -80,31 +80,31 @@ Không có predictions thì báo `not_measured`, accuracy `null`. Các packet xu
 Chấm envelope do một lượt suy luận đã lưu tạo ra:
 
 ```powershell
-python -m backend.brand_acceptance --intent-predictions .local/brand-evaluation/intent.json --visibility-predictions .local/brand-evaluation/visibility.json --scenario-evidence .local/scenario-evidence.json --output .local/uc01-uc07-acceptance.json
+python -m backend.domains.brand.evaluation.acceptance --intent-predictions .local/brand-evaluation/intent.json --visibility-predictions .local/brand-evaluation/visibility.json --scenario-evidence .local/scenario-evidence.json --output .local/uc01-uc07-acceptance.json
 ```
 
 ID trùng/lạ, hash không khớp hoặc giá trị sai định dạng bị từ chối. `measurement_kind=recorded_outputs` là nguồn ghi nhận do caller khai báo, không tự chứng minh phản hồi thực sự đến từ API.
 
-`run_intents(packet, client)` và `run_responses(packet, client, previous=...)` trong `backend.brand_acceptance_trial` là các hàm có client được truyền có chủ đích. Nếu truyền client thật thì có thể tốn phí; chúng không thuộc bước đọc/chấm offline. Phân biệt `recording.calls` (lời gọi logic), HTTP attempt, cache hit, token thật và token hạch toán; không mặc định tất cả là cùng một số hoặc suy ra chi phí khi chưa có đơn giá.
+`run_intents(packet, client)` và `run_responses(packet, client, previous=...)` trong `backend.domains.brand.evaluation.runner` là các hàm có client được truyền có chủ đích. Nếu truyền client thật thì có thể tốn phí; chúng không thuộc bước đọc/chấm offline. Phân biệt `recording.calls` (lời gọi logic), HTTP attempt, cache hit, token thật và token hạch toán; không mặc định tất cả là cùng một số hoặc suy ra chi phí khi chưa có đơn giá.
 
 ## 6. Gói nguồn UC02 và nghiệm thu
 
 Manifest runtime có `allowed_domains`, `sources`; mỗi source có `id`, `title`, `originalUrl` hoặc `url`, `content` đã làm sạch, `fetchedAt` ISO-8601, `license` hoặc `usage_basis`; tùy chọn `finalUrl`, `trustTier`. Cần 40 trang thật khác nội dung và 10 trang bẫy do nhóm biên soạn. Nhãn evaluator chứa `trap_ids` ở file riêng. Không gắn `expected`, `gold`, `is_trap`, `flagged` hoặc `kind=trap` vào nguồn runtime.
 
 ```powershell
-python -m backend.brand_acceptance --mini-web-manifest data/mini-web-seed/snapshots/manifest.json --corpus-labels data/mini-web-seed/evaluator/labels.json --runtime-sources-output .local/mini-web/runtime-sources.json --output .local/uc01-uc07-acceptance.json
+python -m backend.domains.brand.evaluation.acceptance --mini-web-manifest data/mini-web-seed/snapshots/manifest.json --corpus-labels data/mini-web-seed/evaluator/labels.json --runtime-sources-output .local/mini-web/runtime-sources.json --output .local/uc01-uc07-acceptance.json
 ```
 
-Validator kiểm số lượng, allowlist, metadata và nội dung trùng; không tự chứng nhận robots/quyền sử dụng hay việc tải thật. Adapter xuất nguồn không kèm nhãn, không tự nhập workspace. Trong tòa soạn, chọn **Mini-web nghiệm thu** ở bước Nguồn nền; sáu tình huống chạy trên mini-web bằng `python -m backend.brand_scenario_trial --enable-provider --suite uc07 --corpus mini-web --token-budget <số token>`, có gọi model. Kho Trước không có bài nhóm, kho Sau thêm revision bài, cùng cấu hình. Chạy ít nhất 3 lần/câu/kho và lưu câu trả lời, nguồn, lỗi/retry/cache, ledger, cấu hình và kết quả kiểm chéo.
+Validator kiểm số lượng, allowlist, metadata và nội dung trùng; không tự chứng nhận robots/quyền sử dụng hay việc tải thật. Adapter xuất nguồn không kèm nhãn, không tự nhập workspace. Trong tòa soạn, chọn **Mini-web nghiệm thu** ở bước Nguồn nền; sáu tình huống chạy trên mini-web bằng `python -m backend.domains.brand.evaluation.scenarios --enable-provider --suite uc07 --corpus mini-web --token-budget <số token>`, có gọi model. Kho Trước không có bài nhóm, kho Sau thêm revision bài, cùng cấu hình. Chạy ít nhất 3 lần/câu/kho và lưu câu trả lời, nguồn, lỗi/retry/cache, ledger, cấu hình và kết quả kiểm chéo.
 
 Scenario evidence gồm `uc`, `case_id`, `measurement_kind` (`stub`/`recorded_outputs`), bool `checks`, `artifacts`; có thể có `evidence_scope=controlled_corpus`. Evaluator kiểm đường dẫn/file/hash và đủ check, không suy ra trace chắc chắn đúng chỉ từ việc file tồn tại. `fixture_pass`, `controlled_pass`, `reported_pass` là các phạm vi khác nhau; kể cả `reported_pass` vẫn chưa là xác nhận độc lập. Không tự điền pass cho ca chưa chạy.
 
 ## 7. CLI trial và ngân sách
 
-`backend.brand_scenario_trial` không tự đọc `.env`. Chỉ khi đã chủ động cấu hình provider trong môi trường và quyết định dùng API mới chạy, ví dụ:
+`backend.domains.brand.evaluation.scenarios` không tự đọc `.env`. Chỉ khi đã chủ động cấu hình provider trong môi trường và quyết định dùng API mới chạy, ví dụ:
 
 ```powershell
-python -m backend.brand_scenario_trial --enable-provider --token-budget 200000 --directory .local/scenario-run --budget-file .local/scenario-run/budget.json --suite all --publish-evidence
+python -m backend.domains.brand.evaluation.scenarios --enable-provider --token-budget 200000 --directory .local/scenario-run --budget-file .local/scenario-run/budget.json --suite all --publish-evidence
 ```
 
 CLI này nhận trần 1-300.000 token theo code hiện tại; khác với eval admin không đặt trần tổng token. Khi thử lại trong thư mục khác của cùng đợt ngân sách, dùng lại `--budget-file`, không tạo ledger mới để vượt hạn mức; không chạy hai runner đồng thời trên cùng ledger. Kết quả đã có trong cùng thư mục, kể cả thất bại, được đọc lại.

@@ -59,7 +59,7 @@ Hiện 73 nguồn web ghi `rights_status=pending_review`. Cần rà căn cứ t�
 |---|---|---|
 | Thêm | `data/mini-web-seed/snapshots/` | Đóng gói snapshot thật, trang bẫy và fixture để chạy offline |
 | Thêm | `data/mini-web-seed/evaluator/labels.json` | Giữ nhãn bẫy riêng ngoài kho nguồn |
-| Thêm | `Dockerfile.miniweb` | Image Python đóng gói bộ mẫu và server, không cài thư viện thu thập |
+| Thêm | `deploy/docker/Dockerfile.miniweb` | Image Python đóng gói bộ mẫu và server, không cài thư viện thu thập |
 | Sửa | `docker-compose.yml` | Thêm service miniweb, bind hai thư mục runtime tự tạo, mở cổng 8801 |
 | Thêm | `scripts/start_mini_web.py` | Sao chép mẫu khi chưa có dữ liệu rồi mở server |
 | Thêm | `scripts/review_mini_web.py` | Server rà soát chỉ phục vụ trang đọc |
@@ -70,11 +70,11 @@ Hiện 73 nguồn web ghi `rights_status=pending_review`. Cần rà căn cứ t�
 | Thêm | `config/mini_web_urls.json` | Lưu danh sách URL nguồn để tái thu thập khi cần |
 | Thêm | `config/mini_web_topics.json` | Ma trận chủ đề cho công cụ thu thập |
 | Sửa | `config/allowlist.json` | Bổ sung domain cho nguồn được thu thập |
-| Thêm | `backend/tests/test_mini_web_startup.py` | Kiểm sao chép mẫu và giữ dữ liệu đã có, hoàn toàn offline |
+| Thêm | `backend/tests/tools/test_mini_web_startup.py` | Kiểm sao chép mẫu và giữ dữ liệu đã có, hoàn toàn offline |
 | Thêm | `docs/members/elaine-tran-24/06-mini-web.md` | Hướng dẫn chạy và phạm vi commit |
 
 Không xóa file trong lần chỉnh này. `scripts/merge_mini_web.py` và `scripts/mini_web_supplement.json` để ngoài commit vì luồng hiện tại không dùng. Danh sách URL nguồn tập trung tại `config/mini_web_urls.json`.
 
 README chung, `backend/tests/test_live_verification.py`, `backend/domains/knowledge/source_credibility.py` và các thay đổi giao diện hoặc nghiệp vụ khác không thuộc commit mini-web. Không add toàn bộ `.local/`.
 
-Kiểm thử: `.venv\Scripts\python.exe -m pytest backend/tests/test_mini_web_startup.py -q`. Test dùng bộ mẫu đã commit và thư mục tạm, không đọc `.env` hoặc gọi mạng/provider.
+Kiểm thử: `.venv\Scripts\python.exe -m pytest backend/tests/tools/test_mini_web_startup.py -q`. Test dùng bộ mẫu đã commit và thư mục tạm, không đọc `.env` hoặc gọi mạng/provider.

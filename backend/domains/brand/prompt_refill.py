@@ -9,7 +9,7 @@ from collections import Counter
 from ...contracts.brand_visibility import PROMPTS, obj
 from .prompt_generation import (INTENTS, MAX_PROMPTS, PromptGenerationError, prepare_inputs, check_prompt_set,
                                 detects_brand, least_used_owners, prompt_form_issues, tidy_prompt_rows)
-from ...provider import ProviderError, validate, safe_schema_issues
+from backend.contracts.llm_contracts import ProviderError, validate, safe_schema_issues
 from .prompt_diversity import (PLAN_COUNTS, buying_pool, buying_topic, coverage_plan, purchase_suggestions,
                                topic_axes, transactional_action)
 from .prompt_intent import INTENT_POLICY
@@ -217,7 +217,7 @@ def focus_refill_targets(targets, kept, removed_prompts, topics, *, offset=0, co
 
 
 def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, reserved_ids,
-                               removed_prompts=(), previous_issues=(), review_feedback=()):
+                               removed_prompts=(), previous_issues=(), review_feedback=(), recovery=False):
     """One JSON call, exact candidate count; no internal repair or full-set minimum."""
     if type(count) is not int or not 1 <= count <= MAX_PROMPTS-len(kept):
         raise PromptGenerationError('invalid_refill_count','Số ứng viên bổ sung không hợp lệ.')
@@ -255,8 +255,16 @@ def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, 
             if pair:
                 row['target_choices'] = pair
     schema['properties']['prompts'].update(minItems=count, maxItems=count)
+    recovery_policy = (
+        "\nĐây là lượt sửa cuối cho các ý định còn thiếu. Bám đúng số lượng và intent của từng ô. "
+        "Đọc cả câu đã giữ và câu bị loại, không tái dùng hoặc đổi vài từ của câu cũ. "
+        "Đổi tiêu chí quyết định, tình huống và cặp lựa chọn; câu mới phải cần câu trả lời khác. "
+        "Khi không có tên sản phẩm phù hợp, đặt tình huống so sánh hai lựa chọn chung đúng chủ đề, "
+        "không tự bịa sản phẩm, giá hoặc thông tin về thương hiệu."
+        if recovery else ""
+    )
     try:
-        response = client.json(system=SYSTEM + '\n' + INTENT_POLICY,
+        response = client.json(system=SYSTEM + '\n' + INTENT_POLICY + recovery_policy,
             user=json.dumps(dict(brand_profile=dict(id=brand['id'],version=brand['version']),
                 attributes=context, topics=topics, count=count, deficits=deficits,
                 coverage_targets=targets,

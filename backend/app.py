@@ -10,19 +10,19 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from .api.errors import ApiError, text
-from .auth import Auth, COOKIE, authorize, register_auth_routes
-from .web_security import WebSecurity
+from backend.security.auth import Auth, COOKIE, authorize, register_auth_routes
+from backend.security.web_security import WebSecurity
 from .api.workspace import WorkspaceAPI
 from .api.visibility_jobs import VisibilityJobs
-from .runtime import ACTIVE, tick
+from backend.core.runtime import ACTIVE, tick
 from .storage.factory import get_workspace_store
-from .web import markdown, register_web_routes
-from .wordpress import WordPressConnection, register_wordpress_routes
+from backend.api.web import markdown, register_web_routes
+from backend.integrations.wordpress.connection import WordPressConnection, register_wordpress_routes
 from .paths import ROOT
 from pathlib import Path
-from .research import ResearchService
-from .n5_api import N5API
-from .brand_profiles import BrandProfilesAPI
+from backend.domains.knowledge.research import ResearchService
+from backend.api.publishing import N5API
+from backend.api.brand_profiles import BrandProfilesAPI
 from .api.routers import register_domain_routers
 from .domains.editorial.brand_memory import purge_expired_notes
 from .domains.editorial.content_calendar import queue_next
@@ -49,7 +49,8 @@ def _seed_b04_trial_if_empty(b04):
 
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None,
                wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None,
-               initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None, web_security=None):
+               initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None, web_security=None,
+               seed_default_accounts=True):
     store = get_workspace_store(data_file, initial_state=initial_state)
     store.newsroom_id = newsroom_id
     # Child apps reuse model clients and write to the same global admin log.
@@ -61,7 +62,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     provider_client.usage_observer = usage_log.record
             elif isinstance(client, Client):
                 client.usage_observer = usage_log.record
-    auth = Auth(store)
+    auth = Auth(store, seed_default_accounts=seed_default_accounts)
     store.research_client = research_client or ResearchService(store=store)
     if isinstance(store.research_client, ResearchService):
         if store.research_client.store is not None and store.research_client.store is not store:
@@ -94,7 +95,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     if initial_state is None and (store.managed_schema or str(data_file).endswith('.local/workspace.sqlite3')):
         _seed_b04_trial_if_empty(b04)
 
-    from .operations import OperationJournal, ErrorLogView
+    from backend.core.operations import OperationJournal, ErrorLogView
     journal = operation_journal or OperationJournal(store)
     store.operations = journal
     error_log = ErrorLogView(journal)
@@ -185,7 +186,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                               else Path(str(data_file)).resolve().parent / 'b03-plans')
     from .api.prompt_jobs import PromptJobs
     from .api.routers.brand import save_plan
-    from .newsrooms import suggest_prompt_set_name
+    from backend.domains.newsroom.service import suggest_prompt_set_name
     app.state.prompt_jobs = PromptJobs(
         store, b04, brand_profiles, lambda: app.state.ai_client,
         save_plan=lambda *plan: save_plan(app.state.b03_plan_dir, *plan), suggest_name=suggest_prompt_set_name)
@@ -193,7 +194,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     from .domains.editorial.evaluation import EditorialEvaluation
     app.state.editorial_evaluation = EditorialEvaluation(ai_client)
     app.state.calendar_model_evaluation = CalendarModelEvaluation(ai_client)
-    from .brand_acceptance_trial import BrandModelEvaluation
+    from backend.domains.brand.evaluation.runner import BrandModelEvaluation
     app.state.brand_model_evaluation = BrandModelEvaluation(ai_client, embedding_factory=embedding_factory)
     from .domains.knowledge.evaluation_job import KnowledgeEvaluationJob
     app.state.knowledge_evaluation = KnowledgeEvaluationJob()
@@ -267,12 +268,13 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
         return response
 
     register_auth_routes(app, auth)
-    from .newsrooms import NewsroomServices, register_newsroom_routes
+    from backend.domains.newsroom.service import NewsroomServices, register_newsroom_routes
     newsrooms = register_newsroom_routes(app, store)
     auth.retire_legacy_defaults()
     newsroom_services = NewsroomServices(
         store, newsrooms, ai_client, brief_client, embedding_factory,
         wordpress_config, wordpress_transport, store.research_client, usage_log,
+        seed_default_accounts=seed_default_accounts,
     )
     app.state.newsroom_services = newsroom_services
     register_wordpress_routes(app, app.state.wordpress)

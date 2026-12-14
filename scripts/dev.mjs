@@ -4,7 +4,7 @@ const children = [
   spawn(process.execPath, ["scripts/python.mjs", "start"], {
     stdio: "inherit",
   }),
-  spawn(process.execPath, ["node_modules/vite/bin/vite.js"], {
+  spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--config", "config/vite.config.ts"], {
     stdio: "inherit",
   }),
 ];

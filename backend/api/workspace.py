@@ -9,9 +9,9 @@ from .measurements import measure_keywords
 from ..agent.content import invalidate
 from ..agent.retrieval import corpus, digest
 from ..agent.workflow import log
-from ..provider import ProviderError
-from ..research import upsert_sources
-from ..newsroom_scope import newsroom_id, scoped_sources, scoped_source, assign_source
+from backend.contracts.llm_contracts import ProviderError
+from backend.domains.knowledge.research import upsert_sources
+from backend.domains.newsroom.scope import newsroom_id, scoped_sources, scoped_source, assign_source
 
 def parse_brand_fields(brand):
     fields = {
@@ -158,7 +158,7 @@ class WorkspaceAPI:
                     target_article = next((a for a in state['articles'] if a['id'] == b.get('articleId')), None)
                     if target_article is None:
                         raise ApiError(400, 'Chọn bài để lưu phạm vi tri thức và câu trả lời nghiên cứu.')
-                    from ..runtime import ACTIVE
+                    from backend.core.runtime import ACTIVE
                     if target_article.get('status') in ACTIVE or target_article.get('status') == 'published':
                         raise ApiError(409, 'Bài đang xử lý hoặc đã xuất bản; chưa thể thay đổi nguồn.')
                     writer = target_article.get('assignment', {}).get('writer')
@@ -194,7 +194,7 @@ class WorkspaceAPI:
             with store.lock:
                 if target_article is not None:
                     from ..domains.knowledge.article_sources import attach
-                    from ..runtime import ACTIVE
+                    from backend.core.runtime import ACTIVE
                     if target_article.get('status') in ACTIVE or target_article.get('status') == 'published':
                         raise ApiError(409, 'Bài đã thay đổi trong lúc tải nguồn. Hãy thử lại.')
                     if not any(a is target_article for a in state['articles']):
@@ -291,7 +291,7 @@ class WorkspaceAPI:
                 brand = copy.deepcopy(current)
                 brand.update(parse_brand_fields(b))
                 if 'website' in b:
-                    from ..newsrooms import newsroom_website
+                    from backend.domains.newsroom.service import newsroom_website
                     brand['website'] = newsroom_website(b['website'])
                 if brand['forbidden'] != current.get('forbidden', ''):
                     brand.pop('forbiddenTerms', None)

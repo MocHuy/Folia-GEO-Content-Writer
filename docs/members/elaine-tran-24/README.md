@@ -6,7 +6,7 @@
   - **UC-02:** Nghiên cứu nguồn và kho tri thức (RAG)
   - **UC-04:** Fact-checker (Kiểm chứng sự thật)
 - **Hạ tầng Chung Quản lý (Platform Ownership):**
-  - **Hybrid Retrieval Engine:** [`backend/retrieval/`](../../backend/retrieval/)
+  - **Hybrid Retrieval Engine:** [`backend/domains/knowledge/retrieval/`](../../backend/domains/knowledge/retrieval/)
 
 ---
 
@@ -17,7 +17,7 @@
 
 Ngân sách riêng chỉ áp dụng UC2 (discovery 30, metadata 90, research 120) và UC4 (verification 60). Writer/Editor dùng lại trần tổng trên main, không còn trần writing riêng 50. Retry/fallback vẫn tính mỗi request thật; lượt UC2/UC4 vẫn tăng bộ đếm tổng như trước, nên có thể làm Writer/Editor chạm trần. Không tự nâng trần của các UC khác.
 
-File sửa cho phần này: `backend/agent/run_budget.py` bỏ ngân sách writing; `backend/agent/workflow.py` khôi phục kiểm tra trần và hành vi review của main cho Writer/Editor; `backend/runtime.py` chỉ tạm dừng theo ngân sách riêng UC2/UC4; `backend/api/articles.py` chỉ tăng ngân sách giai đoạn thuộc UC2/UC4 khi tiếp tục. Test regression nằm trong `backend/tests/test_budget_scope.py`.
+File sửa cho phần này: `backend/agent/run_budget.py` bỏ ngân sách writing; `backend/agent/workflow.py` khôi phục kiểm tra trần và hành vi review của main cho Writer/Editor; `backend/core/runtime.py` chỉ tạm dừng theo ngân sách riêng UC2/UC4; `backend/api/articles.py` chỉ tăng ngân sách giai đoạn thuộc UC2/UC4 khi tiếp tục. Test regression nằm trong `backend/tests/agent/test_budget_scope.py`.
 
 Kiểm tra offline: 105 passed, 3 failed trong nhóm ngân sách, research controls, fallback, provider workflow và Writer. Ba lỗi Writer thuộc `test_outline_repairs_at_most_twice_and_records_trace`, đã tái hiện với workflow HEAD trước sửa ngân sách; chưa được sửa trong lần này.
 
@@ -29,7 +29,7 @@ Chạy các lệnh dưới đây tại thư mục gốc repo, nơi có `docker-c
 - Máy chỉ có CPU cần chỉnh cấu hình Compose cục bộ: bỏ khối `backend.deploy.resources.reservations.devices` yêu cầu NVIDIA và đổi `backend.environment.EMBEDDING_DEVICE` thành `cpu`. Chỉ đổi `.env` là chưa đủ vì giá trị trong Compose được ưu tiên. Image hiện vẫn cài PyTorch bản CUDA nên tải nặng dù chạy CPU; không đổi sang wheel CPU khi còn assertion `torch.version.cuda` trong Dockerfile.
 - F2LLM cần tải model/tokenizer từ Hugging Face lần đầu. Cài xong Torch chưa có nghĩa model đã được tải. Lỗi `Failed to resolve huggingface.co` là lỗi DNS/mạng của container; kiểm tra kết nối trước khi thử lại. Cache nằm trong volume runtime qua `HF_HOME`; không xóa volume để sửa lỗi tải model.
 - Điền mật khẩu PostgreSQL và các key/model cần dùng trong `.env`. Để bật chat fallback, phải điền cả key lẫn chat model theo [hướng dẫn fallback](05-model-fallback.md). Không commit `.env` hoặc key thật.
-- Khi đổi `.env` hoặc cấu hình Compose, tạo lại backend bằng `docker compose up -d --no-deps --force-recreate backend`. Khi đổi `requirements.txt` hoặc Dockerfile, cần build lại image.
+- Khi đổi `.env` hoặc cấu hình Compose, tạo lại backend bằng `docker compose up -d --no-deps --force-recreate backend`. Khi đổi `requirements.txt` hoặc deploy/docker/Dockerfile.backend, cần build lại image.
 - Nếu chạy hai bản clone cùng lúc, tên project khác nhau chưa đủ tránh trùng `container_name` và cổng host. Bản test cục bộ dùng tên `folio-test-*`, cổng PostgreSQL `5433`, backend `3002`, frontend `5174`; đây là cấu hình test riêng, không phải cổng mặc định của repo. Không đưa các thay đổi riêng này vào commit tính năng.
 - Không chạy `docker compose down -v` nếu muốn giữ dữ liệu PostgreSQL và cache model, vì tùy chọn `-v` xóa các volume do Compose quản lý.
 
@@ -48,17 +48,17 @@ docker compose build backend
 docker compose up -d --no-deps --force-recreate backend
 ```
 
-Để chạy test offline với dependency của image, mount repo vào container tạm để nạp cả `conftest.py` ở thư mục gốc. Không truyền `.env` hoặc các key thật vào container test:
+Để chạy test offline với dependency của image, mount repo vào container tạm để nạp cả fixture trong `backend/tests/conftest.py`. Không truyền `.env` hoặc các key thật vào container test:
 
 ```powershell
-docker run --rm --network none --entrypoint python --mount "type=bind,source=$($PWD.Path),target=/app,readonly" --workdir /app nhom-19-test-backend -m pytest backend/tests/test_auth_storage.py -q --tb=short -p no:cacheprovider --basetemp=/tmp/folio-auth-tests
+docker run --rm --network none --entrypoint python --mount "type=bind,source=$($PWD.Path),target=/app,readonly" --workdir /app nhom-19-test-backend -m pytest backend/tests/security/test_auth_storage.py -q --tb=short -p no:cacheprovider --basetemp=/tmp/folio-auth-tests
 ```
 
 Lệnh trên dùng tên image của bản clone test. Nếu tên image khác, xem cột IMAGE trong `docker compose images` và thay `nhom-19-test-backend` tương ứng. Có thể thay đường dẫn test bằng bộ test cần kiểm tra. Cài đủ MCP chỉ giải quyết lỗi import; không tự sửa các assertion đang thất bại ở test hồ sơ thương hiệu hoặc visibility.
 
 ### Phạm vi ghi chú lần này
 
-Chỉ bổ sung README này để người nhận biết điều kiện chạy Docker, tránh xung đột giữa hai clone và kiểm tra dependency trước khi test. Không thay đổi Dockerfile, Compose, dependency hay hành vi UC trong lần cập nhật tài liệu này.
+Chỉ bổ sung README này để người nhận biết điều kiện chạy Docker, tránh xung đột giữa hai clone và kiểm tra dependency trước khi test. Không thay đổi deploy/docker/Dockerfile.backend, Compose, dependency hay hành vi UC trong lần cập nhật tài liệu này.
 
 ## Cập nhật UC-02 ngày 05/12/2026
 
@@ -79,16 +79,16 @@ Các ghi chú Bé Mè trong [beme-413-local-changes.md](beme-413-local-changes.m
 ## Cập nhật sau khi đồng bộ main ngày 06/12/2026
 
 - `backend/api/visibility_jobs.py`: danh sách cấu hình đo hiển thị cả tài liệu thương hiệu dùng chung và nguồn được trích dẫn trong các bài có thể đo. Khi tạo phép đo, server vẫn lọc nguồn theo bài đã chọn, không tự dùng toàn bộ kho nguồn.
-- `backend/tests/test_visibility_jobs.py`: gắn nguồn mẫu với bài, tạo citation và snapshot hợp lệ; khi thay bộ nguồn, tăng phiên bản bài và đo trên revision mới. Nguồn không thuộc bài vẫn bị loại.
-- `backend/tests/test_uc2_pipeline.py`: bổ sung lại file kiểm thử offline bị thiếu để các test khác import được helper `doc` và `Judge`. File còn các test chưa đồng bộ với contract hiện tại, không coi việc khôi phục file là bộ test đã pass.
+- `backend/tests/brand/test_visibility_jobs.py`: gắn nguồn mẫu với bài, tạo citation và snapshot hợp lệ; khi thay bộ nguồn, tăng phiên bản bài và đo trên revision mới. Nguồn không thuộc bài vẫn bị loại.
+- `backend/tests/knowledge/test_uc2_pipeline.py`: bổ sung lại file kiểm thử offline bị thiếu để các test khác import được helper `doc` và `Judge`. File còn các test chưa đồng bộ với contract hiện tại, không coi việc khôi phục file là bộ test đã pass.
 - `src/App.tsx`: sửa nút mở nguồn trong BrandWorkflow sang điều hướng trang Knowledge; xử lý lỗi kiểu dữ liệu còn lại sau khi ghép conflict với main.
-- `Dockerfile.frontend`: sao chép `contracts/` vào image vì code preview import fixture từ thư mục này khi build.
+- `deploy/docker/Dockerfile.frontend`: sao chép `backend/assets/contracts/` vào image vì code preview import fixture từ thư mục này khi build.
 - Giữ nguyên ngân sách tìm nguồn: bước khám phá domain có trần 20 URL; bước nghiên cứu trong allowlist có trần riêng 100 URL, tối đa 10 kết quả mỗi truy vấn. Test đang kỳ vọng trần allowlist 20 cần được đồng bộ trong lần sửa test tiếp theo.
 
 ### Kết quả kiểm tra và phần còn lại
 
 - Lượt kiểm thử tập trung có 26 test pass, gồm 23 test Visibility/phạm vi nguồn và 3 ca ngân sách URL. Sau lượt này đã trả ngân sách allowlist về 100 theo thiết kế; kết quả của 3 ca ngân sách không còn đại diện cho code hiện tại. Chưa chạy lại toàn bộ suite sau các chỉnh sửa.
-- TypeScript và Vite build pass trong container frontend khi mount `contracts/` theo đường dẫn đã bổ sung vào Dockerfile. Chưa rebuild image frontend để kiểm tra riêng bước COPY.
+- TypeScript và Vite build pass trong container frontend khi mount `backend/assets/contracts/` theo đường dẫn đã bổ sung vào Dockerfile. Chưa rebuild image frontend để kiểm tra riêng bước COPY.
 - Offline eval trả exit code 1; có ca MCP `kb_search` không trả đoạn trích. Đây là eval fixture offline, không phải kết quả đo hiệu năng model AI.
 - `npm run lint:ui` còn lỗi màu hex có sẵn tại `src/features/research/source-manager.css:230`. `git diff --check` không báo lỗi.
 - Lượt chạy toàn bộ test trước các sửa đổi có 1.731 pass, 37 fail, 1 skip và bỏ qua 2 file do thiếu helper. Không dùng số liệu này để khẳng định trạng thái hiện tại đã sẵn sàng merge main.
@@ -112,8 +112,8 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
 |---|---|---|
-| **Web Research & Snapshot** | [`backend/research.py`](../../backend/research.py), [`backend/source_repository.py`](../../backend/source_repository.py) | Cào nội dung web từ allowlist, lưu snapshot nguyên bản bất biến trong SQLite. |
-| **Hybrid Search (BM25 + Vector)** | [`backend/retrieval/service.py`](../../backend/retrieval/service.py) | Lập chỉ mục kép, thuật toán Reciprocal Rank Fusion (RRF) để xếp hạng kết quả tối ưu. |
+| **Web Research & Snapshot** | [`backend/domains/knowledge/research.py`](../../backend/domains/knowledge/research.py), [`backend/domains/knowledge/source_repository.py`](../../backend/domains/knowledge/source_repository.py) | Cào nội dung web từ allowlist, lưu snapshot nguyên bản bất biến trong SQLite. |
+| **Hybrid Search (BM25 + Vector)** | [`backend/domains/knowledge/retrieval/service.py`](../../backend/domains/knowledge/retrieval/service.py) | Lập chỉ mục kép, thuật toán Reciprocal Rank Fusion (RRF) để xếp hạng kết quả tối ưu. |
 | **Fact-Checker Agent** | [`backend/agent/fact_checker.py`](../../backend/agent/fact_checker.py) | Điều phối quy trình kiểm chứng sự thật cho từng bài viết. |
 | **Claim Extraction** | [`backend/agent/claim_extraction.py`](../../backend/agent/claim_extraction.py) | Phân rã bài viết thành các mệnh đề nguyên tử (Atomic Claims). |
 | **Evidence Policy** | [`backend/agent/evidence_policy.py`](../../backend/agent/evidence_policy.py) | Phân loại độ tin cậy nguồn theo 3 cấp độ (Tier A/B/C) và xác minh tính hợp lệ của số liệu. |

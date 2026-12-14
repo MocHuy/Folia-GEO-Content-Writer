@@ -6,9 +6,9 @@ from ...agent.article_text import blocks, locations
 from ...agent.schemas import STR, obj
 from ...agent.writer import model_context
 from ...agent.writer_contracts import has_numeric_evidence
-from ...n5_contracts import normalize_editor_review
-from ...n5_repository import revision_data
-from ...provider import ProviderError, validate
+from backend.domains.publishing.contracts import normalize_editor_review
+from backend.storage.publication_repository import revision_data
+from backend.contracts.llm_contracts import ProviderError, validate
 from ...shared.crypto_utils import content_hash
 from .validators import validate_article
 

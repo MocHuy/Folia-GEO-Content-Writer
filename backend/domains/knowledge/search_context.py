@@ -1,7 +1,7 @@
 """Brand-aware discovery; internal context never becomes independent evidence."""
 import json
 
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .source_retrieval import retrieve
 
 

@@ -1,0 +1,1 @@
+"""backend.domains.newsroom package."""

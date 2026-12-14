@@ -1,6 +1,6 @@
 # Model configuration
 
-`backend.provider.configured_client(config)` resolves settings through `backend/llm/config.py` and creates `Client`. Workflows keep the existing `Client.json()` contract.
+`backend.llm.provider.configured_client(config)` resolves settings through `backend/llm/config.py` and creates `Client`. Workflows keep the existing `Client.json()` contract.
 
 ## Environment variables
 

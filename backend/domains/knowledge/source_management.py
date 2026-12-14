@@ -5,7 +5,7 @@ from datetime import datetime
 
 from backend.agent.content import now, digest, invalidate
 from backend.api.errors import ApiError
-from backend.provider import ProviderError, validate
+from backend.contracts.llm_contracts import ProviderError, validate
 from .discovery import TOPICS
 from .source_relation import classify_source_relation
 from .source_retrieval import POLICY, requires_reextraction
@@ -93,7 +93,7 @@ class SourceManagement:
         if article is None:
             raise ApiError(404, 'Không tìm thấy bài trong tòa soạn.')
         if write:
-            from backend.runtime import ACTIVE
+            from backend.core.runtime import ACTIVE
             role = (user or {}).get('newsroomRole', (user or {}).get('role'))
             if role not in ('owner', 'editor_in_chief', 'writer'):
                 raise ApiError(403, 'Bạn không có quyền sửa tri thức của bài.')

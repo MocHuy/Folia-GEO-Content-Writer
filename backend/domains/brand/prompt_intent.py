@@ -4,7 +4,7 @@ import json
 import re
 
 from ...contracts.brand_visibility import obj
-from ...provider import validate
+from backend.contracts.llm_contracts import validate
 
 # Reason length kept after trimming; one retry when the review call fails.
 REASON_LIMIT = 220

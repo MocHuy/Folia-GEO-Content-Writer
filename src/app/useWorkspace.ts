@@ -32,17 +32,24 @@ export function useWorkspace(enabled: boolean, username?: string, newsroomId?: s
       return;
     }
     let active = true;
+    let loading = false;
     setLoadedIdentity(identity);
     setData(null);
     setConnected(false);
     setError("");
-    const load = () =>
-      refresh().catch((err: Error) => {
+    const load = () => {
+      // A slower response must finish before the next poll supersedes it.
+      if (!active || loading) return;
+      loading = true;
+      void refresh().catch((err: Error) => {
         if (active) {
           setError(err.message);
           setConnected(false);
         }
+      }).finally(() => {
+        loading = false;
       });
+    };
     void load();
     const timer = setInterval(() => {
       if (!document.hidden) void load();

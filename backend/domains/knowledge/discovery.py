@@ -15,7 +15,7 @@ import httpx
 
 from backend.agent.content import now
 from backend.api.errors import ApiError
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .research_fetch import PageFetcher, permitted_url, public_addresses, domain_list
 from .source_retrieval import POLICY
 from .research_events import emit

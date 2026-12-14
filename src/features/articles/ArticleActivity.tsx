@@ -142,6 +142,18 @@ export default function ArticleActivity({
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const historyButton = useRef<HTMLButtonElement>(null);
   const [readingHistory, setReadingHistory] = useState(false);
+  const followsLatest = useRef(true);
+
+  function setFollowLatest(value: boolean) {
+    followsLatest.current = value;
+    setReadingHistory(!value);
+  }
+
+  function jumpToLatest() {
+    setFollowLatest(true);
+    const scroller = chat.current;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  }
 
   useEffect(() => {
     if (!draftMessage) return;
@@ -300,17 +312,17 @@ export default function ArticleActivity({
     const list = chatList.current;
     if (!scroller || !list) return;
     function scrollToLatest() {
-      if (!readingHistory && scroller) scroller.scrollTop = scroller.scrollHeight;
+      if (followsLatest.current && scroller) scroller.scrollTop = scroller.scrollHeight;
     }
     scrollToLatest();
     const observer = new ResizeObserver(scrollToLatest);
     observer.observe(scroller);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [hasMessages, mode, readingHistory]);
+  }, [hasMessages, mode]);
 
   useLayoutEffect(() => {
-    if (!readingHistory && chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+    if (followsLatest.current && chat.current) chat.current.scrollTop = chat.current.scrollHeight;
   }, [messages.at(-1)?.event.id, current?.at, readingHistory]);
 
   return (
@@ -331,7 +343,7 @@ export default function ArticleActivity({
         <nav className="activity-history" aria-label="Lịch sử trao đổi">
           {[...firstMessages].reverse().map(([run, event]) => (
             <button key={run} type="button" onClick={() => {
-              setReadingHistory(run !== latest);
+              setFollowLatest(false);
               setShowHistory(false);
               requestAnimationFrame(() => {
                 const list = chat.current;
@@ -395,7 +407,7 @@ export default function ArticleActivity({
       {mode === "chat" && <>
       <div className="activity-chat-scroll" ref={chat} onScroll={(event) => {
         const list = event.currentTarget;
-        if (list.scrollHeight - list.scrollTop - list.clientHeight < 32) setReadingHistory(false);
+        if (list.clientHeight > 0) setFollowLatest(list.scrollHeight - list.scrollTop - list.clientHeight <= 8);
       }}>
       {!hasMessages && !running && (
         <p className="activity-request">{article.engine === "ai"
@@ -532,7 +544,7 @@ export default function ArticleActivity({
       )}
       </div>
       {readingHistory && (
-        <button type="button" className="activity-latest" onClick={() => setReadingHistory(false)}>
+        <button type="button" className="activity-latest" onClick={jumpToLatest}>
           Về tin mới nhất ↓
         </button>
       )}
@@ -544,8 +556,7 @@ export default function ArticleActivity({
           setSendError("");
           try {
             await onSend(note.trim(), recipient);
-            setReadingHistory(false);
-            if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+            jumpToLatest();
             setNote("");
           } catch (error) {
             setSendError((error as Error).message);

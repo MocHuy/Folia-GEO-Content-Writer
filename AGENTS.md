@@ -1,6 +1,6 @@
 # Folia workspace
 
-- UI: theo `UI_RULES.md`. Không em/en dash, không `a / b` (viết `a/b`), không `&` trong chữ tiếng Việt, không hex ngoài `tokens.css`, mọi `select` định kiểu ở `styles-controls.css`. Chạy `npm run lint:ui` trước khi xong.
+- UI: theo `docs/UI_RULES.md`. Không em/en dash, không `a / b` (viết `a/b`), không `&` trong chữ tiếng Việt, không hex ngoài `tokens.css`, mọi `select` định kiểu ở `styles-controls.css`. Chạy `npm run lint:ui` trước khi xong.
 
 - `doc/` contains original course requirements. Preserve these documents.
 - Frontend: React + TypeScript in `src/`. Backend: Python/FastAPI in `backend/`; agent and verification logic in `backend/agent/`. Use `.venv` and `requirements.txt`. `legacy/node-backend/` is an archived reference, never part of runtime.

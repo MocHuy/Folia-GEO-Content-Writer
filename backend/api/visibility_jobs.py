@@ -18,12 +18,12 @@ from ..domains.brand import visibility_analysis as agent
 from ..domains.brand.visibility_report import grouped
 from .visibility_reports import SCHEMA as REPORT_SCHEMA, VisibilityReports
 from ..domains.brand.mini_web import mini_web_corpus, simulated_article_url
-from ..n5_repository import encode, revision_data
+from backend.storage.publication_repository import encode, revision_data
 from .prompt_dedup import set_meta
-from ..runtime import ACTIVE
+from backend.core.runtime import ACTIVE
 from ..shared.crypto_utils import digest, now
 from ..shared.heartbeat import Heartbeat
-from ..source_repository import normalized_content_hash
+from backend.domains.knowledge.source_repository import normalized_content_hash
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS visibility_jobs (

@@ -44,7 +44,7 @@ async def refresh_sources(article_id: str, request: Request):
 
 @router.get("/{article_id}/preview")
 async def preview_article(article_id: str, request: Request):
-    from ...web import render_preview
+    from backend.api.web import render_preview
     store = getattr(request.state, "services", request.app.state).store
     return await asyncio.to_thread(render_preview, store, article_id)
 

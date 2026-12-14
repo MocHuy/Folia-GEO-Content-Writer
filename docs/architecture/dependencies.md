@@ -81,22 +81,22 @@ flowchart TD
         AppPy["backend/app.py"]
         ArticleAPI["backend/api/articles.py"]
         SourcesAPI["backend/api/sources.py"]
-        N5API["backend/n5_api.py"]
+        N5API["backend/api/publishing.py"]
     end
 
     subgraph Application_Orch["Orchestration Layer"]
         Workflow["backend/agent/workflow.py"]
         Writer["backend/agent/writer.py"]
-        Live["backend/n4_live.py"]
+        Live["backend/tools/trials/n4_live.py"]
     end
 
     subgraph Domain_Core["Domain Logic Layer"]
-        RetrievalService["backend/retrieval/service.py"]
+        RetrievalService["backend/domains/knowledge/retrieval/service.py"]
         FactChecker["backend/agent/fact_checker.py"]
         Editor["backend/domains/editorial/editor.py"]
-        N5Schema["backend/n5_schema.py"]
-        N5WP["backend/n5_wordpress.py"]
-        BrandLogic["backend/brand_brief.py & prompt_*.py"]
+        N5Schema["backend/domains/publishing/schema.py"]
+        N5WP["backend/integrations/wordpress/posts.py"]
+        BrandLogic["backend/domains/brand/brand_brief.py & prompt_*.py"]
     end
 
     subgraph Shared_Hotspots["Coupling Hotspots"]
@@ -105,15 +105,15 @@ flowchart TD
 
     subgraph Infra_Storage["Infrastructure Layer"]
         Store["backend/storage/workspace.py"]
-        N5Repo["backend/n5_repository.py"]
-        SourceRepo["backend/source_repository.py"]
+        N5Repo["backend/storage/publication_repository.py"]
+        SourceRepo["backend/domains/knowledge/source_repository.py"]
         LLMClient["backend/llm/client.py"]
-        Provider["backend/provider.py"]
-        Auth["backend/auth.py"]
+        Provider["backend/llm/provider.py"]
+        Auth["backend/security/auth.py"]
     end
 
     subgraph Shared_Contracts["Contracts Layer"]
-        RootContracts["contracts/*.schema.json"]
+        RootContracts["backend/assets/contracts/*.schema.json"]
         PyContracts["backend/contracts/*.py"]
     end
 
@@ -145,22 +145,20 @@ flowchart TD
 
 ## 2. Kết Quả Kiểm Toán Thực Tế Điểm Nóng Kết Dính (Coupling Hotspots)
 
-Dựa trên phân tích tự động bằng Abstract Syntax Tree (AST) trên toàn bộ 87 modules Python của backend:
+Số liệu dưới đây là ảnh chụp lần kiểm toán 87 module trước khi sắp xếp lại backend; tên module được cập nhật theo vị trí mới, số importer chưa được đo lại.
 
 ### 2.1. Top 5 Module Có Số Lượng Importer Lớn Nhất
 1. **`backend.agent.content` (28 importers):** Là điểm nghẽn nghiêm trọng nhất. File này vừa chứa tiện ích chuỗi (`clean_text`), hàm băm mật mã (`content_hash`, `evidence_hash`), vừa chứa quy tắc **Server Approval Gate (`can_approve()`)**. Cả tầng API, Workflow và Storage đều phải import file này.
 2. **`backend.agent.retrieval` (27 importers):** Chứa các hằng số chính sách (`POLICY`), digest nguồn tin và trích xuất chunk.
-3. **`backend.provider` (25 importers):** Đóng vai trò Facade cho các LLM calls, tập trung nhiều logic schema validation.
+3. **`backend.llm.provider` (trước đây 25 importers):** Hiện chỉ lắp ghép client theo cấu hình. Nơi sử dụng import lỗi và validation trực tiếp từ `backend.contracts.llm_contracts`, import client từ `backend.llm.client`.
 4. **`backend.api.errors` (15 importers):** Lớp lỗi `ApiError` dùng chung cho toàn bộ API và Repository.
 5. **`backend.contracts.brand_visibility` (10 importers):** Hợp đồng dữ liệu hồ sơ thương hiệu.
 
-### 2.2. Chu Trình Import Vòng Đã Phát Hiện (Circular Dependency)
-- **Chu trình:** `backend.provider` $\longrightarrow$ `backend.llm.client` $\longrightarrow$ `backend.provider`.
-- **Cơ chế gây lỗi:**
-  - `backend/provider.py` import `LLMClient` từ `backend/llm/client.py`.
-  - `backend/llm/client.py` lại cần dùng `ProviderError` và `provider_request_schema` từ `backend/provider.py`.
-- **Hậu quả:** File `client.py` hiện phải dùng cơ chế lazy import bên trong thân hàm (`def generate(): from ..provider import ProviderError...`) để tránh lỗi `ImportError: cannot import name ... partially initialized`.
-- **Giải pháp xử lý triệt để tại Đợt 2:** Tách riêng `backend/contracts/llm_contracts.py` chứa toàn bộ exceptions và schemas; cả `provider.py` và `client.py` đều import từ contract này, loại bỏ hoàn toàn chu trình vòng.
+### 2.2. Chu Trình Import Đã Xử Lý
+
+Lỗi và validation của LLM nằm trong `backend/contracts/llm_contracts.py`. `backend/llm/client.py` sử dụng contract này; `backend/llm/provider.py` chỉ tạo client và cấu hình fallback. Các nơi gọi không đi qua provider để lấy các tên được export gián tiếp.
+
+`backend/storage/__init__.py` và `backend/domains/publishing/__init__.py` không nạp sẵn các service. Import adapter hoặc service từ module định nghĩa để tránh vòng khởi tạo giữa fixture, workflow, hợp đồng xuất bản và storage.
 
 ---
 
@@ -204,10 +202,10 @@ Dự án áp dụng mô hình 5 tầng phân lập rõ ràng (Separation of Conc
 | Tầng kiến trúc | Thư mục / File chính | Trách nhiệm chính | Được phép import | CẤM import |
 |---|---|---|---|---|
 | **1. Presentation** | `src/pages/`, `src/features/`, `src/App.tsx` | Hiển thị giao diện người dùng, xử lý tương tác UX, quản lý state client | `src/types.ts`, CSS modules, React runtime | Bất kỳ file Python backend nào |
-| **2. API Adapter** | `backend/api/*.py`, `backend/app.py` | Tiếp nhận request HTTP, kiểm tra Content-Length, bảo vệ CSRF/Host, xác thực RBAC | `backend/storage/`, `backend/agent/`, `backend/contracts/`, `backend/auth.py` | Trực tiếp logic rendering của client |
-| **3. Application Orchestration** | `backend/agent/workflow.py`, `backend/n4_live.py`, `backend/agent/writer.py` | Điều phối luồng làm việc đa bước (outline $\rightarrow$ writer $\rightarrow$ factcheck $\rightarrow$ editor $\rightarrow$ schema), xử lý timeout và chunked batching | `backend/contracts/`, `backend/agent/*`, `backend/llm/`, `backend/provider.py` | HTTP Request/Response objects (`fastapi.Request`) |
+| **2. API Adapter** | `backend/api/*.py`, `backend/app.py` | Tiếp nhận request HTTP, kiểm tra Content-Length, bảo vệ CSRF/Host, xác thực RBAC | `backend/storage/`, `backend/agent/`, `backend/contracts/`, `backend/security/auth.py` | Trực tiếp logic rendering của client |
+| **3. Application Orchestration** | `backend/agent/workflow.py`, `backend/tools/trials/n4_live.py`, `backend/agent/writer.py` | Điều phối luồng làm việc đa bước (outline $\rightarrow$ writer $\rightarrow$ factcheck $\rightarrow$ editor $\rightarrow$ schema), xử lý timeout và chunked batching | `backend/contracts/`, `backend/agent/*`, `backend/llm/`, `backend/llm/provider.py` | HTTP Request/Response objects (`fastapi.Request`) |
 | **4. Domain Core Logic** | `backend/domains/*/` | Triển khai thuần túy quy tắc nghiệp vụ: BM25/Vector search, claim verification, 15+ tiêu chí SEO-GEO, phát sinh JSON-LD, mã hóa WordPress payload | `backend/contracts/`, Python Standard Library, `numpy`, `storage/interfaces/` | Tầng API HTTP Adapter, Router |
-| **5. Infrastructure & Storage** | `backend/storage/`, `backend/llm/`, `backend/auth.py` | Giao tiếp SQLite DB / PostgreSQL, hash mật khẩu Argon2/pbkdf2, kết nối HTTP client đến UIT LLM và Upstage API | Python Standard Library, `sqlite3`, `httpx`, `urllib` | Domain logic cấp cao (`workflow.py`, `editor.py`) |
+| **5. Infrastructure & Storage** | `backend/storage/`, `backend/llm/`, `backend/security/auth.py` | Giao tiếp SQLite DB / PostgreSQL, hash mật khẩu Argon2/pbkdf2, kết nối HTTP client đến UIT LLM và Upstage API | Python Standard Library, `sqlite3`, `httpx`, `urllib` | Domain logic cấp cao (`workflow.py`, `editor.py`) |
 
 ---
 

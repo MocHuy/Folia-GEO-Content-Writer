@@ -24,11 +24,11 @@
   Snapshot nguồn cũ nằm trong lịch sử, không trộn chunk của hai snapshot. Khôi phục phiên bản khôi phục cả nguồn cũ.
 - `backend/domains/authoring/refresh_sources.py` xử lý chọn snapshot, nguồn được phép, đọc URL và gắn nguồn sau duyệt.
   Các API adapter ở `backend/api/articles.py`, `backend/api/workspace.py` và router articles gọi module này.
-  `backend/n5_repository.py` lưu nguồn cùng revision để hỗ trợ khôi phục.
+  `backend/storage/publication_repository.py` lưu nguồn cùng revision để hỗ trợ khôi phục.
 - `AIRefreshForm.tsx` bổ sung chọn nguồn và URL; `RefreshProposalPanel.tsx` hiển thị nguồn chờ duyệt.
 - Sửa điều kiện hiển thị nút làm mới cho bài đã đăng có nguồn gốc khác AI, gồm bài nhập vào và bài mẫu;
   giữ nguyên nhãn nguồn gốc nội dung, không biến dữ liệu mẫu thành kết quả model thật.
-- Fixture UC08 tạo lại snapshot sau khi đổi ID/URL. Test nguồn mới tại `backend/tests/test_refresh_sources.py`;
+- Fixture UC08 tạo lại snapshot sau khi đổi ID/URL. Test nguồn mới tại `backend/tests/authoring/test_refresh_sources.py`;
   bộ eval UC08 có 13 ca offline. Không dùng các kết quả này làm chỉ số chất lượng model thật.
 - Kiểm tra backend: 54 ca UC08/revision đạt; 53 ca hồi quy nguồn và xuất bản đạt (hai nhóm có ca trùng).
   5 ca giao diện Chrome đạt, gồm chọn nguồn/URL, chờ reviewer, từ chối, sửa nhiều trường và báo cáo eval.
@@ -49,7 +49,7 @@
 
 ### Báo cáo eval UC08, cập nhật 11/12/2026
 
-- Bổ sung `backend/eval_authoring.py` và nối vào `npm run eval` với 11 ca nghiệp vụ offline.
+- Bổ sung `backend/tools/evaluations/eval_authoring.py` và nối vào `npm run eval` với 11 ca nghiệp vụ offline.
 - Trang Quản trị → Đánh giá UC → UC-08 hiển thị số ca đạt, kỳ vọng và kết quả thực tế từ báo cáo,
   thay cho mục chưa có báo cáo. Chạy `npm run eval` rồi chọn **Tải lại**.
 - Kiểm diff toàn bài/phần chọn, giữ bài khi chờ duyệt, quyền writer/reviewer, lịch sử phiên bản,
@@ -68,14 +68,14 @@ Báo cáo cập nhật ngày 23/11/2026. UC-03 được rà soát trên pipeline
 | Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
 | --- | --- | --- | --- |
 | UC-03 | Tạo bài → workflow → outline → Writer. Giữ `n4_live.py` để chạy thử model và lưu trace. | `test_n4_writer.py` kiểm tra sinh bản thảo, retry batch bị cắt và dừng khi hết lượt. | — |
-| UC-08 | Phân tích bài published → xem toàn bộ diff → duyệt đúng đề xuất → review. Có thể khôi phục revision đã chọn. | `python -m pytest backend/tests/test_authoring_refresh.py -q` kiểm tra ngưỡng 30%, tiêu đề/mở bài, duyệt, từ chối và khôi phục đúng hash. | — |
+| UC-08 | Phân tích bài published → xem toàn bộ diff → duyệt đúng đề xuất → review. Có thể khôi phục revision đã chọn. | `python -m pytest backend/tests/authoring/test_authoring_refresh.py -q` kiểm tra ngưỡng 30%, tiêu đề/mở bài, duyệt, từ chối và khôi phục đúng hash. | — |
 
 ## 1. Bản đồ Mã nguồn Phụ trách
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
 |---|---|---|
 | **Writer Agent Core** | [`backend/agent/writer.py`](../../../backend/agent/writer.py) | Điều phối sinh dàn ý (OutlinePlan) và sinh nội dung hoàn chỉnh. |
-| **Section Batching Pipeline** | [writer.py](../../../backend/agent/writer.py), [n4_live.py](../../../backend/n4_live.py) | Writer chia batch. Runner gọi lại Writer để kiểm tra tích hợp và lưu kết quả. |
+| **Section Batching Pipeline** | [writer.py](../../../backend/agent/writer.py), [n4_live.py](../../../backend/tools/trials/n4_live.py) | Writer chia batch. Runner gọi lại Writer để kiểm tra tích hợp và lưu kết quả. |
 | **Writing Contracts** | [`backend/agent/writer_contracts.py`](../../../backend/agent/writer_contracts.py) | Định nghĩa schema cho dàn ý, trích dẫn citation và section blocks. |
 | **Workflow State Machine** | [`backend/agent/workflow.py`](../../../backend/agent/workflow.py) | Chuyển đổi trạng thái bài viết từ bản nháp qua các bước sinh nội dung và sửa đổi. |
 | **Content Refresh** | [refresh_service.py](../../../backend/domains/authoring/refresh_service.py) | Phân tích, chuẩn bị diff, áp dụng đề xuất đã duyệt và khôi phục revision. |
@@ -97,7 +97,7 @@ Báo cáo cập nhật ngày 23/11/2026. UC-03 được rà soát trên pipeline
 - **Luồng backend:** `POST /api/articles` → workflow chuẩn bị nguồn/ngữ cảnh → `outline_article()` → `write_article()` theo batch → validator → kiểm chứng và biên tập.
 - **Đầu ra:** Bản thảo gồm tiêu đề, mở bài, các section, bảng/list/FAQ tùy dàn ý và citation để người viết kiểm tra.
 - **Ca lỗi đã kiểm thử:** Model trả đầu ra bị cắt ở một batch. Writer thử lại đúng batch đó và giữ phần đã viết thành công. Các test cũng kiểm tra schema, source/chunk và giới hạn lượt sửa.
-- **Vai trò file cũ:** Giữ `backend/n4_live.py` để chạy thử model, lưu bản thảo và trace. `writer.py` thực hiện viết bài, `workflow.py` điều phối các bước.
+- **Vai trò file cũ:** Giữ `backend/tools/trials/n4_live.py` để chạy thử model, lưu bản thảo và trace. `writer.py` thực hiện viết bài, `workflow.py` điều phối các bước.
 - **Trạng thái:** Đã kiểm tra luồng dàn ý → bản thảo và ca lỗi đầu ra theo #45. Nghiệp vụ viết hiện vẫn nằm trong `backend/agent/`; việc chuyển đầy đủ về `backend/domains/authoring/` còn cần thực hiện khi bàn giao. Cần bổ sung đánh giá chất lượng trên đủ năm kịch bản của đề.
 
 ### File liên quan đến UC-03
@@ -106,7 +106,7 @@ Báo cáo cập nhật ngày 23/11/2026. UC-03 được rà soát trên pipeline
 - `backend/agent/workflow.py` gọi Writer và chuyển bài sang kiểm chứng, biên tập.
 - `backend/agent/writer_contracts.py` quy định cấu trúc dàn ý, section và citation.
 - `backend/agent/validators.py` kiểm tra answer-first, FAQ, coverage, câu số liệu/citation và các quy tắc khác.
-- `backend/n4_live.py` phục vụ chạy thử tích hợp với model.
+- `backend/tools/trials/n4_live.py` phục vụ chạy thử tích hợp với model.
 - `src/features/articles/ArticleDetail.tsx`, `src/features/articles/ArticleEditor.tsx` hiển thị bài và hỗ trợ chỉnh sửa.
 - Các file trên là thành phần đã có được rà soát trong đợt này. Danh sách file thực sự thay đổi nằm ở mục 5.
 
@@ -171,13 +171,13 @@ Báo cáo cập nhật ngày 23/11/2026. UC-03 được rà soát trên pipeline
 | `backend/api/articles.py` | Nhận request, kiểm mã đề xuất và gọi nghiệp vụ. |
 | `backend/api/workspace.py` | Bổ sung action vào dispatcher. |
 | `backend/api/routers/articles.py` | Cho phép các action refresh qua HTTP router. |
-| `backend/auth.py` | Bổ sung quyền gọi các action UC-08. |
+| `backend/security/auth.py` | Bổ sung quyền gọi các action UC-08. |
 | `src/features/articles/ArticleDetail.tsx` | Nút phân tích, form rewrite, toàn bộ diff và duyệt/từ chối. |
 | `src/types.ts` | Kiểu dữ liệu findings, changes và proposal. |
 | `src/features/articles/ArticleActivity.tsx` | Truyền quyền và sự kiện khôi phục vào lịch sử. |
 | `src/features/articles/ArticleRevisions.tsx` | Xem và khôi phục revision. |
 | `src/features/articles/editorial-desk.css` | Trình bày panel và diff. |
-| `backend/tests/test_authoring_refresh.py` | Test nghiệp vụ, ngưỡng 30%, metadata, duyệt và restore. |
+| `backend/tests/authoring/test_authoring_refresh.py` | Test nghiệp vụ, ngưỡng 30%, metadata, duyệt và restore. |
 | `tests/e2e/authoring-refresh.spec.ts` | Test writer gửi bốn thay đổi và reviewer duyệt đúng nội dung. |
 | `scripts/e2e_server.py` | Điều chỉnh Origin trong môi trường test qua Vite proxy. |
 | `docs/domains/03-authoring-and-refresh/README.md` | Bản đồ domain và mô tả luồng. |
@@ -195,7 +195,7 @@ Báo cáo cập nhật ngày 23/11/2026. UC-03 được rà soát trên pipeline
 Các lệnh chạy lại tại thư mục gốc repo:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest backend/tests/test_authoring_refresh.py -q
+.\.venv\Scripts\python.exe -m pytest backend/tests/authoring/test_authoring_refresh.py -q
 $env:PYTHONIOENCODING = 'utf-8'
 npm test
 npm run build
@@ -226,7 +226,7 @@ npm run test:e2e -- tests/e2e/authoring-refresh.spec.ts
 - `backend/domains/authoring/ai_refresh.py` tạo bản sửa qua model, chia batch, kiểm schema, phạm vi, source/chunk và số liệu trước khi tạo proposal.
 - `src/features/articles/AIRefreshForm.tsx` có lựa chọn toàn bài/phần được chọn và yêu cầu cập nhật.
 - Model chạy ngoài workspace lock. Server kiểm lại bài, nguồn, hồ sơ thương hiệu và proposal trước khi lưu kết quả để tránh ghi đè thay đổi đồng thời.
-- `backend/tests/test_ai_refresh.py` kiểm cả hai phạm vi, owner tự tạo/duyệt, lỗi model giữ bài cũ, kết quả stale, citation và lựa chọn vị trí không hợp lệ.
+- `backend/tests/authoring/test_ai_refresh.py` kiểm cả hai phạm vi, owner tự tạo/duyệt, lỗi model giữ bài cũ, kết quả stale, citation và lựa chọn vị trí không hợp lệ.
 - Ca trình duyệt bổ sung dùng `E2E_REFRESH_AI=1` để bật model giả lập rõ nhãn, kiểm chọn một phần → AI sinh diff → bài giữ nguyên trước chấp nhận → apply đúng phần đã chọn. Bộ test và eval chạy offline.
 - Kết quả đợt này: bộ UC-08 đạt **17 passed**; lần chạy toàn backend đạt **1.005 passed, 1 skipped** trước khi bổ sung bốn ca bảo vệ source/phạm vi. Hai ca E2E trên Edge đạt **2 passed**, build và eval đạt. Model trong các test là stub offline; lượt chạy với provider thật cần thực hiện riêng khi có cấu hình và nguồn.
 
@@ -260,6 +260,6 @@ npm run test:e2e -- tests/e2e/authoring-refresh.spec.ts
 - `src/features/articles/ArticleDetail.tsx`: bài thất bại ở Editor có nút **Tiếp tục biên tập** thay cho chạy lại toàn bài. Hint giải thích dữ liệu được giữ, nút bị khóa khi đang chạy hoặc đang sửa nội dung.
 - `src/features/articles/state.ts`: lỗi kết nối/timeout được hiển thị là **Tạm dừng, chờ thử lại**. Trạng thái backend vẫn là `failed` để không thay contract và không tự chạy lại vô hạn.
 - `src/types.ts`: bổ sung `writerContractVersion` đã có trong dữ liệu server để kiểm tra điều kiện tiếp tục.
-- `backend/tests/test_editor_recovery.py`: kiểm tra phục hồi sau hai lỗi, chờ có giới hạn, đếm request, hết ngân sách, giữ checkpoint và quyền reviewer. `tests/e2e/editor-recovery.spec.ts` kiểm tra writer chỉ gọi Editor, không gọi chạy lại từ đầu, reviewer không có nút tiếp tục.
+- `backend/tests/editorial/test_editor_recovery.py`: kiểm tra phục hồi sau hai lỗi, chờ có giới hạn, đếm request, hết ngân sách, giữ checkpoint và quyền reviewer. `tests/e2e/editor-recovery.spec.ts` kiểm tra writer chỉ gọi Editor, không gọi chạy lại từ đầu, reviewer không có nút tiếp tục.
 - Không tự duyệt hay xuất bản sau retry. Lỗi dịch vụ kéo dài vẫn cần người dùng thử lại sau khi kết nối ổn định. Kiểm thử dùng provider giả lập offline.
 - Kết quả kiểm tra bản phục hồi: toàn backend **1.062 passed, 1 skipped**; E2E phục hồi Editor đạt trên Edge, hai ca E2E UC-08 đạt; build, eval offline và lint UI đạt. Backend Docker đã nạp bản sửa và health check HTTP 200. Chưa chạy tiếp bài thật hay gọi model thật trong đợt kiểm thử này.

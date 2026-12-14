@@ -5,7 +5,7 @@ import threading
 import time
 from uuid import uuid4
 from contextvars import ContextVar
-from ..provider import ProviderError, repair_data, validate
+from backend.contracts.llm_contracts import ProviderError, repair_data, validate
 from .content import now, begin, clean, content_hash, evidence_hash
 from .events import log
 from .retrieval import POLICY, tokens
@@ -394,7 +394,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             progress(node, event['message'], researchEventEntry=a['trace'][-1])
         inputs = real_sources(sources_for_article(a, state))
         if isinstance(research_client, ResearchService):
-            from backend.newsroom_scope import scoped_sources
+            from backend.domains.newsroom.scope import scoped_sources
             inputs = scoped_sources(inputs, getattr(research_client.store, 'newsroom_id', 'default'))
             inputs, policy_rejections = research_client.eligible_sources(inputs)
             a['researchPolicyRejections'] = policy_rejections
@@ -541,7 +541,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                           'url_budget_exhausted': 'đã xét hết số URL cho lần chạy này',
                           'search_plan_exhausted': 'đã thử hết truy vấn trong kế hoạch'}.get(discovery.get('stopReason'))
                 if reason:
-                    message += f". Dừng nghiên cứu: {reason} ({budget.get('searches', 0)}/{budget.get('maxSearches', 0)} lượt)."
+                    used = (f"{budget.get('urlsFound', 0)}/{budget.get('maxUrls', 0)} URL"
+                            if discovery.get('stopReason') == 'url_budget_exhausted'
+                            else f"{budget.get('searches', 0)}/{budget.get('maxSearches', 0)} lượt tìm")
+                    message += f". Dừng nghiên cứu: {reason} ({used})."
                 if discovery.get('discoveryStatus') == 'incomplete_fetch':
                     message += ' Một số trang không tải được; xem nhật ký nguồn để biết lỗi cụ thể.'
             a.update(status='review', progress=100, validationIssues=[message], lastError=message)
@@ -725,7 +728,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
 
 
 def comparison_sources(article, state):
-    from ..research import real_sources
+    from backend.domains.knowledge.research import real_sources
     from ..domains.knowledge.article_sources import sources_for_article
     scoped = sources_for_article(article, state)
     sources = real_sources(scoped) if article.get('engine') == 'ai' else scoped

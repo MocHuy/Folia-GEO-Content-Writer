@@ -29,9 +29,9 @@ Job dài phải lưu state **từng lời gọi**, cache theo `(model, prompt_id
 
 [Visibility](../../../src/pages/Visibility.tsx) đã ghi rõ "Mô phỏng - Không gọi AI", nói kết quả chỉ là so khớp từ khóa và giải thích hệ số lịch sử. Nhãn này trung thực; chưa biến phép so từ khóa thành answer engine LLM+retrieval bắt buộc của UC-07.
 
-Lịch sử `measurements` được lưu cùng workspace. [Store hiện tại](../../../backend/storage/workspace.py) dùng **SQLite**, có import JSON cũ; việc lưu lịch sử này chưa phải state/cache từng lời gọi hoặc resume batch UC-07. [workflow.py](../../../backend/agent/workflow.py) có `maxRunCalls` cho **viết/kiểm bài**, còn [provider.py](../../../backend/provider.py) có retry cho một số HTTP status; hai cơ chế đó chưa được dùng trong job visibility.
+Lịch sử `measurements` được lưu cùng workspace. [Store hiện tại](../../../backend/storage/workspace.py) dùng **SQLite**, có import JSON cũ; việc lưu lịch sử này chưa phải state/cache từng lời gọi hoặc resume batch UC-07. [workflow.py](../../../backend/agent/workflow.py) có `maxRunCalls` cho **viết/kiểm bài**, còn [provider.py](../../../backend/llm/provider.py) có retry cho một số HTTP status; hai cơ chế đó chưa được dùng trong job visibility.
 
-[gold.json](../../../evals/gold.json) chỉ có retrieval/claim/injection; chưa có 50 câu trả lời gán mention/citation/sentiment. [test_visibility](../../../backend/tests/test_backend.py) chỉ kiểm endpoint trả mode đúng, không đo accuracy hay resume của answer engine.
+[gold.json](../../../evals/gold.json) chỉ có retrieval/claim/injection; chưa có 50 câu trả lời gán mention/citation/sentiment. [test_visibility](../../../backend/tests/core/test_backend.py) chỉ kiểm endpoint trả mode đúng, không đo accuracy hay resume của answer engine.
 
 ## 3. Đối chiếu từng tiêu chí chấp nhận
 

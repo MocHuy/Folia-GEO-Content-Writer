@@ -101,7 +101,7 @@ Ba chỗ kém hơn lần đầu: SoV kho Sau giảm 5,88 điểm %, nhóm có t�
 
 **Sáu tình huống trên mini-web với agent phân tích, 12/12/2026:** 6/6, 141.977 token, lưu ở `.local/scenario-uc07-20261212-mini-web-agent/`.
 
-**Chạy lại ngày 06/12/2026:** `python -m backend.brand_scenario_trial --enable-provider --suite uc07 --token-budget 80000` trong container backend, không dùng `--publish-evidence`. Kết quả **6/6 trên nguồn kiểm soát**, 36 lời gọi `solar-pro4`, **37.251 token** (vào 33.264, ra 3.987), không có cache cũ; mọi câu trả lời dùng bộ phân tích bản 4, `sentiment_defaulted` rỗng. Ca khởi động lại dừng ở 6/12, dựng lại app, store và worker rồi hoàn tất 12/12 với 12 lời gọi; ca 429 có backoff 1 giây rồi 2 giây, lỗi là lỗi tiêm. Bản sao và README ở `.local/evidence-uc07-20261206/scenarios-v4/`. Kết quả đã được publish vào `.local/scenario-evidence.json` (chỉ một lượt UC07 nên không ghép ca giữa các lượt; bản trước lưu ở `scenario-evidence-history/`), trang nghiệm thu UC-07 (mục 2.6) đọc thẳng thư mục lượt `.local/scenario-uc07-20261206/`, không cần bước publish.
+**Chạy lại ngày 06/12/2026:** `python -m backend.domains.brand.evaluation.scenarios --enable-provider --suite uc07 --token-budget 80000` trong container backend, không dùng `--publish-evidence`. Kết quả **6/6 trên nguồn kiểm soát**, 36 lời gọi `solar-pro4`, **37.251 token** (vào 33.264, ra 3.987), không có cache cũ; mọi câu trả lời dùng bộ phân tích bản 4, `sentiment_defaulted` rỗng. Ca khởi động lại dừng ở 6/12, dựng lại app, store và worker rồi hoàn tất 12/12 với 12 lời gọi; ca 429 có backoff 1 giây rồi 2 giây, lỗi là lỗi tiêm. Bản sao và README ở `.local/evidence-uc07-20261206/scenarios-v4/`. Kết quả đã được publish vào `.local/scenario-evidence.json` (chỉ một lượt UC07 nên không ghép ca giữa các lượt; bản trước lưu ở `scenario-evidence-history/`), trang nghiệm thu UC-07 (mục 2.6) đọc thẳng thư mục lượt `.local/scenario-uc07-20261206/`, không cần bước publish.
 
 Bảng dưới là đợt cũ `.local/scenario-trial-20261202/summary.json` (02/12/2026, bộ phân tích bản 3; bản sao chỉ đọc ở `.local/evidence-uc07-20261206/legacy-scenarios/`), cũng **6/6 trên nguồn kiểm soát**, dùng phản hồi model thật có tái sử dụng cache. Admin phân biệt `controlled_pass` với `reported_pass`; chưa tính sáu ca này là minh chứng đạt trên mini-web chính thức.
 
@@ -124,7 +124,7 @@ Các minh chứng khác cần tách riêng: một lần thử kỹ thuật trên
 
 ### 2.6. Trang nghiệm thu và cách chạy eval
 
-**Quản trị → Đánh giá UC → UC-07 → Mở trang nghiệm thu** (`#admin/evaluations/UC-07/nghiem-thu`) gom mọi minh chứng UC07 vào một trang, đọc qua hai endpoint chỉ đọc `GET /api/admin/evaluations/uc07/runs` và `/uc07/runs/{id}` (`backend/uc07_runs.py`). Mở trang không gọi model và không ghi gì. Nút "Chạy lượt nghiệm thu" hỏi xác nhận rồi chạy sáu eval case và 50 câu có nhãn, trần 400.000 token. Lượt 12/12/2026 21:51 chạy từ nút này đạt 6/6, 225.294 token.
+**Quản trị → Đánh giá UC → UC-07 → Mở trang nghiệm thu** (`#admin/evaluations/UC-07/nghiem-thu`) gom mọi minh chứng UC07 vào một trang, đọc qua hai endpoint chỉ đọc `GET /api/admin/evaluations/uc07/runs` và `/uc07/runs/{id}` (`backend/domains/brand/evaluation/uc07_runs.py`). Mở trang không gọi model và không ghi gì. Nút "Chạy lượt nghiệm thu" hỏi xác nhận rồi chạy sáu eval case và 50 câu có nhãn, trần 400.000 token. Lượt 12/12/2026 21:51 chạy từ nút này đạt 6/6, 225.294 token.
 
 | Mục trên trang | Đọc từ | Cách hiểu |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ Các minh chứng khác cần tách riêng: một lần thử kỹ thuật trên
 | Lần đo Trước và Sau | Bảng `visibility_jobs` của mọi tòa soạn, mở chế độ chỉ đọc | Mỗi job một hàng; bảng 5 chỉ số ghi trung bình ± độ lệch chuẩn qua các lần chạy cho Trước, Sau và Chênh lệch, kèm số cặp. Ô không đủ dữ liệu ghi "Chưa có". Lần đo chạy trong tòa soạn (Thương hiệu và AI, mục Đo độ hiện diện), có ngân sách và xác nhận riêng. |
 | 50 câu trả lời gán nhãn | `report.uc07` của bộ chấm | Ba tỷ lệ khớp (lượt nhắc, trích dẫn, sắc thái) và trạng thái kiểm chéo nhãn; danh sách câu lệch dẫn sang trang đối chiếu. |
 
-Chấm lại 50 câu vẫn ở trang đối chiếu (**Chấm lại hoặc đối chiếu từng câu**): **Bắt đầu chấm** và **Tiếp tục** đều mở hộp xác nhận trước khi gọi model. Lệnh chạy sáu tình huống bằng model vẫn là `python -m backend.brand_scenario_trial --enable-provider --suite uc07 --token-budget 80000` trong container backend, không dùng `--publish-evidence`; mỗi lần chạy cần người phụ trách duyệt trước.
+Chấm lại 50 câu vẫn ở trang đối chiếu (**Chấm lại hoặc đối chiếu từng câu**): **Bắt đầu chấm** và **Tiếp tục** đều mở hộp xác nhận trước khi gọi model. Lệnh chạy sáu tình huống bằng model vẫn là `python -m backend.domains.brand.evaluation.scenarios --enable-provider --suite uc07 --token-budget 80000` trong container backend, không dùng `--publish-evidence`; mỗi lần chạy cần người phụ trách duyệt trước.
 
 ## 3. Còn cần làm gì
 
@@ -152,4 +152,4 @@ Kiểm kê gói UC02 ngày 12/12/2026: **73 trang thật, 10 trang bẫy** (đ�
 
 - [Yêu cầu UC07, đối chiếu ngày 27/10/2026](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-07-DoAIVisibility.md): phần hiện trạng trong tài liệu cũ đọc theo ngày của bản đó.
 - [Engine và công thức](../../../backend/domains/brand/visibility.py), [worker và ledger](../../../backend/api/visibility_jobs.py), [API](../../../backend/api/routers/visibility.py), [giao diện](../../../src/features/visibility/VisibilityPanel.tsx).
-- [Hướng dẫn eval, nguồn và artifact](../../../evals/brand/README.md), [test job](../../../backend/tests/test_visibility_jobs.py), [test bộ chấm](../../../backend/tests/test_brand_acceptance.py).
+- [Hướng dẫn eval, nguồn và artifact](../../../evals/brand/README.md), [test job](../../../backend/tests/brand/test_visibility_jobs.py), [test bộ chấm](../../../backend/tests/brand/test_brand_acceptance.py).

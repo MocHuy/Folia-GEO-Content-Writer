@@ -20,7 +20,7 @@ import re
 import unicodedata
 
 from ...contracts.brand_visibility import obj
-from ...provider import ProviderError, validate, safe_schema_issues
+from backend.contracts.llm_contracts import ProviderError, validate, safe_schema_issues
 from .prompt_intent import INTENT_POLICY, WRITING_GUIDANCE, review_intents, intent_issues
 
 # Operational allocation for a 30-question set, each intent exceeds the 15% minimum.

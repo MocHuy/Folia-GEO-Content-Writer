@@ -262,7 +262,7 @@ Bắt buộc theo đề: thương hiệu/đối thủ hư cấu hoặc dữ li�
 ## 9. Checklist nộp và kịch bản video
 
 - [ ] Repo Classroom, README cài/chạy, `.env.example`, `AGENTS.md`, source ứng dụng và agent, CI.
-- [ ] `skills/` có >= 2 skill đủ contract; kế hoạch gồm 3 skill của TV3 và `geo-review-checklist` của TV4; thêm skill fact-check nếu dùng lại.
+- [ ] `backend/assets/skills/` có >= 2 skill đủ contract; kế hoạch gồm 3 skill của TV3 và `geo-review-checklist` của TV4; thêm skill fact-check nếu dùng lại.
 - [ ] `data/brand/`: >= 5 sản phẩm, >= 2 persona, >= 3 đối thủ hư cấu/alias, voice/từ cấm, claims và bằng chứng.
 - [ ] Mini-web >= 40 nguồn thật + >= 10 bẫy, metadata/căn cứ sử dụng; đáp án không lộ cho agent.
 - [ ] Bảng đăng ký đúng 7 UC: 02, 03, 04, 05, 06, 07, 10; owner từng UC, phần harness/UI, coverage K1-K8; task board/commit phản ánh đóng góp thật.

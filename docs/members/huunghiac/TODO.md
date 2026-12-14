@@ -29,7 +29,7 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 
 ### Đợt B — Rà LLM Gateway do Nghĩa quản lý
 
-- [x] B01. Rà `backend/llm/config.py`, `client.py`, `cleaner.py`, `backend/provider.py` và các caller hiện tại; xác nhận bộ chat `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL` dùng nhất quán.
+- [x] B01. Rà `backend/llm/config.py`, `client.py`, `cleaner.py`, `backend/llm/provider.py` và các caller hiện tại; xác nhận bộ chat `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL` dùng nhất quán.
 - [x] B02. Kiểm tra tách key chat/embedding, placeholder/URL/model sai, model ngoài registry và đổi model/endpoint. Rà riêng CLI trial N2 vì có thể vẫn đọc biến Upstage riêng.
 - [x] B03. Kiểm tra JSON/schema sai, response_format không hỗ trợ, timeout/429/5xx, reasoning output, token/call budget và log không lộ key. Chỉ sửa khi tái hiện lỗi; giữ hợp đồng Client.json của các caller.
 - [x] B04. Sửa tài liệu platform đang mô tả tự fallback sang stub: tests/demo phải inject stub rõ ràng; provider thật lỗi không được âm thầm biến thành fixture thành công.
@@ -40,7 +40,7 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 
 ### Đợt C — Hoàn thiện nghiệm thu UC-06
 
-- [ ] C01. Rà `backend/n5_schema.py`, N5API và PublicationPanel: chỉ sinh theo nội dung đã duyệt, đúng revision/brand; thay bài/brand thì report/approval cũ mất hiệu lực.
+- [ ] C01. Rà `backend/domains/publishing/schema.py`, N5API và PublicationPanel: chỉ sinh theo nội dung đã duyệt, đúng revision/brand; thay bài/brand thì report/approval cũ mất hiệu lực.
 - [x] C02. Kiểm bốn loại trong tập con đã chọn: Article, Organization, FAQPage có FAQ thật, HowTo có steps thật. Chỉ bổ sung BlogPosting/tools nếu xác định là yêu cầu cần hỗ trợ, không mở rộng chỉ vì tên được liệt kê trong README.
 - [ ] C03. Với Quỳnh, chốt annotation FAQ/steps từ Writer và sau sửa bài; kiểm hỏi/đáp nguyên văn, thứ tự bước, ký tự đặc biệt, author/publisher từ brand kit và dateModified theo lần sửa thật.
 - [ ] C04. Chạy ít nhất năm scenario: có FAQ; hướng dẫn nhiều bước; không FAQ; ký tự đặc biệt; yêu cầu rating/review không có dữ liệu. Thêm thiếu metadata, output sai sau hai lần sửa, stale result, sửa bài và đổi tòa soạn.
@@ -86,7 +86,7 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 ### Đợt F — WordPress/model thật và minh chứng
 
 - [ ] F01. Chuẩn bị site WordPress.com thử nghiệm thuộc nhóm, noindex cho brand hư cấu; OAuth app/client ID/secret/callback khớp. Không gửi secret trong chat/Git.
-- [ ] F02. Kiểm `python -m backend.n5_preflight` và cấu hình trong đúng tòa soạn. Preflight chỉ kiểm cấu hình tĩnh, không chứng minh OAuth/site hoạt động.
+- [ ] F02. Kiểm `python -m backend.tools.diagnostics.wordpress_preflight` và cấu hình trong đúng tòa soạn. Preflight chỉ kiểm cấu hình tĩnh, không chứng minh OAuth/site hoạt động.
 - [ ] F03. Chạy draft trước; mở bài CMS để kiểm nội dung/nhãn AI/JSON-LD. Nếu CMS loại markup hoặc response không khớp thì giữ trạng thái đúng, ghi nhận và sửa adapter/cấu hình phù hợp; không ép thành succeeded.
 - [ ] F04. Dùng verification thật từ Dương và Editor thật từ Huy, bài/metadata từ Quỳnh. Reviewer quyết định đúng site/action/payload rồi nghiệm thu publish/update/slug/trash trên site thử nghiệm.
 - [ ] F05. Chạy gateway/schema bằng provider thật khi đã có cấu hình và ngân sách được thống nhất. Lưu usage/lỗi/thời gian, giữ dữ liệu/model/config để tái lập; không lấy fixture làm số đo chất lượng model.

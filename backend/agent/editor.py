@@ -2,9 +2,9 @@ import copy
 import re
 from uuid import uuid4
 
-from ..n5_contracts import normalize_editor_review
-from ..n5_repository import revision_data
-from ..provider import ProviderError, validate
+from backend.domains.publishing.contracts import normalize_editor_review
+from backend.storage.publication_repository import revision_data
+from backend.contracts.llm_contracts import ProviderError, validate
 from .article_text import blocks, locations
 from .content import content_hash
 from .schemas import STR, obj

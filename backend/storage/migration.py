@@ -5,7 +5,7 @@ import copy
 from ..agent.content import approve, invalidate, touch
 from ..agent.retrieval import corpus, snapshot, source_data, inspect_text
 from ..agent.workflow import log
-from ..demo import TEMPLATE, ground_demo
+from backend.core.fixtures import TEMPLATE, ground_demo
 
 
 def migrate_workspace(state, existing):

@@ -86,7 +86,8 @@ export default function PromptDedupReview({ result, busy, onCheck }: {
   // After the set passes, pairs are a record of what B04 already decided, not a to-do list.
   const done = result.status === "passed";
   const autoOnly = visiblePairs.every(pair => droppedPairs.has(`${pair.left_id}/${pair.right_id}`));
-  const decided = visiblePairs.filter(pair => decisionOf(`${pair.left_id}/${pair.right_id}`, pair.left_id, pair.right_id)).length;
+  const decided = visiblePairs.filter(pair => (!included(pair.left_id) && !included(pair.right_id)) ||
+    decisionOf(`${pair.left_id}/${pair.right_id}`, pair.left_id, pair.right_id)).length;
   // A question in several open pairs (web B04 10/12/2026: p-11 in three, p-03 and p-09 in two):
   // dropping it settles all of them at once, which was hard to see pair by pair.
   const shared = [...new Set(visiblePairs.flatMap(pair => [pair.left_id, pair.right_id]))].map(id => ({
@@ -158,7 +159,10 @@ export default function PromptDedupReview({ result, busy, onCheck }: {
     {list()}
   </details>;
 
-  const missing = 30 - count;
+  const includedRows = [...rows.values()].filter(row => included(row.id));
+  const intentDeficit = Object.keys(intentLabels).reduce((sum, kind) => sum +
+    Math.max(0, 5 - includedRows.filter(row => row.intent === kind).length), 0);
+  const missing = Math.max(30 - count, intentDeficit);
   return <section className="b04-review" aria-label="Rà soát cặp câu gần giống">
     <p className="b04-review-hint">Bấm vào câu muốn giữ, hoặc chọn giữ cả hai. Có thể sửa câu cho khác đi.
       {!!result.report.final_pairs?.unreviewed_pair_count &&

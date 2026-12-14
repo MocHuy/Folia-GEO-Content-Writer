@@ -37,6 +37,6 @@ if ($RestartBackend) {
     & docker restart $Container
     if ($LASTEXITCODE -ne 0) { throw 'Cannot restart backend.' }
 }
-& docker exec $Container python -m backend.eval
+& docker exec $Container python -m backend.tools.evaluations.offline
 if ($LASTEXITCODE -ne 0) { throw 'Offline eval failed; inspect its output.' }
 Write-Host 'Imported scenario evidence. Reload Admin > UC evaluation.'

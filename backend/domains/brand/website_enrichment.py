@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from ...agent.retrieval import inspect_text
 from ...contracts.brand_visibility import obj
-from ...provider import ProviderError, safe_schema_issues, validate
-from ...research_fetch import PageFetcher, permitted_url
+from backend.contracts.llm_contracts import ProviderError, safe_schema_issues, validate
+from backend.domains.knowledge.research_fetch import PageFetcher, permitted_url
 
 FIELDS = ('description', 'tagline', 'products')
 MAX_EXCERPTS = 8

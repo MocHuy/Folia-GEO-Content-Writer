@@ -7,7 +7,7 @@ import hashlib
 
 from ..paths import ROOT
 
-SKILLS = ROOT / "skills"
+SKILLS = ROOT / "backend/assets/skills"
 SECTIONS = ("Khi dùng", "Đầu vào", "Đầu ra", "Các bước", "Ràng buộc", "Ví dụ", "Final check")
 
 

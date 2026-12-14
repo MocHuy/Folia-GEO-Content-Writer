@@ -155,15 +155,15 @@ Chi phí tính theo bảng giá Upstage ngày 13/12/2026, chưa VAT (0,15 USD ch
 
 ## 8. Cách xem và chạy lại
 
-- **Trace mẫu:** [một lượt brief đầy đủ](../../../traces/uc01/README.md), gồm mọi lần gọi model.
+- **Trace mẫu:** [một lượt brief đầy đủ](../../../docs/traces/uc01/README.md), gồm mọi lần gọi model.
 - **Xem kết quả:** Quản trị, Đánh giá UC, UC-01, Mở trang nghiệm thu. Mở trang không gọi model.
 - **Chạy 5 kịch bản** (gọi model, tốn token), trong container backend:
 
 ```text
-python -m backend.brand_scenario_trial --enable-provider --suite uc01 --token-budget 300000 --directory .local/<thư mục>
+python -m backend.domains.brand.evaluation.scenarios --enable-provider --suite uc01 --token-budget 300000 --directory .local/<thư mục>
 ```
 
 - **Chạy bộ nhiều chủ đề:** đổi thành `--suite uc01-multi`. Mỗi lần chạy tối đa 300.000 token, nên thêm `--cases <mã ca>` để chia nhỏ.
-- **Tính số đo từ kết quả đã lưu của bộ 5 kịch bản:** `python -m backend.uc01_metrics <thư mục>`, không gọi model. Thêm `--sets` để ra bảng ở mục 5.6.
+- **Tính số đo từ kết quả đã lưu của bộ 5 kịch bản:** `python -m backend.domains.brand.evaluation.uc01_metrics <thư mục>`, không gọi model. Thêm `--sets` để ra bảng ở mục 5.6.
 
 Kết quả gốc của mục 5 nằm trong volume `nhom-19-sach_folio_runtime`, thư mục `.local/scenario-uc01-20261212-v3-*` và `.local/scenario-uc01multi-20261212-v3-*`. Lượt chấm 40 câu ý định nằm ở `.local/intent-40-20261212` (8.358 token).

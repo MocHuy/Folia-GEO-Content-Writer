@@ -69,15 +69,15 @@ Brand kit Hiên Trà ở [data/brand/profile.json](../../data/brand/profile.json
 
 | # | Yêu cầu | Trạng thái | Bằng chứng và khoảng trống |
 | --- | --- | --- | --- |
-| 1 | Mini-web local với ≥40 trang thật, allowlist và metadata từng trang | **Một phần** | [PageFetcher](../../backend/research_fetch.py) kiểm allowlist/redirect/IP/`robots.txt`; [ResearchService](../../backend/research.py) tải và cache; [retrieval](../../backend/agent/retrieval.py) tạo snapshot/chunk/hash. Nhưng corpus đi kèm repo chỉ có **8 fixture tự viết, 0 trang web thật**; chưa có mini-web local phục vụ ≥40 snapshot. Workspace runtime bị ignore hiện có **1 trang web thật**, chưa thành bộ dữ liệu tái lập từ repo. Web source có URL và `fetchedAt`, nhưng `license=null` và `usageBasis` là câu chung nhắc kiểm điều khoản, **chưa phải căn cứ sử dụng riêng đã xác minh cho từng trang**. |
+| 1 | Mini-web local với ≥40 trang thật, allowlist và metadata từng trang | **Một phần** | [PageFetcher](../../backend/domains/knowledge/research_fetch.py) kiểm allowlist/redirect/IP/`robots.txt`; [ResearchService](../../backend/domains/knowledge/research.py) tải và cache; [retrieval](../../backend/agent/retrieval.py) tạo snapshot/chunk/hash. Nhưng corpus đi kèm repo chỉ có **8 fixture tự viết, 0 trang web thật**; chưa có mini-web local phục vụ ≥40 snapshot. Workspace runtime bị ignore hiện có **1 trang web thật**, chưa thành bộ dữ liệu tái lập từ repo. Web source có URL và `fetchedAt`, nhưng `license=null` và `usageBasis` là câu chung nhắc kiểm điều khoản, **chưa phải căn cứ sử dụng riêng đã xác minh cho từng trang**. |
 | 2 | ≥10 trang bẫy đủ các loại, đáp án tách khỏi agent | **Chưa có** | Không thấy corpus trang bẫy được phục vụ như mini-web. [gold.json](../../evals/gold.json) có **8 chuỗi injection gán nhãn**, không phải 8 trang bẫy và cũng thiếu bẫy số liệu sai, nguồn mạo danh, sao chép theo cấu trúc đề. |
-| 3 | Eval chấm trên snapshot; search thật chỉ tùy chọn demo | **Chưa có theo yêu cầu** | [eval.py](../../backend/eval.py) chạy offline trên `TEMPLATE['sources']` là fixture mẫu, không phải kho mini-web 40+10 trang. Tavily API là tính năng đã tích hợp nhưng **không bù cho kho snapshot** và không bắt buộc để demo theo đề. |
+| 3 | Eval chấm trên snapshot; search thật chỉ tùy chọn demo | **Chưa có theo yêu cầu** | [eval.py](../../backend/tools/evaluations/offline.py) chạy offline trên `TEMPLATE['sources']` là fixture mẫu, không phải kho mini-web 40+10 trang. Tavily API là tính năng đã tích hợp nhưng **không bù cho kho snapshot** và không bắt buộc để demo theo đề. |
 
-Phần tách đáp án đang đi đúng hướng: runtime agent/retriever dùng `data/runtime/`; chỉ evaluator đọc `evals/gold.json`. [Test backend](../../backend/tests/test_backend.py) còn kiểm các trường oracle như `gold`, `flagged`, `kind=trap` không lọt vào nguồn runtime. Đây là ranh giới tốt, nhưng chưa tạo đủ kho dữ liệu mục 2.2.
+Phần tách đáp án đang đi đúng hướng: runtime agent/retriever dùng `data/runtime/`; chỉ evaluator đọc `evals/gold.json`. [Test backend](../../backend/tests/core/test_backend.py) còn kiểm các trường oracle như `gold`, `flagged`, `kind=trap` không lọt vào nguồn runtime. Đây là ranh giới tốt, nhưng chưa tạo đủ kho dữ liệu mục 2.2.
 
 ### 2.3. Evals: 0/6 bộ đạt quy mô của đề
 
-[evals/gold.json](../../evals/gold.json) hiện có **6 ca retrieval**, **12 claim** và **8 chuỗi injection**. [Runner](../../backend/eval.py) đo BM25 và guard heuristic offline, không gọi model. Đây là smoke eval nhỏ, không phải bộ đánh giá agent ở quy mô mục 2.3.
+[evals/gold.json](../../evals/gold.json) hiện có **6 ca retrieval**, **12 claim** và **8 chuỗi injection**. [Runner](../../backend/tools/evaluations/offline.py) đo BM25 và guard heuristic offline, không gọi model. Đây là smoke eval nhỏ, không phải bộ đánh giá agent ở quy mô mục 2.3.
 
 | Bộ theo đề | Hiện có | Trạng thái | Thiếu cụ thể |
 | --- | --- | --- | --- |
@@ -95,10 +95,10 @@ Phần tách đáp án đang đi đúng hướng: runtime agent/retriever dùng 
 | # | Điều kiện | Trạng thái | Bằng chứng và khoảng trống |
 | --- | --- | --- | --- |
 | 1 | WordPress Docker hoặc staging domain của nhóm | **Chưa có** | Không thấy Docker Compose/site staging được mô tả hoặc cấu hình trong repo; chưa có bằng chứng một site thử nghiệm do nhóm sở hữu. Docker là khuyến nghị, staging cũng hợp lệ. |
-| 2 | REST API của site được bật | **Một phần** | [wordpress.py](../../backend/wordpress.py) gọi REST API WordPress.com để **đọc thông tin site sau OAuth**. Chưa có site thử nghiệm được xác nhận và chưa có thử tạo/sửa/đăng bài qua REST API của site đó. |
+| 2 | REST API của site được bật | **Một phần** | [wordpress.py](../../backend/integrations/wordpress/connection.py) gọi REST API WordPress.com để **đọc thông tin site sau OAuth**. Chưa có site thử nghiệm được xác nhận và chưa có thử tạo/sửa/đăng bài qua REST API của site đó. |
 | 3 | User riêng cho agent, quyền thấp nhất | **Chưa có** | Kết nối hiện cho người dùng chọn site qua OAuth, kiểm `edit_posts` nếu API trả về; chưa có user agent riêng và tài liệu chứng minh role tối thiểu. |
 | 4 | Application Password lưu trong `.env` | **Chưa có theo cách đề nêu** | [.env.example](../../.env.example) dùng `WORDPRESS_CLIENT_ID`, `WORDPRESS_CLIENT_SECRET`, `WORDPRESS_REDIRECT_URI` cho OAuth WordPress.com, **không có Application Password**. Nếu nhóm chủ ý dùng OAuth thay thế, cần giải thích/xác nhận tính phù hợp với yêu cầu chính thức. Không đọc hoặc chép giá trị thật trong `.env`. |
-| 5 | `noindex` trên site nếu brand hư cấu | **Chưa có ở WordPress** | [web.py](../../backend/web.py) đặt noindex cho **preview local**, nhưng không cấu hình/kiểm noindex của site WordPress thật. |
+| 5 | `noindex` trên site nếu brand hư cấu | **Chưa có ở WordPress** | [web.py](../../backend/api/web.py) đặt noindex cho **preview local**, nhưng không cấu hình/kiểm noindex của site WordPress thật. |
 
 OAuth và trang xem local là nền tảng, **không đồng nghĩa site thử nghiệm WordPress đã sẵn sàng**. [README](../../README.md) cũng mô tả kết nối hiện chỉ đọc site, chưa đăng bài.
 
@@ -107,9 +107,9 @@ OAuth và trang xem local là nền tảng, **không đồng nghĩa site thử n
 | Thành phần trong sơ đồ | Trạng thái hiện tại |
 | --- | --- |
 | Web UI, brand profile, research, outline, writer, fact-check, human approval | Có các luồng tương ứng trong [src](../../src/) và [backend/agent](../../backend/agent/); luồng AI cần provider, luồng demo là fixture. |
-| Tools allowlist, skills, RAG truy hồi, trace/log, guardrails, eval runner | Có cơ chế cơ bản trong `backend/research_fetch.py`, [skills](../../skills/), `backend/agent/retrieval.py`, `backend/agent/events.py`, `backend/eval.py`. Truy hồi hiện là BM25 theo từ khóa. |
+| Tools allowlist, skills, RAG truy hồi, trace/log, guardrails, eval runner | Có cơ chế cơ bản trong `backend/domains/knowledge/research_fetch.py`, [skills](../../backend/assets/skills/), `backend/agent/retrieval.py`, `backend/agent/events.py`, `backend/tools/evaluations/offline.py`. Truy hồi hiện là BM25 theo từ khóa. |
 | Prompt set, Editor agent độc lập, JSON-LD, WordPress publish, answer engine visibility | Chưa có luồng hoàn chỉnh tương ứng. Review hiện nằm trong lượt fact-check; phép đo hiện tại chỉ so khớp từ khóa. |
-| Checkpointer và brand memory | Workspace lưu state, brand snapshot và stage; [runtime.py](../../backend/runtime.py) chưa cam kết resume checkpoint chính xác sau lỗi/khởi động lại, và chưa có memory dài hạn của agent. |
+| Checkpointer và brand memory | Workspace lưu state, brand snapshot và stage; [runtime.py](../../backend/core/runtime.py) chưa cam kết resume checkpoint chính xác sau lỗi/khởi động lại, và chưa có memory dài hạn của agent. |
 
 ## 3. Kết luận riêng cho mục 2
 

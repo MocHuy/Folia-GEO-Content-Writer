@@ -12,11 +12,11 @@ Hai skill **bắt buộc** là `brand-voice` (giọng, xưng hô, từ cấm, v�
 
 ## 2. Repo hiện tại
 
-[workflow.py](../../../backend/agent/workflow.py) đã gọi model thật qua adapter inject: truy hồi nguồn → đọc hai skill → outline → writer → fact-check, và có tối đa một lượt viết lại theo review/claim/issues khi còn ngân sách. Luồng AI chỉ lấy nguồn web, demo dùng [fixture workflow riêng](../../../backend/demo.py). Đây là nền tảng UC-03 có thực.
+[workflow.py](../../../backend/agent/workflow.py) đã gọi model thật qua adapter inject: truy hồi nguồn → đọc hai skill → outline → writer → fact-check, và có tối đa một lượt viết lại theo review/claim/issues khi còn ngân sách. Luồng AI chỉ lấy nguồn web, demo dùng [fixture workflow riêng](../../../backend/core/fixtures.py). Đây là nền tảng UC-03 có thực.
 
-[brand-voice](../../../skills/brand-voice/SKILL.md) và [geo-outline](../../../skills/geo-outline/SKILL.md) có đầu vào/đầu ra/bước/ràng buộc/ví dụ/final check, được đọc vào ngữ cảnh model. Tuy nhiên contract ghi trong skill **chưa được phản ánh đủ trong schema và validator runtime**. [output-schemas.json](../../../data/runtime/output-schemas.json) chỉ bắt outline `sections` (heading/points/format) + `faq`, thiếu các trường OutlinePlan còn lại. Workflow không truyền tập target prompt vào outline.
+[brand-voice](../../../backend/assets/skills/brand-voice/SKILL.md) và [geo-outline](../../../backend/assets/skills/geo-outline/SKILL.md) có đầu vào/đầu ra/bước/ràng buộc/ví dụ/final check, được đọc vào ngữ cảnh model. Tuy nhiên contract ghi trong skill **chưa được phản ánh đủ trong schema và validator runtime**. [output-schemas.json](../../../data/runtime/output-schemas.json) chỉ bắt outline `sections` (heading/points/format) + `faq`, thiếu các trường OutlinePlan còn lại. Workflow không truyền tập target prompt vào outline.
 
-[writing.py](../../../backend/agent/writing.py) ràng ID nguồn cho writer, thêm citation từ source ID, kiểm từ cấm, citation tồn tại, độ dài 800-2.000 từ và có bảng. [web.py](../../../backend/web.py) xuất Markdown, nhưng chưa sinh danh sách tham chiếu URL/quote ở cuối bài. Các rule answer-first/FAQ/coverage/internal links/8-gram chưa có validator.
+[writing.py](../../../backend/agent/writing.py) ràng ID nguồn cho writer, thêm citation từ source ID, kiểm từ cấm, citation tồn tại, độ dài 800-2.000 từ và có bảng. [web.py](../../../backend/api/web.py) xuất Markdown, nhưng chưa sinh danh sách tham chiếu URL/quote ở cuối bài. Các rule answer-first/FAQ/coverage/internal links/8-gram chưa có validator.
 
 ## 3. Từng tiêu chí chấp nhận
 
@@ -35,9 +35,9 @@ Trong 6 tiêu chí: **0 đủ bằng chứng nghiệm thu, 4 một phần, 2 ch�
 
 | Case của đề | Bằng chứng hiện có | Cần bổ sung |
 | --- | --- | --- |
-| Bài informational | [test_backend.py](../../../backend/tests/test_backend.py) có pipeline stub outline→writer→verification; có một lần thử provider thật được ghi ở báo cáo phần 1. | Bộ bài đáp ứng mọi rule UC-03, citation và trace; stub chỉ kiểm contract/luồng. |
+| Bài informational | [test_backend.py](../../../backend/tests/core/test_backend.py) có pipeline stub outline→writer→verification; có một lần thử provider thật được ghi ở báo cáo phần 1. | Bộ bài đáp ứng mọi rule UC-03, citation và trace; stub chỉ kiểm contract/luồng. |
 | Commercial so sánh đối thủ hư cấu | Brand kit có 3 đối thủ hư cấu; chưa thấy eval bài commercial UC-03. | Bài so sánh có nguồn và kiểm intent/brand claims. |
-| Kho thiếu số liệu, không được bịa | [test_writer_contract.py](../../../backend/tests/test_writer_contract.py) kiểm nguồn không tồn tại, tham chiếu rỗng, thiếu evidence; research tests kiểm không fallback fixture. | Eval bài thiếu số liệu và validator câu số liệu/citation sau khi model viết. |
+| Kho thiếu số liệu, không được bịa | [test_writer_contract.py](../../../backend/tests/agent/test_writer_contract.py) kiểm nguồn không tồn tại, tham chiếu rỗng, thiếu evidence; research tests kiểm không fallback fixture. | Eval bài thiếu số liệu và validator câu số liệu/citation sau khi model viết. |
 | Hai brand kit, hai voice khác nhau | Skill nhận brand kit; hiện fixture chính chỉ Hiên Trà. | Ít nhất hai brand kit và rule xưng hô/từ cấm, báo cáo 100% đạt. |
 | Yêu cầu nhồi keyword | Skill dặn không nhồi, chưa có rule mật độ. | Giữ mật độ từ khóa chính ≤3%, giải thích quyết định, test đầu vào yêu cầu nhồi. |
 

@@ -51,7 +51,7 @@ Domain này đóng vai trò là "Ban biên tập kiểm duyệt chất lượng"
 | **Frontend** | `src/features/articles/Articles.tsx`<br>`src/features/articles/ArticleDetail.tsx`<br>`src/features/articles/EditorPanel.tsx` | Danh sách bài, bộ lọc theo trạng thái và báo cáo Editor |
 | **API Endpoints** | `backend/api/articles.py`<br>`backend/api/workspace.py` | `POST /api/articles/{id}/editor`<br>`GET /api/workspace` (`queueTotals`) |
 | **Core Logic** | `backend/domains/editorial/editor.py`<br>`backend/domains/editorial/validators.py`<br>`backend/domains/editorial/similarity.py`<br>`backend/agent/content.py` | Rubric của Bé Cám, kiểm luật, so trùng lặp và quản lý trạng thái bài |
-| **Kiểm thử** | `backend/tests/test_editor_v2.py`<br>`backend/tests/test_n4_validation.py`<br>`backend/tests/test_backend.py` | Kiểm thử tính điểm độc lập, ngưỡng 80 điểm, phát hiện lỗi lặp 8-gram và chuyển đổi trạng thái bài |
+| **Kiểm thử** | `backend/tests/editorial/test_editor_v2.py`<br>`backend/tests/editorial/test_n4_validation.py`<br>`backend/tests/core/test_backend.py` | Kiểm thử tính điểm độc lập, ngưỡng 80 điểm, phát hiện lỗi lặp 8-gram và chuyển đổi trạng thái bài |
 
 ---
 

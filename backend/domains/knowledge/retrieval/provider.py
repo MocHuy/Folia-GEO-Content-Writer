@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 
 
 @runtime_checkable

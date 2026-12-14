@@ -33,7 +33,7 @@ def legacy_ceiling(article):
 
 
 def reserve(article, stage):
-    from backend.provider import ProviderError
+    from backend.contracts.llm_contracts import ProviderError
     if stage not in STAGE_LIMITS:
         article['budgetStage'] = stage
         if non_stage_calls(article) >= legacy_ceiling(article):

@@ -2,7 +2,7 @@
 
 from ..agent.content import approval_current, can_approve, evidence_hash, units
 from ..agent.workflow import log
-from ..workflow_failures import workflow_failure_message
+from backend.core.workflow_failures import workflow_failure_message
 
 
 def revoke_stale_approval(article):

@@ -229,7 +229,7 @@ def evaluations():
         raise ApiError(503, "Báo cáo eval offline thiếu kết quả kiểm quyền công cụ.")
     result["injection"]["publishToolDenied"] = denied
     # Scorer output is rebuilt from saved evidence, never copied from arbitrary offline JSON.
-    from ...brand_acceptance import saved_report
+    from backend.domains.brand.evaluation.acceptance import saved_report
     try:
         result["brandAcceptance"] = saved_report()
     except (OSError, ValueError, KeyError, TypeError):
@@ -278,13 +278,13 @@ async def start_brand_model(suite: str, request: Request, background_tasks: Back
 @router.get('/evaluations/uc01/runs')
 def uc01_runs():
     """Every saved UC01 scenario run with section 6.2 metrics. Reads files only."""
-    from ...uc01_runs import list_runs
+    from backend.domains.brand.evaluation.uc01_runs import list_runs
     return {'runs': list_runs()}
 
 
 @router.get('/evaluations/uc01/runs/{run_id}')
 def uc01_run(run_id: str):
-    from ...uc01_runs import run_detail
+    from backend.domains.brand.evaluation.uc01_runs import run_detail
     detail = run_detail(run_id)
     if detail is None:
         raise ApiError(404, 'Không có lượt chạy UC01 này.')
@@ -294,13 +294,13 @@ def uc01_run(run_id: str):
 @router.get('/evaluations/uc07/runs')
 def uc07_runs(request: Request):
     """Saved UC07 scenario runs and before/after measurements. Reads files and the workspace database only."""
-    from ...uc07_runs import list_measurements, list_scenario_runs
+    from backend.domains.brand.evaluation.uc07_runs import list_measurements, list_scenario_runs
     return {'runs': list_scenario_runs(), 'measurements': list_measurements(store=request.app.state.store)}
 
 
 @router.get('/evaluations/uc07/runs/{run_id}')
 def uc07_run(run_id: str):
-    from ...uc07_runs import run_detail
+    from backend.domains.brand.evaluation.uc07_runs import run_detail
     detail = run_detail(run_id)
     if detail is None:
         raise ApiError(404, 'Không có lượt chạy UC07 này.')

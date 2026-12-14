@@ -6,7 +6,7 @@ content and evidence hashes; incomplete reports can never pass approval.
 import copy
 import json
 import re
-from ..provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from .content import begin, claim, clean, content_hash, evidence_hash, now, location_from_path
 from .events import log
 from .retrieval import tokens

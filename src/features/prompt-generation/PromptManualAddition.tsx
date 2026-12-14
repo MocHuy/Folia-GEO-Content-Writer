@@ -36,7 +36,8 @@ export default function PromptManualAddition({ input, result, busy, onCheck, not
   const [topic, setTopic] = useState(() => [...topics].sort((a, b) => topicCount(a) - topicCount(b))[0]);
   const [intent, setIntent] = useState<Intent>(() => [...intentOrder].sort((a, b) => intentCount(a) - intentCount(b))[0]);
   const [persona, setPersona] = useState(input.brand.attributes.personas[0]?.id ?? "");
-  const missing = Math.max(0, TARGET - rows.length);
+  const intentDeficit = intentOrder.reduce((sum, kind) => sum + Math.max(0, INTENT_MINIMUM - intentCount(kind)), 0);
+  const missing = Math.max(TARGET - rows.length, intentDeficit);
   const refillSpent = result.report.issues.some(issue => issue.code === "refill_limit_exhausted");
   const terms = new Set(words(text));
   // The questions a new one is most likely to repeat: same topic and intent, closest wording first.

@@ -105,7 +105,7 @@ API nội bộ kiểm schema, ID, nguyên văn claim tại vị trí, quote/offs
 
 `contentHash` và `evidenceHash` giúp phát hiện báo cáo cũ. Sửa bài, đổi nguồn hoặc thay tier hiệu lực có thể buộc kiểm lại. Khi hash bằng chứng còn khớp, hệ thống có cơ chế dùng lại kết quả của đơn vị không thay đổi. Lịch sử kiểm chứng được giữ trong dữ liệu bài để xem các vòng; không có một bảng SQL độc lập tên `ClaimReport` được giới thiệu ở đây.
 
-Nguồn: [contracts/claim_report.py](../../../backend/contracts/claim_report.py), [ClaimReport.schema.json](../../../contracts/n3-03/ClaimReport.schema.json), [claim_report_boundary.py](../../../backend/claim_report_boundary.py), [content.py](../../../backend/agent/content.py).
+Nguồn: [backend/assets/contracts/claim_report.py](../../../backend/contracts/claim_report.py), [ClaimReport.schema.json](../../../backend/assets/contracts/n3-03/ClaimReport.schema.json), [claim_report_boundary.py](../../../backend/domains/knowledge/claim_report_boundary.py), [content.py](../../../backend/agent/content.py).
 
 ## 2.9.2. An toàn trong kiểm chứng
 

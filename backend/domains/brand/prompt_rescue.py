@@ -10,7 +10,7 @@ import copy
 import json
 
 from ...contracts.brand_visibility import obj
-from ...provider import ProviderError, validate
+from backend.contracts.llm_contracts import ProviderError, validate
 from .prompt_intent import INTENT_POLICY, WRITING_GUIDANCE, review_intents
 from .prompt_review import review_candidates
 

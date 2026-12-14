@@ -7,7 +7,7 @@
   - **UC-10:** Duyệt bài và xuất bản WordPress (Server Gate & CMS Publisher)
   - **UC-11:** Model Context Protocol (MCP).
 - **Hạ tầng Chung Quản lý (Platform Ownership):**
-  - **LLM Gateway & Client:** [`backend/llm/client.py`](../../../backend/llm/client.py), [`backend/llm/config.py`](../../../backend/llm/config.py), [`backend/provider.py`](../../../backend/provider.py)
+  - **LLM Gateway & Client:** [`backend/llm/client.py`](../../../backend/llm/client.py), [`backend/llm/config.py`](../../../backend/llm/config.py), [`backend/llm/provider.py`](../../../backend/llm/provider.py)
 
 ---
 
@@ -31,12 +31,12 @@ Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối v�
 
 | Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
 |---|---|---|
-| **JSON-LD Schema Engine** | [`backend/n5_schema.py`](../../../backend/n5_schema.py) | Tự động sinh JSON-LD Article, FAQPage, HowTo có vòng lặp tự sửa lỗi. |
-| **WordPress Integration** | [`backend/n5_wordpress.py`](../../../backend/n5_wordpress.py) | Adapter WordPress REST API; lease/job/requestId do n5_repository.py và N5API quản lý. |
+| **JSON-LD Schema Engine** | [`backend/domains/publishing/schema.py`](../../../backend/domains/publishing/schema.py) | Tự động sinh JSON-LD Article, FAQPage, HowTo có vòng lặp tự sửa lỗi. |
+| **WordPress Integration** | [`backend/integrations/wordpress/posts.py`](../../../backend/integrations/wordpress/posts.py) | Adapter WordPress REST API; lease/job/requestId do n5_repository.py và N5API quản lý. |
 | **Server Approval Gate** | [`backend/agent/content.py`](../../../backend/agent/content.py) | Facade gate editorial: Fact-check, Editor và phiên bản được kiểm khi duyệt nội dung; JSON-LD kiểm sau duyệt và trước xác nhận publication. |
-| **Audit Repository** | [`backend/n5_repository.py`](../../../backend/n5_repository.py) | Quản lý bảng `n5_audit`, `n5_records`, `n5_revisions`, ghi vết toàn bộ hành vi xuất bản. |
-| **API Dispatcher** | [`backend/n5_api.py`](../../../backend/n5_api.py) | Xử lý các request liên quan đến submit, review, decide, schema, publication. |
-| **MCP (UC-11)** | `backend/mcp_gateway/`, `contracts/mcp-v1/` | Server/client stdio, năm tools và ba resources; đã có Inspector CLI; còn ghép workflow và quay video. Xem [đợt E](E-mcp.md). |
+| **Audit Repository** | [`backend/storage/publication_repository.py`](../../../backend/storage/publication_repository.py) | Quản lý bảng `n5_audit`, `n5_records`, `n5_revisions`, ghi vết toàn bộ hành vi xuất bản. |
+| **API Dispatcher** | [`backend/api/publishing.py`](../../../backend/api/publishing.py) | Xử lý các request liên quan đến submit, review, decide, schema, publication. |
+| **MCP (UC-11)** | `backend/mcp_gateway/`, `backend/assets/contracts/mcp-v1/` | Server/client stdio, năm tools và ba resources; đã có Inspector CLI; còn ghép workflow và quay video. Xem [đợt E](E-mcp.md). |
 | **Frontend Publishing** | [`src/features/articles/ArticleDetail.tsx`](../../../src/features/articles/ArticleDetail.tsx) | Điều phối giao diện gửi duyệt, màn hình phê duyệt của Reviewer, nút xuất bản CMS. |
 
 ---

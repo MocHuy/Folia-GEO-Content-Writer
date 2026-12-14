@@ -3,11 +3,11 @@ import os
 import uvicorn
 from dotenv import load_dotenv
 from .app import create_app
-from .account_email import gmail_sender
-from .provider import configured_client
-from .wordpress import WordPressConfig
-from .research import ResearchService
-from .research_fetch import DEFAULT_DOMAINS
+from backend.security.account_email import gmail_sender
+from backend.llm.provider import configured_client
+from backend.integrations.wordpress.connection import WordPressConfig
+from backend.domains.knowledge.research import ResearchService
+from backend.domains.knowledge.research_fetch import DEFAULT_DOMAINS
 
 def main():
     load_dotenv()
@@ -28,12 +28,19 @@ def main():
     research = ResearchService(os.environ.get('TAVILY_API_KEY', ''))
     from .domains.knowledge.discovery import SafeBrowsing
     research.safety = SafeBrowsing(os.environ.get('GOOGLE_SAFE_BROWSING_API_KEY', ''))
-    from .embedding_provider import UpstageEmbeddings
-    from .web_security import WebSecurity
+    from backend.llm.embeddings import UpstageEmbeddings
+    from backend.security.web_security import WebSecurity
+    production = os.environ.get('FOLIA_ENV', '').strip().lower() == 'production'
+    security = WebSecurity.from_env(os.environ)
+    if production and not security.public_origin.startswith('https://'):
+        raise SystemExit('Production cần PUBLIC_ORIGIN là địa chỉ HTTPS chính xác.')
     upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
     app = create_app(database_url, client, wordpress_config=wordpress, research_client=research,
                      embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None,
-                     web_security=WebSecurity.from_env(os.environ))
+                     web_security=security, seed_default_accounts=not production)
+    if production:
+        from backend.security.production_auth import require_safe_accounts
+        require_safe_accounts(app.state.auth)
     app.state.auth.send_mail = gmail_sender(os.environ)
     app.state.auth.public_url = os.environ.get("FOLIA_PUBLIC_URL", "http://localhost:5174").rstrip("/")
     proxy_ips = os.environ.get('TRUSTED_PROXY_IPS', '127.0.0.1').strip()

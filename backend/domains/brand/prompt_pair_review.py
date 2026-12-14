@@ -3,7 +3,7 @@ import copy
 import json
 
 from ...contracts.brand_visibility import obj
-from ...provider import validate
+from backend.contracts.llm_contracts import validate
 from ...contracts.llm_contracts import ProviderError, safe_schema_issues
 from .prompt_generation import declared_owners_in
 

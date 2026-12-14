@@ -14,8 +14,8 @@
 | [content_calendar.py](../../../backend/domains/editorial/content_calendar.py) | Tạo lịch, điều phối từng bài, checkpoint và rút gọn lịch sử tiến độ |
 | [brand_memory.py](../../../backend/domains/editorial/brand_memory.py) | Lưu, sửa, xóa và hết hạn ghi nhớ của từng tòa soạn |
 | [Router UC-09](../../../backend/api/routers/content_calendar.py) | API lịch và ghi nhớ, theo quyền và phạm vi tòa soạn |
-| [articles.py](../../../backend/api/articles.py), [runtime.py](../../../backend/runtime.py), [workflow.py](../../../backend/agent/workflow.py) | Tái sử dụng quy trình tạo bài, lưu checkpoint cùng kết quả, đưa ngữ cảnh UC-09 vào lượt gọi |
-| [app.py](../../../backend/app.py), [newsrooms.py](../../../backend/newsrooms.py) | Chạy worker và nạp lại lịch đang chạy khi khởi động |
+| [articles.py](../../../backend/api/articles.py), [runtime.py](../../../backend/core/runtime.py), [workflow.py](../../../backend/agent/workflow.py) | Tái sử dụng quy trình tạo bài, lưu checkpoint cùng kết quả, đưa ngữ cảnh UC-09 vào lượt gọi |
+| [app.py](../../../backend/app.py), [newsrooms.py](../../../backend/domains/newsroom/service.py) | Chạy worker và nạp lại lịch đang chạy khi khởi động |
 | [Ca eval UC-09](../../../evals/editorial/uc-09/cases.json), [bộ chạy eval](../../../backend/domains/editorial/eval_calendar.py) | Tám ca offline dùng dữ liệu mẫu và SQLite tạm, với 0 lượt gọi provider |
 | [eval_calendar_restart.py](../../../backend/domains/editorial/eval_calendar_restart.py) | Tắt một tiến trình Folia riêng trước khi worker lưu bài thứ ba, mở tiến trình mới và đối chiếu kết quả |
 | [Bộ prompt mẫu](../../../evals/editorial/uc-09/prompt-set.json) | Đầu vào riêng của eval UC-09, gồm PromptSet và BrandProfile theo định dạng UC-01 |
@@ -26,7 +26,7 @@ UC-09 bổ sung nghiệp vụ mới. Các file dùng chung trong bảng vẫn ph
 
 ## Rà soát file cấp backend
 
-`backend/eval.py` gọi bộ đánh giá UC-09 từ `backend/domains/editorial/eval_calendar.py`. Đây là đường dẫn cần đưa vào commit bàn giao.
+`backend/tools/evaluations/offline.py` gọi bộ đánh giá UC-09 từ `backend/domains/editorial/eval_calendar.py`. Đây là đường dẫn cần đưa vào commit bàn giao.
 
 | File giữ ở cấp backend | Lý do thay đổi và vai trò hiện tại |
 | --- | --- |

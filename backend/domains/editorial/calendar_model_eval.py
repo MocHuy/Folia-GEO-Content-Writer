@@ -13,10 +13,10 @@ from ...agent.retrieval import snapshot
 from ...agent.workflow import advance
 from ...api.articles import ArticleAPI
 from ...api.errors import ApiError
-from ...demo import TEMPLATE
-from ...n4_demo import sample
+from backend.core.fixtures import TEMPLATE
+from backend.tools.demos.n4_demo import sample
 from ...paths import ROOT
-from ...provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from ...shared.crypto_utils import now
 from ...storage.workspace import Store
 from .brand_memory import update_note

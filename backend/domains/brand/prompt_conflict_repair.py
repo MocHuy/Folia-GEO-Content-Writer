@@ -8,7 +8,7 @@ import copy
 import json
 import re
 from ...contracts.brand_visibility import obj, array
-from ...provider import validate
+from backend.contracts.llm_contracts import validate
 from .prompt_generation import (check_prompt_set, declared_owners_in as owners_in, detects_brand,
                                 least_used_owners, normalized, prepare_inputs, prompt_form_issues,
                                 REPAIR_FIXES)

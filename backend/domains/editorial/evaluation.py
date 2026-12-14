@@ -11,7 +11,7 @@ from uuid import uuid4
 from ...agent.retrieval import POLICY
 from ...api.errors import ApiError
 from ...paths import EDITORIAL_EVAL_CASES, ROOT
-from ...provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from ...shared.crypto_utils import digest, now
 from .editor import RUBRIC_VERSION, review_article
 from .validators import validate_article

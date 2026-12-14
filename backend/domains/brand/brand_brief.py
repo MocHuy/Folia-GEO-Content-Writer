@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from ...agent.retrieval import inspect_text, normalize
 from ...contracts.brand_visibility import BRAND, ID, ContractError, obj, array, TEXT, validate_contract
-from ...provider import ProviderError, validate, safe_schema_issues
+from backend.contracts.llm_contracts import ProviderError, validate, safe_schema_issues
 
 MAX_BRIEF_CHARS = 12_000
 MAX_REPAIRS = 2  # initial generation + at most two repairs = three json() calls

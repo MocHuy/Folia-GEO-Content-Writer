@@ -14,7 +14,7 @@ import httpx
 
 from backend.agent.content import now
 from backend.domains.knowledge.source_retrieval import digest, snapshot
-from backend.provider import ProviderError
+from backend.contracts.llm_contracts import ProviderError
 from backend.domains.knowledge.research_fetch import DEFAULT_DOMAINS, PageFetcher, permitted_url, domain_list
 from backend.domains.knowledge.source_repository import normalized_content_hash
 
@@ -194,7 +194,7 @@ class ResearchService:
                     'license': None,
                     'usageBasis': 'Bản trích phục vụ nghiên cứu; kiểm tra điều khoản của trang trước khi tái sử dụng.',
                 }
-                from backend.newsroom_scope import assign_source
+                from backend.domains.newsroom.scope import assign_source
                 raw_source = assign_source(raw_source, getattr(self.store, 'newsroom_id', 'default'))
                 source = raw_source
                 source['contentHash'] = normalized_content_hash(source['content'])
@@ -480,6 +480,12 @@ class ResearchService:
         url_limit = 20
         url_target = 10
         fetch_target = 5
+        # Reserve part of the existing budget for queries informed by evidence
+        # gaps rather than letting broad discovery consume all the candidates.
+        can_follow_up = callable(getattr(client, 'json', None))
+        reserve_followup = can_follow_up and max_searches > 2
+        initial_url_limit = url_limit - 5 if reserve_followup else url_limit
+        initial_search_limit = max_searches - 1 if reserve_followup else max_searches
         urls_found = 0
         discovered_urls = set()
         results_per_query = 10
@@ -494,7 +500,7 @@ class ResearchService:
              timeBudgetSeconds=time_budget)
         # Assess stored page content together with newly discovered pages.
         # Apply the current domain policy to both sets before relevance checks.
-        from backend.newsroom_scope import scoped_sources
+        from backend.domains.newsroom.scope import scoped_sources
         scope = getattr(self.store, 'newsroom_id', 'default')
         library = list(filter(source_filter, real_sources(library_sources)))
         scoped_library = scoped_sources(library, scope)
@@ -535,26 +541,31 @@ class ResearchService:
         def collection_ready():
             return urls_found >= url_target and len(fetched_urls()) >= fetch_target
 
-        def discover(query, language, hosts):
+        def discover(query, language, hosts, *, recovery=False, result_cap=10):
             nonlocal searches, urls_found
             nonlocal discovery_candidates
             hosts = self.domains if free_discovery else hosts
             if searches >= max_searches or urls_found >= url_limit or time.monotonic() >= deadline:
                 trace.append({'stage': language, 'status': 'budget_exhausted'})
                 return False
-            if not hosts:
+            candidate_limit = url_limit if recovery else initial_url_limit
+            search_limit = max_searches if recovery else initial_search_limit
+            if not hosts or searches >= search_limit or urls_found >= candidate_limit:
                 return False
             searches += 1
             supplied_candidates = discovery_candidates
             discovery_candidates = None
-            search_key = json.dumps([query, sorted(hosts), results_per_query, supplied_candidates], ensure_ascii=False)
+            max_results = (min(results_per_query, candidate_limit - urls_found, result_cap)
+                           if supplied_candidates is None else results_per_query)
+            max_pages = (fetch_target if recovery else max(1, fetch_target - len(fetched_urls())))
+            search_key = json.dumps([query, sorted(hosts), max_results, supplied_candidates, max_pages], ensure_ascii=False)
             saved_searches = checkpoint.setdefault('searches', {})
             result = saved_searches.get(search_key) or self.search(query, on_page=on_page, domains=hosts,
                                  candidate_client=client, questions=questions,
                                  on_event=on_event, crawl_deadline=deadline,
-                                 max_results=min(results_per_query, url_limit - urls_found) if supplied_candidates is None else results_per_query,
+                                 max_results=max_results,
                                  **({'discovery_candidates': supplied_candidates} if supplied_candidates is not None else {}),
-                                 max_pages=max(1, fetch_target - len(fetched_urls())),
+                                 max_pages=max_pages,
                                  exclude_urls={s.get("originalUrl") for s in sources})
             saved_searches[search_key] = result
             if supplied_candidates is None:
@@ -616,16 +627,31 @@ class ResearchService:
                     result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent, on_event=on_event)
                     if on_selection:
                         on_selection(result, list(all_sources.values()))
-        while (client and result and (not collection_ready() or result['coverage'] != 'sufficient')
-               and searches < max_searches and urls_found < url_limit and time.monotonic() < deadline):
+        while (can_follow_up and result and (self.domains if free_discovery else primary)
+               and (not collection_ready() or result['coverage'] != 'sufficient') and searches < max_searches and urls_found < url_limit and time.monotonic() < deadline):
             from .research_answers import followup_queries
+            gaps = [{'question': questions[item['question']], 'reason': item['reason'][:800]}
+                    for item in result.get('questionEvidence', [])
+                    if item.get('sufficient') is False and isinstance(item.get('question'), int)
+                    and 0 <= item['question'] < len(questions) and isinstance(item.get('reason'), str)]
             followups = followup_queries(topic, result['missingQuestions'] or questions, attempted, client,
-                                         limit=max_searches - searches)
+                                         limit=max_searches - searches, evidence_gaps=gaps[:8])
             if not followups:
                 break
             before_searches = searches
-            for followup in followups:
-                if not discover(followup, 'followup', primary):
+            for index, followup in enumerate(followups):
+                if searches >= max_searches or urls_found >= url_limit or time.monotonic() >= deadline:
+                    break
+                if result['coverage'] != 'sufficient':
+                    emit(on_event, 'coverage', 'running', 'Chưa đủ bằng chứng, đang tự đổi truy vấn để tìm nguồn sát hơn.',
+                         query=followup, missingQuestions=result['missingQuestions'])
+                remaining_urls = url_limit - urls_found
+                # Don't spend the entire recovery budget on the first wording
+                # when the planner has proposed a different evidence facet.
+                result_cap = (max(2, (remaining_urls + 1) // 2)
+                              if index + 1 < len(followups) and searches + 1 < max_searches and remaining_urls >= 4
+                              else remaining_urls)
+                if not discover(followup, 'followup', primary, recovery=True, result_cap=result_cap):
                     break
                 attempted.add(followup)
                 queries.append(followup)

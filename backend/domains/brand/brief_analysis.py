@@ -14,7 +14,7 @@ from .brand_brief import (BriefAnalysisError, LABELS, MAX_REPAIRS, SOURCE_ID, FI
                           explicit_absence, sentence_spans, source_label, labelled_source_field, bind_repair_issues,
                           unknown_information, voice_restriction_start)
 from ...contracts.brand_visibility import ContractError, obj, array
-from ...provider import ProviderError, validate, safe_schema_issues, provider_request_schema
+from backend.contracts.llm_contracts import ProviderError, validate, safe_schema_issues, provider_request_schema
 
 ROUTING_TOKENS = 1200
 UNREADABLE_BRIEF = 'AI chưa đọc được brief này, hồ sơ chưa thay đổi. Vui lòng thử lại.'

@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { post } from "../../api";
 import { useAdminData } from "./useAdminData";
 
-type EvaluationStatus = {
+export type EditorialEvaluationStatus = {
   unavailable: string | null;
   progress: { completed: number; total: number; caseId?: string } | null;
   error: string | null;
   report: {
     runId: string;
+    rubricVersion?: string;
     finishedAt: string;
     model: string;
     providerCalls: number;
@@ -21,10 +22,10 @@ type EvaluationStatus = {
   } | null;
 };
 
-const endpoint = "/admin/evaluations/editorial-model";
+export const editorialEvaluationEndpoint = "/admin/evaluations/editorial-model";
 
 export function EditorialModelEvaluation({ onRunChange }: { onRunChange: () => void }) {
-  const { data, loading, error, refresh } = useAdminData<EvaluationStatus>(endpoint);
+  const { data, loading, error, refresh } = useAdminData<EditorialEvaluationStatus>(editorialEvaluationEndpoint);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState("");
   const running = !!data?.progress;
@@ -45,7 +46,7 @@ export function EditorialModelEvaluation({ onRunChange }: { onRunChange: () => v
     setStarting(true);
     setStartError("");
     try {
-      await post(endpoint);
+      await post(editorialEvaluationEndpoint);
       onRunChange();
     } catch (cause) {
       setStartError(cause instanceof Error ? cause.message : "Chưa bắt đầu được lượt đánh giá.");

@@ -15,7 +15,7 @@ from ...agent.retrieval import inspect_text
 from ...contracts.brand_visibility import (
     PROMPTS, ContractError, obj, validate_contract, validate_structure,
 )
-from ...provider import ProviderError, safe_schema_issues
+from backend.contracts.llm_contracts import ProviderError, safe_schema_issues
 from .prompt_diversity import (coverage_plan, model_coverage_plan, CoveragePlanError, product_type_terms,
                                proper_name, purchase_fits, term_mentioned, TOPIC_FILLER)
 from .prompt_intent import INTENT_POLICY, WRITING_GUIDANCE, review_intents, intent_issues
@@ -1222,7 +1222,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
             usage.append(copy.deepcopy(response.get('usage')))
             candidate = response['data']
             # Never copy model-controlled top-level metadata or unknown properties into a profile.
-            from ...provider import validate
+            from backend.contracts.llm_contracts import validate
             repeated = []
             if targets:
                 validate(request_schema, candidate)

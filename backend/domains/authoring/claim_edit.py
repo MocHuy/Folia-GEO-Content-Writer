@@ -9,7 +9,7 @@ from ...agent.content import clean, content_hash, invalidate, touch, now
 from ...agent.schemas import obj
 from ...agent.writer import model_context, article_steps
 from ...agent.writer_contracts import REF
-from ...provider import validate
+from backend.contracts.llm_contracts import validate
 
 MODES = ('Bỏ số liệu không kiểm chứng được', 'Chuyển thành câu định tính', 'Viết lại theo nguồn')
 

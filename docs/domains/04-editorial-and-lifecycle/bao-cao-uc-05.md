@@ -18,7 +18,7 @@ Bé Cám đọc bản thảo sau bước kiểm chứng và trả kết quả th
 
 ## Cách chạy và đọc kết quả
 
-1. Chạy `npm run eval`. [Bộ chạy](../../../backend/eval.py) gọi `validate_article()` hai lần cho mỗi bài, so kết quả giữa hai lần và đối chiếu cặp **mã luật, vị trí** với nhãn dự kiến.
+1. Chạy `npm run eval`. [Bộ chạy](../../../backend/tools/evaluations/offline.py) gọi `validate_article()` hai lần cho mỗi bài, so kết quả giữa hai lần và đối chiếu cặp **mã luật, vị trí** với nhãn dự kiến.
 2. Mở **Quản trị → Đánh giá UC → UC-05**. Bấm một bài để xem đoạn liên quan, lỗi dự kiến và kết quả luật. Nếu backend chạy bằng Docker, chép báo cáo bằng `docker compose cp .local/eval-report.json backend:/app/.local/eval-report.json` rồi bấm **Tải lại**.
 
 **11/11 khớp luật**, với 0 lượt gọi model. Ví dụ luật nhồi từ khóa báo ở cấp bài, còn bộ đề lưu đoạn cài lỗi để đo khả năng chỉ đúng vị trí.
@@ -55,7 +55,7 @@ Trong **Quản trị → Đánh giá UC → UC-05**, chọn **Mở trang chấm 
 | File | Chức năng | Nơi sử dụng |
 | --- | --- | --- |
 | [cases.json](../../../evals/editorial/uc-05/cases.json) | Dữ liệu bài mẫu và nhãn dự kiến. Chỉ bộ chấm đọc đáp án. | Bộ chạy offline và đánh giá model |
-| [eval.py](../../../backend/eval.py) | Chạy [bộ luật domain](../../../backend/domains/editorial/validators.py) và ghi kết quả UC-05 vào báo cáo offline. | `npm run eval` |
+| [eval.py](../../../backend/tools/evaluations/offline.py) | Chạy [bộ luật domain](../../../backend/domains/editorial/validators.py) và ghi kết quả UC-05 vào báo cáo offline. | `npm run eval` |
 | [editor.py](../../../backend/domains/editorial/editor.py) | Bản `n4-editor-v5` dùng rubric và đầu vào của v2. Với nhận xét không đạt mà model ghi `article`, lấy mã đoạn nếu nhận xét nêu đúng một mã có thật hoặc trích nguyên văn nội dung chỉ xuất hiện ở một vị trí. Với Answer-First, quy mã đề mục về đoạn mở đầu nếu đoạn đó tồn tại. | Workflow bài thật, đánh giá model và demo |
 | [evaluation.py](../../../backend/domains/editorial/evaluation.py) | Chạy Editor trên bộ mẫu, đối chiếu kết quả và lưu báo cáo theo lượt chạy. | Đánh giá bằng model do quản trị viên kích hoạt |
 | [Admin API](../../../backend/api/routers/admin.py) và [panel model](../../../src/features/admin/EditorialModelEvaluation.tsx) | Bắt đầu lượt đánh giá và hiển thị tiến độ, báo cáo cho quản trị viên. | Trang Đánh giá UC |

@@ -160,14 +160,15 @@ def repeated_rows(rows, decisions, reviewed, *, replace_uncertain=True, reuse_id
 def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_model,
                            generation_client=None, max_refills=MAX_REFILLS, pair_observer=None, review_client=None,
                            excluded_prompts=(), refill_reserve=0, resume_checkpoint=None, pair_cache_seed=(), pair_decisions=(),
-                           replace_repeats=False, replace_uncertain=True, reuse_ids=()):
+                           replace_repeats=False, replace_uncertain=True, reuse_ids=(), rescue_refill=False):
     """Return passed + a new immutable version, or failed/not_passed + no PromptSet.
 
     replace_repeats is for a set generated a moment ago, with no question a person wrote or kept: a pair
     the reviewer judged one answer, or could not tell apart, loses the later question and the normal
     refills fill the gap. Pairs still open when the refills run out wait for a person.
 
-    Each refill has a separate candidate schema and one JSON call, at most 3 calls.
+    Each refill uses one JSON call. For a fresh set the final round can change
+    strategy within the same refill budget, without weakening validation.
     The caller must account for earlier B02/B03 work in the UC budget.
     """
     report = dict(threshold=THRESHOLD, comparison='similarity >= threshold => drop',
@@ -240,11 +241,13 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             report.clear()
             report.update(copy.deepcopy(resume_checkpoint['report']))
         for round_index in range(start_round, max_refills + 1):
+            rescuing = rescue_refill and round_index >= 2 and round_index == max_refills and any(
+                issue['code'] in ('too_few_prompts', 'intent_below_minimum') for issue in report['rules']['issues'])
             if round_index and not (resume_checkpoint and round_index == start_round):
                 if generation_client is None:
                     report['issues'].append(dict(code='generator_unavailable', path='/generation'))
                     break
-                plan = plan_refill(rows, report['rules'], reserve=refill_reserve)
+                plan = plan_refill(rows, report['rules'], reserve=0 if rescuing else refill_reserve)
                 if plan is None:
                     report['issues'].append(dict(code='refill_plan_infeasible', path='/generation'))
                     break
@@ -253,7 +256,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     generated = generate_refill_candidates(brand, working['topics'], rows, generation_client,
                         count=plan['count'], deficits=plan, reserved_ids=reserved_ids,
                         removed_prompts=list(removed_by_id.values()), previous_issues=report['issues'],
-                        review_feedback=review_feedback)
+                        review_feedback=review_feedback, **({'recovery': True} if rescuing else {}))
                 except PromptGenerationError as error:
                     report['generation'].append(dict(round=round_index, status='failed', code=error.code,
                         issues=[dict(code=i['code'], path=i['path']) for i in error.issues], usage=error.usage, plan=plan))

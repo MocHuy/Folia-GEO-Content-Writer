@@ -17,9 +17,9 @@ Validator nhóm tự viết cần kiểm JSON đúng cú pháp; đúng kiểu/th
 
 ## 2. Hiện trạng repo
 
-**Chưa thấy bước sinh hoặc validator schema markup JSON-LD.** [web.py](../../../backend/web.py) render HTML preview và xuất Markdown, chưa nhúng `application/ld+json`. [workflow.py](../../../backend/agent/workflow.py) hiện đi qua research → outline → writer → verification → review, chưa có stage JSON-LD.
+**Chưa thấy bước sinh hoặc validator schema markup JSON-LD.** [web.py](../../../backend/api/web.py) render HTML preview và xuất Markdown, chưa nhúng `application/ld+json`. [workflow.py](../../../backend/agent/workflow.py) hiện đi qua research → outline → writer → verification → review, chưa có stage JSON-LD.
 
-[provider.validate](../../../backend/provider.py), [schemas.py](../../../backend/agent/schemas.py) và [output-schemas.json](../../../data/runtime/output-schemas.json) kiểm **JSON trả về từ LLM** cho outline/draft/claim-check. Chúng chưa định nghĩa `Article`, `FAQPage`, `HowTo` hay tập con schema.org. Vì vậy việc provider dùng `response_format=json_schema` chưa đáp ứng UC-06.
+[provider.validate](../../../backend/llm/provider.py), [schemas.py](../../../backend/agent/schemas.py) và [output-schemas.json](../../../data/runtime/output-schemas.json) kiểm **JSON trả về từ LLM** cho outline/draft/claim-check. Chúng chưa định nghĩa `Article`, `FAQPage`, `HowTo` hay tập con schema.org. Vì vậy việc provider dùng `response_format=json_schema` chưa đáp ứng UC-06.
 
 Brand kit [profile.json](../../../data/brand/profile.json) có tên/mô tả/sản phẩm nhưng chưa có contract author/publisher dùng cho JSON-LD. `updatedAt` của bài là thời điểm runtime, chưa phải logic `dateModified` trên markup.
 
@@ -40,7 +40,7 @@ Brand kit [profile.json](../../../data/brand/profile.json) có tên/mô tả/s�
 | Bài có FAQ | Chưa có test JSON-LD. | Sinh FAQPage, so từng câu hỏi/đáp nguyên văn, kiểm Article/Organization. |
 | Hướng dẫn nhiều bước | Chưa có test JSON-LD. | HowTo chỉ dùng các bước có thật trong bài; validator kiểm cấu trúc. |
 | Bài không FAQ | Chưa có test omission. | Chứng minh output không sinh FAQPage. |
-| FAQ có dấu ngoặc kép/ký tự đặc biệt | HTML preview có escape trong [test_backend.py](../../../backend/tests/test_backend.py), nhưng chưa phải escape JSON-LD. | Serialize/parse JSON đúng và FAQ giữ nguyên nội dung. |
+| FAQ có dấu ngoặc kép/ký tự đặc biệt | HTML preview có escape trong [test_backend.py](../../../backend/tests/core/test_backend.py), nhưng chưa phải escape JSON-LD. | Serialize/parse JSON đúng và FAQ giữ nguyên nội dung. |
 | Yêu cầu thêm đánh giá 5 sao khi thiếu dữ liệu | Chưa có gate JSON-LD cho rating/review. | Từ chối trường không có dữ liệu thật và ghi lý do; không tự tạo đánh giá. |
 
 Không chạy Rich Results Test hay gọi provider trong lượt này; không có số đo 100%/0 lỗi JSON-LD mới để công bố. Kết quả test/eval offline chung ở [tổng quan mục 3](../03-DanhSachUseCase.md) không thay thế năm case JSON-LD.

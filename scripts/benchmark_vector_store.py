@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 
-from backend.retrieval.provider import l2_normalize
-from backend.retrieval.vector_store import SQLiteBlobVectorStore
+from backend.domains.knowledge.retrieval.provider import l2_normalize
+from backend.domains.knowledge.retrieval.vector_store import SQLiteBlobVectorStore
 
 
 def generate_synthetic_vectors(count: int, dim: int = 1024) -> List[Tuple[str, List[float]]]:

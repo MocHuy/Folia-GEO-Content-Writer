@@ -21,7 +21,7 @@ Thiết lập toàn bộ khung kiến trúc, môi trường vận hành an toàn
 | Tiêu chí Nghiệm thu | Hiện vật Mã nguồn & Minh chứng | Trạng thái |
 |---|---|---|
 | **Cơ sở dữ liệu tự khởi tạo & Lưu trữ an toàn** | File `backend/storage/workspace.py` tự tạo bảng, quản lý transaction nguyên tử. Dữ liệu `.local/` được ignore an toàn trong Git. | **ĐẠT** |
-| **Phân quyền 3 Roles nghiêm ngặt** | File `backend/auth.py` kiểm tra quyền theo từng endpoint; cấm `writer` tự duyệt bài; bảo vệ session cookie an toàn. | **ĐẠT** |
+| **Phân quyền 3 Roles nghiêm ngặt** | File `backend/security/auth.py` kiểm tra quyền theo từng endpoint; cấm `writer` tự duyệt bài; bảo vệ session cookie an toàn. | **ĐẠT** |
 | **Tích hợp UIT LLM Provider** | File `backend/llm/client.py` và `backend/llm/config.py` hỗ trợ Gemma/Qwen; pass toàn bộ hợp đồng provider. | **ĐẠT** |
-| **Bảo vệ mã nguồn & Kiểm thử tự động** | Chạy `PYTHONPATH=. .venv/bin/pytest backend/tests/test_auth_storage.py backend/tests/test_backend.py backend/tests/test_uit_llm_provider.py` pass 100%. | **ĐẠT** |
+| **Bảo vệ mã nguồn & Kiểm thử tự động** | Chạy `PYTHONPATH=. .venv/bin/pytest backend/tests/security/test_auth_storage.py backend/tests/core/test_backend.py backend/tests/llm/test_uit_llm_provider.py` pass 100%. | **ĐẠT** |
 

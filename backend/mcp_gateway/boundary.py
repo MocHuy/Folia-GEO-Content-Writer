@@ -9,9 +9,9 @@ from jsonschema import Draft202012Validator
 from ..agent.retrieval import retrieve
 from ..agent.similarity import compare_similarity
 from ..api.errors import ApiError
-from ..auth import authorize
-from ..n5_schema import validate
-from ..research_fetch import permitted_url
+from backend.security.auth import authorize
+from backend.domains.publishing.schema import validate
+from backend.domains.knowledge.research_fetch import permitted_url
 
 
 def object_schema(properties):

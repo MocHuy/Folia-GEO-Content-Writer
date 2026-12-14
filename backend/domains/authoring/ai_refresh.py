@@ -9,7 +9,7 @@ from ...agent.retrieval import POLICY
 from ...agent.schemas import STR, obj
 from ...agent.writer import load_skills
 from ...agent.writer_contracts import REF, validate_source_limits
-from ...provider import ProviderError, repair_data, validate
+from backend.contracts.llm_contracts import ProviderError, repair_data, validate
 from ...shared.crypto_utils import clean, evidence_hash, now
 from .refresh_service import RefreshDomainError, build_refresh_proposal
 

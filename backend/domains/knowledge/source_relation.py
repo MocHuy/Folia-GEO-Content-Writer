@@ -211,7 +211,7 @@ def build_supplemental_entity_queries(topic, brand, *, need_brand=False, need_co
     if need_brand:
         brand_name = str(brand.get('name') or '').strip()
         if brand_name:
-            candidates = [f'đánh giá công nghệ {brand_name} {focus}'.strip()[:300]]
+            candidates = [f'{brand_name} {focus} thông tin chính thức'.strip()[:300]]
             products = [p.get('name', '').strip() for p in (brand.get('products') or []) if isinstance(p, dict) and p.get('name')]
             if products:
                 candidates.insert(0, f'{brand_name} {products[0]} {focus}'.strip()[:300])

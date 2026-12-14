@@ -21,7 +21,7 @@ export type Calendar = {
   startDate: string;
   endDate: string;
   engine: "ai" | "demo";
-  status: "planned" | "running" | "completed" | "completed_with_errors";
+  status: "planned" | "running" | "completed" | "completed_with_errors" | "cancelled";
   items: CalendarItem[];
 };
 

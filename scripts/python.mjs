@@ -36,7 +36,7 @@ const args =
         testDirectory,
       ]
     : mode === "eval"
-      ? ["-m", "backend.eval"]
+      ? ["-m", "backend.tools.evaluations.offline"]
       : ["-m", "backend"];
 if (mode === "test") mkdirSync(".local", { recursive: true });
 // Windows consoles default to a legacy code page that cannot print Vietnamese JSON.

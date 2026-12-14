@@ -31,6 +31,34 @@ test.beforeAll(async () => {
     .replace(/url\(['"]?\.\/files\/([^)'" ]+)['"]?\)/g, (_, file) => `url(data:font/woff2;base64,${readFileSync(`node_modules/@fontsource/be-vietnam-pro/files/${file}`).toString('base64')})`)).join('\n');
 });
 
+for (const missing of [false, true]) {
+  test(`UC05 overview separates saved online scoring from offline rules (empty: ${missing})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 850 });
+    await page.setContent('<div id="root"></div>');
+    await page.evaluate(evaluationLegacy => Object.assign(window, { evaluation: "UC-05", evaluationLegacy }), missing);
+    await page.addScriptTag({ content: bundle });
+    await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") + fontCss });
+    const row = page.getByRole("row", { name: /UC-05/ });
+    const detail = page.getByRole("region", { name: "Chi tiết UC-05" });
+    await expect(row).toContainText("1/1 khớp luật offline");
+    await expect(detail.getByRole("heading", { name: "Kết quả chấm online" })).toBeVisible();
+    await expect(detail.getByRole("link", { name: "Mở trang chấm bài" })).toBeVisible();
+    if (missing) {
+      await expect(row).toContainText("Chưa có điểm online");
+      await expect(detail).toContainText("Chưa có điểm online");
+    } else {
+      await expect(row).toContainText("61/66 (92,4%) đồng thuận online");
+      for (const metric of ["61/66 (92,4%)", "7/8 (87,5%)", "11/13 (84,6%)"])
+        await expect(detail.getByText(metric, { exact: true })).toBeVisible();
+      await expect(detail).toContainText("Nhãn đối chiếu đang chờ nhóm duyệt");
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+      await expect(detail.getByText("61/66 (92,4%)", { exact: true })).toBeVisible();
+    }
+    expect(await page.evaluate(() => (window as any).workflowCalls.filter((r: any) => r.body))).toHaveLength(0);
+  });
+}
+
 for (const uc of ["UC-01", "UC-07"] as const) {
   test(`${uc} reader filters, navigates and never starts model calls`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 850 });

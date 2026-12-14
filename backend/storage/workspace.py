@@ -9,11 +9,11 @@ import hashlib
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..demo import TEMPLATE
-from ..newsroom_corpus import remove_legacy_mislabeled_web_sources
+from backend.core.fixtures import TEMPLATE
+from backend.domains.knowledge.newsroom_corpus import remove_legacy_mislabeled_web_sources
 from .migration import migrate_workspace
-from ..n5_repository import N5Repository
-from ..source_repository import SourceRepository
+from backend.storage.publication_repository import N5Repository
+from backend.domains.knowledge.source_repository import SourceRepository
 from ..api.errors import ApiError
 
 

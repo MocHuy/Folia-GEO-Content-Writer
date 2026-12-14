@@ -32,27 +32,27 @@ API: `/api/research/ingest` nhận `articleIds` và URL hoặc `sourceId`/`snaps
 
 | File/nhóm file | Thay đổi và lý do |
 | --- | --- |
-| `backend/newsroom_scope.py` (mới, dependency đã stage task 1) | Chuẩn hóa mã tòa soạn, lọc nguồn và cấp ID theo scope. |
-| `backend/newsroom_retrieval.py`, `backend/newsroom_corpus.py` (mới) | Adapter retrieval đúng tòa soạn/bài; fixture hai tòa soạn được ghi nhãn dữ liệu tự soạn và dọn nguồn mẫu cũ từng bị gắn nhãn web thật. |
+| `backend/domains/newsroom/scope.py` (mới, dependency đã stage task 1) | Chuẩn hóa mã tòa soạn, lọc nguồn và cấp ID theo scope. |
+| `backend/domains/knowledge/newsroom_retrieval.py`, `backend/domains/knowledge/newsroom_corpus.py` (mới) | Adapter retrieval đúng tòa soạn/bài; fixture hai tòa soạn được ghi nhãn dữ liệu tự soạn và dọn nguồn mẫu cũ từng bị gắn nhãn web thật. |
 | `backend/domains/knowledge/source_scope.py`, `brand_knowledge.py`, `website_collection.py` (mới) | Nhận diện tài liệu thương hiệu, đồng bộ hồ sơ, thu thập website đúng host và giới hạn số trang. |
 | `backend/domains/knowledge/article_sources.py` | Hợp nhất nguồn riêng của bài với tài liệu thương hiệu và giữ quan hệ snapshot. |
 | `backend/domains/knowledge/source_management.py` | Chỉ lấy hunk ingest/đích bài/loại nguồn và scope; phân loại hàng loạt và hiển thị chi tiết thuộc task 3. File import `article_categories.py`, dependency đã đi ở task 1. |
 | `backend/api/workspace.py` | Kiểm tra bài đích, nguồn thương hiệu và trạng thái bài; chỉ gắn nguồn được chọn; workspace trả đúng phạm vi và số quan hệ nguồn. |
 | `backend/api/articles.py`, `backend/agent/workflow.py` | Chỉ lấy hunk chuyển `attached_sources` sang `sources_for_article`; tránh bỏ sót nhánh viết lại/làm mới/nghiên cứu. Các hunk nghiên cứu đã đi ở task 1. |
 | `backend/api/visibility_jobs.py`, `src/features/visibility/VisibilityPanel.tsx` | Baseline lấy evidence đúng bài và thương hiệu; giao diện diễn đạt đúng phạm vi. |
-| `backend/brand_profiles.py` | Đồng bộ tri thức khi khởi tạo/kích hoạt hồ sơ và thu thập sau lưu phù hợp. |
+| `backend/api/brand_profiles.py` | Đồng bộ tri thức khi khởi tạo/kích hoạt hồ sơ và thu thập sau lưu phù hợp. |
 | `backend/storage/workspace.py`, `backend/storage/postgres_schema.py` | Dọn fixture sai nhãn; bổ sung blob nội dung bất biến dùng chung vật lý, không đồng nghĩa dùng chung nghiệp vụ. |
-| `backend/mcp_gateway/boundary.py`, `contracts/mcp-v1/tools.json` | Thêm `articleId` và thực thi phạm vi `kb_search`; schema trace đi cùng contract trả về. |
-| `backend/mcp_gateway/runtime.py`, `backend/tests/test_mcp_gateway.py` | Fixture policy offline tường minh và kiểm thử contract, không gọi Safe Browsing thật. |
+| `backend/mcp_gateway/boundary.py`, `backend/assets/contracts/mcp-v1/tools.json` | Thêm `articleId` và thực thi phạm vi `kb_search`; schema trace đi cùng contract trả về. |
+| `backend/mcp_gateway/runtime.py`, `backend/tests/integrations/test_mcp_gateway.py` | Fixture policy offline tường minh và kiểm thử contract, không gọi Safe Browsing thật. |
 | `src/api.ts` | Export `currentNewsroomId` để liên kết và trạng thái nguồn dùng đúng tòa soạn. |
 | `src/features/research/WebsiteCollection.tsx`, `DomainPolicy.tsx` (mới), `AttachSource.tsx`, `ResearchPanel.tsx` | Thu thập website thương hiệu, xem policy và thêm/tìm nguồn có bài đích. Helper `source-url.ts` đã đi cùng task 1. |
 | `src/features/articles/ArticleComposer.tsx`, `ArticleDetail.tsx`, `src/App.tsx`, `src/types.ts` | Chỉ lấy hunk tên/phạm vi nguồn và số lượng theo bài/tòa soạn; phần UI quản lý còn lại dành task 3. `sourceMembershipCount` phải có type cùng nơi sử dụng. |
-| `backend/tests/test_newsroom_scope.py`, `test_article_source_scope.py`, `test_shared_kb.py`, `test_brand_knowledge.py`, `test_website_collection.py`, `test_knowledge_deletion.py` (mới) | Ranh giới tòa soạn/bài, thương hiệu, thu thập website và xóa khỏi phạm vi truy xuất. Tên rút gọn cùng thư mục `backend/tests/`. |
+| `backend/tests/newsroom/test_newsroom_scope.py`, `test_article_source_scope.py`, `test_shared_kb.py`, `test_brand_knowledge.py`, `test_website_collection.py`, `test_knowledge_deletion.py` (mới) | Ranh giới tòa soạn/bài, thương hiệu, thu thập website và xóa khỏi phạm vi truy xuất. Tên rút gọn cùng thư mục `backend/tests/`. |
 | `tests/e2e/website-collection.spec.ts` (mới) | Kiểm tra thao tác thu thập tài liệu website thương hiệu. |
 
 ## Stage và kiểm tra
 
-Cập nhật sau rà test: `backend/newsrooms.py` kiểm tra mã tòa soạn trước khi tạo đường dẫn. Test được chuyển khỏi API fixture đã ngừng dùng sang API hiện tại, nguồn ngoài phải có bài đích, domain thử nghiệm được duyệt tường minh và Safe Browsing dùng stub. Làm mới chỉ tạo bản ứng viên; test phải chọn bản mới trước khi kỳ vọng evidence thay đổi. Các thay đổi nối luồng nghiên cứu còn lại được bàn giao ở commit riêng theo [ghi chú bổ sung](04-research-integration.md). Lỗi kiểm chứng snapshot thuộc UC04 được sửa trong commit riêng.
+Cập nhật sau rà test: `backend/domains/newsroom/service.py` kiểm tra mã tòa soạn trước khi tạo đường dẫn. Test được chuyển khỏi API fixture đã ngừng dùng sang API hiện tại, nguồn ngoài phải có bài đích, domain thử nghiệm được duyệt tường minh và Safe Browsing dùng stub. Làm mới chỉ tạo bản ứng viên; test phải chọn bản mới trước khi kỳ vọng evidence thay đổi. Các thay đổi nối luồng nghiên cứu còn lại được bàn giao ở commit riêng theo [ghi chú bổ sung](04-research-integration.md). Lỗi kiểm chứng snapshot thuộc UC04 được sửa trong commit riêng.
 
 Stage theo thứ tự task 1 rồi task 2; dùng `git add -p` với các file được chia hunk ở bảng. Các file `backend/app.py` và research cần helper scope nên một phần hạ tầng đã xuất hiện trong task 1. Không stage lại nguyên file để kéo theo hunk task 3/UC04.
 
