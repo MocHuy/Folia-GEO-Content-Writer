@@ -20,9 +20,9 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
     defaultModel: "model giả lập", models: ["model giả lập"], provider: null, webSearchConfigured: false,
     runningByNode: { editor: 2 }, failuresByNode: { "fact-check": 1 },
   } }));
-  let editorialLiveRequests = 0;
+  let editorialModelStarts = 0;
   await page.route("**/api/admin/evaluations/editorial-model", (route) => {
-    editorialLiveRequests += 1;
+    if (route.request().method() === "POST") editorialModelStarts += 1;
     return route.fulfill({ json: { unavailable: null, progress: null, report: null } });
   });
   let showCalendarReport = false;
@@ -127,7 +127,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(page.getByText("Chưa ghi nhận lỗi.")).toBeVisible();
   await nav.getByRole("button", { name: "Đánh giá UC" }).click();
   await expect(page.getByRole("button", { name: /^UC-/ })).toHaveCount(11);
-  await expect(page.getByRole("row", { name: /UC-05/ }).getByRole("cell", { name: "1/1 khớp luật", exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: /UC-05/ }).getByRole("cell", { name: /1\/1 khớp luật offline/ })).toBeVisible();
   await page.getByRole("row", { name: /UC-04/ }).getByText("Có ca kiểm chứng offline").click();
   const verification = page.getByRole("region", { name: "Chi tiết UC-04" });
   await expect(verification.getByRole("row", { name: /c1/ })).toContainText("Trượt");
@@ -151,7 +151,7 @@ test("admin opens a dedicated workspace and can inspect offline evaluation cases
   await expect(editorial.getByText(/content\.0\.paragraphs\.0, cần model đọc hiểu/)).toBeVisible();
   await expect(editorial.getByRole("link", { name: "Mở trang chấm bài" })).toHaveAttribute("href", "#admin/evaluations/UC-05/bai/uc05-05");
   await expect(editorial.getByRole("button", { name: /chấm.*Bé Cám/i })).toHaveCount(0);
-  expect(editorialLiveRequests).toBe(0);
+  expect(editorialModelStarts).toBe(0);
   await page.getByRole("button", { name: /^UC-09/ }).click();
   const calendar = page.getByRole("region", { name: "Chi tiết UC-09" });
   await expect(calendar).toContainText("Dừng rồi tiếp tục một lịch nhiều bài");

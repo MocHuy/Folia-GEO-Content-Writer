@@ -94,10 +94,21 @@ if (control.evaluation) {
     if (path.startsWith("/api/admin/evaluations/uc01/runs"))
       return new Response(JSON.stringify(path.endsWith("/runs") ? { runs: uc01Runs } : uc01Detail(path.split("/").pop()!)),
         { headers: { "Content-Type": "application/json" } });
+    if (path === "/api/admin/evaluations/editorial-model")
+      return new Response(JSON.stringify({ progress: null, unavailable: null, error: null,
+        report: control.evaluation === "UC-05" && !control.evaluationLegacy ? {
+          model: "Model giả lập", rubricVersion: "n4-editor-v6", finishedAt: "2026-12-13T12:49:24.718Z",
+          agreement: { matched: 61, total: 66 }, detected: { matched: 7, total: 8 },
+          localizedDetection: { matched: 11, total: 13 }, labelStatus: "proposed-for-team-review"
+        } : null }), { headers: { "Content-Type": "application/json" } });
     const data = path === "/api/admin/evaluations" ? { report: {
       retrieval: { cases: [] }, claims: { cases: [] }, writer: { cases: [] },
       injection: { cases: [], publishToolDenied: true }, brandAcceptance: report,
       promptGenerationRecorded: { cases: [recordedPromptRun] },
+      ...(control.evaluation === "UC-05" && { editorial: { cases: [{
+        id: "uc05-example", title: "Bài mẫu biên tập", excerpt: "Nội dung mẫu", passed: true,
+        expectedVerdict: "pass", expectedRules: [], foundRules: [], seededFindings: [],
+      }] } }),
     } } : { model: "Offline test stub", unavailable: null, progress: null,
       outdated: { intent: false, visibility: legacy }, report };
     return new Response(JSON.stringify(data),

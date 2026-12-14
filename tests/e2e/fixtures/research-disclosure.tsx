@@ -52,6 +52,11 @@ function Fixture() {
   const [expanded, setExpanded] = useState(false);
   const [supplement, setSupplement] = useState(false);
   const [discovering, setDiscovering] = useState(false);
+  const [chatEntries, setChatEntries] = useState(0);
+  const chat: Trace[] = Array.from({ length: chatEntries }, (_, index) => ({
+    id: `chat-${index}`, at: "2026-12-05T01:23:00Z", activityId: "run", node: "writer",
+    kind: "chat-reply", message: `Tin trao đổi ${index + 1} từ Bé Gạo.`,
+  }));
   const extra: ResearchEvent[] = expanded ? [
     { phase: "expansion", status: "complete", message: "Đã tạo truy vấn bổ sung.", queries: ["Các cách giảm rác thải nhựa trong gia đình", "Giảm nhựa dùng một lần trong gia đình"] },
     { phase: "query", status: "complete", message: "Tìm trong Nguồn tin cậy được 1 URL.", query: "Giảm nhựa dùng một lần trong gia đình", scope: "allowlist", domains: ["new.example", "existing.example"], candidates: [{ url: "https://existing.example/page", domain: "existing.example", title: "Tái sử dụng và giảm đồ nhựa" }] },
@@ -65,7 +70,7 @@ function Fixture() {
     { id: 'gap-plan', at: '2026-12-05T01:22:02Z', activityId: 'run', node: 'source-curation', kind: 'research-step', researchEvent: { researchStage: 'allowlist', phase: 'plan', status: 'complete', message: 'Tìm nguồn bổ sung về vệ sinh loa.', queries: ['Tần suất vệ sinh loa'] } },
     { id: 'gap-error', at: '2026-12-05T01:22:03Z', activityId: 'run', node: 'source-curation', kind: 'handoff', recipient: 'writer', message: 'Chưa hoàn tất tìm bổ sung: AI đã hết giới hạn token trước khi viết xong kết quả.' },
   ] : [];
-  const live = discovering ? discoveryTraces : [...traces, ...extra.concat(completed).map((researchEvent, i) => ({ id: `later-${i}`, at: "2026-12-05T01:21:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent })), ...supplemental];
+  const live = discovering ? discoveryTraces : [...traces, ...extra.concat(completed).map((researchEvent, i) => ({ id: `later-${i}`, at: "2026-12-05T01:21:00Z", activityId: "run", node: "web-search", kind: "research-step", message: researchEvent.message, researchEvent })), ...supplemental, ...chat];
   const article = { id: "fixture", title: "Bài thử nghiệm log nghiên cứu", engine: "ai", activityId: "run", status: finished ? "review" : "researching",
     stageIndex: -1, claims: [], content: [], trace: finished ? live : [], updatedAt: "2026-12-05T01:20:00Z",
     activeActivity: finished ? undefined : { node: "web-search", at: "2026-12-05T01:20:00Z", message: "Đang tìm thêm nguồn đối chiếu.", researchEvents: live } } as Article;
@@ -75,6 +80,8 @@ function Fixture() {
     <button onClick={() => setFinished(true)}>Hoàn tất lượt chạy</button>
     <button onClick={() => setSupplement(true)}>Mô phỏng Gạo nhờ tìm nguồn</button>
     <button onClick={() => setDiscovering(true)}>Mô phỏng Bé Tiêu đang kiểm tra</button>
+    <button onClick={() => setChatEntries(24)}>Nạp tin trao đổi</button>
+    <button onClick={() => setChatEntries(count => count + 1)}>Nhận tin mới</button>
     <ArticleActivity article={article} onLocate={() => undefined} />
   </main>;
 }

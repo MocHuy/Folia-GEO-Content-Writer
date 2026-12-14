@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, ExternalLink, RefreshCw, X } from "lucide-react";
 import { PageHeading } from "../../components";
 import { editorialCaseHash } from "./EditorialCaseReview";
+import { editorialEvaluationEndpoint, type EditorialEvaluationStatus } from "./EditorialModelEvaluation";
 import { calendarMemoryHash } from "./CalendarModelEvaluation";
 import { useAdminData } from "./useAdminData";
 import type { BrandProfile } from "../brand-brief/types";
@@ -363,6 +364,30 @@ function PublishingResults({ cases, label }: { cases: PublishingCase[]; label: s
   </>;
 }
 
+const editorialPercent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
+
+function formatEditorialMetric(metric: { matched: number; total: number }) {
+  return metric.total ? `${metric.matched}/${metric.total} (${editorialPercent.format(metric.matched / metric.total)})` : "Chưa có";
+}
+
+function EditorialOnlineSummary({ report }: { report: NonNullable<EditorialEvaluationStatus["report"]> }) {
+  const metrics = [
+    { label: "Tiêu chí khớp nhãn chấm tay", value: report.agreement },
+    { label: "Lỗi model chỉ đúng vị trí", value: report.detected },
+    ...(report.localizedDetection ? [{ label: "Lỗi luật và model chỉ đúng vị trí", value: report.localizedDetection }] : []),
+  ];
+  return <>
+    <p className="role-context">{[report.model, report.rubricVersion].filter(Boolean).join(", ")}, lượt lưu lúc{" "}
+      <time dateTime={report.finishedAt}>{timestamp.format(new Date(report.finishedAt))}</time>.
+      {report.labelStatus === "proposed-for-team-review" && " Nhãn đối chiếu đang chờ nhóm duyệt."}
+    </p>
+    {report.error && <p className="role-context">Lượt chấm chưa hoàn tất: {report.error}</p>}
+    <dl className="admin-editorial-online-metrics">
+      {metrics.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{formatEditorialMetric(value)}</dd></div>)}
+    </dl>
+  </>;
+}
+
 export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
   const factCheck = useAdminData<{
@@ -371,6 +396,12 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
   }>("/admin/evaluations/factcheck?mode=model_representative");
   const factCheckReport = !factCheck.error && factCheck.data?.report?.mode === "model_representative"
     ? factCheck.data.report : null;
+  const { data: editorialOnline, error: editorialOnlineError, loading: editorialOnlineLoading,
+    refresh: refreshEditorialOnline } = useAdminData<EditorialEvaluationStatus>(editorialEvaluationEndpoint);
+  const editorialOnlineReport = editorialOnlineError ? null : editorialOnline?.report;
+  const editorialOnlineState = editorialOnlineLoading ? "Đang tải điểm online…"
+    : editorialOnlineError || editorialOnline?.error ? "Không tải được điểm online"
+    : editorialOnline?.progress ? "Đang chấm online…" : "Chưa có điểm online";
   const [domain, setDomain] = useState("");
   const [reloads, setReloads] = useState(0);
   const detailsRef = useRef<HTMLElement>(null);
@@ -421,14 +452,14 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           title="Mở kho snapshot có phân loại trang trong tab mới">
           <ExternalLink size={15} aria-hidden="true" /> Mở kho snapshot
         </a>
-        <button type="button" className="button button-secondary" disabled={loading || factCheck.loading}
-          onClick={() => { refresh(); factCheck.refresh(); setReloads(value => value + 1); }}>
+        <button type="button" className="button button-secondary" disabled={loading || factCheck.loading || editorialOnlineLoading}
+          onClick={() => { refresh(); factCheck.refresh(); refreshEditorialOnline(); setReloads(value => value + 1); }}>
           <RefreshCw size={15} /> Tải lại
         </button>
       </div>
       {error && <p className="error-inline" role="alert">{error}</p>}
       {data?.report === null && !error && <p className="role-context">Chưa có báo cáo. Chạy <code>npm run eval</code> rồi tải lại trang.</p>}
-      {report && <p className="role-context">Bảng tổng hợp phần offline trên dữ liệu mẫu. UC-04 hiển thị lượt chấm model gần nhất của 5 mẫu đại diện.</p>}
+      {report && <p className="role-context">Bảng tổng hợp kết quả trên dữ liệu mẫu. UC-04 và điểm online UC-05 sử dụng lượt chấm model đã lưu.</p>}
       <div className={detail ? "admin-eval-layout has-selection" : "admin-eval-layout"}>
         <div className="table-scroll">
         <table className="article-table account-table admin-report-table">
@@ -451,7 +482,12 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                   : factCheckReport ? `${factCheckReport.cases.filter(item => item.passed).length}/${factCheckReport.total} eval case đạt`
                   : "Chưa có kết quả 5 mẫu" : id === "UC-01" && data?.report?.brandAcceptance ? <Uc01Result key={reloads} />
                   : id === "UC-07" && data?.report?.brandAcceptance ? <Uc07Result key={reloads} />
-                  : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} ${id === "UC-05" ? "khớp luật" : "đạt"}` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
+                  : id === "UC-05" ? <>
+                    <div>{editorialOnlineReport
+                      ? <><strong>{formatEditorialMetric(editorialOnlineReport.agreement)}</strong> đồng thuận online{editorialOnlineReport.error ? " (chưa hoàn tất)" : ""}</>
+                      : editorialOnlineState}</div>
+                    {cases?.length ? <div className="editorial-reader-meta">{cases.filter(item => item.passed).length}/{cases.length} khớp luật offline</div> : null}
+                  </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} đạt` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;
             })}
           </tbody>
@@ -492,9 +528,12 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           {publishing && <p className="role-context"><strong>Phụ trách:</strong> Nguyễn Hữu Nghĩa (<code>huunghiac</code>)</p>}
           {publishing && <p className="role-context">{publishing.limit}</p>}
           {publishing && !!publishingCases?.length && <PublishingResults cases={publishingCases} label={publishing.label} />}
-          {detail.id === "UC-05" && <p>
-            <a className="button button-secondary" href={"#" + editorialCaseHash("uc05-05")}>Mở trang chấm bài</a>
-          </p>}
+          {detail.id === "UC-05" && <>
+            <h3>Kết quả chấm online</h3>
+            {editorialOnlineReport ? <EditorialOnlineSummary report={editorialOnlineReport} />
+              : <p className="role-context">{editorialOnlineState}.</p>}
+            <p><a className="button button-secondary" href={"#" + editorialCaseHash("uc05-05")}>Mở trang chấm bài</a></p>
+          </>}
           {detail.id === "UC-05" && !!editorialCases?.length && <EditorialResults cases={editorialCases} />}
           {detail.id === "UC-09" && <p>
             <a className="button button-secondary" href={"#" + calendarMemoryHash}>Mở trang đối chiếu ghi nhớ</a>

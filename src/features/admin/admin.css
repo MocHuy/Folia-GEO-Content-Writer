@@ -1061,3 +1061,18 @@
 .admin-uc2-filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .admin-uc2-filters button[aria-pressed="true"] { background: var(--accent-pale); color: var(--accent-ink); border-color: var(--accent); }
 .admin-uc2-evaluation .admin-uc2-stages > .admin-stage-box + .admin-stage-box { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+
+.admin-editorial-online-metrics { margin: 0 0 12px; }
+.admin-editorial-online-metrics > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.admin-editorial-online-metrics dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
