@@ -18,14 +18,30 @@ export function readyToReview(article: Article) {
 }
 
 export function needsAttention(article: Article) {
+  if (waitingForReview(article)) return false;
   return (
     (article.status === "review" && !readyToReview(article)) ||
+    (article.status === 'published' && article.refreshProposal?.status === 'pending' && article.refreshProposal.requiresWriter) ||
     ["rejected", "failed", "paused_by_budget", "failed_budget"].includes(article.status) ||
     (article.status === "published" && !article.approvalCurrent)
   );
 }
 
+export function waitingForReview(article: Article) {
+  return waitingForRefreshReview(article) || Boolean(readyToReview(article) && article.n5SubmissionId && !article.n5ApprovalId);
+}
+
+export function waitingForRefreshReview(article: Article) {
+  const proposal = article.refreshProposal;
+  return article.status === 'published' && proposal?.status === 'pending' && !proposal.requiresWriter;
+}
+
+export function readyToSubmit(article: Article) {
+  return readyToReview(article) && !waitingForReview(article);
+}
+
 export function articleStateLabel(article: Article) {
+  if (waitingForReview(article)) return article.status === 'published' ? 'Chờ duyệt làm mới' : 'Chờ duyệt';
   if (article.status === 'failed' && article.lastFailure?.code === 'user_stopped')
     return 'Đã dừng';
   if (article.status === 'failed' && article.lastFailure &&

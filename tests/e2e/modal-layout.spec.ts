@@ -220,3 +220,27 @@ test('the guide gives complete steps and supports keyboard topic navigation', as
   await page.getByRole('button', { name: 'Tạo bài viết', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Tên hiển thị' })).toBeVisible();
 });
+
+test('review and attention tabs have distinct rows and matching totals', async ({ page }) => {
+  await page.route('http://queue-fixture.test/**', route => route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://queue-fixture.test/?queues');
+  await page.addStyleTag({content:styles});
+  await page.addScriptTag({content:bundle});
+  await page.getByRole('button',{name:/^Chờ duyệt/}).click();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await expect(page.getByText('Bài đã gửi',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('Bài chờ làm mới',{exact:true})).toBeVisible();
+  await expect(page.getByText('Bài cần sửa',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:/^Bài đã gửi duyệt/}).click();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('row').getByText('Bài đã gửi',{exact:true})).toBeVisible();
+  await expect(page.getByText('Bài chờ làm mới',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:/^Cần xử lý/}).click();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await expect(page.getByText('Bài cần sửa',{exact:true})).toBeVisible();
+  await expect(page.getByText('Bài đã gửi',{exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:/^Sẵn sàng duyệt/}).click();
+  await expect(page.getByRole('row')).toHaveCount(2);
+  await expect(page.getByRole('row').getByText('Bài đủ điều kiện',{exact:true})).toBeVisible();
+  await expect(page.getByText('Bài đã gửi',{exact:true})).toHaveCount(0);
+});

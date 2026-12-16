@@ -6,6 +6,8 @@ import { NewsroomMembers } from '../../../src/features/newsrooms/members/Newsroo
 import Brand from '../../../src/pages/Brand';
 import DateTimeFilter from '../../../src/features/articles/DateTimeFilter';
 import UserGuide from '../../../src/features/dashboard/UserGuide';
+import Articles from '../../../src/features/articles/Articles';
+import type { Article } from '../../../src/types';
 import '../../../src/tokens.css';
 import '../../../src/styles.css';
 import '../../../src/styles-responsive.css';
@@ -50,6 +52,16 @@ const article = {
 };
 
 function Fixture() {
+  const [queue, setQueue] = useState({ query: '', filter: 'all', sort: 'newest', mode: 'all' });
+  if (new URLSearchParams(location.search).has('queues')) {
+    const base = {id:'ready',title:'Bài đủ điều kiện',keyword:'bài',status:'review',aiDisclosure:true,contentVersion:1,contentHash:'hash',
+      verification:{complete:true,contentVersion:1,contentHash:'hash'},claims:[{checked:true,verdict:'supported'}],validationIssues:[],approvalReasons:[],
+      content:[],wordCount:900,engine:'ai',sourceIds:[],updatedAt:'2026-12-16T01:00:00Z'};
+    const items = [base, {...base,id:'attention',title:'Bài cần sửa',claims:[{checked:false,verdict:'uncertain'}]},
+      {...base,id:'submitted',title:'Bài đã gửi',n5SubmissionId:'s1'},
+      {...base,id:'refresh',title:'Bài chờ làm mới',status:'published',approvalCurrent:true,refreshProposal:{status:'pending',requiresWriter:false}}] as Article[];
+    return <Articles articles={items} role="owner" state={queue} onStateChange={patch=>setQueue(value=>({...value,...patch}))} onCreate={()=>{}} openArticle={()=>{}} onSample={()=>{}}/>;
+  }
   const [kind, setKind] = useState('');
   const [nested, setNested] = useState(false);
   const [busy, setBusy] = useState(false);

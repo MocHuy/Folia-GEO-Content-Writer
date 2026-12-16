@@ -11,7 +11,7 @@ import {
   Modal,
   isRunning,
 } from "../../components";
-import { needsAttention, readyToReview } from "./state";
+import { needsAttention, readyToReview, readyToSubmit, waitingForReview, waitingForRefreshReview } from "./state";
 import type { Article } from "../../types";
 import type { Role } from "../../auth";
 import { useEffect, useRef, useState } from "react";
@@ -108,15 +108,19 @@ export default function Articles({
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[đĐ]/g, "d")
       .toLowerCase();
+  const submitted = (article: Article) => waitingForReview(article) && !waitingForRefreshReview(article);
+  const submissionFilter = { id: 'submitted', label: 'Bài đã gửi duyệt', count: articles.filter(submitted).length };
   const filters = role === "reviewer" ? [
-    { id: "review", label: "Chờ duyệt", count: articles.filter((a) => a.status === "review").length },
-    { id: "ready", label: "Đủ điều kiện", count: articles.filter(readyToReview).length },
+    { id: "review", label: "Chờ duyệt làm mới", count: articles.filter(waitingForRefreshReview).length },
+    submissionFilter,
+    { id: "attention", label: "Cần xử lý", count: articles.filter(needsAttention).length },
+    { id: "ready", label: "Sẵn sàng duyệt", count: articles.filter(readyToSubmit).length },
     { id: "rejected", label: "Đã trả sửa", count: articles.filter((a) => a.status === "rejected").length },
     { id: "published", label: "Đã duyệt", count: articles.filter((a) => a.status === "published").length },
     { id: "all", label: "Tất cả", count: articles.length },
   ] : [
     { id: "all", label: "Tất cả", count: articles.length },
-    ...(role === "owner" ? [{ id: "review", label: "Chờ duyệt", count: articles.filter((a) => a.status === "review").length }] : []),
+    ...(["owner", "writer"].includes(role) ? [{ id: "review", label: "Chờ duyệt làm mới", count: articles.filter(waitingForRefreshReview).length }, ...(submissionFilter.count ? [submissionFilter] : [])] : []),
     {
       id: "attention",
       label: "Cần xử lý",
@@ -125,7 +129,7 @@ export default function Articles({
     {
       id: "ready",
       label: "Sẵn sàng duyệt",
-      count: articles.filter(readyToReview).length,
+      count: articles.filter(readyToSubmit).length,
     },
     {
       id: "running",
@@ -140,7 +144,11 @@ export default function Articles({
           (filter === "attention"
             ? needsAttention(a)
             : filter === "ready"
-              ? readyToReview(a)
+              ? readyToSubmit(a)
+              : filter === "review"
+                ? waitingForRefreshReview(a)
+              : filter === 'submitted'
+                ? submitted(a)
               : filter === "running"
                 ? isRunning(a.status)
                 : a.status === filter)) &&
@@ -157,7 +165,7 @@ export default function Articles({
     );
   const reset = () => onStateChange({ query: "", filter: "all", mode: "all", updatedAfter: '', updatedBefore: '' });
   const nextArticle = role === "reviewer"
-    ? filtered.find((article) => article.status === "review")
+    ? filtered.find(waitingForReview)
     : filtered.find(needsAttention) ?? filtered.find(readyToReview);
   const showNextArticle = role !== "admin" && nextArticle &&
     (!(filter === "attention" || filter === "review") || nextArticle !== filtered[0]);
@@ -167,6 +175,7 @@ export default function Articles({
 
   const getNextArticleReason = (art?: Article) => {
     if (!art) return "Tham khảo quy trình đọc và đối chiếu báo cáo";
+    if (waitingForReview(art)) return art.status === 'published' ? 'Đề xuất làm mới đang chờ reviewer quyết định' : 'Bài đã gửi, đang chờ reviewer quyết định';
     if (art.status === "failed") return `Lỗi xử lý: ${art.lastError || "Gián đoạn ở bước chạy"}`;
     if (art.status === "rejected") return "Được yêu cầu sửa đổi nội dung";
     if (art.status === "published" && !art.approvalCurrent) return "Cần kiểm tra lại do hồ sơ/nguồn thay đổi";
@@ -190,7 +199,7 @@ export default function Articles({
       {showNextArticle && (
         <section className="next-article" aria-label="Bài viết tiếp theo">
           <div>
-            <span>{role === "reviewer" ? "Bài cần duyệt" : "Bài cần xử lý"}</span>
+            <span>{waitingForRefreshReview(nextArticle) ? "Chờ duyệt làm mới" : waitingForReview(nextArticle) ? "Bài đã gửi duyệt" : readyToSubmit(nextArticle) ? "Bài sẵn sàng duyệt" : "Bài cần xử lý"}</span>
             <strong>{nextArticle.title}</strong>
             <small>{getNextArticleReason(nextArticle)}</small>
           </div>
@@ -262,7 +271,8 @@ export default function Articles({
                     <option value="ready">Sẵn sàng duyệt</option>
                     <option value="running">Đang xử lý</option>
                     <option value="draft">Chưa chạy</option>
-                    <option value="review">Tất cả bài chờ duyệt</option>
+                    <option value="review">Chờ duyệt làm mới</option>
+                    <option value="submitted">Bài đã gửi duyệt</option>
                     <option value="published">Đã duyệt</option>
                     <option value="rejected">Được yêu cầu sửa</option>
                     <option value="failed">Lỗi xử lý</option>
