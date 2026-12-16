@@ -47,11 +47,17 @@ class N5API:
         return revision_data(article, self.store.state['brand'])['revisionId']
 
     def gate(self, article):
-        return publication_reasons(article, self.store.state['brand'], self.current(article),
-                                   self.connection.config.allow_fixture_publish)
+        return self.publication_gate(article, self.store.state['brand'])
 
-    def content_gate(self, article):
-        return evaluate_content_gate(article, self.store.state['brand'], self.current(article))
+    def publication_gate(self, article, brand):
+        revision = revision_data(article, brand)['revisionId']
+        approval = self.matching_approval(article, brand)
+        return publication_reasons(article, brand, revision, self.connection.config.allow_fixture_publish,
+                                   editor_revision_id=approval['revisionId'] if approval else None)
+
+    def content_gate(self, article, *, approval=None):
+        return evaluate_content_gate(article, self.store.state['brand'], self.current(article),
+                                     editor_revision_id=approval['revisionId'] if approval else None)
 
     @staticmethod
     def can_send_draft_on_approval(user):
@@ -138,9 +144,8 @@ class N5API:
                 approvals = self.repo.records('content-decision', article_id)
                 revision = self.current(article)
                 binding = content_binding(article, self.store.state['brand'])
-                approved = next((a for a in approvals if a['id'] == article.get('n5ApprovalId')
-                                 and a['decision'] == 'approve' and a['binding'] == binding), None)
-                blockers = self.content_gate(article)
+                approved = self.matching_approval(article, self.store.state['brand'], approvals=approvals, submissions=records)
+                blockers = self.content_gate(article, approval=approved)
                 submitted = next((item for item in records if item['id'] == article.get('n5SubmissionId')), None)
                 current_submission = bool(submitted and submitted['revisionId'] == revision and submitted['binding'] == binding)
                 internal = (self.internal_approval(approvals, article, revision, binding, blockers)
@@ -258,17 +263,9 @@ class N5API:
         if action == 'schema':
             if not user.get('newsroomId') or not user.get('canPublish'):
                 require(user, 'writer')
-            self.approved(article, self.store.state['brand'])
             if body.get('mode', 'deterministic') != 'deterministic':
                 raise ApiError(400, 'mode phải là deterministic/ai.')
-            if article['status'] in {'researching', 'writing', 'checking'}:
-                raise ApiError(409, 'Chờ bài xử lý xong trước khi sinh JSON-LD.')
-            result = generate(article, self.store.state['brand'], self.current(article), body.get('candidate'))
-            article['schemaResult'] = result
-            # Markup is checked after content approval. Content binding excludes it.
-            self.store.save()
-            self.repo.record('schema', article_id, {'schemaResult': result})
-            return result
+            return self.generate_deterministic_schema(article, body.get('candidate'))
         if action == 'submit':
             require(user, 'writer')
             if not article.get('content') or article['status'] in {'researching', 'writing', 'checking'}:
@@ -357,11 +354,54 @@ class N5API:
             return record
         raise ApiError(404, 'Không tìm thấy thao tác N5.')
 
+    def generate_deterministic_schema(self, article, candidate=None):
+        brand = self.store.state['brand']
+        self.approved(article, brand)
+        if article['status'] in {'researching', 'writing', 'checking'}:
+            raise ApiError(409, 'Chờ bài xử lý xong trước khi sinh JSON-LD.')
+        result = generate(article, brand, self.current(article), candidate)
+        # Markup is checked after content approval. Content binding excludes it.
+        with self.store.atomic_change() as db:
+            article['schemaResult'] = result
+            self.repo.record('schema', article['id'], {'schemaResult': result}, db=db)
+        return result
+
+    def matching_approval(self, article, brand, *, approvals=None, submissions=None):
+        approval_id = article.get('n5ApprovalId')
+        submission_id = article.get('n5SubmissionId')
+        if not approval_id or not submission_id:
+            return None
+        if approvals is None:
+            approvals = self.repo.records('content-decision', article['id'])
+        approval = next((a for a in approvals if a['id'] == approval_id and a['decision'] == 'approve'
+                         and a['submissionId'] == submission_id), None)
+        if not approval:
+            return None
+        revision = revision_data(article, brand)['revisionId']
+        binding = content_binding(article, brand)
+        if approval['revisionId'] == revision and approval['binding'] == binding:
+            return approval
+
+        # Legacy hashes depended on object key order. Only trust the original
+        # server-side submission, never a client-provided snapshot or a stale hash alone.
+        if submissions is None:
+            submissions = self.repo.records('submission', article['id'])
+        submission = next((s for s in submissions if s['id'] == submission_id
+                           and s['revisionId'] == approval['revisionId'] and s['binding'] == approval['binding']), None)
+        if not submission:
+            return None
+        snapshot, saved_brand = submission.get('snapshot'), submission.get('brand')
+        if not isinstance(snapshot, dict) or not isinstance(saved_brand, dict):
+            return None
+        if (snapshot.get('id') == article['id'] and revision_data(snapshot, saved_brand)['revisionId'] == revision
+                and content_binding(snapshot, saved_brand) == binding
+                and not evaluate_content_gate(article, brand, revision, editor_revision_id=approval['revisionId'])):
+            return approval
+        return None
+
     def approved(self, article, brand):
-        approvals = self.repo.records('content-decision', article['id'])
-        approval = next((a for a in approvals if a['id'] == article.get('n5ApprovalId')), None)
-        if (not approval or approval['decision'] != 'approve' or
-                approval['binding'] != content_binding(article, brand)):
+        approval = self.matching_approval(article, brand)
+        if not approval:
             raise ApiError(409, 'Cần duyệt nội dung đúng snapshot/báo cáo trước khi xuất bản.')
         return approval
 
@@ -380,7 +420,7 @@ class N5API:
             remote_id = str(remote_id)
         if action in {'update', 'delete', 'slug'} and not remote_id:
             raise ApiError(400, 'Thao tác này cần remoteId.')
-        errors = publication_reasons(article, brand, revision_data(article, brand)['revisionId'], self.connection.config.allow_fixture_publish)
+        errors = self.publication_gate(article, brand)
         if errors:
             raise ApiError(409, ' '.join(errors))
         requires_approval = action != 'draft' or bool(user.get('newsroomId'))
@@ -406,9 +446,10 @@ class N5API:
         if not remote_id and body.get('slug'):
             raise ApiError(400, 'Tạo mới dùng slug ổn định của Folia; đổi slug qua action=slug.')
         marker = '<!-- folio-action:' + digest({'request': request_id, 'articleId': article['id'], 'revision': revision_data(article, brand)['revisionId'], 'action': action, 'site': target}) + ' -->'
-        content = render(article, article['schemaResult']['jsonld']) + '\n' + marker
+        embed_jsonld = action != 'delete' and self.connection.config.embed_jsonld
+        content = render(article, article['schemaResult']['jsonld'], embed_jsonld=embed_jsonld) + '\n' + marker
         payload = {'articleId': article['id'], 'revisionId': revision_data(article, brand)['revisionId'],
-                   'publicationPolicy': PUBLICATION_POLICY,
+                   'publicationPolicy': PUBLICATION_POLICY, 'jsonldEmbedded': embed_jsonld,
                    'binding': report_binding(article, brand),
                    'contentApprovalId': approval['id'] if approval else None,
                    'reportIds': {'verification': (article.get('verification') or {}).get('id'),
@@ -434,6 +475,11 @@ class N5API:
             return self.repo.enqueue(kind='wordpress', scope=scope, key=request_id, payload=payload,
                                      actor=user['username'], approved=action == 'draft')
 
+    def check_embed_policy(self, payload):
+        if (payload['action'] != 'delete'
+                and payload.get('jsonldEmbedded', True) != self.connection.config.embed_jsonld):
+            raise ApiError(409, 'Cấu hình nhúng JSON-LD đã đổi. Lập yêu cầu WordPress mới.')
+
     def decide_job(self, job, action, body, user):
         if not user.get('newsroomId') or not user.get('canPublish'):
             require(user, 'reviewer')
@@ -454,6 +500,7 @@ class N5API:
                 approved = self.approved(article, self.store.state['brand'])
                 if approved['id'] != job['payload']['contentApprovalId'] or self.posts.target() != job['payload']['site']:
                     raise ApiError(409, 'Quyết định nội dung/website đã đổi.')
+                self.check_embed_policy(job['payload'])
             with self.store.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
                 result = self.repo.transition(job['id'], {'awaiting_approval', 'queued'} if action == 'cancel' else {'awaiting_approval'},
@@ -486,6 +533,7 @@ class N5API:
             raise ApiError(409, 'Chưa có quyết định con người cho payload này.')
         if self.posts.target() != payload['site']:
             raise ApiError(409, 'Website không còn khớp quyết định.')
+        self.check_embed_policy(payload)
         newsroom_draft = payload['action'] == 'draft' and bool(user.get('newsroomId'))
         with self.store.lock:
             if newsroom_draft:
@@ -503,7 +551,7 @@ class N5API:
                 remote = self.posts.read(payload['site'], slug=payload['body']['slug'])
                 if remote:
                     # Never overwrite a pre-existing post or create another copy.
-                    matched = self.posts.result(remote, payload)
+                    matched, _ = self.posts.verify_result(remote, payload)
                     if matched:
                         return self.repo.finish(job['id'], token, result=matched)
                     raise ApiError(409, 'Slug đã tồn tại với nội dung khác; không tạo trùng/ghi đè.')
@@ -516,9 +564,9 @@ class N5API:
                 stored = self.posts.read(payload['site'], post_id=remote_id)
             except (ApiError, UncertainWrite):
                 raise UncertainWrite('Đã gửi nhưng chưa đọc lại được bài WordPress.') from None
-            result = self.posts.result(stored, payload) if stored else None
+            result, mismatch = self.posts.verify_result(stored, payload)
             if not result or result['remoteId'] != remote_id:
-                raise UncertainWrite('Nội dung đã lưu chưa khớp ID/status/slug/markup. Cần đối soát.')
+                raise UncertainWrite(f'Kết quả WordPress không khớp ở trường {mismatch or "ID"}. Cần đối soát.')
             return self.repo.finish(job['id'], token, result=result)
         except UncertainWrite as error:
             return self.repo.finish(job['id'], token, state='uncertain',
@@ -540,11 +588,13 @@ class N5API:
             raise ApiError(409, 'Chỉ đối soát job chưa rõ kết quả.')
         payload = job['payload']
         post = self.posts.read(payload['site'], post_id=payload['remoteId']) if payload['remoteId'] else self.posts.read(payload['site'], slug=payload['body']['slug'])
-        result = self.posts.result(post, payload) if post else None
+        result, mismatch = self.posts.verify_result(post, payload)
         if not result:
             # A 404 after timeout is not proof that the first request cannot arrive later.
             self.repo.audit(user['username'], 'reconcile', 'unresolved', jobId=job['id'],
                             articleId=payload['articleId'], revisionId=payload['revisionId'])
-            return {**job, 'reconcileReason': 'Chưa tìm thấy kết quả đúng marker/ID/status/markup. Giữ khóa đích; không tự tạo lại.'}
+            reason = ('Chưa tìm thấy bài WordPress.' if mismatch == 'post'
+                      else f'Kết quả WordPress không khớp ở trường {mismatch}.')
+            return {**job, 'reconcileReason': reason + ' Giữ khóa đích, không tự tạo lại.'}
         return self.repo.transition(job['id'], {'uncertain'}, 'succeeded', actor=user['username'],
                                     updates={'result': result, 'error': None, 'leaseUntil': 0})

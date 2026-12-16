@@ -120,7 +120,7 @@ def materialize_draft(raw, sources):
 
 def article_steps(content):
     return [{'name': text, 'text': text} for section in content if section.get('format') == 'steps'
-            for text in section.get('list', []) if text.strip()]
+            for text in section.get('list', []) if clean(text)]
 
 
 def draft_snapshot(article):

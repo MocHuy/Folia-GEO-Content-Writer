@@ -19,7 +19,7 @@ class UncertainWrite(Exception):
     pass
 
 
-def render(article, jsonld):
+def render(article, jsonld, *, embed_jsonld=True):
     esc = html.escape
     parts = ['<p>' + esc(article.get('excerpt', '')) + '</p>']
     for section in article['content']:
@@ -33,7 +33,8 @@ def render(article, jsonld):
             parts.append('<table>' + ''.join('<tr>' + ''.join('<td>' + esc(c) + '</td>' for c in row) + '</tr>' for row in section['table']) + '</table>')
     parts.append('<p>Nội dung có AI hỗ trợ, được người dùng kiểm duyệt.' +
                  (' Dữ liệu mẫu; chưa gọi LLM.' if article.get('engine') != 'ai' else '') + '</p>')
-    parts.append(script(jsonld))
+    if embed_jsonld:
+        parts.append(script(jsonld))
     return '\n'.join(parts)
 
 
@@ -106,29 +107,41 @@ class WordPressPosts:
             suffix += '/delete'  # WordPress.com moves the post to trash.
         return self._request('POST', payload['site'], suffix, payload['body'], write=True)
 
-    def result(self, post, payload):
-        """Validate a remote acknowledgement against the immutable requested action."""
+    def verify_result(self, post, payload):
+        """Return (result, mismatched field). Never return remote content in diagnostics."""
+        if post is None:
+            return None, 'post'
         try:
-            remote_id = str(post['ID'])
-            parsed = urlsplit(post['URL'])
-            if (not remote_id.isdecimal() or int(remote_id) <= 0 or parsed.scheme != 'https'
-                    or parsed.username or parsed.password or parsed.port not in (None, 443)
+            remote_id = str(post.get('ID', ''))
+            if (not re.fullmatch(r'[1-9][0-9]*', remote_id)
+                    or (payload.get('remoteId') and remote_id != payload['remoteId'])):
+                return None, 'ID'
+            url = post.get('URL')
+            if not isinstance(url, str):
+                return None, 'URL'
+            parsed = urlsplit(url)
+            if (parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port not in (None, 443)
                     or 'https://' + (parsed.hostname or '').lower() != payload['site']['url']):
-                return None
-            if payload.get('remoteId') and remote_id != payload['remoteId']:
-                return None
+                return None, 'URL'
             if post.get('status') != payload['desiredStatus']:
-                return None
+                return None, 'status'
             if payload['action'] != 'delete':
-                if post.get('slug') != payload['body']['slug'] or payload['marker'] not in post.get('content', ''):
-                    return None
-                if (post.get('content', '').strip() != payload['body']['content'].strip()
-                        or html.unescape(post.get('title', '')) != html.unescape(payload['body']['title'])):
-                    return None
-                # Verify the server retained the machine-readable markup, not just text.
-                if 'application/ld+json' not in post.get('content', ''):
-                    return None
-            return {'remoteId': remote_id, 'url': post['URL'], 'status': post['status'],
-                    'slug': post.get('slug'), 'fingerprint': remote_fingerprint(post)}
+                body = payload['body']
+                if post.get('slug') != body['slug']:
+                    return None, 'slug'
+                content = post.get('content')
+                if not isinstance(content, str):
+                    return None, 'content'
+                if payload['marker'] not in content:
+                    return None, 'marker'
+                if payload.get('jsonldEmbedded', True) and 'application/ld+json' not in content:
+                    return None, 'markup'
+                if content.strip() != body['content'].strip():
+                    return None, 'content'
+                title = post.get('title')
+                if not isinstance(title, str) or html.unescape(title) != html.unescape(body['title']):
+                    return None, 'title'
+            return {'remoteId': remote_id, 'url': url, 'status': post['status'],
+                    'slug': post.get('slug'), 'fingerprint': remote_fingerprint(post)}, None
         except (KeyError, ValueError, TypeError):
-            return None
+            return None, 'response'

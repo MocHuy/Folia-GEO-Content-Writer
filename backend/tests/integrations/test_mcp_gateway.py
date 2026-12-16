@@ -53,9 +53,13 @@ def test_newsroom_worker_searches_through_mcp_and_correlates_audit(tmp_path):
 
     assert article["status"] == "review" and not article["sourceIds"]
     trace = next(event for event in article["trace"] if event.get("tool") == "kb_search")
-    assert any(row["requestId"] == trace["mcpRequestId"] and row["runId"] == trace["mcpRunId"]
-               and row["method"] == "tools/call" and row["target"] == "kb_search" and row["scopes"] == ["read"]
-               for row in store.n5.audits())
+    audit = next((row for row in store.n5.audits()
+                  if row["requestId"] == trace["mcpRequestId"] and row["runId"] == trace["mcpRunId"]
+                  and row["method"] == "tools/call" and row["target"] == "kb_search"), None)
+    assert audit and audit["scopes"] == ["read"] and audit["decision"] == "ok"
+    print(json.dumps({"label": "Offline newsroom worker, model stub, MCP memory transport",
+                      "trace": {key: trace[key] for key in ("tool", "mcpRequestId", "mcpRunId")},
+                      "audit": audit}, ensure_ascii=False, indent=2))
 
 
 def test_five_tools_protocol_draft_only_and_idempotency(tmp_path):
@@ -68,15 +72,25 @@ def test_five_tools_protocol_draft_only_and_idempotency(tmp_path):
             assert {t.name for t in catalog.tools} == {"kb_search", "fetch_url", "check_similarity", "validate_schema", "wp_create_draft"}
             assert all(t.inputSchema["additionalProperties"] is False and t.outputSchema for t in catalog.tools)
             resources = await session.list_resources()
+            assert {r.name for r in resources.resources} == {"brand", "style-guide", "allowlist"}
             for resource in resources.resources:
                 assert await client.read(resource.uri)
-            search = await client.call("kb_search", query="trà")
+            shared = await client.call("kb_search", query="trà")
+            assert shared["ok"], shared
+            assert {chunk["sourceId"] for chunk in shared["data"]["chunks"]} == {"mcp-demo-brand-tea"}
+            search = await client.call("kb_search", query="trà", articleId="a1")
             assert search["ok"], search
-            assert {chunk["sourceId"] for chunk in search["data"]["chunks"]} == {"mcp-demo-brand-tea"}
+            chunks = search["data"]["chunks"]
+            assert any(chunk["sourceId"] == "tea-guide" and chunk["quote"] for chunk in chunks)
+            # An article search includes its attached fixtures and shared brand material.
+            assert {chunk["sourceId"] for chunk in chunks} == {
+                "tea-guide", "product-catalog", "storage-guide", "mcp-demo-brand-tea",
+            }
             fetched = await client.call("fetch_url", url="https://en.wikipedia.org/tea")
             assert fetched["ok"], fetched
             assert "rawHtml" not in fetched["data"]["source"]
-            assert (await client.call("check_similarity", articleId="a1"))["data"]["method"] == "8-gram-occurrences"
+            similarity = await client.call("check_similarity", articleId="a1")
+            assert similarity["ok"] and similarity["data"]["method"] == "8-gram-occurrences", similarity
             store = boundary.services.store
             article = store.state["articles"][0]
             result = await client.call("validate_schema", articleId="a1", revisionId=boundary.demo_revision,
@@ -85,19 +99,38 @@ def test_five_tools_protocol_draft_only_and_idempotency(tmp_path):
             arguments = dict(articleId="a1", revisionId=boundary.demo_revision, requestId="mcp-draft-request")
             first = await client.call("wp_create_draft", **arguments)
             assert first["ok"] and first["data"]["state"] == "succeeded", first
+            writes_after_first = boundary.demo_remote.writes
             second = await client.call("wp_create_draft", **arguments)
-            assert second["ok"] and second["data"]["id"] == first["data"]["id"], second
-            assert boundary.demo_remote.writes == 1
+            assert second["ok"] and second["data"]["state"] == "succeeded", second
+            assert second["data"]["id"] == first["data"]["id"]
+            assert second["requestId"] != first["requestId"]
+            writes_after_retry = boundary.demo_remote.writes
+            assert writes_after_first == writes_after_retry == 1
             job = store.n5.job(first["data"]["id"])
             assert job["payload"]["desiredStatus"] == job["payload"]["body"]["status"] == "draft"
             denied = await client.call("wp_create_draft", **arguments, status="publish")
-            assert not denied["ok"] and boundary.demo_remote.writes == 1
-    asyncio.run(run())
+            assert denied["error"] == {"code": "invalid_arguments"} and boundary.demo_remote.writes == 1
+            return {
+                "label": "Offline fixtures, MCP memory transport, WordPress stub",
+                "fetch_url": {"title": fetched["data"]["source"]["title"], "untrusted": fetched["data"]["untrusted"]},
+                "check_similarity": {key: similarity["data"][key] for key in ("method", "ratio", "complete")},
+                "validate_schema": {key: result["data"][key] for key in ("valid", "errorCount")},
+                "wp_create_draft": {"idempotencyKey": arguments["requestId"], "status": job["payload"]["desiredStatus"],
+                                    "jobIds": [reply["data"]["id"] for reply in (first, second)],
+                                    "mcpRequestIds": [reply["requestId"] for reply in (first, second)],
+                                    "stubWrites": [writes_after_first, writes_after_retry]},
+            }
+    report = asyncio.run(run())
     audit = [a for a in boundary.services.store.n5.audits() if a["action"] == "mcp"]
     assert any(a["method"] == "protocol/in" and a["target"] == "initialize" for a in audit)
     assert {"tools/list", "resources/list", "resources/read", "tools/call"} <= {a["method"] for a in audit}
     assert all(a["requestId"] and a["runId"] == boundary.run_id and a["actor"] == boundary.principal.actor
                and a["newsroomId"] == boundary.principal.newsroom and a["at"] for a in audit)
+    draft_audit = [row for row in audit if row["method"] == "tools/call"
+                   and row["target"] == "wp_create_draft" and row["decision"] == "ok"]
+    assert [row["requestId"] for row in draft_audit] == report["wp_create_draft"]["mcpRequestIds"]
+    report["audit"] = draft_audit
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 def test_scope_invalid_args_cross_room_stale_and_secret_boundary(tmp_path):
@@ -116,17 +149,17 @@ def test_scope_invalid_args_cross_room_stale_and_secret_boundary(tmp_path):
                 assert "private-extra-secret" not in text and "n5-stub-token" not in text
             with pytest.raises(Exception):
                 await client.read("folia://other-room/brand")
-            for tool, args in [
-                ("wp_create_draft", dict(articleId="a1", revisionId="old", requestId="denied-request")),
-                ("fetch_url", dict(url="https://en.wikipedia.org/tea")),
-                ("kb_search", dict(query="tea", newsroom="other-room")),
-                ("kb_search", dict(query=42)),
-                ("check_similarity", dict(articleId="other-room-article")),
-                ("validate_schema", dict(articleId="a1", revisionId="old", document={})),
-                ("unregistered_tool", {}),
+            for tool, args, code in [
+                ("wp_create_draft", dict(articleId="a1", revisionId=boundary.demo_revision, requestId="denied-request"), "forbidden"),
+                ("fetch_url", dict(url="https://en.wikipedia.org/tea"), "forbidden"),
+                ("kb_search", dict(query="tea", newsroom="other-room"), "invalid_arguments"),
+                ("kb_search", dict(query=42), "invalid_arguments"),
+                ("check_similarity", dict(articleId="other-room-article"), "not_found"),
+                ("validate_schema", dict(articleId="a1", revisionId="old", document={}), "conflict"),
+                ("unregistered_tool", {}, "not_found"),
             ]:
-                result = await client.call(tool, **args)
-                assert not result["ok"], (tool, result)
+                result = await client.session.call_tool(tool, args)
+                assert result.isError and result.structuredContent["error"] == {"code": code}, (tool, result)
             search = await client.call("kb_search", query="trà", articleId="a1")
             assert search["data"]["chunks"] and "n5-stub-token" not in json.dumps(search)
             assert boundary.demo_remote.writes == 0

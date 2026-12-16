@@ -41,6 +41,7 @@ class WordPressConfig:
     publish_site_id: str = ""
     publish_site_url: str = ""
     allow_fixture_publish: bool = False
+    embed_jsonld: bool = True
 
     @property
     def origin(self):

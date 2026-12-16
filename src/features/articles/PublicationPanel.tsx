@@ -36,6 +36,7 @@ type Submission = {
 type Config = {
   site: { id: string; url: string } | null;
   ready: boolean;
+  embedJsonld?: boolean;
 };
 type Connection = {
   configured: boolean;
@@ -59,6 +60,7 @@ type Job = {
     action: string;
     revisionId: string;
     contentApprovalId?: string;
+    jsonldEmbedded?: boolean;
     targetUrl: string;
     remoteId?: string;
     site: { id: string; url: string };
@@ -70,6 +72,8 @@ type Profile = {
   author?: { "@type": string; name: string };
   publisher?: { "@type": string; name: string };
 };
+const jsonldOmitted = "Nội dung gửi không kèm JSON-LD. Kết quả kiểm tra vẫn lưu trong Folia.";
+
 const states: Record<string, string> = {
   awaiting_approval: "Chờ xác nhận đích",
   queued: "Đã xác nhận, chờ gửi",
@@ -162,6 +166,7 @@ export default function PublicationPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [reconciliation, setReconciliation] = useState<{ id: string; reason: string } | null>(null);
   const [confirm, setConfirm] = useState<{ job: Job; action: string } | null>(
     null,
   );
@@ -211,7 +216,10 @@ export default function PublicationPanel({
     try {
       if (method === "PUT")
         await api(path, { method, body: JSON.stringify(body) });
-      else await post(path, body);
+      else if (path.endsWith("/reconcile")) {
+        const job = await post<Job>(path, body);
+        setReconciliation(job.reconcileReason ? { id: job.id, reason: job.reconcileReason } : null);
+      } else await post(path, body);
       requestKey.current = null;
       await load();
       setApprovalConfirm(null);
@@ -427,6 +435,7 @@ export default function PublicationPanel({
             </a>
           )}
           {destinationHint && <p>{destinationHint}</p>}
+          {config?.ready && config.embedJsonld === false && <p>{jsonldOmitted}</p>}
         </div>
         <button
           type="button"
@@ -794,6 +803,7 @@ export default function PublicationPanel({
             </div>
             <p>Đích: {job.payload.targetUrl}</p>
             {job.error && <p role="alert">{job.error}</p>}
+            {job.state === "uncertain" && reconciliation?.id === job.id && <p role="status">{reconciliation.reason}</p>}
             {job.result?.remoteId && (
               <p>
                 ID bài WordPress: {job.result.remoteId}, {job.result.status}
@@ -887,6 +897,7 @@ export default function PublicationPanel({
           <div className="form-stack publication-approval-confirm">
             <p><strong>{article.title}</strong></p>
             {approvalConfirm.site && <p>Website đích: {approvalConfirm.site.url}</p>}
+            {approvalConfirm.site && config?.embedJsonld === false && <p>{jsonldOmitted}</p>}
             <p>Nhận xét: {approvalConfirm.reason}</p>
             {!!approvalConfirm.warnings.length && (
               <div>
@@ -943,6 +954,8 @@ export default function PublicationPanel({
             </p>
             <p>Website: {confirm.job.payload.site.url}</p>
             <p>URL bài: {confirm.job.payload.targetUrl}</p>
+            {confirm.action !== "cancel" && confirm.job.payload.action !== "delete" &&
+              confirm.job.payload.jsonldEmbedded === false && <p>{jsonldOmitted}</p>}
             {confirm.action !== "execute" && (
               <label>
                 Lý do xác nhận

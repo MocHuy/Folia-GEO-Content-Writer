@@ -24,7 +24,8 @@ def revision_data(article, brand):
     data = {key: copy.deepcopy(article[key]) for key in fields if key in article}
     data['contentHash'] = content_hash(article)
     data['brand'] = copy.deepcopy(brand)
-    data['brandHash'] = digest(brand)
+    # JSONB does not preserve object key order across reloads.
+    data['brandHash'] = digest(brand, sort_keys=True)
     data['revisionId'] = 'rev-' + digest({
         'articleId': article['id'], 'version': article.get('contentVersion', 0),
         'contentHash': data['contentHash'], 'brandHash': data['brandHash'],

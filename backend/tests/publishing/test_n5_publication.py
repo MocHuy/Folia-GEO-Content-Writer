@@ -1,6 +1,9 @@
 """UC-10 fault/permission contracts with a stateful WordPress stub. No live CMS."""
 import copy
+import json
+import re
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from urllib.parse import parse_qs
 
 import httpx
@@ -8,9 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
-from backend.agent.content import content_hash, touch
+from backend.agent.content import content_hash, evidence_hash, stamp_demo, touch
+from backend.agent.writer import article_steps
 from backend.domains.publishing.contracts import attach_editor_review
+from backend.domains.publishing.publishing_service import calculate_report_binding, content_binding
 from backend.integrations.wordpress.connection import WordPressConfig
+from backend.shared.crypto_utils import digest
 
 
 SITE = {'id': '77', 'url': 'https://n5-example.wordpress.com'}
@@ -60,7 +66,7 @@ class FakeWordPress:
         post['modified'] = 'version-' + str(self.writes)
         stored = post.copy()
         if self.strip_markup:
-            stored['content'] = stored['content'].replace('application/ld+json', 'removed-by-cms')
+            stored['content'] = re.sub(r'\n<script type="application/ld\+json">.*?</script>', '', stored['content'], flags=re.S)
         if self.strip_marker:
             stored['content'] = stored['content'].rsplit('\n<!-- folio-action:', 1)[0]
         self.posts[post_id] = stored
@@ -78,9 +84,10 @@ def ok(response, code=200):
     return response.json()
 
 
-def prepare(tmp_path, *, fixture=True, website_domains=()):
+def prepare(tmp_path, *, fixture=True, website_domains=(), **config_options):
     remote = FakeWordPress()
-    config = WordPressConfig(publish_site_id=SITE['id'], publish_site_url=SITE['url'], allow_fixture_publish=fixture)
+    config = WordPressConfig(publish_site_id=SITE['id'], publish_site_url=SITE['url'],
+                             allow_fixture_publish=fixture, **config_options)
     app = create_app(tmp_path / 'workspace.sqlite3', wordpress_config=config, wordpress_transport=httpx.MockTransport(remote))
     app.state.wordpress._token = 'n5-stub-token'
     app.state.wordpress._site = {**SITE, 'name': 'Offline N5 site'}
@@ -307,17 +314,72 @@ def test_two_reviewers_race_only_one_confirmation_wins(tmp_path):
         assert sorted(pool.map(decide, [1, 2])) == [200, 409]
 
 
-@pytest.mark.parametrize('removed', ['strip_markup', 'strip_marker'])
-def test_removed_markup_is_not_reported_as_success(tmp_path, removed):
+@pytest.mark.parametrize('removed, field', [('strip_markup', 'markup'), ('strip_marker', 'marker')])
+def test_removed_markup_is_not_reported_as_success(tmp_path, removed, field):
     app, client, remote, revision = prepare(tmp_path)
     job = ok(proposal(client, revision, action='draft'))
+    assert job['payload']['jsonldEmbedded'] is True
     setattr(remote, removed, True)
     result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
     assert result['state'] == 'uncertain'
+    assert f'trường {field}.' in result['error']
     assert remote.writes == 1 and remote.reads == 2
     assert next(iter(remote.posts.values()))['status'] == 'draft'
     login(client, 'reviewer')
-    assert ok(client.post('/api/publication-jobs/' + job['id'] + '/reconcile'))['state'] == 'uncertain'
+    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/reconcile'))
+    assert result['state'] == 'uncertain'
+    assert f'trường {field}.' in result['reconcileReason']
+    assert remote.writes == 1
+
+
+def test_wordpress_without_embedding_preserves_gate_and_publishes_same_post(tmp_path):
+    app, client, remote, revision = prepare(tmp_path, embed_jsonld=False)
+    remote.strip_markup = True
+    approval = approve_content(client, revision)
+    assert ok(client.get('/api/wordpress/publication-config'))['embedJsonld'] is False
+    article = app.state.store.state['articles'][0]
+    schema = article['schemaResult']
+    article['schemaResult'] = {**schema, 'valid': False}
+    assert proposal(client, revision, action='draft').status_code == 409
+    assert remote.reads == remote.writes == 0
+    article['schemaResult'] = schema
+
+    draft = ok(proposal(client, revision, action='draft', request_id='no-markup-draft'))
+    assert draft['payload']['jsonldEmbedded'] is False
+    assert draft['payload']['reportIds']['schema'] == schema['id']
+    result = ok(client.post('/api/publication-jobs/' + draft['id'] + '/execute'))
+    assert result['state'] == 'succeeded' and result['result']['status'] == 'draft'
+    remote_id = result['result']['remoteId']
+    publish = ok(proposal(client, revision, remote_id=remote_id, request_id='no-markup-publish'))
+    assert publish['state'] == 'awaiting_approval' and publish['payload']['jsonldEmbedded'] is False
+    assert client.post('/api/publication-jobs/' + publish['id'] + '/execute').status_code == 409
+    assert remote.writes == 1
+    ok(confirm(client, publish))
+    result = ok(client.post('/api/publication-jobs/' + publish['id'] + '/execute'))
+    assert result['state'] == 'succeeded' and result['result']['status'] == 'publish'
+    assert result['result']['remoteId'] == remote_id
+    assert len(remote.posts) == 1 and remote.writes == 2
+    content = remote.posts[remote_id]['content']
+    assert 'application/ld+json' not in content
+    assert publish['payload']['marker'] in content
+    assert 'Nội dung có AI hỗ trợ, được người dùng kiểm duyệt.' in content
+    assert article['schemaResult'] == schema and article['n5ApprovalId'] == approval['id']
+
+
+@pytest.mark.parametrize('after_confirmation', [False, True])
+def test_embed_setting_change_blocks_pending_job(tmp_path, after_confirmation):
+    app, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    if after_confirmation:
+        ok(confirm(client, job))
+    connection = app.state.wordpress
+    connection.config = replace(connection.config, embed_jsonld=False)
+    response = (client.post('/api/publication-jobs/' + job['id'] + '/execute')
+                if after_confirmation else confirm(client, job))
+    assert response.status_code == 409
+    assert 'Cấu hình nhúng JSON-LD đã đổi' in response.json()['error']
+    assert remote.writes == remote.reads == 0
 
 
 def test_legacy_reject_revokes_n5_content_approval(tmp_path):
@@ -343,6 +405,101 @@ def test_profile_roles_schema_stale_request_and_regeneration(tmp_path):
     assert client.put('/api/brand/schema-profile', json={'author': 'invented'}).status_code == 400
     ok(client.put('/api/brand/schema-profile', json=profile))
     assert app.state.store.state['articles'][0].get('verification') is None
+    assert remote.writes == 0
+
+
+def test_schema_skips_citation_only_steps_without_changing_approved_revision(tmp_path):
+    app, client, remote, _ = prepare(tmp_path)
+    store = app.state.store
+    article = store.state['articles'][0]
+    items = ['[1]', 'Đặt ngón tay vào đất. [1] [2]', '[1]', '[1]', 'Kiểm tra độ ẩm. [1]']
+    article['content'][0].update(format='steps', list=items)
+    # Replicate persisted drafts produced before the Writer filtered bare citations.
+    article['steps'] = [{'name': item, 'text': item} for item in items]
+    stamp_demo(article)
+    revision = app.state.n5.current(article)
+    attach_editor_review(store, article['id'], {
+        'id': 'editor-citation-only-steps', 'revisionId': revision, 'contentHash': content_hash(article),
+        'score': 90, 'verdict': 'pass', 'compliance': True,
+        'rubricVersion': 'n5-test-only', 'method': 'fixture', 'issues': []})
+    store.save()
+    approval = approve_content(client, revision)
+    login(client, 'writer')
+    result = ok(client.post('/api/articles/a1/schema', json={'revisionId': revision}))
+    assert result['valid'], result['errors']
+    steps = next(node['step'] for node in result['jsonld']['@graph'] if node['@type'] == 'HowTo')
+    assert [step['text'] for step in steps] == [items[1], items[4]]
+    assert [step['position'] for step in steps] == [1, 2]
+    assert [step['text'] for step in article_steps(article['content'])] == [items[1], items[4]]
+    saved = store.state['articles'][0]
+    assert saved['steps'] == [{'name': item, 'text': item} for item in items]
+    assert app.state.n5.current(saved) == revision
+    assert saved['n5ApprovalId'] == approval['id']
+    assert remote.writes == 0
+
+
+def test_revision_and_bindings_survive_object_key_reordering(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    approved = approve_content(client, revision)
+    store = app.state.store
+    article, brand = store.state['articles'][0], store.state['brand']
+    reordered_article, reordered_brand = json.loads(json.dumps([article, brand], sort_keys=True))
+    assert list(brand) != list(reordered_brand)
+    assert content_binding(article, brand) == content_binding(reordered_article, reordered_brand)
+    assert calculate_report_binding(article, brand) == calculate_report_binding(reordered_article, reordered_brand)
+    store.state['brand'], store.state['articles'][0] = reordered_brand, reordered_article
+    login(client, 'writer')
+    state = ok(client.get('/api/articles/a1/submission'))
+    assert state['revisionId'] == revision
+    assert state['contentApproved'] and state['approvalId'] == approved['id']
+    assert state['gateReasons'] == []
+    assert remote.writes == 0
+
+
+@pytest.mark.parametrize('change', [None, 'content', 'version', 'brand', 'evidence', 'verification', 'editor', 'submission'])
+def test_legacy_approval_needs_original_submission_and_identical_snapshot(tmp_path, change):
+    app, client, remote, revision = prepare(tmp_path)
+    store, repo = app.state.store, app.state.store.n5
+    article, brand = store.state['articles'][0], store.state['brand']
+    legacy_revision = 'rev-' + digest({'articleId': article['id'], 'version': article['contentVersion'],
+                                       'contentHash': content_hash(article), 'brandHash': digest(brand)})
+    assert legacy_revision != revision
+    article['editorReview']['revisionId'] = legacy_revision
+    legacy_binding = digest({'content': content_hash(article), 'brand': digest(brand), 'evidence': evidence_hash(article),
+                             'verification': article['verification'], 'editorReview': article['editorReview']})
+    submission = repo.record('submission', article['id'], {
+        'revisionId': legacy_revision, 'binding': legacy_binding, 'actor': 'user',
+        'snapshot': article, 'brand': brand})
+    approval = repo.record('content-decision', article['id'], {
+        'revisionId': legacy_revision, 'binding': legacy_binding, 'submissionId': submission['id'],
+        'decision': 'approve', 'actor': 'user2', 'reason': 'Duyệt snapshot mẫu'})
+    article.update(n5SubmissionId=submission['id'], n5ApprovalId=approval['id'])
+    article, brand = json.loads(json.dumps([article, brand], sort_keys=True))
+    store.state['brand'], store.state['articles'][0] = brand, article
+    if change == 'content':
+        article['title'] += ' đã đổi'
+    elif change == 'version':
+        article['contentVersion'] += 1
+    elif change == 'brand':
+        brand['name'] += ' đã đổi'
+    elif change == 'evidence':
+        article.setdefault('evidenceSources', []).append({'id': 'different-source'})
+    elif change == 'verification':
+        article['verification']['complete'] = False
+    elif change == 'editor':
+        article['editorReview']['id'] += '-changed'
+    elif change == 'submission':
+        article['n5SubmissionId'] = 'different-submission'
+    state = ok(client.get('/api/articles/a1/submission'))
+    response = client.post('/api/articles/a1/schema', json={'revisionId': state['revisionId']})
+    if change:
+        assert not state['contentApproved'] and response.status_code == 409
+    else:
+        assert state['contentApproved'] and state['contentGateReasons'] == []
+        assert state['revisionId'] == revision
+        assert ok(response)['valid']
+        assert ok(client.get('/api/articles/a1/submission'))['gateReasons'] == []
+        assert repo.records('content-decision', article['id']) == [approval]
     assert remote.writes == 0
 
 

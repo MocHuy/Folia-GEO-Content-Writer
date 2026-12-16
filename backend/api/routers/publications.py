@@ -20,6 +20,7 @@ async def publication_config(request: Request):
         "ready": target is not None,
         "error": error,
         "allowFixturePublish": wordpress.config.allow_fixture_publish,
+        "embedJsonld": wordpress.config.embed_jsonld,
         "editorThreshold": 80,
         "humanConfirmation": ["publish", "update", "delete", "slug"],
     }
