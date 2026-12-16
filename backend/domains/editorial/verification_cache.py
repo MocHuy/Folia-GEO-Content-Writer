@@ -7,7 +7,7 @@ invalidates all entries, including newly discovered contradictory evidence.
 import copy
 from ...shared.crypto_utils import digest, evidence_hash
 
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 
 
 def signature(article, unit, common):

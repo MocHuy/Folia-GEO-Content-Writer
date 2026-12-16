@@ -204,7 +204,7 @@ def test_recheck_uses_current_model_and_keeps_saved_draft_and_sources(tmp_path):
     app = create_app(tmp_path / 'model-switch.sqlite3', provider, tick_seconds=100)
     article = run_demo()
     article.update(id='old-model', engine='ai', model='retired-model', status='checking', stageIndex=1,
-                   runCallCount=0)
+                   runCallCount=0, stageBudgets={'verification': {'limit': 60, 'calls': 60, 'retries': 0, 'fallbacks': 0}})
     report = begin(article)
     app.state.store.state['articles'].append(article)
     app.state.store.save()
@@ -225,6 +225,8 @@ def test_recheck_uses_current_model_and_keeps_saved_draft_and_sources(tmp_path):
     for key in ('content', 'contentHash', 'contentVersion', 'outline', 'evidenceSources', 'sourceIds'):
         assert queued[key] == saved[key]
     assert queued['lastFailure'] is None and queued['verification'] is None
+    assert 'verification' not in queued['stageBudgets']
+    assert 'repairCitationBindings' not in queued and article['repairCitationBindings'] is True
     assert not queued['approval'] and not requests
 
     app.state.tick()

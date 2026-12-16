@@ -45,7 +45,7 @@ def article_view(article, live_activity=None):
         live_activity = {**live_activity, 'verificationSnapshot': {'claims': live_claims}}
     return {
         **{key: value for key, value in article.items()
-           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest', 'researchCheckpoint', 'writerCheckpoint', 'domainRetryCheckpoint', 'verificationCache'}},
+           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest', 'researchCheckpoint', 'writerCheckpoint', 'domainRetryCheckpoint', 'verificationCache', 'repairCitationBindings'}},
         **{key: value for key, value in (live_activity or {}).get('researchSnapshot', {}).items()
            if key in {'articleSources', 'researchResult', 'evidenceSources', 'sourceIds'}},
         **({'lastError': failure_message} if failure_message else {}),

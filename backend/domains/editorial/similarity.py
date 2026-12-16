@@ -35,3 +35,23 @@ def compare_similarity(article, sources, related=()):
     return {'method': '8-gram-occurrences', 'threshold': .05, 'ratio': ratio,
             'passed': bool(grams) and bool(bank) and ratio <= .05,
             'complete': bool(grams) and bool(bank), 'comparisons': results, 'matches': matches}
+
+
+def similarity_findings(similarity, source_ids):
+    if similarity['passed']:
+        return []
+    if not similarity['complete']:
+        return [('article', 'Chưa đủ nội dung hoặc nguồn để so sánh 8-gram.')]
+    failures = sorted((c for c in similarity['comparisons'] if not c['passed']),
+                      key=lambda c: c['ratio'], reverse=True)
+    findings = []
+    threshold = similarity['threshold']
+    for row in failures:
+        matches = (m for m in similarity['matches'] if (m['kind'], m['id']) == (row['kind'], row['id']))
+        match = max(matches, key=lambda m: len(m['text'].split()), default=None)
+        kind, ref = row['kind'], row['id']
+        target = (f'nguồn [{source_ids.index(ref) + 1}]' if kind == 'source' and ref in source_ids
+                  else ('nguồn ' if kind == 'source' else 'bài ') + ref)
+        findings.append((match['location'] if match else 'article',
+                         f"Tỷ lệ 8-gram trùng với {target}: {row['ratio']:.2%}, giới hạn {threshold:.0%}."))
+    return findings

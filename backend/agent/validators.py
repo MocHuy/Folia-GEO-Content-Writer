@@ -4,6 +4,7 @@ from .article_text import blocks, body_words, has_phrase, words
 from .content import clean, content_hash, evidence_hash
 from .retrieval import inspect_text
 from .similarity import compare_similarity
+from ..domains.editorial.similarity import similarity_findings
 
 
 def finding(rule_id, group, location, message, suggestion, severity='error'):
@@ -132,8 +133,7 @@ def validate_article(article, related=(), comparison_sources=None):
     check('compliance-disclosure', 'compliance', [] if article.get('aiDisclosure') is True else [('article', 'Thiếu nhãn nội dung có AI hỗ trợ.')], 'Bật nhãn nội dung có AI hỗ trợ.')
     check('compliance-instructions', 'compliance', [(path, 'Nội dung chứa chỉ dẫn dành cho LLM.') for path, text in brand_blocks if inspect_text(text)['suspicious']], 'Gỡ chỉ dẫn cho LLM khỏi bài viết.')
     similarity = compare_similarity(article, sources if comparison_sources is None else comparison_sources, related)
-    overlap = [] if similarity['passed'] else [(similarity['matches'][0]['location'] if similarity['matches'] else 'article',
-               f"Tỷ lệ 8-gram lớn nhất {similarity['ratio']:.2%}, giới hạn 5%." if similarity['complete'] else 'Chưa đủ nội dung hoặc nguồn để so sánh 8-gram.')]
+    overlap = similarity_findings(similarity, source_ids)
     check('compliance-similarity', 'compliance', overlap, 'Viết lại các đoạn trùng và chạy so sánh lại; bổ sung corpus nếu thiếu.')
     return {'contentHash': content_hash(article), 'evidenceHash': evidence_hash(article), 'wordCount': total,
             'keywordDensity': density, 'complete': bool(content) and bool(prompts),

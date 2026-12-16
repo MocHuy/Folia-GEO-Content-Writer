@@ -641,11 +641,20 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 a['verification']['round'] = round_number
         if not advance_verification(a, call, limit):
             return
+        repair_citations = a.pop('repairCitationBindings', False)
         from ..domains.knowledge.factcheck_policy import requires_human_decision
         if requires_human_decision((a.get('verification') or {}).get('round', 0), a.get('claims', [])):
             a.update(stageIndex=3, status='review', progress=100, approval=None)
             log(a, 'fact-check', 'Còn khẳng định mâu thuẫn. Bạn có thể sửa và lưu bài, rồi chủ động kiểm chứng lại.', 'warning')
             return
+        if repair_citations:
+            from ..domains.editorial.citation_repair import repair_citation_bindings
+            count = repair_citation_bindings(a)
+            if count:
+                begin(a)
+                a.update(stageIndex=1, status='checking', progress=65)
+                log(a, 'fact-check', f'Đã gắn {count} trích dẫn có bằng chứng hỗ trợ. Đang kiểm lại phần đã đổi.')
+                return
         if a.get('writerContractVersion'):
             from .supplemental_research import request_sources, MAX_ROUNDS
             consent = a.get('researchConsent') or {}

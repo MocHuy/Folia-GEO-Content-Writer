@@ -779,6 +779,13 @@ class ArticleAPI:
                 store.save()
                 return view(a)
             # An explicit check starts a new bounded session, retaining earlier reports.
+            a['repairCitationBindings'] = bool(a.get('writerContractVersion'))
+            # An explicit retry should reconsider unresolved claims even if nothing was edited.
+            if 'verificationCache' in a:
+                a['verificationCache'] = {uid: entry for uid, entry in a['verificationCache'].items()
+                                          if all(c.get('checked') and c.get('verdict') == 'supported'
+                                                 for c in entry['claims'])}
+            (a.get('stageBudgets') or {}).pop('verification', None)
             a['factcheckHistoryStart'] = len(a.get('verificationHistory', []))
             a.update(status='checking', stageIndex=1, progress=65, model=model, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
             a['editorRevisionCount'] = 2

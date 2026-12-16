@@ -23,7 +23,7 @@ def ground_demo(a):
     stamp_demo(a)
 
 def start(a, brand):
-    for key in ('stageBudgets', 'budgetStage', 'researchCheckpoint', 'researchAnswers', 'writerCheckpoint', 'domainRetryCheckpoint'):
+    for key in ('stageBudgets', 'budgetStage', 'researchCheckpoint', 'researchAnswers', 'writerCheckpoint', 'domainRetryCheckpoint', 'repairCitationBindings'):
         a.pop(key, None)
     begin_run(a)
     for key in ('outline', 'writerFeedback', 'writerValidation', 'citations', 'writerContractVersion'):

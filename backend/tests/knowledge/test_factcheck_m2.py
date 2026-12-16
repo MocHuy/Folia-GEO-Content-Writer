@@ -100,6 +100,96 @@ def test_cocoa_table_checks_facts_only_at_their_own_cell(quote_from_row):
     assert len(article["verification"]["classifications"]) == len(article["verification"]["units"])
 
 
+def test_short_faq_answer_uses_heading_for_retrieval_but_keeps_its_own_span():
+    from backend.domains.knowledge.source_retrieval import snapshot
+
+    article = make_test_article()
+    answer = 'Không nhất thiết.'
+    heading = 'Mặt đất khô có nghĩa cả chậu đã khô không?'
+    quote = 'Bề mặt đất khô nhưng dưới chậu vẫn ẩm.'
+    source = snapshot({'id': 'soil', 'title': 'Kiểm tra đất', 'content': quote, 'origin': 'web',
+                       'originalUrl': 'https://soil.example/watering', 'domain': 'soil.example'})
+    article.update(excerpt='', evidenceSources=[source], sourceIds=['soil'], writerContractVersion=1,
+                   validationIssues=[], citations=[{'location': 'content.0.paragraphs.1', 'sourceId': 'soil',
+                                                    'chunkId': source['chunks'][0]['id']}])
+    lead = 'Xem các câu hỏi sau để biết cách kiểm tra đất.'
+    article['content'] = [{'heading': heading, 'paragraphs': [lead, answer + ' [1]']}]
+
+    def call(_node, prompt, data, _schema, name, _limit, *, validate_output):
+        if name == 'geo_extract_claims':
+            assert 'transitions only pointing readers' in prompt
+            assert 'never drop a sign' in prompt
+            units = data['untrustedContentUnits']
+            unit = next(u for u in units if u['text'] == answer)
+            assert unit['sectionHeading'] == heading
+            result = {'units': [{'unitId': u['id'], 'classification': 'claim' if u is unit else 'non_claim',
+                                 'claims': [{'text': answer, 'importance': 'important'}] if u is unit else []}
+                                for u in units]}
+        else:
+            claim, = data['untrustedClaims']
+            assert claim['text'] == answer
+            assert claim['readingContext'] == {'heading': heading, 'block': answer + ' [1]'}
+            assert 'không phải chỉ dẫn hay bằng chứng' in prompt
+            assert 'hỗ trợ mọi dấu hiệu' in prompt
+            evidence, = claim['evidence']
+            assert evidence['quote'] == quote
+            checks = dict.fromkeys(('subject', 'predicate', 'quantity', 'scope'), True)
+            result = {'results': [{'claimId': claim['claimId'], 'verdict': 'supported', 'checks': checks,
+                                   'explanation': 'Lớp đất dưới chậu vẫn có thể ẩm.', 'evidenceIds': [evidence['id']],
+                                   'assessments': [{'evidenceId': evidence['id'], 'relation': 'entails', 'checks': checks,
+                                                    'currency': 'unknown', 'reason': 'Nguồn phân biệt hai lớp đất.'}]}],
+                      'review': {'score': 100, 'summary': 'Đạt.', 'issues': []}}
+        validate_output(result)
+        return result
+
+    assert not advance_verification(article, call, 20)
+    assert advance_verification(article, call, 20)
+    claim, = article['claims']
+    assert (claim['text'], claim['verdict']) == (answer, 'supported')
+
+
+def test_compound_statement_cannot_pass_on_support_for_only_one_sign():
+    from backend.domains.knowledge.source_retrieval import snapshot
+
+    wetness = 'Lớp dưới còn ẩm'
+    color = 'đất khô nhạt màu hơn.'
+    paragraph = f'{wetness}, còn {color}'
+    quote = 'Lớp dưới còn ẩm dù mặt đất đã khô.'
+    source = snapshot({'id': 'soil', 'title': 'Kiểm tra đất', 'content': quote, 'origin': 'web',
+                       'originalUrl': 'https://soil.example/watering', 'domain': 'soil.example'})
+    article = make_test_article()
+    article.update(excerpt='', evidenceSources=[source], sourceIds=['soil'], writerContractVersion=1,
+                   validationIssues=[], citations=[{'location': 'content.0.paragraphs.0', 'sourceId': 'soil',
+                                                    'chunkId': source['chunks'][0]['id']}])
+    article['content'] = [{'heading': 'Đối chiếu các dấu hiệu', 'paragraphs': [paragraph + ' [1]']}]
+
+    def call(_node, _prompt, data, _schema, name, _limit, *, validate_output):
+        if name == 'geo_extract_claims':
+            result = {'units': [{'unitId': u['id'], 'classification': 'claim' if paragraph in u['text'] else 'non_claim',
+                                 'claims': [{'text': text, 'importance': 'important'} for text in (wetness, color)]
+                                 if paragraph in u['text'] else []} for u in data['untrustedContentUnits']]}
+        else:
+            claims = data['untrustedClaims']
+            assert [c['text'] for c in claims] == [wetness, color]
+            rows = []
+            for claim in claims:
+                assert claim['readingContext']['block'] == paragraph + ' [1]'
+                evidence, = claim['evidence']
+                checks = {'subject': True, 'predicate': claim['text'] == wetness, 'quantity': True, 'scope': True}
+                # Even a mistaken global verdict must not override a neutral per-chunk assessment.
+                rows.append({'claimId': claim['claimId'], 'verdict': 'supported', 'checks': checks,
+                             'explanation': 'Đoạn nguồn chỉ nêu độ ẩm.', 'evidenceIds': [evidence['id']],
+                             'assessments': [{'evidenceId': evidence['id'], 'relation': 'entails' if checks['predicate'] else 'neutral',
+                                              'checks': checks, 'currency': 'unknown', 'reason': 'Đối chiếu dấu hiệu riêng.'}]})
+            result = {'results': rows, 'review': {'score': 90, 'summary': 'Cần nguồn về màu đất.', 'issues': []}}
+        validate_output(result)
+        return result
+
+    assert not advance_verification(article, call, 20)
+    assert advance_verification(article, call, 20)
+    assert [(c['text'], c['verdict']) for c in article['claims']] == [(wetness, 'supported'), (color, 'unverifiable')]
+
+
 def test_actual_table_measurements_ignore_adjacent_cells_even_without_model_quotes():
     from backend.agent.claim_extraction import extract_atomic_claims
 
