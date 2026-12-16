@@ -115,6 +115,21 @@ def editorial_status(request: Request):
     return request.app.state.editorial_evaluation.status()
 
 
+@router.get('/evaluations/refresh-online')
+def refresh_online_status(request: Request):
+    return request.app.state.refresh_online_evaluation.status()
+
+
+@router.post('/evaluations/refresh-online', status_code=202)
+async def start_refresh_online(request: Request, background_tasks: BackgroundTasks):
+    from .dependencies import parse_body
+    body = await parse_body(request, max_size=12000)
+    job = request.app.state.refresh_online_evaluation
+    run = job.reserve(body, request.state.user['username'])
+    background_tasks.add_task(job.run, run)
+    return {'started': True, 'runId': run['id']}
+
+
 @router.post("/evaluations/editorial-model", status_code=202)
 def start_editorial_evaluation(request: Request, background_tasks: BackgroundTasks):
     job = request.app.state.editorial_evaluation

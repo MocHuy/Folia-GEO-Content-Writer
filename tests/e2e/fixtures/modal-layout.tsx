@@ -8,6 +8,7 @@ import DateTimeFilter from '../../../src/features/articles/DateTimeFilter';
 import UserGuide from '../../../src/features/dashboard/UserGuide';
 import Articles from '../../../src/features/articles/Articles';
 import type { Article } from '../../../src/types';
+import RefreshOnlineEvaluation from '../../../src/features/admin/RefreshOnlineEvaluation';
 import '../../../src/tokens.css';
 import '../../../src/styles.css';
 import '../../../src/styles-responsive.css';
@@ -28,6 +29,15 @@ import '../../../src/styles-controls.css';
 Object.assign(window, { backgroundEscapes: 0, fixtureRequests: [] });
 window.fetch = async (input, options) => {
   (window as any).fixtureRequests.push({ path: String(input), method: options?.method || 'GET', body: options?.body });
+  if (String(input).includes('/evaluations/refresh-online')) {
+    const control = window as any;
+    if (options?.method === 'POST') control.onlineRun = true;
+    return new Response(JSON.stringify({report:control.onlineRun ? {id:'stub-run',model:'stub-model',actor:'admin',
+      sourceUrl:'https://example.org/source',finishedAt:'2026-12-16T01:00:00Z',passed:10,total:13,
+      metrics:{logicPassed:9,logicTotal:9,onlinePassed:1,onlineTotal:4,completed:1,failedCalls:3,detected:0,expectedChanges:4,proposedChanges:0},
+      cases:Array.from({length:13},(_,i)=>({id:`uc08-case-${i}`,title:`Ca mẫu ${i}`,mode:i<9?'offline-logic':'online-model',passed:i<10,expected:'Kiểm tự động',actual:'Kết quả giả lập',changes:i===9?[{location:'content.0.paragraphs.0',before:'Cũ',after:'Mới',reason:'Nguồn giả lập'}]:[]}))} : null}),
+      {status:200,headers:{'Content-Type':'application/json'}});
+  }
   return new Response(JSON.stringify(options?.method === 'PUT' ? {} : [
     { username: 'user', displayName: 'Người dùng mẫu', role: 'owner' },
   ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -53,6 +63,7 @@ const article = {
 
 function Fixture() {
   const [queue, setQueue] = useState({ query: '', filter: 'all', sort: 'newest', mode: 'all' });
+  if (new URLSearchParams(location.search).has('online')) return <RefreshOnlineEvaluation onUpdated={()=>{}}/>;
   if (new URLSearchParams(location.search).has('queues')) {
     const base = {id:'ready',title:'Bài đủ điều kiện',keyword:'bài',status:'review',aiDisclosure:true,contentVersion:1,contentHash:'hash',
       verification:{complete:true,contentVersion:1,contentHash:'hash'},claims:[{checked:true,verdict:'supported'}],validationIssues:[],approvalReasons:[],

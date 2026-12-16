@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "reviewStatus": "provisional-not-peer-reviewed",
+  "cases": {
+    "uc08-date": {
+      "mustChange": [
+        "content.0.paragraphs.0"
+      ],
+      "required": [
+        "1948"
+      ],
+      "forbidden": [
+        "1950"
+      ]
+    },
+    "uc08-all": {
+      "mustChange": [
+        "content.0.paragraphs.0",
+        "content.0.paragraphs.1"
+      ],
+      "required": [
+        "1948",
+        "Ngày (Sức khỏe|Y tế) Thế giới|World Health Day"
+      ],
+      "forbidden": [
+        "1960",
+        "không liên quan",
+        "không được kỷ niệm"
+      ]
+    },
+    "uc08-keep": {
+      "mustChange": [],
+      "required": [
+        "1948"
+      ],
+      "forbidden": []
+    },
+    "uc08-scope": {
+      "mustChange": [
+        "content.0.paragraphs.0"
+      ],
+      "required": [
+        "1948"
+      ],
+      "forbidden": [
+        "1950"
+      ]
+    }
+  }
+}
