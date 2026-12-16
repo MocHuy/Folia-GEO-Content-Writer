@@ -152,8 +152,20 @@ export default function Brand({
                 <a href={`#${id}-audience`} onClick={event => { event.preventDefault(); document.getElementById(`${id}-audience`)?.scrollIntoView({ block: 'start' }); }}>Độc giả và giọng văn</a>
                 <a href={`#${id}-rules`} onClick={event => { event.preventDefault(); document.getElementById(`${id}-rules`)?.scrollIntoView({ block: 'start' }); }}>Ràng buộc nội dung</a>
               </nav>
+              <div className="brand-profile-actions">
+                <p role="status">
+                  {readOnly ? "Bạn có quyền xem hồ sơ." : busy ? "Đang lưu hồ sơ…" : dirty
+                    ? "Có thay đổi chưa lưu. Lưu hồ sơ sẽ yêu cầu kiểm chứng lại các bài liên quan."
+                    : "Hồ sơ đã đồng bộ với máy chủ."}
+                </p>
+                {error && <p role="alert" className="error-inline">{error}</p>}
+                {!readOnly && <button type="submit" form={`${id}-brand-form`} className="button button-primary" disabled={busy || !dirty}>
+                  {busy ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
+                  Lưu hồ sơ
+                </button>}
+              </div>
             </aside>
-            <form className="brand-form" onSubmit={save}>
+            <form id={`${id}-brand-form`} className="brand-form" onSubmit={save}>
               {/* Group 1: Thương hiệu & Thông điệp */}
               <div className="form-section-heading" id={`${id}-identity`}>
                 <div>
@@ -252,27 +264,6 @@ export default function Brand({
                 </small>
               </label>
 
-              {error && (
-                <p role="alert" className="error-inline">
-                  {error}
-                </p>
-              )}
-
-              <div className="brand-form-footer">
-                <span>
-                  {readOnly ? "Bạn có quyền xem hồ sơ." : dirty
-                    ? "Có thay đổi chưa lưu. Lưu hồ sơ sẽ yêu cầu làm mới báo cáo kiểm chứng cho bài viết."
-                    : "Hồ sơ thương hiệu đã đồng bộ với máy chủ."}
-                </span>
-                {!readOnly && <button className="button button-primary" disabled={busy || !dirty}>
-                  {busy ? (
-                    <Loader2 size={15} className="spin" />
-                  ) : (
-                    <Save size={15} />
-                  )}
-                  Lưu hồ sơ
-                </button>}
-              </div>
             </form>
 
           </div>

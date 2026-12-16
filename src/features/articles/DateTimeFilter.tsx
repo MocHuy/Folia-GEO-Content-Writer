@@ -32,8 +32,13 @@ export default function DateTimeFilter({ label, value = '', onChange, dateOnly =
       if (root.current?.open && !root.current.contains(event.target as Node)) root.current.open = false;
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && root.current?.open) {
-        event.stopPropagation(); root.current.open = false; root.current.querySelector('summary')?.focus();
+      const activeDialog = event.target instanceof Element ? event.target.closest('[role="dialog"]') : null;
+      const calendarDialog = root.current?.closest('[role="dialog"]') ?? null;
+      if (event.key === 'Escape' && !event.defaultPrevented && root.current?.open && activeDialog === calendarDialog) {
+        event.preventDefault();
+        event.stopPropagation();
+        root.current.open = false;
+        root.current.querySelector('summary')?.focus({ preventScroll: true });
       }
     };
     document.addEventListener('pointerdown', close);

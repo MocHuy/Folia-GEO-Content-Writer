@@ -98,15 +98,31 @@
 .brand-profile-personas .brand-profile-submit > .button { justify-self: start; }
 
 /* Dialogs share a quiet header, readable body and visible actions. */
-.modal-content { border-radius: 8px; width: min(560px, calc(100vw - 32px)); padding: 0; scrollbar-width: thin; }
+.modal-content { display: flex; flex-direction: column; box-sizing: border-box; inset: 0; margin: auto; transform: none; height: fit-content; border-radius: 8px; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; overflow: hidden; animation: dialog-appear .15s ease-out; }
+@keyframes dialog-appear { from { opacity: 0; } to { opacity: 1; } }
 .modal-content.modal-wide { width: min(1060px, calc(100vw - 48px)); }
-.modal-content.help-dialog { width: min(720px, calc(100vw - 32px)); }
-.modal-content .modal-heading { padding: 24px; gap: 16px; margin: 0; background: var(--surface); }
+.modal-content.article-revision-dialog { width: min(840px, calc(100vw - 32px)); }
+.modal-content.help-dialog { width: min(960px, calc(100vw - 32px)); }
+.modal-content .modal-heading { flex: none; min-width: 0; padding: 24px; gap: 16px; margin: 0; background: var(--surface); }
+.modal-content .modal-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .modal-content .modal-heading h2 { margin: 0; font: 600 20px/1.4 'Be Vietnam Pro', sans-serif; letter-spacing: normal; color: var(--ink); }
 .modal-content .modal-heading p { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted); max-width: 64ch; }
-.modal-content .modal-heading > .icon-button { width: 32px; height: 32px; min-width: 32px; margin: 0; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
-.modal-content > p { margin: 16px 24px; line-height: 1.7; font-size: 13px; }
-.modal-content .help-content { padding: 24px; }
+.modal-content .modal-heading > .icon-button { flex: none; width: 32px; height: 32px; min-width: 32px; margin: 0; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); }
+.modal-body { flex: 1 1 auto; min-width: 0; min-height: 0; padding: 24px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; overflow-wrap: anywhere; }
+.modal-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.modal-body > * { min-width: 0; max-width: 100%; }
+.modal-body > :first-child { margin-top: 0; }
+.modal-body > :last-child { margin-bottom: 0; }
+.modal-body > p { font-size: 13px; line-height: 1.7; }
+.modal-body :is(input, textarea, fieldset) { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.modal-body .form-stack { padding: 0; }
+.modal-body .modal-actions { flex-wrap: wrap; padding-bottom: 0; gap: 8px; }
+.modal-body .modal-actions > .button { white-space: normal; }
+.modal-body .newsroom-members > form { margin-top: 0; }
+.modal-body .member-add-row { flex-wrap: wrap; }
+.modal-body .member-add-row .newsroom-member-handle { flex-basis: 180px; }
+.modal-body .newsroom-start-steps > li { padding-inline: 0; }
+.modal-content .modal-body :is(.help-content, .source-details) { padding: 0; }
 .help-content ol { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 0; padding: 0; list-style: none; counter-reset: help-step; }
 .help-content ol > li { position: relative; margin: 0; padding: 0 0 0 32px; counter-increment: help-step; font-size: 12px; line-height: 1.7; }
 .help-content ol > li::before { content: counter(help-step, decimal-leading-zero); position: absolute; left: 0; top: 0; color: var(--accent-ink); font-size: 12px; font-weight: 600; }
@@ -117,17 +133,22 @@
 .invitation-empty > svg { color: var(--muted); }
 .invitation-empty h3 { font-size: 14px; font-weight: 600; }
 .invitation-empty p { max-width: 40ch; font-size: 13px; line-height: 1.7; color: var(--muted); }
-.modal-content .brand-tabs-toolbar { padding: 8px 24px 0; gap: 24px; margin: 0; }
-.modal-content .brand-profile-layout { padding: 24px; gap: 32px; grid-template-columns: 200px minmax(0, 1fr); }
-.modal-content .brand-profile-overview { padding: 0; top: 0; }
-.modal-content .brand-profile-layout .brand-form { padding: 0; border-left: 0; }
+.modal-content .brand-tabs-toolbar { padding: 0; gap: 24px; margin: 0; }
+.modal-content .brand-profile-layout { padding: 24px 0 0; gap: 32px; grid-template-columns: 200px minmax(0, 1fr); }
+.modal-content .brand-profile-overview { padding: 0; top: 0; display: flex; flex-direction: column; gap: 8px; min-height: 0; align-self: stretch; overflow: auto; }
+.modal-content .brand-profile-layout .brand-form { min-height: 0; padding: 0 8px 0 0; border-left: 0; overflow: auto; }
 .modal-content .brand-profile-layout .brand-form textarea { min-height: 112px; line-height: 1.7; }
 .modal-content .brand-profile-layout .brand-form label { gap: 8px; }
 .modal-content .brand-form .form-section-heading { padding-top: 24px; margin-top: 24px; }
 .modal-content .brand-form .form-section-heading:first-child { padding-top: 0; margin-top: 0; }
-.modal-content .brand-profile-layout .brand-form-footer { bottom: -1px; margin-top: 24px; padding: 16px 0; gap: 16px; }
-.modal-content .brand-form-footer .button { flex: none; }
-.modal-content .newsroom-deletion { margin: 24px; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.modal-content .modal-body:has(> .brand-profile-layout) { display: flex; flex-direction: column; overflow: hidden; }
+.modal-content .brand-tabs-toolbar { flex: none; }
+.modal-content .brand-profile-layout { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.brand-profile-actions { display: grid; gap: 12px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); }
+.brand-profile-actions > p { margin: 0; font-size: 12px; line-height: 1.7; color: var(--muted); }
+.brand-profile-actions > .error-inline { color: var(--red); }
+.brand-profile-actions > .button { width: 100%; }
+.modal-content .newsroom-deletion { margin: 24px 0 0; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
 .modal-content .newsroom-deletion h2 { font-size: 16px; }
 .modal-content .newsroom-deletion > p { margin-top: 8px; max-width: 64ch; font-size: 13px; line-height: 1.7; }
 .modal-content .newsroom-deletion-actions { margin-top: 24px; justify-content: start; }
@@ -170,9 +191,14 @@
   .profile-page-container .profile-user-card { padding: 0 0 16px; }
   .profile-workspace-details .workspace-stat-item { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .modal-content.modal-wide { width: calc(100vw - 24px); }
-  .modal-content .brand-profile-layout { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 24px; }
-  .modal-content .brand-profile-overview { position: static; }
-  .modal-content .brand-form-footer { flex-wrap: wrap; }
+  .modal-content { max-height: calc(100dvh - 24px); }
+  .modal-content .modal-heading, .modal-content .modal-body { padding: 16px; }
+  .modal-content .brand-profile-layout { grid-template-columns: minmax(0, 1fr); padding: 16px 0 0; gap: 24px; }
+  .modal-content .modal-body:has(> .brand-profile-layout) { display: block; overflow: auto; }
+  .modal-content .brand-profile-layout { overflow: visible; grid-template-rows: auto; }
+  .modal-content .brand-profile-overview { position: static; overflow: visible; }
+  .modal-content .brand-profile-layout .brand-form { padding: 0; overflow: visible; }
+  .brand-profile-actions { margin-top: 16px; }
   .help-content ol { grid-template-columns: minmax(0, 1fr); }
   .workspace-home .workspace-home-stage { padding-top: 24px; }
   .workspace-home .composer-setup-grid { grid-template-columns: minmax(0, 1fr); }

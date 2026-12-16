@@ -31,7 +31,7 @@ import {
   useBackgroundPromptJob,
 } from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
-import { sidebarIsPinned, type SidebarMode } from "./sidebarMode";
+import { readSidebarMode, sidebarIsPinned, sidebarPreferenceKey, type SidebarMode } from "./sidebarMode";
 import { useDrawerContent, useMobileDrawerFocus, useMobileViewport } from "./useMobileDrawer";
 import "./sidebar.css";
 
@@ -108,7 +108,7 @@ export default function WorkspaceSidebar({
 }: WorkspaceSidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>("auto");
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => readSidebarMode(username));
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const pinned = sidebarIsPinned(sidebarMode, !!articleControls);
@@ -120,7 +120,10 @@ export default function WorkspaceSidebar({
     : null;
 
   useEffect(() => {
-    setSidebarMode("auto");
+    setSidebarMode(readSidebarMode(username));
+  }, [username]);
+
+  useEffect(() => {
     setHovered(false);
     setKeyboardFocus(false);
     setSwitcherOpen(false);
@@ -242,18 +245,17 @@ export default function WorkspaceSidebar({
         </div>
         <div className="ws-sidebar-pinbar">
           <button type="button" className="ws-sidebar-pin" aria-pressed={pinned}
-            disabled={!articleControls}
-            aria-label={!articleControls ? "Thanh điều hướng luôn được ghim" : pinned ? "Bỏ ghim thanh điều hướng" : "Ghim thanh điều hướng"}
-            title={!articleControls ? "Thanh điều hướng luôn mở ở trang này" : pinned ? "Bỏ ghim và thu gọn thanh điều hướng" : "Ghim khi đọc và viết bài"}
+            aria-label={pinned ? "Bỏ ghim thanh điều hướng" : "Ghim thanh điều hướng"}
+            title={pinned ? "Bỏ ghim để tự thu gọn khi không dùng" : "Ghim để luôn mở thanh điều hướng"}
             onClick={(event) => {
-              if (!articleControls) return;
               const next = pinned ? "collapsed" : "pinned";
               setSidebarMode(next);
+              try { localStorage.setItem(sidebarPreferenceKey(username), next); } catch { /* Keep the current session usable if storage is unavailable. */ }
               setHovered(false);
               setSwitcherOpen(false);
               setKeyboardFocus(event.detail === 0);
             }}>
-            {articleControls && pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
+            {pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
           </button>
         </div>
       </div>
