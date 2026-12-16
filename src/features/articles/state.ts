@@ -40,6 +40,12 @@ export function readyToSubmit(article: Article) {
   return readyToReview(article) && !waitingForReview(article);
 }
 
+export function wordpressLabel(article: Article) {
+  const published = article.wordpressPublication;
+  if (!published) return null;
+  return published.current ? "Đã đăng WordPress" : "Bản trước đã đăng WordPress";
+}
+
 export function articleStateLabel(article: Article) {
   if (waitingForReview(article)) return article.status === 'published' ? 'Chờ duyệt làm mới' : 'Chờ duyệt';
   if (article.status === 'failed' && article.lastFailure?.code === 'user_stopped')

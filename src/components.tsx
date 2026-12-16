@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { Article, Status } from "./types";
-import { articleStateLabel } from "./features/articles/state";
+import { articleStateLabel, wordpressLabel } from "./features/articles/state";
 
 export const statusLabels: Record<Status, string> = {
   draft: "Bản nháp",
@@ -63,6 +63,18 @@ export function StatusTag({
       ) : (
         <span className="status-dot" />
       )}
+      {label}
+    </span>
+  );
+}
+export function WordPressTag({ article }: { article: Article }) {
+  const label = wordpressLabel(article);
+  if (!label) return null;
+  return (
+    <span
+      className={`status-tag status-wordpress ${article.wordpressPublication?.current ? "is-current" : "is-previous"}`}
+    >
+      <span className="status-dot" />
       {label}
     </span>
   );
@@ -288,7 +300,10 @@ export function ArticleTable({
                   </button>
                 </td>
                 <td data-label="Trạng thái">
-                  <StatusTag status={article.status} article={article} />
+                  <span className="status-stack">
+                    <StatusTag status={article.status} article={article} />
+                    <WordPressTag article={article} />
+                  </span>
                 </td>
                 <td data-label="Việc cần làm">
                   <span

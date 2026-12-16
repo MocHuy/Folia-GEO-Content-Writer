@@ -399,6 +399,21 @@
   background: var(--accent-pale);
   color: var(--accent-ink);
 }
+.status-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+.status-tag.status-wordpress.is-current {
+  background: var(--surface-cool);
+  color: var(--green);
+}
+.status-tag.status-wordpress.is-previous {
+  background: var(--paper-warm);
+  color: var(--amber);
+}
 .article-list-table .verification-summary {
   display: block;
   overflow: hidden;

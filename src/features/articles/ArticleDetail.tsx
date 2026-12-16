@@ -42,6 +42,7 @@ import SourceManager from "../research/SourceManager";
 import {
   Modal,
   StatusTag,
+  WordPressTag,
   isRunning,
 } from "../../components";
 import type { Article, OutlinePlan, Source } from "../../types";
@@ -927,6 +928,7 @@ export default function ArticleDetail({
                 <h1>{article.title}</h1>
                 <div className="article-meta">
                   <StatusTag status={article.status} article={article} />
+                  <WordPressTag article={article} />
                   <span>Bản {article.contentVersion ?? 0}</span>
                   {!live && <span className="engine-label">Dữ liệu mẫu</span>}
                   {article.status === "published" && article.approvalCurrent && (
