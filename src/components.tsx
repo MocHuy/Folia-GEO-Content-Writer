@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -122,6 +122,22 @@ export function Modal({
 }) {
   const wasOpen = useRef(false);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const pickerEscape = (event: KeyboardEvent) => {
+      const select = event.target instanceof HTMLElement ? event.target.closest('select') : null;
+      if (event.key === 'Escape' && select instanceof HTMLSelectElement &&
+          select.closest('[role="dialog"]') === content.current &&
+          CSS.supports('selector(select:open)') && select.matches(':open')) {
+        // Let the browser close its picker before Radix's document capture listener.
+        // Preventing default here would leave the native picker open.
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', pickerEscape, true);
+    return () => window.removeEventListener('keydown', pickerEscape, true);
+  }, [open]);
   if (open && !wasOpen.current) {
     previousFocus.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -132,8 +148,22 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="modal-overlay" />
         <Dialog.Content
+          ref={content}
           className={`modal-content ${wide ? "modal-wide" : ""} ${className}`}
           {...(description === "" ? { "aria-describedby": undefined } : {})}
+          onEscapeKeyDown={(event) => {
+            // Keep a dialog's Escape from also activating page-level shortcuts.
+            event.stopPropagation();
+            if (event.defaultPrevented) return;
+            const target = event.target;
+            const disclosure = target instanceof HTMLElement ? target.closest('details[open]') : null;
+            const summary = disclosure?.querySelector<HTMLElement>(':scope > summary');
+            if (disclosure instanceof HTMLDetailsElement && summary?.getClientRects().length) {
+              event.preventDefault();
+              disclosure.open = false;
+              summary.focus({ preventScroll: true });
+            }
+          }}
           onCloseAutoFocus={(event) => {
             if (onCloseAutoFocus) {
               onCloseAutoFocus(event);
@@ -142,7 +172,7 @@ export function Modal({
             const target = previousFocus.current?.isConnected ? previousFocus.current : fallbackFocus?.current;
             if (target) {
               event.preventDefault();
-              target.focus();
+              target.focus({ preventScroll: true });
             }
           }}
         >
@@ -155,11 +185,13 @@ export function Modal({
                 </Dialog.Description>
               )}
             </div>
-            <Dialog.Close className="icon-button" aria-label="Đóng">
+            <Dialog.Close className="icon-button" aria-label="Đóng" title="Đóng (Esc)">
               <X size={19} />
             </Dialog.Close>
           </div>
-          {children}
+          <div className="modal-body" tabIndex={0} role="region" aria-label={`Nội dung ${title}`}>
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

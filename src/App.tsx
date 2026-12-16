@@ -19,6 +19,7 @@ import { useWorkspace } from "./app/useWorkspace";
 import Home from "./features/public/Home";
 import SampleArticle from "./features/public/SampleArticle";
 import WorkspaceHome from "./features/dashboard/WorkspaceHome";
+import UserGuide from "./features/dashboard/UserGuide";
 import Articles, { type ArticleListState } from "./features/articles/Articles";
 import ArticleDetail, {
   type ArticleSidebarActions,
@@ -364,7 +365,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setHelpOpen(false);
+      if (event.defaultPrevented || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const editing = (event.target as HTMLElement).closest(
         "input, textarea, select, [contenteditable]",
       );
@@ -899,49 +900,13 @@ export default function App() {
         onOpenChange={setHelpOpen}
         title="Sử dụng Folia"
         className="help-dialog"
-        description="Tìm tòa soạn, cộng tác và làm việc với bài viết."
       >
-        <div className="help-content">
-          <ol>
-            <li><strong>Tòa soạn.</strong> Tạo không gian mới hoặc mở tòa soạn bạn đã tham gia.</li>
-            <li><strong>Cộng tác.</strong> Xem các bài đang làm cùng thành viên khác.</li>
-            <li>
-              <strong>Tạo bài viết.</strong> Nhập chủ đề và nguồn nghiên cứu để Folia tạo bản thảo.
-            </li>
-            <li>
-              <strong>Đọc và đối chiếu.</strong> Mở câu cần xử lý để xem bằng
-              chứng và nguồn tương ứng.
-            </li>
-            <li>
-              <strong>Sửa và kiểm lại.</strong> Mở Dàn ý và nội dung để sửa bài, hoặc bôi đen một đoạn và gửi nhận xét cho AI.
-            </li>
-            <li>
-              <strong>Duyệt bản đủ điều kiện.</strong> Bài lên trang thử nghiệm
-              local hoặc tiếp tục luồng xuất bản WordPress khi đủ điều kiện.
-            </li>
-          </ol>
-          <div className="help-shortcuts">
-            {(user.role === "writer" || user.role === "owner") && <span>
-              <kbd>N</kbd>Tạo bài
-            </span>}
-            <span>
-              <kbd>Ctrl K</kbd>Tìm bài
-            </span>
-            <span>
-              <kbd>Esc</kbd>Đóng hộp thoại
-            </span>
-          </div>
-          {workspaceEnabled && (user.role === "writer" || user.role === "owner") && <button
-            className="button button-primary full-width"
-            onClick={() => {
-              setHelpOpen(false);
-              if (room) navigate("home");
-              else navigateDesk("articles/new");
-            }}
-          >
-            Tạo bài viết <ArrowRight size={16} />
-          </button>}
-        </div>
+        <UserGuide canCreateArticle={workspaceEnabled && (user.role === "writer" || user.role === "owner")}
+          onCreateArticle={() => {
+            setHelpOpen(false);
+            if (room) navigate("home");
+            else navigateDesk("articles/new");
+          }}/>
       </Modal>
       {toast && (
         <div role="status" className="toast">

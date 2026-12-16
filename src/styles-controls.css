@@ -133,12 +133,12 @@ body option { background: var(--surface); color: var(--ink); }
 .article-refresh-diff > div > span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--muted); }
 .refresh-evidence { margin-top: 8px; }
 .refresh-evidence blockquote { border-left: 2px solid var(--line); margin: 8px 0; padding-left: 8px; }
-.modal-content > .article-refresh-panel { padding: 0; border: 0; margin: 0; background: transparent; }
-.modal-content > .article-refresh-panel > summary { display: none; }
-.modal-content > .article-refresh-panel .form-stack { margin-top: 0; }
-.modal-content > .article-refresh-panel fieldset { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; padding: 12px; }
-.modal-content > .article-refresh-panel fieldset label { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; font-size: 12px; }
-.modal-content > .article-refresh-panel input[type='checkbox'] { min-height: 16px; width: 16px; margin-top: 2px; }
+.modal-body > .article-refresh-panel { padding: 0; border: 0; margin: 0; background: transparent; }
+.modal-body > .article-refresh-panel > summary { display: none; }
+.modal-body > .article-refresh-panel .form-stack { margin-top: 0; }
+.modal-body > .article-refresh-panel fieldset { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+.modal-body > .article-refresh-panel fieldset label { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; font-size: 12px; }
+.modal-body > .article-refresh-panel input[type='checkbox'] { min-height: 16px; width: 16px; margin-top: 2px; }
 .refresh-analysis-disclosure { padding-top: 16px; border-top: 1px solid var(--line); margin-top: 20px; }
 .refresh-analysis-disclosure summary { cursor: pointer; font-size: 12px; }
 .refresh-analysis-disclosure p { color: var(--muted); margin: 10px 0; line-height: 1.6; font-size: 12px; }

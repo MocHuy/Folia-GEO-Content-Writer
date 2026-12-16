@@ -60,4 +60,14 @@ Server E2E dùng thư mục database tạm trong `.local/e2e`; giữ cổng 3101
 - Huy cùng nhóm chốt chính sách Solo/Team, quyền `canPublish` và ngoại lệ tự duyệt của owner.
 - Dùng ClaimReport/Editor thật từ N3/N4, đúng revision/hash/policy, thay cho báo cáo fixture trong test.
 - Chạy PostgreSQL/Docker và kiểm persistence/restart bằng cấu hình test riêng; test PostgreSQL hiện bị skip khi thiếu `FOLIO_TEST_POSTGRES_URL`.
-- Site WordPress thử nghiệm: kiểm OAuth, draft/publish/update, giữ JSON-LD, audit và khôi phục sau mất phản hồi. Các kết quả offline không thay thế bước này.
+- Site WordPress thử nghiệm: đã kiểm OAuth, tạo nháp, xác nhận và xuất bản công khai, audit ở lượt nghiệm thu bên dưới. Cập nhật bài, giữ JSON-LD nhúng và khôi phục sau mất phản hồi chưa kiểm trên site thật.
+
+## Nghiệm thu trên WordPress.com, 14/12/2026
+
+- Site `geofolia.wordpress.com`, ID site `258907904`. Chủ tòa soạn kết nối lại OAuth và thao tác với quyền `canPublish`.
+- Bài Folia `055d05d0-e122-4495-b293-a6b4314b81bb`, bản 8: **Dấu hiệu đất trong chậu khô đủ để tưới nước cho cây**. Bản gửi `01733d05-5d6d-4672-b24d-4860f9702953` và quyết định duyệt `2db0aebd-3ff7-4ea2-b4a9-ea0c39636b18` không đổi. Folia giữ trạng thái `review`; trạng thái công khai thuộc WordPress.
+- Job `draft` và `publish` đều `succeeded` trên cùng ID WordPress **12**. Chỉ lập yêu cầu công khai sau khi Folia đọc lại và xác minh bản nháp. Job `publish` chờ chủ tòa soạn xác nhận đúng đích và lý do, rồi bấm gửi riêng. Audit có người thao tác, thời điểm và URL.
+- [Bài công khai](https://geofolia.wordpress.com/2026/12/14/folio-20d67beec74346240c214cda/): GET không đăng nhập trả HTTP 200, đúng tiêu đề, đủ 5 câu hỏi FAQ, có nhãn AI và marker trùng payload. Giữ bài công khai. Bản quay chỉ ẩn tài khoản Folia, không che thông tin tác giả trên WordPress. Theme hiện không hiện dòng tên tác giả dưới tiêu đề.
+- `WORDPRESS_EMBED_JSONLD=false`: payload nháp và công khai đều không kèm JSON-LD. Folia vẫn kiểm gate và lưu JSON-LD hợp lệ (`schema-2fe0b66c4e1268a9714ae6fc32e9c1cca4181c1d9b4e2a150c72825f330704ca`). JSON-LD do WordPress tạo trong phần `head` của trang không phải JSON-LD gửi từ Folia.
+- Video `.local/demo/uc10-demo.mp4`, phụ đề `.local/demo/uc10-demo.srt`, bằng chứng `.local/demo/uc10-result.json`. Video dài 2:05, 1440×900, phụ đề tiếng Việt in sẵn, không âm thanh. Đã cắt khoảng chờ; giữ hai lần bấm xác nhận công khai và kết quả thực. Các tệp nằm ngoài Git.
+- Mất phản hồi, đối soát, từ chối nội dung và sai domain được kiểm bằng dữ liệu offline, không tái hiện lỗi trên bài thật. Eval UC-10 offline đạt 3/3, không gọi provider. Nhóm 71 test WordPress/xuất bản, build và lint UI đạt. `npm test` toàn repo: 2499 đạt, 7 lỗi, 3 bỏ qua; không tính là đạt toàn bộ.

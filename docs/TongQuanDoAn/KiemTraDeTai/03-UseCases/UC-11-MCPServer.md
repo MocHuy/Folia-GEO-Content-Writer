@@ -2,6 +2,8 @@
 
 Ngày đối chiếu: 27/10/2026. Nguồn: [PDF đề tài, trang 17-18](../../../doc/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf). Mảng chính: **K6 - Multi-agent/MCP; K8 - Security, observability**. PDF ghi bản nháp v1; ưu tiên rubric v3 khi khác nhau. Không quy đổi nhận định này thành điểm UC.
 
+> Mục 2 đến 5 ghi hiện trạng tại ngày đối chiếu, không phải kết quả demo hiện tại. Xem [Đợt E: kịch bản và bảng bằng chứng UC-11](../../../members/huunghiac/E-mcp.md) để biết phần đã kiểm qua MCP và giới hạn còn lại.
+
 ## 1. Yêu cầu của đề
 
 Nhóm đóng gói hệ thống thành MCP server tên ví dụ `geo-tools`:
