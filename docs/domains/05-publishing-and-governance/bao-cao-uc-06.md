@@ -1,6 +1,6 @@
-# Đợt C — Rà soát và đánh giá UC-06
+# Báo cáo UC-06: Schema markup JSON-LD
 
-Ngày: 15/11/2026. Tài liệu đối chiếu: [UC-06](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-06-SchemaMarkupJSON-LD.md). Đây là kết quả offline với dữ liệu mẫu, không phải nghiệm thu model hoặc CMS thật.
+Ngày: 15/11/2026. Tài liệu đối chiếu: [UC-06](../../archive/initial-analysis/KiemTraDeTai/03-UseCases/UC-06-SchemaMarkupJSON-LD.md). Đây là kết quả offline với dữ liệu mẫu, không phải nghiệm thu model hoặc CMS thật.
 
 ## Luồng và phạm vi
 

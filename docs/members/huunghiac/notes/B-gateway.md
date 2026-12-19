@@ -4,7 +4,7 @@ Ngày: 15/11/2026. Phạm vi là cấu hình, hợp đồng `Client.json` và x�
 
 ## Cấu hình và điểm tích hợp
 
-- Chat đi qua `configured_client` / `Client`: `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL`; các tùy chọn model, endpoint và giới hạn mô tả tại [cấu hình LLM](../../architecture/llm-providers.md). `API_KEY` dùng chung cho các endpoint chat được cấu hình; chỉ khai báo endpoint tin cậy.
+- Chat đi qua `configured_client` / `Client`: `LLM_PROVIDER`, `BASE_URL`, `API_KEY`, `MODEL`; các tùy chọn model, endpoint và giới hạn mô tả tại [cấu hình LLM](../../../architecture/llm-providers.md). `API_KEY` dùng chung cho các endpoint chat được cấu hình; chỉ khai báo endpoint tin cậy.
 - Embedding Upstage dùng `UPSTAGE_API_KEY`, độc lập với khóa chat. Không dùng khóa này để tự cấu hình chat và ngược lại.
 - CLI `backend.tools.trials.brief_trial`, `backend.tools.trials.prompt_trial`, `backend.tools.trials.semantic_dedup_trial` có cấu hình Upstage riêng trong môi trường tiến trình (`UPSTAGE_API_KEY`, `UPSTAGE_MODEL`, `UPSTAGE_BASE_URL` tùy lệnh); không mặc định chuyển sang bộ biến chat. Không giả định các CLI này tự đọc `.env`.
 - Các caller và workflow giữ hợp đồng `Client.json(system, user, schema, name, maxTokens=...)`; hỗ trợ chuyển model qua registry và budget theo workflow. Rà code cùng các test tích hợp được liệt kê bên dưới; không suy diễn rằng mọi luồng N2/N3/N4/N5 đã được nghiệm thu đầu cuối.
@@ -34,7 +34,7 @@ Thay các giá trị bằng cấu hình thực tế khi chạy thật; không co
 | Secret | Test lỗi HTTP/diagnostic và CLI với secret giả; không kết luận tuyệt đối về mọi log hoặc provider thật. |
 | Caller | Test schema/workflow integration, N4 live adapter, N5 schema, N2 prompt/brief và embedding bằng đầu vào/transport giả lập. |
 
-Không phát hiện lỗi Gateway có thể tái hiện từ bộ kiểm thử đã chạy nên không thay đổi hành vi code. Đã sửa hai mô tả sai trong [tài liệu platform](../../platform/llm-gateway.md): tự fallback sang stub và chữ ký `ai_client.generate`.
+Không phát hiện lỗi Gateway có thể tái hiện từ bộ kiểm thử đã chạy nên không thay đổi hành vi code. Đã sửa hai mô tả sai trong [tài liệu platform](../../../platform/llm-gateway.md): tự fallback sang stub và chữ ký `ai_client.generate`.
 
 ## Cách chạy lại trên PowerShell
 

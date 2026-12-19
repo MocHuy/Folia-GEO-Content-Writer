@@ -12,13 +12,13 @@
 
 | File | Phần phụ trách |
 | --- | --- |
-| [NewsroomMembers.tsx](../../../src/features/newsrooms/members/NewsroomMembers.tsx) | Nút Thành viên, hộp thoại gửi lời mời và quản lý quyền thành viên. |
-| [InvitationNotifications.tsx](../../../src/features/newsrooms/members/InvitationNotifications.tsx) | Chuông, số lời mời, danh sách thông báo và thao tác phản hồi. |
-| [newsroom-members.css](../../../src/features/newsrooms/members/newsroom-members.css) | CSS của khu vực thành viên, dấu `@` trước ô nhập và thông báo. |
-| [App.tsx](../../../src/App.tsx) | Gắn chuông vào thanh đầu trang, nút Thành viên vào màn hình bài viết và điều hướng sau khi chấp nhận. |
-| [Newsrooms.tsx](../../../src/features/dashboard/Newsrooms.tsx), [Profile.tsx](../../../src/features/dashboard/Profile.tsx), [WorkspaceHome.tsx](../../../src/features/dashboard/WorkspaceHome.tsx) | Gắn nút trên danh sách tòa soạn, hiện vai trò Cộng tác viên và dẫn đến tên tài khoản trong Hồ sơ. |
-| [dashboard.css](../../../src/features/dashboard/dashboard.css) | Bỏ kiểu trình bày của nút sao chép tên tài khoản cũ trên Trang chủ. |
-| [newsrooms.py](../../../backend/domains/newsroom/service.py) | Tìm người nhận theo tên tài khoản, lưu lời mời và kiểm quyền trước khi tạo membership. |
+| [NewsroomMembers.tsx](../../../../src/features/newsrooms/members/NewsroomMembers.tsx) | Nút Thành viên, hộp thoại gửi lời mời và quản lý quyền thành viên. |
+| [InvitationNotifications.tsx](../../../../src/features/newsrooms/members/InvitationNotifications.tsx) | Chuông, số lời mời, danh sách thông báo và thao tác phản hồi. |
+| [newsroom-members.css](../../../../src/features/newsrooms/members/newsroom-members.css) | CSS của khu vực thành viên, dấu `@` trước ô nhập và thông báo. |
+| [App.tsx](../../../../src/App.tsx) | Gắn chuông vào thanh đầu trang, nút Thành viên vào màn hình bài viết và điều hướng sau khi chấp nhận. |
+| [Newsrooms.tsx](../../../../src/features/dashboard/Newsrooms.tsx), [Profile.tsx](../../../../src/features/dashboard/Profile.tsx), [WorkspaceHome.tsx](../../../../src/features/dashboard/WorkspaceHome.tsx) | Gắn nút trên danh sách tòa soạn, hiện vai trò Cộng tác viên và dẫn đến tên tài khoản trong Hồ sơ. |
+| [dashboard.css](../../../../src/features/dashboard/dashboard.css) | Bỏ kiểu trình bày của nút sao chép tên tài khoản cũ trên Trang chủ. |
+| [newsrooms.py](../../../../backend/domains/newsroom/service.py) | Tìm người nhận theo tên tài khoản, lưu lời mời và kiểm quyền trước khi tạo membership. |
 
 ## Kiểm thử với hai tài khoản
 

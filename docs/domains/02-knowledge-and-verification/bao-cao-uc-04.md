@@ -1,6 +1,6 @@
 # Báo cáo UC-04: Kiểm chứng từng khẳng định và vòng sửa bài
 
-Cập nhật ngày 13/12/2026, theo code hiện có trong workspace, gồm cả thay đổi chưa commit. Nội dung dùng để cập nhật các mục 2.6.4, 2.6.5, 2.7.1, 2.7.3, 2.9.2, 3.4 và phần UC-04 của mục 4.4.4 trong báo cáo Word. Kiến trúc kho nguồn và pipeline nghiên cứu được trình bày trong [bcuc2.md](bcuc2.md).
+Cập nhật ngày 13/12/2026, theo code hiện có trong workspace, gồm cả thay đổi chưa commit. Nội dung dùng để cập nhật các mục 2.6.4, 2.6.5, 2.7.1, 2.7.3, 2.9.2, 3.4 và phần UC-04 của mục 4.4.4 trong báo cáo Word. Kiến trúc kho nguồn và pipeline nghiên cứu được trình bày trong [bao-cao-uc-02.md](bao-cao-uc-02.md).
 
 ## 2.6.4. Tác tử, đầu vào và đầu ra
 
@@ -211,10 +211,10 @@ UC-04 đã có báo cáo từng claim, kiểm trích dẫn, quy tắc tier và c
 
 Cần bổ sung kết quả model thật trên đủ 40 ca đã kiểm chéo nhãn, năm tình huống bài theo đề bài, trace hai lượt kiểm và bản sửa cuối. Chỉ khi đã kiểm bản sửa cuối mới có thể báo “còn 0 câu số liệu chưa đạt”. Phải ghi model, provider, phiên bản dataset/code, cấu hình, token, thời gian và chi phí của từng lượt; các phép đo model này chưa có trong tập minh chứng dùng cho báo cáo này. Đánh giá trước/sau cần cùng tập ca và cách chấm, không đổi bộ dữ liệu rồi gọi đó là cải tiến.
 
-Nguồn kết quả: [bộ 40 ca](../../../.local/report-uc2-uc4-evidence/uc04-full.json), [bộ 5 ca đại diện](../../../.local/report-uc2-uc4-evidence/uc04-representative.json), [BM25 bổ sung](../../../.local/report-uc2-uc4-evidence/knowledge-bm25.json), [eval nhỏ](../../../.local/report-uc2-uc4-evidence/npm-eval.json). File `.local/` là minh chứng trên máy hiện tại và được Git bỏ qua; cần lưu kèm bản mã đã chốt khi nộp.
+Nguồn kết quả: `.local/report-uc2-uc4-evidence/uc04-full.json` (bộ 40 ca, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-evidence/uc04-representative.json` (bộ 5 ca đại diện, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-evidence/knowledge-bm25.json` (BM25 bổ sung, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-evidence/npm-eval.json` (eval nhỏ, tệp cục bộ ngoài Git). File `.local/` là minh chứng trên máy hiện tại và được Git bỏ qua; cần lưu kèm bản mã đã chốt khi nộp.
 
 Nguồn cách chấm: [factcheck_eval_metrics.py](../../../backend/domains/knowledge/factcheck_eval_metrics.py), [factcheck_evaluation.py](../../../backend/domains/knowledge/factcheck_evaluation.py), [uc04.json](../../../evals/knowledge/miniweb/uc04.json). Yêu cầu đối chiếu: [đề bài, mục UC-04](../../TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf).
 
 ### Kiểm tra trong lần cập nhật báo cáo
 
-`npm run lint:ui` đạt, 0 lỗi. `npm run eval` hoàn tất với mã thoát 0 và không gọi provider, nhưng bộ dò injection vẫn bỏ sót 1 ca; mã thoát không thay cho việc đọc từng metric. Nhóm 61 test liên quan đến Miniweb, bằng chứng đa nguồn, ngân sách ngữ cảnh, uy tín, hồ sơ thương hiệu, injection và sửa claim đều đạt. Đây là kiểm thử hợp đồng bằng stub/offline, không phải 61 ca đo chất lượng model và không đại diện toàn bộ `npm test`. Log: [test liên quan](../../../.local/report-uc2-uc4-tests.log), [eval](../../../.local/report-uc2-uc4-npm-eval.log).
+`npm run lint:ui` đạt, 0 lỗi. `npm run eval` hoàn tất với mã thoát 0 và không gọi provider, nhưng bộ dò injection vẫn bỏ sót 1 ca; mã thoát không thay cho việc đọc từng metric. Nhóm 61 test liên quan đến Miniweb, bằng chứng đa nguồn, ngân sách ngữ cảnh, uy tín, hồ sơ thương hiệu, injection và sửa claim đều đạt. Đây là kiểm thử hợp đồng bằng stub/offline, không phải 61 ca đo chất lượng model và không đại diện toàn bộ `npm test`. Log: `.local/report-uc2-uc4-tests.log` (test liên quan, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-npm-eval.log` (eval, tệp cục bộ ngoài Git).

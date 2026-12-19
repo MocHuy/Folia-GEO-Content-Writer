@@ -8,7 +8,7 @@
 
 ---
 
-**Bàn giao N6** [N6.4 · Biên tập và vòng đời bài viết](../../project/n6-ban-giao-nghiep-vu.md) · [Báo cáo cá nhân](../../members/MocHuy/README.md)
+**Bàn giao N6:** [Phân công N6](../../README.md#phân-công-n6) · [Báo cáo UC-05](bao-cao-uc-05.md) · [Báo cáo UC-09](bao-cao-uc-09.md) · [Hồ sơ cá nhân `MocHuy`](../../members/MocHuy/README.md)
 
 Khi bàn giao UC-05 và UC-09, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
 

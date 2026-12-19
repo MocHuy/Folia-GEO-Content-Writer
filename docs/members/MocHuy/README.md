@@ -1,59 +1,39 @@
-# Không gian Làm việc: Lai Mộc Huy
+# Hồ sơ bàn giao: Lai Mộc Huy (`MocHuy`)
 
-- **GitHub Username:** `MocHuy`
-- **Domain Nghiệp vụ Chính:** **4. Editorial & Lifecycle**
-- **Use Cases Phụ trách Chính:**
-  - **UC-05:** Editor SEO-GEO độc lập (Editorial Critic Agent)
-  - **UC-09:** Lịch nội dung và bộ nhớ dài hạn (Content Lifecycle & Queue)
-- **Hạ tầng Chung Quản lý (Platform Ownership):**
-  - **Storage Engine:** [`backend/storage/workspace.py`](../../../backend/storage/workspace.py)
-  - **Server Approval Gate:** [`backend/agent/content.py`](../../../backend/agent/content.py)
-  - **Contract Specifications:** [`backend/domains/publishing/contracts.py`](../../../backend/domains/publishing/contracts.py)
-  - **Frontend Integration Lead:** Điều phối toàn bộ luồng kết nối giữa giao diện React và Backend API.
+- **Phụ trách chính:** Domain 4 — Biên tập và Vòng đời bài viết (`UC-05`, `UC-09`)
+- **Hạ tầng dùng chung:** Lưu trữ (`backend/storage/workspace.py`), Chốt chặn duyệt phía máy chủ (`backend/agent/content.py`), Hợp đồng dữ liệu (`backend/domains/publishing/contracts.py`)
+- **Điều phối tích hợp:** Kiến trúc Frontend/Backend (`src/App.tsx`, `backend/app.py`), luồng mời thành viên tòa soạn, khu quản trị và tổng hợp N6.6
 
 ---
 
-## Giao diện phụ trách
+## 1. Báo cáo UC và kết quả kiểm thử
 
-Luồng mời người dùng vào cùng tòa soạn, từ gửi lời mời và chọn vai trò đến nhận thông báo và chấp nhận tham gia. [Mời thành viên](../../../src/features/newsrooms/members/NewsroomMembers.tsx) · [Thông báo lời mời](../../../src/features/newsrooms/members/InvitationNotifications.tsx)
-
-## Bàn giao N6.4
-
-Phạm vi UC-05 và UC-09. Xem [công việc và cách kiểm thử N6](../../project/n6-ban-giao-nghiep-vu.md) và cập nhật [bản đồ mã nguồn của domain](../../domains/04-editorial-and-lifecycle/README.md).
-
-Ghi một dòng cho mỗi UC khi bàn giao. Nêu bước còn thiếu đối với luồng đang làm dở.
-
-| Use case | Luồng đã rà và phần đã sửa | Thao tác hoặc lệnh kiểm thử và kết quả | PR |
+| Use case | Phạm vi đã triển khai | Kết quả kiểm thử (offline / model) | Báo cáo chuẩn |
 | --- | --- | --- | --- |
-| UC-05 | Tách bộ chấm vào domain editorial. Bổ sung bài cà phê và đối chiếu vị trí lỗi. [Báo cáo UC-05](../../domains/04-editorial-and-lifecycle/bao-cao-uc-05.md) | 11/11 bài khớp luật offline. | |
-| UC-09 | Lịch 4 tuần, checkpoint từng bài, dấu mốc khởi động lại và eval ghi nhớ qua các phiên lưu, sửa, xóa. [Báo cáo UC-09](../../domains/04-editorial-and-lifecycle/bao-cao-uc-09.md) | 8/8 ca offline, gồm tắt tiến trình thật giữa bài thứ ba. | |
+| **UC-05** | Tách bộ chấm độc lập 15 tiêu chí SEO/GEO (`Bé Cám`) vào `backend/domains/editorial/`, kiểm 8-gram ≤ 5%, đối chiếu đúng vị trí lỗi trên giao diện | **11/11 bài** khớp luật offline (10 bài cài lỗi + 1 bài đối chứng); lượt model Pro đồng thuận **56/66** nhãn dự kiến, chỉ đúng vị trí **5/8** lỗi đọc hiểu | [Báo cáo UC-05](../../domains/04-editorial-and-lifecycle/bao-cao-uc-05.md) |
+| **UC-09** | Lịch nội dung 4 tuần từ bộ prompt UC-01, checkpoint từng bài, khôi phục sau tắt tiến trình và bộ nhớ thương hiệu qua nhiều phiên viết | **8/8 ca offline** (gồm ca tắt tiến trình thật giữa bài 3/8); lượt model ghi nhớ đạt **3/3 phiên** | [Báo cáo UC-09](../../domains/04-editorial-and-lifecycle/bao-cao-uc-09.md) |
 
-## 1. Bản đồ Mã nguồn Phụ trách
+## 2. Đóng góp chính theo hạng mục
 
-| Thành phần | Vị trí File | Trách nhiệm Nghiệp vụ |
-|---|---|---|
-| **Editor Agent Core** | [`backend/domains/editorial/editor.py`](../../../backend/domains/editorial/editor.py) | Bé Cám chấm toàn bài theo rubric và chỉ vị trí cần sửa. |
-| **Linting Validators** | [`backend/domains/editorial/validators.py`](../../../backend/domains/editorial/validators.py) | Kiểm luật bản thảo, gồm trùng lặp 8-gram, cấu trúc Answer-First và FAQ. |
-| **Lifecycle & Queue State** | [`backend/agent/content.py`](../../../backend/agent/content.py), [`backend/storage/workspace.py`](../../../backend/storage/workspace.py) | Quản lý chuyển đổi trạng thái bài viết (`draft`, `writing`, `review`, `published`) và tính toán `queueTotals`. |
-| **Frontend Articles & Queue** | [`src/features/articles/Articles.tsx`](../../../src/features/articles/Articles.tsx), [`src/features/dashboard/WorkspaceHome.tsx`](../../../src/features/dashboard/WorkspaceHome.tsx) | Danh sách bài viết theo hàng đợi trạng thái, bộ lọc tìm kiếm và tổng quan workspace. |
-| **Editor Inspector UI** | [`src/features/articles/ArticleDetail.tsx`](../../../src/features/articles/ArticleDetail.tsx) (Editor Tab) | Panel hiển thị chi tiết 15 tiêu chí kiểm định, thanh điểm số tổng thể và cảnh báo vi phạm. |
+| Hạng mục | Mô tả phần việc | Mã nguồn chính |
+| --- | --- | --- |
+| **Editor SEO-GEO (UC-05)** | Tác tử chấm độc lập Bé Cám, kiểm 15 tiêu chí, thuật toán trùng 8-gram và giao diện đối chiếu vị trí lỗi | [`backend/domains/editorial/editor.py`](../../../backend/domains/editorial/editor.py), [`validators.py`](../../../backend/domains/editorial/validators.py), [`similarity.py`](../../../backend/domains/editorial/similarity.py) |
+| **Lịch nội dung & Bộ nhớ (UC-09)** | Quản lý lịch 4 tuần, hàng đợi `queueTotals`, checkpoint khôi phục và bộ nhớ quy tắc biên tập | [`backend/domains/editorial/content_calendar.py`](../../../backend/domains/editorial/content_calendar.py), [`brand_memory.py`](../../../backend/domains/editorial/brand_memory.py), [`backend/storage/workspace.py`](../../../backend/storage/workspace.py) |
+| **Mời thành viên & Khu quản trị** | Luồng gửi lời mời/nhận thông báo/phân quyền tòa soạn; trang quản trị người dùng, agent, nhật ký và đánh giá UC | [`src/features/newsrooms/members/`](../../../src/features/newsrooms/members/), [`src/features/admin/`](../../../src/features/admin/), [`backend/core/operations.py`](../../../backend/core/operations.py) |
+| **Trải nghiệm biên tập & Tích hợp N6.6** | Luồng khởi tạo 5 bước & sinh câu hỏi nền, cổng 30 câu hỏi, 6 mascot tác tử, nút Dừng/Viết tiếp/Viết lại theo dàn ý, đồng hồ tiến độ, tối ưu pipeline và chuẩn hóa tài liệu/evals | [`src/App.tsx`](../../../src/App.tsx), [`src/features/articles/`](../../../src/features/articles/), [`src/features/dashboard/`](../../../src/features/dashboard/), [`docs/UI_RULES.md`](../../UI_RULES.md) |
 
----
+## 3. Mục lục tài liệu và ghi chú cá nhân
 
-## 2. Kế hoạch Học tập & Ôn tập Bảo vệ
+- **Tài liệu domain:** [Tổng quan Domain 4](../../domains/04-editorial-and-lifecycle/README.md) · [Báo cáo UC-05](../../domains/04-editorial-and-lifecycle/bao-cao-uc-05.md) · [Báo cáo UC-09](../../domains/04-editorial-and-lifecycle/bao-cao-uc-09.md)
+- **Ghi chú & báo cáo chuyên đề:**
+  - [Hoàn thiện luồng biên tập đầu cuối và giao diện Folia](notes/bao-cao-luong-bien-tap-va-giao-dien.md)
+  - [Khu quản trị Folia](notes/bao-cao-khu-quan-tri.md)
+  - [Luồng mời cộng tác viên tòa soạn](notes/bao-cao-loi-moi-toa-soan.md)
+  - [Tổ chức thư mục evals](notes/bao-cao-to-chuc-evals.md)
+  - [Cải thiện eval UC-05 và UC-09 (N6.4)](notes/bao-cao-cai-thien-eval-n6-4.md)
 
-1. **Hiểu sâu 15 tiêu chí kiểm định SEO/GEO:** Nắm vững từng quy tắc kiểm duyệt, đặc biệt là thuật toán đếm chuỗi trùng lặp 8-gram để phát hiện dấu hiệu đạo văn hoặc lặp từ.
-2. **Hiểu vai trò của Tác tử Độc lập (Independent Critic):** Giải thích tại sao Editor không thể là một phần trong prompt của Writer Agent mà bắt buộc phải chạy riêng biệt để đảm bảo tính khách quan.
-3. **Hiểu quản trị hàng đợi trạng thái (State Lifecycle):** Giải thích cách tính toán `queueTotals` và mối liên kết giữa trạng thái bài viết với Server Approval Gate.
+## 4. Trọng tâm trình bày bảo vệ
 
-
-## Tổng hợp N6.6
-
-Đọc năm báo cáo domain sau khi ghép. Đối chiếu nơi gọi các file cũ, ghi quyết định giữ hoặc bỏ và tổng hợp kết quả kiểm thử. Xem [phân công N6](../../project/n6-ban-giao-nghiep-vu.md).
-
-## Báo cáo
-
-- [Khu quản trị Folia](bao-cao-khu-quan-tri.md)
-- [Tổ chức thư mục evals](bao-cao-to-chuc-evals.md)
-- [Luồng mời cộng tác viên tòa soạn](bao-cao-loi-moi-toa-soan.md)
-- [Cải thiện eval UC-05 và UC-09](bao-cao-cai-thien-eval-n6-4.md)
+- Cơ chế tách **Independent Critic (Bé Cám)** khỏi Writer Agent và phép kiểm 8-gram ≤ 5% chống sao chép nguồn.
+- Khả năng khôi phục checkpoint của lịch nội dung 4 tuần (UC-09) khi tắt tiến trình đột ngột và lưu bền vững bộ nhớ thương hiệu qua các phiên.
+- Vai trò của **Server Approval Gate** (`backend/agent/content.py`), cô lập dữ liệu theo tòa soạn và luồng điều phối tích hợp toàn bộ 5 domain.

@@ -13,4 +13,4 @@ Tại lần tích hợp `4eaf148`, toàn repo có 1.334 test backend đạt, 1 b
 
 Phép so từ khóa cũ vẫn giữ để tương thích; không còn mô tả nó là toàn bộ UC07 hiện tại. Các import facade của domain vẫn giữ để caller cũ dùng được.
 
-[Báo cáo UC01](../../domains/01-brand-and-visibility/bao-cao-uc-01.md) · [Báo cáo UC07](../../domains/01-brand-and-visibility/bao-cao-uc-07.md) · [Bản đồ bàn giao](../../domains/01-brand-and-visibility/n61-handoff.md).
+[Báo cáo UC01](../../../domains/01-brand-and-visibility/bao-cao-uc-01.md) · [Báo cáo UC07](../../../domains/01-brand-and-visibility/bao-cao-uc-07.md) · [Bản đồ bàn giao](../../../domains/01-brand-and-visibility/n61-handoff.md).

@@ -1,4 +1,4 @@
-# Đợt D — Duyệt và xuất bản UC-10
+# Báo cáo UC-10: Duyệt bài và xuất bản WordPress
 
 Ngày kiểm tra: 16/11/2026. Phạm vi: API và giao diện với database thử nghiệm, WordPress `MockTransport`, không gọi CMS/model thật.
 

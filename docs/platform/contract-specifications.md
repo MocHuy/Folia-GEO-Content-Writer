@@ -1,28 +1,25 @@
 # Platform Foundation: Quy chuẩn Hợp đồng Giao tiếp (Contract Specifications)
 
-**Owner Kỹ thuật Chính:** Lai Mộc Huy (`MocHuy`)  
-**Người Phối hợp:** Nguyễn Hữu Nghĩa (`huunghiac`), Trần Ánh Dương (`elaine-tran-24`)  
-**Mã nguồn Triển khai:** [`backend/assets/contracts/domain.ts`](../../backend/assets/contracts/domain.ts), [`backend/assets/contracts/wordpress.ts`](../../backend/assets/contracts/wordpress.ts), [`backend/contracts/`](../../backend/contracts/)
+- **Owner kỹ thuật chính:** Lai Mộc Huy (`MocHuy`)
+- **Người phối hợp:** Nguyễn Hữu Nghĩa (`huunghiac`), Trần Ánh Dương (`elaine-tran-24`)
+- **Mã nguồn triển khai:** [`src/types.ts`](../../src/types.ts), [`backend/agent/schemas.py`](../../backend/agent/schemas.py), [`backend/domains/publishing/contracts.py`](../../backend/domains/publishing/contracts.py), [`backend/assets/contracts/mcp-v1/`](../../backend/assets/contracts/mcp-v1/)
 
 ---
 
-## 1. Trách nhiệm và Phạm vi Kỹ thuật
+## 1. Trách nhiệm và phạm vi kỹ thuật
 
-Tầng Contract đóng vai trò là "luật giao tiếp" bất biến giữa Frontend (TypeScript) và Backend (Python):
-1. **Frontend Typing:** Toàn bộ dữ liệu hiển thị trên giao diện người dùng được type chặt chẽ qua file `backend/assets/contracts/domain.ts`. Cấm sử dụng kiểu `any` tùy tiện cho các thực thể cốt lõi (`Article`, `BrandProfile`, `VerificationReport`, `EditorReview`, `SchemaResult`).
-2. **Backend Validation:** Backend sử dụng Pydantic models và JSON Schema chuẩn để xác thực các request payload gửi lên từ client và các phản hồi trả về từ mô hình ngôn ngữ lớn (LLM).
-3. **Cơ chế Kiểm soát Phiên bản Lạc quan (Optimistic Versioning Contract):**
-   - Mọi thao tác cập nhật bài viết đều bắt buộc gửi kèm trường `revisionId`.
-   - Nếu `revisionId` từ client không khớp với phiên bản mới nhất đang lưu trong cơ sở dữ liệu, server trả về `409 Conflict`, ngăn chặn triệt để hiện tượng ghi đè dữ liệu của nhau khi nhiều người cùng mở một bài viết.
+Tầng Contract đóng vai trò là hợp đồng giao tiếp chặt chẽ giữa Frontend (TypeScript), Backend (Python) và các công cụ MCP:
 
----
+1. **Frontend Typing ([`src/types.ts`](../../src/types.ts)):** Toàn bộ dữ liệu cốt lõi (`Article`, `BrandProfile`, `Claim`, `EditorReview`, `RefreshProposal`, `Source`, `Workspace`) được định kiểu chặt chẽ trong TypeScript.
+2. **Backend JSON Schema & Validation:** Backend dùng JSON Schema chuẩn tại [`backend/agent/schemas.py`](../../backend/agent/schemas.py), [`backend/agent/writer_contracts.py`](../../backend/agent/writer_contracts.py) và [`backend/domains/publishing/contracts.py`](../../backend/domains/publishing/contracts.py) để xác thực payload API và toàn bộ đầu ra JSON từ LLM.
+3. **MCP Tool & Resource Contracts:** 5 tools và 3 resources của UC-11 được khai báo tường minh tại [`backend/assets/contracts/mcp-v1/tools.json`](../../backend/assets/contracts/mcp-v1/tools.json) và [`resources.json`](../../backend/assets/contracts/mcp-v1/resources.json).
+4. **Kiểm soát phiên bản lạc quan (Optimistic Locking):** Mọi thao tác sửa, duyệt, làm mới hoặc xuất bản đều đối chiếu `contentVersion`/`contentHash`/`revisionId`; nếu lệch phiên bản mới nhất, máy chủ trả về `409 Conflict` để ngăn ghi đè dữ liệu.
 
-## 2. Quy trình Cập nhật Contract
+## 2. Quy trình cập nhật Contract
 
-1. Không chỉnh sửa file `backend/assets/contracts/domain.ts` độc lập mà không đồng bộ schema tương ứng trong `backend/agent/schemas.py` hoặc `backend/domains/publishing/contracts.py`.
-2. Chạy lệnh kiểm tra tính toàn vẹn:
+1. Khi đổi kiểu dữ liệu trong `src/types.ts`, luôn đồng bộ schema tương ứng tại backend (`schemas.py`, `writer_contracts.py`, `contracts.py`).
+2. Chạy kiểm tra tính toàn vẹn trước khi mở PR:
    ```bash
    npm run build
-   PYTHONPATH=. .venv/bin/pytest backend/tests/agent/test_writer_contract.py backend/tests/agent/test_verification_contract.py
+   .venv/bin/python -m pytest backend/tests/agent/test_writer_contract.py backend/tests/agent/test_verification_contract.py -q
    ```
-

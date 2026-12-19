@@ -6,7 +6,7 @@
 
 ## 1. Yêu cầu đồ án
 
-Theo [bản đối chiếu yêu cầu UC07](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-07-DoAIVisibility.md), chế độ bắt buộc là **LLM + retrieval trên mini-web snapshot**. Kho Trước chưa có bài nhóm; kho Sau thêm bài, cùng cấu hình để so sánh. Mỗi câu chạy ít nhất 3 lần. Chế độ API có web search thật là tùy chọn.
+Theo [bản đối chiếu yêu cầu UC07](../../archive/initial-analysis/KiemTraDeTai/03-UseCases/UC-07-DoAIVisibility.md), chế độ bắt buộc là **LLM + retrieval trên mini-web snapshot**. Kho Trước chưa có bài nhóm; kho Sau thêm bài, cùng cấu hình để so sánh. Mỗi câu chạy ít nhất 3 lần. Chế độ API có web search thật là tùy chọn.
 
 | Tiêu chí đồ án | Đã làm được gì | Còn cần làm gì để đủ minh chứng |
 | --- | --- | --- |
@@ -150,6 +150,6 @@ Kiểm kê gói UC02 ngày 12/12/2026: **73 trang thật, 10 trang bẫy** (đ�
 
 ## Phụ lục: Tài liệu và mã nguồn
 
-- [Yêu cầu UC07, đối chiếu ngày 27/10/2026](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-07-DoAIVisibility.md): phần hiện trạng trong tài liệu cũ đọc theo ngày của bản đó.
+- [Yêu cầu UC07, đối chiếu ngày 27/10/2026](../../archive/initial-analysis/KiemTraDeTai/03-UseCases/UC-07-DoAIVisibility.md): phần hiện trạng trong tài liệu cũ đọc theo ngày của bản đó.
 - [Engine và công thức](../../../backend/domains/brand/visibility.py), [worker và ledger](../../../backend/api/visibility_jobs.py), [API](../../../backend/api/routers/visibility.py), [giao diện](../../../src/features/visibility/VisibilityPanel.tsx).
 - [Hướng dẫn eval, nguồn và artifact](../../../evals/brand/README.md), [test job](../../../backend/tests/brand/test_visibility_jobs.py), [test bộ chấm](../../../backend/tests/brand/test_brand_acceptance.py).

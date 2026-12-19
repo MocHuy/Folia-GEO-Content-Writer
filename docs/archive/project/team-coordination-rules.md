@@ -36,7 +36,7 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
 Để không gián đoạn tiến độ chung, các công việc được chia làm 3 tuyến độc lập:
 - **Track A (Refactoring Kiến trúc):** Do Tech Lead phụ trách lập kế hoạch và triển khai từng đợt có commit riêng biệt.
 - **Track B (Phát triển Use Case):** Mỗi thành viên tự do phát triển logic nghiệp vụ và test case trong thư mục domain của mình mà không chạm vào domain của thành viên khác.
-- **Track C (Thực nghiệm & Evals):** Mỗi thành viên chuẩn bị bộ dataset và kịch bản demo cá nhân tương ứng với domain mình phụ trách (theo [`docs/templates/`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/docs/templates/)).
+- **Track C (Thực nghiệm & Evals):** Mỗi thành viên chuẩn bị bộ dataset và kịch bản demo cá nhân tương ứng với domain mình phụ trách (theo [`docs/templates/`](../../../docs/templates/)).
 
 ---
 
@@ -44,7 +44,7 @@ Mỗi thành viên làm chủ một **Domain nghiệp vụ** cụ thể, chịu 
 
 > [!IMPORTANT]
 > **Nguyên tắc Điều phối Frontend Tập trung:**
-> 1. **Tech Lead làm chủ Shell & Routing**: File [`src/App.tsx`](file:///home/HuyLai/Documents/Project/HK5/nhom-19/src/App.tsx), cơ chế định tuyến hash, state quản lý bài viết và gác cổng duyệt bài do Tech Lead (`MocHuy`) trực tiếp điều phối.
+> 1. **Tech Lead làm chủ Shell & Routing**: File [`src/App.tsx`](../../../src/App.tsx), cơ chế định tuyến hash, state quản lý bài viết và gác cổng duyệt bài do Tech Lead (`MocHuy`) trực tiếp điều phối.
 > 2. **Thành viên phát triển Component độc lập**: Khi cần làm giao diện cho Use Case của mình, thành viên tạo component mẫu trong thư mục feature domain (ví dụ `src/features/brand-brief/demo.tsx`, `src/features/research/ResearchPanel.tsx`). Sau khi component hoàn thiện và đúng contract, Tech Lead sẽ ghép vào `App.tsx`.
 > 3. **CSS theo màn hình**: Đặt CSS riêng trong thư mục feature và giới hạn selector theo màn hình phụ trách. Huy tích hợp các thay đổi ở `App.tsx`, thanh điều hướng và CSS dùng chung.
 

@@ -159,4 +159,4 @@ Trường hợp kết quả là `keep`, xác nhận giữ nguyên không tạo p
 
 > Em phụ trách N6.3 với hai use case. UC03 nhận chủ đề, câu hỏi khách hàng, hồ sơ thương hiệu và nguồn để lập dàn ý rồi viết bản thảo có trích dẫn. Em rà soát luồng Writer, cách viết theo batch, kiểm cấu trúc và xử lý đầu ra lỗi, đồng thời sửa luồng sử dụng nguồn đã lưu. UC08 bắt đầu từ bài đã đăng: writer yêu cầu AI làm mới toàn bài hoặc một phần, hệ thống tạo đề xuất và diff để reviewer duyệt. Khi chờ hoặc bị từ chối, bài hiện tại giữ nguyên. Khi đề xuất có thay đổi được chấp nhận, hệ thống lưu bản cũ, tạo phiên bản mới và đưa về kiểm chứng, duyệt lại trước khi xuất bản.
 
-Tài liệu đối chiếu: [Báo cáo cá nhân](README.md), [Bản đồ domain](../../domains/03-authoring-and-refresh/README.md).
+Tài liệu đối chiếu: [Báo cáo cá nhân](../README.md), [Bản đồ domain](../../../domains/03-authoring-and-refresh/README.md).

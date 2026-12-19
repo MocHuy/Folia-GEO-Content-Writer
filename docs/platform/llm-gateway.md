@@ -40,4 +40,4 @@ Toàn bộ các Domain nghiệp vụ đều gọi LLM thông qua Gateway này:
 
 ## 4. Cấu hình và kết quả rà soát
 
-Cấu hình chat dùng `LLM_PROVIDER`, `BASE_URL`, `MODEL` và `API_KEY`. Riêng chat Upstage tại endpoint HTTPS chính thức có thể dùng `UPSTAGE_API_KEY` thay `API_KEY`; embedding Upstage vẫn chỉ dùng `UPSTAGE_API_KEY`. Các CLI trial N2 vẫn sử dụng cấu hình Upstage riêng. Xem [cấu hình chi tiết](../architecture/llm-providers.md) và [kết quả rà soát offline đợt B](../members/huunghiac/B-gateway.md). Không đưa khóa thật vào tài liệu hoặc Git.
+Cấu hình chat dùng `LLM_PROVIDER`, `BASE_URL`, `MODEL` và `API_KEY`. Riêng chat Upstage tại endpoint HTTPS chính thức có thể dùng `UPSTAGE_API_KEY` thay `API_KEY`; embedding Upstage vẫn chỉ dùng `UPSTAGE_API_KEY`. Các CLI trial N2 vẫn sử dụng cấu hình Upstage riêng. Xem [cấu hình chi tiết](../architecture/llm-providers.md) và [kết quả rà soát offline đợt B](../members/huunghiac/notes/B-gateway.md). Không đưa khóa thật vào tài liệu hoặc Git.

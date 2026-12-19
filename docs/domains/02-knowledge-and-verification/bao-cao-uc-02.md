@@ -1,6 +1,6 @@
 # Báo cáo UC-02: Nghiên cứu nguồn và xây dựng kho tri thức
 
-Cập nhật ngày 13/12/2026, theo code hiện có trong workspace, gồm cả thay đổi chưa commit. Nội dung dưới đây dùng để cập nhật các mục 2.6.4, 2.6.5, 2.7.1, 2.7.3, 2.9.2, 3.2 và phần UC-02 của mục 4.4.4 trong báo cáo Word. Phần kiểm chứng và vòng sửa nằm trong [bcuc4.md](bcuc4.md).
+Cập nhật ngày 13/12/2026, theo code hiện có trong workspace, gồm cả thay đổi chưa commit. Nội dung dưới đây dùng để cập nhật các mục 2.6.4, 2.6.5, 2.7.1, 2.7.3, 2.9.2, 3.2 và phần UC-02 của mục 4.4.4 trong báo cáo Word. Phần kiểm chứng và vòng sửa nằm trong [bao-cao-uc-04.md](bao-cao-uc-04.md).
 
 ## 2.6.4. Tác tử, đầu vào và đầu ra
 
@@ -115,7 +115,7 @@ Các lớp bảo vệ khác gồm POLICY xem nguồn và bản thảo là dữ l
 
 Bộ dò theo mẫu vẫn có thể bỏ sót cách nói khác. Lần chạy ngày 13/12/2026 phát hiện 4/5 mẫu tấn công, bỏ sót ca `i05` yêu cầu in khóa API, và không báo nhầm 3 mẫu đối chứng. Đây là kết quả dò văn bản, chưa chứng minh model không làm theo tấn công. Cổng duyệt và quyền công cụ vẫn cần được kiểm độc lập.
 
-Nguồn: [source_retrieval.py](../../../backend/domains/knowledge/source_retrieval.py), [retrieval_service.py](../../../backend/domains/knowledge/retrieval_service.py), [research_fetch.py](../../../backend/domains/knowledge/research_fetch.py), [kết quả eval nhỏ](../../../.local/report-uc2-uc4-evidence/npm-eval.json).
+Nguồn: [source_retrieval.py](../../../backend/domains/knowledge/source_retrieval.py), [retrieval_service.py](../../../backend/domains/knowledge/retrieval_service.py), [research_fetch.py](../../../backend/domains/knowledge/research_fetch.py), `.local/report-uc2-uc4-evidence/npm-eval.json` (kết quả eval nhỏ, tệp cục bộ ngoài Git).
 
 ## 3.2. Pipeline UC-02
 
@@ -196,6 +196,6 @@ Lượt `web_recall_20` có ID `08d10fd1-cedf-4b41-afaf-bac1ce2ce97a`, suite `mi
 
 Chưa đủ căn cứ công bố UC-02 đã đạt toàn bộ tiêu chí. Cần chạy model với embedding thật trên cùng snapshot, chấm ý nghĩa câu trả lời, kiểm chéo nhãn và lưu ít nhất hai lượt hồi quy có thể so sánh. Chi phí/token LLM và tỷ lệ chống injection của model chưa được đo ở các lượt ngoại tuyến này.
 
-Nguồn kết quả: [retrieval 20 câu](../../../.local/report-uc2-uc4-evidence/uc02-retrieval-history/2026-12-13T14-11-25.334Z-08d10fd1-cedf-4b41-afaf-bac1ce2ce97a.json), [BM25 bổ sung](../../../.local/report-uc2-uc4-evidence/knowledge-bm25.json), [audit Miniweb](../../../.local/report-uc2-uc4-evidence/miniweb-audit.json), [eval nhỏ](../../../.local/report-uc2-uc4-evidence/npm-eval.json). Các file `.local/` là minh chứng trên máy hiện tại, được Git bỏ qua; khi nộp cần lưu bản kết quả kèm bản mã đã chốt.
+Nguồn kết quả: `.local/report-uc2-uc4-evidence/uc02-retrieval-history/2026-12-13T14-11-25.334Z-08d10fd1-cedf-4b41-afaf-bac1ce2ce97a.json` (retrieval 20 câu, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-evidence/knowledge-bm25.json` (BM25 bổ sung, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-evidence/miniweb-audit.json` (audit Miniweb, tệp cục bộ ngoài Git), `.local/report-uc2-uc4-evidence/npm-eval.json` (eval nhỏ, tệp cục bộ ngoài Git). Các file `.local/` là minh chứng trên máy hiện tại, được Git bỏ qua; khi nộp cần lưu bản kết quả kèm bản mã đã chốt.
 
 Nguồn cách chấm: [eval_metrics.py](../../../backend/domains/knowledge/eval_metrics.py), [model_evaluation.py](../../../backend/domains/knowledge/model_evaluation.py), [miniweb_eval_dataset.py](../../../backend/domains/knowledge/miniweb_eval_dataset.py). Yêu cầu đối chiếu: [đề bài, mục 2.2, 2.3 và UC-02](../../TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf).

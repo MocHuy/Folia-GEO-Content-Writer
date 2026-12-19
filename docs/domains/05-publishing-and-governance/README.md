@@ -9,7 +9,7 @@
 
 ---
 
-**Bàn giao N6** [N6.5 · JSON-LD, xuất bản và MCP](../../README.md#phân-công-n6) · [Báo cáo cá nhân](../../members/huunghiac/README.md)
+**Bàn giao N6:** [N6.5 · JSON-LD, xuất bản và MCP](../../README.md#phân-công-n6) · [Báo cáo UC-06](bao-cao-uc-06.md) · [Báo cáo UC-10](bao-cao-uc-10.md) · [Báo cáo UC-11](bao-cao-uc-11.md) · [Hồ sơ cá nhân `huunghiac`](../../members/huunghiac/README.md)
 
 Khi bàn giao UC-06, UC-10 và UC-11, cập nhật bản đồ mã nguồn bên dưới và ghi từng thay đổi theo bảng đối chiếu. Ghi rõ phần còn được dùng và đề xuất giữ hoặc bỏ.
 
@@ -64,8 +64,8 @@ Domain này chịu trách nhiệm cho các cổng ra cuối cùng của sản ph
 
 ## Đợt A
 
-Xem [baseline, đường gọi theo tòa soạn và contract chờ xác nhận](../../members/huunghiac/A-baseline.md). Bản đồ trên ghi hiện trạng code; chưa di chuyển hay xóa module trong đợt A.
+Xem [baseline, đường gọi theo tòa soạn và contract chờ xác nhận](../../members/huunghiac/notes/A-baseline.md). Bản đồ trên ghi hiện trạng code; chưa di chuyển hay xóa module trong đợt A.
 
 ## Nền tảng MCP đợt E
 
-`backend/mcp_gateway/` bọc retrieval, research, similarity, JSON-LD validator và N5API bằng SDK MCP qua stdio; contracts ở `backend/assets/contracts/mcp-v1/`. Các service hiện có tiếp tục được dùng; chưa chuyển workflow agent sang MCP. Xem [hướng dẫn và phần cần phối hợp](../../members/huunghiac/E-mcp.md).
+`backend/mcp_gateway/` bọc retrieval, research, similarity, JSON-LD validator và N5API bằng SDK MCP qua stdio; contracts ở `backend/assets/contracts/mcp-v1/`. Các service hiện có tiếp tục được dùng; chưa chuyển workflow agent sang MCP. Xem [hướng dẫn và phần cần phối hợp](bao-cao-uc-11.md).

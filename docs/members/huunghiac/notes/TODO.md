@@ -11,7 +11,7 @@ Ngày lập: 15/11/2026. Phạm vi theo README cá nhân/domain: UC-06, UC-10, U
 | UC-11 | Có service nghiệp vụ để tái sử dụng; chưa thấy MCP server/client | Xây contract, server, client nội bộ, quyền, trace và demo client ngoài |
 | LLM Gateway | Client/config/cleaner/provider và tests đã có | Rà tương thích các caller, lỗi/budget/secret và cập nhật tài liệu đúng hành vi |
 
-Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../domains/05-publishing-and-governance/README.md), [ma trận UC](../../project/use-case-matrix.md), [cấu hình LLM](../../architecture/llm-providers.md), [quy tắc phối hợp](../../project/team-coordination-rules.md).
+Tài liệu đầu vào: [README cá nhân](../README.md), [README domain](../../../domains/05-publishing-and-governance/README.md), [ma trận UC](../../../README.md#tra-nhanh-11-use-case-uc-01--uc-11), [cấu hình LLM](../../../architecture/llm-providers.md), [quy tắc phối hợp](../../../archive/project/team-coordination-rules.md).
 
 Đợt A đã sửa link N6 của hai README sang bảng phân công hiện có; đường dẫn cũ `docs/project/n6-ban-giao-nghiep-vu.md` không tồn tại. Bảng N6 đang có tại `docs/README.md`. Những phần đối chiếu UC ngày 27/10 chỉ dùng tra tiêu chí, không dùng các cột trạng thái cũ để kết luận code hiện tại.
 
@@ -47,7 +47,7 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 - [x] C05. Tạo runner/report eval riêng hoặc tích hợp runner chung: xuất kết quả từng case, tỷ lệ markup hợp lệ, số lần sửa và số trường bịa; tách output xác định/stub với output model thật.
 - [ ] C06. Thu bằng chứng Google Rich Results Test khi phù hợp theo README. Ghi rõ kết quả và phạm vi; validator JSON Schema/nội dung của nhóm vẫn là kiểm tra chính theo đề.
 
-**Kết quả đang thực hiện:** [Rà soát và eval UC-06 đợt C](C-uc06.md). C01/C04 còn phần cô lập tòa soạn cần kiểm chứng; C03 chờ phối hợp N4; C06 là bằng chứng phụ tùy chọn.
+**Kết quả đang thực hiện:** [Rà soát và eval UC-06 đợt C](../../../domains/05-publishing-and-governance/bao-cao-uc-06.md). C01/C04 còn phần cô lập tòa soạn cần kiểm chứng; C03 chờ phối hợp N4; C06 là bằng chứng phụ tùy chọn.
 
 **Đầu ra:** JSON-LD + validation/repair reports + bảng eval tái lập được. **Qua đợt khi:** đủ năm scenario, không có trường bịa trên tập đánh giá, sửa tối đa hai lần và không dùng kết quả sai để xuất bản.
 
@@ -62,13 +62,13 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 - [ ] D07. Kiểm audit đủ actor/thời điểm/action/quyết định/revision/site/URL và có thể lần từ UI tới bản ghi; không chứa token/secret. Rà SQLite và đường PostgreSQL/Docker nhóm đang dùng, phối hợp Huy khi cần sửa storage/migration.
 - [x] D08. Cập nhật E2E publishing/newsrooms theo luồng hiện tại, dùng database riêng và WordPress giả lập. Ghi screenshot/trace khi lỗi, không chạy trên dữ liệu người dùng.
 
-**Kết quả offline 16/11/2026:** [Báo cáo UC-10 đợt D](D-uc10.md); E2E 7/7, backend 992 passed và 1 skipped. Các ô đã đánh dấu chỉ nghiệm thu phạm vi fixture/mock. D02 chờ chốt chính sách với Huy, D04 chờ báo cáo N3/N4 thật, D07 còn PostgreSQL/Docker. WordPress thật vẫn chưa nghiệm thu.
+**Kết quả offline 16/11/2026:** [Báo cáo UC-10 đợt D](../../../domains/05-publishing-and-governance/bao-cao-uc-10.md); E2E 7/7, backend 992 passed và 1 skipped. Các ô đã đánh dấu chỉ nghiệm thu phạm vi fixture/mock. D02 chờ chốt chính sách với Huy, D04 chờ báo cáo N3/N4 thật, D07 còn PostgreSQL/Docker. WordPress thật vẫn chưa nghiệm thu.
 
 **Đầu ra:** ma trận quyền/cô lập tòa soạn + test/recovery report + E2E. **Qua đợt khi:** thao tác ngoài quyền/ngoài site không có side effect; các trường hợp ngắt/phản hồi mất không gây ghi trùng trong bộ kiểm thử.
 
 ### Đợt E — Xây mới UC-11 MCP
 
-- [x] E01. Đọc tiêu chí [UC-11](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-11-MCPServer.md), kiểm lại đề gốc; chọn SDK/transport và ghi quyết định. Bắt đầu với một transport/client chạy được, chưa mở thêm deployment từ xa khi chưa cần.
+- [x] E01. Đọc tiêu chí [UC-11](../../../archive/initial-analysis/KiemTraDeTai/03-UseCases/UC-11-MCPServer.md), kiểm lại đề gốc; chọn SDK/transport và ghi quyết định. Bắt đầu với một transport/client chạy được, chưa mở thêm deployment từ xa khi chưa cần.
 - [x] E02. Chốt input/output schema, lỗi và side effect của năm tools: `kb_search`, `fetch_url`, `check_similarity`, `validate_schema`, `wp_create_draft`. Bọc service đang có, không viết lại thuật toán truy hồi/WordPress.
 - [x] E03. Công bố resources brand profile, brand voice/style guide và allowlist theo đúng tòa soạn; không trả .env, key, token hoặc cấu hình bí mật.
 - [x] E04. Thực thi scope `read`, `research`, `cms_draft` ở server trước side effect. Principal, scope và newsroom context do server xác thực/cấp; không lấy quyền từ tham số client tự khai. Fact-checker/Editor không nhận quyền CMS; tool draft không được nâng status thành publish.
@@ -77,7 +77,7 @@ Tài liệu đầu vào: [README cá nhân](README.md), [README domain](../../do
 - [x] E07. Chạy ít nhất năm nhóm case qua protocol/client thật: gọi hợp lệ năm tools; read gọi draft bị chặn; fetch URL ngoài allowlist/redirect bị chặn; tham số sai schema; client bên ngoài kết nối và dùng được. Thêm request chéo tòa soạn và kiểm không trả secret.
 - [ ] E08. Chuẩn bị hướng dẫn khởi động server, cấu hình client, schema/catalog, trace và video demo client ngoài. Tests tự động dùng nguồn/CMS giả lập, không nạp .env hoặc gọi dịch vụ thật.
 
-**Tiến độ:** [Nền tảng MCP đợt E](E-mcp.md). E01–E04 xong trong phạm vi stdio/SQLite/offline. E05 đã ghép tra kho nguồn, còn các điểm gọi khác; E06 có audit/trace nghiệp vụ và metadata protocol; E07 đã kiểm SDK/client process riêng và Inspector CLI bên ngoài; E08 có hướng dẫn, còn video. UC-11 chưa nghiệm thu hoàn tất.
+**Tiến độ:** [Nền tảng MCP đợt E](../../../domains/05-publishing-and-governance/bao-cao-uc-11.md). E01–E04 xong trong phạm vi stdio/SQLite/offline. E05 đã ghép tra kho nguồn, còn các điểm gọi khác; E06 có audit/trace nghiệp vụ và metadata protocol; E07 đã kiểm SDK/client process riêng và Inspector CLI bên ngoài; E08 có hướng dẫn, còn video. UC-11 chưa nghiệm thu hoàn tất.
 
 **Đầu ra dự kiến:** MCP entry point/server adapter + client adapter + contract tools/resources + tests + demo ngoài. Đường dẫn package/file mới chốt sau E01, không coi một HTTP route tự viết là MCP.
 

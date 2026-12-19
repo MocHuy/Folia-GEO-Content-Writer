@@ -47,7 +47,7 @@ Sơ đồ, mã nguồn từng bước và bảng các loại lỗi nằm ở [ki
 
 ## 4. Đối chiếu sáu tiêu chí của đề
 
-Yêu cầu lấy từ [bản đối chiếu đề](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-01-PhanTichThuongHieuVaPrompt.md). Cột giữa tính trên 27 ca của bản đo ngày 12/12/2026, trong đó 20 ca có bộ câu hoàn tất.
+Yêu cầu lấy từ [bản đối chiếu đề](../../archive/initial-analysis/KiemTraDeTai/03-UseCases/UC-01-PhanTichThuongHieuVaPrompt.md). Cột giữa tính trên 27 ca của bản đo ngày 12/12/2026, trong đó 20 ca có bộ câu hoàn tất.
 
 | Tiêu chí | Kết quả đo | Trạng thái |
 | --- | --- | --- |

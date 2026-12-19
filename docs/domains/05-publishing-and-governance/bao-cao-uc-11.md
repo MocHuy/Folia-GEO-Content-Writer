@@ -1,4 +1,4 @@
-# Đợt E — Nền tảng MCP UC-11
+# Báo cáo UC-11: MCP Server cho hệ thống tác tử GEO
 
 Ngày: 16/11/2026. Đã có server/client MCP chạy được và MCP Inspector CLI bên ngoài đã kết nối thành công.
 
@@ -6,7 +6,7 @@ Ngày: 16/11/2026. Đã có server/client MCP chạy được và MCP Inspector 
 
 ## Quyết định và nguồn yêu cầu
 
-Đã đối chiếu PDF đề tài trong `docs/TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf`, trang PDF 17–18, cùng [bảng UC-11](../../TongQuanDoAn/KiemTraDeTai/03-UseCases/UC-11-MCPServer.md). Yêu cầu là năm tools, ba resources, scopes và kiểm tra phía server; agent phải dùng MCP client và cần demo client ngoài.
+Đã đối chiếu PDF đề tài trong `docs/TongQuanDoAn/2026-10-06_de_tai_04_geo_content_writer_agent.md.pdf`, trang PDF 17–18, cùng [bảng UC-11](../../archive/initial-analysis/KiemTraDeTai/03-UseCases/UC-11-MCPServer.md). Yêu cầu là năm tools, ba resources, scopes và kiểm tra phía server; agent phải dùng MCP client và cần demo client ngoài.
 
 Dùng [Python SDK chính thức](https://github.com/modelcontextprotocol/python-sdk), cố định `mcp==1.30.0` trong `requirements.txt`; dùng API v1 `Server`, `ClientSession`, transport `stdio` và handshake initialize. Đây là lựa chọn tương thích đã chạy test, không khẳng định là SDK mới nhất. SDK 2.x thay đổi API/protocol, nên nâng major cần rà lại riêng. Không tự viết HTTP route rồi gọi đó là MCP.
 
@@ -85,9 +85,9 @@ Dùng ứng dụng có hỗ trợ MCP stdio. Cấu hình executable Python trong
 
 ```json
 {
-  "command": "C:\\Users\\nguye\\anaconda3\\envs\\se373\\python.exe",
+  "command": "<duong-dan-python-env>",
   "args": [
-    "C:\\Users\\nguye\\Desktop\\subject\\SE373\\DoAn\\nhom-19\\scripts\\mcp_server.py",
+    "<duong-dan-repo>/scripts/mcp_server.py",
     "--demo",
     "--scope",
     "read"
@@ -119,7 +119,7 @@ Hiện `inputSchema` và `outputSchema` trong catalog; schema resource nằm tro
 Cài Inspector trước khi quay. Nếu `npx --offline` báo `ENOTCACHED`, dùng launcher Inspector 2.15.0 đã cài trên máy demo. Hàm thay thế dưới đây không cần gọi npm registry:
 
 ```powershell
-$inspector = 'C:/Users/nguye/AppData/Local/npm-cache/_npx/b07e2997c50ce20b/node_modules/@modelcontextprotocol/inspector/clients/launcher/build/index.js'
+$inspector = '<duong-dan-cache-npx>/@modelcontextprotocol/inspector/clients/launcher/build/index.js'
 function Invoke-FoliaMcp {
     node $inspector --cli --config $cfg @args
 }
@@ -163,7 +163,7 @@ Quay hai khối JSON do test in ra. Khối worker cho thấy trace `mcpRequestId
 
 - Web research và nghiên cứu bổ sung vẫn gọi `ResearchService` trực tiếp. Writer còn chạy kiểm tra similarity trong validator nội bộ. Cần ghép các đường gọi này nếu nghiệm thu yêu cầu toàn bộ tool tương ứng đi qua MCP. Không đưa đường khám phá domain tùy ý vào `fetch_url` hoặc nới allowlist để ghép nhanh.
 - `validate_schema` và `wp_create_draft` đã có MCP contract. Luồng JSON-LD và xuất bản từ giao diện vẫn thuộc N5; không biến thao tác N5 thành thao tác tự động của agent. Luồng WordPress thật và bài UC-10 không thuộc demo offline này.
-- Video `C:/Users/nguye/Desktop/subject/SE373/DoAn/nhom-19/.local/demo/uc11-demo.mp4`: **2:45**, 1440×900, phụ đề tiếng Việt in sẵn, không âm thanh. Video trình bày trích đoạn từ kết quả MCP Inspector CLI 2.15.0 và pytest chạy khi dựng, không phải bản ghi terminal trực tiếp. Phụ đề `.srt`, bằng chứng `uc11-result.json` và log `uc11-record-test.log` nằm cùng thư mục. Artifact không vào Git. Không gọi WordPress thật, không sửa bài UC-10.
+- Video `.local/demo/uc11-demo.mp4`: **2:45**, 1440×900, phụ đề tiếng Việt in sẵn, không âm thanh. Video trình bày trích đoạn từ kết quả MCP Inspector CLI 2.15.0 và pytest chạy khi dựng, không phải bản ghi terminal trực tiếp. Phụ đề `.srt`, bằng chứng `uc11-result.json` và log `uc11-record-test.log` nằm cùng thư mục. Artifact không vào Git. Không gọi WordPress thật, không sửa bài UC-10.
 - Kết quả ngày 14/12/2026: **12/12 test MCP đạt**; `npm run lint:ui`, `npm run build`, `npm run eval` đạt. Eval dùng fixture, không phải phép đo chất lượng model. Vite cảnh báo Node 22.11.0 thấp hơn 22.12+ và chunk lớn. `npm test` toàn repo lúc đó: **2500 đạt, 6 lỗi, 3 bỏ qua**.
 - Sau khi gộp `origin/main` (`de49d30`) ở commit `48f251b`, chạy lại `npm test`: **2512 đạt, 3 bỏ qua, 1 cảnh báo**, mã thoát `0`. Sáu lỗi của lần chạy trước không còn xuất hiện.
 - Kiểm tra lại khi quay video tổng quan: `backend/tests/integrations/test_mcp_gateway.py` có **12 test đạt**. Bốn lệnh Inspector offline trả 5 tool, 3 resource, hồ sơ mẫu Hiên Trà và 8 đoạn từ `kb_search`. `npm run eval` đạt, không gọi provider. Kết quả này không phải phép đo chất lượng model.
