@@ -608,7 +608,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         a['articleSources'] = [row for row in a.get('articleSources', [])
                                if row.get('removedAt') or (row.get('sourceId'), row.get('snapshotId')) in chosen]
         a.update(researchResult=copy.deepcopy(research), evidenceSources=copy.deepcopy(research['sources']), sourceIds=[s['id'] for s in research['sources']])
-        method_label = 'Hybrid RRF (BM25 + F2LLM Vector)' if research.get('method') in ('hybrid-rrf', 'hybrid') else 'BM25'
+        emb_status = str(research.get('embeddingStatus') or '').lower()
+        vector_name = 'Upstage Solar Embedding 2' if 'upstage' in emb_status else ('F2LLM Vector' if 'f2llm' in emb_status else 'Vector')
+        method_label = f'Hybrid RRF (BM25 + {vector_name})' if research.get('method') in ('hybrid-rrf', 'hybrid') else 'BM25'
         stored_ids = {source['id'] for source in state['sources']}
         brand_sel = sum(1 for s in research['sources'] if s.get('sourceRelation') == 'brand')
         comp_sel = sum(1 for s in research['sources'] if s.get('sourceRelation') == 'competitor')

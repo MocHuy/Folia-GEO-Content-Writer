@@ -1244,9 +1244,8 @@ class NewsroomServices:
             initial["sources"] = []
             initial["measurements"] = []
             if self.global_store.managed_schema:
-                import psycopg
                 schema = "folio_newsroom_" + newsroom_id
-                with psycopg.connect(self.global_store.dsn) as db:
+                with self.global_store.connect() as db:
                     db.execute("SELECT pg_advisory_xact_lock(181823, 3)")
                     db.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
                 parts = urlsplit(self.global_store.dsn)

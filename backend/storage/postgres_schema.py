@@ -252,19 +252,17 @@ class PostgresWorkspaceAdapter(Store):
 
     @contextmanager
     def _connection(self):
-        import psycopg
-        from psycopg.types.json import set_json_loads
+        from .pg_pool import acquire_connection
 
         self.require_open()
-        with psycopg.connect(self.dsn, connect_timeout=5) as connection:
-            # The shared repositories decode their JSON explicitly.
-            set_json_loads(lambda value: value.decode("utf-8"), context=connection)
+        with acquire_connection(self.dsn, connect_timeout=5.0) as connection:
             yield connection
 
     def _bootstrap(self, initial_state=None):
         with self._connection() as connection:
-            # Serialize schema upgrades and fixture seeding across app starts.
-            connection.execute("SELECT pg_advisory_lock(181823, 2)")
+            # Serialize schema upgrades and fixture seeding across app starts
+            # using a transaction-scoped advisory lock (safe for pooled connections).
+            connection.execute("SELECT pg_advisory_xact_lock(181823, 2)")
             connection.execute(POSTGRES_SCHEMA_SQL)
             for table in ORDERED_TABLES:
                 connection.execute(
@@ -274,7 +272,7 @@ class PostgresWorkspaceAdapter(Store):
             connection.execute(POSTGRES_TRIGGERS_SQL)
             connection.execute("INSERT INTO n5_meta VALUES ('generation', 0) ON CONFLICT DO NOTHING")
             connection.commit()
-            self._initialize(initial_state=initial_state)
+        self._initialize(initial_state=initial_state)
 
     @contextmanager
     def connect(self):

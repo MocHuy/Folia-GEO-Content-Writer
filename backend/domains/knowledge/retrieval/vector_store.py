@@ -317,13 +317,32 @@ class MemoryVectorStore:
         return {'count': sum(mid == model_id for mid, _ in self.vectors)}
 
 
+_PGVECTOR_STORE_LOCK = threading.Lock()
+_PGVECTOR_STORES: Dict[str, VectorStore] = {}
+
+
+def clear_pgvector_store_cache() -> None:
+    with _PGVECTOR_STORE_LOCK:
+        _PGVECTOR_STORES.clear()
+
+
 def create_vector_store(db_path_or_store: Any = None) -> VectorStore:
-    """Return PgVectorStore for PostgreSQL DSNs, otherwise SQLiteBlobVectorStore."""
+    """Return a cached PgVectorStore for PostgreSQL DSNs, otherwise SQLiteBlobVectorStore."""
     if db_path_or_store is None:
         return MemoryVectorStore()
     if getattr(db_path_or_store, 'managed_schema', False):
         db_path_or_store = db_path_or_store.dsn
     if isinstance(db_path_or_store, str) and db_path_or_store.strip().startswith(("postgresql://", "postgres://")):
+        dsn = db_path_or_store.strip()
+        with _PGVECTOR_STORE_LOCK:
+            cached = _PGVECTOR_STORES.get(dsn)
+            if cached is not None:
+                return cached
         from backend.domains.knowledge.retrieval.pgvector_store import PgVectorStore
-        return PgVectorStore(db_path_or_store)
+        store = PgVectorStore(dsn)
+        with _PGVECTOR_STORE_LOCK:
+            if len(_PGVECTOR_STORES) >= 32:
+                _PGVECTOR_STORES.pop(next(iter(_PGVECTOR_STORES)))
+            _PGVECTOR_STORES[dsn] = store
+        return store
     return SQLiteBlobVectorStore(db_path_or_store)
