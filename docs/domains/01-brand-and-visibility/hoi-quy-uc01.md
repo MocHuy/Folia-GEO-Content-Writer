@@ -80,6 +80,7 @@ Dữ liệu: [uc01-multi-topic-scenarios.json](../../../evals/brand/uc01-multi-t
 | Hết cặp sản phẩm để so sánh mà vẫn giao câu Cân nhắc mua (20/12) | Vị trí dự phòng không xét số cặp còn lại | Giao ý định khác khi đã đủ tỷ lệ. Đã gặp lại trong lượt model thật ngày 21/12, xem mục 4 |
 | "Hãng hiên trà" không được đếm, "Hiên Trà Xanh" bị đếm thành Hiên Trà (20/12) | So từng tên riêng lẻ, không xét vị trí và tên dài hơn | Nhận mọi tên cùng lúc, lấy tên dài nhất |
 | "Thương hiệu mộc trà xuất xứ từ đâu?" không được đếm nên bộ 4/30 câu vẫn đạt giới hạn 3/30 (21/12) | Chữ đứng sau tên phải có trong một danh sách cố định | Đã có "thương hiệu", "cửa hàng", "website" đứng trước thì đủ để là tên |
+| "Trong các thương hiệu, mộc trà đứng thứ mấy?" và "Thương hiệu: mộc trà..." vẫn không được đếm (21/12, lần 2) | Chữ trước tên bị cắt tại dấu câu, nên mất chữ "thương hiệu" ở vế trước | Đọc cả câu: vế khác nói về thương hiệu và tên mở đầu vế của nó thì là tên, trừ khi vế đó nói về món đồ |
 | Tên gọi tắt, tên không dấu không được đếm (18/12) | Chỉ so đúng tên đầy đủ có dấu | Nhận thêm hai dạng này; chữ khác dấu vẫn là tên khác |
 
 ## 4. Ca trượt ngày 18/12 và ca đồ ăn làm quà

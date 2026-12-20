@@ -16,10 +16,15 @@ that makes it a kind of thing ("bánh xe đạp", "thương hiệu bánh xe nào
 words was applied there too, and "Thương hiệu mộc trà xuất xứ từ đâu?" was not counted. With weaker words before
 it the name must be followed by a word that shows it has ended.
 
+The word for the business may also stand in another clause ("Trong các thương hiệu, mộc trà đứng thứ mấy?", "Thương hiệu:
+mộc trà ..."). Second review 21/12/2026: the text was cut at the nearest punctuation, so that word was lost. _among_businesses
+reads the whole question: the name must open its clause, and the clause must not speak of a thing that is sold or fitted.
+
 Limits: "cửa hàng bánh xe ở đâu?" can mean the shop Bánh Xe or a shop selling wheels. It is counted, since a
 missed mention breaks the budget while a wrong one only costs a rewording. A name the profile itself uses
-as a product word ("nút gốm") needs capitals, except after "thương hiệu", "hãng" or "công ty". A lowercase name
-with no such word at all ("mộc trà ra đời năm nào?") reads like the thing and is not counted.
+as a product word ("nút gốm") needs capitals, except after "thương hiệu", "hãng" or "công ty", or when the question
+tells of it as a business. "Công ty thiết kế sân vườn, hiên trà nên lát gì?" is counted for the same reason. A lowercase
+name with no such word anywhere in the question ("mộc trà ra đời năm nào?") reads like the thing and is not counted.
 """
 import re
 import unicodedata
@@ -105,12 +110,12 @@ ABOUT = r'(?:đánh giá|nhận xét|phản hồi|review|ý kiến|cảm nhận|
 SEVERAL = rf'(?:các|những|nhiều|mấy|vài|một số|mọi|top \d+)\s+(?:{COMPANY}|{TRADE})'
 # A word that goes on naming a kind of thing. An adjective that answers "... không?" speaks of the name instead.
 KIND = (r'(?:đá|đạp|đạo|cụ|sữa|xanh|đen|trắng|đỏ|vàng|gỗ|nhựa|sứ|sắt|thép|inox|nhôm|đồng|cao su|hơi|đặc|tròn|vuông|to|lớn|nhỏ|mini|tay|máy|điện|lăn|trượt|đẩy|ngoài trời|nhà mình|vỉa hè'
-        r'|xe|ô tô|trẻ em|em bé|thủ công|handmade|truyền thống|cao cấp|bình dân|giá rẻ|rẻ|đẹp|bền|tốt|ngon|cũ|mới|chất lượng|chính hãng|nhập khẩu|khô|tươi|nóng|lạnh)')
+        r'|xe|ô tô|trẻ em|em bé|thủ công|handmade|truyền thống|cao cấp|bình dân|giá rẻ|rẻ|đẹp|bền|tốt|ngon|cũ|mới|chất lượng|chính hãng|nhập khẩu|hợp kim|carbon|khô|tươi|nóng|lạnh)')
 # What may follow a name that is complete, where the words before it settle nothing.
 AFTER = (r'(?:$|(?:ở|là|có|nằm|tại|trên|và|để|cho|thì|được|không|đâu|hiện|mở|đóng|giao|bán|ghi|đăng|với|hay|hoặc|so|khác|cùng|đang|đã|sẽ|còn|như|thế|ra|bao|gồm'
          r'|những|khi|từ|gần|trong|ngoài|vào|cách|nhận|hỗ trợ|chuyên|cung cấp|sản xuất|kinh doanh|phục vụ|thanh toán|ship|tính|mấy|về|đến|tới|do|của|thuộc|sáng lập|được sáng lập|đặt trụ sở|nhượng quyền|khai trương|vậy|nhé|ạ|à|nhỉ'
          r'|chưa|nữa|bị|lên|theo|nếu|mà|vì|rồi|qua|bằng|thành lập|làm|cần|phải|chấp nhận|yêu cầu|mua|dùng|uy tín|online|giá(?! (?:rẻ|tốt|sỉ|cao|bình dân))|tốt hơn|ngon hơn|hãng|bên|nơi|chỗ)(?!\w))')
-EXTENDS = rf'^(?:(?:nào|gì)(?!\w)|(?!{AFTER}|lúc |ngày |năm |loại )[\w-]+\s+nào(?!\w)|{KIND}(?!\w)(?!(?:\s+[\w-]+)?\s+(?:không|ko|chứ|hơn|chưa)(?!\w)))'
+EXTENDS = rf'^(?:(?:nào|gì)(?!\w)|(?!{AFTER}|lúc |ngày |năm |loại )[\w-]+\s+nào(?!\w)|(?:đạp|đạo|cụ|xe|ô tô|sắt|thép|inox|nhôm|cao su|hợp kim|carbon|vỉa hè)(?!\w)|{KIND}(?!\w)(?!(?:\s+[\w-]+)?\s+(?:không|ko|chứ|hơn|chưa)(?!\w)))'
 # Something only a business does or has. "có bán ở siêu thị" and "có bán kèm" say where a thing is sold.
 DOES = (r'(?:(?:hiện|đang|đã|sẽ|còn|có|có thể|cũng|vẫn|hiện đang)\s+)*(?:bán(?! (?:ở|tại|trong|trên|không|chạy|đầy|theo|với|sẵn|lẻ|kèm|rộng|được))(?=\s+\w)|giao (?:hàng|tận|đến|tới|trà|trong)|ship|mở cửa|đóng cửa'
         r'|nhận (?:đặt|đơn|thanh toán|giao|gói|làm|đổi|thẻ|ship|hàng)|hỗ trợ|phục vụ|cung cấp|kinh doanh|sản xuất|tuyển|thành lập|(?:được )?sáng lập|đặt trụ sở|nhượng quyền|khai trương|chuyên|chấp nhận|chuyển địa chỉ|nằm ở|thuộc công ty|thuộc tập đoàn|uy tín)(?!\w)'
@@ -119,6 +124,32 @@ DOES = (r'(?:(?:hiện|đang|đã|sẽ|còn|có|có thể|cũng|vẫn|hiện đa
 SUBJECT = r'(?:^|(?:^|\s)(?:thì|là|khi|nếu|rằng|hỏi|liệu|mà|vì sao|tại sao|sao|bên|nhà|và|hay|hoặc|lúc nào|bao giờ))$'
 COMPARED = r'^(?:so )?(?:với|và|hay|hoặc) (?:các |những |một |vài )?(?:thương hiệu|nhãn hàng|hãng|quán|tiệm|cửa hàng|shop|bên|đối thủ)(?!\w)'
 JOINED = r'^(?:[\w-]+\s+){0,3}?(?:khác(?: gì)?|với|và|hay|hoặc|hơn|so với|từ|ở|,)(?:\s+(?:mua|chọn|đặt))?(?:\s+(?:ở|tại|của|bên|từ))?' rf'(?:\s+(?:{COMPANY}|{PLACE}))?$'
+
+# --- a business named in another clause ---
+BUSINESS = rf'(?:(?<!chính )(?<!giao )(?<!mua )(?<!đơn )(?<!đặt )(?<!nhận )(?<!khách ){COMPANY}|{TRADE}|tập đoàn|đơn vị|đối thủ|tên tuổi|cái tên|startup)'
+ANY_BUSINESS = rf'(?:{BUSINESS}|{PLACE})'
+GROUP = r'(?:các|những|nhiều|rất nhiều|hàng loạt|muôn vàn|vô số|mấy|một số|số|top|danh sách|bảng xếp hạng)'
+# "Trong số các thương hiệu ...": what comes next is one of them.
+MEMBERS = rf'(?:(?:trong|giữa|so với|so|với|ngoài)(?:\s+{GROUP})+|danh sách|bảng xếp hạng)(?:\s+[\w-]+)?'
+# "Khi chọn hãng lốp, ...", "Ở cửa hàng, ...": the business is where something is done, so what comes next may be the thing.
+SCENE = r'(?<!\w)(?:khi|nếu|để|muốn|lúc|trước khi|sau khi|mua|chọn|ở|tại|từ|đến|tới|ghé|vào|cần)(?!\w)'
+TOPIC = r'(?<!\w)(?:nhắc|nói|bàn|kể|nghĩ|xét|về)(?!\w)'
+# What is said of a business: its rank, its origin, that it is one, whether to pick it.
+RANKED = r'(?:đang |hiện |hiện đang |được )*(?:đứng (?:thứ|hạng|đầu|top|vị trí|ở vị trí)|xếp (?:thứ|hạng|vị trí|vào)|ở vị trí|lọt top|thành lập|sáng lập)(?!\w)'
+TOLD = (rf'(?:(?:{RANKED}|(?:được |đã |có )*(?:ra đời|xuất xứ|bắt nguồn|nguồn gốc|biết đến|đánh giá|công nhận|ưa chuộng|yêu thích)'
+        r'|(?:có )?(?:đáng (?:mua|thử|tin|chọn)|nổi bật|nổi tiếng|uy tín)|có (?:gì|điểm gì|điều gì) (?:đặc biệt|nổi bật|khác))(?!\w)'
+        rf'|(?:có )?(?:phải |phải là |là |thuộc |thuộc nhóm )(?:một |tên |một trong (?:những|các |số các ))*\s*{BUSINESS}(?!\w))')
+# What is said of a thing: which kind, whose, at what price, how it is fitted or kept.
+KINDS_OF = r'(?:loại|kiểu|cỡ|size|kích cỡ|kích thước|chất liệu)(?!\w)'
+THING = (rf'(?!(?:được )?(?:thuộc nhóm|xếp|lọt) )(?:{KINDS_OF}|(?:của|từ|do|bên|ở|tại|mua ở|mua tại|mua của)\s+(?:các |những |mỗi |một )?{ANY_BUSINESS}(?!\w)|.*(?<!\w)(?:{ANY_BUSINESS}|bên|nơi|chỗ)(?:\s+(?!(?:này|đó|của|từ|ở|thuộc)\s)[\w-]+){{0,3}}?\s+nào(?!\w))')
+SOLD = r'(?:(?:thường|hay|có thể|nên|cần|đã|đang|sẽ|có)\s+)*(?:(?:được|bị)(?!\s+(?:biết|đánh giá|công nhận|yêu thích|ưa chuộng|thành lập|sáng lập|nhắc|xếp))|giá|bền|bán|làm bằng|thay|lắp|còn hàng)(?!\w)'
+LEAD = r'^(?:(?:^|\s)(?:thì|là|liệu|và|vậy|còn|riêng|hiện|hiện nay|hiện tại|theo bạn|tức|tức là|cụ thể|cụ thể là|ví dụ|chẳng hạn|như|với|cái tên|bạn thấy|nhất là|đặc biệt|đặc biệt là|trong đó có|bao gồm|kể cả|về|nói về|nhắc đến|nhắc tới|phải|có phải|có phải là|chỉ|chỉ có))*$'
+PICKED = r'(?<!\w)(?:chọn|chọn mua|đánh giá|xếp|tin|tin tưởng|đề xuất|ưu tiên|nhắc đến|nhắc tới|biết|biết đến|của|về|mua|dùng|thử|có|làm|khiến|giúp|giữa)$'
+SUCH_AS = rf'(?<!\w){ANY_BUSINESS}(?:\s+[\w-]+){{0,6}}?\s+(?:như|tức|tức là|gọi là|chẳng hạn|chẳng hạn như|ví dụ như|bao gồm|gồm|trong đó có|(?:nhắc|nghĩ|nói) (?:đến|tới))$'
+LISTED = rf'(?<!\w){MEMBERS}(?:\s+[\w-]+)*?\s+có$'
+SAID_AFTER = rf'^(?:[\w-]+\s+)*?(?:trong|so với|với|khác)(?:\s+{GROUP})+(?:\s+[\w-]+)?\s+{BUSINESS}(?!\w)'
+# Words that only describe the business, so a name may follow them with no punctuation: "thương hiệu trà Việt Nam mộc trà".
+QUALITY = rf'(?:{FAME}|thuần việt|thảo mộc|hữu cơ|cao cấp|truyền thống|thủ công|uy tín|mới|lớn|nhỏ|này|đó|ấy|có tiếng|hiện nay|hàng đầu)'
 
 
 def _both(pattern):
@@ -131,7 +162,12 @@ _COMPANY = _both(rf'(?<!\w){COMPANY}(?:\s+{OF})?$')
 _BRANCH = _both(r'(?<!\w)chi nhánh(?:\s+của)?$')
 _ABOUT, _SEVERAL = (_both(rf'(?<!\w){p}$') for p in (ABOUT, SEVERAL))
 _EXTENDS, _AFTER, _DOES, _SUBJECT, _COMPARED, _JOINED = (_both(p) for p in (EXTENDS, '^' + AFTER, r'^(?:' + DOES + ')', SUBJECT, COMPARED, JOINED))
-BREAK = re.compile(r'[.?!;:,()\n]')
+_BUSINESS, _PLACE, _MEMBERS, _SCENE, _TOPIC, _PICKED, _SUCH_AS, _LISTED = (_both(p) for p in (rf'(?<!\w){BUSINESS}(?!\w)', rf'(?<!\w){PLACE}(?!\w)', rf'(?<!\w){MEMBERS}$', SCENE, TOPIC, PICKED, SUCH_AS, LISTED))
+_CALLS_IT, _IS_ONE, _BOUGHT, _PLACED, _RANKED, _TOLD, _THING, _SOLD, _LEAD, _SAID_AFTER = (_both(p) for p in (rf'^(?:là |một |đây là )*{ANY_BUSINESS}(?!\w)', rf'^là (?:một |tên )?{BUSINESS}(?!\w)', r'(?<!\w)(?:mua|dùng|thử)$', r'^(?:ở|tại) (?:đâu|chỗ nào)', '^' + RANKED, '^' + TOLD, '^' + THING, '^' + SOLD, LEAD, SAID_AFTER))
+# Any punctuation ends a clause, full-width marks and dashes too; a hyphen or apostrophe inside a word does not.
+BREAK = re.compile(r"(?!['’-])[^\w\s]|_|(?<!\w)['’-]|['’-](?!\w)")
+INTRODUCES = re.compile(r'[:：(（\[–—|/-]\s*$')
+QUOTE_MARKS = re.compile('["“”‘«»]')
 QUOTES = {'"': '"', '“': '”', "'": "'", '‘': '’', '«': '»'}
 
 
@@ -191,20 +227,31 @@ def _stands_as_name(text, span, spans):
 
     def says(pattern, part):
         return bool(pattern[which].search(part))
-    before = ' '.join(BREAK.split(text[:span.start].casefold())[-1].split())
-    after = ' '.join(BREAK.split(text[span.end:].casefold())[0].split())
+    # A quotation mark wraps the words, it does not end the clause: "thương hiệu “trà mộc trà”".
+    head, tail = (QUOTE_MARKS.sub(' ', part.casefold()) for part in (text[:span.start], text[span.end:]))
+    clauses = [' '.join(part.split()) for part in BREAK.split(head)]
+    after, *following = [' '.join(part.split()) for part in BREAK.split(tail)]
+    before = clauses[-1]
+    introduced = not before and bool(INTRODUCES.search(head))
+    if introduced:  # "Thương hiệu: mộc trà", "cửa hàng (mộc trà)".
+        before = next((part for part in reversed(clauses) if part), '')
     if says(_BRANCH, before):
         return True
     business = not says(_EXTENDS, after) and not says(_SEVERAL, before)
     if span.term in span.entity.product_terms:
-        return business and says(_COMPANY, before)
+        return business and (says(_COMPANY, before) or _among_businesses(says, which, clauses, after, following, sure=True))
     # "Đặt trà tại mộc trà": what is ordered is one of the profile's own products, so the place is the seller.
     goods = [words for phrase in span.entity.goods if (words := (folded(phrase) if which else plain(phrase)).split())]
     ordered = any(re.search(rf'(?<!\w){folded("đặt") if which else "đặt"}\s+{re.escape(words[0])}(?:\s+[\w-]+){{0,4}}?\s+{folded(OF) if which else OF}$', before) for words in goods)
     # "Thương hiệu trà mộc trà": the kind of goods between the word for the business and the name.
     kinds = {folded(word) if which else plain(word) for word in (*(words[0] for words in goods), span.term.split()[-1])}
-    ordered = ordered or any(says(_COMPANY, before[:-len(kind)].rstrip()) for kind in kinds if before.endswith(' ' + kind))
+    described = re.compile(rf'(?:\s+(?:{folded(QUALITY) if which else QUALITY}|{"|".join(map(re.escape, sorted(kinds, key=len, reverse=True)))}))+$')
+    bare = described.sub('', before)
+    ordered = ordered or bare != before and says(_BEFORE if introduced else _COMPANY, bare) and not says(_SEVERAL, bare)
     if business and (ordered or says(_BEFORE, before)):
+        return True
+    # "Trong các thương hiệu trà Việt Nam mộc trà đứng thứ mấy": no mark between, so the rank settles it.
+    if not says(_EXTENDS, after) and (says(_SEVERAL, bare) and says(_RANKED, after) or _among_businesses(says, which, clauses, after, following)):
         return True
     if not says(_AFTER, after):
         return False
@@ -220,6 +267,46 @@ def _stands_as_name(text, span, spans):
         if other.entity is not span.entity:
             between = text[other.end:span.start] if other.end <= span.start else text[span.end:other.start]
             if says(_JOINED, ' '.join(between.casefold().split())):
+                return True
+    return False
+
+
+def _among_businesses(says, which, clauses, after, following, sure=False):
+    """The question is about businesses and the name, opening its clause, is told of as one of them.
+
+    says, which: the matcher of this question, and whether it is typed without accents. sure: the name is also a product
+    word of the profile, so only what is said of a business alone counts."""
+    *earlier, before = clauses
+    if says(_THING, after):
+        return False
+    told = says(_TOLD, after) or says(_DOES, after)
+    if says(_SUCH_AS, before) or says(_LISTED, before) and says(_BUSINESS, before):
+        return not sure or told
+    lead = says(_LEAD, before)
+    picked = not lead and says(_PICKED, before)
+    if lead and not any(earlier) and (says(_RANKED, after) or told and says(_BUSINESS, after) or says(_SAID_AFTER, after)):
+        return not sure or told
+    # "Mộc trà, thương hiệu trà Việt, ra đời năm nào?": the next words say what the name is.
+    if lead and not after and (said := next(filter(None, following), '')) and says(_CALLS_IT, said) and not says(_THING, said):
+        return True
+    if says(_IS_ONE, after) and not says(_BUSINESS, before) and not says(_PLACE, before):  # "Ai cũng nói mộc trà là thương hiệu tốt".
+        return True
+    # "Trong các thương hiệu thì mộc trà": the clause goes on, so its first half is read as the earlier one.
+    for part in (*earlier, *([] if lead else [before])):
+        found = [(match, strong) for pattern, strong in ((_BUSINESS, True), (_PLACE, False)) for match in pattern[which].finditer(part)]
+        for match, strong in found:
+            frame = part[:match.start()].rstrip()
+            members = says(_MEMBERS, frame)
+            if part is before and not (members and (picked or says(_SUBJECT, before))):
+                continue
+            if picked and not members or not (lead or picked or part is before):
+                continue
+            if picked and (says(_BOUGHT, before) and says(_PLACED, after) or not says(_AFTER, after)):
+                continue
+            if not told and re.match('n[àa]o', part[match.end():].strip()) and not says(_AFTER, after):
+                continue  # "Hãng nào có lốp tốt, bánh xe nhẹ?": a list of what is asked for.
+            scene = not members and says(_SCENE, frame) and not says(_TOPIC, frame)
+            if told or not sure and (strong and not scene or (strong or members) and not says(_SOLD, after)):
                 return True
     return False
 
