@@ -1,0 +1,208 @@
+{
+  "profile": {
+    "schema_version": "1.0.0",
+    "id": "brand-b6e1e3f421a04886910abd334a8d5031",
+    "version": 1,
+    "sources": [
+      {
+        "id": "brief-1",
+        "kind": "brief",
+        "reference": "user:brief",
+        "text": "Tên thương hiệu: Mộc Trà.\nGiọng thương hiệu: gần gũi, rõ ràng.\nSản phẩm: Trà hoa cúc 50 g.\nTuyên bố: Trà số 1 Việt Nam.\nKhông có tên gọi khác."
+      }
+    ],
+    "attributes": {
+      "name": "Mộc Trà",
+      "tagline": null,
+      "description": null,
+      "audience": null,
+      "voice": "gần gũi, rõ ràng",
+      "aliases": [],
+      "products": [
+        "Trà hoa cúc 50 g"
+      ],
+      "forbidden": [],
+      "website_domains": [],
+      "personas": [],
+      "competitors": [],
+      "claims": [
+        {
+          "text": "Trà số 1 Việt Nam",
+          "status": "unverified",
+          "evidence_refs": []
+        }
+      ]
+    },
+    "provenance": [
+      {
+        "path": "/attributes/name",
+        "source_id": "brief-1",
+        "quote": "Mộc Trà",
+        "start": 17,
+        "end": 24
+      },
+      {
+        "path": "/attributes/voice",
+        "source_id": "brief-1",
+        "quote": "gần gũi, rõ ràng",
+        "start": 45,
+        "end": 61
+      },
+      {
+        "path": "/attributes/products/0",
+        "source_id": "brief-1",
+        "quote": "Trà hoa cúc 50 g",
+        "start": 73,
+        "end": 89
+      },
+      {
+        "path": "/attributes/claims/0/text",
+        "source_id": "brief-1",
+        "quote": "Trà số 1 Việt Nam",
+        "start": 101,
+        "end": 118
+      },
+      {
+        "path": "/attributes/aliases",
+        "source_id": "brief-1",
+        "quote": "Không có tên gọi khác.",
+        "start": 120,
+        "end": 142
+      }
+    ],
+    "confirmed_absent": [
+      "aliases"
+    ],
+    "missing_info": [
+      "audience",
+      "competitors",
+      "description",
+      "forbidden",
+      "personas",
+      "tagline",
+      "website_domains"
+    ],
+    "clarification_questions": [
+      {
+        "field": "audience",
+        "question": "Khách hàng mục tiêu chính của thương hiệu là ai?"
+      },
+      {
+        "field": "competitors",
+        "question": "Khách hàng thường so sánh thương hiệu với những đối thủ nào?"
+      },
+      {
+        "field": "description",
+        "question": "Thương hiệu bán gì và phục vụ ai, mô tả trong một hai câu được không?"
+      },
+      {
+        "field": "forbidden",
+        "question": "Bài viết cần tránh những từ ngữ hoặc tuyên bố nào?"
+      },
+      {
+        "field": "personas",
+        "question": "Hai hoặc ba nhóm khách hàng điển hình là ai, mỗi nhóm cần gì?"
+      },
+      {
+        "field": "tagline",
+        "question": "Thương hiệu đang dùng khẩu hiệu nào (nếu có)?"
+      },
+      {
+        "field": "website_domains",
+        "question": "Website chính thức của thương hiệu dùng tên miền nào?"
+      }
+    ],
+    "errors": []
+  },
+  "suggestions": [
+    {
+      "field": "audience",
+      "text": "Bạn có muốn mô tả nhóm khách hàng pha trà tại nhà không?",
+      "confirmed": false
+    }
+  ],
+  "origin": "fixture",
+  "attempts": 2,
+  "repairs": 0,
+  "usage": [
+    {
+      "phase": "routing",
+      "usage": null
+    },
+    {
+      "phase": "extraction",
+      "usage": {
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "totalTokens": 0,
+        "latencyMs": 0
+      }
+    }
+  ],
+  "trace": [
+    {
+      "event": "generate",
+      "phase": "routing",
+      "attempt": 1
+    },
+    {
+      "event": "validated",
+      "phase": "routing",
+      "attempt": 1
+    },
+    {
+      "event": "generate",
+      "attempt": 2,
+      "phase": "extraction"
+    },
+    {
+      "event": "validated",
+      "attempt": 2,
+      "phase": "extraction"
+    }
+  ],
+  "limits": {
+    "briefs": 1,
+    "stages": 2,
+    "max_repairs": 2,
+    "max_json_calls": 4,
+    "max_transport_attempts": 12,
+    "output_tokens_per_call": {
+      "routing": 1200,
+      "extraction": 7000
+    },
+    "max_requested_output_tokens": 22200
+  },
+  "routing": {
+    "assignments": [
+      {
+        "field": "name",
+        "state": "present",
+        "segment_id": "line-1"
+      },
+      {
+        "field": "voice",
+        "state": "present",
+        "segment_id": "line-2"
+      },
+      {
+        "field": "products",
+        "state": "present",
+        "segment_id": "line-3"
+      },
+      {
+        "field": "claims",
+        "state": "present",
+        "segment_id": "line-4"
+      },
+      {
+        "field": "aliases",
+        "state": "confirmed_absent",
+        "segment_id": "line-5"
+      }
+    ],
+    "unassigned_segment_ids": [],
+    "semantic_review": "required",
+    "design": "two_step_not_end_to_end_model_verified"
+  }
+}

@@ -1,0 +1,175 @@
+.agent-mascot {
+  --mascot-skin: var(--mascot-skin-tieu);
+  position: relative;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  perspective: 160px;
+  isolation: isolate;
+  user-select: none;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  line-height: 0;
+  min-width: 0;
+  min-height: 0;
+  box-shadow: none;
+  touch-action: manipulation;
+}
+button.agent-mascot { cursor: pointer; }
+button.agent-mascot:hover, button.agent-mascot:active { background: transparent; color: inherit; }
+.agent-mascot[data-still] > img { width: 100%; height: 100%; object-fit: contain; }
+.agent-mascot[data-status="working"] { --mascot-pitch: -5deg; --mascot-eye-y: 2px; }
+.agent-mascot[data-status="waiting"] { filter: saturate(0.65); }
+.agent-mascot[data-character="curator"] { --mascot-skin: var(--mascot-skin-bap); }
+.agent-mascot[data-character="outline"] { --mascot-skin: var(--mascot-skin-me); }
+.agent-mascot[data-character="writer"] { --mascot-skin: var(--mascot-skin-gao); }
+.agent-mascot[data-character="check"] { --mascot-skin: var(--mascot-skin-dau); }
+.agent-mascot[data-character="editor"] { --mascot-skin: var(--mascot-skin-cam); }
+.agent-mascot-hop,
+.agent-mascot-head,
+.agent-mascot-head > img,
+.agent-mascot-face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.agent-mascot-head {
+  transform-origin: 50% 68%;
+  transform: rotateX(var(--mascot-pitch, 0deg)) rotateY(var(--mascot-yaw, 0deg)) rotateZ(var(--mascot-roll, 0deg));
+  transition: transform 260ms ease-out;
+}
+.agent-mascot-head > img { object-fit: contain; pointer-events: none; }
+.agent-mascot-ground {
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 2%;
+  height: 6%;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.1;
+}
+.agent-mascot-face { overflow: visible; pointer-events: none; }
+.agent-mascot-gaze {
+  transform: translate(var(--mascot-eye-x, 0px), var(--mascot-eye-y, 0px));
+  transition: transform 180ms ease-out;
+}
+.agent-mascot-glint { fill: var(--surface); }
+.agent-mascot-skin { fill: var(--mascot-skin); }
+.agent-mascot-expression,
+.agent-mascot-lids { opacity: 0; transition: opacity 130ms ease-out; }
+.agent-mascot-mouth-inside { fill: var(--mascot-mouth); }
+.agent-mascot-tongue { fill: var(--mascot-tongue); }
+.agent-mascot-smile { fill: none; stroke: var(--mascot-mouth); stroke-width: 3; stroke-linecap: round; }
+.agent-mascot-mouth { transform-box: fill-box; transform-origin: center; transition: transform 180ms ease; }
+.agent-mascot[data-expression="surprised"] .agent-mascot-expression,
+.agent-mascot[data-expression="giggle"] .agent-mascot-expression,
+.agent-mascot[data-expression="giggle"] .agent-mascot-lids,
+.agent-mascot[data-expression="blink"] .agent-mascot-lids { opacity: 1; }
+.agent-mascot[data-expression="giggle"] .agent-mascot-mouth { transform: scale(1.2, 0.7); }
+.agent-mascot[data-character="check"][data-expression="surprised"] .agent-mascot-mouth { transform: scale(0.65); }
+.agent-mascot[data-character="writer"][data-expression="surprised"] .agent-mascot-mouth { transform: scale(0.8); }
+.agent-mascot[data-character="editor"][data-expression="surprised"] .agent-mascot-lids { opacity: 1; }
+.agent-mascot[data-motion="play"] .agent-mascot-hop {
+  animation: mascot-hop var(--mascot-beat, 1s) ease-in-out 1;
+}
+.agent-mascot[data-motion="tap"] .agent-mascot-hop { animation: mascot-tap 650ms ease-out 1; }
+.agent-mascot[data-motion="pet"] .agent-mascot-hop { animation: mascot-giggle 900ms ease-in-out 1; }
+.agent-mascot[data-character="writer"][data-motion="pet"] .agent-mascot-hop { animation-name: mascot-ponder; }
+.agent-mascot[data-character="check"][data-motion="tap"] .agent-mascot-hop { animation-name: mascot-nod; }
+.agent-mascot[data-character="research"][data-motion="play"] .agent-mascot-hop {
+  animation-name: mascot-double-take;
+}
+.agent-mascot[data-character="outline"][data-motion="play"] .agent-mascot-hop {
+  animation-name: mascot-ponder;
+}
+.agent-mascot[data-character="check"][data-motion="play"] .agent-mascot-hop {
+  animation-name: mascot-nod;
+}
+.agent-mascot[data-character="editor"][data-motion="play"] .agent-mascot-hop {
+  animation-name: mascot-giggle;
+}
+@keyframes mascot-hop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  28% { transform: translateY(-2px) scale(0.98, 1.03); }
+  55% { transform: translateY(0) scale(1.03, 0.97); }
+  76% { transform: translateY(-1px); }
+}
+@keyframes mascot-tap {
+  0%, 100% { transform: translateY(0) scale(1); }
+  18% { transform: translateY(1px) scale(1.06, 0.92); }
+  48% { transform: translateY(-4px) rotate(-7deg) scale(0.96, 1.04); }
+  75% { transform: translateY(0) rotate(4deg); }
+}
+@keyframes mascot-double-take {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-7deg) translateY(-1px); }
+  60% { transform: rotate(5deg); }
+}
+@keyframes mascot-ponder {
+  0%, 100% { transform: rotate(0); }
+  40%, 65% { transform: rotate(-8deg) translateY(-1px); }
+}
+@keyframes mascot-nod {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(1px) rotateX(-9deg); }
+  70% { transform: translateY(-1px); }
+}
+@keyframes mascot-giggle {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  20%, 60% { transform: translateY(-1.5px) rotate(-4deg); }
+  40%, 80% { transform: translateY(0) rotate(4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-mascot *, .agent-mascot[data-motion] .agent-mascot-hop {
+    animation: none;
+    transition: none;
+  }
+  .agent-mascot-head, .agent-mascot-gaze { transform: none; }
+  .agent-mascot-expression, .agent-mascot-lids { display: none; }
+}
+
+/* Small, staggered work loops. Visibility is shared with the motion controller,
+   so both the character and its ring stop offscreen and in background tabs. */
+@media (prefers-reduced-motion: no-preference) {
+  .agent-mascot[data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop {
+    animation: mascot-work-bounce 3.6s ease-in-out infinite;
+  }
+  .agent-mascot[data-character="research"][data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop { animation-name: mascot-work-curious; }
+  .agent-mascot[data-character="curator"][data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop { animation-delay: -.7s; }
+  .agent-mascot[data-character="outline"][data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop { animation-name: mascot-work-thoughtful; animation-duration: 4.5s; }
+  .agent-mascot[data-character="writer"][data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop { animation-delay: -1.4s; animation-duration: 4.2s; }
+  .agent-mascot[data-character="check"][data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop { animation-name: mascot-work-thoughtful; animation-delay: -2s; animation-duration: 4.8s; }
+  .agent-mascot[data-character="editor"][data-status="working"][data-visible="true"]:not([data-motion]) .agent-mascot-hop { animation-name: mascot-work-jolly; animation-delay: -1.2s; }
+  .agent-mascot[data-status="working"][data-visible="true"]:not([data-expression]) .agent-mascot-expression,
+  .agent-mascot[data-status="working"][data-visible="true"]:not([data-expression]) .agent-mascot-lids {
+    animation: mascot-work-smile 4.6s ease-in-out infinite;
+  }
+}
+@keyframes mascot-work-bounce {
+  0%, 45%, 100% { transform: translateY(0) rotate(0); }
+  12% { transform: translateY(-2px) rotate(-4deg); }
+  24% { transform: translateY(0) rotate(3deg); }
+  34% { transform: translateY(-1px) rotate(-2deg); }
+}
+@keyframes mascot-work-curious {
+  0%, 65%, 100% { transform: rotateY(0) rotateZ(0); }
+  18% { transform: rotateY(-16deg) rotateZ(-6deg) translateY(-1px); }
+  40% { transform: rotateY(16deg) rotateZ(4deg); }
+}
+@keyframes mascot-work-thoughtful {
+  0%, 55%, 100% { transform: rotate(0) translateY(0); }
+  18% { transform: rotate(-7deg) translateY(-1px); }
+  38% { transform: rotate(3deg) translateY(1px); }
+}
+@keyframes mascot-work-jolly {
+  0%, 50%, 100% { transform: rotate(0) translateY(0); }
+  12%, 32% { transform: rotate(-5deg) translateY(-2px); }
+  22%, 42% { transform: rotate(4deg) translateY(0); }
+}
+@keyframes mascot-work-smile { 0%, 8%, 32%, 100% { opacity: 0; } 16%, 24% { opacity: 1; } }

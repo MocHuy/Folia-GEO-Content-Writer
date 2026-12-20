@@ -1,0 +1,25 @@
+.operation-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; }
+.operation-filters label, .operation-date { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.operation-scope { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 360px); gap: 12px; width: 100%; }
+.operation-scope label { display: grid; min-width: 0; }
+.operation-open { display: flex; align-items: start; gap: 8px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; padding: 0; }
+.operation-open:hover { color: var(--accent); }
+.operation-open small, .operation-room small { display: block; color: var(--muted); font-size: 12px; margin-top: 6px; }
+.operation-pagination { display: flex; justify-content: end; align-items: center; gap: 16px; margin: 16px 0; font-size: 13px; }
+.operation-detail { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
+.operation-summary { display: flex; flex-wrap: wrap; gap: 12px 24px; font-size: 13px; margin: 20px 0; }
+.operation-events { list-style: none; padding: 0; margin: 20px 0; }
+.operation-event { padding: 16px 0 16px 16px; border-bottom: 1px solid var(--line); border-left: 2px solid var(--line); }
+.operation-event-error { border-left-color: var(--red); }
+.operation-event-warning { border-left-color: var(--amber); }
+.operation-event-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--muted); font-size: 12px; }
+.operation-event p { margin: 8px 0; }
+.operation-event pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); padding: 12px; font-size: 12px; }
+.operation-event dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 12px; }
+.operation-event dd { margin: 0; overflow-wrap: anywhere; }
+.operation-retention { margin-top: 24px; font-size: 13px; color: var(--muted); }
+.operation-detail > p + p:not(.error-inline),
+.operation-retention > :is(summary, p) + p { margin-block-start: 8px; }
+.operation-reasons { font-size: 13px; }
+@media (max-width: 760px) { .operation-filters { align-items: start; flex-direction: column; } }
+@media (max-width: 480px) { .operation-scope { grid-template-columns: minmax(0, 1fr); } }

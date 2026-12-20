@@ -1,0 +1,6 @@
+.refresh-online { display: grid; gap: 16px; }
+.refresh-online h3, .refresh-online > p { margin: 0; }
+.refresh-online .form-stack { display: grid; gap: 12px; padding: 0; }
+.refresh-online label { display: grid; gap: 8px; }
+.refresh-online-case { display: grid; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.refresh-online-case > p { margin: 0; line-height: 1.7; font-size: 13px; }

@@ -1,0 +1,110 @@
+{
+  "$id": "urn:folio:n3-01:SourceRecord:1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SourceRecord",
+  "type": "object",
+  "description": "Mutable registry entry for one source in the workspace. Points at the current immutable snapshot. Mutation rules: only pointer/metadata fields may change (snapshotId, fetchedAt, fetchStats, duplicateOf, trustTier, title); cleaned content lives only in snapshots, mirrored here for N1/N2 compatibility.",
+  "required": ["id", "title", "collection", "domain", "originalUrl", "origin", "updatedAt", "content", "snapshotId", "contentHash", "duplicateOf", "trustTier", "fetchStats"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(web:[0-9a-f]{24}|[a-z0-9][a-z0-9-]{1,63})$",
+      "description": "Stable source id. 'web:' + first 24 hex chars of sha256 of the original URL for web sources; a stable slug for fixtures."
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "collection": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "domain": { "type": "string", "minLength": 1, "maxLength": 253 },
+    "originalUrl": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "Null for fixtures/self-authored sources."
+    },
+    "origin": { "enum": ["web", "self-authored-fixture", "import"] },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "fetchedAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Last successful fetch time. Null for fixtures."
+    },
+    "publishedAt": { "type": ["string", "null"], "format": "date-time" },
+    "sourceUpdatedAt": { "type": ["string", "null"] },
+    "author": { "type": ["string", "null"], "maxLength": 300 },
+    "license": { "type": ["string", "null"] },
+    "usageBasis": { "type": ["string", "null"] },
+    "content": {
+      "type": "string",
+      "description": "Mirror of the current snapshot's cleaned text, kept for backward compatibility with N1/N2 consumers that read source.content directly. Must equal the snapshot content; updated only together with currentSnapshotId."
+    },
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Pointer to the latest immutable snapshot for this source. Preserved for backward compatibility."
+    },
+    "currentSnapshotId": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Optional alias for snapshotId."
+    },
+    "contentHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Content hash of the current snapshot's cleaned text: sha256 of NFC-normalized, whitespace-collapsed, trimmed text, prefixed 'sha256:'."
+    },
+    "duplicateOf": {
+      "type": ["string", "null"],
+      "description": "Source id of the canonical original when this record's contentHash matches an earlier source whose cleaned text is >= 200 chars. Null when unique or below the dedup threshold. Must point at a non-duplicate (no chains)."
+    },
+    "trustTier": {
+      "type": ["string", "null"],
+      "enum": ["A", "B", "C", null],
+      "description": "A = government/industry organizations; B = news media/technical documentation; C = blogs/forums. Null means insufficient evidence or an unassessed source; never silently default to C."
+    },
+    "snapshotCount": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of immutable snapshots retained for this source."
+    },
+    "versions": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "Lightweight summary of historical versions; full content lives in source_snapshots."
+    },
+    "security": {
+      "type": "object",
+      "required": ["suspicious", "reasons"],
+      "properties": {
+        "suspicious": { "type": "boolean" },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "fetchStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attempts", "successes", "failures", "cacheHits", "lastOutcome"],
+      "properties": {
+        "attempts": { "type": "integer", "minimum": 0 },
+        "successes": { "type": "integer", "minimum": 0 },
+        "failures": { "type": "integer", "minimum": 0 },
+        "cacheHits": { "type": "integer", "minimum": 0 },
+        "lastOutcome": { "enum": ["success", "failure", "cached", null] },
+        "lastFailure": {
+          "type": ["string", "null"],
+          "description": "Human-readable summary of the most recent failure, null after a success."
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "origin": { "const": "web" } } },
+      "then": { "properties": { "originalUrl": { "type": "string", "format": "uri" } } }
+    },
+    {
+      "if": { "properties": { "origin": { "const": "self-authored-fixture" } } },
+      "then": {
+        "properties": { "trustTier": { "type": "null" } },
+        "required": ["trustTier"]
+      }
+    }
+  ]
+}

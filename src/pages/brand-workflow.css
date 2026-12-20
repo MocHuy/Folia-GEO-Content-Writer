@@ -1,0 +1,645 @@
+.brand-workflow {
+  max-width: 1280px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.brand-workflow [hidden] {
+  display: none;
+}
+/* One frame for all three brand pages: same width (the 1280px column), border, radius and padding. */
+.brand-workflow-panel,
+.brand-workflow :is(.visibility-card, .visibility-setup, .prompt-dedup-card, .prompt-dedup-panel-card, .brand-questions-empty) {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: clamp(0.9rem, 3vw, 1.75rem);
+}
+
+/* Two profiles of one newsroom: typed for it, or read from the latest brief. */
+.brand-source { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.brand-source button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 0; margin-bottom: -1px;
+  border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer;
+}
+.brand-source button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); }
+.brand-source button span { color: var(--muted); font-size: 12px; font-weight: 500; }
+
+/* Câu hỏi khách hàng: one page, clean top toolbar + single context strip + results card. */
+.brand-questions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.brand-questions[hidden] { display: none; }
+.brand-questions-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* Unified sheet for an open saved set: top bar, warm-paper topic strip, filter bar, and flush table in one cohesive frame. */
+.brand-questions-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+/* Saved sets toolbar: compact inline picker + edit tools on left, primary & secondary actions side-by-side on right. */
+.brand-sets {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.brand-sets-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1 1 22rem;
+}
+.brand-sets-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.brand-sets-picker { display: grid; gap: 4px; flex: 1 1 18rem; max-width: 26rem; min-width: 0; }
+.brand-sets-picker.is-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+.brand-sets-rename .brand-sets-picker.is-inline {
+  flex: 0 1 23rem;
+}
+.brand-sets-rename .brand-sets-picker input {
+  width: min(19rem, 100%);
+  min-width: 15rem;
+}
+.brand-sets-picker > span { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.brand-sets-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+.brand-sets-current > span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.brand-sets-current > strong { color: var(--ink); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.brand-sets-creating-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.brand-sets-creating-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.brand-sets-creating-copy strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+.brand-sets-creating-copy span { font-size: 12px; color: var(--muted); }
+.brand-sets-wrap { display: grid; gap: 8px; min-width: 0; }
+.brand-sets-picker input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 220px;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--control-r);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--control-fs);
+}
+.brand-sets-picker input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.brand-sets-tools { display: inline-flex; align-items: center; gap: 2px; }
+.brand-sets-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.brand-sets-tool:hover:not(:disabled) { border-color: var(--line); background: var(--paper-warm); color: var(--ink); }
+.brand-sets-tool:disabled { opacity: .5; cursor: not-allowed; }
+.brand-sets-rename { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; flex-wrap: wrap; }
+.brand-sets-error { margin: 0; color: var(--red); font-size: 13px; }
+.brand-sets-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.brand-questions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 2px 4px;
+  scroll-margin-top: 7rem;
+}
+.brand-questions-bar:not(.is-compact-context) {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.brand-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brand-progress:focus { outline: none; }
+.brand-progress li {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.brand-progress li + li::before {
+  content: "";
+  width: 1.6rem;
+  height: 1px;
+  margin-right: .1rem;
+  background: var(--control-line);
+}
+.brand-progress-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 1px solid var(--control-line);
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 12px;
+}
+.brand-progress li[data-state="done"] { color: var(--ink); }
+.brand-progress li[data-state="done"] .brand-progress-mark { border-color: transparent; background: var(--green-pale); color: var(--green); }
+.brand-progress li[data-state="done"] + li::before { background: var(--green); }
+.brand-progress li[data-state="active"] { color: var(--accent-ink); }
+.brand-progress li[data-state="active"] .brand-progress-mark { border-color: var(--accent-border); background: var(--accent-pale); color: var(--accent); }
+.brand-progress li[data-state="attention"] { color: var(--amber); }
+.brand-progress li[data-state="attention"] .brand-progress-mark { border-color: transparent; background: var(--amber-pale); color: var(--amber); }
+.brand-questions-side { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
+.brand-questions-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.brand-questions-status.is-done {
+  color: var(--green);
+}
+/* Rerun controls of a finished set sit at the bottom without a frame of their own. */
+.brand-workflow .prompt-dedup-card.is-quiet { padding: 0; border: 0; background: transparent; }
+.brand-questions-origin { padding-top: .9rem; border-top: 1px solid var(--line); }
+.brand-questions-origin > summary { cursor: pointer; color: var(--accent-ink); font-size: 13px; font-weight: 600; }
+.brand-questions-origin > p { margin: .6rem 0; color: var(--muted); font-size: 13px; }
+.brand-questions-origin .prompt-generation { margin-top: .5rem; }
+.brand-questions-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.brand-questions-empty p {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* Inside the brand pages a check report is a heading line and a stat row on thin rules, not boxes in a box. */
+.brand-workflow .prompt-report {
+  margin: 0 0 12px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.brand-workflow .prompt-report.is-compact-passed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.brand-workflow .prompt-report.is-compact-passed .prompt-tech {
+  margin: 0;
+}
+.brand-workflow .prompt-report.is-compact-passed .prompt-tech[open] {
+  flex: 1 1 100%;
+  margin-top: 6px;
+}
+.brand-workflow .prompt-report-title strong { font-size: 14px; }
+.brand-workflow .prompt-report-inline-stat {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.brand-workflow .prompt-metrics { display: flex; flex-wrap: wrap; gap: .4rem 0; margin-top: .6rem; }
+.brand-workflow .prompt-metrics > div {
+  display: flex;
+  align-items: baseline;
+  gap: .4rem;
+  padding: 0 1.1rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.brand-workflow .prompt-metrics > div:first-child { padding-left: 0; border-left: 0; }
+.brand-workflow .prompt-metrics strong, .brand-workflow .prompt-metrics span { display: inline; }
+.brand-workflow .prompt-metrics strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.brand-workflow .prompt-metrics span { font-size: 13px; }
+.brand-workflow .prompt-tech { margin-top: .5rem; }
+.brand-workflow .prompt-tech > summary { color: var(--accent-ink); font-size: 12px; }
+/* Keep the open set focused on its topics and show progress only when there is work to do. */
+.brand-workflow .brand-workflow-panel.brand-topics.is-compact { flex: 1 1 100%; padding: 0; border: 0; border-radius: 0; background: none; }
+.brand-topics.is-compact .prompt-generation {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.brand-topics.is-compact .prompt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.brand-compact-meta-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.brand-topics.is-compact .prompt-topic-summary { width: 100%; min-width: 0; }
+.brand-topics.is-compact .prompt-topic-summary ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  align-items: stretch;
+  gap: 8px;
+}
+.brand-topics.is-compact .prompt-topic-summary li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 11px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.brand-topics.is-compact .prompt-topic-summary li::before {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.brand-topics.is-compact [role="status"]:empty { display: none; }
+
+.brand-workflow .brand-questions-sheet .brand-sets-wrap { gap: 0; }
+.brand-workflow .brand-questions-sheet .brand-sets {
+  padding: 12px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+}
+.brand-workflow .brand-questions-sheet :is(.brand-sets-error, .brand-sets-note) {
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-warm);
+}
+.brand-workflow .brand-questions-sheet .brand-questions-bar.is-compact-context {
+  padding: 11px 18px 13px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.brand-workflow .brand-questions-sheet .prompt-dedup-page {
+  display: block;
+}
+.brand-workflow .brand-questions-sheet .prompt-dedup-panel-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.brand-workflow .brand-questions-sheet :is(.prompt-dedup-card, .prompt-report, .prompt-issues, .b04-manual-card) {
+  margin: 0;
+  padding: 12px 18px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.brand-workflow .brand-questions-sheet .prompt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand-workflow .brand-questions-sheet .prompt-table-scroll {
+  border: 0;
+  border-radius: 0;
+  max-height: calc(100dvh - 245px);
+}
+/* The sheet already frames the docked statistics panel, so it only needs its dividing line. */
+@container prompt-results (min-width: 1000px) {
+  .brand-workflow .brand-questions-sheet .prompt-summary {
+    border: 0;
+    border-left: 1px solid var(--line);
+    border-radius: 0;
+  }
+}
+.brand-workflow .brand-questions-sheet .prompt-generation :is(th, td):first-child {
+  padding-left: 18px;
+}
+.brand-workflow .brand-questions-sheet .prompt-generation :is(th, td):last-child {
+  padding-right: 18px;
+}
+
+.brand-bg-job-banner {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--accent-pale);
+  color: var(--ink);
+}
+
+.brand-bg-job-banner.is-error {
+  border-color: var(--red);
+  background: var(--red-pale);
+}
+
+.brand-bg-job-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.brand-bg-job-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.brand-bg-job-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+
+.brand-bg-job-banner.is-error .brand-bg-job-copy strong {
+  color: var(--red);
+}
+
+.brand-bg-job-copy p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.brand-bg-job-pct {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
+}
+
+.brand-bg-job-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand-bg-job-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.brand-bg-job-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+
+/* A topic chip of a set that passed is a button: it filters the question table by that topic. */
+.brand-topics.is-compact .prompt-topic-summary li:has(> button) {
+  padding: 0;
+}
+.brand-topics.is-compact .prompt-topic-summary li:has(> button)::before {
+  display: none;
+}
+.brand-topics.is-compact .prompt-topic-summary li > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.brand-topics.is-compact .prompt-topic-summary li > button::before {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.brand-topics.is-compact .prompt-topic-summary li > button:hover {
+  background: var(--paper);
+}
+.brand-topics.is-compact .prompt-topic-summary li:has(> button[aria-pressed="true"]) {
+  border-color: var(--accent);
+}
+.brand-topics.is-compact .prompt-topic-summary li > button[aria-pressed="true"] {
+  background: var(--accent-pale);
+}
+
+@media (max-width: 760px) {
+  .brand-workflow .brand-questions-sheet .brand-sets {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+  .brand-questions-sheet .brand-sets-left {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 6px;
+  }
+  .brand-questions-sheet .brand-sets-picker.is-inline {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+  }
+  .brand-questions-sheet .brand-sets-rename .brand-sets-picker.is-inline { flex-basis: 100%; }
+  .brand-questions-sheet .brand-sets-rename .brand-sets-picker input { width: 100%; min-width: 0; }
+  .brand-questions-sheet .brand-sets-tool { width: 40px; height: 40px; }
+  .brand-questions-sheet .brand-sets-current { flex-direction: column; }
+  .brand-questions-sheet .brand-sets-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+    margin: 0;
+  }
+  .brand-questions-sheet .brand-sets-actions .button {
+    min-width: 0;
+    min-height: 44px;
+    gap: 5px;
+    padding: 6px 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+  .brand-questions-sheet .brand-sets-actions svg { flex: none; }
+  .brand-workflow .brand-questions-sheet .brand-questions-bar.is-compact-context,
+  .brand-workflow .brand-questions-sheet .prompt-filters { padding-inline: 12px; }
+  .brand-workflow .brand-questions-sheet .prompt-filters { align-items: center; gap: 8px; }
+  .brand-questions-sheet .prompt-filters > .prompt-filter-count {
+    flex: 1 1 50px;
+    margin: 0;
+  }
+  .brand-questions-sheet .prompt-results-body.has-stats { min-height: 0; }
+  .brand-questions-sheet .prompt-summary {
+    position: static;
+    width: auto;
+    max-height: none;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    animation: none;
+  }
+  .brand-workflow .brand-questions-sheet .prompt-table-scroll { max-height: none; overflow: visible; }
+  .brand-questions-sheet .prompt-generation table,
+  .brand-questions-sheet .prompt-generation tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .brand-questions-sheet .prompt-generation colgroup { display: none; }
+  .brand-questions-sheet .prompt-generation thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .brand-questions-sheet .prompt-generation tbody tr {
+    display: grid;
+    grid-template-columns: minmax(30px, max-content) repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 7px 9px;
+    padding: 13px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand-questions-sheet .prompt-generation tbody tr:last-child { border-bottom: 0; }
+  .brand-workflow .brand-questions-sheet .prompt-generation tbody tr > td:nth-child(n) {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .brand-workflow .brand-questions-sheet .prompt-generation tbody tr > td.prompt-row-id {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    box-sizing: border-box;
+    min-width: 28px;
+    max-width: 44px;
+    padding: 3px 5px;
+    border-radius: var(--radius-sm);
+    background: var(--paper-warm);
+    text-align: center;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .brand-workflow .brand-questions-sheet .prompt-generation tbody tr > td.prompt-row-question {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .brand-questions-sheet .prompt-generation :is(.prompt-row-keywords, .prompt-row-persona-cell, .prompt-row-topic) {
+    grid-column: 2;
+  }
+  .brand-questions-sheet .prompt-generation .prompt-row-keywords { grid-column: 2 / -1; }
+  .brand-questions-sheet .prompt-generation :is(.prompt-row-intent-cell, .prompt-row-brand) { grid-column: 3; }
+  .brand-questions-sheet .prompt-generation td:nth-child(8) { grid-column: 2; }
+  .brand-questions-sheet .prompt-generation td:nth-child(9) { grid-column: 3; }
+  .brand-questions-sheet .prompt-mobile-field {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .brand-questions-sheet .prompt-generation .prompt-row-persona { font-weight: 600; }
+  .brand-questions-sheet .prompt-generation .prompt-row-persona-role { margin-top: 0; }
+  .brand-questions-sheet .prompt-generation :is(.prompt-row-persona, .prompt-row-topic-clamp) {
+    display: block;
+    overflow: visible;
+  }
+}

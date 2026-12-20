@@ -1,0 +1,21 @@
+{
+  "id": "sha256:3e65a0556dd55825e465a26a7edae3038bd7e0a30ff8cf08f08688dfe8be15f0:c2",
+  "sourceId": "web:e940db03b9493baf77dd0223",
+  "snapshotId": "sha256:3e65a0556dd55825e465a26a7edae3038bd7e0a30ff8cf08f08688dfe8be15f0",
+  "originalUrl": "https://sca.coffee/education/brewing-temperature",
+  "quote": "Rót nước ở khoảng 85–90 °C để giữ hương vị.",
+  "start": 26,
+  "end": 69,
+  "metadata": {
+    "title": "Nhiệt độ pha trà lý tưởng",
+    "domain": "sca.coffee",
+    "fetchedAt": "2026-11-07T09:00:00Z",
+    "publishedAt": null,
+    "origin": "web",
+    "license": null
+  },
+  "security": {
+    "suspicious": false,
+    "reasons": []
+  }
+}

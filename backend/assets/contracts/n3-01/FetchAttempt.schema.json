@@ -1,0 +1,104 @@
+{
+  "$id": "urn:folio:n3-01:FetchAttempt:1.0.0",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FetchAttempt",
+  "type": "object",
+  "description": "Append-only log entry for one fetch attempt. Multiple attempts may share a fetchCallId (retries).",
+  "required": ["fetchCallId", "url", "domain", "attempt", "at", "outcome"],
+  "properties": {
+    "fetchCallId": {
+      "type": "string",
+      "pattern": "^fetch:[0-9a-f-]{36}$",
+      "description": "Groups retries of the same logical fetch. UUID v4 prefixed 'fetch:'."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Target URL for this fetch attempt."
+    },
+    "requestedUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "Requested URL for this fetch attempt."
+    },
+    "finalUrl": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "description": "Final URL after redirects, null on early failure."
+    },
+    "domain": {
+      "type": "string",
+      "description": "Extracted domain for aggregation and statistics."
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Attempt number within this fetchCallId. 1 for first try, increments on retry."
+    },
+    "attemptNumber": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optional alias for attempt."
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when this attempt started."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional alias for at."
+    },
+    "outcome": {
+      "enum": ["success", "failure", "cache-hit"],
+      "description": "Whether this attempt succeeded, failed, or was served from cache."
+    },
+    "httpStatus": {
+      "type": ["integer", "null"],
+      "minimum": 100,
+      "maximum": 599,
+      "description": "HTTP status code received, null if failure occurred before HTTP response."
+    },
+    "errorCode": {
+      "type": ["string", "null"],
+      "description": "Machine-readable error code (e.g., 'ENOTFOUND', 'ETIMEDOUT', 'CERT_INVALID')."
+    },
+    "errorMessage": {
+      "type": ["string", "null"],
+      "description": "Human-readable error description."
+    },
+    "failureStage": {
+      "enum": ["dns", "robots", "tls", "fetch", "parse", "policy", "cache", null],
+      "description": "Pipeline stage where failure or cache hit occurred. Null on network success."
+    },
+    "retryable": {
+      "type": "boolean",
+      "description": "Whether this failure is transient and worth retrying."
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Time elapsed from attempt start to completion, in milliseconds."
+    },
+    "duration": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Optional alias for durationMs."
+    },
+    "cacheHit": {
+      "type": "boolean",
+      "description": "Whether this attempt returned cached content (no network call)."
+    },
+    "snapshotId": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Snapshot ID produced on success, null on failure."
+    },
+    "contentHash": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Content hash of fetched content on success, null on failure."
+    }
+  }
+}

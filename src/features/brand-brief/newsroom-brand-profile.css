@@ -1,0 +1,214 @@
+.brand-profile-view {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.brand-profile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.brand-profile-head h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.brand-profile-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.brand-profile-columns > * {
+  min-width: 0;
+  padding-top: 18px;
+}
+.brand-profile-columns > section {
+  padding-right: 24px;
+}
+.brand-profile-columns > .brand-profile-personas {
+  padding-left: 24px;
+  padding-right: 0;
+  border-left: 1px solid var(--line);
+}
+.brand-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.brand-edit-form + .brand-profile-fields {
+  margin-top: 16px;
+}
+.brand-edit-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.brand-fields-editor {
+  display: grid;
+  gap: 12px;
+}
+.brand-fields-editor label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.brand-fields-editor small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.brand-profile-fields {
+  margin: 0;
+}
+.brand-profile-fields > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.brand-profile-fields > div:first-child {
+  padding-top: 0;
+}
+.brand-profile-fields > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.brand-profile-fields dt {
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.brand-profile-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.brand-profile-empty,
+.brand-profile-note,
+.brand-profile-submit small {
+  color: var(--muted);
+}
+.brand-profile-personas h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.brand-profile-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.brand-profile-competitors {
+  display: grid;
+  gap: 6px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.brand-profile-competitors h3 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.brand-profile-competitors .brand-profile-note {
+  margin: 0;
+}
+.brand-persona-row {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.brand-persona-row:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.brand-persona-row legend {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.brand-persona-row label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+:is(.brand-persona-row, .brand-fields-editor) :is(input, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--control-line);
+  border-radius: var(--control-r);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 var(--control-fs)/1.5 "Be Vietnam Pro", sans-serif;
+}
+:is(.brand-persona-row, .brand-fields-editor) input {
+  height: var(--control-h);
+  padding: 0 10px;
+}
+:is(.brand-persona-row, .brand-fields-editor) textarea {
+  min-height: 76px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+:is(.brand-persona-row, .brand-fields-editor) :is(input, textarea):focus-visible {
+  border-color: var(--accent);
+}
+.brand-persona-remove {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+.brand-profile-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* Save stays in reach while a long list of personas is filled in. */
+.brand-profile-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 14px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand-profile-submit small {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .brand-profile-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brand-profile-columns > section {
+    padding-right: 0;
+  }
+  .brand-profile-columns > .brand-profile-personas {
+    margin-top: 18px;
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  :is(.brand-persona-row, .brand-fields-editor) input {
+    height: 44px;
+  }
+}

@@ -1,0 +1,3738 @@
+{
+  "label": "Fixture vector tổng hợp và client bổ sung giả: chỉ minh họa cơ chế, không chứng minh ngữ nghĩa. Ca forced_pair ép hai vector bằng nhau; không phải kết luận hai câu trùng nghĩa.",
+  "origin": "fixture",
+  "provider_calls": 0,
+  "input_ref": {
+    "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+    "version": 1
+  },
+  "cases": {
+    "orthogonal": {
+      "status": "passed",
+      "prompt_set": {
+        "schema_version": "1.0.0",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 2,
+        "errors": [],
+        "brand_profile": {
+          "id": "brand-moc-tra",
+          "version": 1
+        },
+        "topics": [
+          "Pha trà tại nhà"
+        ],
+        "prompts": [
+          {
+            "id": "p01",
+            "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p02",
+            "text": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p03",
+            "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p04",
+            "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p05",
+            "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p06",
+            "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p07",
+            "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p08",
+            "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p09",
+            "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p10",
+            "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p11",
+            "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p12",
+            "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p13",
+            "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p14",
+            "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p15",
+            "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p16",
+            "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p17",
+            "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p18",
+            "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p19",
+            "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p20",
+            "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p21",
+            "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p22",
+            "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p23",
+            "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p24",
+            "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p25",
+            "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p26",
+            "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p27",
+            "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p28",
+            "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p29",
+            "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p30",
+            "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          }
+        ]
+      },
+      "input_ref": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 1
+      },
+      "proposed_ref": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 2
+      },
+      "candidate_prompts": [
+        {
+          "id": "p01",
+          "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p02",
+          "text": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p03",
+          "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p04",
+          "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p05",
+          "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p06",
+          "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p07",
+          "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p08",
+          "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p09",
+          "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        }
+      ],
+      "comparison_prompts": [
+        {
+          "id": "p01",
+          "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p02",
+          "text": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p03",
+          "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p04",
+          "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p05",
+          "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p06",
+          "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p07",
+          "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p08",
+          "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p09",
+          "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        }
+      ],
+      "report": {
+        "threshold": 0.9,
+        "comparison": "similarity >= threshold => drop",
+        "retention": "input order, first retained conflict wins",
+        "embedding_model": {
+          "provider": "fixture",
+          "name": "synthetic-orthogonal-fixture",
+          "revision": "mechanism-only-v1"
+        },
+        "embedding_origin": "fixture",
+        "rounds": [
+          {
+            "round": 0,
+            "input_count": 30,
+            "kept_ids": [
+              "p01",
+              "p02",
+              "p03",
+              "p04",
+              "p05",
+              "p06",
+              "p07",
+              "p08",
+              "p09",
+              "p10",
+              "p11",
+              "p12",
+              "p13",
+              "p14",
+              "p15",
+              "p16",
+              "p17",
+              "p18",
+              "p19",
+              "p20",
+              "p21",
+              "p22",
+              "p23",
+              "p24",
+              "p25",
+              "p26",
+              "p27",
+              "p28",
+              "p29",
+              "p30"
+            ],
+            "removed": [],
+            "pairs": {
+              "checked_pairs": 435,
+              "max_similarity": 0.0,
+              "all_pairs_below_threshold": true
+            },
+            "usage": null,
+            "rule_issues": []
+          }
+        ],
+        "generation": [],
+        "reviews": [],
+        "review_calls": 0,
+        "pair_reviews": [],
+        "pair_review_calls": 0,
+        "embedding_calls": 1,
+        "generator_calls": 0,
+        "limits": {
+          "max_refills": 0,
+          "max_generator_repairs_per_refill": 0,
+          "max_pair_review_calls": 3
+        },
+        "kept_ids": [
+          "p01",
+          "p02",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p07",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p12",
+          "p13",
+          "p14",
+          "p15",
+          "p16",
+          "p17",
+          "p18",
+          "p19",
+          "p20",
+          "p21",
+          "p22",
+          "p23",
+          "p24",
+          "p25",
+          "p26",
+          "p27",
+          "p28",
+          "p29",
+          "p30"
+        ],
+        "issues": [],
+        "rules": {
+          "passed": true,
+          "issues": [],
+          "total": 30,
+          "intent_counts": {
+            "informational": 12,
+            "navigational": 6,
+            "commercial": 6,
+            "transactional": 6
+          },
+          "intent_ratios": {
+            "informational": 0.4,
+            "navigational": 0.2,
+            "commercial": 0.2,
+            "transactional": 0.2
+          },
+          "brand_mention_count": 3,
+          "brand_mention_ratio": 0.1,
+          "detected_mentions": [
+            {
+              "prompt_id": "p01",
+              "index": 0,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p02",
+              "index": 1,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p03",
+              "index": 2,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p04",
+              "index": 3,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p05",
+              "index": 4,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p06",
+              "index": 5,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p07",
+              "index": 6,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p08",
+              "index": 7,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p09",
+              "index": 8,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p10",
+              "index": 9,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p11",
+              "index": 10,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p12",
+              "index": 11,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p13",
+              "index": 12,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p14",
+              "index": 13,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p15",
+              "index": 14,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p16",
+              "index": 15,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p17",
+              "index": 16,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p18",
+              "index": 17,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p19",
+              "index": 18,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p20",
+              "index": 19,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p21",
+              "index": 20,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p22",
+              "index": 21,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p23",
+              "index": 22,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p24",
+              "index": 23,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p25",
+              "index": 24,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p26",
+              "index": 25,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p27",
+              "index": 26,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p28",
+              "index": 27,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p29",
+              "index": 28,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p30",
+              "index": 29,
+              "mentions_brand": false
+            }
+          ],
+          "semantic_quality": "not_evaluated",
+          "semantic_dedup": "not_run"
+        },
+        "final_pairs": {
+          "checked_pairs": 435,
+          "max_similarity": 0.0,
+          "all_pairs_below_threshold": true
+        },
+        "compared_count": 30,
+        "semantic_quality": "not_evaluated",
+        "semantic_dedup": "computed_from_injected_embeddings"
+      }
+    },
+    "forced_pair": {
+      "status": "not_passed",
+      "prompt_set": null,
+      "input_ref": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 1
+      },
+      "proposed_ref": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 2
+      },
+      "candidate_prompts": [
+        {
+          "id": "p01",
+          "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p03",
+          "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p04",
+          "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p05",
+          "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p06",
+          "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p07",
+          "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p08",
+          "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p09",
+          "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        }
+      ],
+      "comparison_prompts": [
+        {
+          "id": "p01",
+          "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p02",
+          "text": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p03",
+          "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p04",
+          "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p05",
+          "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p06",
+          "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p07",
+          "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p08",
+          "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p09",
+          "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        }
+      ],
+      "report": {
+        "threshold": 0.9,
+        "comparison": "similarity >= threshold => drop",
+        "retention": "input order, first retained conflict wins",
+        "embedding_model": {
+          "provider": "fixture",
+          "name": "synthetic-orthogonal-fixture",
+          "revision": "mechanism-only-v1"
+        },
+        "embedding_origin": "fixture",
+        "rounds": [
+          {
+            "round": 0,
+            "input_count": 30,
+            "kept_ids": [
+              "p01",
+              "p03",
+              "p04",
+              "p05",
+              "p06",
+              "p07",
+              "p08",
+              "p09",
+              "p10",
+              "p11",
+              "p12",
+              "p13",
+              "p14",
+              "p15",
+              "p16",
+              "p17",
+              "p18",
+              "p19",
+              "p20",
+              "p21",
+              "p22",
+              "p23",
+              "p24",
+              "p25",
+              "p26",
+              "p27",
+              "p28",
+              "p29",
+              "p30"
+            ],
+            "removed": [
+              {
+                "kept_id": "p01",
+                "dropped_id": "p02",
+                "similarity": 1.0
+              }
+            ],
+            "pairs": {
+              "checked_pairs": 406,
+              "max_similarity": 0.0,
+              "all_pairs_below_threshold": true
+            },
+            "usage": null,
+            "rule_issues": [
+              {
+                "code": "too_few_prompts",
+                "path": "/prompts"
+              },
+              {
+                "code": "brand_ratio_exceeded",
+                "path": "/prompts"
+              }
+            ]
+          }
+        ],
+        "generation": [],
+        "reviews": [],
+        "review_calls": 0,
+        "pair_reviews": [],
+        "pair_review_calls": 0,
+        "embedding_calls": 1,
+        "generator_calls": 0,
+        "limits": {
+          "max_refills": 0,
+          "max_generator_repairs_per_refill": 0,
+          "max_pair_review_calls": 3
+        },
+        "kept_ids": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p07",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p12",
+          "p13",
+          "p14",
+          "p15",
+          "p16",
+          "p17",
+          "p18",
+          "p19",
+          "p20",
+          "p21",
+          "p22",
+          "p23",
+          "p24",
+          "p25",
+          "p26",
+          "p27",
+          "p28",
+          "p29",
+          "p30"
+        ],
+        "issues": [
+          {
+            "code": "too_few_prompts",
+            "path": "/prompts"
+          },
+          {
+            "code": "brand_ratio_exceeded",
+            "path": "/prompts"
+          },
+          {
+            "code": "refill_limit_exhausted",
+            "path": "/generation"
+          }
+        ],
+        "rules": {
+          "passed": false,
+          "issues": [
+            {
+              "code": "too_few_prompts",
+              "path": "/prompts"
+            },
+            {
+              "code": "brand_ratio_exceeded",
+              "path": "/prompts"
+            }
+          ],
+          "total": 29,
+          "intent_counts": {
+            "informational": 11,
+            "navigational": 6,
+            "commercial": 6,
+            "transactional": 6
+          },
+          "intent_ratios": {
+            "informational": 0.3793103448275862,
+            "navigational": 0.20689655172413793,
+            "commercial": 0.20689655172413793,
+            "transactional": 0.20689655172413793
+          },
+          "brand_mention_count": 3,
+          "brand_mention_ratio": 0.10344827586206896,
+          "detected_mentions": [
+            {
+              "prompt_id": "p01",
+              "index": 0,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p03",
+              "index": 1,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p04",
+              "index": 2,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p05",
+              "index": 3,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p06",
+              "index": 4,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p07",
+              "index": 5,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p08",
+              "index": 6,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p09",
+              "index": 7,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p10",
+              "index": 8,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p11",
+              "index": 9,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p12",
+              "index": 10,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p13",
+              "index": 11,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p14",
+              "index": 12,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p15",
+              "index": 13,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p16",
+              "index": 14,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p17",
+              "index": 15,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p18",
+              "index": 16,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p19",
+              "index": 17,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p20",
+              "index": 18,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p21",
+              "index": 19,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p22",
+              "index": 20,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p23",
+              "index": 21,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p24",
+              "index": 22,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p25",
+              "index": 23,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p26",
+              "index": 24,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p27",
+              "index": 25,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p28",
+              "index": 26,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p29",
+              "index": 27,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p30",
+              "index": 28,
+              "mentions_brand": false
+            }
+          ],
+          "semantic_quality": "not_evaluated",
+          "semantic_dedup": "not_run"
+        },
+        "final_pairs": {
+          "checked_pairs": 406,
+          "max_similarity": 0.0,
+          "all_pairs_below_threshold": true
+        },
+        "compared_count": 30,
+        "semantic_quality": "not_evaluated",
+        "semantic_dedup": "computed_from_injected_embeddings"
+      }
+    },
+    "refill_success": {
+      "status": "passed",
+      "prompt_set": {
+        "schema_version": "1.0.0",
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 2,
+        "errors": [],
+        "brand_profile": {
+          "id": "brand-moc-tra",
+          "version": 1
+        },
+        "topics": [
+          "Pha trà tại nhà"
+        ],
+        "prompts": [
+          {
+            "id": "p01",
+            "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p03",
+            "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p04",
+            "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p05",
+            "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p06",
+            "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p07",
+            "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p08",
+            "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p09",
+            "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p10",
+            "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p11",
+            "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p12",
+            "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p13",
+            "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p14",
+            "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p15",
+            "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": true
+          },
+          {
+            "id": "p16",
+            "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p17",
+            "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p18",
+            "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+            "intent": "navigational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p19",
+            "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p20",
+            "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p21",
+            "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p22",
+            "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p23",
+            "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p24",
+            "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+            "intent": "commercial",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p25",
+            "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p26",
+            "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p27",
+            "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p28",
+            "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p29",
+            "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "p30",
+            "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+            "intent": "transactional",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          },
+          {
+            "id": "supplement-p02",
+            "text": "Làm sao chọn vị trí đặt ấm trà để pha thuận tiện tại nhà?",
+            "intent": "informational",
+            "topic": "Pha trà tại nhà",
+            "persona": "home",
+            "keywords": [
+              "pha trà"
+            ],
+            "mentions_brand": false
+          }
+        ]
+      },
+      "input_ref": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 1
+      },
+      "proposed_ref": {
+        "id": "prompts-c46dbb032e7d468a82824406a10583f6",
+        "version": 2
+      },
+      "candidate_prompts": [
+        {
+          "id": "p01",
+          "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p03",
+          "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p04",
+          "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p05",
+          "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p06",
+          "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p07",
+          "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p08",
+          "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p09",
+          "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "supplement-p02",
+          "text": "Làm sao chọn vị trí đặt ấm trà để pha thuận tiện tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        }
+      ],
+      "comparison_prompts": [
+        {
+          "id": "p01",
+          "text": "Pha trà tại nhà cần chuẩn bị những dụng cụ cơ bản nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p02",
+          "text": "Nhiệt độ nước ảnh hưởng thế nào đến hương vị trà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p03",
+          "text": "Làm sao chọn lượng trà phù hợp với một ấm nhỏ?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p04",
+          "text": "Người mới nên bắt đầu học pha trà từ bước nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p05",
+          "text": "Thời gian ngâm trà thay đổi theo loại lá như thế nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p06",
+          "text": "Vì sao trà pha tại nhà có thể bị đắng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p07",
+          "text": "Nên bảo quản lá trà đã mở gói ra sao?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p08",
+          "text": "Có thể pha lại lá trà trong những điều kiện nào?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p09",
+          "text": "Làm sao vệ sinh ấm trà sau mỗi lần sử dụng?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p10",
+          "text": "Chất lượng nước có ảnh hưởng đến việc pha trà không?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p11",
+          "text": "Cần lưu ý gì khi pha trà để uống lạnh tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p12",
+          "text": "Làm sao ghi chép công thức để điều chỉnh lần pha tiếp theo?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p13",
+          "text": "Mộc Trà có hướng dẫn pha trà tại nhà không; nếu có, tôi tìm đúng tài liệu đó bằng cách nào?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p14",
+          "text": "Làm sao tìm và nhận diện kênh chính thức của Mộc Trà, nếu thương hiệu có kênh công khai?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p15",
+          "text": "Mộc Trà có đầu mối liên hệ chính thức để hỏi cách pha trà tại nhà không; nếu có, tôi tìm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": true
+        },
+        {
+          "id": "p16",
+          "text": "Trang hướng dẫn pha trà tại nhà của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p17",
+          "text": "Kênh liên hệ chính thức của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p18",
+          "text": "Mục nhiệt độ nước pha trà trên website của Lá Xanh nằm ở đâu?",
+          "intent": "navigational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p19",
+          "text": "Nên so sánh những tiêu chí nào khi chọn mua ấm pha trà tại nhà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p20",
+          "text": "Người mới nên mua ấm thủy tinh hay ấm gốm?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p21",
+          "text": "Nếu chỉ mua một món để tập pha trà, nên chọn cân điện tử hay thìa đong?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p22",
+          "text": "Khi chọn mua bộ dụng cụ pha trà nhỏ gọn, nên ưu tiên những món nào và vì sao?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p23",
+          "text": "Làm sao so sánh chi phí sử dụng các loại bình lọc trà?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p24",
+          "text": "Mới thử cách pha thì nên mua gói trà nhỏ hay gói lớn?",
+          "intent": "commercial",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p25",
+          "text": "Tôi muốn đặt mua một ấm pha trà; cần thực hiện những bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p26",
+          "text": "Làm sao đặt mua một chiếc cân dùng để pha trà tại nhà?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p27",
+          "text": "Tôi đã chọn gói trà để pha thử; làm sao xác nhận số lượng trong đơn trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p28",
+          "text": "Tôi muốn gửi yêu cầu đổi trả dụng cụ pha trà đã mua; cần thực hiện bước nào?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p29",
+          "text": "Tôi đang chốt đơn bộ pha trà; làm sao xác nhận tổng phí giao hàng trước khi thanh toán?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "p30",
+          "text": "Tôi muốn đặt trà làm quà giao đến người nhận; cần điền thông tin nào để hoàn tất đơn hàng?",
+          "intent": "transactional",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        },
+        {
+          "id": "supplement-p02",
+          "text": "Làm sao chọn vị trí đặt ấm trà để pha thuận tiện tại nhà?",
+          "intent": "informational",
+          "topic": "Pha trà tại nhà",
+          "persona": "home",
+          "keywords": [
+            "pha trà"
+          ],
+          "mentions_brand": false
+        }
+      ],
+      "report": {
+        "threshold": 0.9,
+        "comparison": "similarity >= threshold => drop",
+        "retention": "input order, first retained conflict wins",
+        "embedding_model": {
+          "provider": "fixture",
+          "name": "synthetic-orthogonal-fixture",
+          "revision": "mechanism-only-v1"
+        },
+        "embedding_origin": "fixture",
+        "rounds": [
+          {
+            "round": 0,
+            "input_count": 30,
+            "kept_ids": [
+              "p01",
+              "p03",
+              "p04",
+              "p05",
+              "p06",
+              "p07",
+              "p08",
+              "p09",
+              "p10",
+              "p11",
+              "p12",
+              "p13",
+              "p14",
+              "p15",
+              "p16",
+              "p17",
+              "p18",
+              "p19",
+              "p20",
+              "p21",
+              "p22",
+              "p23",
+              "p24",
+              "p25",
+              "p26",
+              "p27",
+              "p28",
+              "p29",
+              "p30"
+            ],
+            "removed": [
+              {
+                "kept_id": "p01",
+                "dropped_id": "p02",
+                "similarity": 1.0
+              }
+            ],
+            "pairs": {
+              "checked_pairs": 406,
+              "max_similarity": 0.0,
+              "all_pairs_below_threshold": true
+            },
+            "usage": null,
+            "rule_issues": [
+              {
+                "code": "too_few_prompts",
+                "path": "/prompts"
+              },
+              {
+                "code": "brand_ratio_exceeded",
+                "path": "/prompts"
+              }
+            ]
+          },
+          {
+            "round": 1,
+            "input_count": 30,
+            "kept_ids": [
+              "p01",
+              "p03",
+              "p04",
+              "p05",
+              "p06",
+              "p07",
+              "p08",
+              "p09",
+              "p10",
+              "p11",
+              "p12",
+              "p13",
+              "p14",
+              "p15",
+              "p16",
+              "p17",
+              "p18",
+              "p19",
+              "p20",
+              "p21",
+              "p22",
+              "p23",
+              "p24",
+              "p25",
+              "p26",
+              "p27",
+              "p28",
+              "p29",
+              "p30",
+              "supplement-p02"
+            ],
+            "removed": [],
+            "pairs": {
+              "checked_pairs": 435,
+              "max_similarity": 0.0,
+              "all_pairs_below_threshold": true
+            },
+            "usage": null,
+            "rule_issues": []
+          }
+        ],
+        "generation": [
+          {
+            "round": 1,
+            "status": "generated",
+            "attempts": 1,
+            "usage": [
+              null
+            ],
+            "origin": "fixture",
+            "plan": {
+              "count": 1,
+              "target_total": 30,
+              "minimum_by_intent": {
+                "informational": 0,
+                "navigational": 0,
+                "commercial": 0,
+                "transactional": 0
+              },
+              "retained_intent_counts": {
+                "informational": 11,
+                "navigational": 6,
+                "commercial": 6,
+                "transactional": 6
+              },
+              "retained_brand_mentions": 3,
+              "max_new_brand_mentions": 0
+            }
+          }
+        ],
+        "reviews": [
+          {
+            "round": 1,
+            "candidates": [
+              {
+                "id": "supplement-p02",
+                "text": "Làm sao chọn vị trí đặt ấm trà để pha thuận tiện tại nhà?",
+                "intent": "informational",
+                "topic": "Pha trà tại nhà",
+                "persona": "home",
+                "keywords": [
+                  "pha trà"
+                ],
+                "mentions_brand": false
+              }
+            ],
+            "status": "accepted",
+            "origin": "fixture",
+            "calls": 1,
+            "usage": null,
+            "judgments": [
+              {
+                "id": "supplement-p02",
+                "observed_intent": "informational",
+                "intent": "pass",
+                "natural_clear": "pass",
+                "useful_on_topic": "pass",
+                "grounded_presuppositions": "pass",
+                "reason": ""
+              }
+            ],
+            "accepted_ids": [
+              "supplement-p02"
+            ],
+            "rejected_ids": [],
+            "uncertain_ids": [],
+            "error": null,
+            "max_output_tokens": 800,
+            "quality_accepted_ids": [
+              "supplement-p02"
+            ],
+            "quality_status": "accepted",
+            "duplicate_ids": [],
+            "novelty_status": "reviewed",
+            "pending_ids": []
+          }
+        ],
+        "review_calls": 1,
+        "pair_reviews": [],
+        "pair_review_calls": 0,
+        "embedding_calls": 2,
+        "generator_calls": 1,
+        "limits": {
+          "max_refills": 1,
+          "max_generator_repairs_per_refill": 0,
+          "max_pair_review_calls": 6
+        },
+        "kept_ids": [
+          "p01",
+          "p03",
+          "p04",
+          "p05",
+          "p06",
+          "p07",
+          "p08",
+          "p09",
+          "p10",
+          "p11",
+          "p12",
+          "p13",
+          "p14",
+          "p15",
+          "p16",
+          "p17",
+          "p18",
+          "p19",
+          "p20",
+          "p21",
+          "p22",
+          "p23",
+          "p24",
+          "p25",
+          "p26",
+          "p27",
+          "p28",
+          "p29",
+          "p30",
+          "supplement-p02"
+        ],
+        "issues": [],
+        "rules": {
+          "passed": true,
+          "issues": [],
+          "total": 30,
+          "intent_counts": {
+            "informational": 12,
+            "navigational": 6,
+            "commercial": 6,
+            "transactional": 6
+          },
+          "intent_ratios": {
+            "informational": 0.4,
+            "navigational": 0.2,
+            "commercial": 0.2,
+            "transactional": 0.2
+          },
+          "brand_mention_count": 3,
+          "brand_mention_ratio": 0.1,
+          "detected_mentions": [
+            {
+              "prompt_id": "p01",
+              "index": 0,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p03",
+              "index": 1,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p04",
+              "index": 2,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p05",
+              "index": 3,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p06",
+              "index": 4,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p07",
+              "index": 5,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p08",
+              "index": 6,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p09",
+              "index": 7,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p10",
+              "index": 8,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p11",
+              "index": 9,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p12",
+              "index": 10,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p13",
+              "index": 11,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p14",
+              "index": 12,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p15",
+              "index": 13,
+              "mentions_brand": true
+            },
+            {
+              "prompt_id": "p16",
+              "index": 14,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p17",
+              "index": 15,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p18",
+              "index": 16,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p19",
+              "index": 17,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p20",
+              "index": 18,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p21",
+              "index": 19,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p22",
+              "index": 20,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p23",
+              "index": 21,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p24",
+              "index": 22,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p25",
+              "index": 23,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p26",
+              "index": 24,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p27",
+              "index": 25,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p28",
+              "index": 26,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p29",
+              "index": 27,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "p30",
+              "index": 28,
+              "mentions_brand": false
+            },
+            {
+              "prompt_id": "supplement-p02",
+              "index": 29,
+              "mentions_brand": false
+            }
+          ],
+          "semantic_quality": "not_evaluated",
+          "semantic_dedup": "not_run"
+        },
+        "final_pairs": {
+          "checked_pairs": 435,
+          "max_similarity": 0.0,
+          "all_pairs_below_threshold": true
+        },
+        "compared_count": 31,
+        "semantic_quality": "not_evaluated",
+        "semantic_dedup": "computed_from_injected_embeddings"
+      }
+    }
+  }
+}

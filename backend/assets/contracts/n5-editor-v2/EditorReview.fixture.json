@@ -1,0 +1,147 @@
+{
+  "contractVersion": 2,
+  "id": "editor-fixture-example",
+  "revisionId": "rev-replace-with-current-id",
+  "contentHash": "replace-with-current-content-hash",
+  "rubricVersion": "fixture-example-not-model-quality",
+  "score": 90,
+  "verdict": "pass",
+  "method": "fixture",
+  "items": [
+    {
+      "rule_id": "fixture-01",
+      "group": "seo",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-02",
+      "group": "geo",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-03",
+      "group": "brand",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-04",
+      "group": "compliance",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-05",
+      "group": "seo",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-06",
+      "group": "geo",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-07",
+      "group": "brand",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-08",
+      "group": "compliance",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-09",
+      "group": "seo",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-10",
+      "group": "geo",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-11",
+      "group": "brand",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-12",
+      "group": "compliance",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-13",
+      "group": "seo",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-14",
+      "group": "geo",
+      "passed": true,
+      "method": "llm",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    },
+    {
+      "rule_id": "fixture-15",
+      "group": "brand",
+      "passed": true,
+      "method": "rule",
+      "location": "article",
+      "message": "Example shape only; N4 must implement and execute the real criterion.",
+      "suggestion": ""
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "articleId": "art-demo-pho-tra-01",
+  "contentVersion": 1,
+  "contentHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "evidenceHash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "policyVersion": "grounding-python-v2",
+  "checkedAt": "2026-11-08T15:35:00Z",
+  "round": 1,
+  "summary": {
+    "totalClaims": 1,
+    "supported": 0,
+    "contradicted": 0,
+    "unverifiable": 1,
+    "numericalClaims": 1,
+    "passGate": false,
+    "score": 60,
+    "issues": [
+      "Khẳng định số liệu chỉ có nguồn Tier C (Wikipedia), chưa đủ điều kiện 1A hoặc 2B độc lập."
+    ]
+  },
+  "claims": [
+    {
+      "id": "claim:3c4d5e6f7a8b9c0d1e2f3a4b",
+      "unitId": "u:8f9a0b1c2d3e4f5a6b7c8d9e",
+      "claimType": "numerical",
+      "text": "Hơn 90% người tiêu dùng Việt Nam uống trà thảo mộc mỗi ngày.",
+      "importance": "important",
+      "location": {
+        "heading": "2. Xu hướng tiêu dùng trà thảo mộc",
+        "paragraphIndex": 1,
+        "sentenceIndex": 0,
+        "path": "content.1.paragraphs.1.sentence.0",
+        "charOffset": [520, 580]
+      },
+      "verdict": "unverifiable",
+      "abstainReason": "tier_insufficient",
+      "action": "rewrite",
+      "suggestedCorrection": "Trà thảo mộc ngày càng trở thành thức uống phổ biến trong thói quen hàng ngày của nhiều người tiêu dùng Việt Nam.",
+      "checks": {
+        "subject": true,
+        "predicate": true,
+        "quantity": false,
+        "scope": false
+      },
+      "evidence": [
+        {
+          "chunkId": "sha256:b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2:c5",
+          "sourceId": "wiki-tea-culture",
+          "snapshotId": "sha256:b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2",
+          "originalUrl": "https://vi.wikipedia.org/wiki/Tra_thao_moc",
+          "domain": "vi.wikipedia.org",
+          "trustTier": "C",
+          "quote": "Một số diễn đàn cho rằng tỷ lệ người uống trà thường xuyên có thể lên tới 90%.",
+          "startOffset": 450,
+          "endOffset": 530,
+          "relevanceScore": 0.65,
+          "entailmentStatus": "neutral"
+        }
+      ],
+      "explanation": "Khẳng định chứa số liệu thống kê (90%) nhưng chỉ tìm thấy nguồn tham khảo Tier C (Wikipedia). Theo quy tắc bằng chứng, số liệu bắt buộc phải có ít nhất 1 nguồn Tier A hoặc 2 nguồn Tier B độc lập."
+    }
+  ]
+}
+

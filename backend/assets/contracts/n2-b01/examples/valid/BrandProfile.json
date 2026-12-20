@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0.0",
+  "id": "brand-moc-tra",
+  "version": 1,
+  "sources": [
+    {
+      "id": "brief-1",
+      "kind": "brief",
+      "reference": "fixture:brief-1",
+      "text": "Mộc Trà. Người pha trà tại nhà. Học cách pha trà."
+    }
+  ],
+  "attributes": {
+    "name": "Mộc Trà",
+    "tagline": null,
+    "description": null,
+    "audience": null,
+    "voice": null,
+    "aliases": [],
+    "products": [],
+    "forbidden": [],
+    "website_domains": [],
+    "personas": [
+      {
+        "id": "home",
+        "name": "Người pha trà tại nhà",
+        "need": "Học cách pha trà"
+      }
+    ],
+    "competitors": [],
+    "claims": []
+  },
+  "provenance": [
+    {
+      "path": "/attributes/name",
+      "source_id": "brief-1",
+      "quote": "Mộc Trà",
+      "start": 0,
+      "end": 7
+    },
+    {
+      "path": "/attributes/personas/0/name",
+      "source_id": "brief-1",
+      "quote": "Người pha trà tại nhà",
+      "start": 9,
+      "end": 30
+    },
+    {
+      "path": "/attributes/personas/0/need",
+      "source_id": "brief-1",
+      "quote": "Học cách pha trà",
+      "start": 32,
+      "end": 48
+    }
+  ],
+  "missing_info": [
+    "tagline",
+    "description",
+    "audience",
+    "voice",
+    "aliases",
+    "products",
+    "forbidden",
+    "website_domains",
+    "competitors",
+    "claims"
+  ],
+  "clarification_questions": [
+    {
+      "field": "tagline",
+      "question": "Bạn có thể bổ sung tagline không?"
+    },
+    {
+      "field": "description",
+      "question": "Bạn có thể bổ sung description không?"
+    },
+    {
+      "field": "audience",
+      "question": "Bạn có thể bổ sung audience không?"
+    },
+    {
+      "field": "voice",
+      "question": "Bạn có thể bổ sung voice không?"
+    },
+    {
+      "field": "aliases",
+      "question": "Bạn có thể bổ sung aliases không?"
+    },
+    {
+      "field": "products",
+      "question": "Bạn có thể bổ sung products không?"
+    },
+    {
+      "field": "forbidden",
+      "question": "Bạn có thể bổ sung forbidden không?"
+    },
+    {
+      "field": "website_domains",
+      "question": "Bạn có thể bổ sung website_domains không?"
+    },
+    {
+      "field": "competitors",
+      "question": "Bạn có thể bổ sung competitors không?"
+    },
+    {
+      "field": "claims",
+      "question": "Bạn có thể bổ sung claims không?"
+    }
+  ],
+  "errors": [],
+  "confirmed_absent": []
+}

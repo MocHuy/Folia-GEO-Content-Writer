@@ -1,0 +1,49 @@
+.article-revision-content { margin-top: 16px; }
+.article-revision-content > h3 { margin-bottom: 12px; font-family: var(--article-font); font-size: 28px; line-height: 1.2; }
+
+.writer-panel {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+}
+.writer-review-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.writer-metadata,
+.writer-group-scores {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.writer-metadata {
+  display: grid;
+  gap: 12px;
+}
+.writer-panel dt,
+.writer-rule-label {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.writer-panel dd {
+  margin: 0;
+}
+.writer-finding {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.writer-finding > :is(strong, small, p) + p { margin-block-start: 8px; }
+.writer-finding > p + button { margin-block-start: 12px; }
+.writer-finding h3 {
+  font-size: 15px;
+  margin: 6px 0;
+}
+.writer-panel summary {
+  cursor: pointer;
+}

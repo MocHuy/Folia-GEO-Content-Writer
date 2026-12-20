@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0.0",
+  "id": "result-1",
+  "version": 1,
+  "config": {
+    "id": "config-1",
+    "version": 1
+  },
+  "origin": "fixture",
+  "created_at": "2026-11-04T09:00:00+07:00",
+  "status": "pending",
+  "progress": {
+    "total": 6,
+    "succeeded": 0,
+    "failed": 0,
+    "pending": 6
+  },
+  "tasks": [],
+  "metrics": {
+    "before": {
+      "brand_mentions": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      },
+      "citation": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      },
+      "share_of_voice": {
+        "n": 0,
+        "missing": 3,
+        "mean": 0,
+        "std": null,
+        "unavailable_reason": "not_run",
+        "pooled": {
+          "included": 0,
+          "missing": 3,
+          "brand_mentions": null,
+          "competitor_mentions": null,
+          "value": null
+        }
+      },
+      "sentiment": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      },
+      "prominence": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      }
+    },
+    "after": {
+      "brand_mentions": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      },
+      "citation": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      },
+      "share_of_voice": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run",
+        "pooled": {
+          "included": 0,
+          "missing": 3,
+          "brand_mentions": null,
+          "competitor_mentions": null,
+          "value": null
+        }
+      },
+      "sentiment": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      },
+      "prominence": {
+        "n": 0,
+        "missing": 3,
+        "mean": null,
+        "std": null,
+        "unavailable_reason": "not_run"
+      }
+    }
+  },
+  "usage": {
+    "provider_calls": 0,
+    "cache_hits": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cost": 0,
+    "currency": "USD"
+  },
+  "errors": []
+}

@@ -1,0 +1,41 @@
+.uc2-flow { margin: 20px 0; border-block: 1px solid var(--line); }
+.uc2-flow ol { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; padding: 20px 0; margin: 0; gap: 16px; }
+.uc2-flow li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.uc2-flow li + li { border-left: 1px solid var(--line); padding-left: 16px; }
+.uc2-flow small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
+.uc2-step-number { color: var(--accent-ink); background: var(--accent-pale); border-radius: 4px; padding: 2px 8px; }
+.uc2-flow details { border-top: 1px solid var(--line); padding: 12px 0; font-size: 12px; color: var(--muted); }
+.uc2-flow details p { margin: 12px 0; }
+.uc2-requirements { display: grid; grid-template-columns: 140px 1fr; gap: 12px 24px; line-height: 1.7; }
+.uc2-requirements dt { font-weight: 600; color: var(--ink); }
+.uc2-requirements dd { margin: 0; }
+.uc2-corpus { padding: 16px 0; border-block: 1px solid var(--line); font-size: 13px; }
+.uc2-workbench { display: grid; grid-template-columns: 300px minmax(0, 1fr); border: 1px solid var(--line); margin-top: 16px; background: var(--surface); min-height: 520px; }
+.uc2-queue { background: var(--paper); border-right: 1px solid var(--line); max-height: 800px; overflow: auto; }
+.uc2-queue-heading { display: flex; justify-content: space-between; padding: 16px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.uc2-queue-heading span { color: var(--muted); }
+.uc2-queue > button { display: grid; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 16px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; line-height: 1.6; cursor: pointer; }
+.uc2-queue > button:hover { background: var(--surface); }
+.uc2-queue > button[aria-pressed="true"] { background: var(--accent-pale); box-shadow: inset 3px 0 var(--accent); }
+.uc2-queue > p { padding: 16px; font-size: 13px; }
+.uc2-case-meta { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+.uc2-case-detail { min-width: 0; padding: 24px 32px; overflow-wrap: anywhere; }
+.uc2-case-detail h2 { font: 400 28px/1.4 "Newsreader", Georgia, serif; margin: 16px 0 24px; }
+.uc2-stage-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 12px; border-block: 1px solid var(--line); }
+.uc2-stage-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.uc2-stage-nav button { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 12px; min-height: 36px; cursor: pointer; }
+.uc2-stage-nav button[aria-pressed="true"] { background: var(--accent-pale); border-color: var(--accent); color: var(--accent-ink); }
+.uc2-trace-note { font-size: 11px; color: var(--muted); margin: 12px 0; }
+.uc2-progress { display: grid; gap: 8px; margin: 16px 0; }
+.uc2-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.uc2-checks { overflow-x: auto; margin: 16px 0; }
+.uc2-checks table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.6; }
+.uc2-checks th, .uc2-checks td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.uc2-checks thead th { color: var(--muted); font-weight: 600; }
+.uc2-checks tbody th { font-weight: 500; }
+.uc2-case-detail .admin-stage-box { animation: uc2-reveal 220ms ease-out; }
+.uc2-case-detail blockquote { font: 400 20px/1.6 "Newsreader", Georgia, serif; margin: 16px 0; padding-left: 16px; border-left: 2px solid var(--line); }
+@keyframes uc2-reveal { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .uc2-case-detail .admin-stage-box { animation: none; } }
+@media (max-width: 1100px) { .uc2-workbench { grid-template-columns: 240px minmax(0, 1fr); } .uc2-case-detail { padding: 20px; } .uc2-flow ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .uc2-workbench { grid-template-columns: 1fr; } .uc2-queue { max-height: 280px; border-right: 0; border-bottom: 1px solid var(--line); } .uc2-flow ol { grid-template-columns: 1fr; } .uc2-flow li + li { border-left: 0; padding-left: 0; } .uc2-requirements { grid-template-columns: 1fr; gap: 8px; } .uc2-case-detail { padding: 16px; } }

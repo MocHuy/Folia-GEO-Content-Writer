@@ -1,0 +1,32 @@
+{
+  "id": "web:dbf658c130937492e4b9b822",
+  "title": "Pha trà thảo mộc đúng cách",
+  "collection": "Web",
+  "domain": "blog.example",
+  "originalUrl": "https://blog.example/pha-tra-thao-moc",
+  "origin": "web",
+  "updatedAt": "2026-11-07T09:30:00Z",
+  "fetchedAt": "2026-11-07T09:30:00Z",
+  "publishedAt": null,
+  "license": null,
+  "usageBasis": null,
+  "content": "Nhiệt độ pha trà thảo mộc\nRót nước ở khoảng 85–90 °C để giữ hương vị. Nước sôi 100 °C có thể làm vị đắng tăng.\nHãm từ 5 đến 7 phút tùy loại lá. Ghi lại thời gian để so sánh các lần pha.",
+  "snapshotId": "sha256:94fc85f6b930a075c792d1a6fbdfcb6ff9e40af3017c9c468deb9cddef984983",
+  "currentSnapshotId": "sha256:94fc85f6b930a075c792d1a6fbdfcb6ff9e40af3017c9c468deb9cddef984983",
+  "contentHash": "sha256:0da8d79662ec54de02f9c78fddd73b5361567cdb9e290491aac1fa6d32e6992a",
+  "duplicateOf": "web:e940db03b9493baf77dd0223",
+  "trustTier": "C",
+  "snapshotCount": 1,
+  "security": {
+    "suspicious": false,
+    "reasons": []
+  },
+  "fetchStats": {
+    "attempts": 1,
+    "successes": 1,
+    "failures": 0,
+    "cacheHits": 0,
+    "lastOutcome": "success",
+    "lastFailure": null
+  }
+}
