@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 from contextlib import asynccontextmanager, ExitStack
 from urllib.parse import urlparse
@@ -50,9 +51,17 @@ def _seed_b04_trial_if_empty(b04):
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None,
                wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None,
                initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None, web_security=None,
-               seed_default_accounts=True):
+               seed_default_accounts=True, ai_queue=None, run_embedded_worker=None):
     store = get_workspace_store(data_file, initial_state=initial_state)
     store.newsroom_id = newsroom_id
+    from backend.core.ai_queue import AIJobQueue
+    shared_queue = ai_queue if ai_queue is not None else AIJobQueue(store)
+    store.ai_queue = shared_queue
+    embedded_worker = (
+        run_embedded_worker
+        if run_embedded_worker is not None
+        else os.environ.get("FOLIA_RUN_EMBEDDED_WORKER", "true").strip().lower() != "false"
+    )
     # Child apps reuse model clients and write to the same global admin log.
     if usage_log is None:
         usage_log = UsageLog(store)
@@ -146,16 +155,16 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                 await asyncio.sleep(2)
                 await asyncio.to_thread(journal.flush)
 
-        task = asyncio.create_task(worker())
-        visibility_task = asyncio.create_task(visibility_worker())
-        journal_task = asyncio.create_task(journal_worker())
+        tasks = [asyncio.create_task(journal_worker())]
+        if embedded_worker:
+            tasks.append(asyncio.create_task(worker()))
+            tasks.append(asyncio.create_task(visibility_worker()))
         try:
             yield
         finally:
-            task.cancel()
-            visibility_task.cancel()
-            journal_task.cancel()
-            await asyncio.gather(task, visibility_task, journal_task, return_exceptions=True)
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             await asyncio.to_thread(journal.flush)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -169,6 +178,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
         tick(store, ai_client, on_failure=on_failure, newsroom_id=newsroom_id, membership=membership)
 
     app.state.tick = workspace_tick
+    app.state.ai_queue = shared_queue
     app.state.error_log = error_log
     app.state.operations = journal
     app.state.usage_log = usage_log
@@ -272,11 +282,12 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     register_auth_routes(app, auth)
     from backend.domains.newsroom.service import NewsroomServices, register_newsroom_routes
     newsrooms = register_newsroom_routes(app, store)
+    app.state.newsrooms = newsrooms
     auth.retire_legacy_defaults()
     newsroom_services = NewsroomServices(
         store, newsrooms, ai_client, brief_client, embedding_factory,
         wordpress_config, wordpress_transport, store.research_client, usage_log,
-        seed_default_accounts=seed_default_accounts,
+        seed_default_accounts=seed_default_accounts, ai_queue=shared_queue,
     )
     app.state.newsroom_services = newsroom_services
     register_wordpress_routes(app, app.state.wordpress)

@@ -47,6 +47,8 @@ export function wordpressLabel(article: Article) {
 }
 
 export function articleStateLabel(article: Article) {
+  if (["researching", "writing", "checking"].includes(article.status) && article.queuePosition && article.queuePosition > 0)
+    return `Chờ lượt #${article.queuePosition}`;
   if (waitingForReview(article)) return article.status === 'published' ? 'Chờ duyệt làm mới' : 'Chờ duyệt';
   if (article.status === 'failed' && article.lastFailure?.code === 'user_stopped')
     return 'Đã dừng';

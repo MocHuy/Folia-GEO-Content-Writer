@@ -4,6 +4,7 @@ from contextlib import contextmanager
 
 from .workspace import Store
 from ..llm.usage_log import USAGE_SCHEMA_SQL
+from backend.core.ai_queue import AI_QUEUE_SCHEMA_PG
 from backend.security.account_security import SCHEMA as ACCOUNT_SECURITY_SCHEMA
 
 POSTGRES_SCHEMA_SQL = """
@@ -206,6 +207,7 @@ CREATE INDEX IF NOT EXISTS idx_source_fetch_log_domain ON source_fetch_log(domai
 """
 
 POSTGRES_SCHEMA_SQL += USAGE_SCHEMA_SQL
+POSTGRES_SCHEMA_SQL += "\n" + AI_QUEUE_SCHEMA_PG
 
 
 # The repositories use SQLite rowid for insertion order. Keep an explicit
@@ -217,18 +219,19 @@ ORDERED_TABLES = (
 
 
 class PostgresConnection:
-    """Adapt parameter placeholders and serialized write transactions."""
+    """Adapt parameter placeholders and per-schema serialized write transactions."""
 
-    def __init__(self, connection):
+    def __init__(self, connection, lock_key: int = 1):
         self.connection = connection
+        self.lock_key = int(lock_key)
 
     def execute(self, sql, params=None):
         if not isinstance(sql, str):
             return self.connection.execute(sql, params)
         statement = sql.strip().upper()
         if statement == "BEGIN IMMEDIATE":
-            # Match SQLite's single writer across requests and worker processes.
-            return self.connection.execute("SELECT pg_advisory_xact_lock(181823, 1)")
+            # Serialize writes per newsroom schema rather than locking all newsrooms globally.
+            return self.connection.execute("SELECT pg_advisory_xact_lock(181823, %s)", (self.lock_key,))
         if statement == "BEGIN":
             return self.connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         return self.connection.execute(sql.replace("?", "%s") if params else sql, params)
@@ -242,9 +245,15 @@ class PostgresWorkspaceAdapter(Store):
     managed_schema = True
 
     def __init__(self, dsn: str, initial_state=None):
+        import zlib
+        from .pg_pool import split_dsn_search_path
+
         self.dsn = dsn
+        _, schema = split_dsn_search_path(dsn)
+        self._schema_lock_key = 1 if not schema else 1000 + (zlib.crc32(schema.encode("utf-8")) % 2_000_000_000)
         self.lock = threading.RLock()
         self.live_activity = {}
+        self._last_sync_check = 0.0
         if initial_state is None:
             self._bootstrap()
         else:
@@ -277,7 +286,7 @@ class PostgresWorkspaceAdapter(Store):
     @contextmanager
     def connect(self):
         with self._connection() as connection:
-            yield PostgresConnection(connection)
+            yield PostgresConnection(connection, lock_key=self._schema_lock_key)
 
     def save_raw_html(self, snapshot_id, body):
         digest = "sha256:" + hashlib.sha256(body).hexdigest()

@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import threading
 import hashlib
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -116,14 +117,73 @@ class Store:
         with self.atomic_change():
             pass
 
+    def sync_if_stale(self, *, force: bool = False) -> bool:
+        """Reload in-memory state if another process (e.g. standalone AI worker) advanced generation."""
+        now_ts = time.monotonic()
+        with self.lock:
+            if not force and (now_ts - getattr(self, "_last_sync_check", 0.0)) < 0.25:
+                return False
+            self._last_sync_check = now_ts
+            with self.connect() as db:
+                row = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()
+            if not row or row[0] == self.generation:
+                return False
+            fresh = self._load()
+            self.state.clear()
+            self.state.update(fresh)
+            return True
+
+    def _merge_concurrent_db_state(self, db, base_fp):
+        """Merge local diff (base_fp -> self.state) onto the latest DB state from another process."""
+        latest = {key: json.loads(value) for key, value in db.execute("SELECT key, value FROM workspace_meta")}
+        latest["articles"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM articles ORDER BY position")]
+        latest["sources"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM sources ORDER BY position")]
+        latest = self.source_repo.unpack(latest)
+        latest_fp = self._fingerprints(latest)
+        local_fp = self._fingerprints(self.state)
+
+        merged = copy.deepcopy(latest)
+        for key in set(local_fp) | set(base_fp):
+            if key in ("articles", "sources"):
+                continue
+            if local_fp.get(key) != base_fp.get(key):
+                if key in self.state:
+                    merged[key] = copy.deepcopy(self.state[key])
+                else:
+                    merged.pop(key, None)
+
+        for table in ("articles", "sources"):
+            base_map = base_fp.get(table, {})
+            local_map = local_fp.get(table, {})
+            local_items = {item["id"]: item for item in self.state.get(table, [])}
+            latest_items = list(merged.get(table, []))
+            latest_by_id = {item["id"]: idx for idx, item in enumerate(latest_items)}
+            # Apply removals made locally since last save/load
+            removed_ids = set(base_map) - set(local_map)
+            if removed_ids:
+                latest_items = [item for item in latest_items if item["id"] not in removed_ids]
+                latest_by_id = {item["id"]: idx for idx, item in enumerate(latest_items)}
+            # Apply additions & edits made locally since last save/load
+            for item_id, fp in local_map.items():
+                if fp != base_map.get(item_id):
+                    updated_item = copy.deepcopy(local_items[item_id])
+                    if item_id in latest_by_id:
+                        latest_items[latest_by_id[item_id]] = updated_item
+                    else:
+                        latest_items.append(updated_item)
+                        latest_by_id[item_id] = len(latest_items) - 1
+            merged[table] = latest_items
+
+        self.state.clear()
+        self.state.update(merged)
+        self._saved_fingerprints = latest_fp
+
     def update_source_metadata(self, source, changes):
         """Persist a source metadata edit without rewriting articles or verifying every blob."""
         with self.lock:
             with self.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
                 current = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
-                if current != self.generation:
-                    raise ApiError(409, 'Workspace đã thay đổi. Tải lại trước khi thử lại.')
                 row = db.execute('SELECT data FROM sources WHERE id=?', (source['id'],)).fetchone()
                 if not row:
                     raise ApiError(404, 'Không tìm thấy nguồn.')
@@ -133,31 +193,34 @@ class Store:
                 db.execute('UPDATE sources SET data=? WHERE id=?', (json.dumps(packed, ensure_ascii=False), source['id']))
                 db.execute("UPDATE n5_meta SET value=value+1 WHERE key='generation'")
             source.update(copy.deepcopy(changes))
-            self.generation += 1
+            self.generation = current + 1
 
     @contextmanager
     def atomic_change(self):
         """Workspace, profile pointers and audit commit together; restore RAM on rollback.
 
-        Callers may only do local DB work while inside this context.
+        Supports concurrent multi-process writers by merging non-conflicting changes
+        against the latest DB generation instead of failing with a single-process 409.
         """
         with self.lock:
             original = copy.deepcopy(self.state)
             generation = self.generation
+            saved_fp_backup = copy.deepcopy(getattr(self, "_saved_fingerprints", {}))
             try:
                 with self.connect() as db:
                     db.execute('BEGIN IMMEDIATE')
                     current = db.execute("SELECT value FROM n5_meta WHERE key='generation'").fetchone()[0]
-                    if current != generation:
-                        raise ApiError(409, 'Workspace đã được tiến trình khác thay đổi. Khởi động lại backend để tải dữ liệu mới.')
                     yield db
+                    if current != generation:
+                        self._merge_concurrent_db_state(db, saved_fp_backup)
                     self._write_state(db)
-                self.generation = generation + 1
+                self.generation = current + 1
                 self._saved_fingerprints = self._fingerprints(self.state)
             except BaseException:
                 self.state.clear()
                 self.state.update(original)
                 self.generation = generation
+                self._saved_fingerprints = saved_fp_backup
                 raise
 
     def _write_state(self, db):

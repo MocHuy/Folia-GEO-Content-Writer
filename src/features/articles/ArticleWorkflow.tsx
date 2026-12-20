@@ -151,6 +151,9 @@ export default function ArticleWorkflow({
         label: liveSup === "analyzing" ? "Đang phân tích" : "Đang điều phối",
       };
     }
+    if (running && article?.queuePosition && article.queuePosition > 0) {
+      return { mode: "watching" as const, label: `Đang chờ lượt (#${article.queuePosition})` };
+    }
     if (running) {
       return { mode: "watching" as const, label: "Đang theo dõi" };
     }

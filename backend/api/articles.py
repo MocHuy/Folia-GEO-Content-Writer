@@ -1,5 +1,6 @@
 """Article mutations and version-bound approval; called under the store lock."""
 import copy
+import os
 import re
 from uuid import uuid4
 from fastapi.responses import JSONResponse, Response
@@ -303,6 +304,18 @@ class ArticleAPI:
         elif policy:
             a['webExpansionPolicy'] = policy
         if b.get('run') is not False:
+            ai_queue = getattr(store, 'ai_queue', None)
+            if engine == 'ai' and ai_queue is not None:
+                enforce_quota = (
+                    os.environ.get('FOLIA_ENV', '').strip().lower() == 'production'
+                    or os.environ.get('FOLIA_ENFORCE_AI_QUOTA', '').strip() == '1'
+                )
+                ai_queue.enqueue(
+                    getattr(store, 'newsroom_id', 'default'),
+                    a['id'],
+                    actor=(user or {}).get('username', ''),
+                    enforce_user_quota=enforce_quota,
+                )
             start(a, state['brand'])
         else:
             log(a, 'draft', 'Lưu bản nháp.')
@@ -451,7 +464,16 @@ class ArticleAPI:
             raise ApiError(404, 'Không tìm thấy bài viết.')
         if method == 'GET' and (not action):
             revoked = stale(a)
-            result = view(a, store.live_activity.get(a['id']))
+            ai_queue = getattr(store, 'ai_queue', None)
+            nr_scope = getattr(store, 'newsroom_id', 'default')
+            live_act = store.live_activity.get(a['id'])
+            if live_act is None and ai_queue is not None and a.get('status') in ACTIVE:
+                live_act = ai_queue.get_live_activity(nr_scope, a['id'])
+            result = view(a, live_act)
+            if ai_queue is not None:
+                q_pos = ai_queue.queue_positions(nr_scope).get(a['id'])
+                if q_pos:
+                    result = {**result, 'queuePosition': q_pos}
             published = wordpress_publication(a, store.n5.jobs('wordpress', a['id']), state['brand'])
             if published:
                 result = {**result, 'wordpressPublication': published}
@@ -524,6 +546,11 @@ class ArticleAPI:
                     raise ApiError(409, 'Chỉ dừng bài đang xử lý.')
                 stage = ('research' if a['status'] == 'researching'
                          else {0: 'writer', 1: 'fact-check', 2: 'editor'}.get(a.get('stageIndex', 0), 'workflow'))
+                ai_queue = getattr(store, 'ai_queue', None)
+                nr_id = getattr(store, 'newsroom_id', 'default')
+                if ai_queue is not None:
+                    ai_queue.cancel(nr_id, a['id'])
+                    ai_queue.request_stop(nr_id, a['id'])
                 if a['id'] in store.live_activity:
                     live = store.live_activity.get(a['id']) or {}
                     store.live_activity[a['id']] = {**live, 'stopRequested': True,
@@ -650,6 +677,18 @@ class ArticleAPI:
                 elif policy:
                     a['webExpansionPolicy'] = policy
                 self.use_current_model(a)
+                ai_queue = getattr(store, 'ai_queue', None)
+                if ai_queue is not None:
+                    enforce_quota = (
+                        os.environ.get('FOLIA_ENV', '').strip().lower() == 'production'
+                        or os.environ.get('FOLIA_ENFORCE_AI_QUOTA', '').strip() == '1'
+                    )
+                    ai_queue.enqueue(
+                        getattr(store, 'newsroom_id', 'default'),
+                        a['id'],
+                        actor=(user or {}).get('username', ''),
+                        enforce_user_quota=enforce_quota,
+                    )
             start(a, state['brand'])
         elif action == 'passage-note':
             if a['status'] in ACTIVE or b.get('contentHash') != a.get('contentHash'):

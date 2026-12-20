@@ -247,9 +247,13 @@ class WorkspaceAPI:
             else:
                 result['source'] = sources[0]
             return result
+        if getattr(store, 'managed_schema', False):
+            store.sync_if_stale()
         with store.lock:
             ai = {'configured': bool(ai_client), 'provider': getattr(ai_client, 'provider', None), 'model': getattr(ai_client, 'model', None),
                   'models': list(getattr(ai_client, 'models', [ai_client.model])) if ai_client else []}
+            ai_queue = getattr(store, 'ai_queue', None)
+            nr_scope = getattr(store, 'newsroom_id', 'default')
             if path == 'health' and method == 'GET':
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
@@ -259,10 +263,16 @@ class WorkspaceAPI:
                 wordpress_jobs = {}
                 for job in store.n5.jobs('wordpress'):
                     wordpress_jobs.setdefault((job.get('payload') or {}).get('articleId'), []).append(job)
+                q_positions = ai_queue.queue_positions(nr_scope) if ai_queue is not None else {}
                 view_fn = article_summary_view if summary_mode else view
                 articles = []
                 for a in state['articles']:
-                    item = view_fn(a, store.live_activity.get(a['id']))
+                    live_act = store.live_activity.get(a['id'])
+                    if live_act is None and ai_queue is not None and a.get('status') in {'researching', 'writing', 'checking'}:
+                        live_act = ai_queue.get_live_activity(nr_scope, a['id'])
+                    item = view_fn(a, live_act)
+                    if a['id'] in q_positions:
+                        item = {**item, 'queuePosition': q_positions[a['id']]}
                     published = wordpress_publication(a, wordpress_jobs.get(a['id']), state['brand'])
                     articles.append({**item, 'wordpressPublication': published} if published else item)
                 shared_sources = shared_brand_sources(state)
@@ -362,13 +372,20 @@ class WorkspaceAPI:
                         known_ver = int(known_ver)
                     elif not isinstance(known_ver, int):
                         known_ver = None
-                    return article_progress_view(
+                    live_act = store.live_activity.get(target['id'])
+                    if live_act is None and ai_queue is not None and target.get('status') in {'researching', 'writing', 'checking'}:
+                        live_act = ai_queue.get_live_activity(nr_scope, target['id'])
+                    q_pos = (ai_queue.queue_positions(nr_scope).get(target['id']) if ai_queue is not None else None)
+                    prog = article_progress_view(
                         target,
-                        store.live_activity.get(target['id']),
+                        live_act,
                         after_trace_id=b.get('afterTraceId'),
                         known_content_version=known_ver,
                         known_content_hash=b.get('contentHash'),
                     )
+                    if q_pos:
+                        prog['queuePosition'] = q_pos
+                    return prog
                 return self.articles.action(match, method, b, user)
             match = re.fullmatch(r'sources/([^/]+)/snapshots/([^/]+)', path)
             if match and method == 'DELETE':

@@ -2,11 +2,13 @@
 
 import copy
 import logging
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from contextvars import copy_context
 from functools import partial
+from uuid import uuid4
 
 from backend.agent.content import invalidate
 from backend.agent.workflow import advance, log
@@ -17,18 +19,65 @@ from backend.core.workflow_failures import STAGE_LABELS, workflow_failure_messag
 
 ACTIVE = {"researching", "writing", "checking"}
 logger = logging.getLogger(__name__)
+WORKER_ID = f"worker-{os.getpid()}-{uuid4().hex[:6]}"
 
 
-def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None):
-    run = partial(_tick_article, store, ai_client, on_failure=on_failure,
-                  newsroom_id=newsroom_id, membership=membership)
+def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None, ai_queue=None, worker_id=None):
+    queue = ai_queue if ai_queue is not None else getattr(store, "ai_queue", None)
+    nr_id = newsroom_id or getattr(store, "newsroom_id", "default")
+    wid = worker_id or WORKER_ID
+
+    if getattr(store, "managed_schema", False):
+        store.sync_if_stale(force=True)
+
+    run = partial(
+        _tick_article,
+        store,
+        ai_client,
+        on_failure=on_failure,
+        newsroom_id=newsroom_id,
+        membership=membership,
+        ai_queue=queue,
+        worker_id=wid,
+    )
     with store.lock:
         if not hasattr(store, 'live_activity'):
             store.live_activity = {}
         active = [article for article in store.state["articles"] if article["status"] in ACTIVE]
-        scheduled = [a['id'] for a in active if a.get('calendarId') and a.get('engine') == 'ai']
+        demo_ids = [a['id'] for a in active if a.get('engine') != 'ai']
+        ai_active = [a for a in active if a.get('engine') == 'ai']
+        scheduled = [a['id'] for a in ai_active if a.get('calendarId')]
         scheduled_ids = set(scheduled)
-        regular = [a['id'] for a in active if a['id'] not in scheduled_ids]
+        regular_ai = [a['id'] for a in ai_active if a['id'] not in scheduled_ids]
+
+    # Demo fixture articles never consume real AI concurrency slots.
+    for article_id in demo_ids:
+        run(article_id)
+
+    if not ai_active:
+        return
+
+    if queue is not None and ai_client:
+        # Ensure all active AI articles in this store are registered in the durable queue.
+        for a in ai_active:
+            queue.enqueue(nr_id, a['id'], actor=a.get('createdBy', '') or '', priority=1 if a.get('calendarId') else 0)
+        claimed = queue.claim_next(wid, limit=queue.max_concurrent)
+        local_claimed = [job for job in claimed if job['newsroomId'] == nr_id]
+        # Requeue any claimed jobs belonging to other newsrooms so their tick picks them up cleanly.
+        for job in claimed:
+            if job['newsroomId'] != nr_id:
+                queue.requeue(job['id'], wid, reset_attempts=True)
+        if not local_claimed:
+            return
+        if len(local_claimed) > 1:
+            with ThreadPoolExecutor(max_workers=min(len(local_claimed), queue.max_concurrent), thread_name_prefix='folio-ai') as workers:
+                pending = [workers.submit(copy_context().run, run, job['articleId'], job_id=job['id']) for job in local_claimed]
+                for result in pending:
+                    result.result()
+        else:
+            run(local_claimed[0]['articleId'], job_id=local_claimed[0]['id'])
+        return
+
     if len(scheduled) > 1:
         with ThreadPoolExecutor(max_workers=CALENDAR_PARALLELISM, thread_name_prefix='folio-calendar') as workers:
             pending = [workers.submit(copy_context().run, run, article_id) for article_id in scheduled]
@@ -36,20 +85,25 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 result.result()
     elif scheduled:
         run(scheduled[0])
-    for article_id in regular:
+    for article_id in regular_ai:
         run(article_id)
 
 
-def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, membership):
+def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, membership, ai_queue=None, worker_id=None, job_id=None):
     state = store.state
     activities = store.live_activity
+    nr_id = newsroom_id or getattr(store, "newsroom_id", "default")
     with store.lock:
         original = next((a for a in state["articles"] if a["id"] == article_id), None)
         if original is None or original["status"] not in ACTIVE:
+            if ai_queue and job_id and worker_id:
+                ai_queue.complete(job_id, worker_id)
             return
         if article_id in activities:
             return
         if original.get("engine") == "ai" and not ai_client:
+            if ai_queue and job_id and worker_id:
+                ai_queue.requeue(job_id, worker_id, reset_attempts=True)
             return
         candidate = copy.deepcopy(original)
         before = copy.deepcopy(original)
@@ -61,7 +115,11 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
         trace_start = len(candidate.get('trace', []))
         activities[article_id] = None
 
+    last_db_activity_write = [0.0]
+
     def observe(event):
+        if ai_queue and ai_queue.is_stop_requested(nr_id, article_id):
+            raise ProviderError('user_stopped', 'Đã dừng theo yêu cầu. Bạn có thể chọn Viết tiếp hoặc Viết lại.')
         with store.lock:
             previous = activities.get(article_id) or {}
             if previous.get('stopRequested'):
@@ -74,9 +132,22 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
             research_events = previous.get('researchEvents', [])
             if event.get('researchEventEntry'):
                 research_events = [*research_events, copy.deepcopy(event['researchEventEntry'])]
-            activities[article_id] = {**preview,
+            updated_activity = {
+                **preview,
                 **({'researchEvents': research_events} if research_events else {}),
-                **{k: v for k, v in event.items() if k != 'researchEventEntry'}}
+                **{k: v for k, v in event.items() if k != 'researchEventEntry'},
+            }
+            activities[article_id] = updated_activity
+        now_m = time.monotonic()
+        if ai_queue and getattr(store, "managed_schema", False) and (now_m - last_db_activity_write[0] >= 0.5):
+            last_db_activity_write[0] = now_m
+            compact_act = {
+                k: v for k, v in updated_activity.items()
+                if k in ("node", "message", "at", "location", "runningNodes", "supervisorState", "stopRequested")
+            }
+            ai_queue.upsert_live_activity(nr_id, article_id, compact_act)
+            if job_id and worker_id:
+                ai_queue.renew_lease(job_id, worker_id)
     started = time.monotonic()
     from backend.agent.events import bind_journal, unbind_journal
     journal = getattr(store, 'operations', None)
@@ -135,7 +206,8 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
         compact_article_diagnostics(candidate)
     with store.lock:
         live_before_pop = activities.pop(article_id, None) or {}
-        if live_before_pop.get('stopRequested') and candidate.get('status') in ACTIVE:
+        remote_stop = bool(ai_queue and ai_queue.is_stop_requested(nr_id, article_id))
+        if (live_before_pop.get('stopRequested') or remote_stop) and candidate.get('status') in ACTIVE:
             stage = ('research' if candidate['status'] == 'researching'
                      else {0: 'writer', 1: 'fact-check', 2: 'editor'}.get(candidate.get('stageIndex', 0), 'workflow'))
             candidate.update(
@@ -171,7 +243,19 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
                 checkpoint(state, current, ACTIVE, compaction)
             else:
                 store.save()
+        final_status = current.get("status")
+        final_error = current.get("lastError") or ""
         if journal:
-            journal.summary(current, newsroom_id or getattr(store, 'newsroom_id', 'default'))
+            journal.summary(current, nr_id)
+    if ai_queue:
+        if final_status not in ACTIVE:
+            ai_queue.clear_live_activity(nr_id, article_id)
+            if job_id and worker_id:
+                if final_status == "failed":
+                    ai_queue.fail(job_id, worker_id, final_error)
+                else:
+                    ai_queue.complete(job_id, worker_id)
+        elif job_id and worker_id:
+            ai_queue.requeue(job_id, worker_id, reset_attempts=True)
     if journal:
         journal.flush()
