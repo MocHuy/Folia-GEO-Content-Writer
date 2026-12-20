@@ -88,3 +88,225 @@ def article_view(article, live_activity=None):
         if article["status"] == "published" and current
         else can_approve(article),
     }
+
+
+def _claim_summary(claims):
+    total = len(claims or [])
+    supported = sum(1 for c in (claims or []) if c.get("checked") and c.get("verdict") == "supported")
+    contradicted = sum(1 for c in (claims or []) if c.get("checked") and c.get("verdict") == "contradicted")
+    unverifiable = total - supported - contradicted
+    return {
+        "total": total,
+        "supported": supported,
+        "unverifiable": unverifiable,
+        "contradicted": contradicted,
+    }
+
+
+def _compact_live_activity(live_activity):
+    if not isinstance(live_activity, dict):
+        return None
+    compact = {
+        key: live_activity[key]
+        for key in ("node", "message", "at", "location", "runningNodes", "supervisorState", "stopRequested")
+        if key in live_activity
+    }
+    return compact or None
+
+
+def article_summary_view(article, live_activity=None):
+    """Lightweight article representation (<2 KB) for /api/workspace overview lists."""
+    from ..domains.knowledge.factcheck_policy import completed_factcheck_round, MAX_FACTCHECK_ROUNDS
+    from ..agent.supervisor import supervisor_public_view
+
+    revoke_stale_approval(article)
+    current = approval_current(article)
+    failure_message = (
+        workflow_failure_message(article.get("lastFailure"))
+        if article["status"] == "failed"
+        else None
+    )
+    verification = article.get("verification")
+    compact_verification = (
+        {
+            k: verification[k]
+            for k in ("id", "mode", "complete", "contentVersion", "contentHash", "round", "at")
+            if k in verification
+        }
+        if isinstance(verification, dict)
+        else None
+    )
+    consent = article.get("researchConsent")
+    compact_consent = (
+        {"id": consent.get("id"), "status": consent.get("status")}
+        if isinstance(consent, dict)
+        else None
+    )
+    proposal = article.get("refreshProposal")
+    compact_proposal = (
+        {
+            k: proposal[k]
+            for k in ("id", "status", "requiresWriter", "createdAt", "updatedAt")
+            if k in proposal
+        }
+        if isinstance(proposal, dict)
+        else None
+    )
+    sup_view = supervisor_public_view(article)
+    claims = article.get("claims") or []
+    summary = {
+        "id": article["id"],
+        "title": article.get("title", ""),
+        "requestedTopic": article.get("requestedTopic", ""),
+        "keyword": article.get("keyword", ""),
+        "intent": article.get("intent", "informational"),
+        "engine": article.get("engine", "demo"),
+        "model": article.get("model"),
+        "status": article.get("status", "draft"),
+        "score": article.get("score"),
+        "excerpt": (article.get("excerpt") or "")[:320],
+        "wordCount": article.get("wordCount", 0),
+        "createdAt": article.get("createdAt"),
+        "updatedAt": article.get("updatedAt"),
+        "author": article.get("author", "Bạn"),
+        "aiDisclosure": bool(article.get("aiDisclosure", True)),
+        "progress": article.get("progress", 0),
+        "stageIndex": article.get("stageIndex", 0),
+        "contentVersion": article.get("contentVersion", 0),
+        "contentHash": article.get("contentHash"),
+        "sourceIds": list(article.get("sourceIds") or []),
+        "content": [],
+        "claims": [],
+        "trace": [],
+        "sectionCount": len(article.get("content") or []),
+        "claimSummary": _claim_summary(claims),
+        "traceCount": len(article.get("trace") or []),
+        "summaryOnly": True,
+        "validationIssues": list(article.get("validationIssues") or []),
+        "activeActivity": _compact_live_activity(live_activity),
+        "factcheckExhausted": completed_factcheck_round(article) >= MAX_FACTCHECK_ROUNDS,
+        "approvalCurrent": current,
+        "approvalReasons": []
+        if article["status"] == "published" and current
+        else can_approve(article),
+    }
+    for optional_key in (
+        "createdBy",
+        "lastEditedBy",
+        "n5SubmissionId",
+        "n5ApprovalId",
+        "assignment",
+        "calendarId",
+        "calendarTopicId",
+        "lastFailure",
+        "activityId",
+        "researchMode",
+        "writerContractVersion",
+        "queuePosition",
+    ):
+        if optional_key in article and article[optional_key] is not None:
+            summary[optional_key] = article[optional_key]
+    if failure_message:
+        summary["lastError"] = failure_message
+    elif article.get("lastError"):
+        summary["lastError"] = article["lastError"]
+    if compact_verification is not None:
+        summary["verification"] = compact_verification
+    if compact_consent is not None:
+        summary["researchConsent"] = compact_consent
+    if compact_proposal is not None:
+        summary["refreshProposal"] = compact_proposal
+    if sup_view is not None:
+        summary["supervisor"] = sup_view
+    summary["summaryBaseline"] = {
+        "status": summary["status"],
+        "stageIndex": summary.get("stageIndex", 0),
+        "progress": summary.get("progress", 0),
+        "engine": summary.get("engine", "demo"),
+        "lastError": summary.get("lastError"),
+        "lastFailureCode": (summary.get("lastFailure") or {}).get("code"),
+        "supervisorState": (sup_view or {}).get("state"),
+        "activeMessage": (summary.get("activeActivity") or {}).get("message"),
+        "approvalReasonsCount": len(summary.get("approvalReasons") or []),
+    }
+    return summary
+
+
+def source_summary_view(source):
+    """Lightweight source metadata view for /api/workspace summary responses."""
+    chunks = source.get("chunks") or []
+    content = source.get("content") or ""
+    out = {
+        k: v
+        for k, v in source.items()
+        if k not in {"chunks", "content", "rawHtml"}
+    }
+    out["content"] = content[:360]
+    out["chunks"] = []
+    out["chunkCount"] = len(chunks)
+    out["summaryOnly"] = True
+    return out
+
+
+def article_progress_view(
+    article,
+    live_activity=None,
+    *,
+    after_trace_id=None,
+    known_content_version=None,
+    known_content_hash=None,
+):
+    """Compact progress delta for an opened article while it is running."""
+    from ..domains.knowledge.factcheck_policy import completed_factcheck_round, MAX_FACTCHECK_ROUNDS
+    from ..agent.supervisor import supervisor_public_view
+
+    current = approval_current(article)
+    failure_message = (
+        workflow_failure_message(article.get("lastFailure"))
+        if article["status"] == "failed"
+        else None
+    )
+    trace = article.get("trace") or []
+    trace_delta = []
+    if after_trace_id:
+        idx = next((i for i in range(len(trace) - 1, -1, -1) if trace[i].get("id") == after_trace_id), None)
+        trace_delta = trace[idx + 1 :] if idx is not None else trace[-20:]
+    else:
+        trace_delta = trace[-20:]
+
+    cur_ver = article.get("contentVersion", 0)
+    cur_hash = article.get("contentHash")
+    content_changed = False
+    if known_content_version is not None and known_content_version != cur_ver:
+        content_changed = True
+    if known_content_hash and cur_hash and known_content_hash != cur_hash:
+        content_changed = True
+
+    sup_view = supervisor_public_view(article)
+    return {
+        "id": article["id"],
+        "status": article.get("status", "draft"),
+        "stageIndex": article.get("stageIndex", 0),
+        "progress": article.get("progress", 0),
+        "updatedAt": article.get("updatedAt"),
+        "activityId": article.get("activityId"),
+        "contentVersion": cur_ver,
+        "contentHash": cur_hash,
+        "contentChanged": content_changed,
+        "wordCount": article.get("wordCount", 0),
+        "sectionCount": len(article.get("content") or []),
+        "claimSummary": _claim_summary(article.get("claims") or []),
+        "lastError": failure_message or article.get("lastError"),
+        "lastFailure": article.get("lastFailure"),
+        "supervisor": sup_view,
+        "researchConsent": article.get("researchConsent"),
+        "activeActivity": live_activity,
+        "traceDelta": trace_delta,
+        "traceTotal": len(trace),
+        "queuePosition": article.get("queuePosition"),
+        "factcheckExhausted": completed_factcheck_round(article) >= MAX_FACTCHECK_ROUNDS,
+        "approvalCurrent": current,
+        "approvalReasons": []
+        if article["status"] == "published" and current
+        else can_approve(article),
+    }

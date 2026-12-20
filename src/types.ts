@@ -106,6 +106,8 @@ export interface Source {
   usageBasis?: string;
   license?: string;
   snapshotId?: string;
+  summaryOnly?: boolean;
+  chunkCount?: number;
   currentSnapshotId?: string;
   contentHash?: string;
   textScope?: string;
@@ -243,6 +245,8 @@ export interface SourceCredibility {
   sourceId: string;
   url: string;
   snapshotId?: string;
+  summaryOnly?: boolean;
+  chunkCount?: number;
   assessedAt: string;
   method: 'llm' | 'fixture' | 'unavailable';
   score: number | null;
@@ -455,6 +459,22 @@ export interface Article {
   aiDisclosure: boolean;
   progress: number;
   stageIndex?: number;
+  summaryOnly?: boolean;
+  summaryBaseline?: {
+    status: Status;
+    stageIndex: number;
+    progress: number;
+    engine: string;
+    lastError?: string | null;
+    lastFailureCode?: string | null;
+    supervisorState?: string | null;
+    activeMessage?: string | null;
+    approvalReasonsCount: number;
+  };
+  sectionCount?: number;
+  claimSummary?: { total: number; supported: number; unverifiable: number; contradicted: number };
+  traceCount?: number;
+  queuePosition?: number | null;
   sourceIds: string[];
   articleSources?: {
     id: string; articleId: string; sourceId?: string; snapshotId?: string;
@@ -659,7 +679,34 @@ export interface Measurement {
   }[];
 }
 
+export interface ArticleProgress {
+  id: string;
+  status: Status;
+  stageIndex?: number;
+  progress: number;
+  updatedAt: string;
+  activityId?: string;
+  contentVersion?: number;
+  contentHash?: string;
+  contentChanged?: boolean;
+  wordCount?: number;
+  sectionCount?: number;
+  claimSummary?: { total: number; supported: number; unverifiable: number; contradicted: number };
+  lastError?: string | null;
+  lastFailure?: Article["lastFailure"];
+  supervisor?: Article["supervisor"];
+  researchConsent?: Article["researchConsent"];
+  activeActivity?: Article["activeActivity"];
+  traceDelta: Trace[];
+  traceTotal?: number;
+  queuePosition?: number | null;
+  factcheckExhausted?: boolean;
+  approvalCurrent?: boolean;
+  approvalReasons?: string[];
+}
+
 export interface Workspace {
+  view?: "full" | "summary";
   sourceMembershipCount?: number;
   membership?: {
     id: string;

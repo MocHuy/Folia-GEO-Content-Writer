@@ -17,31 +17,33 @@ import type { AdminPage, Article, NavigationPage, Page } from "./types";
 import { Modal, timeLabel } from "./components";
 import { useWorkspace } from "./app/useWorkspace";
 import Home from "./features/public/Home";
-import SampleArticle from "./features/public/SampleArticle";
 import WorkspaceHome from "./features/dashboard/WorkspaceHome";
-import UserGuide from "./features/dashboard/UserGuide";
 import Articles, { type ArticleListState } from "./features/articles/Articles";
 import ArticleDetail, {
   type ArticleSidebarActions,
   type ArticleSidebarState,
 } from "./features/articles/ArticleDetail";
 import CreateArticlePage from "./features/articles/CreateArticlePage";
-import { ContentCalendar } from "./features/articles/ContentCalendar";
-import CalendarTopicPage from "./features/articles/CalendarTopicPage";
-import Knowledge from "./pages/Knowledge";
-import Brand from "./pages/Brand";
-import BrandWorkflow from "./pages/BrandWorkflow";
-import PromptDedup from "./pages/PromptDedup";
-import Profile from "./features/dashboard/Profile";
 import WorkspaceSidebar from "./features/dashboard/WorkspaceSidebar";
 import { useNewsroomSetup } from "./features/dashboard/useNewsroomSetup";
 import { articleRole, type Newsroom } from "./features/newsrooms/types";
-import Collaboration from "./pages/Collaboration";
 import { roleLabels, type User } from "./auth";
 import Login from "./features/public/Login";
 import { api, ApiError, post, setActiveNewsroom } from "./api";
 import { newsroomDisplayName } from "./app/newsroomIdentity";
 
+const SampleArticle = lazy(() => import("./features/public/SampleArticle"));
+const UserGuide = lazy(() => import("./features/dashboard/UserGuide"));
+const ContentCalendar = lazy(() =>
+  import("./features/articles/ContentCalendar").then((m) => ({ default: m.ContentCalendar })),
+);
+const CalendarTopicPage = lazy(() => import("./features/articles/CalendarTopicPage"));
+const Knowledge = lazy(() => import("./pages/Knowledge"));
+const Brand = lazy(() => import("./pages/Brand"));
+const BrandWorkflow = lazy(() => import("./pages/BrandWorkflow"));
+const PromptDedup = lazy(() => import("./pages/PromptDedup"));
+const Profile = lazy(() => import("./features/dashboard/Profile"));
+const Collaboration = lazy(() => import("./pages/Collaboration"));
 const PreviewPage = import.meta.env.DEV
   ? lazy(() => import("./features/preview/PreviewPage"))
   : null;
@@ -175,8 +177,12 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const workspaceEnabled = !isAdmin && deskPage && !!account && !!memberships &&
     (!!selectedRoom || (!route.newsroomId && account.role !== "member"));
+  const activeArticleId =
+    route.page === "articles" && !route.calendarPlanId && route.id && route.id !== "new"
+      ? route.id
+      : undefined;
   const { data, error, connected, updatedAt, refresh } =
-    useWorkspace(workspaceEnabled || !!workspaceRoom, account?.username, workspaceRoom?.id);
+    useWorkspace(workspaceEnabled || !!workspaceRoom, account?.username, workspaceRoom?.id, activeArticleId);
   const room = selectedRoom && data?.membership?.id === selectedRoom.id
     ? { ...selectedRoom, ...data.membership }
     : selectedRoom;
@@ -584,9 +590,13 @@ export default function App() {
               navigate={navigate}
             />
           ) : page === "sample" ? (
-            <SampleArticle inWorkspace navigate={navigate} />
+            <Suspense fallback={<div className="app-loading" role="status">Đang tải bài mẫu…</div>}>
+              <SampleArticle inWorkspace navigate={navigate} />
+            </Suspense>
           ) : page === "collaboration" ? (
-            <Collaboration username={user.username} onChoose={openNewsroom} />
+            <Suspense fallback={<div className="app-loading" role="status">Đang tải…</div>}>
+              <Collaboration username={user.username} onChoose={openNewsroom} />
+            </Suspense>
           ) : checkingRoom ? (
             <div className="app-loading" role="status">Đang tải tòa soạn…</div>
           ) : missingRoom ? (
@@ -596,8 +606,10 @@ export default function App() {
               <button className="button button-secondary" onClick={() => navigate("newsrooms")}>Về danh sách tòa soạn</button>
             </section>
           ) : page === "profile" ? (
-            <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
-              onLogout={() => void logout()} onAccountUpdated={setUser} />
+            <Suspense fallback={<div className="app-loading" role="status">Đang tải hồ sơ…</div>}>
+              <Profile user={user} newsroomRole={room?.role} brand={data?.brand}
+                onLogout={() => void logout()} onAccountUpdated={setUser} />
+            </Suspense>
           ) : !workspaceEnabled ? (
             <section className="newsrooms-panel newsrooms-panel-notice">
               <h1>Mở một tòa soạn để xem bài viết</h1>
@@ -657,7 +669,7 @@ export default function App() {
                 <h2>Không có quyền truy cập</h2>
                 <p>Vai trò {roleLabels[user.role].toLowerCase()} không sử dụng trang này.</p>
                 <button className="button button-secondary" onClick={() => navigateDesk("articles")}>Về bài viết</button>
-              </div> : <>
+              </div> : <Suspense fallback={<div className="app-loading" role="status">Đang tải…</div>}>
                 {route.page === "knowledge" && <Knowledge sources={data.sources} research={data.research} refresh={refresh} readOnly={user.role === "reviewer"} canEditPolicy={['owner', 'editor_in_chief'].includes(room?.role || '')} />}
               {/* One BrandWorkflow element for the three brand pages keeps its state across them. */}
               {(route.page === "brand-workflow" || route.page === "brand-visibility" ||
@@ -688,6 +700,12 @@ export default function App() {
                     />
                   ) : route.id ? (
                     article ? (
+                      article.summaryOnly ? (
+                        <div className="app-loading" role="status">
+                          <Loader2 size={24} className="spin" />
+                          <p>Đang tải bài viết…</p>
+                        </div>
+                      ) : (
                       <ArticleDetail
                         role={user.role}
                         username={user.username}
@@ -710,6 +728,7 @@ export default function App() {
                         onSidebarStateChange={setArticleControls}
                         sidebarActionsRef={articleActionsRef}
                       />
+                      )
                     ) : (
                       <div className="empty">
                         <h2>Không tìm thấy bài viết</h2>
@@ -752,7 +771,7 @@ export default function App() {
                     <PreviewPage key={user.role} initialRole={user.role === "owner" ? "writer" : user.role} navigate={navigateDesk} />
                   </Suspense>
                 )}
-              </>}
+              </Suspense>}
             </>
           )}
         </main>
@@ -849,6 +868,7 @@ export default function App() {
           onOpenChange={setCalendarOpen}
         >
           {calendarOpen && (
+            <Suspense fallback={<p role="status">Đang tải lịch nội dung…</p>}>
             <ContentCalendar
               newsroomId={room?.id}
               aiConfigured={data.mode === "ai-enabled"}
@@ -863,6 +883,7 @@ export default function App() {
                 navigateDesk("prompt-dedup");
               }}
             />
+            </Suspense>
           )}
         </Modal>
       )}
@@ -882,6 +903,7 @@ export default function App() {
             if (route.panel) navigateDesk("articles");
           }}
         >
+          <Suspense fallback={<p role="status">Đang tải cài đặt…</p>}>
             <Brand
               onEditProfile={() => { setDeskTool(null); navigateDesk("brand-workflow"); }}
               newsroom={sidebarRoom ? { id: sidebarRoom.id, name: sidebarRoom.name, owner: sidebarRoom.owner, role: sidebarRoom.role, articleCount: data.articles.length, sourceCount: data.sourceMembershipCount ?? 0 } : undefined}
@@ -893,6 +915,7 @@ export default function App() {
               notify={setToast}
               onDirtyChange={onDirtyChange}
             />
+          </Suspense>
         </Modal>
       )}
       <Modal
@@ -901,12 +924,16 @@ export default function App() {
         title="Sử dụng Folia"
         className="help-dialog"
       >
-        <UserGuide canCreateArticle={workspaceEnabled && (user.role === "writer" || user.role === "owner")}
-          onCreateArticle={() => {
-            setHelpOpen(false);
-            if (room) navigate("home");
-            else navigateDesk("articles/new");
-          }}/>
+        {helpOpen && (
+          <Suspense fallback={<p role="status">Đang tải hướng dẫn…</p>}>
+            <UserGuide canCreateArticle={workspaceEnabled && (user.role === "writer" || user.role === "owner")}
+              onCreateArticle={() => {
+                setHelpOpen(false);
+                if (room) navigate("home");
+                else navigateDesk("articles/new");
+              }}/>
+          </Suspense>
+        )}
       </Modal>
       {toast && (
         <div role="status" className="toast">

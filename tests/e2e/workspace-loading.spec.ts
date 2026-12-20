@@ -24,14 +24,14 @@ async function openFixture(page: Page) {
   await page.addScriptTag({ content: bundle });
 }
 
-test("a workspace slower than the polling interval still loads without overlapping polls", async ({ page }) => {
+test("a workspace slower than the polling interval still loads without overlapping polls and stays idle when nothing runs", async ({ page }) => {
   let requests = 0;
   let release!: () => void;
   const responseReady = new Promise<void>(resolve => { release = resolve; });
   await page.route("**/api/workspace", async route => {
     requests += 1;
     await responseReady;
-    await route.fulfill({ json: { brand: { name: "Slow newsroom" } } });
+    await route.fulfill({ json: { brand: { name: "Slow newsroom" }, articles: [] } });
   });
   await openFixture(page);
   await expect.poll(() => requests).toBe(1);
@@ -41,7 +41,26 @@ test("a workspace slower than the polling interval still loads without overlappi
   release();
   await expect(page.getByLabel("Workspace")).toHaveText("Slow newsroom");
   await expect(page.getByLabel("Connection")).toHaveText("Connected");
-  await page.clock.runFor(1800);
+  // Idle newsroom (no active running articles) must NOT continuously poll in the background.
+  await page.clock.runFor(5400);
+  expect(requests).toBe(1);
+});
+
+test("an active running workspace polls without overlapping slow requests", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/workspace", async route => {
+    requests += 1;
+    await route.fulfill({
+      json: {
+        brand: { name: "Active newsroom" },
+        articles: [{ id: "a1", status: "writing" }],
+      },
+    });
+  });
+  await openFixture(page);
+  await expect.poll(() => requests).toBe(1);
+  await expect(page.getByLabel("Workspace")).toHaveText("Active newsroom");
+  await page.clock.runFor(3600);
   await expect.poll(() => requests).toBe(2);
 });
 

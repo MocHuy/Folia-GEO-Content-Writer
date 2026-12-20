@@ -6,12 +6,30 @@ from .dependencies import parse_body
 router = APIRouter(prefix="/api/articles", tags=["articles"])
 
 
+@router.get("")
+async def list_articles(request: Request):
+    api_handlers = getattr(request.state, "services", request.app.state).api_handlers
+    user = getattr(request.state, "user", None)
+    params = dict(request.query_params)
+    return await asyncio.to_thread(api_handlers.dispatch, "articles", "GET", params, user)
+
+
 @router.post("")
 async def create_article(request: Request):
     body = await parse_body(request)
     api_handlers = getattr(request.state, "services", request.app.state).api_handlers
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(api_handlers.dispatch, "articles", "POST", body, user)
+
+
+@router.get("/{article_id}/progress")
+async def get_article_progress(article_id: str, request: Request):
+    api_handlers = getattr(request.state, "services", request.app.state).api_handlers
+    user = getattr(request.state, "user", None)
+    params = dict(request.query_params)
+    return await asyncio.to_thread(
+        api_handlers.dispatch, f"articles/{article_id}/progress", "GET", params, user
+    )
 
 
 @router.get("/{article_id}")

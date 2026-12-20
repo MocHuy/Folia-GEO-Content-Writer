@@ -4,7 +4,7 @@ import re
 from fastapi.responses import JSONResponse
 from .articles import ArticleAPI
 from .errors import ApiError, text
-from .views import article_view, wordpress_publication
+from .views import article_progress_view, article_summary_view, article_view, source_summary_view, wordpress_publication
 from .measurements import measure_keywords
 from ..agent.content import invalidate
 from ..agent.retrieval import corpus, digest
@@ -254,23 +254,54 @@ class WorkspaceAPI:
                 return {'ok': True, 'mode': 'ai-enabled' if ai_client else 'demo', 'provider': ai['provider'] or 'local-fixtures', 'ai': ai, 'research': self.research_client.status() if self.research_client else None}
             if path == 'workspace' and method == 'GET':
                 from ..domains.knowledge.source_scope import shared_brand_sources, article_source_count
+                summary_mode = b.get('view') == 'summary'
                 result = {key: value for key, value in state.items() if key not in {'contentCalendars', 'brandMemory'}}
                 wordpress_jobs = {}
                 for job in store.n5.jobs('wordpress'):
                     wordpress_jobs.setdefault((job.get('payload') or {}).get('articleId'), []).append(job)
+                view_fn = article_summary_view if summary_mode else view
                 articles = []
                 for a in state['articles']:
-                    item = view(a, store.live_activity.get(a['id']))
+                    item = view_fn(a, store.live_activity.get(a['id']))
                     published = wordpress_publication(a, wordpress_jobs.get(a['id']), state['brand'])
                     articles.append({**item, 'wordpressPublication': published} if published else item)
+                shared_sources = shared_brand_sources(state)
+                if summary_mode:
+                    shared_sources = [source_summary_view(s) for s in shared_sources]
                 result.update(articles=articles,
-                              sources=shared_brand_sources(state), sourceMembershipCount=article_source_count(state),
+                              sources=shared_sources, sourceMembershipCount=article_source_count(state),
                               mode='ai-enabled' if ai_client else 'demo', ai=ai,
                               research=self.research_client.status() if self.research_client else None)
+                if summary_mode:
+                    result['view'] = 'summary'
                 if user and user.get('newsroomId'):
                     result['membership'] = {'id': user['newsroomId'], 'role': user.get('newsroomRole', user['role']),
                                             'canPublish': user.get('canPublish', False)}
                 return result
+            if path == 'articles' and method == 'GET':
+                limit = max(1, min(200, int(b.get('limit') or 50)))
+                offset = max(0, int(b.get('offset') or 0))
+                status_filter = str(b.get('status') or '').strip()
+                q_filter = str(b.get('q') or '').strip().lower()
+                wordpress_jobs = {}
+                for job in store.n5.jobs('wordpress'):
+                    wordpress_jobs.setdefault((job.get('payload') or {}).get('articleId'), []).append(job)
+                items = list(state['articles'])
+                if status_filter:
+                    items = [a for a in items if a.get('status') == status_filter]
+                if q_filter:
+                    items = [
+                        a for a in items
+                        if q_filter in (a.get('title') or '').lower() or q_filter in (a.get('keyword') or '').lower()
+                    ]
+                total = len(items)
+                page_items = items[offset : offset + limit]
+                projected = []
+                for a in page_items:
+                    item = article_summary_view(a, store.live_activity.get(a['id']))
+                    published = wordpress_publication(a, wordpress_jobs.get(a['id']), state['brand'])
+                    projected.append({**item, 'wordpressPublication': published} if published else item)
+                return {'items': projected, 'total': total, 'limit': limit, 'offset': offset}
             if path == 'ai/test' and method == 'POST':
                 if not ai_client:
                     raise ApiError(503, 'Chưa cấu hình AI.')
@@ -320,8 +351,24 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|claim-preview|claim-save|recheck))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(progress|run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|claim-preview|claim-save|recheck))?', path)
             if match:
+                if match[2] == 'progress' and method == 'GET':
+                    target = next((a for a in state['articles'] if a['id'] == match[1]), None)
+                    if not target:
+                        raise ApiError(404, 'Không tìm thấy bài viết.')
+                    known_ver = b.get('contentVersion')
+                    if isinstance(known_ver, str) and known_ver.isdigit():
+                        known_ver = int(known_ver)
+                    elif not isinstance(known_ver, int):
+                        known_ver = None
+                    return article_progress_view(
+                        target,
+                        store.live_activity.get(target['id']),
+                        after_trace_id=b.get('afterTraceId'),
+                        known_content_version=known_ver,
+                        known_content_hash=b.get('contentHash'),
+                    )
                 return self.articles.action(match, method, b, user)
             match = re.fullmatch(r'sources/([^/]+)/snapshots/([^/]+)', path)
             if match and method == 'DELETE':

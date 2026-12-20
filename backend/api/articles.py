@@ -4,7 +4,7 @@ import re
 from uuid import uuid4
 from fastapi.responses import JSONResponse, Response
 from .errors import ApiError, text
-from .views import article_view, revoke_stale_approval
+from .views import article_view, revoke_stale_approval, wordpress_publication
 from backend.security.auth import account_matches, require_article_delete_owner
 from ..agent.content import approve, approval_current, can_approve, content_hash, evidence_hash, invalidate, touch, now
 from ..agent.retrieval import retrieve
@@ -450,8 +450,13 @@ class ArticleAPI:
         if not a:
             raise ApiError(404, 'Không tìm thấy bài viết.')
         if method == 'GET' and (not action):
+            revoked = stale(a)
             result = view(a, store.live_activity.get(a['id']))
-            store.save()
+            published = wordpress_publication(a, store.n5.jobs('wordpress', a['id']), state['brand'])
+            if published:
+                result = {**result, 'wordpressPublication': published}
+            if revoked:
+                store.save()
             return result
         if method == 'GET' and action == 'export':
             return Response(markdown(a, newsroom_id=getattr(store, 'newsroom_id', None)), media_type='text/markdown', headers={'Content-Disposition': f"attachment; filename=\"folio-{a['id']}.md\""})

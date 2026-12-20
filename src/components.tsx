@@ -214,12 +214,17 @@ export function verificationLabel(article: Article) {
   if (article.status === "rejected") return "Cần sửa theo góp ý";
   if (!article.verification) return "Chưa có báo cáo";
   if (!article.verification.complete) return "Chưa kiểm đủ";
-  const unresolved = article.claims.filter(
-    (claim) => !claim.checked || claim.verdict !== "supported",
-  ).length;
+  const totalClaims = article.summaryOnly && article.claimSummary
+    ? article.claimSummary.total
+    : article.claims.length;
+  const unresolved = article.summaryOnly && article.claimSummary
+    ? article.claimSummary.unverifiable + article.claimSummary.contradicted
+    : article.claims.filter(
+        (claim) => !claim.checked || claim.verdict !== "supported",
+      ).length;
   if (unresolved) return `${unresolved} câu cần đối chiếu bằng chứng`;
   if (article.approvalReasons?.length) return "Cần kiểm tra lại điều kiện duyệt";
-  if (!article.claims.length) return "Chưa có khẳng định";
+  if (!totalClaims) return "Chưa có khẳng định";
   return article.engine === "ai" ? "Đã kiểm, sẵn sàng xem báo cáo" : "Báo cáo mẫu hợp lệ";
 }
 
@@ -263,9 +268,11 @@ export function ArticleTable({
             const showKeyword = article.keyword?.trim() &&
               article.keyword.trim().toLocaleLowerCase("vi-VN").normalize() !== article.title.trim().toLocaleLowerCase("vi-VN").normalize();
             const isFailed = article.status === "failed";
-            const unresolvedCount = article.claims.filter(
-              (claim) => !claim.checked || claim.verdict !== "supported",
-            ).length;
+            const unresolvedCount = article.summaryOnly && article.claimSummary
+              ? article.claimSummary.unverifiable + article.claimSummary.contradicted
+              : article.claims.filter(
+                  (claim) => !claim.checked || claim.verdict !== "supported",
+                ).length;
             const hasIssues = unresolvedCount > 0;
             return (
               <tr key={article.id} onClick={() => openArticle(article.id)}>
@@ -292,7 +299,7 @@ export function ArticleTable({
                         </span>
                         {showKeyword && <><span className="metadata-dot">,</span>{article.keyword}</>}
                         <span className="metadata-dot">,</span>
-                        {article.content.length
+                        {(article.sectionCount ?? article.content.length)
                           ? `${article.wordCount} từ`
                           : "Chưa có bản thảo"}
                       </small>

@@ -8,6 +8,9 @@ export default defineConfig({
     host: process.env.VITE_HOST || "127.0.0.1",
     port: 5173,
     strictPort: true,
+    watch: {
+      ignored: ["**/.local/**", "**/.venv/**", "**/test-results/**"],
+    },
     proxy: {
       "/api": {
         target: `http://${process.env.BACKEND_HOST || "127.0.0.1"}:${process.env.PORT || 3001}`,

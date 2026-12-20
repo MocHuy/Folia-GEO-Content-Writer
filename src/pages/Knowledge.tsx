@@ -1,5 +1,5 @@
 import WebsiteCollection from "../features/research/WebsiteCollection";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, BookOpen, FileText, Flag, Search, X } from "lucide-react";
 import { Empty, Modal, dateLabel } from "../components";
 import SourceDetails from "../SourceDetails";
@@ -73,7 +73,24 @@ function SharedKnowledge({
       ),
   );
 
-  const selected = list.find((source) => source.id === selectedId);
+  const [loadedSources, setLoadedSources] = useState<Record<string, Source>>({});
+  const selectedSummary = list.find((source) => source.id === selectedId);
+  const selected = selectedSummary
+    ? (selectedSummary.summaryOnly && loadedSources[selectedSummary.id]
+        ? loadedSources[selectedSummary.id]
+        : selectedSummary)
+    : undefined;
+
+  useEffect(() => {
+    if (!selectedSummary?.summaryOnly || loadedSources[selectedSummary.id]) return;
+    let active = true;
+    void api<Source>(`/sources/${encodeURIComponent(selectedSummary.id)}`)
+      .then((full) => {
+        if (active) setLoadedSources((prev) => ({ ...prev, [full.id]: full }));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [loadedSources, selectedSummary?.id, selectedSummary?.summaryOnly]);
 
 
   return (

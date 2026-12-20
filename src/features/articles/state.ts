@@ -1,16 +1,16 @@
 import type { Article } from "../../types";
 
 export function readyToReview(article: Article) {
+  const claimsOk = article.summaryOnly && article.claimSummary
+    ? article.claimSummary.total > 0 && article.claimSummary.supported === article.claimSummary.total
+    : article.claims.length > 0 && article.claims.every((claim) => claim.checked && claim.verdict === "supported");
   return (
     article.status === "review" &&
     article.aiDisclosure &&
     article.verification?.complete === true &&
     article.verification.contentVersion === article.contentVersion &&
     article.verification.contentHash === article.contentHash &&
-    article.claims.length > 0 &&
-    article.claims.every(
-      (claim) => claim.checked && claim.verdict === "supported",
-    ) &&
+    claimsOk &&
     !article.validationIssues?.length &&
     Array.isArray(article.approvalReasons) &&
     article.approvalReasons.length === 0
