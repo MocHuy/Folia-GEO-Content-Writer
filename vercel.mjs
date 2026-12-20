@@ -1,4 +1,4 @@
-const apiOrigin = new URL(process.env.FOLIA_API_ORIGIN || "https://folia.pics");
+const apiOrigin = new URL(process.env.FOLIA_API_ORIGIN || "https://api.folia.pics");
 
 if (apiOrigin.protocol !== "https:" || apiOrigin.href !== `${apiOrigin.origin}/`) {
   throw new Error("FOLIA_API_ORIGIN must be an HTTPS origin without credentials or a path.");
