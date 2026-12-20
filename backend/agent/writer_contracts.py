@@ -209,10 +209,30 @@ def validate_source_limits(value, sources):
 def numeric_gaps(claims):
     """Quantities that fact-check reported as lacking a Tier A or two independent Tier B sources."""
     from .evidence_assessment import number_tokens
-    return [{'numbers': numbers, 'words': set(words(c['text']))}
+    return [{'numbers': numbers, 'words': set(words(c['text'])), 'text': c['text']}
             for c in claims
             if c.get('abstainReason') == 'tier_insufficient' and c.get('verdict') != 'supported'
             for numbers in [number_tokens(' '.join(words(c['text'])))] if numbers]
+
+
+def _format_number_token(token):
+    if isinstance(token, tuple):
+        parts = [f"{p:g}" if isinstance(p, float) else str(p) for p in token if p is not None and str(p) != '']
+        return ' '.join(parts)
+    return f"{token:g}" if isinstance(token, float) else str(token)
+
+
+def forbidden_numeric_summary(claims):
+    """Compact list of unsupported quantities Writer must drop across every field in this revision."""
+    seen = set()
+    summary = []
+    for gap in numeric_gaps(claims):
+        nums = tuple(sorted({_format_number_token(n) for n in gap['numbers']}))
+        if nums in seen:
+            continue
+        seen.add(nums)
+        summary.append({'numbers': list(nums), 'claim': gap['text'][:180]})
+    return summary[:10]
 
 
 def validate_numeric_repair(value, sources, claims):
@@ -222,6 +242,8 @@ def validate_numeric_repair(value, sources, claims):
     at least half of its words, so adding a hedge such as "khoảng" does not hide it. Another
     sentence that merely shares a digit is not the rejected claim; fact-check still judges it.
     Callers pass only the claims that belong to the text being validated.
+    Collects every offending path/sentence in the batch so Writer or Supervisor can fix all of
+    them in a single pass rather than failing one sentence per retry.
     """
     from .evidence_assessment import number_tokens
     from .evidence_policy import numerical_tier_sufficient
@@ -236,6 +258,9 @@ def validate_numeric_repair(value, sources, claims):
         return (gap['numbers'] <= number_tokens(' '.join(sentence_words))
                 and 2 * len(gap['words'] & set(sentence_words)) >= len(gap['words']))
 
+    errors = []
+    seen = set()
+
     def visit(node, path):
         if isinstance(node, list):
             for i, child in enumerate(node):
@@ -247,20 +272,38 @@ def validate_numeric_repair(value, sources, claims):
                 if isinstance(child, str) and key in {'text', 'heading', 'title', 'meta_description', 'question'}:
                     cited = [bank[pair] for r in node.get('citations', [])
                              if (pair := (r['sourceId'], r['chunkId'])) in bank]
+                    field_path = '.'.join(path + [key])
                     for sentence in re.split(r'(?<=[.!?])\s+', child):
                         sentence_words = words(sentence)
                         for gap in gaps:
                             backing = [c for c in cited if gap['numbers'] <= number_tokens(c['quote'])]
                             if restates(gap, sentence_words) and not numerical_tier_sufficient(backing):
-                                raise ProviderError('invalid_output', 'Số liệu đã bị báo thiếu Tier vẫn còn trong bản sửa.',
-                                    details=[{'path': '.'.join(path + [key]), 'rule': 'numeric_tier',
-                                              'expected': f'Câu "{sentence.strip()[:200]}" nêu lại số liệu chưa đủ nguồn. '
-                                                          'Trích một nguồn Tier A hoặc hai nguồn Tier B độc lập có số liệu đó; '
-                                                          'nếu không có, bỏ hẳn con số và viết định tính, không rào đón.'}],
-                                    output=value)
+                                nums = sorted({_format_number_token(n) for n in gap['numbers']})
+                                sig = (field_path, sentence.strip()[:120], tuple(nums))
+                                if sig not in seen:
+                                    seen.add(sig)
+                                    errors.append({
+                                        'path': field_path,
+                                        'rule': 'numeric_tier',
+                                        'numbers': nums,
+                                        'expected': (
+                                            f'Câu "{sentence.strip()[:200]}" nêu lại số liệu ({", ".join(nums)}) chưa đủ nguồn. '
+                                            'Trích một nguồn Tier A hoặc hai nguồn Tier B độc lập có số liệu đó; '
+                                            'nếu không có, bỏ hẳn con số và viết định tính, không rào đón.'
+                                        ),
+                                    })
+                                break
                 else:
                     visit(child, path + [key])
+
     visit(value, [])
+    if errors:
+        raise ProviderError(
+            'invalid_output',
+            'Số liệu đã bị báo thiếu Tier vẫn còn trong bản sửa.',
+            details=errors[:12],
+            output=value,
+        )
 
 
 def validate_excerpt_is_summary(value, opening_id):
