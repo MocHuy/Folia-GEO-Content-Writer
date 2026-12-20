@@ -43,6 +43,9 @@ function eventSummary(event: Trace) {
   if (event.node === "writer" && event.kind === "warning" && message.includes("giới hạn token"))
     return "Cần thêm một lượt để hoàn thành phần đang viết.";
   if (message.includes("sửa schema")) return "";
+  if (event.node === "supervisor" && (/^\{[\s\S]*\}$/.test(message.trim()) || /Traceback|Exception:/i.test(message))) {
+    return "Bé Lứt đang rà soát lại bước xử lý.";
+  }
   return message;
 }
 
@@ -70,7 +73,7 @@ function supplementalRounds(events: Trace[]): Trace[] {
     const run = event.activityId ?? "";
     const round = rounds.get(run) ?? { number: 0, active: false };
     if (event.kind === "handoff" && event.recipient === "research" &&
-        (event.node === "writer" || event.node === "fact-check")) {
+        (event.node === "writer" || event.node === "fact-check" || event.node === "supervisor")) {
       round.number = event.supplementalRound ?? round.number + 1;
       round.active = true;
     }

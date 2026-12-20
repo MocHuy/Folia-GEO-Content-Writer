@@ -18,3 +18,12 @@ __pycache__/
 *.pyc
 
 .dirac-cache/
+generated_images/
+*.pem
+*.key
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+*.sqlite3
+*.db

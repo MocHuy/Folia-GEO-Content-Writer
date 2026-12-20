@@ -295,6 +295,13 @@ class ArticleAPI:
             a['createdBy'] = user['username']
             a['author'] = user['username']
         a['researchMode'] = research_mode
+        policy = b.get('webExpansionPolicy')
+        if policy is not None and policy not in ('autonomous', 'ask'):
+            raise ApiError(400, 'Chính sách mở rộng nguồn không hợp lệ.')
+        if research_mode == 'web':
+            a['webExpansionPolicy'] = policy or 'autonomous'
+        elif policy:
+            a['webExpansionPolicy'] = policy
         if b.get('run') is not False:
             start(a, state['brand'])
         else:
@@ -346,7 +353,7 @@ class ArticleAPI:
             if not article.get('outline') or not article.get('writerContractVersion') or not article.get('content'):
                 raise ApiError(409, 'Cần có bản thảo trước khi nhắn Bé Gạo sửa bài.')
             recipient = body.get('recipient', 'writer')
-            if recipient not in ('research', 'curator', 'outline', 'writer', 'check', 'editor'):
+            if recipient not in ('research', 'curator', 'outline', 'writer', 'check', 'editor', 'supervisor'):
                 raise ApiError(400, 'Chọn một bé trong tòa soạn.')
             request = {'kind': kind, 'recipient': recipient, 'note': text(body.get('note'), 'Tin nhắn', 3, 1000)}
         elif kind == 'outline':
@@ -630,6 +637,13 @@ class ArticleAPI:
                 if research_mode == 'web' and not (getattr(store, 'research_client', None) and store.research_client.status()['configured']):
                     raise ApiError(503, 'Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu.')
                 a.update(researchMode=research_mode)
+                policy = b.get('webExpansionPolicy')
+                if policy is not None and policy not in ('autonomous', 'ask'):
+                    raise ApiError(400, 'Chính sách mở rộng nguồn không hợp lệ.')
+                if research_mode == 'web' and (a.get('researchConsent') or {}).get('status') != 'declined':
+                    a['webExpansionPolicy'] = policy or a.get('webExpansionPolicy') or 'autonomous'
+                elif policy:
+                    a['webExpansionPolicy'] = policy
                 self.use_current_model(a)
             start(a, state['brand'])
         elif action == 'passage-note':
@@ -787,6 +801,8 @@ class ArticleAPI:
                                                  for c in entry['claims'])}
             (a.get('stageBudgets') or {}).pop('verification', None)
             a['factcheckHistoryStart'] = len(a.get('verificationHistory', []))
+            if a.get('researchMode') == 'web' and (a.get('researchConsent') or {}).get('status') != 'declined':
+                a.setdefault('webExpansionPolicy', 'autonomous')
             a.update(status='checking', stageIndex=1, progress=65, model=model, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
             a['editorRevisionCount'] = 2
             begin_activity(a, 'Đã nhận yêu cầu kiểm chứng lại.')

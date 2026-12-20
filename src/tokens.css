@@ -1,11 +1,12 @@
 :root {
-  /* Local expression layers match the six textured mascot illustrations. */
+  /* Local expression layers match the seven textured mascot illustrations. */
   --mascot-skin-tieu: #694b35;
   --mascot-skin-bap: #edbd62;
   --mascot-skin-me: #e9c28c;
   --mascot-skin-gao: #f9ebcf;
   --mascot-skin-dau: #a2a35a;
   --mascot-skin-cam: #d28e5d;
+  --mascot-skin-lut: #c76d45;
   --mascot-mouth: #35251b;
   --mascot-tongue: #cc8068;
   font-family: "Be Vietnam Pro", sans-serif;

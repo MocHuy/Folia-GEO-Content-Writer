@@ -67,11 +67,15 @@ def validate_outline(value, prompts):
     if value['sections'][0]['level'] != 2:
         raise ProviderError('invalid_output', 'Outline phải bắt đầu từ H2.')
     keyword = value['primary_keyword'].strip().casefold()
-    for path, text in [('title', value['title']), ('sections.0.heading', value['sections'][0]['heading']),
-                       ('meta_description', value['meta_description'])]:
-        if not keyword or keyword not in text.casefold():
-            raise ProviderError('invalid_output', 'Từ khóa chính phải xuất hiện nguyên cụm trong tiêu đề, H2 đầu và mô tả SEO.',
-                                details=[{'path': path, 'rule': 'keyword', 'expected': value['primary_keyword']}], output=value)
+    missing_keyword = [
+        {'path': path, 'rule': 'keyword', 'expected': value['primary_keyword']}
+        for path, text in [('title', value['title']), ('sections.0.heading', value['sections'][0]['heading']),
+                           ('meta_description', value['meta_description'])]
+        if not keyword or keyword not in text.casefold()
+    ]
+    if missing_keyword:
+        raise ProviderError('invalid_output', 'Từ khóa chính phải xuất hiện nguyên cụm trong tiêu đề, H2 đầu và mô tả SEO.',
+                            details=missing_keyword, output=value)
     eligible = {pid for s in value['sections'] if s['level'] == 2 for pid in s['target_prompt_ids']}
     eligible.update(pid for f in value['faq'] for pid in f['target_prompt_ids'])
     if eligible != expected:

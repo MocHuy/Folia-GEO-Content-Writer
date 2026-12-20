@@ -312,11 +312,36 @@ export interface DraftPreview {
   sourceIds: string[];
 }
 
+export interface SupervisorSummary {
+  state: "watching" | "analyzing" | "coordinating" | "escalated" | "ready" | "stale";
+  llmCalls: number;
+  maxLlmCalls: number;
+  autoRevisions: number;
+  maxAutoRevisions: number;
+  interventions: number;
+  lastSummary: string;
+  evidenceSummary?: {
+    total: number;
+    supported: number;
+    unverifiable: number;
+    contradicted: number;
+    citationMismatch: number;
+    resolvedFromPrevious: number;
+    removedDelta: number;
+  } | null;
+  metrics?: {
+    totalLlmMs: number;
+    inputTokens: number;
+    outputTokens: number;
+  };
+}
+
 export interface ActiveArticleActivity {
   verificationSnapshot?: { claims: Claim[] };
   claimIds?: string[];
   runningNodes?: string[];
   stopRequested?: boolean;
+  supervisorState?: "watching" | "analyzing" | "coordinating" | "escalated" | "ready" | "stale";
   node: string;
   at: string;
   message: string;
@@ -343,7 +368,7 @@ export interface Trace {
   model?: string;
   activityId?: string;
   supplementalRound?: number;
-  recipient?: "research" | "outline" | "writer" | "check" | "editor";
+  recipient?: "research" | "curator" | "outline" | "writer" | "check" | "editor" | "supervisor";
   actor?: string;
   points?: string[];
   editorialNote?: string;
@@ -499,6 +524,7 @@ export interface Article {
   }[];
   claims: Claim[];
   trace: Trace[];
+  supervisor?: SupervisorSummary | null;
   activeActivity?: ActiveArticleActivity | null;
   activityId?: string;
   editorialRequest?: { kind: "outline" | "comment" | "chat" };

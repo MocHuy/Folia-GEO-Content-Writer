@@ -27,6 +27,7 @@ import PassageComment, {
 } from "./PassageComment";
 import { AgentDocumentMark } from "./AgentDocumentMark";
 import { agentByNode, articleAgents, type ArticleAgent } from "./articleAgents";
+import { readyToReview, waitingForReview } from "./state";
 import ArticleActivity from "./ArticleActivity";
 import ArticleToolsDrawer from "./ArticleToolsDrawer";
 import { useMobileViewport } from "../dashboard/useMobileDrawer";
@@ -209,7 +210,7 @@ export default function ArticleDetail({
   const activeTab =
     tab === "publication" && !showPublication ? "document" : tab;
   const showWorkflow = activeTab === "document" && (running || showRunSettings ||
-    (live && !!visibleOutline));
+    (live && (!!visibleOutline || !!article.supervisor)));
   const showActivity =
     activeTab === "document";
   const sourceReady = !live || researchConfigured;
@@ -1055,6 +1056,8 @@ export default function ArticleDetail({
                             calendarRelatedArticles={article.calendarRelatedArticles}
                             status={article.status}
                             approvalCurrent={article.approvalCurrent}
+                            readyToReview={readyToReview(article)}
+                            waitingForReview={waitingForReview(article)}
                             running={running && live}
                             activity={activity}
                             preview={showDraftPreview}

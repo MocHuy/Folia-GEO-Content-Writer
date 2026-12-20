@@ -58,18 +58,50 @@ def merge_sources(article, incoming):
     return added
 
 
+def web_expansion_declined(article):
+    """True when the user explicitly declined expanding research onto the web."""
+    return (article.get('researchConsent') or {}).get('status') == 'declined'
+
+
 def request_sources(article, state, call, service, requests, *, requester, observe=None, expansion=False):
     ledger = article.setdefault('supplementalResearch', {'rounds': [], 'seen': []})
+    ledger.setdefault('coveredClaimIds', [])
     rounds = ledger['rounds']
+    declined = web_expansion_declined(article)
+    if declined and expansion:
+        return {
+            'status': 'consent_declined',
+            'summary': 'Người dùng đã từ chối tìm thêm trên web; chỉ sử dụng nguồn hiện có.',
+            'added': [],
+            'assessments': [],
+        }
     if len(rounds) >= MAX_ROUNDS:
         return {'status': 'limit', 'summary': 'Đã hết hai vòng tìm bổ sung; bỏ hoặc giới hạn ý thiếu nguồn.', 'added': []}
     pending = [{'text': r['text'].strip()[:300], 'reason': r['reason'][:500], 'section_id': r['section_id'][:100]}
                for r in requests[:3] if r['text'].strip() and (expansion or r['text'].strip()[:300].casefold() not in ledger['seen'])]
     if not pending:
         return {'status': 'duplicate', 'summary': 'Yêu cầu đã được xử lý; không tìm lặp.', 'added': []}
-    round_ = {'requester': requester, 'scope': 'B' if expansion else 'A' if requester == 'check' else 'default', 'requests': copy.deepcopy(pending), 'at': now(), 'status': 'pending'}
+    covered_ids = list(dict.fromkeys(
+        cid for r in requests[:3] for cid in (r.get('claimIds') or []) if isinstance(cid, str) and cid
+    ))
+    group_meta = [
+        {k: r[k] for k in ('groupKey', 'cause', 'claimType', 'sectionHeading', 'claimIds', 'coveredCount') if k in r}
+        for r in requests[:3] if r.get('claimIds') or r.get('groupKey')
+    ]
+    round_ = {
+        'requester': requester,
+        'scope': 'library_only' if declined else ('B' if expansion else 'A' if requester == 'check' else 'default'),
+        'requests': copy.deepcopy(pending),
+        **({'coveredClaimIds': covered_ids} if covered_ids else {}),
+        **({'groups': group_meta} if group_meta else {}),
+        'at': now(),
+        'status': 'pending',
+    }
     rounds.append(round_)
     ledger['seen'].extend(r['text'].strip().casefold() for r in pending)
+    for cid in covered_ids:
+        if cid not in ledger['coveredClaimIds']:
+            ledger['coveredClaimIds'].append(cid)
     role = 'writer' if requester == 'writer' else 'fact-check'
     def emit(node, message, kind='info', **details):
         log(article, node, message, kind, supplementalRound=len(rounds), **details)
@@ -119,7 +151,9 @@ def request_sources(article, state, call, service, requests, *, requester, obser
         searches_used = web_budget.get('searches', 0) + sum(r.get('searches', 0) for r in rounds)
         available = max(0, web_budget.get('maxSearches', 20) - searches_used)
         started = time.monotonic()
-        if article.get('researchMode') == 'web' or expansion:
+        # Shared backend enforcement: once the user declines web expansion, NO agent
+        # (writer, check, editor, or supervisor) may call search_topic or trigger discovery.
+        if (article.get('researchMode') == 'web' or expansion) and not declined:
             if not service or not callable(getattr(service, 'search_topic', None)):
                 return finish('unavailable', 'Tìm kiếm web chưa khả dụng; không tự bổ sung dữ kiện.')
             if not available:
@@ -133,11 +167,14 @@ def request_sources(article, state, call, service, requests, *, requester, obser
                 points=questions)
             # Reserve pessimistically: an interrupted search must not refund unseen HTTP calls.
             round_['searches'] = min(3, available)
+            allow_disc = expansion if requester == 'check' else (
+                False if (article.get('researchConsent') or {}).get('status') in {'pending', 'declined'} else True
+            )
             result = service.search_topic(query, [{'id': f'gap-{i}', 'text': q} for i, q in enumerate(questions)],
                 queries=questions, library_sources=library, client=client, on_event=event,
                 checkpoint=round_.setdefault('checkpoint', {}), max_searches=min(3, available), time_budget=90,
                 brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'), source_filter=allowed,
-                **({'allow_discovery': expansion} if requester == 'check' else {}))
+                allow_discovery=allow_disc)
             round_['searches'] = result.get('budget', {}).get('searches', min(3, available))
             discovered = list(filter(allowed, real_sources(result.get('allSources', result.get('sources', [])))))
             article['_ingestedSources'] = article.get('_ingestedSources', []) + discovered

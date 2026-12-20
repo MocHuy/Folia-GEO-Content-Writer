@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, ListTree, PenLine, Search, ShieldCheck } from "lucide-react";
+import { BookOpen, ClipboardCheck, Compass, ListTree, PenLine, Search, ShieldCheck } from "lucide-react";
 import type { Article, Trace } from "../../types";
 
 export const articleAgents = {
@@ -44,6 +44,13 @@ export const articleAgents = {
     avatar: "/agents/cam.webp",
     originalAvatar: "/agents/original/cam.png",
   },
+  supervisor: {
+    name: "Bé Lứt",
+    role: "Giám sát và điều phối",
+    icon: Compass,
+    avatar: "/agents/lut.webp",
+    originalAvatar: "/agents/original/lut.png",
+  },
 };
 
 export type ArticleAgent = keyof typeof articleAgents;
@@ -85,6 +92,7 @@ export const agentByNode: Record<string, ArticleAgent> = {
   editor: "editor",
   validation: "editor",
   similarity: "editor",
+  supervisor: "supervisor",
 };
 
 // Keep concurrent starts open until their own completion, rather than advancing

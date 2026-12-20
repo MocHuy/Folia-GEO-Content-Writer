@@ -308,35 +308,48 @@ class Client:
                         httpx.PoolTimeout: "timeout_pool",
                     }
                     phase = next(value for kind, value in code.items() if isinstance(error, kind))
-                    raise ProviderError(
+                    err = ProviderError(
                         phase, f"{provider_lbl} vượt thời gian chờ; hãy kiểm tra cấu hình lần thử."
-                    ) from None
+                    )
+                    err.request_count = attempt + 1
+                    err.transport_retried = attempt > 0
+                    raise err from None
                 except httpx.TimeoutException:
                     if self.before_request is not None and attempt < 2:
                         time.sleep((2, 5)[attempt])
                         continue
-                    raise ProviderError(
+                    err = ProviderError(
                         "timeout", f"{provider_lbl} phản hồi quá chậm; hãy thử lại sau."
-                    ) from None
+                    )
+                    err.request_count = attempt + 1
+                    err.transport_retried = attempt > 0
+                    raise err from None
                 except (httpx.ConnectError, httpx.NetworkError):
                     if self.before_request is not None and attempt < 2:
                         time.sleep((2, 5)[attempt])
                         continue
                     if self.provider == "uit":
-                        raise ProviderError(
+                        err = ProviderError(
                             "connection",
                             "Không kết nối được dịch vụ UIT LLM (chỉ truy cập được trong mạng nội bộ UIT); kiểm tra kết nối mạng.",
-                        ) from None
-                    raise ProviderError(
-                        "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
-                    ) from None
+                        )
+                    else:
+                        err = ProviderError(
+                            "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
+                        )
+                    err.request_count = attempt + 1
+                    err.transport_retried = attempt > 0
+                    raise err from None
                 except httpx.HTTPError:
                     if self.before_request is not None and attempt < 2:
                         time.sleep((2, 5)[attempt])
                         continue
-                    raise ProviderError(
+                    err = ProviderError(
                         "connection", f"Không kết nối được {provider_lbl}; kiểm tra kết nối mạng."
-                    ) from None
+                    )
+                    err.request_count = attempt + 1
+                    err.transport_retried = attempt > 0
+                    raise err from None
 
                 if response.status_code in (429, 502, 503, 504) and attempt + 1 < max_attempts:
                     time.sleep(2**attempt)
@@ -386,13 +399,16 @@ class Client:
                         response.status_code,
                         f"{provider_lbl} không xử lý được yêu cầu; hãy thử lại sau.",
                     )
-                    raise ProviderError(
+                    err = ProviderError(
                         "provider_http",
                         f"{message} (HTTP {response.status_code})",
                         response.status_code,
                         diagnostics=diagnostic["identifiers"],
                         diagnostic_status=diagnostic["status"],
                     )
+                    err.request_count = attempt + 1
+                    err.transport_retried = attempt > 0
+                    raise err
 
                 try:
                     raw = response.json()

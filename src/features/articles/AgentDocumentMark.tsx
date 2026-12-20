@@ -44,14 +44,16 @@ export function AgentDocumentMark({
       {agent && (
         <span className="agent-cursor" data-decoration>
           <AgentMascot agent={agent} size={16} className="agent-cursor-avatar" still />
-          {articleAgents[agent].name} -{" "}
+          {articleAgents[agent].name}:{" "}
           {agent === "writer"
             ? revising
               ? "Đang sửa"
               : "Đang viết"
             : agent === "editor"
               ? "Đang rà soát toàn bài"
-              : "Đang kiểm tra"}
+              : agent === "supervisor"
+                ? "Đang giám sát"
+                : "Đang kiểm tra"}
         </span>
       )}
     </span>

@@ -494,6 +494,8 @@ class ResearchService:
         sources, skipped, seen, trace = [], [], set(), []
         all_sources = {}
         searches = 0
+        discovery_searches = 0
+        phase_timings = {'discoveryMs': 0, 'searchFetchMs': 0, 'retrievalMs': 0, 'followupMs': 0}
         emit(on_event, 'plan', 'complete', 'Khám phá tự do, đánh giá từng tên miền, rồi tìm và đối chiếu nguồn trong Nguồn tin cậy.',
              queries=queries, maxSearches=max_searches, maxUrls=url_limit,
              targetUrls=url_target, targetFetchedUrls=fetch_target,
@@ -519,8 +521,11 @@ class ResearchService:
         # Discovery does not consume the allowlist research search budget.
         if free_discovery:
             from .discovery import DiscoveryService
+            disc_started = time.monotonic()
             found = checkpoint.get('discovery') or DiscoveryService(self.store, self, client).discover_for_research(
                 topic, queries=queries[:max_searches], on_event=on_event, checkpoint=checkpoint.setdefault('freeSearch', {}), deadline=deadline, max_urls=url_target)
+            phase_timings['discoveryMs'] += round((time.monotonic() - disc_started) * 1000)
+            discovery_searches = len(checkpoint.get('freeSearch', {}).get('queries', [])) or (1 if found.get('resultCount') else 0)
             checkpoint['discovery'] = found
             trace.append({'stage': 'free-discovery', 'query': topic, 'queries': questions,
                           'resultCount': found['resultCount'], 'assessments': found['assessments'],
@@ -589,13 +594,17 @@ class ResearchService:
 
         # Run only the supplied objectives in input order, or the topic alone.
         discovery_queries = queries
+        fetch_started = time.monotonic()
         for query in discovery_queries:
             if not discover(query, 'vi', primary):
                 break
             if collection_ready():
                 break
+        phase_timings['searchFetchMs'] += round((time.monotonic() - fetch_started) * 1000)
         retrieval_query = topic
+        ret_started = time.monotonic()
         result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent, on_event=on_event)
+        phase_timings['retrievalMs'] += round((time.monotonic() - ret_started) * 1000)
         if result is not None and on_selection:
             on_selection(result, list(all_sources.values()))
         def selected_domains():
@@ -639,6 +648,7 @@ class ResearchService:
             if not followups:
                 break
             before_searches = searches
+            fu_started = time.monotonic()
             for index, followup in enumerate(followups):
                 if searches >= max_searches or urls_found >= url_limit or time.monotonic() >= deadline:
                     break
@@ -662,6 +672,7 @@ class ResearchService:
                     on_selection(result, list(all_sources.values()))
                 if collection_ready() and result['coverage'] == 'sufficient':
                     break
+            phase_timings['followupMs'] += round((time.monotonic() - fu_started) * 1000)
             if searches == before_searches:
                 break
         stop_reason = ('sufficient_evidence' if collection_ready() and result and result['coverage'] == 'sufficient' else
@@ -700,7 +711,9 @@ class ResearchService:
                 'discoveryStatus': result.get('discoveryStatus', 'complete') if result else 'unassessed',
                 'missingQuestions': result['missingQuestions'] if result else questions,
                 'trace': trace, 'stopReason': stop_reason,
-                'budget': {'maxSearches': max_searches, 'searches': searches, 'timeBudgetSeconds': time_budget,
+                'phaseTimings': phase_timings,
+                'budget': {'maxSearches': max_searches, 'searches': searches, 'discoverySearches': discovery_searches,
+                           'timeBudgetSeconds': time_budget,
                            'maxUrls': url_limit, 'urlsFound': urls_found, 'targetUrls': url_target,
                            'targetFetchedUrls': fetch_target, 'fetchedUrls': len(fetched_urls()),
                            'collectionTargetMet': collection_ready()},

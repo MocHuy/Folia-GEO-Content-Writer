@@ -141,6 +141,37 @@ export default function ArticleWorkflow({
     ? (article?.pendingOutline ?? article?.outline)?.sections.find((section) => section.id === sectionId)?.heading
     : undefined;
 
+  const supervisorState = (() => {
+    const liveSup = activity?.supervisorState;
+    const savedSup = article?.supervisor?.state;
+    const supActive = running && (active.has("supervisor") || activity?.node === "supervisor" || liveSup === "analyzing" || liveSup === "coordinating");
+    if (supActive) {
+      return {
+        mode: "active" as const,
+        label: liveSup === "analyzing" ? "Đang phân tích" : "Đang điều phối",
+      };
+    }
+    if (running) {
+      return { mode: "watching" as const, label: "Đang theo dõi" };
+    }
+    if (savedSup === "ready") {
+      return { mode: "ready" as const, label: "Đã rà soát đạt" };
+    }
+    if (savedSup === "stale") {
+      return { mode: "escalated" as const, label: "Cần kiểm tra lại" };
+    }
+    if (savedSup === "escalated") {
+      return { mode: "escalated" as const, label: "Cần quyết định" };
+    }
+    return { mode: "idle" as const, label: articleAgents.supervisor.role };
+  })();
+  const supervisorLastEvent = [...events].reverse().find((event) => event.node === "supervisor" && event.message);
+  const supervisorBubbleText =
+    (activity?.node === "supervisor" ? activity.message : "") ||
+    article?.supervisor?.lastSummary ||
+    supervisorLastEvent?.message ||
+    articleAgents.supervisor.role;
+
   return (
     <section
       className="workflow-card agent-workflow"
@@ -160,6 +191,45 @@ export default function ArticleWorkflow({
         )}
       </div>
       <div className="agent-workflow-controls">{followControl}</div>
+      {isAI && (
+        <div
+          className="agent-supervisor"
+          data-agent="supervisor"
+          data-state={supervisorState.mode}
+          tabIndex={0}
+          aria-label={`${articleAgents.supervisor.name}: ${supervisorState.label}`}
+          onPointerEnter={(event) => showBubble("supervisor", event.currentTarget)}
+          onPointerLeave={closeBubble}
+          onFocus={(event) => showBubble("supervisor", event.currentTarget)}
+          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeBubble(); }}
+        >
+          <span className="agent-step-icon has-mascot">
+            <AgentMascot
+              agent="supervisor"
+              size={32}
+              state={
+                supervisorState.mode === "active" || supervisorState.mode === "watching"
+                  ? "working"
+                  : supervisorState.mode === "ready"
+                    ? "done"
+                    : undefined
+              }
+              descriptionId={hovered?.agent === "supervisor" ? tooltipId : undefined}
+            />
+          </span>
+          <div className="agent-step-copy">
+            <div className="agent-step-name">
+              <strong>{articleAgents.supervisor.name}</strong>
+            </div>
+            <small>{articleAgents.supervisor.role}</small>
+            {supervisorState.mode !== "idle" && (
+              <span className="agent-supervisor-status" data-state={supervisorState.mode}>
+                {supervisorState.label}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
       <ul className="agent-steps" aria-label="Các thành viên tòa soạn">
         {steps.map((step) => {
           const agent = articleAgents[step];
@@ -196,7 +266,7 @@ export default function ArticleWorkflow({
         <div ref={bubbleRef} id={tooltipId} role="tooltip" className="agent-workflow-bubble" data-agent={hovered.agent}
           style={{ left: hovered.left, top: hovered.top }} onPointerEnter={clearClose} onPointerLeave={closeBubble}>
           <strong>{articleAgents[hovered.agent].name}</strong>
-          <p>{hoveredActivity?.message || hoveredEvent?.message || articleAgents[hovered.agent].role}</p>
+          <p>{hovered.agent === "supervisor" ? supervisorBubbleText : hoveredActivity?.message || hoveredEvent?.message || articleAgents[hovered.agent].role}</p>
           {hoveredActivity?.page && <small>{hoveredActivity.page.title || hoveredActivity.page.url}</small>}
           {activeHeading && <small>{activeHeading}</small>}
           {hoveredActivity?.subject && <q>{hoveredActivity.subject}</q>}

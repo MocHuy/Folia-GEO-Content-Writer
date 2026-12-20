@@ -12,6 +12,7 @@ const faces: Record<ArticleAgent, { eyes: [number, number, number]; mouth: [numb
   writer: { eyes: [71, 120, 90], mouth: [96, 102] },
   check: { eyes: [69, 123, 88], mouth: [96, 104] },
   editor: { eyes: [68, 124, 96], mouth: [96, 113] },
+  supervisor: { eyes: [76, 115, 93], mouth: [95, 106] },
 };
 
 export const AgentMascot = memo(function AgentMascot({
@@ -33,10 +34,11 @@ export const AgentMascot = memo(function AgentMascot({
 }) {
   const root = useRef<HTMLButtonElement>(null);
   const status = state ?? (working ? "working" : undefined);
+  const hasArtwork = Boolean(articleAgents[agent].avatar);
   useEffect(() => {
-    if (still || !root.current) return;
+    if (still || !hasArtwork || !root.current) return;
     return registerMascot(root.current, agent);
-  }, [agent, still]);
+  }, [agent, still, hasArtwork]);
   const previousStatus = useRef(status);
   useEffect(() => {
     if (previousStatus.current !== "done" && status === "done" && root.current && !document.hidden &&
@@ -50,6 +52,25 @@ export const AgentMascot = memo(function AgentMascot({
     }
     previousStatus.current = status;
   }, [status]);
+  if (!hasArtwork) {
+    const Icon = articleAgents[agent].icon;
+    const iconSize = Math.max(12, Math.round(size * 0.56));
+    if (still) {
+      return (
+        <span className={`agent-mascot-badge ${className}`} data-character={agent} aria-hidden="true"
+          style={{ width: size, height: size }}>
+          <Icon size={iconSize} aria-hidden="true" />
+        </span>
+      );
+    }
+    return (
+      <span className={`agent-mascot-badge ${className}`} data-character={agent} data-status={status}
+        aria-label={articleAgents[agent].name} aria-describedby={descriptionId}
+        style={{ width: size, height: size }}>
+        <Icon size={iconSize} aria-hidden="true" />
+      </span>
+    );
+  }
   const { eyes: [left, right, eyeY], mouth: [mouthX, mouthY] } = faces[agent];
   if (still) return <span className={`agent-mascot ${className}`} data-still aria-hidden="true"
     style={{ width: size, height: size }}><img src={articleAgents[agent].avatar} alt=""

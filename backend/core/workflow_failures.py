@@ -16,6 +16,7 @@ STAGE_LABELS = {
     'research-query': 'Mở rộng từ khóa nghiên cứu',
     'research-relevance': 'Đánh giá độ liên quan của nguồn',
     'editor': 'Biên tập toàn bài',
+    'supervisor': 'Giám sát và điều phối',
 }
 
 TRANSPORT_FAILURE_DETAILS = {

@@ -12,6 +12,7 @@ const personalities: Record<ArticleAgent, { reach: number; tilt: number; beat: n
   writer: { reach: 100, tilt: 0.75, beat: 1.1 }, // Shy, a small delighted bounce.
   check: { reach: 85, tilt: 0.6, beat: 1.25 }, // Serious, measured reaction.
   editor: { reach: 110, tilt: 1, beat: 0.85 }, // Jolly, giggles with closed eyes.
+  supervisor: { reach: 105, tilt: 0.9, beat: 1.0 }, // Attentive coordinator, brisk scan and nod.
 };
 
 // One observer, pointer listener and sparse idle timer for the entire page.
@@ -139,13 +140,13 @@ function idleBeat() {
   const available = visibleMascots().filter((mascot) => !mascot.near &&
     mascot.reactionTimer === undefined && !["waiting", "working"].includes(mascot.element.dataset.status ?? ""));
   // Prefer the workflow cast. Long chat histories do not all animate at once.
-  const cast = available.filter(({ element }) => element.closest(".agent-steps"));
+  const cast = available.filter(({ element }) => element.closest(".agent-steps, .agent-supervisor"));
   const candidates = cast.length ? cast : available;
   if (candidates.length) {
     const actor = candidates[turn % candidates.length];
-    const group = actor.element.closest(".agent-steps, ol, tbody");
+    const group = actor.element.closest(".agent-workflow, .agent-steps, ol, tbody");
     const partner = candidates.find((other) => other !== actor &&
-      other.element.closest(".agent-steps, ol, tbody") === group && group !== null);
+      other.element.closest(".agent-workflow, .agent-steps, ol, tbody") === group && group !== null);
     const pair = partner ? [actor, partner] : [actor];
     for (const [index, mascot] of pair.entries()) {
       const box = mascot.element.getBoundingClientRect();

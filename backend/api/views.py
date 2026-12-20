@@ -43,9 +43,12 @@ def article_view(article, live_activity=None):
                     matching.add(unit['id'])
             live_claims = [claim for claim in snapshot['claims'] if claim.get('unitId') in matching]
         live_activity = {**live_activity, 'verificationSnapshot': {'claims': live_claims}}
+    from ..agent.supervisor import supervisor_public_view
+    sup_view = supervisor_public_view(article)
     return {
         **{key: value for key, value in article.items()
-           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest', 'researchCheckpoint', 'writerCheckpoint', 'domainRetryCheckpoint', 'verificationCache', 'repairCitationBindings'}},
+           if key not in {'writerTrace', 'writerContext', 'writerHistory', 'editorialRequest', 'researchCheckpoint', 'writerCheckpoint', 'domainRetryCheckpoint', 'verificationCache', 'repairCitationBindings', 'supervisor', 'supervisorGuidance', 'lastCitationRepairKey', 'outlineRepairRequest', 'outlineRepairedBySupervisor'}},
+        **({'supervisor': sup_view} if sup_view is not None else {}),
         **{key: value for key, value in (live_activity or {}).get('researchSnapshot', {}).items()
            if key in {'articleSources', 'researchResult', 'evidenceSources', 'sourceIds'}},
         **({'lastError': failure_message} if failure_message else {}),

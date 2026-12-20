@@ -16,6 +16,16 @@ from .content import touch, invalidate
 from .verification import advance_verification, cover
 from .writer import outline_article, write_article, save_review
 from .writer_contracts import META_DESCRIPTION_REPAIR, prompt_set
+from .supervisor import (
+    build_recovery_queries,
+    can_attempt_research_recovery,
+    decide_after_editor,
+    decide_after_verification,
+    ensure_supervisor,
+    format_research_stop_summary,
+    is_retryable_technical_error,
+    supervisor_limits,
+)
 from ..domains.editorial.editor import review_article
 from ..domains.editorial.validators import validate_article
 from .editorial_revision import revise_passage, finish_revision
@@ -48,6 +58,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     client = base_client.for_model(model)
     a['engine'] = 'ai'
     a['model'] = client.model
+    ensure_supervisor(a)
     from .run_budget import reserve, budget_stage, non_stage_calls, legacy_ceiling
     # Only UC2/UC4 use stage budgets. Other stages retain main's shared ceiling.
     legacy_limit = legacy_ceiling(a)
@@ -109,11 +120,12 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             data = {**data, 'newsroom_context': editorial_context}
         retry_system = instruction = system
         request_data = copy.deepcopy(data)
-        attempts = 3 if node in {'outline', 'writer', 'editor'} else 2
+        attempts = 1 if node == 'supervisor' else (3 if node in {'outline', 'writer', 'editor'} else 2)
         retryable = {'invalid_json', 'invalid_output', 'invalid_batch', 'invalid_claims', 'invalid_evidence'}
         if node == 'writer':
             retryable.add('token_limit')
         draft_to_repair = None
+        tech_retries_in_call = 0
         for attempt in range(attempts):
             attempt_started = time.monotonic()
             if attempt and current_budget in STAGE_LIMITS:
@@ -133,6 +145,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 'fact-check': 'Đang so khớp khẳng định với các đoạn nguồn.',
                 'research-query': 'Đang mở rộng cụm từ tìm kiếm.',
                 'article-categories': 'Đang tự phân loại chủ đề theo tiêu đề và câu hỏi nghiên cứu.',
+                'supervisor': 'Đang phân tích vấn đề và điều phối xử lý.',
             }.get(node, 'Đang xử lý.')
             if name == 'geo_editorial_chat':
                 task = 'Đang xem nội dung bài để trả lời tin nhắn.'
@@ -229,10 +242,22 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     httpStatus=error.http_status, durationMs=round((time.monotonic() - attempt_started) * 1000))
                 if response is None:
                     fallbacks = len(getattr(error, 'provider_fallbacks', []))
+                    req_count = getattr(error, 'request_count', 1)
                     ledger = a.get('stageBudgets', {}).get(current_budget) if current_budget in STAGE_LIMITS else None
                     if ledger:
                         ledger['fallbacks'] += fallbacks
-                        ledger['retries'] += max(0, getattr(error, 'request_count', 1) - 1 - fallbacks)
+                        ledger['retries'] += max(0, req_count - 1 - fallbacks)
+                    a.setdefault('llmCalls', []).append({
+                        'node': node,
+                        'model': client.model,
+                        'status': 'failed',
+                        'errorCode': error.code,
+                        'requestCount': req_count,
+                        'latencyMs': round((time.monotonic() - attempt_started) * 1000),
+                        'inputTokens': 0,
+                        'outputTokens': 0,
+                        'totalTokens': 0,
+                    })
                 rejected = response['data'] if response else error.output
                 if node in {'outline', 'writer', 'editor'}:
                     a.setdefault('writerTrace', []).append({'runId': a.get('runId'), 'node': node,
@@ -241,8 +266,41 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         'input': copy.deepcopy({k: v for k, v in request_data.items() if k != 'newsroom_context'}),
                         'output': rejected})
                 exhausted = current_budget not in STAGE_LIMITS and non_stage_calls(a) >= call_limit
-                if attempt + 1 >= attempts or error.code not in retryable or exhausted:
+                sup = ensure_supervisor(a)
+                limits = supervisor_limits(a)
+                provider_already_retried = bool(
+                    getattr(error, 'transport_retried', False) or getattr(error, 'request_count', 1) > 1
+                )
+                tech_retry = (
+                    node != 'supervisor'
+                    and not provider_already_retried
+                    and tech_retries_in_call < 1
+                    and is_retryable_technical_error(error)
+                    and sup.get('technicalRetries', 0) < limits['maxTechnicalRetries']
+                    and not exhausted
+                )
+                if (node == 'outline' and name == 'geo_outline' and error.code == 'invalid_output'
+                        and error.details and all(d.get('rule') == 'keyword' for d in error.details)
+                        and isinstance(rejected, dict)):
+                    # Hand off directly to Bé Lứt's targeted field repair instead of regenerating the whole outline.
                     raise
+                if attempt + 1 >= attempts or (error.code not in retryable and not tech_retry) or exhausted:
+                    raise
+                if tech_retry:
+                    tech_retries_in_call += 1
+                    sup['technicalRetries'] = sup.get('technicalRetries', 0) + 1
+                    log(
+                        a,
+                        'supervisor',
+                        'Dịch vụ AI tạm thời gián đoạn. Mình đang tự động thử lại bước hiện tại trong giới hạn an toàn.',
+                        'warning',
+                        code=error.code,
+                        action='retry_stage',
+                        targetAgent=node,
+                        decisionMode='rule',
+                    )
+                    progress('supervisor', 'Đang tự phục hồi sau lỗi kết nối tạm thời.', supervisorState='coordinating')
+                    continue
                 if repairing_meta:
                     if merged_draft is None:
                         # Keep the original batch while retrying the field within the same budget.
@@ -310,6 +368,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             'outline': ('outline', 'lập dàn ý', ('outline',)),
             'check': ('fact-check', 'kiểm chứng', ('claims',)),
             'editor': ('editor', 'rà soát biên tập', ('editorReview', 'writerValidation')),
+            'supervisor': ('supervisor', 'giám sát và điều phối tiến độ bài viết', ('supervisor', 'editorReview', 'writerValidation', 'claims')),
         }[recipient]
         context = {key: a.get(key) for key in fields}
         if recipient in {'research', 'curator'}:
@@ -449,11 +508,46 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                              researchSnapshot={'articleSources': copy.deepcopy(a.get('articleSources', [])),
                                                **{key: copy.deepcopy(a[key]) for key in
                                                   ('researchResult', 'evidenceSources', 'sourceIds')}})
-                web = checkpoint.get('web') or research_client.search_topic(topic, prompts, on_page=read_page, queries=queries,
-                                                   client=BudgetedResearchClient(), library_sources=inputs,
-                                                   on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
-                                                   brand=brand, intent=a.get('intent', 'informational'), time_budget=600,
-                                                   source_filter=allowed)
+                web = checkpoint.get('web')
+                if web is None:
+                    try:
+                        web = research_client.search_topic(
+                            topic, prompts, on_page=read_page, queries=queries,
+                            client=BudgetedResearchClient(), library_sources=inputs,
+                            on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
+                            brand=brand, intent=a.get('intent', 'informational'), time_budget=600,
+                            source_filter=allowed,
+                        )
+                    except ProviderError as err:
+                        if not is_retryable_technical_error(err) and not err.code.startswith('search_'):
+                            raise
+                        if err.code in {'search_unconfigured', 'search_query'}:
+                            raise
+                        sup = ensure_supervisor(a)
+                        limits = supervisor_limits(a)
+                        if sup.get('researchRecoveries', 0) >= limits['maxResearchRecoveries']:
+                            raise
+                        sup['researchRecoveries'] = sup.get('researchRecoveries', 0) + 1
+                        log(
+                            a,
+                            'supervisor',
+                            'Quá trình tìm nguồn web gặp gián đoạn tạm thời. Mình đang tận dụng dữ liệu đã thu thập và thử lại với truy vấn tập trung hơn.',
+                            'handoff',
+                            recipient='research',
+                            code=err.code,
+                        )
+                        progress('supervisor', 'Đang phục hồi bước tìm kiếm nguồn.', supervisorState='coordinating')
+                        recovery_queries = build_recovery_queries(
+                            a, topic, [p['text'] for p in prompts], queries, call
+                        ) or queries[:2]
+                        web = research_client.search_topic(
+                            topic, prompts, on_page=read_page, queries=recovery_queries,
+                            client=BudgetedResearchClient(), library_sources=inputs,
+                            on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
+                            brand=brand, intent=a.get('intent', 'informational'), time_budget=180,
+                            allow_discovery=not bool(research_client.domains),
+                            source_filter=allowed,
+                        )
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
             else:
@@ -527,6 +621,69 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                               for source in research['sources']],
             points=[source_point(source, stored_ids) for source in research['sources']])
         if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
+            if (isinstance(research_client, ResearchService)
+                    and can_attempt_research_recovery(a, research, a.get('webResearch'), remaining_calls=limit - non_stage_calls(a))):
+                sup = ensure_supervisor(a)
+                sup['researchRecoveries'] = sup.get('researchRecoveries', 0) + 1
+                missing_q = research.get('missingQuestions') or [topic]
+                attempted_q = a.get('researchQueries') or [topic]
+                recovery_queries = build_recovery_queries(a, topic, missing_q, attempted_q, call)
+                if recovery_queries:
+                    log(
+                        a,
+                        'supervisor',
+                        'Nguồn thu thập ban đầu chưa đủ độ phủ. Mình giữ lại các nguồn đã có và nhờ Bé Tiêu tìm bổ sung bằng truy vấn tập trung hơn.',
+                        'handoff',
+                        recipient='research',
+                        points=recovery_queries,
+                    )
+                    progress('supervisor', 'Đang điều phối tìm kiếm bổ sung theo câu hỏi còn thiếu.', supervisorState='coordinating')
+                    try:
+                        web_budget = (a.get('webResearch') or {}).get('budget') or {}
+                        rem_searches = max(1, min(4, web_budget.get('maxSearches', 20) - web_budget.get('searches', 0)))
+                        rec_web = research_client.search_topic(
+                            topic, a.get('targetPrompts') or (), on_page=read_page, queries=recovery_queries,
+                            client=BudgetedResearchClient(), library_sources=inputs,
+                            on_event=research_event, checkpoint=a.setdefault('researchCheckpoint', {}).setdefault('recovery', {}),
+                            on_selection=selected_sources,
+                            brand=brand, intent=a.get('intent', 'informational'),
+                            max_searches=rem_searches, time_budget=180,
+                            allow_discovery=not bool(research_client.domains),
+                            source_filter=allowed,
+                        )
+                        rec_discovered = list(filter(allowed, rec_web.get('allSources', rec_web['sources'])))
+                        if rec_discovered:
+                            inputs = real_sources(inputs + rec_discovered)
+                            inputs, _ = research_client.eligible_sources(inputs)
+                            a['_ingestedSources'] = list({s['id']: s for s in (a.get('_ingestedSources', []) + rec_discovered)}.values())
+                        rec_retrieval = rec_web.get('retrieval') or search(query + ' ' + ' '.join(recovery_queries))
+                        if rec_retrieval and (rec_retrieval.get('sources') and (
+                                rec_retrieval.get('coverage') == 'sufficient' or len(rec_retrieval['sources']) > len(a['sourceIds']))):
+                            research = rec_retrieval
+                            for source in research['sources']:
+                                attach(a, source, kind=source.get('sourceKind', 'external_source'))
+                            chosen = {(s['id'], s.get('snapshotId')) for s in research['sources']}
+                            a['articleSources'] = [row for row in a.get('articleSources', [])
+                                                   if row.get('removedAt') or (row.get('sourceId'), row.get('snapshotId')) in chosen]
+                            a.update(researchResult=copy.deepcopy(research), evidenceSources=copy.deepcopy(research['sources']),
+                                     sourceIds=[s['id'] for s in research['sources']])
+                            a['researchQueries'] = list(dict.fromkeys([*attempted_q, *recovery_queries]))
+                            prev_budget = (a.get('webResearch') or {}).get('budget') or {}
+                            rec_budget = rec_web.get('budget') or {}
+                            a['webResearch'] = {
+                                **{k: v for k, v in rec_web.items() if k not in {'sources', 'allSources', 'retrieval'}},
+                                'budget': {
+                                    **rec_budget,
+                                    'searches': prev_budget.get('searches', 0) + rec_budget.get('searches', 0),
+                                    'discoverySearches': prev_budget.get('discoverySearches', 0) + rec_budget.get('discoverySearches', 0),
+                                    'maxSearches': prev_budget.get('maxSearches', rec_budget.get('maxSearches', 20)),
+                                },
+                            }
+                    except ProviderError as rec_err:
+                        if rec_err.code == 'user_stopped':
+                            raise
+                        log(a, 'supervisor', 'Lượt tìm kiếm phục hồi chưa hoàn tất; giữ lại nguồn đã thu thập.', 'warning', code=rec_err.code)
+        if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
             message = ('Chưa tìm thấy nguồn nhắc đến thương hiệu cho chủ đề ngắn này. Hãy dùng tên sản phẩm đầy đủ hoặc bổ sung nguồn.'
                        if needs_brand_match else 'Không đủ nguồn liên quan; không bịa nguồn.')
             if not a['sourceIds'] and any(r.get('status') == 'unavailable' for r in research.get('sourceAssessments', [])):
@@ -535,16 +692,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 message += ' Còn thiếu bằng chứng cho: ' + '; '.join(research['missingQuestions'])
             if a.get('researchMode') == 'web':
                 discovery = a.get('webResearch', {})
-                budget = discovery.get('budget', {})
-                reason = {'time_budget_exhausted': 'hết thời gian tìm kiếm',
-                          'search_budget_exhausted': 'hết lượt tìm kiếm',
-                          'url_budget_exhausted': 'đã xét hết số URL cho lần chạy này',
-                          'search_plan_exhausted': 'đã thử hết truy vấn trong kế hoạch'}.get(discovery.get('stopReason'))
-                if reason:
-                    used = (f"{budget.get('urlsFound', 0)}/{budget.get('maxUrls', 0)} URL"
-                            if discovery.get('stopReason') == 'url_budget_exhausted'
-                            else f"{budget.get('searches', 0)}/{budget.get('maxSearches', 0)} lượt tìm")
-                    message += f". Dừng nghiên cứu: {reason} ({used})."
+                stop_summary = format_research_stop_summary(discovery)
+                if stop_summary:
+                    message += ' ' + stop_summary
                 if discovery.get('discoveryStatus') == 'incomplete_fetch':
                     message += ' Một số trang không tải được; xem nhật ký nguồn để biết lỗi cụ thể.'
             a.update(status='review', progress=100, validationIssues=[message], lastError=message)
@@ -641,68 +791,11 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 a['verification']['round'] = round_number
         if not advance_verification(a, call, limit):
             return
-        repair_citations = a.pop('repairCitationBindings', False)
-        from ..domains.knowledge.factcheck_policy import requires_human_decision
-        if requires_human_decision((a.get('verification') or {}).get('round', 0), a.get('claims', [])):
-            a.update(stageIndex=3, status='review', progress=100, approval=None)
-            log(a, 'fact-check', 'Còn khẳng định mâu thuẫn. Bạn có thể sửa và lưu bài, rồi chủ động kiểm chứng lại.', 'warning')
+        if decide_after_verification(
+            a, state, call, research_client,
+            limit=limit, non_stage_calls_fn=non_stage_calls, observe=observe,
+        ):
             return
-        if repair_citations:
-            from ..domains.editorial.citation_repair import repair_citation_bindings
-            count = repair_citation_bindings(a)
-            if count:
-                begin(a)
-                a.update(stageIndex=1, status='checking', progress=65)
-                log(a, 'fact-check', f'Đã gắn {count} trích dẫn có bằng chứng hỗ trợ. Đang kiểm lại phần đã đổi.')
-                return
-        if a.get('writerContractVersion'):
-            from .supplemental_research import request_sources, MAX_ROUNDS
-            consent = a.get('researchConsent') or {}
-            if consent.get('status') in {'pending', 'accepted'} and (
-                    consent.get('contentHash') != content_hash(a) or consent.get('evidenceHash') != evidence_hash(a)):
-                consent['status'] = 'expired'
-            if consent.get('status') == 'pending':
-                a.update(status='review', stageIndex=1)
-                return
-            if consent.get('status') == 'accepted':
-                consent['status'] = 'consumed'
-                outcome = request_sources(a, state, call, research_client, consent['requests'],
-                    requester='check', observe=observe, expansion=True)
-                if outcome['added']:
-                    a.update(stageIndex=1, status='checking', progress=65)
-                    return
-            ledger = a.get('supplementalResearch', {})
-            seen = ledger.get('seen', [])
-            unresolved = [c for c in a.get('claims', []) if c['verdict'] != 'supported'
-                          and c.get('abstainReason') != 'citation_mismatch' and c['text'].casefold() not in seen]
-            if (unresolved and not consent and len(ledger.get('rounds', [])) < MAX_ROUNDS
-                    and not any(r.get('requester') == 'check' for r in ledger.get('rounds', []))):
-                outcome = request_sources(a, state, call, research_client,
-                    [{'text': c['text'][:300], 'reason': c.get('explanation', 'Cần kiểm tra độc lập.'),
-                      'section_id': (c.get('location') or {}).get('path', 'article')} for c in unresolved[:3]],
-                    requester='check', observe=observe)
-                if outcome['added']:
-                    a.update(stageIndex=1, status='checking', progress=65)
-                    log(a, 'fact-check', 'Nguồn đã đổi; kiểm lại toàn bộ bản hiện tại, giữ nguyên nội dung bài.')
-                    return
-            ledger = a.get('supplementalResearch', {})
-            unresolved_all = [c for c in a.get('claims', []) if c['verdict'] != 'supported'
-                              and c.get('abstainReason') != 'citation_mismatch']
-            if (unresolved_all and not consent and ledger.get('rounds')
-                    and len(ledger['rounds']) < MAX_ROUNDS and research_client
-                    and callable(getattr(research_client, 'search_topic', None))
-                    and a.get('webResearch', {}).get('budget', {}).get('searches', 0)
-                        + sum(r.get('searches', 0) for r in ledger['rounds'])
-                        < a.get('webResearch', {}).get('budget', {}).get('maxSearches', 20)
-                    and non_stage_calls(a) + 2 < limit):
-                a['researchConsent'] = {'id': str(uuid4()), 'status': 'pending',
-                    'contentHash': content_hash(a), 'evidenceHash': evidence_hash(a),
-                    'requests': [{'text': c['text'][:300], 'reason': c.get('explanation', ''),
-                                  'section_id': (c.get('location') or {}).get('path', 'article')}
-                                 for c in unresolved_all[:3]]}
-                a.update(status='review', stageIndex=1)
-                log(a, 'fact-check', 'Chưa đủ bằng chứng trong nguồn đã duyệt. Chờ quyết định tìm thêm trên web.', 'warning')
-                return
         if a.get('writerContractVersion'):
             a.update(stageIndex=2, status='checking', progress=90)
             claims = a.get('claims', [])
@@ -717,22 +810,11 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         log(a, 'editor', f"Editor toàn bài: {report['score']}/100, {report['verdict']}.",
             points=[item['message'] + (f" {item['suggestion']}" if item['suggestion'] else '')
                     for item in report['items'] if not item['passed']][:3])
-        unverified = sum(c['verdict'] != 'supported' for c in a.get('claims', []))
-        failed = report['verdict'] != 'pass' or unverified
-        # Two article-level passes: the draft check and one automatic repair.
-        # Section batches and provider retries are not additional repair rounds.
-        if failed and a.get('editorRevisionCount', 0) < 1 and a.get('revisionCount', 0) < 2 and non_stage_calls(a) + 2 < limit:
-            a['writerFeedback'] = copy.deepcopy(report)
-            a['editorRevisionCount'] = a.get('editorRevisionCount', 0) + 1
-            a['revisionCount'] = a.get('revisionCount', 0) + 1
-            a.update(stageIndex=0, status='writing', progress=45)
-            if unverified:
-                log(a, 'fact-check', f'Có {unverified} khẳng định cần xử lý. Xem nguồn và đề xuất cho từng câu.', 'handoff', recipient='writer')
-            if report['verdict'] != 'pass':
-                log(a, 'editor', 'Mình đã gửi góp ý về cấu trúc và biên tập. Nhờ chỉnh những mục được đánh dấu.', 'handoff', recipient='writer')
-            log(a, 'writer-revision', 'Mình sẽ sửa các mục đã đánh dấu rồi gửi bản mới để kiểm tra.', 'info')
-        else:
-            a.update(stageIndex=3, status='review', progress=100)
+        decide_after_editor(
+            a, state, call, research_client,
+            limit=limit, non_stage_calls_fn=non_stage_calls,
+            report=report, validation=validation, observe=observe,
+        )
     a['updatedAt'] = now()
 
 

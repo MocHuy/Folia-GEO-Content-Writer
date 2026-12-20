@@ -11,7 +11,7 @@ def budget_stage(node, name=''):
         return 'metadata'
     if name == 'source_usage':
         return 'discovery'
-    if node in {'outline', 'writer', 'editor'}:
+    if node in {'outline', 'writer', 'editor', 'supervisor'}:
         return 'writing'
     if node in {'claim-extraction', 'fact-check'}:
         return 'verification'

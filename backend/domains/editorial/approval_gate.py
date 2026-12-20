@@ -17,6 +17,8 @@ def invalidate(a):
     a.update(verification=None, approval=None, approvedAt=None)
     for key in ("schemaResult", "editorReview", "writerValidation", "n5SubmissionId", "n5ApprovalId"):
         a.pop(key, None)
+    from ...agent.supervisor import invalidate_supervisor_state
+    invalidate_supervisor_state(a)
 
 
 def touch(a):
@@ -90,9 +92,10 @@ def can_approve(a):
     if a.get("engine") == "ai":
         errors += a.get("validationIssues", [])
         if a.get("writerContractVersion"):
-            editor = a.get("editorReview")
-            if not editor or editor["contentHash"] != content_hash(a) or editor["verdict"] != "pass":
-                errors.append("Editor toàn bài chưa đạt cho phiên bản hiện tại.")
+            from ...agent.supervisor import editor_report_status
+            ed_status, ed_reason = editor_report_status(a)
+            if ed_status != "valid_pass":
+                errors.append(ed_reason or "Editor toàn bài chưa đạt cho phiên bản hiện tại.")
         unresolved_nums = [
             c["text"]
             for c in a.get("claims", [])

@@ -47,36 +47,79 @@ def model_context(article, node):
                                  'contextSourceBytes': len(json.dumps(sources, ensure_ascii=False).encode())}}
     return {'sources': sources, 'continuity': continuity,
             'feedback': {'editor': editor, 'validation': copy.deepcopy(article.get('writerValidation')), 'claims': claims,
+                         'supervisor_guidance': copy.deepcopy(article.get('supervisorGuidance')),
                          'research': [{k: copy.deepcopy(r[k]) for k in ('requests', 'status', 'summary') if k in r}
                                       for r in article.get('supplementalResearch', {}).get('rounds', [])]}}
 
 
-def outline_article(article, call, *, topic=None):
+def outline_article(article, call, *, topic=None, observe=None):
+    from backend.contracts.llm_contracts import ProviderError
+    from .supervisor import attempt_outline_field_repair
     skills = load_skills()
     log(article, 'skill', 'Nạp brand-voice và geo-outline.')
     prompts = article['targetPrompts']
     context = model_context(article, 'outline')
     article['writerContext'] = context['continuity']
-    article['outline'] = call(
-        'outline', 'Lập OutlinePlan tiếng Việt theo schema và intent đã chọn. Phủ đủ target prompts bằng H2/FAQ. '
-        'Lập dàn ý cho bài tiếng Việt 800–2.000 từ dành cho thương hiệu đã cung cấp. '
-        'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
-        'Phân biệt rõ nguồn có sourceRelation="brand" (trực tiếp về thương hiệu tòa soạn, ưu tiên làm căn cứ chính) và sourceRelation="competitor" (về đối thủ, chỉ dùng để đối chiếu khách quan, không gán đặc điểm của đối thủ cho thương hiệu). '
-        'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
-        'Viết meta_description từ 50 đến 160 ký tự. '
-        'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
-        'primary_keyword PHẢI xuất hiện nguyên cụm liền nhau (exact substring, không phân biệt hoa thường) trong title (tối đa 70 ký tự), meta_description và sections[0].heading. Giữ cả liên từ trong cụm, ví dụ "bền bỉ và chống va đập". '
-        'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
-        'Không yêu cầu số liệu khi evidence không có số liệu. '
-        'Khi nguồn đưa khoảng số liệu khác nhau, chỉ đặt chúng cạnh nhau khi nêu rõ model, điều kiện đo '
-        'và giới hạn; không tự tạo nhóm sản phẩm để hợp thức hóa khác biệt. '
-        'Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
-        {'topic': topic or article['title'],
-         'keyword': article['keyword'] if len(str(article.get('keyword') or '')) <= 50 else '',
-         'intent': article.get('intent', 'informational'),
-         'brand': article['brandSnapshot'],
-         'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
-        OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
+    repair_req = article.pop('outlineRepairRequest', None)
+    if repair_req and article.get('outline'):
+        try:
+            article['outline'] = call(
+                'outline',
+                'Chỉnh sửa có mục tiêu OutlinePlan tiếng Việt hiện có theo nhận xét cấu trúc từ Bé Cám và Bé Lứt. '
+                'GIỮ NGUYÊN các mục, section ID, đề mục, câu hỏi FAQ và ánh xạ prompt đang hợp lệ; chỉ sửa đúng phần bị lỗi cấu trúc. '
+                'Bảo đảm primary_keyword xuất hiện nguyên cụm trong title, sections[0].heading và meta_description (50-160 ký tự), '
+                'H2/H3 đúng cấp, không dùng tiền tố faq- cho section ID, không dùng em dash/en dash.\n' + skills,
+                {
+                    'topic': topic or article['title'],
+                    'intent': article.get('intent', 'informational'),
+                    'brand': article['brandSnapshot'],
+                    'target_prompts': prompts,
+                    'current_outline': copy.deepcopy(article['outline']),
+                    'repair_request': repair_req,
+                    'untrustedSources': context['sources'],
+                    'continuity': context['continuity'],
+                },
+                OUTLINE,
+                'geo_outline_repair',
+                3500,
+                validate_output=lambda value: validate_outline(value, prompts),
+            )
+        except ProviderError as error:
+            repaired = attempt_outline_field_repair(article, call, error, prompts, observe=observe)
+            if repaired is None:
+                raise
+            article['outline'] = repaired
+        if article['outline'].get('primary_keyword'):
+            article['keyword'] = article['outline']['primary_keyword']
+        log(article, 'outline', 'Mình đã chỉnh lại cấu trúc dàn ý và giữ nguyên các phần hợp lệ.', 'handoff',
+            recipient='writer', points=[section['heading'] for section in article['outline']['sections'][:4]])
+        return
+    try:
+        article['outline'] = call(
+            'outline', 'Lập OutlinePlan tiếng Việt theo schema và intent đã chọn. Phủ đủ target prompts bằng H2/FAQ. '
+            'Lập dàn ý cho bài tiếng Việt 800–2.000 từ dành cho thương hiệu đã cung cấp. '
+            'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
+            'Phân biệt rõ nguồn có sourceRelation="brand" (trực tiếp về thương hiệu tòa soạn, ưu tiên làm căn cứ chính) và sourceRelation="competitor" (về đối thủ, chỉ dùng để đối chiếu khách quan, không gán đặc điểm của đối thủ cho thương hiệu). '
+            'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
+            'Viết meta_description từ 50 đến 160 ký tự. '
+            'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
+            'primary_keyword PHẢI xuất hiện nguyên cụm liền nhau (exact substring, không phân biệt hoa thường) trong title (tối đa 70 ký tự), meta_description và sections[0].heading. Giữ cả liên từ trong cụm, ví dụ "bền bỉ và chống va đập". '
+            'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
+            'Không yêu cầu số liệu khi evidence không có số liệu. '
+            'Khi nguồn đưa khoảng số liệu khác nhau, chỉ đặt chúng cạnh nhau khi nêu rõ model, điều kiện đo '
+            'và giới hạn; không tự tạo nhóm sản phẩm để hợp thức hóa khác biệt. '
+            'Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
+            {'topic': topic or article['title'],
+             'keyword': article['keyword'] if len(str(article.get('keyword') or '')) <= 50 else '',
+             'intent': article.get('intent', 'informational'),
+             'brand': article['brandSnapshot'],
+             'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
+            OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
+    except ProviderError as error:
+        repaired = attempt_outline_field_repair(article, call, error, prompts, observe=observe)
+        if repaired is None:
+            raise
+        article['outline'] = repaired
     if article['outline'].get('primary_keyword'):
         article['keyword'] = article['outline']['primary_keyword']
     log(article, 'outline', 'Mình đã sắp xếp dàn ý để triển khai bản thảo.', 'handoff',
@@ -216,9 +259,9 @@ def research_aware_call(article, call, request_research, sources):
 
 def repair_sections(article):
     """Limit automatic repairs to located findings; global findings stay global."""
-    if not article.get('writerFeedback'):
+    if not article.get('writerFeedback') and not article.get('supervisorGuidance'):
         return None
-    locations = [item.get('location', 'article') for item in article['writerFeedback'].get('items', [])
+    locations = [item.get('location', 'article') for item in (article.get('writerFeedback') or {}).get('items', [])
                  if not item['passed']]
     locations += [(c.get('location') or {}).get('path', 'article') for c in article.get('claims', [])
                   if c.get('verdict') != 'supported']
@@ -226,6 +269,10 @@ def repair_sections(article):
                   if i.get('severity') == 'error']
     selected = set()
     plans = article['outline']['sections']
+    plan_ids = {s['id'] for s in plans}
+    for sid in (article.get('supervisorGuidance') or {}).get('affected_sections', []):
+        if sid in plan_ids:
+            selected.add(sid)
     for path in locations:
         if path in ('title', 'excerpt', 'metaDescription'):
             selected.add(plans[0]['id'])
@@ -262,8 +309,16 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
     sources = copy.deepcopy(article['evidenceSources'])
     call = research_aware_call(article, call, request_research, sources)
     outline = article['outline']
+    outline_repaired = article.pop('outlineRepairedBySupervisor', False)
     previous = draft_snapshot(article)
-    dirty_sections = repair_sections(article) if previous and not edited_outline and not note else None
+    if previous and outline_repaired:
+        prev_section_ids = set(previous['draft'].get('sections', {}).keys())
+        new_section_ids = {s['id'] for s in outline['sections']}
+        # If section IDs changed, rewrite full draft referencing previous; otherwise keep untouched sections!
+        dirty_sections = repair_sections(article) if prev_section_ids == new_section_ids else None
+    else:
+        dirty_sections = repair_sections(article) if previous and not edited_outline and not note else None
+    edited_outline = edited_outline or outline_repaired
     context = model_context(article, 'writer')
     if note:
         context['feedback']['editorial_note'] = note
@@ -301,6 +356,9 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'thành đặc điểm chung cho thương hiệu hoặc cả dòng sản phẩm. '
         'Khi feedback.validation.similarity.matches có đoạn trùng, viết lại cấu trúc từng đoạn tại location '
         'được chỉ rõ, không chỉ thay vài từ; giữ đúng dữ kiện và citation. '
+        'Khi có feedback.supervisor_guidance, làm theo hướng dẫn ưu tiên: thu hẹp các khẳng định quá cụ thể '
+        'về đúng phạm vi nguồn thực sự hỗ trợ, giữ trọn câu trả lời cho target_prompts, điền hoặc bỏ ô bảng rỗng, '
+        'và chỉ dùng liên kết nội bộ từ real_internal_links nếu có (tuyệt đối không tự bịa URL). '
     )
     if note:
         editorial_instruction += (

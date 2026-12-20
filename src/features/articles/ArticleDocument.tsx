@@ -20,6 +20,8 @@ export default function ArticleDocument({
   preview = false,
   status,
   approvalCurrent,
+  readyToReview = false,
+  waitingForReview = false,
   pendingSections,
   reviewItems = [],
   claims = [],
@@ -47,6 +49,8 @@ export default function ArticleDocument({
   preview?: boolean;
   status?: Article["status"];
   approvalCurrent?: boolean;
+  readyToReview?: boolean;
+  waitingForReview?: boolean;
   pendingSections?: Set<string>;
   reviewItems?: EditorItem[];
   claims?: Claim[];
@@ -155,7 +159,10 @@ export default function ArticleDocument({
     ? "Bản thảo đang soạn"
     : saved ? "Bản đã lưu"
       : status === "published" ? (approvalCurrent ? "Bản đã duyệt" : "Bản cần kiểm tra lại")
-        : status === "review" ? "Bản chờ duyệt"
+        : status === "review"
+          ? (waitingForReview ? "Bản chờ duyệt"
+            : readyToReview ? "Bản sẵn sàng duyệt"
+              : "Bản thảo cần xử lý")
           : "Bản thảo";
   return (
     <>
