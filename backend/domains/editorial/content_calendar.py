@@ -285,17 +285,21 @@ def queue_next(store, articles, ai_client, active_statuses):
         model = getattr(ai_client, 'model', None)
         if not queue or (uses_ai and not model):
             return
-        with store.atomic_change():
-            for item in queue:
-                article = articles.prepare({
-                    'title': item['title'], 'keyword': item['keyword'], 'intent': item['intent'],
-                    'targetPrompts': [item['targetPrompt']], 'engine': plan['engine'],
-                    'researchMode': 'web' if uses_ai else 'library',
-                }, {'model': model, 'models': getattr(ai_client, 'models', [model])},
-                    {'username': plan['startedBy']}, article_id=item['articleId'])
-                article['calendarId'] = plan['id']
-                store.state['articles'].insert(0, article)
-                checkpoint(store.state, article, active_statuses)
+        for item in queue:
+            try:
+                with store.atomic_change():
+                    article = articles.prepare({
+                        'title': item['title'], 'keyword': item['keyword'], 'intent': item['intent'],
+                        'targetPrompts': [item['targetPrompt']], 'engine': plan['engine'],
+                        'researchMode': 'web' if uses_ai else 'library',
+                    }, {'model': model, 'models': getattr(ai_client, 'models', [model])},
+                        {'username': plan['startedBy']}, article_id=item['articleId'])
+                    article['calendarId'] = plan['id']
+                    store.state['articles'].insert(0, article)
+                    checkpoint(store.state, article, active_statuses)
+            except ApiError:
+                # Per-user/concurrency quota reached for remaining items in this tick; keep items already queued.
+                break
 
 
 def checkpoint(state, article, active_statuses, compaction=None):

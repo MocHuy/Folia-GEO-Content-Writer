@@ -359,6 +359,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'Khi có feedback.supervisor_guidance, làm theo hướng dẫn ưu tiên: thu hẹp các khẳng định quá cụ thể '
         'về đúng phạm vi nguồn thực sự hỗ trợ, giữ trọn câu trả lời cho target_prompts, điền hoặc bỏ ô bảng rỗng, '
         'và chỉ dùng liên kết nội bộ từ real_internal_links nếu có (tuyệt đối không tự bịa URL). '
+        'Nếu có feedback.forbidden_unsupported_numbers, TUYỆT ĐỐI bỏ hẳn các con số đó khỏi mọi đoạn văn, '
+        'excerpt, bảng và FAQ (chuyển sang diễn đạt định tính hoặc bỏ ý), không giữ số kèm từ rào đón. '
     )
     if note:
         editorial_instruction += (
@@ -371,7 +373,10 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         batch_size = 2
 
     repair_claims = context['feedback']['claims']
+    from .writer_contracts import forbidden_numeric_summary
     if not batch_size or batch_size >= len(all_sections):
+        full_forbidden = forbidden_numeric_summary(repair_claims)
+        full_feedback = {**context['feedback'], **({'forbidden_unsupported_numbers': full_forbidden} if full_forbidden else {})}
         raw = call(
             'writer', editorial_instruction + 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
             'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
@@ -404,7 +409,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
              'current_draft': previous['draft'] if previous else None,
              'current_revision': previous['revision'] if previous else None,
              'location_map': previous['locations'] if previous else {},
-             'feedback': context['feedback']},
+             'feedback': full_feedback},
             draft_request_schema(outline, sources), 'geo_draft', 10000,
             validate_output=lambda value: expand_draft(value, outline, sources, repair_claims))
         raw = expand_draft(raw, outline, sources, repair_claims)
@@ -497,6 +502,9 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
 
             owned_claims = batch_repair_claims(article, repair_claims, batch_sections,
                                                is_first=is_first, is_last=is_last)
+            batch_forbidden = forbidden_numeric_summary(owned_claims)
+            if batch_forbidden:
+                batch_payload['feedback']['forbidden_unsupported_numbers'] = batch_forbidden
 
             def validate_batch(value):
                 validate_source_limits(value, sources)
