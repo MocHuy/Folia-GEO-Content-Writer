@@ -23,13 +23,24 @@ def faithful(data):
     def example(side):
         return [dict(prompt_id=row["prompt_id"], repeat=row["repeat"], comment=row["reason"]) for row in data["examples"][side][:1]]
     previous = data["previous_run"]
-    return dict(conclusion=f"{lead}Trong phép đo mô phỏng, lượt nhắc thương hiệu {word} từ {first['before']} lên {first['after']}.",
+    tension = " Cần đọc cùng sắc thái, lượt nhắc tiêu cực và trích dẫn." if readings(data) else ""
+    return dict(conclusion=f"{lead}Trong phép đo mô phỏng, lượt nhắc thương hiệu {word} từ {first['before']} lên {first['after']}.{tension}",
                 metrics=data["metrics"],
                 groups=[{key: row[key] for key in ("group", "before", "after")} for row in data["groups"]],
                 suggestions=[dict(prompt_id=row["prompt_id"], title="Thêm câu trả lời trực tiếp", advice="Viết câu trả lời ngay đầu mục.") for row in data["gaps"]],
                 improved=example("improved"), unimproved=example("unimproved"),
                 previous_run=previous["after_corpus"] if previous else [], previous_run_note="Hệ thống đã đổi." if previous else "",
-                limitations=[f"Đây là kết quả mô phỏng, có {data['scope']['self_written_pages']} trang tự soạn."], next_steps=["Bổ sung trang hướng dẫn."])
+                limitations=[f"Đây là kết quả mô phỏng, có {data['scope']['self_written_pages']} trang tự soạn."], next_steps=["Bổ sung trang hướng dẫn."],
+                readings=readings(data))
+
+
+def readings(data):
+    """One plain reading per signal that shows two figures moving apart, as the skill asks."""
+    tone = data.get("tone_evidence") or []
+    return [dict(signal=item["id"], meaning="Hai chỉ số đi ngược chiều.", cause="Chưa đủ bằng chứng để xác định nguyên nhân.",
+                 evidence=[{key: row[key] for key in ("prompt_id", "repeat", "corpus")} for row in tone[:1]],
+                 action="Làm rõ điều kiện áp dụng trong bài.")
+            for item in (data.get("signals") or {}).get("found", []) if item["tension"]]
 
 
 class Reporter(Analyst):
@@ -92,7 +103,7 @@ def test_report_follows_the_skill_and_only_uses_measured_figures(tmp_path):
     assert saved["state"] == "completed" and saved["review"] == []
     assert [call["stage"] for call in saved["trace"]["calls"]] == ["read", "read", "read", "write"]
     trace = saved["trace"]["agent"]
-    assert [step["tool"] for step in trace["steps"]] == ["load_skill", "get_overview", "get_metrics", "get_question_groups", "find_examples", reader.FINISH]
+    assert [step["tool"] for step in trace["steps"]] == ["load_skill", "get_overview", "get_metrics", "get_question_groups", "get_signals", "find_examples", reader.FINISH]
     assert all(row["passed"] for row in trace["checks"]) and [row["code"] for row in trace["checks"]] == ["skill", "evidence", "permission", "handover", "figures"] and trace["compactions"] == [] and "result" not in trace["steps"][0]
     assert saved["trace"]["usage"] == dict(calls=4, input_tokens=2100, output_tokens=600, seconds=saved["trace"]["usage"]["seconds"], cost=None)
     # The writer gets what the agent read plus the five-part state, not the whole article.
@@ -133,6 +144,23 @@ def test_report_wrong_three_times_is_kept_but_marked_for_review(tmp_path):
     saved = write(worker, job, user, clock)
     assert saved["state"] == "completed" and [issue["code"] for issue in saved["review"]] == ["table_mismatch"]
     assert len(client.prompts) == 1 + report.MAX_REPAIRS
+
+
+def test_a_unit_added_to_a_share_cell_is_dropped_but_a_wrong_figure_is_not():
+    """Web report 20/12/2026: "13,21%" in the table for "13,21" was sent back twice and the report kept a warning."""
+    right = dict(metric="share_of_voice", before="13,21", after="71,87", delta="+58,66", std_before="4,63", std_after="6,77")
+    written = {**right, "before": "13,21%", "after": "71,87 %", "delta": "+58,66 điểm %"}
+    assert report.without_units({"metrics": [written], "previous_run": []})["metrics"] == [right]
+    assert report.without_units({"metrics": [{**right, "after": "72,87%"}]})["metrics"][0]["after"] == "72,87"
+    tone = dict(metric="sentiment", before="0%")
+    assert report.without_units({"metrics": [tone]})["metrics"] == [dict(metric="sentiment", before="0%")]
+
+
+def test_a_wrong_cell_is_named_with_the_figure_it_should_hold(tmp_path):
+    client = Reporter([lambda out: {**out, "metrics": [dict(out["metrics"][0], after="9"), *out["metrics"][1:]]}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert any('ô after ghi "9", phải là "1"' in message for message in client.prompts[1][1]["issues"]) and saved["review"] == []
 
 
 def test_stopped_measurement_is_reported_as_provisional(tmp_path):
@@ -298,6 +326,7 @@ def test_scope_is_written_by_code_and_a_falling_metric_must_be_named():
                   previous_run=rows, previous_run_note="Các chỉ số khác nhau.", limitations=["Kho có 13 trang tự soạn."], next_steps=["Đo lại."])
     assert [issue["code"] for issue in report.verify(output, data)] == ["hidden_decrease"]
     output["previous_run_note"] = "Tỷ trọng lượt nhắc giảm từ 40,94 xuống 35,06."
+    assert [issue["code"] for issue in report.verify(dict(output, conclusion="Mô phỏng: lượt nhắc tăng. Đây là dữ liệu thử."), data)] == ["false_fixture"]
     assert report.verify(output, data) == []
     # 40,94 belongs to the earlier run, so the conclusion about this run may not use it.
     mixed = dict(output, conclusion="Mô phỏng: lượt nhắc tăng, share_of_voice giảm từ 40,94.")

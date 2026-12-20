@@ -3,7 +3,6 @@
 from backend.paths import ROOT as PROJECT_ROOT
 import copy
 import json
-from pathlib import Path
 import httpx
 import pytest
 from backend.domains.brand.brand_brief import MAX_BRIEF_CHARS, SYSTEM, SOURCE_ID, BriefAnalysisError, analyze_brief

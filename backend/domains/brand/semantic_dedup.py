@@ -81,7 +81,7 @@ def cosine(a, b):
     return min(1.0, max(-1.0, math.fsum(x * y for x, y in zip(a, b)) / (norm_a * norm_b)))
 
 
-def filter_vectors(rows, vectors, confirmed_distinct=frozenset(), reuse_ids=frozenset()):
+def filter_vectors(rows, vectors, reuse_ids=frozenset()):
     """Greedy in immutable input order; first retained conflicting row wins.
 
     This is deliberately not transitive clustering: A~B and B~C do not imply A~C.
@@ -131,6 +131,12 @@ def remember_rejected(entry, rejected, removed_by_id, excluded_texts, reserved_i
         removed_by_id[row['id']] = copy.deepcopy(row)
         excluded_texts.add(normalized(row['text']))
         reserved_ids.add(row['id'])
+
+
+def repeat_feedback(candidate_id, held):
+    """What a refused repeat tells the next refill: the id alone does not say which question it repeated."""
+    return dict(id=candidate_id, failed_checks=['distinct_meaning'], uncertain_checks=[],
+                **({'repeats': dict(id=held['id'], text=held['text'])} if held else {}))
 
 
 def repeated_rows(rows, decisions, reviewed, *, replace_uncertain=True, reuse_ids=frozenset()):
@@ -285,6 +291,18 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 if reused:
                     report['generation'][-1]['reused_ids'] = reused
                     batch = [row for row in batch if row['id'] not in reused]
+                # A question copied word for word needs no reviewer and no embedding to be refused;
+                # the next round is told which question it copied.
+                held, copied = {normalized(row['text']): row for row in rows}, {}
+                for row in batch:
+                    copied_from = held.setdefault(normalized(row['text']), row)
+                    if copied_from is not row:
+                        copied[row['id']] = copied_from
+                        removed_by_id[row['id']] = copy.deepcopy(row)
+                if copied:
+                    report['generation'][-1]['copied'] = {key: row['id'] for key, row in copied.items()}
+                    batch = [row for row in batch if row['id'] not in copied]
+                    review_feedback = [repeat_feedback(key, row) for key, row in copied.items()]
                 if not batch:
                     report['generation'][-1]['status'] = 'rejected'
                     report['issues'].append(dict(code='refill_reuses_removed_prompt', path='/generation/prompts'))
@@ -298,7 +316,8 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 report['review_calls'] += review['calls']
                 review_feedback = [dict(id=row['id'], failed_checks=[key for key in CRITERIA if row[key] == 'fail'],
                     uncertain_checks=[key for key in CRITERIA if row[key] == 'uncertain'])
-                    for row in review['judgments'] if row['id'] not in review['accepted_ids']]
+                    for row in review['judgments'] if row['id'] not in review['accepted_ids']
+                    ] + [repeat_feedback(key, row) for key, row in copied.items()]
                 approved = set(review['accepted_ids']) if not review['error'] else set()
                 for row in batch:
                     if row['id'] not in approved:
@@ -336,7 +355,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             report['compared_count'] = len(compared)
             before = len(rows)
             embedded = {row['id']: vector for row, vector in zip(rows, vectors)}
-            rows, removed, pairs = filter_vectors(rows, vectors, confirmed_distinct, reuse_ids)
+            rows, removed, pairs = filter_vectors(rows, vectors, reuse_ids)
             reserve_ids = []
             if round_index and report['reviews'] and report['reviews'][-1]['round'] == round_index:
                 generated_ids = set(report['reviews'][-1]['quality_accepted_ids'])
@@ -348,12 +367,12 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                         rows = trial
                         reserve_ids.append(row['id'])
                 if reserve_ids:
-                    rows, _, pairs = filter_vectors(rows, [embedded[row['id']] for row in rows], confirmed_distinct, reuse_ids)
+                    rows, _, pairs = filter_vectors(rows, [embedded[row['id']] for row in rows], reuse_ids)
                 if reserve_ids:
                     report['reviews'][-1]['reserve_not_selected_ids'] = reserve_ids
-            unresolved_pairs = False
+            unresolved_pairs, dropped_for = False, {}
             selected, total_pairs = shortlist_pairs(rows, [embedded[row['id']] for row in rows],
-                cosine, pairs.get('review_pairs', []))
+                cosine, pairs.get('review_pairs', []), pair_cache)
             if selected:
                 review = review_pairs(rows, selected, review_client, pair_cache,
                                       personas=brand['attributes']['personas'], brand=brand)
@@ -364,7 +383,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     judgment['verdict'] in ('same_answer', 'uncertain') for judgment in review['judgments'])
                 # Only cosine >= 0.9 removes a row here. Model judgments below that
                 # threshold never mutate a set a person works on: the person decides. A freshly generated
-                # set (replace_repeats, dedup_with_conflict_repair in the UC01 run) loses the repeated one.
+                # set (replace_repeats, used by the web and the UC01 evaluation) loses the repeated one.
                 pairs['semantic_decisions'] = copy.deepcopy(review['judgments'])
                 selected_keys = {frozenset((pair['left_id'], pair['right_id'])) for pair in selected}
                 pending = []
@@ -407,7 +426,9 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     # a fresh refill row is not one, so the model's own verdict counts here.
                     if open_pairs and all(j.get('model_verdict', j['verdict']) == 'same_answer'
                                           and len(fresh & {j['left_id'], j['right_id']}) == 1 for j in open_pairs):
-                        drop = {j['left_id'] if j['left_id'] in fresh else j['right_id'] for j in open_pairs}
+                        dropped_for = {j['left_id'] if j['left_id'] in fresh else j['right_id']:
+                                       j['right_id'] if j['left_id'] in fresh else j['left_id'] for j in open_pairs}
+                        drop = set(dropped_for)
                         for row in rows:
                             if row['id'] in drop:
                                 removed_by_id[row['id']] = copy.deepcopy(row)
@@ -442,8 +463,8 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                                         'accepted' if len(final_accepted) == len(batch_report['candidates']) else
                                         'partially_accepted' if final_accepted else 'rejected',
                                     novelty_status='needs_review' if unresolved_pairs else 'reviewed')
-                review_feedback.extend(dict(id=key, failed_checks=['distinct_meaning'], uncertain_checks=[])
-                                       for key in duplicates)
+                repeats_of = {pair['dropped_id']: pair['kept_id'] for pair in removed} | dropped_for
+                review_feedback.extend(repeat_feedback(key, compared.get(repeats_of.get(key))) for key in duplicates)
             rules = check_prompt_set(working, brand, working['topics'])
             report['rounds'].append(dict(round=round_index, input_count=before, kept_ids=[r['id'] for r in rows],
                                           removed=removed, pairs=pairs, usage=copy.deepcopy(response.get('usage')),
@@ -451,6 +472,13 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
             report.update(kept_ids=[r['id'] for r in rows], rules=rules, final_pairs=pairs,
                           issues=copy.deepcopy(rules['issues']), semantic_dedup='computed_from_injected_embeddings')
             result['candidate_prompts'] = copy.deepcopy(rows)
+            # Pairs left over by the limit are read next round. Stopping for them while questions are missing would leave
+            # every refill unused (food run 20/12/2026). A set without refills left, or one a person works on, still waits.
+            waiting = [j for j in pairs.get('semantic_decisions', []) if j['verdict'] in ('same_answer', 'uncertain')]
+            if (unresolved_pairs and replace_repeats and not rules['passed'] and round_index < max_refills and generation_client is not None
+                    and report['pair_reviews'][-1]['status'] == 'reviewed' and len(waiting) == pairs.get('unreviewed_pair_count')
+                    and not pairs.get('reuse_conflicts')):
+                continue
             if unresolved_pairs:
                 if report['pair_reviews'][-1]['status'] in ('failed', 'unavailable'):
                     report['resume_checkpoint'] = checkpoint

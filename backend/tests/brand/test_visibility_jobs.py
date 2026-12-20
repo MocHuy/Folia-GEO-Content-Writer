@@ -56,6 +56,8 @@ def seed(tenant):
                        status="failed")
         empty = {**article, "id": "empty", "content": [{"id": "intro", "heading": "Chưa có văn bản", "paragraphs": ["  "]}]}
         tenant.store.state["articles"] = [article, empty]
+        # The template newsroom is Hiên Trà; its article here is about the brand the questions ask about.
+        tenant.store.state["brand"] = {**tenant.store.state["brand"], "name": "Mộc Trà"}
         source = {"id": "uc07-source", "title": "Cẩm nang trà", "origin": "self-authored-fixture",
                   "content": "Pha trà tại nhà cần chuẩn bị nước và dụng cụ sạch.",
                   "originalUrl": "https://example.org/guide"}
@@ -567,13 +569,36 @@ def test_sentiment_span_match_is_preferred_and_scoped_to_its_entity():
     assert mentions[0]['sentiment'] == 'negative' and defaulted == []
 
 
-def test_unresolved_sentiment_stays_neutral_and_is_reported():
+def test_unresolved_sentiment_is_unrated_and_left_out_of_the_mean():
     mentions, defaulted, score = _sentiment('Nếp Giấy có mẫu mới.', [])
-    assert mentions[0]['sentiment'] == 'neutral' and score == 0
+    assert mentions[0]['sentiment'] is None and score is None
     assert defaulted == [{'mention': 0, 'entity': 'brand', 'reason': 'no_evaluation'}]
     _, defaulted, score = _sentiment('Nếp Giấy có mẫu mới.',
         [{'entity': 'Nep Giay', 'label': 'positive'}, {'entity': 'nep giay', 'label': 'negative'}])
-    assert defaulted == [{'mention': 0, 'entity': 'brand', 'reason': 'conflicting_labels'}] and score == 0
+    assert defaulted == [{'mention': 0, 'entity': 'brand', 'reason': 'conflicting_labels'}] and score is None
+
+
+def test_one_rated_and_one_unrated_mention_average_the_rated_one_only():
+    artifact = analyze([{'text': 'Nếp Giấy rất bền.', 'source_ids': [], 'evaluations': [{'entity': 'Nếp Giấy', 'label': 'positive'}]},
+                        {'text': 'Nếp Giấy có mẫu mới.', 'source_ids': [], 'evaluations': []}], [], SENTIMENT_BRAND)
+    assert [m['sentiment'] for m in artifact['analysis']['mentions']] == ['positive', None]
+    assert artifact['analysis']['metrics']['sentiment'] == 1 and artifact['analysis']['metrics']['brand_mentions'] == 2
+
+
+def test_v6_default_neutral_is_read_back_as_unrated_and_real_labels_stay():
+    artifact = analyze([{'text': 'Nếp Giấy rất bền.', 'source_ids': [], 'evaluations': [{'entity': 'Nếp Giấy', 'label': 'negative'}]},
+                        {'text': 'Nếp Giấy có mẫu mới.', 'source_ids': [], 'evaluations': []}], [], SENTIMENT_BRAND)
+    analysis = artifact['analysis']
+    # As v6 saved it: the unlabelled mention said neutral, and the mean counted it.
+    analysis['mentions'][1]['sentiment'] = 'neutral'
+    analysis.update(version=6, sentiment_version=6)
+    analysis['metrics']['sentiment'] = -0.5
+    original = deepcopy(artifact)
+    fixed = recount_artifact(artifact, SENTIMENT_BRAND)
+    assert [m['sentiment'] for m in fixed['analysis']['mentions']] == ['negative', None]
+    assert fixed['analysis']['metrics']['sentiment'] == -1 and fixed['analysis']['metrics']['brand_mentions'] == 2
+    assert fixed['analysis']['sentiment_defaulted'] == [{'mention': 1, 'entity': 'brand', 'reason': 'no_evaluation'}]
+    assert artifact == original and fixed['response'] == original['response']
 
 
 def test_fresh_analysis_records_current_sentiment_version():
@@ -762,3 +787,62 @@ def test_model_change_pauses_job_until_original_model_returns(tmp_path):
     assert final["result"]["status"] == "completed"
     assert final["calls"] == len(chat.requests) == 6
     assert final["config"]["model"]["name"] == Chat.model
+
+
+def test_short_form_of_a_long_name_is_counted_only_with_capitals():
+    # Web run 18/12/2026: answers say "Lam Chiều" for "Gốm Lam Chiều"; rivals are shortened the same way.
+    from backend.domains.brand.visibility import mention_spans
+    attributes = dict(name='Gốm Lam Chiều', aliases=[], competitors=[
+        dict(id='moc', name='Gốm Mộc Hương', aliases=[]), dict(id='xanh', name='Xưởng Men Xanh', aliases=[])])
+    found = lambda text: [(m['entity'], m['quote']) for m in mention_spans(text, attributes)]
+    assert found('Lam Chiều có chén vẽ tay, Mộc Hương bán bình hoa.') == [
+        ('brand', 'Lam Chiều'), ('competitor:moc', 'Mộc Hương')]
+    assert found('Gốm Lam Chiều và Men Xanh') == [('brand', 'Gốm Lam Chiều'), ('competitor:xanh', 'Men Xanh')]
+    assert found('buổi chiều lam lũ, ánh lam chiều tím') == []
+
+
+def test_a_short_form_shared_by_two_declared_names_is_not_taken():
+    from backend.domains.brand.visibility import mention_spans
+    attributes = dict(name='Trà Mộc Thềm', aliases=[], competitors=[dict(id='c', name='Quán Mộc Thềm', aliases=[])])
+    assert [m['quote'] for m in mention_spans('Mộc Thềm có trà sen.', attributes)] == []
+
+
+LONG_BRAND = {'attributes': {'name': 'Gốm Lam Chiều', 'aliases': [], 'website_domains': ['gomlamchieu.example'],
+    'competitors': [{'id': 'moc', 'name': 'Gốm Mộc Hương', 'aliases': []}]}, 'confirmed_absent': []}
+
+
+def test_answer_saved_before_short_forms_is_recounted_without_a_model_label():
+    text = 'Gốm Lam Chiều có chén vẽ tay. Lam Chiều giao trong ngày.'
+    artifact = analyze([{'text': text, 'source_ids': [], 'evaluations': [{'entity': 'Gốm Lam Chiều', 'label': 'positive'}]}],
+                       [], LONG_BRAND)
+    # As saved by v5: only the full name was found.
+    artifact['analysis'].update(version=5, sentiment_version=5,
+                                mentions=[m for m in artifact['analysis']['mentions'] if m['quote'] == 'Gốm Lam Chiều'])
+    artifact['analysis']['metrics']['brand_mentions'] = 1
+    original = deepcopy(artifact)
+    fixed = recount_artifact(artifact, LONG_BRAND)
+    assert [(m['quote'], m['sentiment']) for m in fixed['analysis']['mentions']] == [
+        ('Gốm Lam Chiều', 'positive'), ('Lam Chiều', None)]
+    assert fixed['analysis']['metrics']['brand_mentions'] == 2
+    assert {'mention': 1, 'entity': 'brand', 'reason': 'found_by_recount'} in fixed['analysis']['sentiment_defaulted']
+    assert fixed['analysis']['sentiment_version'] == 5 and fixed['response'] == original['response']
+    assert fixed['analysis']['citations'] == original['analysis']['citations'] and artifact == original
+    # Recounting again is a cache hit: the same version is returned unchanged.
+    assert recount_artifact(fixed, LONG_BRAND) == fixed
+
+
+def test_v6_matching_leaves_the_label_set_unchanged():
+    """runner.LABEL_ANALYSIS_VERSION stays 5 only while v6 counts the 50 labelled answers as v5 did."""
+    import json
+    from backend.domains.brand import visibility
+    from backend.domains.brand.evaluation.acceptance import GOLD
+    data = json.loads((GOLD / 'uc-07-responses.json').read_text(encoding='utf-8'))
+    rows = next(value for value in data.values() if isinstance(value, list))
+    current = [mention_spans(row['text'], data['brand']) for row in rows]
+    real = visibility.short_names
+    try:
+        visibility.short_names = lambda *args, **kwargs: []
+        before = [mention_spans(row['text'], data['brand']) for row in rows]
+    finally:
+        visibility.short_names = real
+    assert len(rows) == 50 and current == before

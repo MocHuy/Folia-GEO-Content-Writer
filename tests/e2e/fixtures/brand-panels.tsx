@@ -34,8 +34,10 @@ const control = window as typeof window & {
   restored?: boolean;
   reuseQuestions?: boolean;
   olderQuestionSet?: boolean;
+  newerQuestionSet?: boolean;
+  jobSetDeleted?: boolean;
   evaluation?: "UC-01" | "UC-07";
-  evaluationLegacy?: boolean;
+  evaluationLegacy?: boolean; slowMeasurements?: boolean; failMeasurements?: boolean;
   brandReader?: boolean;
   uc01Report?: string;
   uc07Report?: string;
@@ -44,6 +46,7 @@ const control = window as typeof window & {
   visibilityNav?: string[];
   promptFailure?: boolean;
   promptPassed?: boolean;
+  promptPairsOpen?: boolean;
   workflowCalls: { path: string; body: unknown }[];
 };
 Object.assign(window, { newsroomScopeFixture: { setActiveNewsroom, request: fixtureApi } });
@@ -88,8 +91,13 @@ if (control.evaluation) {
         ...['full','missing-products','unverified-claim','narrow-industry','injection'].map(id => ({ uc:'uc01', id, status:id==='missing-products'?'reported_pass':'reported_fail' })),
         ...['brand','alias','competitor-only','negative','restart-halfway','retry-429'].map(id => ({ uc:'uc07', id, status:'controlled_pass' })),
       ] };
+    if (path === "/api/admin/evaluations/uc07/measurements") {
+      if (control.failMeasurements) return new Response(JSON.stringify({ error: "Không đọc được các lần đo." }), { status: 500, headers: { "Content-Type": "application/json" } });
+      if (control.slowMeasurements) await new Promise(resolve => setTimeout(resolve, 1500));
+      return new Response(JSON.stringify({ jobs: uc07Jobs, unreadable: 0 }), { headers: { "Content-Type": "application/json" } });
+    }
     if (path.startsWith("/api/admin/evaluations/uc07/runs"))
-      return new Response(JSON.stringify(path.endsWith("/runs") ? { runs: uc07Runs, measurements: { jobs: uc07Jobs, unreadable: 0 } } : uc07Detail),
+      return new Response(JSON.stringify(path.endsWith("/runs") ? { runs: uc07Runs } : uc07Detail),
         { headers: { "Content-Type": "application/json" } });
     if (path.startsWith("/api/admin/evaluations/uc01/runs"))
       return new Response(JSON.stringify(path.endsWith("/runs") ? { runs: uc01Runs } : uc01Detail(path.split("/").pop()!)),
@@ -125,6 +133,7 @@ if (control.evaluation) {
   const reusable = { ...saved, key: "reuse-fixture-output", origin: "provider", prompt_set: { ...promptSet, version: 2 } };
   const older = { ...saved, key: "older-input-12345678", set_name: "Bộ câu hỏi cũ",
     prompt_set: { ...promptSet, id: "prompts-older", topics: ["Pha cà phê"] } };
+  const newer = { ...saved, key: "newer-input-12345678", set_name: "Bộ mới hơn", prompt_set: { ...promptSet, id: "prompts-newer", topics: ["Quà tặng trà"] } };
   let jobPhase = control.jobRunning ? "generating" : "";
   let generated = !!control.restored;
   let filtered = !!control.restored;
@@ -156,7 +165,7 @@ if (control.evaluation) {
       if (body) {
         generated = true;
         data = { key: saved.key };
-      } else data = generated ? [...(control.reuseQuestions ? [reusable, saved] : [saved]), ...(control.olderQuestionSet ? [older] : [])] : [];
+      } else data = generated ? [...(control.newerQuestionSet ? [newer] : []), ...(control.reuseQuestions ? [reusable, saved] : control.jobSetDeleted ? [] : [saved]), ...(control.olderQuestionSet ? [older] : [])] : [];
     } else if (path === "/api/b04/runs") {
       const run = {
         id: "run-12345678",
@@ -231,6 +240,11 @@ function visibilityFixture() {
     question_groups: [{ group: "article", label: "Có tên riêng nêu trong bài", prompt_ids: ["p1"], before: { named: 0, answered: 3 }, after: { named: 3, answered: 3 } },
       { group: "general", label: "Câu hỏi chung", prompt_ids: ["p2"], before: { named: 1, answered: 3 }, after: { named: 2, answered: 3 } }],
     analysis_agent: { analysed: 12, verified: 11, first_try: 10, needs_review: 1, unavailable: 0 }, pricing: null,
+    signals: { rule: "Cách đọc chiều.", moves: { brand_mentions: "up", citation: "up", share_of_voice: "up", sentiment: "unknown", prominence: "up" },
+      found: [{ id: "presence_up_negative_up", label: "Thương hiệu được nhắc nhiều hơn và có thêm lượt nhắc tiêu cực", tension: true }],
+      tone: { before: { positive: 8, neutral: 0, negative: 2, unrated: 3, answers: 6, rated_answers: 4, negative_rate: 20 },
+        after: { positive: 90, neutral: 5, negative: 5, unrated: 1, answers: 6, rated_answers: 6, negative_rate: 5 } },
+      questions: { up: 2, down: 0, same: 0, unpaired: 0, steady: 2 } },
   };
   Object.assign(job.details[3].analysis, { agent: { status: "needs_review", repairs: 2,
     rounds: [{ issues: [{ message: "Bộ đếm tìm thấy 1 lượt nhắc Cửa Hàng Mẫu, kết quả ghi 0." }] }] } });
@@ -324,12 +338,14 @@ if (control.visibility) { control.workflowCalls = []; control.visibilityNav = []
 // Stands in for the workspace sidebar: the three brand pages share one BrandWorkflow.
 function WorkflowFixture() {
   const [view, setView] = React.useState<BrandView>("profile");
+  const [visit, setVisit] = React.useState(0);
   const pages: [BrandView, string][] = [["profile", "Thương hiệu"], ["questions", "Câu hỏi khách hàng"], ["measure", "Đo độ hiện diện"]];
   return <>
     <nav aria-label="Điều hướng tòa soạn">{pages.map(([id, label]) =>
       <button key={id} type="button" aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>{label}</button>)}
+      <button type="button" onClick={() => setVisit(value => value + 1)}>Rời trang rồi quay lại</button>
     </nav>
-    <BrandWorkflow resumeKey="fixture-workflow" view={view} onNavigate={setView}
+    <BrandWorkflow key={visit} resumeKey="fixture-workflow" view={view} onNavigate={setView}
       onApplied={async () => {}} onDirtyChange={() => {}} />
   </>;
 }
@@ -436,10 +452,15 @@ const qualityFailure = {
 const finalSet = promptSet as unknown as PromptSet;
 const passedResult = { prompt_set: finalSet, origin: "provider", attempts: 1, repairs: 0,
   report: { passed: true, issues: [], semantic_quality: "model_assisted_intent_review", semantic_dedup: "passed" } } as unknown as PromptResult;
-const passedDedup = { status: "passed", prompt_set: finalSet, input_ref: null, proposed_ref: null, candidate_prompts: finalSet.prompts,
+// Three close pairs the model read: two need their own answers, the third is settled only in a set that passed.
+const closePairs = [["p01", "p02"], ["p03", "p04"], ["p05", "p06"]].map(([left_id, right_id]) =>
+  ({ left_id, right_id, similarity: 0.85, reason: "near_cosine_threshold" }));
+const passedDedup = { status: control.promptPairsOpen ? "needs_review" : "passed", prompt_set: finalSet, input_ref: null, proposed_ref: null, candidate_prompts: finalSet.prompts,
   report: { threshold: 0.9, kept_ids: finalSet.prompts.map(row => row.id), issues: [], rules: null, compared_count: 30,
     embedding_model: null, embedding_origin: "fixture", embedding_calls: 1, generator_calls: 2, rounds: [],
-    final_pairs: { checked_pairs: 435, max_similarity: 0.8996, all_pairs_below_threshold: true },
+    final_pairs: { checked_pairs: 435, max_similarity: 0.8996, all_pairs_below_threshold: true,
+      review_pairs: closePairs, review_pair_count: 3, semantic_decisions: closePairs.map((pair, index) =>
+        ({ ...pair, verdict: index === 2 && control.promptPairsOpen ? "uncertain" : "different_answers", reason: "Hai câu hỏi khác nhau." })) },
     reviews: [{ round: 1, accepted_ids: ["p31", "p32"], rejected_ids: [], uncertain_ids: [] },
       { round: 2, accepted_ids: ["p34", "p35"], rejected_ids: ["p36"], uncertain_ids: [] }] } } as unknown as SemanticDedupResult;
 createRoot(document.getElementById("root")!).render(

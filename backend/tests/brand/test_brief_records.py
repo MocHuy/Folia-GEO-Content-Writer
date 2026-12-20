@@ -9,15 +9,13 @@ import io
 import httpx
 from jsonschema import Draft202012Validator
 from backend.domains.brand import brand_brief
-from backend.domains.brand.brand_brief import EXTRACTION_SCHEMA, analyze_brief, BriefAnalysisError, extraction_request_schema
+from backend.domains.brand.brand_brief import EXTRACTION_SCHEMA, extraction_request_schema
 from backend.tools.trials.brief_trial import main
-from backend.contracts.brand_visibility import validate_contract, ID
+from backend.contracts.brand_visibility import ID
 from backend.llm.client import Client
 from backend.contracts.llm_contracts import provider_request_schema
-from backend.tests.brand.test_brand_brief import candidate, record, Stub
 import unicodedata
-from backend.domains.brand.brand_brief import analyze_brief, BriefAnalysisError, EXTRACTION_SCHEMA, source_segments
-from backend.tests.brand.test_brand_brief import Stub, minimal, record, candidate
+from backend.domains.brand.brand_brief import source_segments
 
 def profile(brief, rows, suggestions=None):
     return analyze_brief(brief, Stub(candidate(rows, suggestions or [])), max_repairs=0)['profile']

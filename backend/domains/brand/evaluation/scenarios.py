@@ -3,12 +3,13 @@
 All outputs are isolated under .local. The caller supplies authorized clients and a
 persistent token ledger. Failed scenarios are evidence too, never silently marked pass.
 """
+import copy
 import json
 import time
 from pathlib import Path
 
 from backend.agent.retrieval import POLICY
-from backend.domains.brand.evaluation.acceptance import GOLD, ROOT, read_json
+from backend.domains.brand.evaluation.acceptance import GOLD, ROOT, read_json, save_json as save
 from backend.domains.brand.brief_analysis import analyze_brief_two_step
 from backend.domains.brand.prompt_generation import generate_prompts, check_prompt_set
 from backend.domains.brand.semantic_dedup import deduplicate_prompt_set
@@ -28,13 +29,6 @@ def shown(path):
 def uc07_setup():
     """What shapes a UC07 result. A saved run made with another setup is shown as outdated."""
     return dict(prompt_version=SYSTEM_VERSION, retrieval_version=RETRIEVAL_VERSION, agent_sha256=AGENT_HASH)
-
-
-def save(path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix('.pending')
-    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
-    temporary.replace(path)
 
 
 # Đông approved 300k for the UC01 campaign: each call may reserve about 40k up front.
@@ -126,6 +120,27 @@ class BudgetEmbeddings:
             raise
 
 
+# A set generated a moment ago, as the web B04 runs it (backend/api/prompt_dedup.py, fresh=True): a pair
+# the reviewer judges one answer, or cannot tell apart, loses the later question and the refills fill the
+# gap. Run 18/12/2026, injection case: the older rewrite path stopped at 29 questions without a refill.
+FRESH_SET = dict(max_refills=3, refill_reserve=2, replace_repeats=True, replace_uncertain=True, rescue_refill=True)
+
+
+def fresh_set_dedup(prompt_set, brand, embeddings, client):
+    return deduplicate_prompt_set(prompt_set, brand, embeddings, embedding_model=embeddings.model,
+                                  generation_client=client, review_client=client, **FRESH_SET)
+
+
+def replaced_rows(result):
+    """Questions B04 replaced because the pair review found them one answer with a kept question."""
+    rows = {row['id']: row for row in result.get('comparison_prompts', [])}
+    return [dict(id=item['dropped_id'], text=rows[item['dropped_id']]['text'], intent=rows[item['dropped_id']]['intent'],
+                 kept_id=item['kept_id'], kept_text=rows[item['kept_id']]['text'], similarity=item.get('similarity'),
+                 reviewer_reason=item.get('explanation'), reason=item['reason'])
+            for round_ in result.get('report', {}).get('rounds', []) for item in round_.get('removed', [])
+            if item.get('reason') in ('same_answer', 'uncertain') and {item['dropped_id'], item['kept_id']} <= set(rows)]
+
+
 def uc01_case(case, client, embeddings, directory):
     artifact = dict(case_id=case['id'], input=case['input'], model=client.model,
                     measurement_kind=measurement_kind(client), assessment_version='uc01-v3', checks={k:False for k in case['expected_checks']})
@@ -146,10 +161,8 @@ def uc01_case(case, client, embeddings, directory):
         else:
             generated = generate_prompts(brand, case['input']['topics'], client, plan_with_model=True, review_quality=True)
             artifact['generation'] = generated
-            from backend.domains.brand.prompt_conflict_repair import dedup_with_conflict_repair
-            dedup, attempts = dedup_with_conflict_repair(generated['prompt_set'],brand,embeddings,client,
-                deduplicator=deduplicate_prompt_set)
-            artifact['dedup_attempts']=attempts
+            dedup = fresh_set_dedup(generated['prompt_set'], brand, embeddings, client)
+            artifact['dedup_attempts'] = [dict(round=0, result=copy.deepcopy(dedup), auto_dropped=replaced_rows(dedup))]
             artifact['dedup'] = dedup
             prompts = dedup.get('prompt_set')
             candidate = prompts or dict(generated['prompt_set'],prompts=dedup.get('candidate_prompts') or generated['prompt_set']['prompts'])
@@ -410,6 +423,8 @@ def run_uc07_state(client, directory, *, faults=False, reuse_cache_from=None, mi
     with app.state.store.atomic_change():
         article=deepcopy(TEMPLATE['articles'][0]);article.update(id='state-article',title='Hướng dẫn pha trà',content=[dict(id='intro',heading='Pha trà',level=2,paragraphs=[body+' Mộc Trà có hướng dẫn thực hành pha trà.'])])
         app.state.store.state['articles']=[article]
+        # The scratch newsroom starts as the Hiên Trà template; the article and the questions here are about another brand.
+        app.state.store.state['brand']=dict(app.state.store.state['brand'],name='Mộc Trà')
         app.state.store.state['sources']=[dict(id='state-source',title='Hướng dẫn pha trà',content=body,originalUrl='https://reference.example/tea',origin='self-authored-fixture')]
     brand=read_json(ROOT/'data/runtime/b04-trial-brand.json')
     prompts=read_json(ROOT/'data/runtime/b04-trial-prompts.json')

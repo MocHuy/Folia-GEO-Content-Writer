@@ -109,8 +109,6 @@ def authorize(user, path, method):
         allowed = role in {'writer', 'admin'}
     elif path in {"research/search", "research/fetch", "research/website", "research/answers", "research/query-and-answer"} and method == "POST":
         allowed = role in {"writer", "admin"}
-    elif path == "visibility" and method == "POST":
-        allowed = role in {"writer", "reviewer"}
     elif path in {"ai/test", "wordpress/connect", "wordpress/disconnect"} and method == "POST":
         allowed = role == "admin"
     if not allowed:

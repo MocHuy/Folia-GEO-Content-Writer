@@ -73,18 +73,20 @@ export function Uc01Report({ path = "", navigate }: { path?: string; navigate: (
   const accuracy = intent?.metrics.intent?.accuracy ?? null;
   const graded = !!intent && intent.status === "measured" && intent.submitted === intent.total && accuracy != null;
   const reviewed = intent?.peer_review?.status === "approved" && !!intent.peer_review.reviewer;
+  const loadingRuns = !runs.data && !runs.error;
+  const loadingStatus = !status.data && !status.error;
   const rows: RowContent[] = criteria.map((item, position) => {
     const index = position + 1;
     const failing = run ? failingCases(run, item.checks) : [];
     if (item.id === "c5") {
-      const value: RowStatus = !graded ? "none" : accuracy < 0.8 ? "fail" : reviewed ? "pass" : "pending";
+      const value: RowStatus = loadingStatus ? "loading" : !graded ? "none" : accuracy < 0.8 ? "fail" : reviewed ? "pass" : "pending";
       const correct = intent?.metrics.intent?.correct ?? 0;
       return { index, title: item.title, detail: item.rule, status: value, label: value === "pending" ? "Chờ kiểm chéo" : undefined, bar: graded ? [correct, intent.total] : null, count: graded ? `${correct}/${intent.total}` : undefined, unit: "câu",
         note: value === "pending" ? "Vượt ngưỡng, nhãn chuẩn chưa được kiểm chéo." : status.data?.outdated?.intent ? "Lần chấm này dùng lời dặn AI cũ, nên chạy lại." : failing.length ? `Bộ câu sinh ra lệch ý định ở ${namesOf(failing)}.` : undefined };
     }
     const measured = current.map(other => criterionStatus(other, item.checks, item.id)).filter(state => state !== "none");
     const passed = measured.filter(state => state === "pass").length;
-    return { index, title: item.title, detail: item.rule, status: run ? criterionStatus(run, item.checks, item.id) : "none", bar: measured.length ? [passed, measured.length] : null,
+    return { index, title: item.title, detail: item.rule, status: run ? criterionStatus(run, item.checks, item.id) : loadingRuns ? "loading" : "none", bar: measured.length ? [passed, measured.length] : null,
       count: measured.length ? `${passed}/${measured.length}` : undefined, unit: "lượt", note: failing.length ? `Trượt ở ${namesOf(failing)}.` : undefined };
   });
 
@@ -92,7 +94,7 @@ export function Uc01Report({ path = "", navigate }: { path?: string; navigate: (
     const row = run && caseOf(run, id);
     const seen = current.map(item => caseOf(item, id)).filter(Boolean) as RunCase[];
     const passed = seen.filter(item => item.passed).length;
-    return { index: position + 1, title: caseNames[id], detail: caseGoals[id], status: caseStatus(row), bar: seen.length ? [passed, seen.length] : null,
+    return { index: position + 1, title: caseNames[id], detail: caseGoals[id], status: loadingRuns ? "loading" : caseStatus(row), bar: seen.length ? [passed, seen.length] : null,
       count: seen.length ? `${passed}/${seen.length}` : undefined, unit: "lượt", note: failedNote(row, checkNames) };
   });
 
@@ -100,7 +102,7 @@ export function Uc01Report({ path = "", navigate }: { path?: string; navigate: (
     { id: "cases", name: "Eval case", content: run ? <div className="acc-part">
       <Cases run={run} rows={cases} caseId={caseId} onOpen={id => open(run.id, id)} />
       <p className="acc-part-foot">Bấm một dòng để xem brief, kết quả và từng kiểm tra. Nhãn bên phải là của lượt đang xem, số đếm tính trên {current.length} lượt, gồm cả các lượt trước khi cải tiến.</p>
-    </div> : <p className="acc-note">Chưa có lượt nào.</p> },
+    </div> : <p className="acc-note">{loadingRuns ? "Đang tải các lượt đã lưu…" : "Chưa có lượt nào."}</p> },
     { id: "criteria", name: "Tiêu chí chấp nhận", content: <div className="acc-part">
       <Rows label="Tiêu chí của đề bài">{rows.map(row => <Row key={row.title} {...row} />)}</Rows>
       <p className="acc-part-foot">Nhãn bên phải là của lượt đang xem. Thanh và số đếm tính trên {current.length} lượt, gồm cả các lượt trước khi cải tiến.</p>
@@ -112,7 +114,7 @@ export function Uc01Report({ path = "", navigate }: { path?: string; navigate: (
   return <Acceptance uc="UC-01" cases={cases} criteria={rows} tabs={tabs} tab={tab} onTab={setTab} loading={runs.loading || status.loading}
     onRefresh={() => { runs.refresh(); status.refresh(); }} onRun={() => { setStartError(""); setDialog(true); }}
     running={running || busy} canRun={!!status.data && !status.data.unavailable}
-    meta={run ? <><span>5 brief tự tạo, thương hiệu hư cấu</span><span>{formatNumber(run.tokens)} token</span></> : <span>Chưa có lượt nghiệm thu</span>}
+    meta={run ? <><span>5 brief tự tạo, thương hiệu hư cấu</span><span>{formatNumber(run.tokens)} token</span></> : !loadingRuns && <span>Chưa có lượt nghiệm thu</span>}
     picker={run && <RunPicker value={run.id} options={readable.map(item => ({ id: item.id, label: runOption(readable, item) }))} onChange={id => open(id)} />}
     notices={<>
       {status.data?.unavailable && <p className="acc-note" role="status">{status.data.unavailable} Vẫn xem được các lượt đã lưu.</p>}
@@ -120,7 +122,6 @@ export function Uc01Report({ path = "", navigate }: { path?: string; navigate: (
       {campaign?.state === "interrupted" && !running && <p className="acc-note" data-tone="warning" role="status">
         Lượt chạy gần nhất từ trang này bị dừng vì {campaign.error === "token_budget_exhausted" ? "chạm trần token" : "gặp lỗi giữa chừng"}. Phần chưa xong không tính đạt hoặc trượt.</p>}
       {(runs.error || status.error) && <p className="error-inline" role="alert">{runs.error || status.error}</p>}
-      {runs.loading && !runs.data && <p role="status" className="acc-note">Đang tải các lượt đã lưu…</p>}
     </>}>
     <RunDialog open={dialog} onOpenChange={setDialog} uc="UC-01" content="40 câu có nhãn ý định, rồi 5 brief qua trích xuất, sinh câu và lọc trùng"
       missing="Các lượt cũ chưa gồm 40 câu ý định" estimate={tokenEstimate(readable)} cap={TOKEN_CAP} model={status.data?.model || null}
@@ -202,8 +203,8 @@ function CaseDetail({ runId, caseId, row }: { runId: string; caseId: string; row
         return <li key={index}>{reason.message && reason.message !== reason.code ? reason.message : issueLabel(reason.code)}{prompt && <q>{prompt.id}: {prompt.text}</q>}</li>;
       })}</ul></Fold>}
       {!!detail.warnings.length && <Fold title="Cần rà" count={`${detail.warnings.length} điểm`}><ul>{detail.warnings.map(text => <li key={text}>{text}</li>)}</ul></Fold>}
-      {!!detail.auto_dropped?.length && <Fold title="Câu tự bỏ do cùng câu trả lời" count={`${detail.auto_dropped.length} câu`}><ul>{detail.auto_dropped.map(item => <li key={item.id}>
-        Bỏ {item.id}, giữ {item.kept_id}{item.similarity != null && <>, cosine {formatBelow(item.similarity)}</>}.{item.reviewer_reason && <> Bộ rà cặp: {item.reviewer_reason}</>}
+      {!!detail.auto_dropped?.length && <Fold title="Câu tự bỏ vì trùng câu trả lời" count={`${detail.auto_dropped.length} câu`}><ul>{detail.auto_dropped.map(item => <li key={item.id}>
+        Bỏ {item.id}, giữ {item.kept_id}{item.similarity != null && <>, cosine {formatBelow(item.similarity)}</>}{item.reason === "uncertain" && <>, bộ rà cặp chưa phân biệt được</>}.{item.reviewer_reason && <> Bộ rà cặp: {item.reviewer_reason}</>}
         <q>{item.id}: {item.text}</q><q>{item.kept_id}: {item.kept_text}</q></li>)}</ul></Fold>}
       <Fold title="Brief và hồ sơ trích xuất" count={`${matched}/${profile.provenance.length} trích đoạn khớp`}>
         <blockquote className="acc-brief">{detail.input.brief}</blockquote>

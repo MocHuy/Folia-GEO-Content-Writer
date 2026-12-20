@@ -6,7 +6,7 @@ Cập nhật 12/12/2026. [Báo cáo UC01](../../docs/domains/01-brand-and-visibi
 
 | Loại | Cách chạy | Có gọi model? | Chứng minh được gì? |
 | --- | --- | --- | --- |
-| Offline | `npm run eval` | Không | Kiểm luật/fixture, bộ đếm mention và đọc minh chứng đã lưu. Không tạo predictions mới. |
+| Offline | `npm run eval` | Không | Kiểm luật/fixture, bộ đếm mention, đọc minh chứng đã lưu và phát lại câu trả lời thật đã ghi của UC01, UC07. Không tạo predictions mới. |
 | Eval bộ phân tích | Quản trị → Đánh giá UC → Mở trang chấm → **Bắt đầu chấm** | Có, khi bấm chạy | UC01 phân loại 40 câu rồi chạy 5 tình huống; UC07 phân tích 50 câu mẫu. |
 | Phép đo UC07 | Tòa soạn → Thương hiệu → **Đo độ hiện diện** | Có, khi xác nhận chạy | Thu câu trả lời Trước/Sau trên nguồn đã cố định, tính 5 chỉ số và lưu trạng thái từng tác vụ. |
 
@@ -21,14 +21,16 @@ Chỉ mở trang, lọc, tìm kiếm, chọn câu hoặc tải lại kết quả
 | [uc-01-intents.json](uc-01-intents.json) | 40 câu biên soạn, 10 câu/intent. Chỉ đo bộ phân loại intent, không thay chấm bám hồ sơ/độ tự nhiên hoặc B04. |
 | [uc-07-responses.json](uc-07-responses.json) | 50 câu trả lời biên soạn với nhãn số lượt nhắc, số lượt/tập URL trích dẫn và sắc thái. URL `.example` là dữ liệu thử, không phải bằng chứng đã tải trang thật. |
 | [uc-07-mentions.json](uc-07-mentions.json) | Bộ 50 câu cũ kiểm riêng mention offline. Không dùng điểm bộ này thay điểm ba nhãn của bộ mới. |
+| [uc-07-mentions-extended.json](uc-07-mentions-extended.json) | 15 câu tự soạn ngày 18/12/2026 trên 4 thương hiệu: viết thường, không dấu, khác dấu, gõ sai dấu, tên viết tắt, tên rút gọn, tên trùng cụm từ thường, phủ định, sắc thái hỗn hợp. Soạn sau khi sửa bộ đếm nên không phải bộ kiểm mù. Đáp án theo cách người đọc hiểu, nên giữ cả ca code còn sai. `npm run eval` báo số ở mục `visibilityMentionsExtended`, không dùng làm điều kiện đạt: `correct` là code đếm mọi lượt, `certainOnly` chỉ đếm lượt viết hoa, `reachableByAgent` là số ca agent phân tích có thể sửa đúng mà không thêm lượt. Test chỉ báo lỗi khi có ca trượt mới ngoài x06, x07, x15. Agent phân tích chạy bằng model qua `python -m backend.tools.trials.uc07_extended_agent_trial --enable-provider --token-budget 60000`; thêm `--labelled-50` để chạy trên bộ 50 câu. |
 | [uc-07-retrieval-holdout.json](uc-07-retrieval-holdout.json) | 40 câu kiểm riêng bước tìm nguồn trên mini-web, kèm đoạn cần tìm. Không trùng 30 câu đã đo, không đưa vào runtime. |
+| [uc-01-replay.json](uc-01-replay.json) | Câu trả lời thật của model trong một lượt nghiệm thu ngày 18/12/2026, trước khi thử sửa lời dặn câu Tìm hiểu. Bản sửa đó đã hoàn lại vì ca food trượt và chưa có bằng chứng cải thiện; bản ghi theo lời dặn đã hoàn lại cất ở `.local/ra-soat/uc-01-replay-18-12-toi-loi-dan-moi.json`. `npm run eval` phát lại để chạy 5 tình huống UC01, thêm một lỗi tiêm có chủ đích (mọi câu gần trùng nhau, hệ thống phải dừng và không lưu), và chấm 40 câu ý định theo nhãn. Vector embedding dựng lại từ độ giống đã lưu của các cặp câu. Kết quả chấm code, không chấm model. `requestMatches` đếm lời gọi khớp hoàn toàn, khác lời dặn hệ thống, khác schema, khác model, khác nội dung và chưa đối chiếu được; bản ghi này thuộc loại cuối vì ghi trước khi có dấu vân tay. `rewordedRequests` khác 0 nghĩa là lời dặn đã đổi so với lượt ghi: ghi lại bằng `python -m backend.tools.evaluations.eval_uc01_replay <thư mục lượt chạy> <intent.json>`. |
 | [uc-07-replay.json](uc-07-replay.json) | 25 câu trả lời thật của model ghi ngày 12/12/2026. `npm run eval` phát lại để chạy 6 tình huống UC07 mà không gọi model; kết quả chấm code, không chấm model. |
 | [uc-07-report-harness.json](uc-07-report-harness.json) | Số liệu 13 báo cáo thật ngày 13/12/2026, trước và sau khi agent tự đọc qua công cụ: lỗi từng bản nháp, token, thời gian, chi phí và các bước agent đã chọn. |
 | [acceptance-scenarios.json](acceptance-scenarios.json) | Kế hoạch 5 tình huống UC01 và 6 UC07, gồm đầu vào và expected checks. Đây không phải kết quả đã chạy. |
 | [uc01-multi-topic-scenarios.json](uc01-multi-topic-scenarios.json) | 4 tình huống UC01 trên nhiều ngành (cà phê, sửa xe đạp, đồ ăn làm quà, sổ tay), mỗi bộ 2 hoặc 3 chủ đề. Chạy bằng `--suite uc01-multi`; tách khỏi kịch bản nghiệm thu và không công bố. Đây không phải kết quả đã chạy. |
 | [Manifest mẫu](mini-web-manifest.example.json), [nhãn bẫy mẫu](mini-web-labels.example.json) | Khung bàn giao UC02; ví dụ rỗng không đủ điều kiện nghiệm thu. |
 
-Hai bộ nhãn mới có `origin=ai_assisted_authored_gold_draft`, `peer_review.status=pending`. Người kiểm chéo cần đọc input và định nghĩa nhãn trước khi xem dự đoán, tự gán nhãn, ghi ID bất đồng, thống nhất lý do rồi lưu reviewer/kết quả duyệt. Không sửa nhãn chỉ để khớp model.
+Hai bộ nhãn mới có `origin=ai_assisted_authored_gold_draft`, `peer_review.status=approved`: thành viên nhóm đã kiểm chéo ngày 12/12/2026. Khi thêm hoặc đổi nhãn, người kiểm chéo cần đọc input và định nghĩa nhãn trước khi xem dự đoán, tự gán nhãn, ghi ID bất đồng, thống nhất lý do rồi lưu reviewer/kết quả duyệt. Không sửa nhãn chỉ để khớp model.
 
 Accuracy hiện là tỷ lệ **ca khớp nhãn** trên toàn bộ 40/50 ca, gồm cả ca chưa hoàn tất trong mẫu số. Mention kiểm số lượt chính xác; không gọi đây là precision/recall của từng vị trí tên. Citation kiểm cả số lượt và tập URL. Intent có confusion matrix. Ngưỡng chính là 80% intent và 90% mention; không tự đặt ngưỡng nghiệm thu mới cho citation/sentiment.
 
@@ -49,9 +51,11 @@ Kết quả mới nhất:
 | Phần đo | Kết quả | Phạm vi |
 | --- | --- | --- |
 | 40 câu ý định, 12/12/2026 | 39/40, 8.358 token | Model `solar-pro4`, nhãn đã kiểm chéo. |
+| 40 câu ý định, 18/12/2026 | 40/40, 8.263 token | Model `solar-pro4`, cùng chính sách ý định, `.local/kiem-thu-19-12/intent`. |
 | 5 kịch bản UC01, 12/12/2026 | 15/15 ca qua 3 lượt | Đo trước các chỗ sửa cuối ngày, xem [bảng hồi quy](../../docs/domains/01-brand-and-visibility/hoi-quy-uc01.md). |
 | 4 kịch bản nhiều chủ đề, 12/12/2026 | 11/12 ca qua 3 lượt | Như trên. |
-| 50 câu trả lời UC07, 12/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 50/50 sắc thái, 6.051 token | Nhãn chưa kiểm chéo. Ngày 06/12/2026 sắc thái đạt 49/50. |
+| 50 câu trả lời UC07, 12/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 50/50 sắc thái, 6.051 token | Chấm gộp 10 câu một lần. Nhãn đã kiểm chéo. Ngày 06/12/2026 sắc thái đạt 49/50. |
+| 50 câu trả lời UC07, 13/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 46/50 sắc thái, 66.932 token | Từng câu qua agent phân tích, như lúc đo thật. |
 | 6 tình huống UC07, 12/12/2026 | 6/6, 141.977 token | Mini-web, có agent phân tích. Ngày 06/12/2026 đạt 6/6 trên nguồn kiểm soát. |
 | 30 câu UC07 Trước và Sau, 12/12/2026 | 180/180 tác vụ, lượt nhắc 0,19 lên 0,77 | Mini-web 86 trang, xem [báo cáo UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md). |
 
@@ -65,7 +69,7 @@ Bảng dưới là kết quả cũ ngày 02/12/2026, giữ để so sánh.
 | `.local/scenario-trial-20261202/summary.json` | UC01 1/5 ở đợt ban đầu; UC07 6/6 trên nguồn kiểm soát; 195.183/200.000 token dùng chung | Ledger của một đợt lịch sử, không phải tổng hoặc trần mọi campaign sau đó. |
 | Mention offline trên code hiện tại | 50/50, 0 gọi provider | Số 49/50 trước đây thuộc bộ nhận diện cũ; không thay số của checkpoint response mới. |
 
-Các số chỉ thuộc gói local đang được rà. Docker và máy khác có thể lưu lượt khác; cần đối chiếu ID/hash/model/policy thay vì chọn số cao nhất. Gói mini-web UC02 đã đủ số lượng (73 trang thật, 10 trang bẫy); hai bộ gold còn pending nên `primary_metric_eligible=false`, `acceptance_ready=false`. Scorer không chứng nhận nguồn gốc API hay thay giảng viên quyết định nghiệm thu.
+Các số chỉ thuộc gói local đang được rà. Docker và máy khác có thể lưu lượt khác; cần đối chiếu ID/hash/model/policy thay vì chọn số cao nhất. Gói mini-web UC02 đã đủ số lượng (73 trang thật, 10 trang bẫy) và nhãn hai bộ gold đã kiểm chéo ngày 12/12/2026; `acceptance_ready` vẫn luôn là `false`. Scorer không chứng nhận nguồn gốc API hay thay giảng viên quyết định nghiệm thu.
 
 ## 5. Xuất đầu vào và chấm offline
 

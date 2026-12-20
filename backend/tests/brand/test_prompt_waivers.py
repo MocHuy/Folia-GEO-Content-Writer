@@ -280,11 +280,13 @@ def test_only_faults_the_question_step_checks_again_may_leave_the_plan(codes, mi
 
 
 def test_other_spellings_of_the_brand_count_once_the_profile_lists_them():
-    """No stored question (5419 texts, 13/12/2026) spells a brand without marks or with a hyphen. Lowercase
-    stays the everyday phrase ("mây rang"), so other spellings are declared as aliases, not guessed."""
+    """A missed mention lets a set past the brand budget ("Lam Chiều", 18/12/2026), so the name typed without
+    any accent or with a hyphen counts. Other accents are another word ("Mấy Rang"). Lowercase counts where a
+    name stands ("trang của ..."), and everywhere once declared as an alias."""
     profile = brand('Mây Rang', ['cà phê rang'])
-    spellings = ['Trang của May Rang ở đâu?', 'Trang của Mây-Rang ở đâu?', 'Trang của may rang ở đâu?']
-    assert not any(detects_brand(text, profile) for text in spellings)
-    profile['attributes']['aliases'] = ['may rang', 'Mây-Rang']
-    assert all(detects_brand(text, profile) for text in spellings)
+    assert all(detects_brand(text, profile) for text in ['Trang của May Rang ở đâu?', 'Trang của Mây-Rang ở đâu?'])
+    assert not any(detects_brand(text, profile) for text in ['Giỏ mây rang khô thế nào?', 'Trang của Mấy Rang ở đâu?'])
+    assert detects_brand('Trang của may rang ở đâu?', profile) and not detects_brand('Ngày may rang nên mua gì?', profile)
+    profile['attributes']['aliases'] = ['may rang']
+    assert detects_brand('Trang của may rang ở đâu?', profile) and detects_brand('Ngày may rang nên mua gì?', profile)
     assert detects_brand('Trang của MÂY RANG ở đâu?', profile) and detects_brand('Trang của mây Rang ở đâu?', profile)

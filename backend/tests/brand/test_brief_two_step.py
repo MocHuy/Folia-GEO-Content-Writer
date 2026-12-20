@@ -481,6 +481,42 @@ def test_labelled_persona_lines_skipped_by_routing_are_asked_for_again(fixed):
     assert client.counts['brand_brief_routing'] == 2
 
 
+@pytest.mark.parametrize('fixed', [True, False])
+def test_prose_introduction_routed_only_to_name_is_asked_for_again(fixed):
+    # 18/12/2026: "Gốm Lam Chiều là xưởng gốm ..." went to name and products only, 3 of 12 prose routings.
+    line = 'Gốm Lam Chiều là xưởng gốm thủ công nhỏ ở Bát Tràng.'
+    brief = f'{line}\nGiọng văn: ấm áp.'
+    name = dict(field='name', state='present', segment_id='line-1')
+    voice = dict(field='voice', state='present', segment_id='line-2')
+    skipped = dict(assignments=[name, voice])
+    full = dict(assignments=[name, dict(field='description', state='present', segment_id='line-1'), voice])
+    rows = [record('name', 'Gốm Lam Chiều', line, segment_id='line-1'),
+            record('voice', 'ấm áp', 'Giọng văn: ấm áp.', segment_id='line-2')]
+    if fixed:
+        rows.append(record('description', 'xưởng gốm thủ công nhỏ ở Bát Tràng', line, segment_id='line-1'))
+    client = TwoStepStub([skipped, full if fixed else skipped], [candidate(rows)])
+    result = analyze_brief_two_step(brief, client)
+    issues = json.loads(client.calls[1]['user'])['repair_issues']
+    assert issues[0]['code'] == 'introduction_missing' and issues[0]['segment_id'] == 'line-1'
+    assert 'description,present' in issues[0]['explanation']
+    assert result['profile']['attributes']['description'] == ('xưởng gốm thủ công nhỏ ở Bát Tràng' if fixed else None)
+    assert client.counts['brand_brief_routing'] == 2
+
+
+@pytest.mark.parametrize('brief', [
+    'Tên thương hiệu: Gốm Lam Chiều, xưởng gốm thủ công nhỏ ở Bát Tràng.\nGiọng văn: ấm áp.',  # labelled line
+    'Gốm Lam Chiều\nGiọng văn: ấm áp.',  # a bare name, nothing to introduce
+])
+def test_name_lines_without_prose_introduction_are_not_asked_again(brief):
+    routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                dict(field='voice', state='present', segment_id='line-2')])
+    first = brief.splitlines()[0]
+    client = TwoStepStub([routing], [candidate([record('name', 'Gốm Lam Chiều', first, segment_id='line-1'),
+                                                record('voice', 'ấm áp', 'Giọng văn: ấm áp.', segment_id='line-2')])])
+    analyze_brief_two_step(brief, client)
+    assert client.counts['brand_brief_routing'] == 1
+
+
 def test_persona_line_that_says_unknown_is_not_asked_for_again():
     brief = 'Tên thương hiệu: Bút Mây\nChân dung khách hàng: Chưa biết.'
     client = TwoStepStub([dict(assignments=[dict(field='name', state='present', segment_id='line-1')])],
@@ -553,12 +589,15 @@ def test_skipped_line_that_needs_a_choice_is_still_refused(line, field, others):
         analyze_brief_two_step(brief, client)
 
 
-def two_line_case(line, assigned, scalars=(), lists=(), intro='Bút Mây là hãng bút dành cho học sinh.', intro_fields=()):
-    """Name on line 1, the line under test on line 2; records are what the model returned."""
+def two_line_case(line, assigned, scalars=(), lists=(), intro='Bút Mây là hãng bút dành cho học sinh.',
+                  intro_fields=('description',)):
+    """Name and introduction on line 1, the line under test on line 2; records are what the model returned."""
     brief = f'{intro}\n{line}'
     routing = dict(assignments=[dict(field=f, state='present', segment_id='line-1') for f in ('name', *intro_fields)]
                    + [dict(field=f, state='present', segment_id='line-2') for f in assigned])
-    rows = [record('name', 'Bút Mây', intro, segment_id='line-1'), *scalars, *lists]
+    introduction = ([record('description', intro.partition(' là ')[2].rstrip('.'), intro, segment_id='line-1')]
+                    if 'description' in intro_fields and not any(row['field'] == 'description' for row in scalars) else [])
+    rows = [record('name', 'Bút Mây', intro, segment_id='line-1'), *introduction, *scalars, *lists]
     return brief, TwoStepStub([routing], [candidate(rows)])
 
 
@@ -663,9 +702,11 @@ def test_model_sees_typographic_quotes_and_the_profile_keeps_the_brief_character
 def test_bulleted_labels_and_a_name_that_opens_two_lines_are_read():
     brief = 'Bút Mây là hãng bút.\n- Khách hàng mục tiêu: học sinh\nBút Mây bán ở nhiều nơi.'
     routing = dict(assignments=[dict(field='name', state='present', segment_id='line-1'),
+                                dict(field='description', state='present', segment_id='line-1'),
                                 dict(field='audience', state='present', segment_id='line-2'),
                                 dict(field='name', state='present', segment_id='line-3')])
-    rows = [record('name', 'Bút Mây', 'Bút Mây là hãng bút.', segment_id='line-1')]
+    rows = [record('name', 'Bút Mây', 'Bút Mây là hãng bút.', segment_id='line-1'),
+            record('description', 'hãng bút', 'Bút Mây là hãng bút.', segment_id='line-1')]
     result = analyze_brief_two_step(brief, TwoStepStub([routing], [candidate(rows)]))
     assert result['repairs'] == 0 and result['profile']['attributes']['audience'] == 'học sinh'
 

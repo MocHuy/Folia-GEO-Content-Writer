@@ -115,6 +115,7 @@ def run_detail(run_id, root=None):
 class _ReadOnlyStore:
     def __init__(self, path):
         self.path = Path(path)
+        self.key = str(self.path.resolve())
 
     @contextmanager
     def connect(self):
@@ -130,6 +131,7 @@ class _ReadOnlySchema:
 
     def __init__(self, dsn, schema=None):
         self.dsn, self.schema = dsn, schema
+        self.key = (dsn, schema)
 
     def options(self):
         from psycopg.conninfo import conninfo_to_dict
@@ -202,6 +204,30 @@ def _sqlite_stores(root):
         [(names.get(path.stem), _ReadOnlyStore(path)) for path in sorted((local / 'newsrooms').glob('*.sqlite3'))]
 
 
+# Recounting one finished measurement reads every saved answer again, about 0.3 seconds each. The summary
+# is kept until the measurement changes: a rerun adds attempts or moves a task to another state.
+FINISHED = ('completed', 'partial', 'failed')
+_summaries = {}
+JOB_STAMP = """SELECT j.id,j.state,
+    (SELECT COUNT(*) FROM visibility_attempts a WHERE a.job_id=j.id),
+    (SELECT MAX(a.finished_at) FROM visibility_attempts a WHERE a.job_id=j.id),
+    (SELECT COUNT(*) FROM visibility_tasks t WHERE t.job_id=j.id AND t.state='succeeded'),
+    (SELECT COUNT(*) FROM visibility_tasks t WHERE t.job_id=j.id AND t.state='failed')
+    FROM visibility_jobs j ORDER BY j.created_at DESC"""
+
+
+def _summary(reader, source, stamp):
+    """Summary of one measurement without its newsroom name, which can change on its own."""
+    job_id, state = stamp[0], stamp[1]
+    saved = _summaries.get((source.key, job_id))
+    if saved and saved[0] == stamp:
+        return saved[1]
+    value = summarize_job(reader.detail(job_id), None)
+    if state in FINISHED:
+        _summaries[source.key, job_id] = (stamp, value)
+    return value
+
+
 def list_measurements(root=None, store=None):
     """Measurements of the running app: its PostgreSQL schemas when it uses them, else the SQLite files."""
     from backend.api.visibility_jobs import VisibilityJobs
@@ -212,7 +238,7 @@ def list_measurements(root=None, store=None):
         reader.store, reader.client = source, None
         try:
             with source.connect() as db:
-                ids = [row[0] for row in db.execute('SELECT id FROM visibility_jobs ORDER BY created_at DESC')]
+                stamps = [tuple(row) for row in db.execute(JOB_STAMP)]
         except sqlite3.Error:  # an older file without measurements
             continue
         try:
@@ -220,9 +246,9 @@ def list_measurements(root=None, store=None):
                 db.execute('SELECT 1 FROM visibility_traces LIMIT 1').fetchone()
         except Exception:  # a newsroom not opened since traces were added; this reader may not create the table
             reader.has_traces = False
-        for job_id in ids:
+        for stamp in stamps:
             try:
-                jobs.append(summarize_job(reader.detail(job_id), newsroom))
+                jobs.append(dict(_summary(reader, source, stamp), newsroom=newsroom))
             except Exception:  # one broken job must not hide the others
                 unreadable += 1
     jobs.sort(key=lambda job: job.get('created_at') or '', reverse=True)

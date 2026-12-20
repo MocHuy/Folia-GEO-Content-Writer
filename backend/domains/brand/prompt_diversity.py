@@ -21,6 +21,7 @@ import unicodedata
 
 from ...contracts.brand_visibility import obj
 from backend.contracts.llm_contracts import ProviderError, validate, safe_schema_issues
+from .brand_names import Entity, named, names_in, plain, spaced
 from .prompt_intent import INTENT_POLICY, WRITING_GUIDANCE, review_intents, intent_issues
 
 # Operational allocation for a 30-question set, each intent exceeds the 15% minimum.
@@ -74,7 +75,7 @@ def offer_kind(context, topics=()):
     topics when products are missing). Only chooses which suggestions to show."""
     products = [str(p) for p in context.get('products') or []]
     sources = products or [str(context.get('description') or ''), *[str(t) for t in topics]]
-    kinds = {'service' if SERVICE_WORDS.search(_plain(text)) or SERVICE_START.match(_plain(text)) else 'goods'
+    kinds = {'service' if SERVICE_WORDS.search(plain(text)) or SERVICE_START.match(plain(text)) else 'goods'
              for text in sources if text.strip()}
     return 'mixed' if len(kinds) > 1 else next(iter(kinds), 'goods')
 
@@ -221,77 +222,32 @@ class CoveragePlanError(ValueError):
         self.slots = copy.deepcopy(slots)
 
 
-def _spaced(value):
-    return re.sub(r'\s+', ' ', unicodedata.normalize('NFC', value)).strip()
+def _entities(terms, product_terms=(), others=()):
+    """The names asked about, and the other declared names, so that a longer one is never read as a short one."""
+    return [Entity('asked', terms[0] if terms else '', tuple(terms), tuple(product_terms)),
+            Entity('other', '', tuple(term for term in others if term not in terms), any_case=True)]
 
 
-def _plain(text):
-    return ' '.join(unicodedata.normalize('NFC', text).casefold().split())
+def plan_mentions(text, terms, product_terms=(), others=()):
+    return 'asked' in named(text, _entities(terms, product_terms, others))
 
 
-def term_mentioned(text, term, product_type=False):
-    """Brand term in text, ignoring case. When the term is also a product type, the
-    lowercase or sentence-case form is the product ("nút gốm", "Nút gốm"); only the
-    proper-name form ("Nút Gốm"), all capitals, or a capital after the first word ("Mứt gừng
-    Bà Hạ" for "Mứt Gừng Bà Hạ") counts as the brand."""
-    if not term or not any(c.isalnum() for c in term):
-        return False
-    if not product_type:
-        text = re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', text).casefold())
-        return bool(re.search(r'(?<!\w)' + re.escape(re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', term).casefold()).strip())
-                              + r'(?!\w)', text))
-    term = _spaced(term)
-    for match in re.finditer(r'(?<!\w)' + re.escape(term) + r'(?!\w)', _spaced(text), re.IGNORECASE):
-        found = match.group()
-        if (found == term or (found == found.upper() and found != found.lower())
-                or any(word[0].isupper() for word in found.split()[1:])):
-            return True
-    return False
-
-
-def product_type_terms(terms, texts):
-    """Brand terms whose lowercase form is used as a common noun in the user's own data
-    (brief, products, description, topics). Terms without capitals cannot be told apart."""
-    result = []
-    for term in terms:
-        lower = _spaced(term).lower()
-        if term and lower != _spaced(term) and any(
-                re.search(r'(?<!\w)' + re.escape(lower) + r'(?!\w)', _spaced(t)) for t in texts if isinstance(t, str)):
-            result.append(term)
-    return result
-
-
-def proper_name(term):
-    """A name the user wrote with capitals ("Bánh Xe"). Its lowercase form can be an everyday
-    phrase ("vệ sinh bánh xe"): run 12/12/2026 blocks-r1a and r2a, the service brand Bánh Xe
-    failed planning_brand_budget on plain aspects about wheels. Only the written form, all
-    capitals or a capital after the first word counts as the name; a name without capitals is matched ignoring case."""
-    return bool(term) and term != term.lower()
-
-
-def plan_mentions(text, terms, product_terms=()):
-    return any(term_mentioned(text, t, t in product_terms or proper_name(t)) for t in terms)
-
-
-def without_brand(text, terms, product_terms=()):
+def without_brand(text, terms, product_terms=(), others=()):
     """The plan text with the brand name taken out, or the same text when that would break the phrase.
 
     Trial 13/12/2026: eleven slots such as "Đặt mua túi Cúc Mộc của Hiên Trà" used up the plan repairs on
     removing a name the code can remove. A name joined by "và", "hay"... is one side of a comparison, so
     the model rewrites that one."""
-    result = _spaced(text)
-    for term in sorted(terms, key=len, reverse=True):
-        if not plan_mentions(result, [term], product_terms):
-            continue
-        exact = term in product_terms or proper_name(term)
-        name = r'(?<!\w)' + re.escape(_spaced(term)) + r'(?!\w)'
-        flags = 0 if exact else re.IGNORECASE
-        joined = r'(?:và|hay|hoặc|với|so với)'
-        if re.search(joined + r'\s+' + name + '|' + name + r'\s+' + joined + r'(?!\w)', result, flags):
+    result = spaced(text)
+    joined = r'(?:và|hay|hoặc|với|so với)'
+    entities = _entities(terms, product_terms, others)
+    while spans := [span for span in names_in(result, entities) if span.entity.id == 'asked']:
+        before, after = result[:spans[0].start], result[spans[0].end:]
+        if re.search(r'(?<!\w)' + joined + r'\s+$', before) or re.match(r'\s+' + joined + r'(?!\w)', after):
             return text
-        result = re.sub(r'(?:(?<!\w)(?:thương hiệu|của|từ|bên|hãng|nhà|tại|ở)\s+)*' + name, ' ', result, flags=flags)
+        result = re.sub(r'(?:(?<!\w)(?:thương hiệu|của|từ|bên|hãng|nhà|tại|ở)\s+)*$', '', before) + ' ' + after
     result = re.sub(r'\s+([,.;:?!])', r'\1', ' '.join(result.split())).strip(' ,;:')
-    if plan_mentions(result, terms, product_terms) or len(re.findall(r'\w+', result)) < 2:
+    if len(re.findall(r'\w+', result)) < 2:
         return text
     return result
 
@@ -332,7 +288,7 @@ def transactional_action(aspect, topic=''):
     """The purchase action an aspect names. Words the topic itself uses say nothing about the action:
     run 12/12/2026 plan-r2, under "Chọn mứt gừng làm quà Tết" fast delivery, a discount code and buying
     in the shop were all read as "mua làm quà" and the plan failed as three repeats."""
-    text, topic = _plain(aspect), _plain(topic)
+    text, topic = plain(aspect), plain(topic)
     return next((name for name, pattern in _ACTION_PATTERNS if pattern.search(text)
                  and (name == 'đặt mua' or not pattern.search(topic))), None)
 
@@ -345,9 +301,9 @@ def purchase_fits(text, context, topic=''):
     product list is empty, only sentences of the description that state a price show something for sale.
     For a service only its own actions count: "trả tiền" may be cash on delivery."""
     items = context.get('products') or [part for part in re.split(r'(?<=[.!?])\s+', context.get('description') or '')
-                                        if PRICE.search(_plain(part))]
-    products = ' '.join(PRICE.sub(' ', _plain(str(item))) for item in items)
-    if not (set(re.findall(r'\w+', products)) - TOPIC_FILLER) & set(re.findall(r'\w+', _plain(text))):
+                                        if PRICE.search(plain(part))]
+    products = ' '.join(PRICE.sub(' ', plain(str(item))) for item in items)
+    if not (set(re.findall(r'\w+', products)) - TOPIC_FILLER) & set(re.findall(r'\w+', plain(text))):
         return False
     goods, service = ({transactional_action(item) for item in items} for items in (SUGGESTED_ACTIONS, SERVICE_ACTIONS))
     action, kind = transactional_action(text, topic), offer_kind(context)
@@ -389,15 +345,15 @@ CONTRAST_PAIR = re.compile(r'(\w+)\s+(?:hay|và|hoặc|với|so với)\s+(\w+)')
 
 def _aspect_words(text, topic):
     # Numbers alone do not make an aspect different ("nút 2 lỗ" and "nút 4 lỗ").
-    words = {word for word in re.findall(r'\w+', _plain(text)) if not word.isdigit()}
-    return words - set(re.findall(r'\w+', _plain(topic))) - _ASPECT_FILLER
+    words = {word for word in re.findall(r'\w+', plain(text)) if not word.isdigit()}
+    return words - set(re.findall(r'\w+', plain(topic))) - _ASPECT_FILLER
 
 
 def contrast_pairs(aspect, topic):
     """Option pairs such as "thô hay mịn", left as word sets. Web B03 11/12/2026: "Mức xay thô hay
     mịn phù hợp" and "So sánh độ xay thô và mịn" shared only 2 of 6 words, yet asked the same thing."""
     words = _aspect_words(aspect, topic)
-    return {frozenset(pair) for pair in CONTRAST_PAIR.findall(_plain(aspect))
+    return {frozenset(pair) for pair in CONTRAST_PAIR.findall(plain(aspect))
             if pair[0] != pair[1] and set(pair) <= words}
 
 
@@ -407,7 +363,7 @@ def informational_overlap_issues(slots, name_terms=()):
     Web B04 10/12/2026: four grind size questions overlapped and the user resolved six pairs
     by hand. In 47 stored plans, 26 pairs reached Jaccard 0.5 on words outside the topic
     name (3+ words each); all only swapped a product. Brand and competitor names are left out."""
-    names = {word for term in name_terms for word in re.findall(r'\w+', _plain(term))}
+    names = {word for term in name_terms for word in re.findall(r'\w+', plain(term))}
     issues, seen = [], []
     for index, row in enumerate(slots):
         if row['intent'] != 'informational':
@@ -523,7 +479,7 @@ def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), compet
             if not any(char.isalnum() for char in row[field]):
                 issues.append(dict(code='planning_empty_goal', path=f'/slots/{index}/{field}'))
         brand_slot = row['intent'] == 'navigational' and row.get('owner') == brand_name
-        if not brand_slot and any(plan_mentions(row[field], brand_terms, product_terms) for field in ('aspect', 'answer_goal')):
+        if not brand_slot and any(plan_mentions(row[field], brand_terms, product_terms, competitor_names) for field in ('aspect', 'answer_goal')):
             issues.append(dict(code='planning_brand_budget', path=f'/slots/{index}/aspect'))
         elif row['intent'] == 'navigational' and row.get('owner'):
             owner_terms = brand_terms if brand_slot else groups.get(row['owner'], [row['owner']])
@@ -532,16 +488,16 @@ def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), compet
                       for term in group]
             # The goal may name the owner instead ("Tìm tài liệu của <owner> ...", plan-r3 coffee): the
             # question writer gets the owner with the slot. An aspect about someone else still fails.
-            if not (plan_mentions(row['aspect'], owner_terms, owner_products)
-                    or (plan_mentions(row['answer_goal'], owner_terms, owner_products)
-                        and not plan_mentions(row['aspect'], others, product_terms))):
+            if not (plan_mentions(row['aspect'], owner_terms, owner_products, others)
+                    or (plan_mentions(row['answer_goal'], owner_terms, owner_products, others)
+                        and not plan_mentions(row['aspect'], others, product_terms, owner_terms))):
                 issues.append(dict(code='planning_navigational_owner', path=f'/slots/{index}/aspect',
                                    owner=row['owner']))
-        if row['intent'] == 'navigational' and WEAK_PAGE.search(_plain(row['aspect'])):
+        if row['intent'] == 'navigational' and WEAK_PAGE.search(plain(row['aspect'])):
             issues.append(dict(code='planning_weak_page', path=f'/slots/{index}/aspect'))
         # Fifth web run 10/12/2026: all six transactional slots ordered "on <competitor>'s website";
         # a question naming a competitor makes the measured AI answer about that competitor.
-        if row['intent'] == 'transactional' and any(plan_mentions(row[field], competitor_names)
+        if row['intent'] == 'transactional' and any(plan_mentions(row[field], competitor_names, others=brand_terms)
                                                      for field in ('aspect', 'answer_goal')):
             issues.append(dict(code='planning_transactional_competitor', path=f'/slots/{index}/aspect'))
     issues += transactional_repeat_issues(slots, suggested_actions)
@@ -582,12 +538,13 @@ def minor_plan_issues(issues, repaired=True):
 def with_owner(aspect, owner, others):
     """The page idea naming the owner the server gave the slot: another name is replaced, a missing one
     is added. The model kept swapping owners between slots (trial 13/12/2026)."""
-    text = _spaced(aspect)
-    if plan_mentions(text, [owner]):
+    text = spaced(aspect)
+    if plan_mentions(text, [owner], others=others):
         return aspect
-    for name in sorted(others, key=len, reverse=True):
-        text = re.sub(r'(?<!\w)' + re.escape(_spaced(name)) + r'(?!\w)', owner, text)
-    return text if plan_mentions(text, [owner]) else text.rstrip(' .,;:?!') + ' của ' + owner
+    # One pass, longest first: the owner's own name may hold another one ("Khói Lam Studio", "Khói Lam").
+    if names := sorted((spaced(name) for name in others if name.strip()), key=len, reverse=True):
+        text = re.sub(r'(?<!\w)(?:' + '|'.join(map(re.escape, names)) + r')(?!\w)', lambda _: owner, text)
+    return text if plan_mentions(text, [owner], others=others) else text.rstrip(' .,;:?!') + ' của ' + owner
 
 
 def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=()):
@@ -707,12 +664,13 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=
             for row in slots:
                 own = brand_terms if row.get('owner') == context['name'] else next(
                     (group for group in groups if group[0] == row.get('owner')), [])
-                if row['intent'] == 'navigational' and own and not plan_mentions(row['aspect'], own):
+                if row['intent'] == 'navigational' and own and not plan_mentions(row['aspect'], own, others=[name for name in names if name not in own]):
                     row['aspect'] = with_owner(row['aspect'], row['owner'], [name for name in names if name not in own])
                     cleaned.append(row['slot'])
                 if row['intent'] != 'navigational' or row.get('owner') != context['name']:
-                    kept = {field: without_brand(row[field], brand_terms, product_terms) for field in ('aspect', 'answer_goal')
-                            if plan_mentions(row[field], brand_terms, product_terms)}
+                    rivals = [name for group in groups for name in group]
+                    kept = {field: without_brand(row[field], brand_terms, product_terms, rivals) for field in ('aspect', 'answer_goal')
+                            if plan_mentions(row[field], brand_terms, product_terms, rivals)}
                     if any(kept[field] != row[field] for field in kept):
                         row.update(kept)
                         cleaned.append(row['slot'])

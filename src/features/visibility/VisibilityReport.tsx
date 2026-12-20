@@ -14,6 +14,9 @@ type Output = {
   /** Absent in reports written before the agent gave advice. */
   suggestions?: { prompt_id: string; title: string; advice: string }[];
   limitations: string[]; next_steps: string[];
+  /** One reading per signal code found; absent in reports written before signals (18/12/2026). */
+  readings?: { signal: string; meaning: string; cause: string; action: string;
+    evidence: { prompt_id: string; repeat: number; corpus: "before" | "after" }[] }[];
 };
 type Step = { turn: number; by: "agent" | "code"; label: string; detail: string; status: string; attempts: number; ms: number; summary: string };
 type Trace = {
@@ -29,6 +32,7 @@ type Saved = {
   review: Issue[] | null; output: Output | null; error: string | null; changed: string[];
   gaps?: { prompt_id: string; question: string; named: string; cause: string; passage?: string }[];
   gaps_left?: string;
+  signals?: { found: { id: string; label: string; tension: boolean }[] } | null;
   examples: Record<"improved" | "unimproved", { prompt_id: string; repeat: number; question: string }[]> | null;
   trace: Trace;
 };
@@ -103,6 +107,19 @@ function Body({ saved, reports, onOpenAnswer }: { saved: Saved; reports?: Report
     saved.examples?.[side].find(row => row.prompt_id === item.prompt_id && row.repeat === item.repeat)?.question ?? item.prompt_id;
   return <article className="vr-report-body">
     <Part title="Kết luận" by="Agent viết"><p className="vr-report-lead">{output.conclusion}</p></Part>
+    {!!output.readings?.length && <Part title="Đọc các chỉ số cùng nhau" by="Agent viết">
+      <ol className="vr-report-advice">{output.readings.map(item => <li key={item.signal}>
+        <strong>{saved.signals?.found.find(row => row.id === item.signal)?.label ?? item.signal}</strong>
+        <p>{item.meaning}</p>
+        <dl className="vr-report-reading">
+          <div><dt>Nguyên nhân</dt><dd>{item.cause}</dd></div>
+          <div><dt>Nên làm</dt><dd>{item.action}</dd></div>
+          {item.evidence.length > 0 && <div><dt>Câu trả lời</dt><dd>{item.evidence.map(row =>
+            <button type="button" className="vr-report-jump" key={`${row.prompt_id}-${row.repeat}-${row.corpus}`} onClick={() => onOpenAnswer(row.prompt_id, row.repeat)}>
+              Câu {row.prompt_id}, lượt {row.repeat}, kho {row.corpus === "after" ? "Sau" : "Trước"}</button>)}</dd></div>}
+        </dl>
+      </li>)}</ol>
+    </Part>}
     {!!output.suggestions?.length && <Part title="Nên bổ sung vào bài" by="Agent viết">
       <ol className="vr-report-advice">{output.suggestions.map(item => {
         const gap = asked.get(item.prompt_id);

@@ -15,7 +15,9 @@ from ..domains.brand.visibility import (
     corpus_entry, host, summarize, recount_artifact, article_use, metric_explanations, single_call, system_hash,
 )
 from ..domains.brand import visibility_analysis as agent
-from ..domains.brand.visibility_report import grouped
+from ..domains.brand.brand_names import same_brand
+from ..domains.brand.prompt_generation import brand_entities
+from ..domains.brand.visibility_report import grouped, signals
 from .visibility_reports import SCHEMA as REPORT_SCHEMA, VisibilityReports
 from ..domains.brand.mini_web import mini_web_corpus, simulated_article_url
 from backend.storage.publication_repository import encode, revision_data
@@ -377,6 +379,11 @@ class VisibilityJobs:
             if not record:
                 raise ApiError(404, "Không tìm thấy phiên bản bài viết trong tòa soạn.")
             article = json.loads(record[0])
+            # The After corpus gets this article, so its brand must be the one the questions ask about.
+            # Revisions saved without a brand are not checked.
+            named = article.get("brand") or {}
+            if named.get("name") and not same_brand(named, brand_entities(brand)):
+                raise ApiError(409, f"Bài viết thuộc thương hiệu {named['name']}, còn bộ câu hỏi viết cho {brand['attributes']['name']}. Hãy chọn bài và bộ câu hỏi của cùng một thương hiệu.")
             content = article_body(article)
             if not content:
                 raise ApiError(409, "Phiên bản bài viết chưa có nội dung để đo.")
@@ -556,7 +563,7 @@ class VisibilityJobs:
                   "progress": {"total": total, "succeeded": sum(t["status"] == "succeeded" for t in tasks),
                                "failed": sum(t["status"] == "failed" for t in tasks), "pending": len(missing)},
                   "tasks": tasks, "metrics": metrics, "usage": usage, "errors": []}
-        return {"config": config, "result": result, "details": details, "missing": missing,
+        out = {"config": config, "result": result, "details": details, "missing": missing,
                 "analysis_revision": ANALYSIS_VERSION,
                 "metric_explanations": {phase: metric_explanations(
                     brand, [entry["analysis"] for entry in details
@@ -582,6 +589,8 @@ class VisibilityJobs:
                 "sample_source_count": sum(item["origin"] == "self-authored-fixture" for item in data["corpus"]["before"]),
                 "questions": {row["id"]: row["text"] for row in prompts["prompts"]},
                 "topics": prompts["topics"]}
+        out["signals"] = signals(out)
+        return out
 
     def article_text(self, job_id):
         """The measured article revision, as the After corpus holds it."""

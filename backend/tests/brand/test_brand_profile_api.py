@@ -7,7 +7,6 @@ import json
 import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -126,6 +125,11 @@ def test_partial_analysis_persists_candidate_but_never_activates(tmp_path):
     assert app.state.store.state['brand'] == before
     preview = client.get(path(value['profile']) + '/preview').json()
     assert not preview['canActivate'] and preview['blockers']
+    # The page names these fields, so a person knows what to add before articles can use the profile.
+    attrs = value['profile']['attributes']
+    assert preview['missingFields'] == [key for key in ('name', 'description', 'audience', 'voice')
+                                        if not attrs[key] or key in value['profile']['missing_info']]
+    assert len(preview['missingFields']) == len(preview['blockers'])
     assert activate(client, value['profile']).status_code == 409
 
 

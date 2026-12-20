@@ -9,6 +9,7 @@ from datetime import datetime
 import hashlib
 import json
 import math
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,6 +20,23 @@ SENTIMENTS = ('positive', 'neutral', 'negative', None)
 
 def read_json(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+def save_json(path, value):
+    """Replace the file in one step, so a reader never sees half of it.
+
+    On Windows a scanner or a reader can hold the target open for a moment: try again, then report the error."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pending = path.with_suffix('.pending')
+    pending.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
+    for attempt in range(5):
+        try:
+            pending.replace(path)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            time.sleep(0.02 * (attempt + 1))
 
 
 def fingerprint(value):

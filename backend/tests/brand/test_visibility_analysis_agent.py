@@ -27,10 +27,6 @@ def correct(payload):
                                if any((item["host"] or "").endswith(domain) for domain in payload["brand_domains"])])
 
 
-def answer_of(payload):
-    return [item["text"] for item in payload["sentences"]]
-
-
 def without(output, name=None):
     """The same output with the mentions of one name, or of every name, left out."""
     return {**output, "sentences": [dict(item, mentions=[m for m in item["mentions"] if name and m["name"] != name])
@@ -244,7 +240,7 @@ def test_labels_need_a_quote_from_the_answer_and_belong_to_one_entity():
     assert agent.verify(good, artifact, BRAND) == []
     merged = agent.merge(artifact, BRAND, [dict(output=good, issues=[])])
     assert [item["sentiment"] for item in merged["analysis"]["mentions"]] == ["positive", "neutral"]
-    assert merged["analysis"]["metrics"]["sentiment"] == 1 and artifact["analysis"]["metrics"]["sentiment"] == 0
+    assert merged["analysis"]["metrics"]["sentiment"] == 1 and artifact["analysis"]["metrics"]["sentiment"] is None
 
 
 def test_request_marks_the_answer_as_data_and_hides_internal_fields():
@@ -339,3 +335,73 @@ def test_a_measurement_keeps_the_agent_version_it_ran_with(tmp_path, monkeypatch
     ran = agent.AGENT["version"]
     monkeypatch.setitem(agent.AGENT, "version", ran + 1)
     assert worker.detail(job)["analysis_agent"]["version"] == ran
+
+
+def test_short_forms_reach_the_agent_and_map_back_to_their_entity():
+    # The code counts "Lam Chiều" for "Gốm Lam Chiều", so the agent is told that name and its answer is understood.
+    brand = {"attributes": {"name": "Gốm Lam Chiều", "aliases": [], "website_domains": [],
+                            "competitors": [{"id": "moc", "name": "Gốm Mộc Hương", "aliases": []}]}}
+    artifact = {"response": {"text": "Lam Chiều có chén vẽ tay."}, "analysis": {"citations": []}}
+    _, user = agent.request(artifact, brand)
+    assert [row["aliases"] for row in json.loads(user)["entities"]] == [["Lam Chiều"], ["Mộc Hương"]]
+    output = {"sentences": [{"id": 1, "mentions": [{"name": "Lam Chiều", "written_as": "Lam Chiều",
+                                                     "sentiment": "neutral", "evidence": ""}]}], "brand_sources": []}
+    assert [m["entity"] for m in agent.to_internal(output, brand)["mentions"]] == ["brand"]
+
+
+def test_a_verified_reading_sets_aside_an_everyday_phrase_the_code_was_unsure_of():
+    """x07 of uc-07-mentions-extended.json: code finds "hiên trà" in "mái hiên trà đá" and is not sure."""
+    artifact = saved_answer("Ngồi dưới mái hiên trà đá là thói quen. Hiên Trà bán trà sen.")
+    assert [span["certain"] for span in mention_spans(artifact["response"]["text"], BRAND["attributes"])] == [False, True]
+    assert artifact["analysis"]["metrics"]["brand_mentions"] == 2
+    reading = agent.to_internal(correct(json.loads(agent.request(artifact, BRAND)[1])), BRAND)
+    reading["mentions"] = [item for item in reading["mentions"] if item["quote"] != "hiên trà"]
+    assert agent.verify(reading, artifact, BRAND) == []
+    merged = agent.merge(artifact, BRAND, [dict(output=reading, issues=[])])["analysis"]
+    assert merged["metrics"]["brand_mentions"] == 1 and merged["metrics"]["prominence"] == 1
+    assert [item["quote"] for item in merged["agent"]["set_aside"]] == ["hiên trà"]
+    assert [item["quote"] for item in merged["mentions"]] == ["Hiên Trà"]
+
+
+def test_the_agent_cannot_drop_a_certain_mention_or_add_one():
+    artifact = saved_answer("Hiên Trà bán trà sen. Vườn Sớm bán trà xanh.")
+    reading = agent.to_internal(correct(json.loads(agent.request(artifact, BRAND)[1])), BRAND)
+    dropped = {**reading, "mentions": [item for item in reading["mentions"] if item["entity"] != "brand"]}
+    assert [issue["code"] for issue in agent.verify(dropped, artifact, BRAND)] == ["count_mismatch"]
+    added = {**reading, "mentions": [*reading["mentions"], dict(reading["mentions"][0], quote="trà sen")]}
+    assert "not_a_mention" in [issue["code"] for issue in agent.verify(added, artifact, BRAND)]
+
+
+def test_an_unverified_reading_keeps_the_code_count():
+    artifact = saved_answer("Ngồi dưới mái hiên trà đá là thói quen.")
+    reading = agent.to_internal(correct(json.loads(agent.request(artifact, BRAND)[1])), BRAND)
+    reading["mentions"] = []
+    issue = [{"code": "source_mismatch", "message": "x"}]
+    merged = agent.merge(artifact, BRAND, [dict(output=reading, issues=issue)] * (agent.MAX_REPAIRS + 1))["analysis"]
+    assert merged["agent"]["status"] == "needs_review" and merged["metrics"]["brand_mentions"] == 1
+    assert merged["agent"]["set_aside"] == [] and merged["mentions"][0]["sentiment"] is None
+
+
+def test_a_recount_keeps_what_the_agent_set_aside():
+    from backend.domains.brand.visibility import recount_artifact
+    artifact = saved_answer("Ngồi dưới mái hiên trà đá là thói quen. Hiên Trà bán trà sen.")
+    reading = agent.to_internal(correct(json.loads(agent.request(artifact, BRAND)[1])), BRAND)
+    reading["mentions"] = [dict(item, sentiment="positive") for item in reading["mentions"] if item["quote"] != "hiên trà"]
+    merged = agent.merge(artifact, BRAND, [dict(output=reading, issues=[])])
+    merged["analysis"]["version"] = 6
+    again = recount_artifact(merged, BRAND)["analysis"]
+    assert [(m["quote"], m["sentiment"]) for m in again["mentions"]] == [("Hiên Trà", "positive")]
+    assert again["metrics"]["brand_mentions"] == 1 and again["metrics"]["sentiment"] == 1
+
+
+def test_labels_of_agent_version_2_without_sentence_numbers_are_read_back():
+    """Saved rounds of agent version 2 hold quotes but no sentence numbers (job 7decb20c, 13/12/2026)."""
+    from backend.domains.brand.visibility import recount_artifact
+    artifact = saved_answer("Hiên Trà giao chậm. Vườn Sớm bán trà xanh.")
+    artifact["analysis"]["version"] = 5
+    artifact["analysis"]["agent"] = {"version": 2, "status": "verified", "rounds": [{"output": {"mentions": [
+        {"entity": "brand", "quote": "Hiên Trà", "sentiment": "negative", "evidence": "giao chậm"},
+        {"entity": "competitor:vs", "quote": "Vườn Sớm", "sentiment": "neutral", "evidence": ""}]}, "issues": []}]}
+    again = recount_artifact(artifact, BRAND)["analysis"]
+    assert [(m["quote"], m["sentiment"]) for m in again["mentions"]] == [("Hiên Trà", "negative"), ("Vườn Sớm", "neutral")]
+    assert again["metrics"]["sentiment"] == -1

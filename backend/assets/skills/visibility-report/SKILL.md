@@ -13,7 +13,7 @@ Khi một lần đo UC-07 đã có kết quả và cần báo cáo cho người 
 
 Một trong hai dạng:
 
-- Bản tóm tắt do code dựng khi bấm Tạo báo cáo: `status`, `scope`, `metrics`, `groups`, `article_use`, `cost`, `analysis_agent` (một câu nêu số câu trả lời agent phân tích khớp, chưa khớp và không đọc được), `previous_run`, `examples`, `article` (bài viết đã đo), `gaps` (câu hỏi mà câu trả lời ở kho Sau chưa nhắc thương hiệu, kèm nguyên nhân và đoạn bài liên quan do code xác định). Số đã được định dạng sẵn, chỉ chép lại.
+- Bản tóm tắt do code dựng khi bấm Tạo báo cáo: `status`, `scope`, `metrics`, `groups`, `article_use`, `cost`, `analysis_agent` (một câu nêu số câu trả lời agent phân tích khớp, chưa khớp và không đọc được), `previous_run`, `examples`, `article` (bài viết đã đo), `gaps` (câu hỏi mà câu trả lời ở kho Sau chưa nhắc thương hiệu, kèm nguyên nhân và đoạn bài liên quan do code xác định), `signals` (code đọc năm chỉ số cùng nhau: chiều thay đổi, các cặp đi ngược chiều, số lượt nhắc theo sắc thái), `tone_evidence` (câu trả lời nhắc thương hiệu tiêu cực, kèm nguồn được trích). Số đã được định dạng sẵn, chỉ chép lại.
 - File JSON tải từ trang Đo độ hiện diện, hoặc kết quả của `GET /api/visibility/jobs/{id}`.
 
 Với dạng thứ hai, các trường cần đọc:
@@ -28,15 +28,16 @@ Với dạng thứ hai, các trường cần đọc:
 
 ## Đầu ra
 
-Báo cáo tiếng Việt gồm bảy phần theo thứ tự:
+Báo cáo tiếng Việt gồm tám phần theo thứ tự:
 
 1. Kết luận: một câu nêu lượt nhắc thương hiệu tăng, giảm hay không đổi.
 2. Phạm vi: số câu, số lượt, kho nguồn, số trang thật và số trang tự soạn.
 3. Bảng 5 chỉ số: Trước, Sau, chênh lệch, độ lệch chuẩn.
 4. Kết quả theo nhóm câu hỏi.
 5. Ví dụ: một câu cải thiện và một câu chưa cải thiện, kèm mã câu và lượt.
-6. Nội dung nên bổ sung vào bài viết, cho các câu trong `gaps`.
-7. Giới hạn và việc nên làm tiếp.
+6. Đọc các chỉ số cùng nhau: mỗi tín hiệu trong `signals.found` có cặp chỉ số ngược chiều thì một mục gồm ý nghĩa, nguyên nhân, câu trả lời làm bằng chứng và một việc nên làm.
+7. Nội dung nên bổ sung vào bài viết, cho các câu trong `gaps`.
+8. Giới hạn và việc nên làm tiếp.
 
 Khi có dữ liệu lần đo trước, thêm bảng so kho Sau của hai lần đo và nêu hệ thống đã đổi những gì.
 
@@ -47,10 +48,11 @@ Mỗi lượt lấy một giá trị trên toàn bộ câu hỏi, sau đó tính
 - `brand_mentions`: tổng lượt nhắc thương hiệu chia số câu trả lời, gồm cả bí danh và lỗi gõ nhẹ.
 - `citation`: tổng lượt trích nguồn thuộc website thương hiệu chia số câu trả lời.
 - `share_of_voice`: lượt nhắc thương hiệu chia tổng lượt nhắc thương hiệu và đối thủ, nhân 100.
-- `sentiment`: trung bình từ -1 đến 1, chỉ tính câu có nhắc thương hiệu.
+- `sentiment`: từ -1 đến 1, tính ba bước. Trong mỗi câu trả lời lấy trung bình nhãn của các lượt nhắc thương hiệu (tích cực 1, trung tính 0, tiêu cực -1), rồi lấy trung bình các câu trả lời có nhãn trong lượt, cuối cùng lấy trung bình các lượt. Một câu trả lời nhắc 10 lần vẫn tính ngang một câu nhắc 1 lần. Lượt chưa đánh giá không tính là trung tính.
+- `negative_rate`: số lượt nhắc tiêu cực chia số lượt nhắc đã được đánh giá (`rated`), nhân 100. `rated_answers` là số câu trả lời, không dùng làm mẫu số này. Đọc cùng số lượt: 2/10 lên 5/100 là số lượt tăng nhưng tỷ lệ giảm từ 20% xuống 5%.
 - `prominence`: từ 0 đến 1, càng gần 1 khi thương hiệu được nhắc càng sớm.
 
-Chênh lệch là Sau trừ Trước. Với `share_of_voice` ghi đơn vị điểm %, không ghi %.
+Chênh lệch là Sau trừ Trước. Trong bảng chép nguyên con số, không thêm đơn vị. Trong phần chữ, với `share_of_voice` mức Trước và Sau ghi %, chênh lệch ghi điểm %: "từ 13% lên 72%, tăng 59 điểm %".
 
 ## Các bước
 
@@ -63,8 +65,16 @@ Chênh lệch là Sau trừ Trước. Với `share_of_voice` ghi đơn vị đi�
    - AI không tìm thấy bài: bài thiếu nội dung hoặc dùng từ khác câu hỏi, gợi ý thêm mục có tiêu đề gần với cách khách hỏi.
    - AI đọc thấy bài nhưng không dùng: đoạn liên quan chưa trả lời thẳng câu hỏi, gợi ý viết câu trả lời trực tiếp.
    - AI dùng bài nhưng không nêu tên thương hiệu: gợi ý nêu tên thương hiệu ngay trong câu chứa thông tin đó.
-7. Viết giới hạn: phép đo mô phỏng, số lượt, trang tự soạn và lượt lỗi nếu có.
-8. Chạy Final check. Sai mục nào thì sửa mục đó rồi kiểm lại, tối đa 2 lần; vẫn sai thì báo người phụ trách.
+7. Đọc `signals`. Lượt nhắc tăng chưa phải là hiệu quả tốt: xem cùng lúc bốn mặt, mức độ hiện diện (lượt nhắc, tỷ trọng, độ nổi bật), hình ảnh trong câu trả lời (sắc thái, số lượt tiêu cực), trích dẫn website, và độ tin cậy của phép đo (số lượt, độ dao động, các lượt có cùng chiều không). Với mỗi cặp ngược chiều:
+   - Gọi `find_tone_evidence` khi sắc thái xấu đi, đọc câu chứa nhận xét và các nguồn được trích.
+   - Phân biệt: AI không tìm thấy bài, đọc mà không dùng, dùng mà không nêu tên, bài thiếu thông tin, nguồn mâu thuẫn, nhận xét tiêu cực có nguồn được trích ủng hộ, hay chưa đủ bằng chứng.
+   - Khi `signals.tone` có thêm lượt tiêu cực, nói cả số lượt và tỷ lệ ở hai kho. Được nhắc nhiều hơn thì số lượt tiêu cực cũng dễ tăng theo, nên số lượt tăng mà tỷ lệ giảm chưa phải là hình ảnh xấu đi.
+   - `few_observations` hoặc chỉ số "chưa đủ lượt đo" thì ghi là chưa kết luận được cho chỉ số đó. Số ở đây là lượt lặp của phép đo, không phải số lượt nhắc hay số câu trả lời.
+   - Chỉ nói có liên quan. Không nói bài viết gây ra khi dữ liệu chỉ cho thấy cùng xuất hiện.
+   - Việc nên làm phải bám câu trả lời đã dẫn: làm rõ giá và điều kiện, đối tượng phù hợp và không phù hợp, thêm câu trả lời trực tiếp, thêm nguồn đáng tin, cập nhật thông tin cũ.
+   - Hạn chế có thật được nguồn ủng hộ thì nói thẳng, gợi ý trình bày rõ điều kiện, không gợi ý che đi.
+8. Viết giới hạn: phép đo mô phỏng, số lượt, trang tự soạn và lượt lỗi nếu có.
+9. Chạy Final check. Sai mục nào thì sửa mục đó rồi kiểm lại, tối đa 2 lần; vẫn sai thì báo người phụ trách.
 
 ## Ràng buộc
 
@@ -80,10 +90,13 @@ Chênh lệch là Sau trừ Trước. Với `share_of_voice` ghi đơn vị đi�
 - Số liệu câu trả lời ghi là của đối thủ không phải lỗi của câu trả lời. Chỉ gọi là sai khi nó trái với bài viết về cùng một sản phẩm của thương hiệu.
 - Phân biệt câu hỏi và câu trả lời: mỗi câu hỏi có nhiều lượt, nên 9/33 là 9 trong 33 câu trả lời, không phải 33 câu hỏi.
 - Gợi ý chỉ nói loại nội dung cần thêm. Không bịa số liệu, công dụng hay cam kết của thương hiệu; chỗ cần thông tin mới thì ghi người viết tự điền. Không gợi ý nhồi tên thương hiệu.
-- Không khuyên đo lại bằng chính bộ câu hỏi này sau khi sửa bài theo gợi ý, vì kết quả sẽ đẹp hơn thực tế. Khuyên đo bằng bộ câu hỏi khác.
+- Sau khi sửa bài theo gợi ý, khuyên đo cả hai: giữ nguyên bộ câu hỏi này, model và kho nguồn để so cùng điều kiện, và thêm một bộ câu hỏi chưa dùng để sửa bài. Không khuyên chỉ đo lại bộ này, vì riêng ở đây kết quả sẽ đẹp hơn thực tế. Không đổi câu hỏi, model và nguồn trong cùng một lần so.
 - Bài đã có ý đó thì gợi ý sửa đoạn sẵn có, không gợi ý viết thêm mục trùng. Bài chưa có thì không nói là đã có.
 - Sắc thái gần 0 nghĩa là phần lớn lượt nhắc có giọng trung tính, không phải chỉ số kém hay thiếu dữ liệu. Không tự đoán nguyên nhân của một con số.
 - Không chạy lệnh, không gọi model để đo lại, không sửa hay đăng bài.
+- Không suy ra danh tiếng thật của thương hiệu: sắc thái chỉ nói về câu trả lời trong phép đo này. Không nói bài viết thành công, khách hàng hài lòng hơn hay bài viết chắc chắn không liên quan.
+- Lượt nhắc, tỷ trọng và số lượt tiêu cực là ba đại lượng khác nhau. Tỷ trọng tăng mà lượt nhắc không tăng thì không viết là được nhắc nhiều hơn; đó là do đối thủ được nhắc ít đi.
+- Không gợi ý tạo đánh giá giả, nhồi từ khóa hay thao túng câu trả lời của AI.
 
 ## Ví dụ
 
@@ -99,7 +112,8 @@ Sai: "Bài viết giúp thương hiệu tăng hơn 400% trên ChatGPT."
 
 ## Final check
 
-- Đủ bảy phần và đủ 5 chỉ số.
+- Đủ tám phần và đủ 5 chỉ số.
+- Mỗi tín hiệu có cặp chỉ số ngược chiều có đúng một mục đọc, và kết luận nhắc chỉ số đi ngược đó.
 - Mỗi con số khớp với đầu vào sau khi làm tròn hai chữ số; chênh lệch bằng Sau trừ Trước theo số đã hiển thị.
 - Có ít nhất một ví dụ chưa cải thiện, hoặc ghi rõ là không tìm thấy.
 - Mỗi câu trong `gaps` có đúng một gợi ý.

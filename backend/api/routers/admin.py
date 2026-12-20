@@ -346,10 +346,17 @@ def uc01_run(run_id: str):
 
 
 @router.get('/evaluations/uc07/runs')
-def uc07_runs(request: Request):
-    """Saved UC07 scenario runs and before/after measurements. Reads files and the workspace database only."""
-    from backend.domains.brand.evaluation.uc07_runs import list_measurements, list_scenario_runs
-    return {'runs': list_scenario_runs(), 'measurements': list_measurements(store=request.app.state.store)}
+def uc07_runs():
+    """Saved UC07 scenario runs. Reads files only."""
+    from backend.domains.brand.evaluation.uc07_runs import list_scenario_runs
+    return {'runs': list_scenario_runs()}
+
+
+@router.get('/evaluations/uc07/measurements')
+def uc07_measurements(request: Request):
+    """Before/after measurements, recounted from the saved answers: slower, so apart from the runs."""
+    from backend.domains.brand.evaluation.uc07_runs import list_measurements
+    return list_measurements(store=request.app.state.store)
 
 
 @router.get('/evaluations/uc07/runs/{run_id}')

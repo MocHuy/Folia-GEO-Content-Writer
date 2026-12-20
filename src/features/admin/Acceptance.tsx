@@ -5,8 +5,9 @@ import { formatMinutes, formatNumber, type Status } from "./uc01-report-model";
 import "./acceptance.css";
 
 /** Khung chung của trang nghiệm thu UC-01 và UC-07: kết luận ở trên, mỗi phần một thẻ, mỗi ý một hàng. */
-export type RowStatus = Status | "pending";
-const statusText: Record<RowStatus, string> = { pass: "Đạt", fail: "Chưa đạt", none: "Chưa có", pending: "Chờ" };
+/** "loading" là chưa biết kết quả: không được đếm là chưa đạt hay chưa chạy. */
+export type RowStatus = Status | "pending" | "loading";
+const statusText: Record<RowStatus, string> = { pass: "Đạt", fail: "Chưa đạt", none: "Chưa có", pending: "Chờ", loading: "Đang tải" };
 
 export function Badge({ status, children }: { status: RowStatus; children?: ReactNode }) {
   return <span className="acc-badge" data-status={status}>{children ?? statusText[status]}</span>;
@@ -60,7 +61,9 @@ export function Acceptance({ uc, cases, criteria, meta, picker, tabs, tab, onTab
   onRun: () => void; running: boolean; canRun: boolean; notices?: ReactNode; children?: ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const passed = (rows: RowContent[]) => rows.filter(item => item.status === "pass").length;
+  const waiting = (rows: RowContent[]) => rows.some(item => item.status === "loading");
+  const passed = (rows: RowContent[]) => waiting(rows) ? "…" : rows.filter(item => item.status === "pass").length;
+  const incomplete = waiting(cases) || waiting(criteria);
   const numbers = (rows: RowContent[], ...wanted: RowStatus[]) => rows.filter(item => item.status && wanted.includes(item.status)).map(item => item.index).join(", ");
   const named = (status: RowStatus) => criteria.filter(item => item.status === status).map(item => `${item.title.toLowerCase()} (${item.index})`).join(", ");
   const left = ([["Eval case chưa đạt", numbers(cases, "fail")], ["Eval case chưa chạy", numbers(cases, "none", "pending")],
@@ -91,7 +94,8 @@ export function Acceptance({ uc, cases, criteria, meta, picker, tabs, tab, onTab
           <p className="acc-score"><strong>{passed(criteria)}</strong>/{criteria.length}<span>tiêu chí đạt</span></p>
         </div>
         <div className="acc-verdict">
-          {left.length ? left.map(([name, names]) => <p key={name}><strong>{name}:</strong> {names}.</p>) : <p>Mọi eval case và tiêu chí của đề bài đều đạt.</p>}
+          {left.map(([name, names]) => <p key={name}><strong>{name}:</strong> {names}.</p>)}
+          {incomplete ? <p role="status">Đang tải kết quả đã lưu…</p> : !left.length && <p>Mọi eval case và tiêu chí của đề bài đều đạt.</p>}
           <p className="acc-meta">{meta}</p>
         </div>
         {picker}

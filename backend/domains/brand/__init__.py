@@ -3,6 +3,7 @@ from .brand_service import (
     REQUIRED_BRAND_FIELDS,
     sanitize_incoming_profile,
     evaluate_brand_projection,
+    missing_writer_fields,
 )
 
 __all__ = [
@@ -10,4 +11,5 @@ __all__ = [
     "REQUIRED_BRAND_FIELDS",
     "sanitize_incoming_profile",
     "evaluate_brand_projection",
+    "missing_writer_fields",
 ]

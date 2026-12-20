@@ -124,6 +124,22 @@ def unassigned_personas(assignments, segments):
     return [dict(code='labelled_personas_missing', path='/assignments')] if lines else []
 
 
+def unassigned_introduction(assignments, segments):
+    """Issue when the brand is introduced in plain prose but no line was routed to the description.
+
+    18/12/2026, six unlabelled briefs read twice: three of twelve routings gave "Gốm Lam Chiều là xưởng
+    gốm ..." or "Nếp Giấy làm sổ tay ..." to name and products only. Without a description the profile
+    cannot be applied to articles. Labelled lines such as "Tên thương hiệu: ..." are left alone."""
+    if any(row['field'] == 'description' for row in assignments):
+        return []
+    named = {row['segment_id'] for row in assignments if row['field'] == 'name' and row['state'] == 'present'}
+    for segment in segments:
+        if segment['id'] in named and any(field is None and len(sentence.split()) >= 6
+                                          for sentence, field in routed_sentence_fields(segment['text'])):
+            return [dict(code='introduction_missing', path='/assignments', segment_id=segment['id'])]
+    return []
+
+
 def check_assignments(data, segments):
     validate(routing_schema(segments), data)
     by_id = {s['id']: s['text'] for s in segments}
@@ -643,7 +659,7 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
         raise BriefAnalysisError('client_unavailable', 'Chưa cung cấp client phân tích brief.')
     segments = [dict(id=s['id'], text=safe[s['start']:s['end']]) for s in source_segments(brief)]
     schema, trace, usage, issues = routing_schema(segments), [], [], []
-    previous_assignments, personas_asked, refused = None, False, []
+    previous_assignments, personas_asked, introduction_asked, refused = None, False, False, []
     source_labels = labelled_segment_hints(segments)
     if blocked:
         trace.append(dict(event='quarantined_sentences', count=len(blocked)))
@@ -681,6 +697,9 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
             if attempt <= max_repairs and not personas_asked and (missing := unassigned_personas(assignments, segments)):
                 personas_asked = True
                 raise ContractError(missing)
+            if attempt <= max_repairs and not introduction_asked and (missing := unassigned_introduction(assignments, segments)):
+                introduction_asked = True
+                raise ContractError(missing)
         except (ContractError, ProviderError) as error:
             if isinstance(error, ProviderError) and error.code not in ('invalid_json', 'invalid_output', 'invalid_response', 'token_limit'):
                 raise BriefAnalysisError('provider_failed', 'Client phân loại thất bại; không tạo hồ sơ.', attempts=attempt, trace=trace) from None
@@ -697,6 +716,10 @@ def analyze_brief_two_step(brief, client, *, max_repairs=MAX_REPAIRS, invalid_ca
                 elif issue['code'] == 'labelled_personas_missing':
                     issue['explanation'] = ('Nguồn có dòng ghi nhãn chân dung kèm nhu cầu nhưng chưa assignment nào là '
                                             'personas. Thêm personas,present cho từng dòng đó; giữ các assignment đúng.')
+                elif issue['code'] == 'introduction_missing':
+                    issue['explanation'] = ('Chưa assignment nào là description, trong khi một đoạn có tên thương hiệu là câu '
+                                            'văn giới thiệu thương hiệu là gì hoặc làm gì. Nếu câu đó giới thiệu thương hiệu, '
+                                            'thêm description,present cho đoạn đó; giữ các assignment đúng.')
             if invalid_candidate_observer is not None and isinstance(response, dict) and 'data' in response:
                 try:
                     invalid_candidate_observer(response['data'], attempt=attempt, issues=copy.deepcopy(issues))

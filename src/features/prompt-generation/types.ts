@@ -10,13 +10,13 @@ export const intentLabels: Record<Intent, string> = {
   transactional: "Giao dịch",
 };
 
-export interface Prompt {
+interface Prompt {
   id: string; text: string; intent: Intent; topic: string; persona: string;
   keywords: string[]; mentions_brand: boolean;
 }
 export interface RuleIssue { code: string; path: string; prompt_id?: string;
   expected?: string | number; actual?: string | number }
-export interface RuleReport {
+interface RuleReport {
   intent_diagnostics?: { index: number; prompt_id: string; text: string; reason: string; expected_intent: string; observed_intent: string }[];
   passed: boolean;
   issues: RuleIssue[];

@@ -1,11 +1,9 @@
 """Workspace/configuration endpoints and the stable local API dispatcher."""
 import copy
 import re
-from fastapi.responses import JSONResponse
 from .articles import ArticleAPI
 from .errors import ApiError, text
 from .views import article_progress_view, article_summary_view, article_view, source_summary_view, wordpress_publication
-from .measurements import measure_keywords
 from ..agent.content import invalidate
 from ..agent.retrieval import corpus, digest
 from ..agent.workflow import log
@@ -450,8 +448,4 @@ class WorkspaceAPI:
                         if chunk:
                             return chunk
                 raise ApiError(404, 'Không tìm thấy chunk.')
-            if path == 'visibility' and method == 'POST':
-                result = measure_keywords(state)
-                store.save()
-                return JSONResponse(result, status_code=201)
             raise ApiError(404, 'Không tìm thấy đường dẫn.')

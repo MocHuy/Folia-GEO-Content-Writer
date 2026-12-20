@@ -461,6 +461,52 @@ def test_pairs_outside_model_budget_remain_visible_and_block_saving():
     assert result['report']['generator_calls'] == 0
 
 
+def near_pairs(count, short):
+    """Questions 0..count-1 are near question 0 of their own group of three; `short` rows repeat an earlier one."""
+    import math
+
+    class Grouped:
+        def __init__(self): self.known = {}
+        def embed(self, texts):
+            vectors = []
+            for text in texts:
+                index = self.known.setdefault(text, len(self.known))
+                group, member = (index // 10, index % 10) if index < count else (90, index)
+                vector = [0.0] * 200
+                vector[group] = math.sqrt(0.81) if index < count else 0.0
+                vector[100 + (member + group * 10 if index < count else index)] = math.sqrt(0.19) if index < count else 1.0
+                if index in short:
+                    vector = [0.0] * 200
+                    vector[0], vector[101] = math.sqrt(0.81), math.sqrt(0.19)
+                vectors.append(vector)
+            return dict(model=MODEL, usage=None, vectors=vectors)
+    return Grouped()
+
+
+def test_pairs_over_the_review_limit_wait_one_round_while_the_set_still_needs_questions():
+    """Food run 20/12/2026: 26 questions left, 38 close pairs, 36 reviewed a round. The two unread pairs ended the
+    run with all three refills unused. They are read in the next round; saved decisions cost no call again."""
+    value = prompt_set()
+    reviewer, generator = PairReview('different_answers'), Generator()
+    result = deduplicate_prompt_set(value, demo_brand(), near_pairs(30, {2}), embedding_model=MODEL, generation_client=generator,
+                                    review_client=reviewer, max_refills=3, replace_repeats=True)
+    reviews = result['report']['pair_reviews']
+    assert reviews[0]['shortlisted_count'] > MAX_PAIRS and len(reviews[0]['judgments']) == MAX_PAIRS
+    assert result['report']['generator_calls'] >= 1 and all(row['calls'] <= 3 for row in reviews)
+    asked = [tuple(sorted((j['left_id'], j['right_id']))) for j in reviews[1]['judgments']]
+    assert len(asked) > MAX_PAIRS, 'the pairs left over are read on top of the saved decisions'
+    if result['status'] == 'passed':
+        assert result['report']['final_pairs'].get('unreviewed_pair_count', 0) == 0
+
+
+def test_pairs_never_reviewed_still_block_a_set_a_person_works_on():
+    value = prompt_set()
+    generator = Generator()
+    result = deduplicate_prompt_set(value, demo_brand(), near_pairs(30, {2}), embedding_model=MODEL, generation_client=generator,
+                                    review_client=PairReview('different_answers'), max_refills=3)
+    assert result['status'] == 'needs_review' and generator.calls == []
+
+
 @pytest.mark.parametrize('unchanged', [False, True])
 def test_five_commercial_questions_receive_feedback_and_unchanged_repair_stops_early(unchanged):
     from backend.tools.demos.prompt_generation_demo import demo_candidate
@@ -802,7 +848,7 @@ def test_transactional_slots_and_questions_do_not_name_a_competitor():
             dict(id='p-14', intent='navigational', topic=TOPICS[0], text='Trang hướng dẫn pha trà của Lá Xanh ở đâu?')]
     assert [i['prompt_id'] for i in prompt_form_issues(rows, brand) if i['code'] == 'transactional_names_competitor'] == ['p-25']
     # The server no longer removes the name itself; the repair rewrites the question.
-    assert tidy_prompt_text(rows[0], brand) is None
+    assert tidy_prompt_text(rows[0]) is None
 
 
 @pytest.mark.parametrize('products,kind', [
@@ -910,7 +956,8 @@ def test_multi_topic_slots_come_in_topic_blocks():
 def test_capitalised_brand_name_is_not_its_everyday_lowercase_phrase():
     # Runs 12/12/2026 blocks-r1a and r2a: the service brand Bánh Xe failed planning_brand_budget
     # on plain aspects about wheels ("vệ sinh bánh xe sau khi đi mưa").
-    from backend.domains.brand.prompt_diversity import check_coverage_slots, plan_mentions, proper_name
+    from backend.domains.brand.prompt_diversity import check_coverage_slots, plan_mentions
+    from backend.domains.brand.brand_names import proper_name
     assert proper_name('Bánh Xe') and not proper_name('banhxe')
     assert not plan_mentions('Cách vệ sinh bánh xe sau khi đi mưa', ['Bánh Xe'])
     assert not plan_mentions('Bánh xe kêu khi đạp thì làm sao', ['Bánh Xe'])
@@ -1062,3 +1109,19 @@ def test_one_topic_repairs_follow_the_slot_they_name():
     assert meta['repairs'] == 1
     assert slots[2]['aspect'] == good['informational'][2]['aspect']
     assert slots[25]['aspect'] == good['transactional'][1]['aspect']
+
+
+@pytest.mark.parametrize('count', [35, 36, 37, 38, 90])
+def test_every_close_pair_is_read_once_over_the_rounds(count):
+    """At most MAX_PAIRS new pairs a round, and a decided pair neither takes a place nor is asked again."""
+    from backend.domains.brand.prompt_pair_review import shortlist_pairs
+    rows = [dict(id=f'q{index}', text=f'Câu {index}') for index in range(count + 1)]
+    near = [dict(left_id='q0', right_id=f'q{index}', similarity=.95 - index / 1000) for index in range(1, count + 1)]
+    decided, rounds = {}, []
+    while len(decided) < count:
+        chosen, total = shortlist_pairs(rows, [[0]] * len(rows), lambda *_: 0, near, decided)
+        unread = [(pair['left_id'], pair['right_id']) for pair in chosen if (pair['left_id'], pair['right_id']) not in decided]
+        assert total == count and 0 < len(unread) <= MAX_PAIRS
+        decided.update(dict.fromkeys(unread, 'different_answers'))
+        rounds.append(len(unread))
+    assert sum(rounds) == count and len(rounds) == -(-count // MAX_PAIRS)

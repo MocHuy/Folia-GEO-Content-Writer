@@ -3,7 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 
 type Persona = { id?: string; name: string; need: string };
 type PersonaRow = Persona & { key: number }; // ui-lint-ignore: TypeScript intersection, not display text.
-export const MAX_PERSONAS = 20;
+const MAX_PERSONAS = 20;
 
 export function usePersonaRows(personas: Persona[] = [], min = 0) {
   const [rows, setRows] = useState<PersonaRow[]>(() => Array.from(

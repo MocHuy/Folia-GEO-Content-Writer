@@ -8,7 +8,8 @@ import BrandProfileEdit from "../features/brand-brief/BrandProfileEdit";
 import type { BrandFields } from "../features/brand-brief/BrandFieldsEditor";
 import type { NewsroomBrand } from "../features/brand-brief/NewsroomBrandProfile";
 import type { BrandProfile, BriefAnalysisResult, BriefAnalyzer, ProfileSource } from "../features/brand-brief/types";
-import { profileSource, profileSourceLabels } from "../features/brand-brief/types";
+import { fieldLabels, profileSource, profileSourceLabels } from "../features/brand-brief/types";
+import PromptSetPicker from "../features/prompt-generation/PromptSetPicker";
 import BrandPromptGeneration, { savePromptInput } from "../features/prompt-generation/BrandPromptGeneration";
 import {
   dismissBackgroundPromptJob,
@@ -55,6 +56,12 @@ const setStatusLabels: Record<string, string> = {
   passed: "Đã lưu", needs_review: "Cần rà soát", not_passed: "Cần xử lý", failed: "Cần xử lý",
   pending: "Đang lọc trùng", filtering: "Đang lọc trùng", idle: "Chưa lọc trùng",
 };
+/** Questions can use a profile the Writer cannot: name what is missing for articles. */
+function writerNotice(missing: string[] = ["description", "audience", "voice"]) {
+  const names = missing.map(key => (fieldLabels[key] || key).toLocaleLowerCase("vi"));
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} và ${names.at(-1)}` : names[0];
+  return `Hồ sơ đủ để sinh câu hỏi. Bổ sung ${list} ở trang Thương hiệu để dùng hồ sơ này cho bài viết.`;
+}
 const viewOnly = async (): Promise<never> => { throw new Error("Chỉ xem bộ câu hỏi đã lưu."); };
 const viewTitles: Record<BrandView, string> = {
   profile: "Thương hiệu", questions: "Câu hỏi khách hàng", measure: "Đo độ hiện diện",
@@ -115,7 +122,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const [restoredPrompt, setRestoredPrompt] = useState<PromptResult>();
   const [input, setInput] = useState<{ key: string; promptSet: PromptSet }>();
   useEffect(() => { setTopicFilter(""); }, [input?.key]);
-  // Only the latest set is shown; older sets remain available as reuse sources and measurement history.
+  // The page opens on the latest set; the set's name opens the list of the older ones.
   const [sets, setSets] = useState<SavedSet[]>([]);
   const setsRef = useRef(sets);
   setsRef.current = sets;
@@ -132,6 +139,10 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const [handoffError, setHandoffError] = useState("");
   const transferLock = useRef(false);
   const inputKey = input?.key ?? "";
+  const inputKeyRef = useRef(inputKey);
+  inputKeyRef.current = inputKey;
+  // The set a finished run wrote, opened by its key: the newest saved set may be another one.
+  const wantedKey = useRef("");
 
   const [restoredBrief, setRestoredBrief] = useState<BriefAnalysisResult>();
   const [restoring, setRestoring] = useState(true);
@@ -162,6 +173,9 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
   const activeRoomId = currentNewsroomId();
   const bgPromptJob = useBackgroundPromptJob(activeRoomId);
   const bgPromptRunning = isBackgroundPromptRunning(bgPromptJob);
+  // The sidebar says "Cần rà soát" about this run, so the page opens on its set.
+  const reviewKey = useRef<string>(undefined);
+  reviewKey.current = bgPromptJob?.phase === "needs_review" ? bgPromptJob.inputKey : undefined;
 
   useEffect(() => {
     const onUpdated = (event: Event) => {
@@ -169,6 +183,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
       if (!detail?.roomId || detail.roomId === activeRoomId) {
         if (detail?.inputKey) {
           // Open the new set; the server already replaced the older one with the same topics.
+          wantedKey.current = detail.inputKey;
           const group = topicKey(detail.topics ?? []);
           const replaced = setsRef.current.find(item => item.key !== detail.inputKey && topicKey(item.promptSet.topics) === group);
           setReplacedNote(replaced ? `Đã thay bộ cũ “${setLabel(replaced)}” vì cùng chủ đề.` : "");
@@ -262,8 +277,15 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
           if (snapshot) set.reusable = { key: snapshot.key, label: setLabel(set), promptSet: snapshot.prompt_set };
           return set;
         }));
-        // /b04/inputs returns newest first. Never reopen a previously selected older set.
-        const saved = mine[0];
+        // /b04/inputs returns newest first. An older set opens only for a reason: a run just wrote it, it is the one on
+        // screen while the page reads its data again, or its review is what the person came for. A key may be that of a
+        // reviewed version, so it is followed back to the set the user created.
+        const savedAs = (key?: string) => {
+          const id = key && setOf(inputs.find(item => item.key === key)?.prompt_set.id);
+          return id ? mine.find(item => item.prompt_set.id === id) : undefined;
+        };
+        const saved = savedAs(wantedKey.current) ?? savedAs(inputKeyRef.current) ?? savedAs(reviewKey.current) ?? mine[0];
+        wantedKey.current = "";
         if (saved) {
           setInput({ key: saved.key, promptSet: saved.prompt_set });
           setRestoredPrompt(restorePrompt(saved));
@@ -444,7 +466,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
     setProfileNotice("");
     try {
       const path = "/brand-profiles/" + encodeURIComponent(value.id) + "/versions/" + value.version;
-      const preview = await api<{ canActivate: boolean; baseBrandHash: string }>(path + "/preview");
+      const preview = await api<{ canActivate: boolean; baseBrandHash: string; missingFields?: string[] }>(path + "/preview");
       if (preview.canActivate) {
         await post(path + "/activate", { confirm: true, expectedBrandHash: preview.baseBrandHash });
         setInUse({ id: value.id, version: value.version });
@@ -452,7 +474,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
         await onApplied();
       } else {
         rememberSource(profileSource(value));
-        setProfileNotice("Hồ sơ đủ để sinh câu hỏi. Bổ sung giới thiệu, khách hàng mục tiêu và giọng thương hiệu để áp dụng cho bài viết.");
+        setProfileNotice(writerNotice(preview.missingFields));
       }
       setConfirmedProfile({ id: value.id, version: value.version });
       selectProfile(value);
@@ -546,7 +568,7 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
     </div>}
     {usingProfile && <p role="status">Đang áp dụng hồ sơ cho tòa soạn…</p>}
     {profileError && <p role="alert" className="error-inline">{profileError}</p>}
-    {profileNotice && view === "profile" && <p role="status" className="brief-notice">{profileNotice}</p>}
+    {profileNotice && view !== "measure" && <p role="status" className="brief-notice">{profileNotice}</p>}
     {view === "measure" && <VisibilityPanel inputKey={inputKey}
       profile={briefProfile ?? profile ?? savedProfile} onPrompts={() => onNavigate("questions")}
       onSources={onOpenSources} onArticles={onOpenArticles} />}
@@ -699,10 +721,10 @@ export default function BrandWorkflow({ resumeKey, view, onNavigate, onApplied, 
                       onClick={() => { setSetEdit(undefined); setSetError(""); focusSetRow(); }}>Hủy</button>
                   </form> : <>
                     <div className="brand-sets-left">
-                      {openSet && <div className="brand-sets-current" tabIndex={-1}>
-                        <span>Bộ câu hỏi</span>
-                        <strong>{setLabel(openSet)}</strong>
-                      </div>}
+                      <PromptSetPicker value={inputKey} disabled={busyPhase || setSaving}
+                        sets={sets.map(item => ({ key: item.key, label: setLabel(item), topics: item.promptSet.topics,
+                          count: item.promptSet.prompts.length, status: item.status === "passed" ? undefined : setStatusLabels[item.status] }))}
+                        onChange={key => { const chosen = sets.find(item => item.key === key); if (chosen) { restoreSet(chosen); focusSetRow(); } }} />
                       {openSet && <div className="brand-sets-tools">
                         <button type="button" className="brand-sets-tool" disabled={busyPhase || setSaving}
                           aria-label={`Đổi tên bộ ${setLabel(openSet)}`} title="Đổi tên bộ câu hỏi"

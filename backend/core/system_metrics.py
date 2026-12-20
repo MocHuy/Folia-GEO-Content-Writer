@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import collections
 import os
-import resource
 import threading
 import time
 from typing import Any, Deque, Dict, List, Optional, Tuple
+
+try:
+    import resource
+except ImportError:  # Unix only; on Windows the figures that need it are left out.
+    resource = None
 
 
 def _read_proc_host_cpu() -> Optional[Tuple[int, int]]:
@@ -83,7 +87,7 @@ def _read_disk_usage() -> Dict[str, float]:
             "freeGb": round(free / (1024 ** 3), 2),
             "usedPct": round((used / total) * 100.0, 1) if total else 0.0,
         }
-    except OSError:
+    except (OSError, AttributeError):  # os.statvfs is Unix only
         return {}
 
 
