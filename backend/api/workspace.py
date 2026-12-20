@@ -4,7 +4,7 @@ import re
 from fastapi.responses import JSONResponse
 from .articles import ArticleAPI
 from .errors import ApiError, text
-from .views import article_view
+from .views import article_view, wordpress_publication
 from .measurements import measure_keywords
 from ..agent.content import invalidate
 from ..agent.retrieval import corpus, digest
@@ -255,7 +255,15 @@ class WorkspaceAPI:
             if path == 'workspace' and method == 'GET':
                 from ..domains.knowledge.source_scope import shared_brand_sources, article_source_count
                 result = {key: value for key, value in state.items() if key not in {'contentCalendars', 'brandMemory'}}
-                result.update(articles=[view(a, store.live_activity.get(a['id'])) for a in state['articles']],
+                wordpress_jobs = {}
+                for job in store.n5.jobs('wordpress'):
+                    wordpress_jobs.setdefault((job.get('payload') or {}).get('articleId'), []).append(job)
+                articles = []
+                for a in state['articles']:
+                    item = view(a, store.live_activity.get(a['id']))
+                    published = wordpress_publication(a, wordpress_jobs.get(a['id']), state['brand'])
+                    articles.append({**item, 'wordpressPublication': published} if published else item)
+                result.update(articles=articles,
                               sources=shared_brand_sources(state), sourceMembershipCount=article_source_count(state),
                               mode='ai-enabled' if ai_client else 'demo', ai=ai,
                               research=self.research_client.status() if self.research_client else None)

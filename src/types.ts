@@ -498,6 +498,12 @@ export interface Article {
   contentHash?: string;
   approvalReasons?: string[];
   approvalCurrent?: boolean;
+  wordpressPublication?: {
+    current: boolean;
+    url?: string | null;
+    remoteId?: string | null;
+    jobId: string;
+  } | null;
   unresolvedNumericalClaims?: number;
   passVerificationGate?: boolean;
   publicationGate?: {

@@ -14,6 +14,29 @@ def revoke_stale_approval(article):
     return True
 
 
+PUBLISH_ACTIONS = {'publish', 'update', 'slug', 'delete'}
+
+
+def wordpress_publication(article, jobs, brand):
+    """Latest confirmed WordPress outcome for the list label, kept apart from editorial status.
+
+    Only a `succeeded` job whose stored result says `publish` counts. A later confirmed
+    trash removes the label. `current` tells if the saved revision is the one that was sent.
+    """
+    latest = None
+    for job in jobs or []:
+        payload = job.get('payload') or {}
+        if job.get('state') == 'succeeded' and payload.get('action') in PUBLISH_ACTIONS:
+            latest = job
+    result = (latest or {}).get('result')
+    if not isinstance(result, dict) or result.get('status') != 'publish':
+        return None
+    from ..storage.publication_repository import revision_data
+    sent = latest['payload'].get('revisionId')
+    return {'current': bool(sent) and sent == revision_data(article, brand)['revisionId'],
+            'url': result.get('url'), 'remoteId': result.get('remoteId'), 'jobId': latest['id']}
+
+
 def article_view(article, live_activity=None):
     from ..domains.knowledge.factcheck_policy import completed_factcheck_round, MAX_FACTCHECK_ROUNDS
     revoke_stale_approval(article)
