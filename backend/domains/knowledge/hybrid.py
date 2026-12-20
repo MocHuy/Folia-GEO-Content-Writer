@@ -45,10 +45,17 @@ def retrieve(sources, query, brand=None, top_k=16, max_sources=4, *, provider=No
         if subqueries:
             # Reuse the already indexed corpus. Reserve evidence for each question
             # before filling remaining slots by the original hybrid ranking.
-            responses = [service.retrieve(part, top_k=top_k,
+            responses = [service.retrieve(part, top_k=max(top_k * 2, 10),
                          options=RetrievalOptions(max_sources=max_sources)) for part in subqueries]
             selected, seen, source_ids = [], set(), set()
-            pools = [r.results for r in responses]
+            pools = []
+            for part_response in responses:
+                ranked = part_response.results
+                dense = [item for item in ranked if item.scores.get('vectorSimilarity') is not None]
+                # Lexical overlap can crowd out complementary cross-language evidence.
+                # Reserve both channels per question, within the same final evidence cap.
+                best_dense = max(dense, key=lambda item: item.scores['vectorSimilarity'], default=None)
+                pools.append(ranked[:1] + ([best_dense] if best_dense is not None else []) + ranked[1:])
             candidates = [item for group in zip_longest(*pools) for item in group if item is not None]
             candidates += response.results
             for item in candidates:
@@ -67,6 +74,7 @@ def retrieve(sources, query, brand=None, top_k=16, max_sources=4, *, provider=No
             response.sources = [{**source, 'chunks': [item.to_dict() for item in selected if item.source_id == source['id']]}
                                 for source in sources if source['id'] in source_ids]
             response.stats['subqueries'] = subqueries
+            response.stats['subquerySelection'] = 'round-robin hybrid and dense candidates'
             response.stats['candidateTrace'] = [row for r in [response, *responses]
                 for row in r.stats.get('candidateTrace', [])]
             for row in response.stats['candidateTrace']:

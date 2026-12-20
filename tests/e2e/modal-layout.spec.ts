@@ -244,3 +244,20 @@ test('review and attention tabs have distinct rows and matching totals', async (
   await expect(page.getByRole('row').getByText('Bài đủ điều kiện',{exact:true})).toBeVisible();
   await expect(page.getByText('Bài đã gửi',{exact:true})).toHaveCount(0);
 });
+
+test('UC08 online evaluation starts only by explicit action and shows its own report', async ({ page }) => {
+  await page.route('http://online-fixture.test/**', route => route.fulfill({contentType:'text/html',body:'<div id="root"></div>'}));
+  await page.goto('http://online-fixture.test/?online');
+  await page.addStyleTag({content:styles});
+  await page.addScriptTag({content:bundle});
+  await expect(page.getByRole('heading',{name:'Đánh giá UC08 trên bộ ca cố định'})).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).fixtureRequests.filter((r:any)=>r.method==='POST').length)).toBe(0);
+  await expect(page.getByRole('textbox')).toHaveCount(0);
+  await page.getByRole('button',{name:'Chạy đánh giá UC08'}).click();
+  await expect(page.getByRole('heading',{name:'Kết quả UC08: 10/13 ca đạt'})).toBeVisible();
+  await expect(page.locator('.refresh-online > details')).toHaveCount(14);
+  await expect(page.getByText(/Logic tự động: 9\/9/)).toBeVisible();
+  expect(await page.evaluate(()=>(window as any).fixtureRequests.filter((r:any)=>r.method==='POST').length)).toBe(1);
+  await page.getByText('uc08-case-9: Đạt',{exact:true}).click();
+  await expect(page.getByText('Sau: Mới',{exact:true})).toBeVisible();
+});

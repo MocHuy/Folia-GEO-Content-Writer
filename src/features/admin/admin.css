@@ -2,6 +2,17 @@
   background: var(--surface);
 }
 
+@media (max-width: 1000px) {
+  .admin-topbar .workspace-nav {
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+
+  .admin-topbar .workspace-nav-link {
+    flex-shrink: 0;
+  }
+}
+
 .admin-content {
   max-width: 1100px;
   margin-inline: auto;

@@ -128,7 +128,14 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         for endpoint in ("users", "agents", "errors", "evaluations"):
             assert writer.get(f"/api/admin/{endpoint}").status_code == 403
         assert writer.post("/api/admin/users/admin/revoke-sessions").status_code == 403
-        assert admin.get("/api/admin/evaluations").json() == {"report": None}
+        initial = admin.get("/api/admin/evaluations").json()
+        assert initial['report'] is None
+        reference = initial['publishingReference']
+        assert reference['recordedAt']
+        assert {name: len(suite['cases']) for name, suite in reference['suites'].items()} == {
+            'schema': 9, 'wordpress': 3, 'mcp': 4,
+        }
+        assert all(row['passed'] for suite in reference['suites'].values() for row in suite['cases'])
 
         assert admin.get("/api/admin/agents").json()["defaultModel"] is None
         app.state.ai_client = SimpleNamespace(model="model-fixture", provider="Provider giả lập", key="private")
@@ -148,6 +155,8 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         result = admin.get("/api/admin/evaluations").json()["report"]
         assert result["retrieval"]["cases"] == [{"id": "r1", "hit": True}]
         assert "editorial" not in result
+        assert 'schema' not in result
+        assert admin.get('/api/admin/evaluations').json()['publishingReference'] == reference
 
         suite = evaluate_editorial()
         assert suite["passed"] == suite["total"] == 11
@@ -187,6 +196,11 @@ def test_admin_workspace_protects_reports_and_can_revoke_user_sessions(tmp_path,
         assert result["promptGenerationRecorded"]["cases"] == [recorded]
         assert result["brandAcceptance"]["uc01"]["total"] == 40
         assert result["brandAcceptance"]["uc07"]["total"] == 50
+        publishing['wordpress']['cases'][0]['passed'] = False
+        report.write_text(json.dumps({**payload, **publishing}), encoding='utf-8')
+        latest = admin.get('/api/admin/evaluations').json()
+        assert latest['report']['wordpress']['cases'][0]['passed'] is False
+        assert latest['publishingReference'] == reference
         publishing["mcp"]["cases"][0]["passed"] = "true"
         report.write_text(json.dumps({**payload, **publishing}), encoding="utf-8")
         assert admin.get("/api/admin/evaluations").status_code == 503

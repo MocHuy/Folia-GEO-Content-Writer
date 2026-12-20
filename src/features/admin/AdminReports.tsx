@@ -5,6 +5,7 @@ import { editorialCaseHash } from "./EditorialCaseReview";
 import { editorialEvaluationEndpoint, type EditorialEvaluationStatus } from "./EditorialModelEvaluation";
 import { calendarMemoryHash } from "./CalendarModelEvaluation";
 import { useAdminData } from "./useAdminData";
+import RefreshOnlineEvaluation, { type RefreshOnlineStatus } from './RefreshOnlineEvaluation';
 import type { BrandProfile } from "../brand-brief/types";
 import type { Intent, PromptSet, RuleIssue } from "../prompt-generation/types";
 import { OperationRunDetails } from '../operations/OperationLog';
@@ -100,6 +101,7 @@ type RecordedPromptRun = {
 };
 
 type PublishingCase = { id: string; title: string; expected: string; actual: string; passed: boolean };
+type PublishingReference = { recordedAt: string; suites: Record<"schema" | "wordpress" | "mcp", { cases: PublishingCase[] }> };
 
 const publishingDetails = {
   "UC-06": { suite: "schema", label: "Validator JSON-LD, dữ liệu mẫu", limit: "Đối chiếu với nguồn mẫu. Không đo chất lượng sinh JSON-LD bằng model hoặc khả năng hiển thị rich results." },
@@ -162,8 +164,9 @@ const useCases = [
       "Đọc các lần đo Trước và Sau trong tòa soạn: 5 chỉ số, trung bình và độ lệch chuẩn qua các lần chạy.",
       "Chấm bộ phân tích trên 50 câu trả lời hư cấu có nhãn do nhóm kiểm chéo, ngưỡng lượt nhắc 90%.",
       "Lần đo tính cho đề bài chạy trên mini-web: kho Sau chỉ thêm đúng bài đang đo."] },
-  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "Luồng làm mới và duyệt, dữ liệu mẫu offline",
-    tests: ["Kiểm số liệu cũ và liên kết lỗi theo metadata mẫu.",
+  { id: "UC-08", title: "Làm mới bài", domain: "authoring", coverage: "13 ca: 9 logic tự động và 4 model thật trên nguồn cố định",
+    tests: ["Gọi model của server trên bộ ca cố định, chấm dữ kiện/phạm vi theo rubric sau khi model trả kết quả. Nhãn chưa được kiểm chéo.",
+      "Offline: kiểm số liệu cũ và liên kết lỗi theo metadata mẫu.",
       "Kiểm diff toàn bài hoặc phần được chọn, giữ bài trong lúc chờ duyệt.",
       "Kiểm quyền writer/reviewer, lịch sử phiên bản, từ chối và xung đột phiên bản.",
       "Kiểm thiếu bằng chứng và đầu ra model giả lập không hợp lệ."] },
@@ -389,7 +392,10 @@ function EditorialOnlineSummary({ report }: { report: NonNullable<EditorialEvalu
 }
 
 export function Evaluations({ selected = "", onSelect }: { selected?: string; onSelect: (id: string) => void }) {
-  const { data, error, loading, refresh } = useAdminData<{ updatedAt?: string; report: EvalReport | null }>("/admin/evaluations");
+  const { data, error, loading, refresh } = useAdminData<{
+    updatedAt?: string; report: EvalReport | null; publishingReference?: PublishingReference;
+  }>("/admin/evaluations");
+  const refreshOnline = useAdminData<RefreshOnlineStatus>('/admin/evaluations/refresh-online');
   const factCheck = useAdminData<{
     report: { mode: string; total: number; cases: { passed: boolean }[] } | null;
     unavailable: string | null;
@@ -417,12 +423,16 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
   const promptCases = report ? data?.report?.promptGeneration?.cases : undefined;
   const recordedPromptRuns = report ? data?.report?.promptGenerationRecorded?.cases : undefined;
   const offlineReport = report ? data?.report : undefined;
+  const publishingReference = !error ? data?.publishingReference : undefined;
+  const publishingSuite = (suite: "schema" | "wordpress" | "mcp") =>
+    offlineReport?.[suite] ?? publishingReference?.suites[suite];
   const publishing = detail && getPublishingDetails(detail.id);
-  const publishingCases = publishing ? offlineReport?.[publishing.suite]?.cases : undefined;
+  const publishingCases = publishing ? publishingSuite(publishing.suite)?.cases : undefined;
+  const usesPublishingReference = !!publishing && !offlineReport?.[publishing.suite] && !!publishingCases;
   const casesByUseCase: Partial<Record<string, { passed: boolean }[]>> = {
     ...report, "UC-01": promptCases, "UC-05": editorialCases, "UC-09": calendarCases,
     "UC-07": data?.report?.visibilityMentions?.cases,
-    ...Object.fromEntries(Object.entries(publishingDetails).map(([id, { suite }]) => [id, offlineReport?.[suite]?.cases])),
+    ...Object.fromEntries(Object.entries(publishingDetails).map(([id, { suite }]) => [id, publishingSuite(suite)?.cases])),
   };
   const hasDetailResults = detail && casesByUseCase[detail.id]?.length;
   useEffect(() => {
@@ -453,13 +463,13 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           <ExternalLink size={15} aria-hidden="true" /> Mở kho snapshot
         </a>
         <button type="button" className="button button-secondary" disabled={loading || factCheck.loading || editorialOnlineLoading}
-          onClick={() => { refresh(); factCheck.refresh(); refreshEditorialOnline(); setReloads(value => value + 1); }}>
+          onClick={() => { refresh(); factCheck.refresh(); refreshEditorialOnline(); refreshOnline.refresh(); setReloads(value => value + 1); }}>
           <RefreshCw size={15} /> Tải lại
         </button>
       </div>
       {error && <p className="error-inline" role="alert">{error}</p>}
-      {data?.report === null && !error && <p className="role-context">Chưa có báo cáo. Chạy <code>npm run eval</code> rồi tải lại trang.</p>}
-      {report && <p className="role-context">Bảng tổng hợp kết quả trên dữ liệu mẫu. UC-04 và điểm online UC-05 sử dụng lượt chấm model đã lưu.</p>}
+      {data?.report === null && !error && <p className="role-context">Chưa có báo cáo trên máy này. UC-06, UC-10 và UC-11 dùng bản kiểm thử offline đã lưu. Chạy <code>npm run eval</code> để cập nhật kết quả trên máy.</p>}
+      {report && <p className="role-context">Kết quả được ghi rõ theo từng bộ kiểm. UC-04, điểm online UC-05 và lượt online UC-08 sử dụng báo cáo dịch vụ đã lưu; các bộ kiểm ngoại tuyến dùng dữ liệu mẫu.</p>}
       <div className={detail ? "admin-eval-layout has-selection" : "admin-eval-layout"}>
         <div className="table-scroll">
         <table className="article-table account-table admin-report-table">
@@ -467,6 +477,7 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           <tbody>
             {items.map(({ id, title, coverage }) => {
               const cases = casesByUseCase[id];
+              const publishingDetails = getPublishingDetails(id);
               const expanded = selected === id;
               return <tr key={id} className="admin-eval-row" data-selected={expanded || undefined}
                 onClick={() => onSelect(expanded ? "" : id)}>
@@ -487,7 +498,12 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                       ? <><strong>{formatEditorialMetric(editorialOnlineReport.agreement)}</strong> đồng thuận online{editorialOnlineReport.error ? " (chưa hoàn tất)" : ""}</>
                       : editorialOnlineState}</div>
                     {cases?.length ? <div className="editorial-reader-meta">{cases.filter(item => item.passed).length}/{cases.length} khớp luật offline</div> : null}
-                  </> : cases?.length ? `${cases.filter((item) => item.passed).length}/${cases.length} đạt` : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
+                  </> : id === 'UC-08' ? refreshOnline.error ? 'Không tải được kết quả online' : refreshOnline.data?.progress ? 'Đang chạy online…'
+                    : refreshOnline.data?.staleReport ? 'Bộ ca đã đổi, cần chạy lại' : refreshOnline.data?.report ? `${refreshOnline.data.report.passed}/${refreshOnline.data.report.total} ca đạt (logic và model)` : 'Chưa có kết quả 13 ca'
+                  : cases?.length ? <>
+                    <div>{cases.filter((item) => item.passed).length}/{cases.length} đạt</div>
+                    {publishingDetails && !offlineReport?.[publishingDetails.suite] && <div className="editorial-reader-meta">Bản kiểm thử đã lưu</div>}
+                  </> : getPublishingDetails(id) ? loading ? "Đang tải…" : error ? "Không tải được" : "Chưa có kết quả offline" : "Chưa có"}</td>
               </tr>;
             })}
           </tbody>
@@ -503,7 +519,8 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
                 button?.focus();
               }}><X size={17} /></button>
           </div>
-          {detail.id !== "UC-01" && detail.id !== "UC-07" && (hasDetailResults ? data?.updatedAt && <p className="role-context">
+          {usesPublishingReference && publishingReference && <p className="role-context">Bản kiểm thử offline đã lưu: <time dateTime={publishingReference.recordedAt}>{timestamp.format(new Date(publishingReference.recordedAt))}</time>. Dùng khi máy này chưa có kết quả cho UC này.</p>}
+          {!usesPublishingReference && detail.id !== "UC-01" && detail.id !== "UC-07" && detail.id !== "UC-08" && (hasDetailResults ? data?.updatedAt && <p className="role-context">
             Báo cáo offline: <time dateTime={data.updatedAt}>{timestamp.format(new Date(data.updatedAt))}</time>
           </p> : !loading && !error && <p className="role-context">{publishing ? "Chưa có kết quả offline cho UC này. Chạy npm run eval rồi tải lại." : "Chưa có kết quả đánh giá."}</p>)}
           {detail.id !== "UC-01" && detail.id !== "UC-07" && <>
@@ -540,12 +557,9 @@ export function Evaluations({ selected = "", onSelect }: { selected?: string; on
           </p>}
           {detail.id === "UC-09" && !!calendarCases?.length && <CalendarResults cases={calendarCases} />}
           {detail.id === "UC-08" && <>
-            <p className="role-context"><strong>Phụ trách:</strong> wuindapoet</p>
-            <p className="role-context">Dữ liệu mẫu offline, 0 lượt gọi dịch vụ AI. Kiểm hợp đồng đầu ra bằng model giả lập và quyền máy chủ.
-              Có ca duyệt và từ chối snapshot nguồn mới. Chưa đo chất lượng AI thật hoặc kiểm liên kết trực tiếp.</p>
-            {!rows?.length && !loading && !error && <p className="role-context">Chạy npm run eval rồi tải lại để xem kết quả UC08.</p>}
+            <RefreshOnlineEvaluation onUpdated={refreshOnline.refresh}/>
           </>}
-          {!!rows?.length && <>
+          {!!rows?.length && detail.id !== 'UC-08' && <>
             <h3>Kết quả theo ca</h3>
             <div className="table-scroll">
               <table className="article-table account-table admin-report-table">

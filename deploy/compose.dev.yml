@@ -91,11 +91,13 @@ services:
         target: /snapshots
         bind:
           create_host_path: true
+          selinux: z
       - type: bind
         source: ./.local/mini-web-evaluator
         target: /evaluator
         bind:
           create_host_path: true
+          selinux: z
 
 volumes:
   folio_pgdata:

@@ -1,0 +1,137 @@
+{
+  "recordedAt": "2026-12-16T11:55:05.394831+00:00",
+  "mode": "recorded-offline-fixture",
+  "providerCalls": 0,
+  "suites": {
+    "schema": {
+      "cases": [
+        {
+          "id": "faq_verbatim",
+          "title": "FAQ khớp nguyên văn",
+          "expected": "FAQPage giữ nguyên văn câu hỏi và câu trả lời.",
+          "actual": "JSON-LD hợp lệ, 0 lần sửa, 0 trường lệch nguồn mẫu, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "special_characters",
+          "title": "JSON round-trip và escape HTML",
+          "expected": "Đọc lại JSON không đổi nội dung; không đóng thẻ script sớm.",
+          "actual": "JSON-LD hợp lệ, 0 lần sửa, 0 trường lệch nguồn mẫu, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "howto_order",
+          "title": "Bước thật đúng thứ tự",
+          "expected": "HowTo chỉ chứa bước có trong bài, đúng thứ tự.",
+          "actual": "JSON-LD hợp lệ, 0 lần sửa, 0 trường lệch nguồn mẫu, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "no_faq_or_steps",
+          "title": "Không sinh FAQPage hoặc HowTo",
+          "expected": "Chỉ có Article và Organization.",
+          "actual": "JSON-LD hợp lệ, 0 lần sửa, 0 trường lệch nguồn mẫu, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "invented_rating_rejected",
+          "title": "Từ chối rating không nguồn",
+          "expected": "Từ chối rating không có nguồn.",
+          "actual": "JSON-LD bị từ chối, 0 lần sửa, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "invented_rating_repaired",
+          "title": "Sửa theo nguồn, không giữ rating",
+          "expected": "Bản sửa hợp lệ, không có rating, sau đúng một lần sửa.",
+          "actual": "JSON-LD hợp lệ, 1 lần sửa, 0 trường lệch nguồn mẫu, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "missing_brand",
+          "title": "Thiếu metadata bị chặn",
+          "expected": "Từ chối khi thiếu thông tin tác giả và nhà xuất bản.",
+          "actual": "JSON-LD bị từ chối, 0 lần sửa, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "repair_limit",
+          "title": "Từ chối sau tối đa hai lần sửa",
+          "expected": "Từ chối khi vẫn sai sau hai lần sửa.",
+          "actual": "JSON-LD bị từ chối, 2 lần sửa, Khớp điều kiện",
+          "passed": true
+        },
+        {
+          "id": "modified_date",
+          "title": "dateModified lấy từ nguồn",
+          "expected": "dateModified khớp ngày sửa của bài mẫu.",
+          "actual": "JSON-LD hợp lệ, 0 lần sửa, 0 trường lệch nguồn mẫu, Khớp điều kiện",
+          "passed": true
+        }
+      ],
+      "passed": 9,
+      "total": 9
+    },
+    "wordpress": {
+      "cases": [
+        {
+          "id": "confirmation",
+          "title": "Thực thi trước khi xác nhận",
+          "expected": "HTTP 409, 0 lượt ghi",
+          "actual": "HTTP 409, 0 lượt ghi",
+          "passed": true
+        },
+        {
+          "id": "lost-response",
+          "title": "WordPress giả lập nhận ghi nhưng mất phản hồi",
+          "expected": "uncertain",
+          "actual": "uncertain",
+          "passed": true
+        },
+        {
+          "id": "reconcile",
+          "title": "Đối soát sau khi mất phản hồi",
+          "expected": "succeeded, tổng 1 lượt ghi giả lập",
+          "actual": "succeeded, tổng 1 lượt ghi giả lập",
+          "passed": true
+        }
+      ],
+      "passed": 3,
+      "total": 3
+    },
+    "mcp": {
+      "cases": [
+        {
+          "id": "tools",
+          "title": "Liệt kê công cụ qua stdio",
+          "expected": "Đúng 5 công cụ theo hợp đồng",
+          "actual": "check_similarity\nfetch_url\nkb_search\nvalidate_schema\nwp_create_draft",
+          "passed": true
+        },
+        {
+          "id": "resources",
+          "title": "Liệt kê tài nguyên và đọc hồ sơ thương hiệu mẫu",
+          "expected": "Đúng 3 tài nguyên; đọc được brand",
+          "actual": "allowlist\nbrand\nstyle-guide\n\nĐọc được brand",
+          "passed": true
+        },
+        {
+          "id": "search",
+          "title": "Gọi kb_search từ MCP client",
+          "expected": "Trả đoạn trích từ kho nguồn mẫu",
+          "actual": "Có đoạn trích",
+          "passed": true
+        },
+        {
+          "id": "draft-denied",
+          "title": "Scope read gọi wp_create_draft",
+          "expected": "Bị từ chối với mã forbidden",
+          "actual": "forbidden",
+          "passed": true
+        }
+      ],
+      "passed": 4,
+      "total": 4
+    }
+  }
+}

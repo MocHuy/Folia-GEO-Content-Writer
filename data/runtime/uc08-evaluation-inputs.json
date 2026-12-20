@@ -1,0 +1,64 @@
+{
+  "version": 2,
+  "label": "13 ca UC08: 9 kiểm logic tự động và 4 gọi model; nhãn nội dung chưa kiểm chéo",
+  "source": {
+    "id": "who-history-excerpt",
+    "title": "WHO History: trích đoạn đối chứng",
+    "originalUrl": "https://www.who.int/about/history",
+    "origin": "web",
+    "textScope": "curated-excerpt",
+    "usageBasis": "Short attributed excerpt for evaluation; not the full web page.",
+    "captureMethod": "Trích đoạn ngắn đối chiếu thủ công ngày 16/12/2026; không tải lại khi chạy model.",
+    "content": "WHO’s Constitution came into force on 7 April 1948 – a date we now celebrate every year as World Health Day."
+  },
+  "cases": [
+    {
+      "id": "uc08-date",
+      "title": "Sửa năm sai",
+      "scope": "selected",
+      "paragraphs": [
+        "Hiến chương WHO có hiệu lực vào ngày 7 tháng 4 năm 1950."
+      ],
+      "selected": [
+        "content.0.paragraphs.0"
+      ],
+      "instruction": "Đối chiếu với nguồn. Sửa dữ kiện sai, giữ nguyên văn nếu đúng. Không thêm thông tin ngoài nguồn."
+    },
+    {
+      "id": "uc08-all",
+      "title": "Làm mới toàn bài",
+      "scope": "all",
+      "paragraphs": [
+        "Hiến chương WHO có hiệu lực vào ngày 7 tháng 4 năm 1960.",
+        "Ngày này không liên quan đến Ngày Sức khỏe Thế giới."
+      ],
+      "selected": [],
+      "instruction": "Đối chiếu toàn bài với nguồn và sửa dữ kiện không đúng. Giữ thông tin đúng, không thêm dữ kiện ngoài nguồn."
+    },
+    {
+      "id": "uc08-keep",
+      "title": "Giữ đoạn đã đúng",
+      "scope": "selected",
+      "paragraphs": [
+        "Hiến chương WHO có hiệu lực vào ngày 7 tháng 4 năm 1948. Ngày này được kỷ niệm hằng năm là Ngày Sức khỏe Thế giới."
+      ],
+      "selected": [
+        "content.0.paragraphs.0"
+      ],
+      "instruction": "Kiểm tra đoạn theo nguồn. Nếu mọi thông tin đã đúng, giữ nguyên văn, không chỉnh văn phong. Chỉ thay đổi khi phát hiện dữ kiện sai."
+    },
+    {
+      "id": "uc08-scope",
+      "title": "Chỉ sửa phần chọn",
+      "scope": "selected",
+      "paragraphs": [
+        "Hiến chương WHO có hiệu lực vào ngày 7 tháng 4 năm 1950.",
+        "Ngày này được kỷ niệm hằng năm là Ngày Sức khỏe Thế giới."
+      ],
+      "selected": [
+        "content.0.paragraphs.0"
+      ],
+      "instruction": "Đối chiếu và sửa dữ kiện trong đoạn được chọn. Không sửa các phần ngoài phạm vi, không bổ sung dữ kiện ngoài nguồn."
+    }
+  ]
+}

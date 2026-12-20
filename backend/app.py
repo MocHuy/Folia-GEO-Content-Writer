@@ -193,6 +193,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     from .domains.editorial.calendar_model_eval import CalendarModelEvaluation
     from .domains.editorial.evaluation import EditorialEvaluation
     app.state.editorial_evaluation = EditorialEvaluation(ai_client)
+    from .domains.authoring.online_evaluation import RefreshOnlineEvaluation
+    app.state.refresh_online_evaluation = RefreshOnlineEvaluation(ai_client, store)
     app.state.calendar_model_evaluation = CalendarModelEvaluation(ai_client)
     from backend.domains.brand.evaluation.runner import BrandModelEvaluation
     app.state.brand_model_evaluation = BrandModelEvaluation(ai_client, embedding_factory=embedding_factory)

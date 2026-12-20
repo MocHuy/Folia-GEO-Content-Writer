@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, Request
 
 from ..errors import ApiError
-from ...paths import EVAL_REPORT
+from ...paths import EVAL_REPORT, ROOT
 from ...llm.usage_log import CALL_STATUSES, RANGES, parse_cursor
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -115,6 +115,21 @@ def editorial_status(request: Request):
     return request.app.state.editorial_evaluation.status()
 
 
+@router.get('/evaluations/refresh-online')
+def refresh_online_status(request: Request):
+    return request.app.state.refresh_online_evaluation.status()
+
+
+@router.post('/evaluations/refresh-online', status_code=202)
+async def start_refresh_online(request: Request, background_tasks: BackgroundTasks):
+    from .dependencies import parse_body
+    body = await parse_body(request, max_size=12000)
+    job = request.app.state.refresh_online_evaluation
+    run = job.reserve(body, request.state.user['username'])
+    background_tasks.add_task(job.run, run)
+    return {'started': True, 'runId': run['id']}
+
+
 @router.post("/evaluations/editorial-model", status_code=202)
 def start_editorial_evaluation(request: Request, background_tasks: BackgroundTasks):
     job = request.app.state.editorial_evaluation
@@ -154,6 +169,27 @@ def start_calendar_model_evaluation(request: Request, background_tasks: Backgrou
     return {"started": True}
 
 
+def publishing_reference():
+    """Saved evaluator output for display only, never an agent/retriever input."""
+    try:
+        saved = json.loads((ROOT / 'evals/publishing/recorded-offline.json').read_text(encoding='utf-8'))
+        datetime.fromisoformat(saved['recordedAt'])
+        if saved['mode'] != 'recorded-offline-fixture' or saved['providerCalls'] != 0:
+            raise ValueError('Invalid reference mode')
+        suites = {}
+        for name in ('schema', 'wordpress', 'mcp'):
+            rows = saved['suites'][name]['cases']
+            if not isinstance(rows, list) or not rows or not all(
+                isinstance(row, dict) and all(isinstance(row.get(key), kind)
+                    for key, kind in PUBLISHING_CASE_FIELDS.items()) for row in rows
+            ):
+                raise ValueError('Invalid reference cases')
+            suites[name] = {'cases': [{key: row[key] for key in PUBLISHING_CASE_FIELDS} for row in rows]}
+        return {'recordedAt': saved['recordedAt'], 'suites': suites}
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ApiError(503, 'Chưa đọc được bản kiểm thử offline đã lưu.') from None
+
+
 @router.get("/evaluations")
 def evaluations():
     try:
@@ -161,7 +197,7 @@ def evaluations():
             report = json.load(report_file)
             modified = os.fstat(report_file.fileno()).st_mtime
     except FileNotFoundError:
-        return {"report": None}
+        return {"report": None, "publishingReference": publishing_reference()}
     except (OSError, ValueError):
         raise ApiError(503, "Chưa đọc được báo cáo eval offline.") from None
     if not isinstance(report, dict) or report.get("providerCalls") != 0 or not all(
@@ -246,6 +282,7 @@ def evaluations():
     return {
         "updatedAt": datetime.fromtimestamp(modified, timezone.utc).isoformat(),
         "report": result,
+        "publishingReference": publishing_reference(),
     }
 
 
