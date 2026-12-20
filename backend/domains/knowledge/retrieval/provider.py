@@ -393,6 +393,33 @@ def _cached_upstage_provider(
         return provider
 
 
+def embedding_cache_stats() -> Dict[str, Any]:
+    """Return aggregate cache telemetry across active Upstage embedding clients."""
+    with _UPSTAGE_PROVIDER_LOCK:
+        providers = list(_UPSTAGE_PROVIDERS.values())
+    q_entries = 0
+    p_entries = 0
+    hits = 0
+    misses = 0
+    for provider in providers:
+        st = provider.cache_stats()
+        q_entries += st["queryEntries"]
+        p_entries += st["passageEntries"]
+        hits += st["hits"]
+        misses += st["misses"]
+    configured = os.environ.get("EMBEDDING_PROVIDER", "").strip().lower()
+    if not configured:
+        configured = "upstage" if os.environ.get("UPSTAGE_API_KEY", "").strip() else "mock"
+    return {
+        "provider": configured,
+        "activeUpstageClients": len(providers),
+        "queryEntries": q_entries,
+        "passageEntries": p_entries,
+        "hits": hits,
+        "misses": misses,
+    }
+
+
 class EmbeddingProviderFactory:
     """Factory to create embedding providers from environment or explicit config."""
 

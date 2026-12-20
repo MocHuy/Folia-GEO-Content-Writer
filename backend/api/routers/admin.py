@@ -110,6 +110,23 @@ def agents(request: Request):
     }
 
 
+@router.get("/system-metrics")
+def system_metrics(request: Request):
+    """Live CPU, RAM, disk, Supabase pool, AI queue, rate-limit, and per-route latency snapshot."""
+    from backend.domains.knowledge.retrieval.provider import embedding_cache_stats
+    from backend.storage.pg_pool import pg_pool_metrics
+
+    state = request.app.state
+    ai_queue_stats = state.ai_queue.stats() if getattr(state, "ai_queue", None) else {}
+    rate_stats = state.rate_limiter.stats() if getattr(state, "rate_limiter", None) else {}
+    return state.system_metrics.snapshot(
+        pg_pool=pg_pool_metrics(),
+        ai_queue=ai_queue_stats,
+        rate_limit=rate_stats,
+        embedding_cache=embedding_cache_stats(),
+    )
+
+
 @router.get("/evaluations/editorial-model")
 def editorial_status(request: Request):
     return request.app.state.editorial_evaluation.status()

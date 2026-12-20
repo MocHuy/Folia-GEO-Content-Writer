@@ -118,6 +118,17 @@ def test_multiprocess_store_sync_and_non_conflicting_concurrent_writes(tmp_path)
     ids_b = {a["id"] for a in proc_b.state["articles"]}
     assert "from-worker-b" in ids_b and "from-web-a" in ids_b
 
+    # Conflicting edit on the SAME article MUST still raise ApiError(409) to protect edits
+    target_b = next(a for a in proc_b.state["articles"] if a["id"] == "from-web-a")
+    target_b["title"] = "Sửa từ worker"
+    proc_b.save()
+
+    target_a = next(a for a in proc_a.state["articles"] if a["id"] == "from-web-a")
+    target_a["title"] = "Sửa xung đột từ web"
+    with pytest.raises(ApiError) as exc:
+        proc_a.save()
+    assert exc.value.status == 409
+
 
 def test_runtime_tick_respects_ai_queue_concurrency_limit(tmp_path, monkeypatch):
     store = Store(str(tmp_path / "rt.sqlite3"))

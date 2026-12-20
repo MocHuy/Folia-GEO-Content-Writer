@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import time
 from contextlib import asynccontextmanager, ExitStack
 from urllib.parse import urlparse
 
@@ -51,12 +52,17 @@ def _seed_b04_trial_if_empty(b04):
 def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_seconds=1.1, wordpress_config=None,
                wordpress_transport=None, research_client=None, brief_client=None, embedding_factory=None,
                initial_state=None, newsroom_id='default', operation_journal=None, *, usage_log=None, web_security=None,
-               seed_default_accounts=True, ai_queue=None, run_embedded_worker=None):
+               seed_default_accounts=True, ai_queue=None, run_embedded_worker=None, rate_limiter=None,
+               system_metrics=None):
     store = get_workspace_store(data_file, initial_state=initial_state)
     store.newsroom_id = newsroom_id
     from backend.core.ai_queue import AIJobQueue
+    from backend.core.system_metrics import SystemMetrics
+    from backend.security.rate_limit import SlidingWindowRateLimiter, max_request_bytes
     shared_queue = ai_queue if ai_queue is not None else AIJobQueue(store)
     store.ai_queue = shared_queue
+    metrics = system_metrics if system_metrics is not None else SystemMetrics()
+    limiter = rate_limiter if rate_limiter is not None else SlidingWindowRateLimiter()
     embedded_worker = (
         run_embedded_worker
         if run_embedded_worker is not None
@@ -151,9 +157,14 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                         record_workflow_error({"code": "visibility_worker_failed"})
 
         async def journal_worker():
+            ticks = 0
+            metrics.sample_history()
             while True:
                 await asyncio.sleep(2)
                 await asyncio.to_thread(journal.flush)
+                ticks += 1
+                if ticks % 8 == 0:
+                    metrics.sample_history()
 
         tasks = [asyncio.create_task(journal_worker())]
         if embedded_worker:
@@ -179,6 +190,8 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     app.state.tick = workspace_tick
     app.state.ai_queue = shared_queue
+    app.state.system_metrics = metrics
+    app.state.rate_limiter = limiter
     app.state.error_log = error_log
     app.state.operations = journal
     app.state.usage_log = usage_log
@@ -231,26 +244,57 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
 
     @app.middleware("http")
     async def boundaries(request, call_next):
+        started = time.monotonic()
+
+        def _record_http(resp):
+            path = request.url.path
+            if not path.startswith(("/api/", "/preview/")):
+                return resp
+            route_obj = request.scope.get("route")
+            route_path = getattr(route_obj, "path", None)
+            if not route_path:
+                route_path = re.sub(r"/[0-9a-fA-F-]{8,}", "/{id}", path)
+            elapsed_ms = (time.monotonic() - started) * 1000.0
+            raw_len = resp.headers.get("content-length")
+            if raw_len and raw_len.isdigit():
+                resp_bytes = int(raw_len)
+            else:
+                resp_bytes = len(getattr(resp, "body", b"") or b"")
+            metrics.record_request(f"{request.method} {route_path}", resp.status_code, elapsed_ms, resp_bytes)
+            return resp
+
         try:
             app.state.web_security.check_mutation(request)
         except (ApiError, ValueError) as error:
-            return JSONResponse({'error': error.message if isinstance(error, ApiError) else 'Tên miền không hợp lệ.'}, status_code=403)
+            return _record_http(JSONResponse(
+                {'error': error.message if isinstance(error, ApiError) else 'Tên miền không hợp lệ.'},
+                status_code=403,
+            ))
+
+        if request.method in ("POST", "PUT", "PATCH"):
+            raw_cl = request.headers.get("content-length", "").strip()
+            if raw_cl.isdigit() and int(raw_cl) > max_request_bytes():
+                return _record_http(JSONResponse(
+                    {"error": "Dữ liệu gửi lên vượt quá giới hạn kích thước cho phép."},
+                    status_code=413,
+                ))
+
         with ExitStack() as scope:
             if request.url.path.startswith("/api/") and request.url.path not in (
                 "/api/health", "/api/auth/login", "/api/auth/register", "/api/auth/me", "/api/auth/reset-password", "/api/auth/check", "/api/auth/otp", "/api/auth/invitation"
             ):
-                user = auth.user(request.cookies.get(COOKIE))
+                user = await asyncio.to_thread(auth.user, request.cookies.get(COOKIE))
                 if not user:
-                    return JSONResponse({"error": "Vui lòng đăng nhập."}, status_code=401)
+                    return _record_http(JSONResponse({"error": "Vui lòng đăng nhập."}, status_code=401))
                 try:
-                    user = auth.request_user(user)
+                    user = await asyncio.to_thread(auth.request_user, user)
                     newsroom_id = request.headers.get("X-Folio-Newsroom")
                     if not newsroom_id and re.fullmatch(r"/api/articles/[^/]+/preview", request.url.path):
                         newsroom_id = request.query_params.get("newsroom")
                     if request.url.path == "/api/wordpress/callback" and not newsroom_id:
                         newsroom_id = request.cookies.get("folio_oauth_newsroom")
                     if newsroom_id and not request.url.path.startswith(("/api/auth/", "/api/newsrooms", "/api/admin/", "/api/operations")):
-                        membership = newsrooms.membership(user["username"], newsroom_id)
+                        membership = await asyncio.to_thread(newsrooms.membership, user["username"], newsroom_id)
                         request.state.services = await asyncio.to_thread(scope.enter_context, newsroom_services.use(newsroom_id))
                         newsroom_role = membership["role"]
                         role = newsroom_role
@@ -262,13 +306,31 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                                 "newsroomOwner": membership["owner"]}
                     authorize(user, request.url.path[5:], request.method)
                 except ApiError as error:
-                    return JSONResponse({"error": error.message}, status_code=error.status)
+                    return _record_http(JSONResponse({"error": error.message}, status_code=error.status))
                 request.state.user = user
+
+            if request.url.path.startswith("/api/") and request.url.path != "/api/health":
+                req_user = getattr(request.state, "user", None)
+                if req_user and req_user.get("username"):
+                    rl_key = f"u:{req_user['username']}"
+                else:
+                    client_host = request.client.host if request.client else "local"
+                    rl_key = f"ip:{client_host}"
+                category, limit = limiter.limit_for_request(request.method, request.url.path)
+                allowed, retry_after = limiter.check(rl_key, category, limit)
+                if not allowed:
+                    return _record_http(JSONResponse(
+                        {"error": "Bạn gửi yêu cầu quá nhanh. Vui lòng thử lại sau giây lát.", "retryAfter": retry_after},
+                        status_code=429,
+                        headers={"Retry-After": str(retry_after)},
+                    ))
+
             try:
                 response = await call_next(request)
             except Exception:
                 # Record before releasing the tenant so delete cannot race this journal write.
                 record_api_error(request, 500)
+                metrics.record_request(f"{request.method} {request.url.path}", 500, (time.monotonic() - started) * 1000.0, 0)
                 raise
             if response.status_code >= 500:
                 record_api_error(request, response.status_code)
@@ -277,7 +339,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
         response.headers["Cache-Control"] = "no-store"
         if app.state.web_security.secure_cookie(request):
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
-        return response
+        return _record_http(response)
 
     register_auth_routes(app, auth)
     from backend.domains.newsroom.service import NewsroomServices, register_newsroom_routes

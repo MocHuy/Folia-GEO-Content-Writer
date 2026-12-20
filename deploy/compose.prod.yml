@@ -6,14 +6,40 @@ x-logs: &logs
     max-size: 10m
     max-file: "3"
 
+x-backend-env: &backend-env
+  FOLIA_ENV: production
+  HOST: 0.0.0.0
+  PORT: "3001"
+  DATABASE_URL: ${DATABASE_URL:-postgresql://folia@postgres:5432/folia}
+  PGPASSWORD: ${POSTGRES_PASSWORD:-}
+  PUBLIC_ORIGIN: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
+  FOLIA_PUBLIC_URL: ${FOLIA_PUBLIC_URL:-https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}}
+  ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+  TRUSTED_PROXY_IPS: 172.30.19.10
+  WORDPRESS_REDIRECT_URI: ${WORDPRESS_REDIRECT_URI:-https://${PUBLIC_DOMAIN}/api/wordpress/callback}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-upstage}
+  EMBEDDING_DEVICE: cpu
+  FOLIA_PG_POOL_MAX: ${FOLIA_PG_POOL_MAX:-10}
+  FOLIA_AI_MAX_CONCURRENT: ${FOLIA_AI_MAX_CONCURRENT:-4}
+  FOLIA_AI_MAX_PER_USER: ${FOLIA_AI_MAX_PER_USER:-2}
+  FOLIA_RATE_LIMIT_ENABLED: ${FOLIA_RATE_LIMIT_ENABLED:-1}
+  FOLIA_RUN_EMBEDDED_WORKER: ${FOLIA_RUN_EMBEDDED_WORKER:-true}
+  HF_HOME: /app/.local/huggingface
+  OMP_NUM_THREADS: "1"
+  MKL_NUM_THREADS: "1"
+  TOKENIZERS_PARALLELISM: "false"
+
 services:
+  # Optional local PostgreSQL fallback (only started with: --profile local-db).
+  # Default production uses external Supabase PostgreSQL via DATABASE_URL in .env.production.
   postgres:
     image: postgres:16
+    profiles: ["local-db"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: folia
       POSTGRES_DB: folia
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -32,33 +58,38 @@ services:
     restart: unless-stopped
     init: true
     env_file: .env.production
-    environment:
-      FOLIA_ENV: production
-      HOST: 0.0.0.0
-      PORT: "3001"
-      DATABASE_URL: postgresql://folia@postgres:5432/folia
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-      PUBLIC_ORIGIN: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
-      FOLIA_PUBLIC_URL: https://${PUBLIC_DOMAIN:?Set PUBLIC_DOMAIN}
-      TRUSTED_PROXY_IPS: 172.30.19.10
-      WORDPRESS_REDIRECT_URI: https://${PUBLIC_DOMAIN}/api/wordpress/callback
-      EMBEDDING_DEVICE: cpu
-      HF_HOME: /app/.local/huggingface
-      OMP_NUM_THREADS: "1"
-      MKL_NUM_THREADS: "1"
-      TOKENIZERS_PARALLELISM: "false"
+    environment: *backend-env
     volumes:
       - runtime_data:/app/.local
-    depends_on:
-      postgres:
-        condition: service_healthy
     healthcheck:
       test: [CMD, curl, --fail, --silent, http://127.0.0.1:3001/api/health]
       interval: 15s
       timeout: 5s
-      start_period: 300s
+      start_period: 60s
       retries: 5
-    mem_limit: 5g
+    mem_limit: 3g
+    security_opt: [no-new-privileges:true]
+    logging: *logs
+    networks: [app]
+
+  # Optional standalone AI worker (start with: --profile split-worker
+  # and set FOLIA_RUN_EMBEDDED_WORKER=false in .env.production; split FOLIA_PG_POOL_MAX across processes, e.g. 6 + 4).
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile.backend
+    profiles: ["split-worker"]
+    command: ["python", "-m", "backend.worker"]
+    restart: unless-stopped
+    init: true
+    env_file: .env.production
+    environment:
+      <<: *backend-env
+      FOLIA_PG_POOL_MAX: ${FOLIA_WORKER_PG_POOL_MAX:-4}
+      FOLIA_RUN_EMBEDDED_WORKER: "false"
+    volumes:
+      - runtime_data:/app/.local
+    mem_limit: 2g
     security_opt: [no-new-privileges:true]
     logging: *logs
     networks: [app]

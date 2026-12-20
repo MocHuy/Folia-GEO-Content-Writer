@@ -134,7 +134,11 @@ class Store:
             return True
 
     def _merge_concurrent_db_state(self, db, base_fp):
-        """Merge local diff (base_fp -> self.state) onto the latest DB state from another process."""
+        """Merge strictly non-conflicting local diff (base_fp -> self.state) onto latest DB state.
+
+        Raises ApiError(409) when the caller has no local diff (stale blind save) or when
+        both processes modified the same top-level key or the same article/source ID.
+        """
         latest = {key: json.loads(value) for key, value in db.execute("SELECT key, value FROM workspace_meta")}
         latest["articles"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM articles ORDER BY position")]
         latest["sources"] = [json.loads(row[0]) for row in db.execute("SELECT data FROM sources ORDER BY position")]
@@ -142,15 +146,37 @@ class Store:
         latest_fp = self._fingerprints(latest)
         local_fp = self._fingerprints(self.state)
 
+        local_meta_changed = {
+            k for k in (set(local_fp) | set(base_fp)) - {"articles", "sources"}
+            if local_fp.get(k) != base_fp.get(k)
+        }
+        remote_meta_changed = {
+            k for k in (set(latest_fp) | set(base_fp)) - {"articles", "sources"}
+            if latest_fp.get(k) != base_fp.get(k)
+        }
+        if local_meta_changed & remote_meta_changed:
+            raise ApiError(409, "Workspace đã thay đổi từ tiến trình khác.")
+
+        local_table_changed = {}
+        for table in ("articles", "sources"):
+            base_map = base_fp.get(table, {})
+            local_map = local_fp.get(table, {})
+            latest_map = latest_fp.get(table, {})
+            l_changed = {i for i in set(base_map) | set(local_map) if local_map.get(i) != base_map.get(i)}
+            r_changed = {i for i in set(base_map) | set(latest_map) if latest_map.get(i) != base_map.get(i)}
+            if l_changed & r_changed:
+                raise ApiError(409, "Workspace đã thay đổi từ tiến trình khác.")
+            local_table_changed[table] = l_changed
+
+        if not local_meta_changed and not any(local_table_changed.values()):
+            raise ApiError(409, "Workspace đã thay đổi từ tiến trình khác.")
+
         merged = copy.deepcopy(latest)
-        for key in set(local_fp) | set(base_fp):
-            if key in ("articles", "sources"):
-                continue
-            if local_fp.get(key) != base_fp.get(key):
-                if key in self.state:
-                    merged[key] = copy.deepcopy(self.state[key])
-                else:
-                    merged.pop(key, None)
+        for key in local_meta_changed:
+            if key in self.state:
+                merged[key] = copy.deepcopy(self.state[key])
+            else:
+                merged.pop(key, None)
 
         for table in ("articles", "sources"):
             base_map = base_fp.get(table, {})
@@ -164,8 +190,8 @@ class Store:
                 latest_items = [item for item in latest_items if item["id"] not in removed_ids]
                 latest_by_id = {item["id"]: idx for idx, item in enumerate(latest_items)}
             # Apply additions & edits made locally since last save/load
-            for item_id, fp in local_map.items():
-                if fp != base_map.get(item_id):
+            for item_id in local_table_changed[table]:
+                if item_id in local_items:
                     updated_item = copy.deepcopy(local_items[item_id])
                     if item_id in latest_by_id:
                         latest_items[latest_by_id[item_id]] = updated_item

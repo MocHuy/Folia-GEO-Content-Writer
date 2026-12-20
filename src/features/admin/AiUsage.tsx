@@ -85,12 +85,183 @@ function Trends({ report }: { report: UsageReport }) {
   </div>;
 }
 
+type EndpointMetric = {
+  route: string;
+  requests: number;
+  errors: number;
+  notModified304: number;
+  rateLimited429: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  maxMs: number;
+  totalKb: number;
+  avgKb: number;
+};
+
+type SystemMetricsSnapshot = {
+  uptimeSeconds: number;
+  cpu: {
+    cores: number;
+    processCpuPct: number;
+    processSingleCorePct?: number;
+    hostCpuPct: number | null;
+    loadAvg: { m1: number; m5: number; m15: number } | null;
+  };
+  memory: {
+    processRssMb: number;
+    totalMb?: number;
+    usedMb?: number;
+    usedPct?: number;
+  };
+  disk: {
+    totalGb?: number;
+    freeGb?: number;
+    usedPct?: number;
+  };
+  http: {
+    totalRequests: number;
+    totalErrors: number;
+    errorRatePct: number;
+    totalMb: number;
+    topEndpoints: EndpointMetric[];
+  };
+  pgPool: {
+    poolCount?: number;
+    maxSize?: number;
+    created?: number;
+    active?: number;
+    idle?: number;
+    waiters?: number;
+    avgWaitMs?: number;
+    avgCheckoutMs?: number;
+  };
+  aiQueue: {
+    queued?: number;
+    running?: number;
+    maxConcurrent?: number;
+    maxPerUser?: number;
+  };
+  rateLimit: {
+    enabled?: boolean;
+    blockedTotal?: number;
+    apiRpm?: number;
+    aiRpm?: number;
+  };
+  embeddingCache: {
+    provider?: string;
+    hits?: number;
+    misses?: number;
+    queryEntries?: number;
+    passageEntries?: number;
+  };
+};
+
+function formatUptime(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (hours > 0) return `${hours} giờ ${mins} phút`;
+  return `${mins} phút`;
+}
+
+function SystemMetricsPanel({ metrics }: { metrics: SystemMetricsSnapshot }) {
+  const hostCpu = metrics.cpu.hostCpuPct !== null && metrics.cpu.hostCpuPct !== undefined
+    ? `${metrics.cpu.hostCpuPct.toFixed(1)}%`
+    : "Chưa có";
+  const loadNote = metrics.cpu.loadAvg
+    ? `Load: ${metrics.cpu.loadAvg.m1}, ${metrics.cpu.loadAvg.m5}, ${metrics.cpu.loadAvg.m15} (${metrics.cpu.cores} vCPU)`
+    : `${metrics.cpu.cores} vCPU`;
+  const memValue = metrics.memory.usedPct !== undefined
+    ? `${metrics.memory.usedPct.toFixed(1)}%`
+    : `${metrics.memory.processRssMb.toFixed(0)} MB`;
+  const memNote = metrics.memory.totalMb
+    ? `Tiến trình ${metrics.memory.processRssMb.toFixed(0)} MB, máy chủ ${metrics.memory.usedMb?.toFixed(0) ?? 0}/${metrics.memory.totalMb.toFixed(0)} MB`
+    : `RSS tiến trình: ${metrics.memory.processRssMb.toFixed(0)} MB`;
+  const poolActive = metrics.pgPool.active ?? 0;
+  const poolCreated = metrics.pgPool.created ?? 0;
+  const poolMax = metrics.pgPool.maxSize ?? 10;
+  const aiRunning = metrics.aiQueue.running ?? 0;
+  const aiQueued = metrics.aiQueue.queued ?? 0;
+  const aiMax = metrics.aiQueue.maxConcurrent ?? 4;
+  const embHits = metrics.embeddingCache.hits ?? 0;
+  const embTotal = embHits + (metrics.embeddingCache.misses ?? 0);
+  const embHitRate = embTotal > 0 ? `${Math.round((embHits / embTotal) * 100)}%` : "Chưa có";
+
+  const cards = [
+    {
+      label: "CPU máy chủ",
+      value: hostCpu,
+      note: `Tiến trình backend: ${metrics.cpu.processCpuPct.toFixed(1)}%. ${loadNote}`,
+      alert: (metrics.cpu.hostCpuPct ?? 0) >= 80,
+    },
+    {
+      label: "Bộ nhớ và ổ đĩa",
+      value: memValue,
+      note: `${memNote}${metrics.disk.freeGb !== undefined ? `. Ổ đĩa trống: ${metrics.disk.freeGb.toFixed(1)} GB` : ""}`,
+      alert: (metrics.memory.usedPct ?? 0) >= 85,
+    },
+    {
+      label: "Kết nối PostgreSQL và hàng đợi AI",
+      value: `${poolActive}/${poolMax} kết nối`,
+      note: `Đã mở ${poolCreated}, chờ ${metrics.pgPool.waiters ?? 0}. AI chạy ${aiRunning}/${aiMax}, đang chờ ${aiQueued}.`,
+      alert: (metrics.pgPool.waiters ?? 0) > 0,
+    },
+    {
+      label: "Lưu lượng API và cache",
+      value: `${usageNumber(metrics.http.totalRequests)} req`,
+      note: `Tổng ${metrics.http.totalMb.toFixed(2)} MB, lỗi ${metrics.http.errorRatePct.toFixed(2)}%, giới hạn tốc độ chặn ${metrics.rateLimit.blockedTotal ?? 0}. Embedding (${metrics.embeddingCache.provider ?? "mock"}): cache hit ${embHitRate}.`,
+      alert: metrics.http.errorRatePct >= 1,
+    },
+  ];
+
+  const topRoutes = metrics.http.topEndpoints.slice(0, 8);
+
+  return <section className="admin-usage-panel admin-usage-recent" aria-label="Tài nguyên máy chủ và hiệu năng">
+    <h2>Tài nguyên máy chủ và hiệu năng (hoạt động {formatUptime(metrics.uptimeSeconds)})</h2>
+    <dl className="admin-usage-summary">
+      {cards.map((item) => <div key={item.label}>
+        <dt>{item.label}</dt>
+        <dd className={item.alert ? "usage-error" : undefined}>{item.value}</dd>
+        <dd className="admin-usage-kpi-note">{item.note}</dd>
+      </div>)}
+    </dl>
+    {topRoutes.length > 0 && <table className="admin-usage-data-table">
+      <thead>
+        <tr>
+          <th scope="col">Endpoint</th>
+          <th scope="col" className="usage-numeric">Lượt gọi</th>
+          <th scope="col" className="usage-numeric">p95 (ms)</th>
+          <th scope="col" className="usage-numeric">TB (KB)</th>
+          <th scope="col" className="usage-numeric">304</th>
+          <th scope="col" className="usage-numeric">Lỗi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {topRoutes.map((row) => <tr key={row.route}>
+          <th scope="row"><code>{row.route}</code></th>
+          <td className="usage-numeric">{usageNumber(row.requests)}</td>
+          <td className="usage-numeric">{row.p95Ms.toFixed(1)}</td>
+          <td className="usage-numeric">{row.avgKb.toFixed(1)}</td>
+          <td className="usage-numeric">{usageNumber(row.notModified304)}</td>
+          <td className={`usage-numeric${row.errors > 0 ? " usage-error" : ""}`}>{usageNumber(row.errors)}</td>
+        </tr>)}
+      </tbody>
+    </table>}
+  </section>;
+}
+
 export function AiUsage({ range, onRange }: RangeProps) {
   const offset = -new Date().getTimezoneOffset();
   const { data, error, loading, refresh } = useAdminData<UsageReport>(`/admin/usage?range=${range}&tz=${offset}`);
+  const { data: sysMetrics, refresh: refreshMetrics } = useAdminData<SystemMetricsSnapshot>("/admin/system-metrics");
   const report = data?.range === range && !error ? data : undefined;
   const singleModel = report?.byModel.length === 1 ? report.byModel[0] : undefined;
   const timezone = `UTC${offset >= 0 ? "+" : "-"}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, "0")}:${String(Math.abs(offset) % 60).padStart(2, "0")}`;
+  const handleRefresh = () => {
+    refresh();
+    refreshMetrics();
+  };
   return <section className="admin-usage" aria-label="Sử dụng AI">
     <PageHeading title="Sử dụng AI" />
     <div className="admin-usage-toolbar">
@@ -98,7 +269,7 @@ export function AiUsage({ range, onRange }: RangeProps) {
       <span className="admin-usage-note" role="status">{loading || (!report && !error) ? "Đang tải thống kê…" : report &&
         <>Cập nhật lúc <time dateTime={report.toAt}>{fullMoment(report.toAt)}</time></>}</span>
       <a className="button button-primary" href={logHref}>Nhật ký lượt gọi</a>
-      <UsageRefresh loading={loading} onRefresh={refresh} />
+      <UsageRefresh loading={loading} onRefresh={handleRefresh} />
     </div>
     {error && <p className="error-inline" role="alert">{error}</p>}
     {report && <>
@@ -113,5 +284,6 @@ export function AiUsage({ range, onRange }: RangeProps) {
         {report.recent.length ? <UsageCallTable calls={report.recent} compact /> : <p className="admin-usage-empty">Chưa có nhật ký trong khoảng này.</p>}
       </section>
     </>}
+    {sysMetrics && <SystemMetricsPanel metrics={sysMetrics} />}
   </section>;
 }
