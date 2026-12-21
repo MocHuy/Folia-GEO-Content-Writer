@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 from uuid import uuid4
 
 from ..paths import ROOT
@@ -127,14 +128,43 @@ def outline_article(article, call, *, topic=None, observe=None):
 
 
 def materialize_draft(raw, sources):
+    from .evidence_assessment import number_tokens
+
     ids = [s['id'] for s in sources]
+    chunk_quotes = {
+        (s['id'], c['id']): c.get('quote', '')
+        for s in sources
+        for c in s.get('chunks', [])
+    }
     citations = []
 
     def render(block, location):
         refs = block['citations']
         citations.extend({**r, 'location': location} for r in refs)
         markers = ' '.join(f'[{ids.index(sid) + 1}]' for sid in dict.fromkeys(r['sourceId'] for r in refs))
-        return (clean(block['text']) + ' ' + markers).strip()
+        text = clean(block['text'])
+        if not refs or not text:
+            return (text + ' ' + markers).strip()
+        sentences = re.split(r'(?<=[.!?])\s+', text)
+        if len(sentences) > 1:
+            rendered_sentences = []
+            for idx, sentence in enumerate(sentences):
+                if idx < len(sentences) - 1 and re.search(r'\d', sentence):
+                    sent_nums = number_tokens(sentence)
+                    matching_sids = list(dict.fromkeys(
+                        r['sourceId']
+                        for r in refs
+                        if sent_nums and sent_nums & number_tokens(chunk_quotes.get((r['sourceId'], r['chunkId']), ''))
+                    ))
+                    sent_sids = matching_sids or list(dict.fromkeys(r['sourceId'] for r in refs))
+                    sent_markers = ' '.join(f'[{ids.index(sid) + 1}]' for sid in sent_sids)
+                    rendered_sentences.append(f'{sentence} {sent_markers}')
+                elif idx == len(sentences) - 1:
+                    rendered_sentences.append(f'{sentence} {markers}')
+                else:
+                    rendered_sentences.append(sentence)
+            return ' '.join(rendered_sentences).strip()
+        return (text + ' ' + markers).strip()
 
     content = []
     for i, section in enumerate(raw['sections']):

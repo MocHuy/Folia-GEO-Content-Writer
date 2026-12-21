@@ -964,4 +964,128 @@ def test_supervisor_recovers_from_zero_source_url_budget_exhausted_with_broadene
     assert '0 nguồn được chọn' in prompts_seen[0]
 
 
+def test_materialize_draft_cites_earlier_numerical_sentences_in_multi_sentence_blocks():
+    from backend.agent.writer import materialize_draft
+    from backend.domains.editorial.validators import validate_article
+
+    sources = [
+        {
+            'id': 's1',
+            'title': 'Nguồn pha trà cúc',
+            'origin': 'web',
+            'domain': 'example.org',
+            'trustTier': 'A',
+            'chunks': [{'id': 'c1', 'quote': 'Nước pha trà cúc khô thích hợp khoảng 80 đến 90 độ C.', 'security': {'suspicious': False}}],
+        },
+        {
+            'id': 's2',
+            'title': 'Nguồn ấm thủy tinh',
+            'origin': 'web',
+            'domain': 'example.net',
+            'trustTier': 'B',
+            'chunks': [{'id': 'c2', 'quote': 'Ấm thủy tinh giúp quan sát hoa cúc nở đẹp mắt.', 'security': {'suspicious': False}}],
+        },
+    ]
+    raw = {
+        'title': 'Trà cúc khô pha nước nóng giữ hương thơm nhẹ',
+        'meta_description': 'Hướng dẫn cách pha trà cúc khô với nước nóng đúng nhiệt độ để giữ trọn hương thơm nhẹ tự nhiên tại nhà.',
+        'primary_keyword': 'trà cúc khô',
+        'secondary_keywords': [],
+        'excerpt': {'text': 'Tóm tắt cách pha trà cúc khô đơn giản.', 'citations': []},
+        'sections': [
+            {
+                'id': 'sec-1',
+                'heading': 'Cách pha trà cúc khô chuẩn vị',
+                'level': 2,
+                'format': 'paragraph',
+                'target_prompt_ids': ['p1'],
+                'paragraphs': [
+                    {
+                        'text': 'Cách pha trà cúc khô dùng nước khoảng 80 đến 90 độ C và ấm thủy tinh để nhìn hoa nở. Một vài lưu ý nhỏ giúp tách trà thơm ngon tại nhà.',
+                        'citations': [
+                            {'sourceId': 's1', 'chunkId': 'c1'},
+                            {'sourceId': 's2', 'chunkId': 'c2'},
+                        ],
+                    }
+                ],
+                'list': [],
+                'table': [],
+            }
+        ],
+        'faq_intro': {'text': 'Các câu hỏi thường gặp.', 'citations': []},
+        'faq': [
+            {'question': f'Câu hỏi {label}?', 'target_prompt_ids': ['p1'], 'answer': {'text': f'Trả lời {label}.', 'citations': []}}
+            for label in ('thứ nhất', 'thứ hai', 'thứ ba', 'thứ tư')
+        ],
+        'missing_info': [],
+    }
+    materialized = materialize_draft(raw, sources)
+    para = materialized['content'][0]['paragraphs'][0]
+    # Sentence 1 with "80 đến 90 độ C" must get inline [1] marker so geo-number-citation passes!
+    assert '80 đến 90 độ C và ấm thủy tinh để nhìn hoa nở. [1]' in para
+    assert para.endswith('[1] [2]')
+
+    article = {
+        'id': 'art-num-inline',
+        'targetPrompts': [{'id': 'p1', 'text': 'Pha trà cúc khô thế nào?'}],
+        'evidenceSources': sources,
+        'sourceIds': ['s1', 's2'],
+        'aiDisclosure': True,
+        'brandSnapshot': {'name': 'Hiên Trà', 'voice': 'mình và bạn'},
+        **materialized,
+    }
+    issues = {i['rule_id'] for i in validate_article(article)['issues']}
+    assert 'geo-number-citation' not in issues
+    assert 'compliance-citation' not in issues
+
+
+def test_verification_budget_and_editor_guidance_include_dash_and_similarity_targets():
+    from backend.agent.run_budget import STAGE_LIMITS
+    from backend.agent.supervisor import decide_after_editor
+
+    assert STAGE_LIMITS['verification'] >= 180
+
+    article = _ready_article(stage_index=2, status='checking')
+    _attach_supported_verification(article)
+    article['writerValidation'] = {
+        'similarity': {
+            'matches': [
+                {'location': 'content.0.paragraphs.2', 'text': 'trà cúc khô pha với nước nóng giúp hương thơm lan tỏa'},
+            ],
+        },
+    }
+    report = {
+        'id': 'ed-sim-dash',
+        'revisionId': 'r1',
+        'contentHash': article['contentHash'],
+        'rubricVersion': 'v1',
+        'score': 78.0,
+        'verdict': 'revise',
+        'method': 'hybrid',
+        'compliance': False,
+        'items': [
+            {'rule_id': 'ui-punctuation', 'group': 'brand', 'passed': False, 'method': 'rule',
+             'location': 'content.1.paragraphs.0', 'message': 'Có dấu gạch ngang dài.', 'suggestion': 'Bỏ dấu gạch ngang dài.'},
+            {'rule_id': 'compliance-similarity', 'group': 'compliance', 'passed': False, 'method': 'rule',
+             'location': 'content.0.paragraphs.2', 'message': 'Trùng 8-gram 7.85%.', 'suggestion': 'Viết lại đoạn trùng.'},
+        ],
+    }
+
+    decide_after_editor(
+        article,
+        {'articles': [], 'sources': article['evidenceSources']},
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError('Rule path should not need supervisor LLM')),
+        None,
+        limit=100,
+        non_stage_calls_fn=lambda a: 0,
+        report=report,
+        validation=article['writerValidation'],
+    )
+    instr = (article.get('supervisorGuidance') or {}).get('summary', '')
+    assert 'content.1.paragraphs.0' in instr
+    assert 'dấu gạch ngang dài' in instr
+    assert 'trà cúc khô pha với nước nóng' in instr
+
+
+
 

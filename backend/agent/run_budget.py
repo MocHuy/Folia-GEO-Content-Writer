@@ -3,7 +3,7 @@
 DEFAULT_RUN_CALLS = 24
 LEGACY_RUN_CALLS = 24
 
-STAGE_LIMITS = {'discovery': 30, 'metadata': 90, 'research': 120, 'verification': 120}
+STAGE_LIMITS = {'discovery': 30, 'metadata': 90, 'research': 120, 'verification': 180}
 
 
 def budget_stage(node, name=''):

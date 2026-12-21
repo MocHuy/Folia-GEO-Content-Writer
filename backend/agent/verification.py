@@ -39,8 +39,9 @@ def checking_input_fits(batch, allowed, unit_context):
     schema = checking_schema(batch, {c['id']: allowed[c['id']] for c in batch})
     tokens = estimate_prompt_tokens([{'content': json.dumps(payload, ensure_ascii=False)},
                                      {'content': json.dumps(schema, ensure_ascii=False)}])
-    # Reserve 4k output and 6k for policy, instructions, schema wire format and repair.
-    return tokens <= 22000
+    # Reserve 4k output and ~6-8k for policy, instructions, schema wire format and repair.
+    # Smaller models still halve batches automatically on context_length_exceeded.
+    return tokens <= 34000
 
 def checking_candidates(text, bank, limit=6):
     """Take each source's best passage before repeats can hide a refutation.

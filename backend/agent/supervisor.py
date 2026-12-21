@@ -1897,6 +1897,28 @@ def decide_after_editor(article, state, call, research_client, *, limit, non_sta
             extra_instructions.append('Chưa có bài viết liên quan khác trong tòa soạn; tuyệt đối không tự bịa liên kết nội bộ.')
     if any(i['rule_id'] == 'geo-duplicate-passages' for i in findings['mandatory']):
         extra_instructions.append('Xóa hoặc viết lại các câu bị lặp nguyên văn giữa các đoạn/danh sách mà vẫn giữ đủ dữ kiện có nguồn.')
+    ui_dash_locs = sorted({
+        i.get('location') or 'bài viết'
+        for i in findings['mandatory']
+        if i.get('rule_id') == 'ui-punctuation'
+    })[:6]
+    if ui_dash_locs:
+        extra_instructions.append(
+            f"Bỏ hoàn toàn mọi dấu gạch ngang dài (— hoặc –) tại {', '.join(ui_dash_locs)}; thay bằng dấu phẩy, dấu hai chấm hoặc tách câu."
+        )
+    if any(i['rule_id'] == 'compliance-similarity' for i in findings['mandatory']):
+        sim_matches = ((article.get('writerValidation') or {}).get('similarity') or {}).get('matches') or []
+        snippets = [
+            f"{m.get('location', 'article')}: \"{str(m.get('text', ''))[:90]}\""
+            for m in sim_matches[:4]
+            if m.get('text')
+        ]
+        if snippets:
+            extra_instructions.append(
+                f"Viết lại cấu trúc và cách diễn đạt các cụm đang trùng 8-gram ({'; '.join(snippets)}) để tỷ lệ trùng dưới 5%."
+            )
+        else:
+            extra_instructions.append('Viết lại cấu trúc các đoạn trùng 8-gram để tỷ lệ trùng dưới 5%.')
 
     article['writerFeedback'] = copy.deepcopy(report)
     article['supervisorGuidance'] = build_claim_guidance(

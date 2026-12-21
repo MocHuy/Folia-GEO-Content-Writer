@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, apiWithEtag } from "../api";
+import { api, ApiError, apiWithEtag } from "../api";
 import { isRunning } from "../components";
 import type { Article, ArticleProgress, Workspace } from "../types";
 
@@ -89,6 +89,7 @@ export function useWorkspace(
   const refreshSequence = useRef(0);
   const etagRef = useRef<string | null>(null);
   const summaryModeRef = useRef(false);
+  const progressEndpointSupportedRef = useRef(true);
   const detailCacheRef = useRef<Map<string, Article>>(new Map());
   const interceptedArticleRef = useRef<Set<string>>(new Set());
   const lastFocusRefreshRef = useRef(0);
@@ -315,6 +316,7 @@ export function useWorkspace(
       inFlight = true;
       try {
         const useProgressEndpoint =
+          progressEndpointSupportedRef.current &&
           activeArticleId &&
           activeArticleRunning &&
           summaryModeRef.current &&
@@ -331,27 +333,37 @@ export function useWorkspace(
           }
           if (currentArt?.contentHash) params.set("contentHash", currentArt.contentHash);
           const qs = params.toString();
-          const prog = await api<ArticleProgress>(
-            `/articles/${encodeURIComponent(activeArticleId)}/progress${qs ? `?${qs}` : ""}`,
-            { headers: { "X-Folio-Newsroom": newsroomId || "" }, signal: controller.signal },
-          );
-          if (!active) return;
-          setConnected(true);
-          setUpdatedAt(new Date().toISOString());
-          if (prog.contentChanged || !isRunning(prog.status)) {
-            await fetchArticleDetail(activeArticleId, controller.signal).catch(() => {});
-            await loadWorkspace({ bypassEtag: true, signal: controller.signal }).catch(() => {});
-          } else {
-            setData((prev) => {
-              if (!prev) return prev;
-              const nextArticles = prev.articles.map((a) => {
-                if (a.id !== activeArticleId) return a;
-                const patched = mergeProgress(a, prog);
-                if (!patched.summaryOnly) detailCacheRef.current.set(activeArticleId, patched);
-                return patched;
+          try {
+            const prog = await api<ArticleProgress>(
+              `/articles/${encodeURIComponent(activeArticleId)}/progress${qs ? `?${qs}` : ""}`,
+              { headers: { "X-Folio-Newsroom": newsroomId || "" }, signal: controller.signal },
+            );
+            if (!active) return;
+            setConnected(true);
+            setUpdatedAt(new Date().toISOString());
+            if (prog.contentChanged || !isRunning(prog.status)) {
+              await fetchArticleDetail(activeArticleId, controller.signal).catch(() => {});
+              await loadWorkspace({ bypassEtag: true, signal: controller.signal }).catch(() => {});
+            } else {
+              setData((prev) => {
+                if (!prev) return prev;
+                const nextArticles = prev.articles.map((a) => {
+                  if (a.id !== activeArticleId) return a;
+                  const patched = mergeProgress(a, prog);
+                  if (!patched.summaryOnly) detailCacheRef.current.set(activeArticleId, patched);
+                  return patched;
+                });
+                return { ...prev, articles: nextArticles };
               });
-              return { ...prev, articles: nextArticles };
-            });
+            }
+          } catch (progErr) {
+            if (progErr instanceof ApiError && progErr.status === 404) {
+              // Older backend or article moved; fall back to compact workspace polling cleanly.
+              progressEndpointSupportedRef.current = false;
+              await loadWorkspace({ bypassEtag: true, signal: controller.signal });
+            } else {
+              throw progErr;
+            }
           }
         } else {
           await loadWorkspace({
