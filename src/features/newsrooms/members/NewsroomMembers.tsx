@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Check, ChevronDown, CircleAlert, Clock3, Loader2, Users, X } from "lucide-react";
 import { api, post } from "../../../api";
+import { notifyToast } from "../../../components/ToastHost";
 import { Modal } from "../../../components";
 import type { Newsroom, NewsroomRole } from "../types";
 
@@ -186,6 +187,10 @@ export function NewsroomMembers({ newsroomId, inline = false }: { newsroomId: st
             role: inviteRole,
           });
           sent += 1;
+          notifyToast({
+            message: `Đã gửi lời mời cộng tác đến @${recipient.username}.`,
+            tone: "ok",
+          });
           setRecipients(current => current.filter(item => item.username !== recipient.username));
         } catch (cause) {
           updateRecipient(recipient.username, { error: (cause as Error).message });

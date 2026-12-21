@@ -55,7 +55,25 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
       if (request.signal.aborted) return;
       setPromptKey(promptSets[0]?.key || "");
       setCalendars(plans);
-      setSelectedId((plans.find((plan) => plan.id === initialPlanId) ?? plans.find((plan) => plan.status === "running") ?? plans.at(-1))?.id || "");
+      const picked = plans.find((plan) => plan.id === initialPlanId)
+        ?? plans.find((plan) => plan.status === "running")
+        ?? plans.at(-1);
+      setSelectedId(picked?.id || "");
+      const today = calendarToday();
+      if (picked && picked.status === "planned" && picked.items.some((item) => item.plannedFor < today)) {
+        const freshStart = nextLocalDay();
+        api<Calendar>(`/content-calendars/${picked.id}`, {
+          method: "PATCH",
+          signal: request.signal,
+          headers,
+          body: JSON.stringify({ startDate: freshStart }),
+        }).then((shifted) => {
+          if (request.signal.aborted) return;
+          setCalendars((current) => current.map((item) => item.id === shifted.id ? shifted : item));
+        }).catch(() => {
+          // Keep original draft visible; user can still click Tạo bài or adjust date manually.
+        });
+      }
     }).catch((cause: Error) => {
       if (!request.signal.aborted) setError(cause.message);
     }).finally(() => {

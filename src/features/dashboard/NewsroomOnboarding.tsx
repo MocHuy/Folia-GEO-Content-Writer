@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { ApiError, api, post, sessionExpiryHandler } from "../../api";
+import { notifyToast } from "../../components/ToastHost";
 import BrandMark, { BrandName } from "../../BrandMark";
 import type { BrandProfile } from "../brand-brief/types";
 import { AI_TOPIC_SUGGESTION_COUNT } from "../prompt-generation/types";
@@ -726,6 +727,11 @@ export default function NewsroomOnboarding({
         profile: createdProfile.profile,
         topics: topicsToUse,
         activate: true,
+      });
+      notifyToast({
+        message: `Chào mừng đến tòa soạn ${room.name}! Folia đang xây dựng bộ 30 câu hỏi khách hàng cho bạn.`,
+        tone: "info",
+        duration: 6000,
       });
       setCreatedRoom(room);
     } catch (cause) {

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Sparkles } from "lucide-react";
 import { post } from "../../api";
+import { notifyToast } from "../../components/ToastHost";
 import { roleLabels } from "../../auth";
 import { ManageNewsroomMembers } from "../newsrooms/members/NewsroomMembers";
 import type { Newsroom } from "../newsrooms/types";
@@ -35,6 +36,11 @@ export function NewsroomCreateForm({
     setBusy(true);
     try {
       const room = await post<Newsroom>("/newsrooms", { name, brand: { ...brand, website } });
+      notifyToast({
+        message: `Chào mừng đến tòa soạn ${room.name}! Không gian biên tập đã sẵn sàng.`,
+        tone: "info",
+        duration: 5500,
+      });
       onCreated(room);
     } catch (cause) {
       setError((cause as Error).message);

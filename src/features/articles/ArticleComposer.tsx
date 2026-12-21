@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { api, currentNewsroomId } from "../../api";
+import { notifyToast } from "../../components/ToastHost";
 import {
   MIN_PROMPTS_TO_WRITE,
   useNewsroomSetup,
@@ -357,9 +358,15 @@ export default function ArticleComposer({
         }),
       });
       onDirtyChange?.(false);
+      notifyToast({
+        message: "Đã bắt đầu tạo bản thảo. Các bé đang tiếp nhận yêu cầu.",
+        tone: "ok",
+      });
       onCreated(article);
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      notifyToast({ message: msg, tone: "error" });
     } finally {
       setBusy(false);
     }

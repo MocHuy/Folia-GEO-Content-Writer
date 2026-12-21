@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Pencil } from "lucide-react";
 import { api } from "../../api";
 import type { Calendar } from "./ContentCalendar";
-import { calendarToday } from "./CalendarLayout";
+import { calendarToday, nextLocalDay } from "./CalendarLayout";
 import { CalendarProgress, calendarItemLabels } from "./CalendarProgress";
+import { notifyToast } from "../../components/ToastHost";
 
 type Topic = { title: string; keyword: string; targetPrompt: { id: string } };
 const dayFormat = new Intl.DateTimeFormat("vi-VN", {
@@ -80,15 +81,34 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
     setError("");
     setNotice("");
     try {
+      const headers = { "X-Folio-Newsroom": newsroomId };
+      if (method === "POST" && path.endsWith("/start") && containsPastDays) {
+        const shifted = await api<Calendar>(base, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ startDate: nextLocalDay() }),
+        });
+        setPlan(shifted);
+        notifyToast({
+          message: "Đã tự động dời lịch nháp sang từ ngày mai để bắt đầu tạo bài.",
+          tone: "info",
+        });
+      }
       const updated = await api<Calendar>(path, {
-        method, headers: {"X-Folio-Newsroom": newsroomId}, body: JSON.stringify(body ?? {}),
+        method, headers, body: JSON.stringify(body ?? {}),
       });
       setPlan(updated);
       setEditing("");
       setReplacement("");
-      setNotice(method === "PATCH" ? "Đã đổi chủ đề, giữ nguyên ngày." : "Đã bắt đầu tạo bài. Lịch này không tự xuất bản bài.");
+      const msg = method === "PATCH"
+        ? "Đã đổi chủ đề, giữ nguyên ngày."
+        : `Đã bắt đầu tạo ${updated.items.length} bài viết theo lịch.`;
+      setNotice(method === "PATCH" ? msg : "Đã bắt đầu tạo bài. Lịch này không tự xuất bản bài.");
+      notifyToast({ message: msg, tone: "ok" });
     } catch (cause) {
-      setError((cause as Error).message);
+      const msg = (cause as Error).message;
+      setError(msg);
+      notifyToast({ message: msg, tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -112,7 +132,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
     {notice && <p className="content-calendar-note" role="status">{notice}</p>}
     {!plan && !error && <p role="status">Đang tải chủ đề…</p>}
     {!compact && editable && <p className="calendar-topic-instruction">Bấm vào một chủ đề để chọn lại. Folia chỉ bắt đầu viết khi bạn xác nhận.</p>}
-    {!compact && editable && containsPastDays && <p className="content-calendar-note">Lịch có ngày đã qua. Quay lại để đổi ngày trước khi tạo bài.</p>}
+    {editable && containsPastDays && <p className="content-calendar-note">Lịch có ngày đã qua. Khi bấm Tạo {items.length} bài, Folia sẽ tự động dời lịch sang từ ngày mai.</p>}
     {editable && choices && !choicePool.length && <p className="content-calendar-note">Không còn chủ đề chưa dùng trong bộ câu hỏi của lịch.</p>}
     {plan && <div className="calendar-topic-layout"><div className="calendar-topic-weeks">
       {[1, 2, 3, 4].map(week => <section key={week} className="calendar-topic-week" aria-labelledby={`${id}-week-${week}`}>
@@ -153,7 +173,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
     </div>}
     {(compact || editable) && <footer className="calendar-topic-footer">
       <button type="button" className="button button-secondary" disabled={busy} onClick={onCancel}>{compact ? "Quay lại lịch" : "Hủy tạo lịch"}</button>
-      {editable && <button type="button" className="button button-primary" disabled={locked || !!editing || containsPastDays || (plan.engine === "ai" && !aiConfigured)}
+      {editable && <button type="button" className="button button-primary" disabled={locked || !!editing || (plan.engine === "ai" && !aiConfigured)}
         onClick={() => void update(`${base}/start`, "POST")}>Tạo {items.length} bài</button>}
     </footer>}
   </section>;

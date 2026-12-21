@@ -11,8 +11,8 @@ import {
   MessageSquareText,
   Sparkles,
   UserRound,
-  X,
 } from "lucide-react";
+import { ToastHost, notifyToast } from "./components/ToastHost";
 import type { AdminPage, Article, NavigationPage, Page } from "./types";
 import { Modal, timeLabel } from "./components";
 import { useWorkspace } from "./app/useWorkspace";
@@ -264,7 +264,11 @@ export default function App() {
   const [lists, setLists] = useState<Record<string, ArticleListState>>({});
   const listKey = room ? `folio.article-list.${user?.username}.${room.id}` : `folio.article-list.${user?.username}`;
   const list = lists[listKey] ?? savedList(listKey, user?.role);
-  const [toast, setToast] = useState("");
+  const [toast, setToastState] = useState("");
+  const setToast = useCallback((message: string) => {
+    setToastState(message);
+    if (message) notifyToast(message);
+  }, []);
   const dirtyRef = useRef(false);
   const currentHash = useRef(window.location.hash);
   const currentRoute = useRef(route);
@@ -935,19 +939,7 @@ export default function App() {
           </Suspense>
         )}
       </Modal>
-      {toast && (
-        <div role="status" className="toast">
-          <Check size={17} />
-          <span>{toast}</span>
-          <button
-            className="icon-button"
-            onClick={() => setToast("")}
-            aria-label="Đóng thông báo"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      <ToastHost />
     </div>
   );
 }
