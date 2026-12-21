@@ -500,6 +500,8 @@ def can_attempt_research_recovery(article, research, web_research, *, remaining_
         return False
     if article.get('researchMode') != 'web':
         return False
+    if (article.get('researchConsent') or {}).get('status') == 'declined':
+        return False
     if not web_research:
         return False
     stop_reason = web_research.get('stopReason')
@@ -507,9 +509,16 @@ def can_attempt_research_recovery(article, research, web_research, *, remaining_
     coverage = (research or {}).get('coverage')
     if article.get('sourceIds') and coverage == 'sufficient':
         return False
-    # Only recover after abnormal interruption (timeout or incomplete fetch).
-    # When search_topic already finished its own followup plan or hit URL/search caps, do not loop.
-    if stop_reason != 'time_budget_exhausted' and discovery_status != 'incomplete_fetch':
+    zero_sources = not article.get('sourceIds')
+    # Recover after abnormal interruption (timeout or incomplete fetch),
+    # OR when zero usable sources were selected after exhausting the initial URL/query plan
+    # while search budget still remains.
+    recoverable_stop = (
+        stop_reason == 'time_budget_exhausted'
+        or discovery_status == 'incomplete_fetch'
+        or (zero_sources and stop_reason in {'url_budget_exhausted', 'search_plan_exhausted'})
+    )
+    if not recoverable_stop:
         return False
     budget = web_research.get('budget') or {}
     searches_used = budget.get('searches', 0)
@@ -522,17 +531,25 @@ def can_attempt_research_recovery(article, research, web_research, *, remaining_
 def build_recovery_queries(article, topic, missing_questions, attempted_queries, call):
     """Build distinct, focused Vietnamese and English queries for research recovery."""
     attempted_norm = {clean(q).casefold() for q in attempted_queries if isinstance(q, str) and q.strip()}
-    candidates = []
-    # Split missing questions into narrower, concrete questions first.
+    zero_sources = not article.get('sourceIds')
+    fallback_candidates = []
     for q in (missing_questions or []):
         text = clean(q)
         if 3 <= len(text) <= 220 and text.casefold() not in attempted_norm:
-            candidates.append(text)
+            fallback_candidates.append(text)
+    llm_candidates = []
+    instruction = (
+        'Các truy vấn trước chưa tìm được nguồn web phù hợp (0 nguồn được chọn), thường do truy vấn quá hẹp hoặc gắn với tên thương hiệu/gói combo riêng lẻ. '
+        'Hãy tạo 2 truy vấn tiếng Việt và 1 truy vấn tiếng Anh ngắn gọn, mở rộng nhẹ sang phạm trù kiến thức chung của đúng chủ thể/nhóm sản phẩm '
+        '(lược bỏ tên thương hiệu ít phổ biến hoặc số lượng gói cụ thể nếu cần), chưa trùng với attempted_queries. Không thêm khẳng định mới.'
+        if zero_sources else
+        'Tạo 2 đến 3 truy vấn tìm kiếm ngắn, cụ thể hơn và chưa trùng với attempted_queries để tìm bằng chứng trực tiếp cho chủ đề và các câu hỏi còn thiếu. '
+        'Bổ sung ít nhất 1 truy vấn tiếng Việt và 1 truy vấn tiếng Anh tương đương giữ nguyên phạm vi và chủ thể. Không thêm khẳng định mới.'
+    )
     try:
         variants = call(
             'research-query',
-            'Tạo 2 đến 3 truy vấn tìm kiếm ngắn, cụ thể hơn và chưa trùng với attempted_queries để tìm bằng chứng trực tiếp cho chủ đề và các câu hỏi còn thiếu. '
-            'Bổ sung ít nhất 1 truy vấn tiếng Việt và 1 truy vấn tiếng Anh tương đương giữ nguyên phạm vi và chủ thể. Không thêm khẳng định mới.',
+            instruction,
             {
                 'topic': topic[:240],
                 'missing_questions': list(missing_questions or [])[:4],
@@ -547,11 +564,16 @@ def build_recovery_queries(article, topic, missing_questions, attempted_queries,
         )
         for q in [*variants.get('vietnameseQueries', []), variants.get('englishQuery', '')]:
             text = clean(q)
-            if 3 <= len(text) <= 180 and text.casefold() not in attempted_norm and text not in candidates:
-                candidates.append(text)
+            if 3 <= len(text) <= 180 and text.casefold() not in attempted_norm and text not in llm_candidates:
+                llm_candidates.append(text)
     except ProviderError:
         pass
-    return candidates[:3]
+    ordered = (llm_candidates + fallback_candidates) if zero_sources else (fallback_candidates + llm_candidates)
+    deduped = []
+    for q in ordered:
+        if q not in deduped:
+            deduped.append(q)
+    return deduped[:3]
 
 
 # ---------------------------------------------------------------------------

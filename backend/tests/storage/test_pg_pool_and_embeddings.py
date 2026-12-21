@@ -185,6 +185,11 @@ def test_pgvector_store_resolves_supabase_extensions_schema_and_caches_l1(monkey
 
     store = PgVectorStore("postgresql://u:p@h:5432/db", connect_fn=fake_connect)
     assert store._vector_type == '"extensions".vector'
+    assert store._cosine_op == 'OPERATOR("extensions".<=>)'
+    # Verify search SQL qualifies the <=> operator so custom newsroom search_paths never hit UndefinedFunction
+    store.search("upstage:solar-embedding-2", [1.0, 0.0, 0.0], top_k=3, candidate_chunk_ids={"c1"})
+    search_sqls = [q for c in created for (q, _) in c.queries if "chunk_pgvectors" in q and "similarity" in q]
+    assert search_sqls and all('OPERATOR("extensions".<=>)' in q for q in search_sqls)
     # First get_embeddings hits DB, second hits L1 cache with zero extra connections
     before = len(created)
     res1 = store.get_embeddings("upstage:solar-embedding-2", {"c1"})

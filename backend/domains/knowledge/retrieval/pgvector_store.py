@@ -27,7 +27,9 @@ class PgVectorStore:
             raise ValueError("PostgreSQL DSN cannot be empty.")
         self._connect_fn = connect_fn
         self.lock = threading.RLock()
+        self._vector_schema: Optional[str] = None
         self._vector_type = "vector"
+        self._cosine_op = "<=>"
         self._l1_cache: "OrderedDict[Tuple[str, str], List[float]]" = OrderedDict()
         self._init_schema()
 
@@ -55,7 +57,11 @@ class PgVectorStore:
                 "SELECT n.nspname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace WHERE t.typname = 'vector' LIMIT 1"
             ).fetchone()
         if row and isinstance(row[0], str) and VECTOR_SCHEMA_RE.fullmatch(row[0]):
+            self._vector_schema = row[0]
+            self._cosine_op = f'OPERATOR("{row[0]}".<=>)'
             return f'"{row[0]}".vector'
+        self._vector_schema = None
+        self._cosine_op = "<=>"
         return "vector"
 
     def _init_schema(self) -> None:
@@ -197,10 +203,10 @@ class PgVectorStore:
             if candidate_chunk_ids is not None:
                 rows = conn.execute(
                     f"""
-                    SELECT chunk_id, 1 - (embedding <=> %s::{self._vector_type}) AS similarity
+                    SELECT chunk_id, 1 - (embedding {self._cosine_op} %s::{self._vector_type}) AS similarity
                     FROM chunk_pgvectors
                     WHERE model_id = %s AND chunk_id = ANY(%s)
-                    ORDER BY embedding <=> %s::{self._vector_type} ASC, chunk_id ASC
+                    ORDER BY embedding {self._cosine_op} %s::{self._vector_type} ASC, chunk_id ASC
                     LIMIT %s
                     """,
                     (q_literal, model_id, list(candidate_chunk_ids), q_literal, top_k),
@@ -208,10 +214,10 @@ class PgVectorStore:
             else:
                 rows = conn.execute(
                     f"""
-                    SELECT chunk_id, 1 - (embedding <=> %s::{self._vector_type}) AS similarity
+                    SELECT chunk_id, 1 - (embedding {self._cosine_op} %s::{self._vector_type}) AS similarity
                     FROM chunk_pgvectors
                     WHERE model_id = %s
-                    ORDER BY embedding <=> %s::{self._vector_type} ASC, chunk_id ASC
+                    ORDER BY embedding {self._cosine_op} %s::{self._vector_type} ASC, chunk_id ASC
                     LIMIT %s
                     """,
                     (q_literal, model_id, q_literal, top_k),

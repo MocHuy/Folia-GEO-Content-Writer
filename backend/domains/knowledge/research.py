@@ -446,7 +446,7 @@ class ResearchService:
                 chunk['effectiveTrustTier'] = source['effectiveTrustTier']
 
     def search_topic(self, topic, prompts=(), *, on_page=None, queries=None,
-                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational', allow_discovery=True, source_filter=None):
+                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational', allow_discovery=True, source_filter=None, skip_brand_queries=False):
         from .research_answers import build_queries
         from .source_relation import build_entity_queries
         checkpoint = checkpoint if checkpoint is not None else {}
@@ -456,7 +456,7 @@ class ResearchService:
             raise ProviderError('search_query', 'Truy vấn nghiên cứu phải dài 3-300 ký tự.')
         # The topic supplies context, not an additional research objective.
         queries = [q for q in queries if q.strip() != topic.strip()] or [topic]
-        if brand:
+        if brand and not skip_brand_queries:
             brand_queries, competitor_queries = build_entity_queries(topic, brand, intent=intent)
             queries = list(dict.fromkeys([*brand_queries, *competitor_queries, *queries]))
         original_questions = build_queries(topic, prompts)
@@ -612,7 +612,7 @@ class ResearchService:
                     if s.get('origin') == 'web' and s.get('originalUrl')}
         # Search the remaining evidence gaps, keeping the original objectives for judging.
         attempted = set(queries)
-        if brand and client and result and not collection_ready() and searches < max_searches and urls_found < url_limit and time.monotonic() < deadline:
+        if brand and not skip_brand_queries and client and result and not collection_ready() and searches < max_searches and urls_found < url_limit and time.monotonic() < deadline:
             from .source_relation import build_supplemental_entity_queries, should_fetch_competitors
             brand_count = sum(1 for s in sources if s.get('sourceRelation') == 'brand')
             comp_count = sum(1 for s in sources if s.get('sourceRelation') == 'competitor')

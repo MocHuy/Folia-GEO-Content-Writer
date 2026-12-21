@@ -652,7 +652,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                             client=BudgetedResearchClient(), library_sources=inputs,
                             on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
                             brand=brand, intent=a.get('intent', 'informational'), time_budget=180,
-                            allow_discovery=not bool(research_client.domains),
+                            allow_discovery=(a.get('researchConsent') or {}).get('status') != 'declined',
                             source_filter=allowed,
                         )
                 checkpoint['web'] = web
@@ -738,10 +738,15 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 attempted_q = a.get('researchQueries') or [topic]
                 recovery_queries = build_recovery_queries(a, topic, missing_q, attempted_q, call)
                 if recovery_queries:
+                    zero_sources = not a['sourceIds']
                     log(
                         a,
                         'supervisor',
-                        'Nguồn thu thập ban đầu chưa đủ độ phủ. Mình giữ lại các nguồn đã có và nhờ Bé Tiêu tìm bổ sung bằng truy vấn tập trung hơn.',
+                        (
+                            'Chưa chọn được nguồn web phù hợp từ truy vấn ban đầu. Mình nhờ Bé Tiêu mở rộng sang truy vấn sát chủ đề hơn (kèm tiếng Anh) để tìm bằng chứng.'
+                            if zero_sources else
+                            'Nguồn thu thập ban đầu chưa đủ độ phủ. Mình giữ lại các nguồn đã có và nhờ Bé Tiêu tìm bổ sung bằng truy vấn tập trung hơn.'
+                        ),
                         'handoff',
                         recipient='research',
                         points=recovery_queries,
@@ -757,8 +762,9 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                             on_selection=selected_sources,
                             brand=brand, intent=a.get('intent', 'informational'),
                             max_searches=rem_searches, time_budget=180,
-                            allow_discovery=not bool(research_client.domains),
+                            allow_discovery=(a.get('researchConsent') or {}).get('status') != 'declined',
                             source_filter=allowed,
+                            skip_brand_queries=zero_sources,
                         )
                         rec_discovered = list(filter(allowed, rec_web.get('allSources', rec_web['sources'])))
                         if rec_discovered:

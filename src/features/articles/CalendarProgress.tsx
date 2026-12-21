@@ -28,13 +28,25 @@ export function CalendarProgress({ plan, compact, children }: { plan: Calendar; 
   const visible = plan.status === "running" ? (active.length ? active : next ? [next] : []) : [];
 
   return <aside className="calendar-topic-progress" aria-labelledby={id}>
-    {compact ? <h3 id={id}>Tiến độ tạo bài</h3> : <h2 id={id}>Tiến độ tạo bài</h2>}
-    <p className="calendar-topic-progress-state" role="status">{calendarLabels[plan.status]}</p>
+    <div className="calendar-topic-progress-head">
+      {compact ? <h3 id={id}>Tiến độ tạo bài</h3> : <h2 id={id}>Tiến độ tạo bài</h2>}
+      {plan.status !== "planned" && (
+        <span className="calendar-topic-progress-ratio" role="status">
+          {processed}/{items.length}
+        </span>
+      )}
+    </div>
+    {plan.status !== "running" && (
+      <p className="calendar-topic-progress-state" role="status">{calendarLabels[plan.status]}</p>
+    )}
     {plan.status === "planned" ? (!compact && <p>Lịch vẫn là nháp. Bấm Tạo {items.length} bài để Folia bắt đầu viết.</p>) : <>
-      <label className="calendar-topic-progress-meter">
-        <span>{processed}/{items.length} bài đã xử lý</span>
-        <progress value={processed} max={items.length || 1} />
-      </label>
+      <div className="calendar-topic-progress-meter">
+        <progress
+          value={processed}
+          max={items.length || 1}
+          aria-label={`Tiến độ tạo bài ${processed}/${items.length}`}
+        />
+      </div>
       {active.length > 1 && <p role="status">Đang xử lý song song {active.length} bài</p>}
       {visible.map(({item, index}) => <div className="calendar-topic-current" key={item.articleId}>
         <strong>Bài {index + 1}/{items.length}, ngày <time dateTime={item.plannedFor}>

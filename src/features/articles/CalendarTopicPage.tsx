@@ -103,7 +103,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
       const msg = method === "PATCH"
         ? "Đã đổi chủ đề, giữ nguyên ngày."
         : `Đã bắt đầu tạo ${updated.items.length} bài viết theo lịch.`;
-      setNotice(method === "PATCH" ? msg : "Đã bắt đầu tạo bài. Lịch này không tự xuất bản bài.");
+      if (method === "PATCH") setNotice(msg);
       notifyToast({ message: msg, tone: "ok" });
       if (method === "POST") {
         window.dispatchEvent(
@@ -130,7 +130,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
   return <section className={`calendar-topic-page${compact ? " is-compact" : ""}`} aria-labelledby={`${id}-title`}>
     <header className="calendar-topic-header">
       {!compact && <button type="button" className="text-link" onClick={onCancel} disabled={busy}><ArrowLeft size={16} /> Quay lại lịch</button>}
-      {compact ? <h2 id={`${id}-title`} ref={heading} tabIndex={-1}>Chủ đề theo lịch</h2> : <h1 id={`${id}-title`}>Chủ đề theo lịch</h1>}
+      {compact ? <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="sr-only">Chủ đề theo lịch</h2> : <h1 id={`${id}-title`}>Chủ đề theo lịch</h1>}
       {plan && <p><CalendarDays size={15} aria-hidden="true" /> {dayLabel(plan.startDate)} đến {dayLabel(plan.endDate)}, {items.length} bài</p>}
     </header>
     {error && <p className="error-inline" role="alert">{error}</p>}

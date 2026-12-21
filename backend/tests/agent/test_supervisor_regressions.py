@@ -914,3 +914,54 @@ def test_autonomous_web_expansion_lets_lut_handle_without_consent_modal_and_only
     assert article3['researchConsent']['status'] == 'declined'
 
 
+def test_supervisor_recovers_from_zero_source_url_budget_exhausted_with_broadened_queries():
+    from backend.agent.supervisor import can_attempt_research_recovery, build_recovery_queries
+
+    article = _ready_article(researchMode='web', sourceIds=[])
+    web_research = {
+        'stopReason': 'url_budget_exhausted',
+        'discoveryStatus': 'complete',
+        'budget': {'searches': 8, 'maxSearches': 20, 'urlsFound': 20, 'maxUrls': 20},
+    }
+    research = {'coverage': 'insufficient', 'sources': []}
+
+    # Must allow recovery when 0 sources were found and search budget remains
+    assert can_attempt_research_recovery(article, research, web_research, remaining_calls=20) is True
+
+    # Must refuse if user explicitly declined web expansion
+    declined = copy.deepcopy(article)
+    declined['researchConsent'] = {'id': 'c1', 'status': 'declined'}
+    assert can_attempt_research_recovery(declined, research, web_research, remaining_calls=20) is False
+
+    # Must NOT loop when sources were already selected (partial coverage is not 0-source exhaustion)
+    partial = copy.deepcopy(article)
+    partial['sourceIds'] = ['s-1']
+    assert can_attempt_research_recovery(partial, {'coverage': 'partial'}, web_research, remaining_calls=20) is False
+
+    # Broadened recovery queries prioritize LLM reformulations over verbatim failed questions
+    prompts_seen = []
+
+    def stub_call(node, instruction, payload, schema, name, max_tokens, **kwargs):
+        prompts_seen.append(instruction)
+        return {
+            'vietnameseQueries': [
+                'cách sắp xếp set trà thảo mộc hoa lá vị ấm',
+                'phân loại trà hoa lá thảo mộc trong hộp thử trà',
+            ],
+            'englishQuery': 'herbal tea sampler box floral leaf warming blend assortment',
+        }
+
+    queries = build_recovery_queries(
+        article,
+        'Hộp thử trà 12 vị thường sắp xếp các loại hoa, lá và vị ấm như thế nào?',
+        ['Hộp thử trà 12 vị thường sắp xếp các loại hoa, lá và vị ấm như thế nào?'],
+        ['Hiên Trà Hộp thử trà 12 vị thường sắp xếp các loại hoa, lá và vị ấm như thế nào'],
+        stub_call,
+    )
+    assert len(queries) == 3
+    assert queries[0] == 'cách sắp xếp set trà thảo mộc hoa lá vị ấm'
+    assert queries[2] == 'herbal tea sampler box floral leaf warming blend assortment'
+    assert '0 nguồn được chọn' in prompts_seen[0]
+
+
+

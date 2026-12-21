@@ -201,7 +201,7 @@ for (const width of [1440, 390]) {
     const startResponse = await started;
     expect(startResponse.status()).toBe(202);
     const runningPlan = await startResponse.json();
-    await expect(progress).toContainText("Đang tạo bài");
+    await expect(progress).toContainText(`0/${count}`);
     await expect(backToCalendar).toBeInViewport();
     await expect(page).toHaveURL(/#home$/);
     await expect(reloaded.getByRole("heading", {name: "Chủ đề theo lịch"})).toBeVisible();
