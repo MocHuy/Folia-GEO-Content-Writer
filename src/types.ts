@@ -660,25 +660,6 @@ export interface Activity {
   timestamp?: number;
 }
 
-export interface Measurement {
-  id: string;
-  at: string;
-  mode: string;
-  total: number;
-  repeats: number;
-  before: number;
-  after: number;
-  rate: number;
-  publishedCount: number;
-  rows: {
-    id: string;
-    prompt: string;
-    before: number;
-    after: number;
-    citations: string[];
-  }[];
-}
-
 export interface ArticleProgress {
   id: string;
   status: Status;
@@ -716,7 +697,6 @@ export interface Workspace {
   brand: Brand;
   sources: Source[];
   articles: Article[];
-  measurements: Measurement[];
   mode: "demo" | "ai-enabled";
   ai?: {
     configured: boolean;

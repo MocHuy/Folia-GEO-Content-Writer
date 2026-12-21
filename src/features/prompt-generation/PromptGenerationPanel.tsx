@@ -5,7 +5,7 @@ import type { BrandProfile } from "../brand-brief/types";
 import { profileSource, profileSourceLabels } from "../brand-brief/types";
 import type { Intent, PromptFailure, PromptGenerator, PromptHandoff, PromptResult, ReusablePromptSet, RuleIssue, SemanticDeduplicator, SemanticDedupResult } from "./types";
 import { AI_TOPIC_SUGGESTION_COUNT, intentLabels } from "./types";
-import { formatPercent, formatScore, issueLabel, failedRowDetail, intentReviewCause, issueSummary, issueWhere, promptIdLabel, isManualPrompt, manualOrder } from "./issues";
+import { formatPercent, formatScore, issueLabel, failedRowDetail, intentReviewCause, issueSummary, issueWhere, promptIdLabel, isManualPrompt, manualOrder, openPairCount } from "./issues";
 import { QuestionReusePopover } from "./QuestionReusePopover";
 import "./prompt-generation.css";
 
@@ -728,6 +728,12 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
         {ok ? <Check size={12} strokeWidth={2.5} aria-hidden="true" /> : <CircleAlert size={12} aria-hidden="true" />}
         {ok ? "Đạt" : "Chưa đạt"}</span>;
       const statsShown = statsOpen && statTotal > 0;
+      // Coverage counts what the profile and the chosen topics offer against what the kept set uses.
+      const topicsUsed = new Set(statRows.map(p => p.topic));
+      const personasUsed = new Set(statRows.map(p => p.persona));
+      const personasListed = brand.attributes.personas.length;
+      const pairsWaiting = openPairCount(dedupResult);
+      const ready = dedupResult?.status === "passed" && !!dedupResult.prompt_set;
       const stats = statsShown && <section className="prompt-summary" id={`${id}-stats`} aria-label="Thống kê bộ câu hỏi"
         onKeyDown={event => { if (event.key === "Escape") toggleStats(false); }}>
         <header className="prompt-summary-head">
@@ -750,6 +756,19 @@ export default function PromptGenerationPanel({ brand, generate, mode, sampleTop
               <span className="prompt-summary-share">{share(mentionCount)}%</span>
             </button>
           </div>
+        </div>
+        <div className="prompt-summary-section">
+          <header><h3>Độ phủ</h3></header>
+          <ul className="prompt-summary-facts">
+            <li>{topicsUsed.size} chủ đề có câu hỏi</li>
+            {personasListed > 0 && <li>{[...personasUsed].filter(id => brand.attributes.personas.some(x => x.id === id)).length}/{personasListed} chân dung khách hàng có câu hỏi</li>}
+            {dedupResult && <li>{removed.length} câu đã bị loại vì trùng ý</li>}
+            {pairsWaiting > 0 && <li>{pairsWaiting} cặp câu gần giống còn chờ bạn xác nhận</li>}
+          </ul>
+          {dedupResult && <p className="prompt-summary-ready" data-ready={ready ? "yes" : "no"}>{ready
+            ? `Bộ câu hỏi v${dedupResult.prompt_set?.version} đã qua lọc trùng, dùng được cho phép đo độ hiện diện.`
+            : "Chưa dùng được cho phép đo độ hiện diện: bộ câu hỏi cần qua lọc trùng trước."}</p>}
+          <p className="prompt-summary-note">Đây là kiểm tra tự động theo quy tắc, chưa phải đánh giá chất lượng của người đọc.</p>
         </div>
       </section>;
       const table = <div className="prompt-results">

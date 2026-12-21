@@ -1,4 +1,4 @@
-import type { PromptFailure, RuleIssue } from "./types";
+import type { PromptFailure, RuleIssue, SemanticDedupResult } from "./types";
 
 /** Câu tiếng Việt cho mã kiểm tra B03/B04. Mã gốc chỉ hiện trong "Chi tiết kỹ thuật". */
 const issueText: Record<string, string> = {
@@ -74,7 +74,7 @@ const issueText: Record<string, string> = {
   refill_plan_infeasible: "Không lập được kế hoạch sinh bù đủ ý định",
   refill_generation_failed: "Lượt sinh bù không thành công",
   refill_id_collision: "Câu sinh bù trùng mã với câu đã có",
-  refill_reuses_removed_prompt: "Câu sinh bù lặp lại câu đã bị loại",
+  refill_reuses_removed_prompt: "Câu sinh bù lặp lại câu đã bị loại hoặc chép nguyên câu đang giữ",
   refill_provider_failed: "Dịch vụ AI lỗi khi sinh bù",
   candidate_limit_exceeded: "Sinh bù vượt số câu cho phép",
   generator_unavailable: "Chưa cấu hình dịch vụ sinh câu hỏi",
@@ -163,3 +163,12 @@ export function promptIdLabel(id: string, order: string[] = []): string {
   return index >= 0 ? `t${index + 1}` : `t-${id.slice(7, 10)}`;
 }
 export const isManualPrompt = (id: string) => id.startsWith("manual-");
+
+/** Close pairs a person still has to settle: none once the set passed, and not those the model read as needing their own answers. */
+export function openPairCount(result: SemanticDedupResult | null | undefined) {
+  if (!result || result.status === "passed") return 0;
+  const { review_pairs = [], semantic_decisions = [] } = result.report.final_pairs ?? {};
+  const verdicts = new Map(semantic_decisions.map(pair => [`${pair.left_id}/${pair.right_id}`, pair.verdict]));
+  return new Set([...review_pairs, ...semantic_decisions].filter(pair => pair.similarity >= 0.8)
+    .map(pair => `${pair.left_id}/${pair.right_id}`).filter(key => verdicts.get(key) !== "different_answers")).size;
+}

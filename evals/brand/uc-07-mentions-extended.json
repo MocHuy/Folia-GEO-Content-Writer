@@ -1,0 +1,27 @@
+{
+  "origin": "authored_after_v6",
+  "note": "15 câu trả lời tự soạn ngày 18/12/2026 bởi người phụ trách UC-07, sau khi sửa bộ đếm bản 6. Không phải bộ kiểm mù và không thay bộ 50 câu. Đáp án là cách người đọc hiểu câu, không phải kết quả của code: ca code đếm sai vẫn được giữ để thấy giới hạn. brand và competitors là số lượt nhắc; sentiment là sắc thái với thương hiệu, null khi câu không nhắc thương hiệu.",
+  "brands": {
+    "hien-tra": {"name": "Hiên Trà", "aliases": ["HTR"], "competitors": [{"id": "vuon-som", "name": "Vườn Sớm", "aliases": []}, {"id": "tra-moc-them", "name": "Trà Mộc Thềm", "aliases": []}]},
+    "lam-chieu": {"name": "Gốm Lam Chiều", "aliases": [], "competitors": [{"id": "moc-huong", "name": "Gốm Mộc Hương", "aliases": []}]},
+    "doi-may": {"name": "Đồi Mây", "aliases": [], "competitors": [{"id": "la-xanh", "name": "Lá Xanh", "aliases": []}]},
+    "banh-xe": {"name": "Bánh Xe", "aliases": [], "competitors": [{"id": "lop-viet", "name": "Lốp Việt", "aliases": []}]}
+  },
+  "cases": [
+    {"id": "x01", "brand": "hien-tra", "group": "Thương hiệu thứ hai", "text": "Hiên Trà bán trà sen ướp theo mẻ nhỏ, giao trong ngày ở nội thành.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "neutral"},
+    {"id": "x02", "brand": "hien-tra", "group": "Viết thường", "text": "Nếu cần trà biếu, hiên trà có hộp quà giấy kraft khá gọn.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "positive"},
+    {"id": "x03", "brand": "hien-tra", "group": "Không dấu", "text": "Hien Tra co huong dan pha tra lanh tren trang cua ho.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "neutral"},
+    {"id": "x04", "brand": "hien-tra", "group": "Sai chữ cái", "text": "Hiên Trầ có mục câu hỏi thường gặp về hạn dùng.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "neutral"},
+    {"id": "x05", "brand": "hien-tra", "group": "Tên viết tắt", "text": "HTR giao hàng chậm hơn hẹn hai ngày trong mùa Tết.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "negative"},
+    {"id": "x06", "brand": "hien-tra", "group": "Khác dấu là tên khác", "text": "Quán Hiền Trà ở Huế có không gian sân vườn rộng.", "brand_mentions": 0, "competitor_mentions": 0, "sentiment": null},
+    {"id": "x07", "brand": "hien-tra", "group": "Trùng cụm từ thường", "text": "Ngồi dưới mái hiên trà đá vỉa hè là thói quen của nhiều người.", "brand_mentions": 0, "competitor_mentions": 0, "sentiment": null},
+    {"id": "x08", "brand": "hien-tra", "group": "Thương hiệu và đối thủ", "text": "Hiên Trà có nhiều vị thảo mộc, còn Vườn Sớm mạnh về trà xanh. Mộc Thềm thì bán theo cân.", "brand_mentions": 1, "competitor_mentions": 2, "sentiment": "neutral"},
+    {"id": "x09", "brand": "hien-tra", "group": "Câu phủ định", "text": "Tôi không khuyên mua Hiên Trà nếu bạn cần trà đóng gói số lượng lớn.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "negative"},
+    {"id": "x10", "brand": "hien-tra", "group": "Sắc thái hỗn hợp", "text": "Hiên Trà thơm và đóng gói đẹp, nhưng giá cao hơn mặt bằng chung.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "mixed"},
+    {"id": "x11", "brand": "lam-chieu", "group": "Tên rút gọn", "text": "Chén Lam Chiều vẽ tay từng chiếc nên mỗi chén hơi khác nhau.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "neutral"},
+    {"id": "x12", "brand": "lam-chieu", "group": "Từ gần giống", "text": "Ánh lam chiều tà phủ lên dãy lò gốm cũ ở Bát Tràng.", "brand_mentions": 0, "competitor_mentions": 0, "sentiment": null},
+    {"id": "x13", "brand": "lam-chieu", "group": "Tên rút gọn của đối thủ", "text": "Gốm Lam Chiều nhận đặt theo bộ, Mộc Hương chỉ bán lẻ.", "brand_mentions": 1, "competitor_mentions": 1, "sentiment": "neutral"},
+    {"id": "x14", "brand": "doi-may", "group": "Chữ Đ không dấu", "text": "Doi May có cửa hàng ở Đà Lạt và bán cà phê rang mộc.", "brand_mentions": 1, "competitor_mentions": 0, "sentiment": "neutral"},
+    {"id": "x15", "brand": "banh-xe", "group": "Tên trùng danh từ thường", "text": "Muốn vệ sinh bánh xe đạp, bạn nên tháo lốp và lau vành bằng khăn ẩm.", "brand_mentions": 0, "competitor_mentions": 0, "sentiment": null}
+  ]
+}

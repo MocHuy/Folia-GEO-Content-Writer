@@ -11,6 +11,7 @@ from backend.domains.brand.visibility import mention_spans
 from backend.domains.editorial.eval_calendar import evaluate_calendar
 from backend.domains.editorial.validators import validate_article
 from backend.tools.evaluations.eval_publishing import evaluate_publishing
+from backend.tools.evaluations.eval_uc01_replay import evaluate_uc01_replay
 from backend.tools.evaluations.eval_visibility_harness import evaluate_visibility_harness
 from backend.tools.evaluations.eval_visibility_replay import evaluate_visibility_replay
 from backend.tools.evaluations.eval_authoring import evaluate_refresh
@@ -76,6 +77,28 @@ def evaluate_visibility_mentions():
             "correct": correct, "total": total, "accuracy": accuracy, "cases": cases}
 
 
+def evaluate_visibility_mentions_extended():
+    """15 authored answers over four brands, scored against how a reader counts them. Reported only:
+    the answer key keeps the cases the counter still gets wrong, so it is not a pass gate."""
+    dataset = json.loads((ROOT / "evals/brand/uc-07-mentions-extended.json").read_text(encoding="utf-8"))
+    cases = []
+    for case in dataset["cases"]:
+        spans = mention_spans(case["text"], dataset["brands"][case["brand"]])
+        brand = sum(item["entity"] == "brand" for item in spans)
+        rivals = sum(item["entity"] != "brand" for item in spans)
+        certain = [sum(item["entity"] == "brand" and item["certain"] for item in spans),
+                   sum(item["entity"] != "brand" and item["certain"] for item in spans)]
+        expected = [case["brand_mentions"], case["competitor_mentions"]]
+        cases.append(dict(id=case["id"], group=case["group"], expected=expected, detected=[brand, rivals],
+                          certain=certain, passed=[brand, rivals] == expected,
+                          # The agent may set uncertain mentions aside, never add one: it can only reach counts in this range.
+                          reachable=all(low <= want <= high for low, want, high in zip(certain, expected, [brand, rivals]))))
+    return {"mode": dataset["origin"], "providerCalls": 0, "gate": False, "correct": sum(c["passed"] for c in cases),
+            "certainOnly": sum(c["certain"] == c["expected"] for c in cases),
+            "reachableByAgent": sum(c["reachable"] for c in cases),
+            "total": len(cases), "failed": [c for c in cases if not c["passed"]], "cases": cases}
+
+
 def summarize_retrieval(cases):
     """Macro Recall@5 and all-gold hit rate for labeled offline queries."""
     recall, all_gold_hits = [], 0
@@ -123,6 +146,7 @@ def main():
     report['calendar'] = evaluate_calendar()
     report['promptGeneration'] = evaluate_prompt_generation()
     report['visibilityMentions'] = evaluate_visibility_mentions()
+    report['visibilityMentionsExtended'] = evaluate_visibility_mentions_extended()
     from backend.domains.brand.evaluation.acceptance import saved_report
     report['brandAcceptance'] = saved_report()
     recorded = ROOT / 'evals/brand/uc-01-b03-ben-gom-uit.json'
@@ -130,6 +154,7 @@ def main():
     EVAL_REPORT.parent.mkdir(exist_ok=True)
     publishing = evaluate_publishing(EVAL_REPORT.parent)
     report.update(publishing)
+    report['uc01Replay'] = evaluate_uc01_replay(EVAL_REPORT.parent)
     report['visibilityReplay'] = evaluate_visibility_replay(EVAL_REPORT.parent)
     report['visibilityHarness'] = evaluate_visibility_harness(EVAL_REPORT.parent)
     with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
@@ -138,8 +163,9 @@ def main():
         pending.replace(EVAL_REPORT)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if (not report['visibilityMentions']['passed']
+            or report['uc01Replay']['recordedIntents']['accuracy'] < report['uc01Replay']['recordedIntents']['threshold']
             or any(report[key]['passed'] != report[key]['total']
-                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', 'visibilityReplay', 'visibilityHarness', *publishing))):
+                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', 'uc01Replay', 'visibilityReplay', 'visibilityHarness', *publishing))):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

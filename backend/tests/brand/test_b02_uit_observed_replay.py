@@ -7,7 +7,6 @@ provider run or a model-quality measurement. No artifact files or network used.
 from backend.tests.helpers.paths import FIXTURES as FIXTURES_ROOT
 from copy import deepcopy
 import json
-from pathlib import Path
 import hashlib
 
 import pytest

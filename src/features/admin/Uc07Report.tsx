@@ -56,6 +56,7 @@ type Job = {
   before_origins: Record<string, number>; charged_tokens: number;
   stop_reason: string | null; repeat_metrics: Record<"before" | "after", Record<string, Stat>>; delta_metrics: Record<string, Stat>;
 };
+type Measured = { jobs: Job[]; unreadable: number };
 type Response = {
   repeat: number; text: string; mentions: { entity: string; start: number; end: number; quote: string; sentiment: string | null }[];
   citations: { title: string | null; url: string | null; quote: string; brand_domain: boolean }[];
@@ -80,7 +81,8 @@ const decimal = (value: number | null | undefined, digits = 2) => value == null 
 const runLabel = (run: Run) => `${formatTime(run.started_at)}${run.formal_mini_web ? "" : ", nguồn kiểm soát"}`;
 
 export function Uc07Report({ path = "", navigate }: { path?: string; navigate: (hash: string) => void }) {
-  const runs = useAdminData<{ runs: Run[]; measurements: { jobs: Job[]; unreadable: number } }>("/admin/evaluations/uc07/runs");
+  const runs = useAdminData<{ runs: Run[] }>("/admin/evaluations/uc07/runs");
+  const measurements = useAdminData<Measured>("/admin/evaluations/uc07/measurements");
   const status = useAdminData<BrandEvaluationStatus>("/admin/evaluations/brand-model");
   const [requestedRun, requestedCase] = path.split("/");
   const readable = useMemo(() => (runs.data?.runs || []).filter(run => run.readable), [runs.data]);
@@ -95,6 +97,9 @@ export function Uc07Report({ path = "", navigate }: { path?: string; navigate: (
   const running = status.data?.progress?.suite === "uc07" || campaign?.state === "running";
   const refreshStatus = status.refresh;
   const refreshRuns = runs.refresh;
+  const loadingRuns = !runs.data && !runs.error;
+  const loadingJobs = !measurements.data && !measurements.error;
+  const loadingStatus = !status.data && !status.error;
   const wasRunning = useRef(false);
 
   useEffect(() => {
@@ -122,7 +127,7 @@ export function Uc07Report({ path = "", navigate }: { path?: string; navigate: (
     }
   }
 
-  const jobs = runs.data?.measurements.jobs || [];
+  const jobs = measurements.data?.jobs || [];
   const score = status.data?.report.uc07;
   const miniWeb = status.data?.report.mini_web;
   const mention = score?.metrics.mention;
@@ -131,37 +136,38 @@ export function Uc07Report({ path = "", navigate }: { path?: string; navigate: (
   const complete = jobs.filter(item => item.status === "completed" && item.repeats >= 3);
   const onMiniWeb = complete.filter(item => (item.before_origins.mini_web ?? 0) > 0);
   const stopped = jobs.filter(item => item.stop_reason === "budget").length;
+  const scenario = (ids: string[]) => loadingRuns ? { status: "loading" as const } : across(readable, run, ids);
   const rows: RowContent[] = [
-    { index: 1, title: "Nhận diện lượt nhắc", detail: "Đúng từ 90% so với nhãn tay trên 50 câu, kể cả viết tắt, không dấu, sai chính tả nhẹ", status: !graded ? "none" : mention!.accuracy! < 0.9 ? "fail" : reviewed ? "pass" : "pending", label: graded && mention!.accuracy! >= 0.9 && !reviewed ? "Chờ kiểm chéo" : undefined,
+    { index: 1, title: "Nhận diện lượt nhắc", detail: "Đúng từ 90% so với nhãn tay trên 50 câu, kể cả viết tắt, không dấu, sai chính tả nhẹ", status: loadingStatus ? "loading" : !graded ? "none" : mention!.accuracy! < 0.9 ? "fail" : reviewed ? "pass" : "pending", label: graded && mention!.accuracy! >= 0.9 && !reviewed ? "Chờ kiểm chéo" : undefined,
       bar: graded ? [mention!.correct, score.total] : null, count: graded ? `${mention!.correct}/${score.total}` : undefined, unit: "câu",
       note: graded && mention!.accuracy! >= 0.9 && !reviewed ? "Vượt ngưỡng, nhãn chuẩn chưa được kiểm chéo." : undefined },
-    { index: 2, title: "Báo cáo Trước và Sau đủ 5 chỉ số", detail: "Có trung bình và độ lệch chuẩn, mỗi câu từ 3 lượt, đo trên mini-web", status: miniWeb?.ready && onMiniWeb.length ? "pass" : complete.length ? "pending" : jobs.length ? "fail" : "none",
+    { index: 2, title: "Báo cáo Trước và Sau đủ 5 chỉ số", detail: "Có trung bình và độ lệch chuẩn, mỗi câu từ 3 lượt, đo trên mini-web", status: loadingJobs || loadingStatus ? "loading" : miniWeb?.ready && onMiniWeb.length ? "pass" : complete.length ? "pending" : jobs.length ? "fail" : "none",
       count: complete.length ? String(complete.length) : undefined, unit: "lần đo",
       note: miniWeb && !miniWeb.ready ? `Gói mini-web có ${miniWeb.real} trang thật, ${miniWeb.traps} trang bẫy, cần 40 và 10.` : complete.length && !onMiniWeb.length ? "Mới đo trên nguồn của tòa soạn." : undefined },
-    { index: 3, title: "Resume", detail: "Ngắt ở khoảng 50%, chạy lại thì 0 lời gọi trùng với phần đã xong", ...across(readable, run, ["restart-halfway"]) },
-    { index: 4, title: "Trần ngân sách", detail: "Chạm trần lời gọi hoặc token thì dừng và báo phần còn thiếu", status: stopped ? "pass" : "pending",
-      count: stopped ? String(stopped) : undefined, unit: "lần dừng", note: stopped ? undefined : "Mới kiểm bằng test, chưa có lần đo thật chạm trần." },
-    { index: 5, title: "Lỗi API 429, timeout", detail: "Thử lại có chờ tăng dần, tối đa 3 lần, không hỏng cả batch. Lỗi được tiêm có chủ đích", ...across(readable, run, ["retry-429"]) },
+    { index: 3, title: "Resume", detail: "Ngắt ở khoảng 50%, chạy lại thì 0 lời gọi trùng với phần đã xong", ...scenario(["restart-halfway"]) },
+    { index: 4, title: "Trần ngân sách", detail: "Chạm trần lời gọi hoặc token thì dừng và báo phần còn thiếu", status: loadingJobs ? "loading" : stopped ? "pass" : "pending",
+      count: stopped ? String(stopped) : undefined, unit: "lần dừng", note: stopped || loadingJobs ? undefined : "Mới kiểm bằng test, chưa có lần đo thật chạm trần." },
+    { index: 5, title: "Lỗi API 429, timeout", detail: "Thử lại có chờ tăng dần, tối đa 3 lần, không hỏng cả batch. Lỗi được tiêm có chủ đích", ...scenario(["retry-429"]) },
   ];
 
   const cases: RowContent[] = CASES.map((id, position) => ({ index: position + 1, title: caseNames[id], detail: caseGoals[id],
-    ...across(readable, run, [id]), note: failedNote(run && caseOf(run, id), checkNames) }));
+    ...scenario([id]), note: failedNote(run && caseOf(run, id), checkNames) }));
 
   const tabs = [
     { id: "cases", name: "Eval case", content: run ? <div className="acc-part">
       <Cases run={run} rows={cases} caseId={caseId} onOpen={id => open(run.id, id)} />
       <p className="acc-part-foot">Bấm một dòng để xem câu hỏi, câu trả lời và từng kiểm tra. Nhãn bên phải là của lượt đang xem, số đếm tính trên {readable.length} lượt đã lưu.</p>
-    </div> : <p className="acc-note">Chưa có lượt nào.</p> },
+    </div> : <p className="acc-note">{loadingRuns ? "Đang tải các lượt đã lưu…" : "Chưa có lượt nào."}</p> },
     { id: "criteria", name: "Tiêu chí chấp nhận", content: <Rows label="Tiêu chí của đề bài">{rows.map(row => <Row key={row.title} {...row} />)}</Rows> },
-    { id: "runs", name: "Các lượt", content: <Runs runs={readable} selected={run?.id} onRun={id => open(id)} onCase={(id, name) => { open(id, name); setTab("cases"); }} /> },
-    { id: "measure", name: "Trước và Sau", content: <Measurements jobs={jobs} preferred={onMiniWeb[0] || complete[0] || jobs[0]} unreadable={runs.data?.measurements.unreadable || 0} /> },
+    { id: "runs", name: "Các lượt", content: loadingRuns ? <p className="acc-note">Đang tải các lượt đã lưu…</p> : <Runs runs={readable} selected={run?.id} onRun={id => open(id)} onCase={(id, name) => { open(id, name); setTab("cases"); }} /> },
+    { id: "measure", name: "Trước và Sau", content: loadingJobs ? <p className="acc-note">Đang tải các lần đo…</p> : <Measurements jobs={jobs} preferred={onMiniWeb[0] || complete[0] || jobs[0]} unreadable={measurements.data?.unreadable || 0} /> },
     { id: "labels", name: "50 câu có nhãn", content: <LabelPart status={status.data} /> },
   ];
-  return <Acceptance uc="UC-07" cases={cases} criteria={rows} tabs={tabs} tab={tab} onTab={setTab} loading={runs.loading || status.loading}
-    onRefresh={() => { runs.refresh(); status.refresh(); }} onRun={() => { setStartError(""); setDialog(true); }}
+  return <Acceptance uc="UC-07" cases={cases} criteria={rows} tabs={tabs} tab={tab} onTab={setTab} loading={runs.loading || measurements.loading || status.loading}
+    onRefresh={() => { runs.refresh(); measurements.refresh(); status.refresh(); }} onRun={() => { setStartError(""); setDialog(true); }}
     running={running || busy} canRun={!!status.data && !status.data.unavailable}
     meta={run ? <><span>Thương hiệu hư cấu trên {run.formal_mini_web ? "mini-web nghiệm thu" : "nguồn kiểm soát"}</span><span>{formatNumber(run.tokens)} token</span></>
-      : <span>Chưa có lượt nghiệm thu</span>}
+      : !loadingRuns && <span>Chưa có lượt nghiệm thu</span>}
     picker={run && <RunPicker value={run.id} options={readable.map(item => ({ id: item.id, label: runLabel(item) }))} onChange={id => open(id)} />}
     notices={<>
       {status.data?.unavailable && <p className="acc-note" role="status">{status.data.unavailable} Vẫn xem được các lượt đã lưu.</p>}
@@ -170,8 +176,7 @@ export function Uc07Report({ path = "", navigate }: { path?: string; navigate: (
       {campaign?.state === "interrupted" && !running && <p className="acc-note" data-tone="warning" role="status">
         Lượt chạy gần nhất từ trang này bị dừng vì {campaign.error === "token_budget_exhausted" ? "chạm trần token" : "gặp lỗi giữa chừng"}. Phần chưa xong không tính đạt hoặc trượt.</p>}
       {run && run.current_setup === false && !running && <p className="acc-note" data-tone="warning">Lượt đang xem chạy trước khi đổi lời dặn AI hoặc cách tìm nguồn. {readable.some(item => item.current_setup) ? "Chọn lượt mới hơn để xem bản hiện tại." : "Chạy lượt mới để kiểm bản hiện tại."}</p>}
-      {(runs.error || status.error) && <p className="error-inline" role="alert">{runs.error || status.error}</p>}
-      {runs.loading && !runs.data && <p role="status" className="acc-note">Đang tải các lượt đã lưu…</p>}
+      {(runs.error || measurements.error || status.error) && <p className="error-inline" role="alert">{runs.error || measurements.error || status.error}</p>}
     </>}>
     <RunDialog open={dialog} onOpenChange={setDialog} uc="UC-07" content="Sáu eval case trên mini-web, rồi 50 câu trả lời có nhãn qua agent phân tích. Không chạy lại lần đo Trước và Sau của tòa soạn"
       missing="Các lượt cũ chưa gồm 50 câu có nhãn" estimate={tokenEstimate(readable.filter(item => item.formal_mini_web), CASES.length)} cap={TOKEN_CAP} model={status.data?.model || null}
@@ -234,7 +239,7 @@ function Measurements({ jobs, preferred, unreadable }: { jobs: Job[]; preferred?
         <span className="acc-name"><strong>{metricNames[key]}</strong><span>{spread}</span></span>
         <span className="acc-track" data-pair aria-hidden="true">{[before, after].map((item, index) => <span key={index}><i style={{ inlineSize: `${share(key, item?.mean ?? null, peak)}%` }} /></span>)}</span>
         <span className="acc-count"><span className="sr-only">Trước </span>{value(before)} <span aria-hidden="true">→</span><span className="sr-only">, Sau </span> <strong>{value(after)}</strong></span>
-        <span className="acc-state"><Badge status="none">{delta == null ? "Chưa so được" : `${delta > 0 ? "+" : ""}${decimal(delta)}${unit}`}</Badge></span>
+        <span className="acc-state"><Badge status="none">{delta == null ? "Chưa so được" : `${delta > 0 ? "+" : ""}${decimal(delta)}${unit && " điểm %"}`}</Badge></span>
       </li>;
     })}</Rows>
     <p className="acc-part-foot">Thanh xám là kho Trước, thanh đất nung là kho Sau. Chênh lệch tính trên các cặp có đủ hai bên nên có thể khác phép trừ hai số.{unreadable > 0 && ` ${unreadable} lần đo không đọc được.`}</p>
@@ -326,14 +331,15 @@ export function Uc07Result() {
 
 /** Tóm tắt trong khung bên của danh sách UC; số liệu đầy đủ nằm ở trang nghiệm thu. */
 export function Uc07Summary({ mentionAccuracy, submitted }: { mentionAccuracy: number | null; submitted: number }) {
-  const { data, error, loading } = useAdminData<{ runs: Run[]; measurements: { jobs: Job[] } }>("/admin/evaluations/uc07/runs");
+  const { data, error, loading } = useAdminData<{ runs: Run[] }>("/admin/evaluations/uc07/runs");
+  const measurements = useAdminData<Measured>("/admin/evaluations/uc07/measurements");
   const latest = (data?.runs || []).find(run => run.readable);
   return <div className="acc-summary">
     {error && <p className="error-inline" role="alert">{error}</p>}
     {loading && !data && <p className="acc-note" role="status">Đang tải…</p>}
     <dl>
       <div><dt>Sáu eval case</dt><dd>{latest ? <><strong>{latest.passed}/{latest.total}</strong> đạt, {runLabel(latest)}</> : "Chưa có lượt"}</dd></div>
-      <div><dt>Lần đo Trước và Sau</dt><dd>{data ? `${data.measurements.jobs.length} lần đo` : "Chưa có"}</dd></div>
+      <div><dt>Lần đo Trước và Sau</dt><dd>{measurements.data ? `${measurements.data.jobs.length} lần đo` : measurements.error ? "Chưa đọc được" : "Đang tải…"}</dd></div>
       <div><dt>50 câu có nhãn</dt><dd>{submitted ? `Lượt nhắc đúng ${formatRatio(mentionAccuracy)}, ngưỡng 90%` : "Chưa chấm"}</dd></div>
     </dl>
     <p><a className="button button-primary" href={`#${uc07ReportHash}`}>Mở trang nghiệm thu</a></p>

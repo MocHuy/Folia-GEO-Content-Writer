@@ -33,15 +33,19 @@ def sanitize_incoming_profile(value: dict) -> dict:
         ) from exc
 
 
+def missing_writer_fields(document: dict) -> list[str]:
+    """Fields the Writer needs that this profile lacks; the profile can still drive questions."""
+    attrs = document['attributes']
+    return [key for key, (lo, hi) in REQUIRED_BRAND_FIELDS.items()
+            if not isinstance(attrs[key], str) or not lo <= len(attrs[key].strip()) <= hi or key in document['missing_info']]
+
+
 def evaluate_brand_projection(record: dict) -> tuple[dict, list[str]]:
     """A compatibility view, not a replacement for the immutable source document."""
     document = record['profile']
     attrs = document['attributes']
-    blockers = []
-    for key, (lo, hi) in REQUIRED_BRAND_FIELDS.items():
-        value = attrs[key]
-        if not isinstance(value, str) or not lo <= len(value.strip()) <= hi or key in document['missing_info']:
-            blockers.append(f'Thiếu/chưa đủ {key} cho Writer ({lo} đến {hi} ký tự).')
+    blockers = [f'Thiếu/chưa đủ {key} cho Writer ({REQUIRED_BRAND_FIELDS[key][0]} đến {REQUIRED_BRAND_FIELDS[key][1]} ký tự).'
+                for key in missing_writer_fields(document)]
     if document['errors']:
         blockers.append('BrandProfile còn lỗi chưa xử lý.')
     brand = {key: attrs[key] or '' for key in ('name', 'tagline', 'description', 'audience', 'voice')}

@@ -81,7 +81,7 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await page.getByRole("button", { name: "Phân tích brief" }).click();
   const useProfile = page.getByRole("button", { name: "Dùng hồ sơ này" });
   await page.route("**/api/brand-profiles/*/versions/*/preview", route =>
-    route.fulfill({ json: { canActivate: false } }));
+    route.fulfill({ json: { canActivate: false, missingFields: ["description"] } }));
   await expect(useProfile).toHaveCount(0);
   await expect(page.getByText("AI chưa đọc chắc phần từ cấm, tuyên bố thương hiệu.", { exact: false })).toBeVisible();
   await page.getByText(/Thông tin có thể bổ sung sau/).click();
@@ -98,6 +98,8 @@ test("the newsroom Brand page passes the exact saved profile and prompt set betw
   await navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
   await useProfile.click();
   await expect(page).toHaveURL(/\/prompt-dedup$/);
+  // The button sits on the questions page, so the reason the Writer cannot use the profile is shown there too.
+  await expect(page.getByRole("status").filter({ hasText: "Bổ sung giới thiệu ở trang Thương hiệu" })).toBeVisible();
   await expect(navigation.getByRole("button", { name: "Câu hỏi khách hàng", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Phiên bản hồ sơ thương hiệu")).toHaveCount(0);
   await expect(page.getByText("Mộc Trà, hồ sơ từ brief", { exact: true })).toBeVisible();
@@ -684,7 +686,10 @@ test("a brief profile sits beside the newsroom profile and neither replaces the 
 
   // Applying moves the mark, and the questions page names the profile it works from.
   await page.getByRole("navigation", { name: "Điều hướng tòa soạn" }).getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  // The name is on screen before the server has applied the profile, so wait for its answer.
+  const applied = page.waitForResponse(response => response.url().endsWith("/activate") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Dùng hồ sơ này" }).click();
+  expect((await applied).ok()).toBeTruthy();
   await expect(page.getByText("Trạm Giấy Brief, hồ sơ từ brief", { exact: true })).toBeVisible();
   const { active } = await (await page.request.get("/api/brand-profiles", { headers })).json();
   expect(active).toEqual({ id: first.id, version: 3 });

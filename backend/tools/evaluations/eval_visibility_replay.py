@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from backend.domains.brand.evaluation.scenarios import run_uc07_answers, run_uc07_state
-from backend.domains.brand.visibility import reader_paragraphs
 from backend.paths import ROOT
 
 RECORDING = ROOT / 'evals/brand/uc-07-replay.json'
@@ -17,20 +16,6 @@ RECORDING = ROOT / 'evals/brand/uc-07-replay.json'
 
 def passage_key(source):
     return source['title'] + '|' + hashlib.sha256(source['quote'].encode('utf-8')).hexdigest()[:16]
-
-
-def build_recording(calls):
-    """Keep only what a replay needs from the saved calls of one real run."""
-    rows = []
-    for call in calls:
-        payload = json.loads(call['user'])
-        keys = {source['id']: passage_key(source) for source in payload['sources']}
-        output = call['output']
-        answer = reader_paragraphs(output) if 'coverage' in output else output['paragraphs']
-        rows.append(dict(question=payload['question'], read=sorted(keys.values()), paragraphs=[
-            dict(text=part['text'], evaluations=part['evaluations'], cited=[keys[key] for key in part['source_ids']])
-            for part in answer]))
-    return rows
 
 
 class Replay:

@@ -93,7 +93,7 @@ def split_candidates(kept, batch, brand, topics, combined):
     # Exact text duplicates may proceed to embedding, never silently accepted.
     issues = [i for i in check_prompt_set(combined, brand, topics)['issues'] if i['code'] != 'duplicate_text']
     # Form rules apply to new candidates only; retained rows may be user edits.
-    issues += prompt_form_issues(batch, brand, start=len(kept), topics=topics)
+    issues += prompt_form_issues(batch, brand, start=len(kept))
     if any(i['code'] == 'intent_below_minimum' for i in issues):
         # The batch as returned ignores the planned intents; keeping part of it would only
         # meet the count with wrong intents (test_wrong_candidate_intents...).
@@ -119,7 +119,12 @@ def split_candidates(kept, batch, brand, topics, combined):
 
 
 def _words(text):
-    return re.findall(r'\w+', unicodedata.normalize('NFC', text).casefold())
+    """Words, with a size written against its unit split off: "300g" is "300 g", as the product list writes it.
+
+    Multi-topic run 18/12/2026 (food): p20 compared "mứt gừng hộp 300g" with "gừng sấy dẻo túi 200g", the pair went
+    unrecognised, and two refill rounds asked for that same pair again; both answers were dropped as repeats."""
+    text = re.sub(r'(\d)([^\W\d_]+)', r'\1 \2', unicodedata.normalize('NFC', text).casefold())
+    return re.findall(r'\w+', text)
 
 
 def product_cores(products):
@@ -179,7 +184,8 @@ def focus_refill_targets(targets, kept, removed_prompts, topics, *, offset=0, co
     storage questions (p32, p35) that repeated p1, p3 and p5, used all three refills and left the
     set at 29. The topic counted all intents together and the model was told to pick another
     topic freely. A target now goes to the topic with the fewest kept rows of its own intent
-    (ties: a topic that just lost a row of that intent), and informational targets get distinct
+    (ties: not a topic already holding far more than its share of the set, then a topic that just
+    lost a row of that intent, then the smaller one), and informational targets get distinct
     axes from INFORMATIONAL_AXES, rotated each round so a retry asks something else.
 
     Runs 12/12/2026 echo-r1..r3: choosing and buying questions were sent to "Pha cà phê phin tại
@@ -195,12 +201,16 @@ def focus_refill_targets(targets, kept, removed_prompts, topics, *, offset=0, co
     turn = Counter()
     counts = Counter((row.get('intent'), row.get('topic')) for row in kept)
     lost = {(row.get('intent'), row.get('topic')) for row in removed_prompts}
+    total = Counter(row.get('topic') for row in kept)
+    share = sum(total[name] for name in topics) / len(topics)
     informational = 0
     for row in targets:
         intent = row['intent']
         pool = buying if intent in ('commercial', 'transactional') else topics
-        topic = min(pool, key=lambda name: (counts[(intent, name)], (intent, name) not in lost, topics.index(name)))
+        topic = min(pool, key=lambda name: (counts[(intent, name)], total[name] > 1.5 * share, (intent, name) not in lost,
+                                               total[name], topics.index(name)))
         counts[(intent, topic)] += 1
+        total[topic] += 1
         row['suggested_topic'] = topic
         if intent == 'informational':
             axes = topic_axes(topic)
@@ -227,10 +237,19 @@ def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, 
     avoid = ('navigational',) if (deficits.get('max_new_brand_mentions', 0) <= 0
                                   and not deficits['minimum_by_intent'].get('navigational')) else ()
     schema = obj({'prompts':copy.deepcopy(PROMPTS['properties']['prompts'])})
-    targets = [dict(persona=row['persona'], intent=row['intent'], aspect=row['aspect'], suggested_topic=row['topic'])
-               for row in coverage_plan(context, topics, count=count, kept=kept,
-                                        minimum_by_intent=deficits['minimum_by_intent'], offset=len(reserved_ids),
-                                        avoid_intents=avoid, target_counts=PLAN_COUNTS)]
+    # Scenario run 18/12/2026 (food): four products make six pairs, all compared, and the spare slots still asked for
+    # buying questions; three rounds wrote pairs already used. A spare slot goes elsewhere; a missing one is still asked.
+    products = context.get('products') or []
+    unused = len(commercial_choices([*kept, *removed_prompts], products, count))
+    needed = deficits['minimum_by_intent'].get('commercial', 0)
+
+    def planned(avoid):
+        return coverage_plan(context, topics, count=count, kept=kept, minimum_by_intent=deficits['minimum_by_intent'],
+                             offset=len(reserved_ids), avoid_intents=avoid, target_counts=PLAN_COUNTS)
+    plan, paired = planned(avoid), len(product_cores(products)) > 1
+    if paired and sum(row['intent'] == 'commercial' for row in plan) > max(needed, unused):
+        plan = planned((*avoid, 'commercial'))
+    targets = [dict(persona=row['persona'], intent=row['intent'], aspect=row['aspect'], suggested_topic=row['topic']) for row in plan]
     # Web B04 (06/12/2026): unassigned navigational slots came back with no
     # named owner or flagged as brand without the name, three rounds in a row.
     brand_left = deficits.get('max_new_brand_mentions', 0)
@@ -247,13 +266,16 @@ def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, 
     # retained rows were sent; each target now lists the retained rows of its topic.
     for row in targets:
         row['same_topic_prompts'] = [item['text'] for item in kept if item.get('topic') == row['suggested_topic']]
-    choices = iter(commercial_choices([*kept, *removed_prompts], context.get('products') or [],
+    choices = iter(commercial_choices([*kept, *removed_prompts], products,
                                       sum(row['intent'] == 'commercial' for row in targets)))
     for row in targets:
         if row['intent'] == 'commercial':
             pair = next(choices, None)
             if pair:
                 row['target_choices'] = pair
+            elif paired:
+                row['aspect'] += ('; mọi cặp sản phẩm đã được hỏi, không so sánh lại một cặp cũ: hỏi có nên mua một sản phẩm '
+                                  'theo tiêu chí này, theo ngân sách hoặc nơi mua chưa câu nào hỏi')
     schema['properties']['prompts'].update(minItems=count, maxItems=count)
     recovery_policy = (
         "\nĐây là lượt sửa cuối cho các ý định còn thiếu. Bám đúng số lượng và intent của từng ô. "
@@ -291,7 +313,7 @@ def generate_refill_candidates(brand, topics, kept, client, *, count, deficits, 
                 reassigned_ids.append(row['id'])
             used_ids.add(row['id'])
         # Same server wording fixes as B03, before any rule sees the candidates.
-        tidy_prompt_rows(batch, brand)
+        tidy_prompt_rows(batch)
         combined = dict(schema_version='1.0.0',id='refill-check',version=1,errors=[],
                         brand_profile=dict(id=brand['id'],version=brand['version']),topics=topics,
                         prompts=copy.deepcopy(kept)+batch)

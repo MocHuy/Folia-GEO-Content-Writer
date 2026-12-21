@@ -257,7 +257,6 @@ def test_dimension_must_stay_fixed_across_refills():
 
 
 def test_demo_fixture_reproduces_mechanics_without_semantic_claims():
-    from pathlib import Path
     from backend.tools.demos.semantic_dedup_demo import run_demo
     fixture=json.loads((PROJECT_ROOT/'data/runtime/semantic-dedup-demo.json').read_text(encoding='utf-8'))
     assert fixture==run_demo() and fixture['provider_calls']==0 and fixture['origin']=='fixture'
@@ -629,3 +628,81 @@ def test_fresh_refill_rescue_uses_a_different_purchase_question_without_waiving_
     else:
         assert result['status'] == 'not_passed'
         assert result['prompt_set'] is None
+
+
+def test_uc01_evaluation_dedups_a_fresh_set_as_the_web_does():
+    # Run 18/12/2026, injection case: the older rewrite path left 29 questions and an open pair, with no refill.
+    from backend.domains.brand.evaluation.scenarios import fresh_set_dedup, replaced_rows
+
+    class Both(SameAnswerReview):
+        """One client generates refills and reviews pairs, as in the UC01 run."""
+        def __init__(self): self.generator = Generator()
+        def json(self, **kwargs):
+            if kwargs['name'] in ('prompt_pair_review', 'prompt_quality_review'):
+                return super().json(**kwargs)
+            return self.generator.json(**kwargs)
+
+    value = prompt_set()
+    same = [p for p in value['prompts'] if p['intent'] == 'informational'][:2]
+    embeddings = NearPair(*[p['text'] for p in same])
+    embeddings.model = MODEL
+    result = fresh_set_dedup(value, demo_brand(), embeddings, Both())
+    assert result['status'] == 'passed' and result['report']['generator_calls'] == 1
+    assert [(row['id'], row['kept_id'], row['reason']) for row in replaced_rows(result)] == [
+        (same[1]['id'], same[0]['id'], 'same_answer')]
+
+
+def test_a_tied_refill_target_leaves_the_topic_that_already_holds_most_of_the_set():
+    from backend.domains.brand.prompt_refill import focus_refill_targets
+    topics = ['Chọn mứt gừng làm quà Tết', 'Bảo quản mứt gừng', 'Dùng mứt gừng với trà']
+    kept = ([dict(intent='informational', topic=topic) for topic in topics for _ in range(4)]
+            + [dict(intent=intent, topic=topics[0]) for intent in ['commercial'] * 6 + ['transactional'] * 5 + ['navigational'] * 2])
+    targets = [dict(intent='informational') for _ in range(2)]
+    focus_refill_targets(targets, kept, [dict(intent='informational', topic=topics[0])], topics)
+    assert [row['suggested_topic'] for row in targets] == topics[1:]
+
+
+def test_a_refill_row_copied_word_for_word_costs_no_review_and_the_next_round_is_told_which_question_it_copied():
+    value = prompt_set()
+    kept = value['prompts'][0]
+
+    class Copying(Generator):
+        def json(self, **kwargs):
+            result = super().json(**kwargs)
+            if len(self.calls) == 1:
+                for row in result['data']['prompts']:
+                    if row['intent'] == kept['intent']:
+                        row.update(text=kept['text'].upper(), topic=kept['topic'])
+            return result
+    generator, seen = Copying(), []
+
+    class Reviewing(FixtureReview):
+        def json(self, **kwargs):
+            if kwargs['name'] == 'prompt_quality_review':
+                seen.append(kwargs)
+            return super().json(**kwargs)
+    result = run(value, Vectors({value['prompts'][13]['text']: value['prompts'][12]['text']}),
+                 generation_client=generator, review_client=Reviewing(), max_refills=2)
+    assert result['status'] == 'passed' and len(generator.calls) == 2
+    assert len(seen) == 1, 'only the round with a new question is reviewed'
+    feedback = json.loads(generator.calls[1]['user'])['review_feedback']
+    assert feedback == [dict(id='r1-0', failed_checks=['distinct_meaning'], uncertain_checks=[],
+                             repeats=dict(id=kept['id'], text=kept['text']))]
+    assert result['report']['generation'][0]['copied'] == {'r1-0': kept['id']}
+
+
+def test_a_refill_row_dropped_as_a_repeat_names_the_question_it_repeats():
+    value = prompt_set()
+    first = value['prompts'][0]
+
+    class Near(Vectors):
+        def embed(self, texts):
+            for text in texts:
+                if '(fixture-refill 1-' in text:
+                    self.collisions[text] = first['text']
+            return super().embed(texts)
+    generator = Generator()
+    result = run(value, Near({value['prompts'][13]['text']: value['prompts'][12]['text']}), generation_client=generator, max_refills=2)
+    assert result['status'] == 'passed'
+    feedback = json.loads(generator.calls[1]['user'])['review_feedback']
+    assert [(row['id'], row['repeats']) for row in feedback] == [('r1-0', dict(id=first['id'], text=first['text']))]

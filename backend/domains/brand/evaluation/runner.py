@@ -12,8 +12,8 @@ from threading import Lock
 from backend.contracts.brand_visibility import obj, array, enum, TEXT
 from backend.contracts.llm_contracts import validate
 from backend.domains.brand.prompt_intent import review_intents, INTENT_POLICY
-from backend.domains.brand.visibility import analyze, ANALYSIS_VERSION, SENTIMENT_POLICY
-from backend.domains.brand.evaluation.acceptance import text_hash, fingerprint
+from backend.domains.brand.visibility import analyze, SENTIMENT_POLICY
+from backend.domains.brand.evaluation.acceptance import text_hash, fingerprint, save_json
 
 
 UC07_TOKEN_CAP = 400_000
@@ -31,8 +31,14 @@ def packet_rows(packet, response=False):
     return rows
 
 
+# Matching version the UC07 label results were measured with. v6 only adds short forms of long names and
+# counts the same on all 50 labelled answers (test_v6_matching_leaves_the_label_set_unchanged); a change that
+# moves those counts must raise this, and the saved label run is then shown as outdated.
+LABEL_ANALYSIS_VERSION = 5
+
+
 def evaluation_policy(packet):
-    return fingerprint([ANALYSIS_VERSION, SENTIMENT_POLICY]) if 'brand' in packet else fingerprint(['intent-v2',INTENT_POLICY])
+    return fingerprint([LABEL_ANALYSIS_VERSION, SENTIMENT_POLICY]) if 'brand' in packet else fingerprint(['intent-v2',INTENT_POLICY])
 
 
 def envelope(packet, client):
@@ -423,16 +429,4 @@ class BrandModelEvaluation:
         (history / f'{suite}-{time.time_ns()}.json').write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
 
     def _save(self, suite, output):
-        path = self.directory / (suite + '.json')
-        pending = path.with_suffix('.pending')
-        pending.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding='utf-8')
-        # Windows scanners/readers can briefly hold the destination open.
-        # Preserve the atomic replacement and surface persistent permission errors.
-        for attempt in range(5):
-            try:
-                pending.replace(path)
-                break
-            except PermissionError:
-                if attempt == 4:
-                    raise
-                time.sleep(0.02 * (attempt + 1))
+        save_json(self.directory / (suite + '.json'), output)

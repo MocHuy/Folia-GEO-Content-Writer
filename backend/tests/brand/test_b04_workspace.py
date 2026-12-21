@@ -5,7 +5,6 @@ import copy
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -487,7 +486,7 @@ def test_apply_new_policy_restores_old_ai_removal_below_threshold_without_overwr
 def test_reviewing_does_not_reset_exhausted_automatic_refill_budget(tmp_path):
     b04 = create_app(tmp_path/'budget.sqlite3', embedding_factory=Vectors, ai_client=FixtureReview()).state.b04
     user = dict(username='user', role='writer')
-    original = b04.import_input(data())
+    b04.import_input(data())
     value = data()
     value['prompt_set']['id'] = 'prompts-exhausted-budget'
     value['prompt_set']['prompts'] = value['prompt_set']['prompts'][:29]
@@ -629,3 +628,18 @@ def test_reviewed_sets_follow_their_root_set(tmp_path):
     login(client)
     listed = {row['key']: row for row in client.get('/api/b04/inputs').json()}
     assert set(listed) == {'new', 'new-reviewed'} and listed['new-reviewed']['set_root'] == 'prompts-new'
+
+
+@pytest.mark.parametrize('text,accepted', [
+    ('Cửa hàng mộc trà bán những dụng cụ pha trà nào?', False), ('Website của Mộc Trà có hướng dẫn pha trà không?', False),
+    ('Vì sao gỗ mộc trà trộn với hương liệu lại đổi màu?', True)])
+def test_a_saved_set_cannot_hide_the_brand_behind_lower_case(tmp_path, text, accepted):
+    """Review 20/12: a lower-case name was stored as "does not name the brand", past the 10% limit counted on the server."""
+    client = TestClient(create_app(tmp_path/'w.sqlite3', embedding_factory=Vectors), base_url='http://localhost')
+    login(client)
+    source = data()
+    row = next(row for row in source['prompt_set']['prompts'] if not row['mentions_brand'])
+    row.update(text=text, mentions_brand=False)
+    answer = client.post('/api/b04/inputs', json=source)
+    assert answer.status_code == (200 if accepted else 400), answer.text
+    assert len(client.get('/api/b04/inputs').json()) == int(accepted)

@@ -33,6 +33,7 @@ class VisibilityReports:
     def __init__(self, jobs):
         self.jobs, self.store = jobs, jobs.store
         self.tool_limits = {}  # Tests shorten the wait of a failing tool here.
+        self.recounted = {}  # (report, state of its runs) to the note, as counting a run again takes about a second.
 
     @staticmethod
     def same_measurement(left, right):
@@ -68,16 +69,37 @@ class VisibilityReports:
             return report.outdated_note(data["facts"]["status"])
         return report.OUTDATED_COMPARISON if data["compare_with"] and moved(data["compare_with"]) else None
 
+    def recount(self, job_id, written):
+        """The note of each report whose figures, reading rules or evidence changed although its run did not go on."""
+        if not written:
+            return {}
+        with self.store.connect() as db:
+            def state(key):
+                return key and tuple(db.execute("SELECT COUNT(*),MAX(started_at),MAX(finished_at) FROM visibility_attempts WHERE job_id=?", (key,)).fetchone())
+            keys = {key: (key, state(job_id), state(data["compare_with"])) for key, data in written.items()}
+        details, article = {}, None
+        for key, data in written.items():
+            if keys[key] in self.recounted:
+                continue
+            for job in filter(None, (job_id, data["compare_with"])):
+                if job not in details:
+                    details[job] = self.jobs.detail(job)
+            article = self.jobs.article_text(job_id) if article is None else article
+            current = report.facts(details[job_id], article, details.get(data["compare_with"]))
+            self.recounted[keys[key]] = report.recounted_note(data["facts"], current)
+        return {key: self.recounted[keys[key]] for key in written}
+
     def list(self, job_id):
         with self.store.connect() as db:
             comparable = self.comparable(db, job_id)
             rows = [(row[0], row[1], row[2], json.loads(row[3])) for row in list(db.execute(
                 "SELECT id,state,created_at,data FROM visibility_reports WHERE job_id=? ORDER BY created_at DESC,id DESC", (job_id,)))]
             outdated = {key: self.outdated(db, job_id, stamp, data) for key, _, stamp, data in rows}
+        outdated.update(self.recount(job_id, {key: data for key, _, _, data in rows if data.get("output") and not outdated[key]}))
         return {"comparable": comparable, "formula_note": report.FORMULA_NOTE, "suggestion_note": report.SUGGESTION_NOTE,
                 "formulas": [{"label": report.METRIC_NAMES[key], "text": text} for key, text in report.FORMULAS], "reports": [{
             "id": key, "state": state, "created_at": stamp, "compare_with": data["compare_with"], "review": data.get("review"), "outdated": outdated[key],
-            "output": data.get("output"), "gaps": data["facts"].get("gaps", []), "gaps_left": data["facts"].get("gaps_left", "0"), "error": data.get("error"),
+            "output": data.get("output"), "gaps": data["facts"].get("gaps", []), "gaps_left": data["facts"].get("gaps_left", "0"), "signals": data["facts"].get("signals"), "error": data.get("error"),
             "examples": data["facts"]["examples"] if data.get("output") else None,
             "changed": (data["facts"]["previous_run"] or {}).get("changed", []),
             "trace": {"rounds": [{"issues": item["issues"]} for item in data["rounds"]], "calls": data["calls"],
@@ -115,6 +137,7 @@ class VisibilityReports:
             outdated = self.outdated(db, job_id, row[0], data) if row else None
         if not data.get("output"):
             raise ApiError(404, "Không tìm thấy báo cáo đã viết xong.")
+        outdated = outdated or self.recount(job_id, {report_id: data})[report_id]
         try:
             from ..domains.brand.visibility_report_pdf import render
             written = datetime.fromisoformat(row[0].replace("Z", "+00:00")).astimezone(timezone(timedelta(hours=7)))
@@ -271,6 +294,8 @@ class VisibilityReports:
                 schema, name, limit = report.SCHEMA, "visibility_report", report.MAX_OUTPUT
             result = self.jobs.client.json(system, user, schema, name, maxTokens=limit, **single_call(self.jobs.client))
             output, usage = result["data"], result.get("usage", {})
+            if not reading:
+                output = report.without_units(output)
             if not reading and agent:
                 output = reader.plain(output)
             issues = None if reading else report.verify(output, self.given(data))

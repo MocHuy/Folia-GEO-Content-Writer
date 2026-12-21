@@ -166,7 +166,7 @@ def main(argv=None, *, environ=None, client_factory=UpstageEmbeddings, generatio
                           semantic_quality='not_established', model=client.model,
                           input_kind='authored_pair_review' if brand is None else 'provided_prompt_set')
             if brand is None:
-                response = client.embed([r['text'] for r in rows])
+                client.embed([r['text'] for r in rows])
                 result['status'] = 'pair_review_only'
             else:
                 result['pair_rounds'] = []

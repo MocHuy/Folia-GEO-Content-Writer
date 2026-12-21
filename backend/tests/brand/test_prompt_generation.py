@@ -5,7 +5,6 @@ import copy
 import json
 import unicodedata
 from collections import Counter
-from pathlib import Path
 
 import httpx
 import pytest
@@ -127,7 +126,7 @@ def test_brand_threshold_uses_total_actual_prompts(counts,mentions,passed):
 
 
 @pytest.mark.parametrize('text,expected', [('MỘC TRÀ ở đâu?',True),('Mộc Tràx',False),
-    ('abcMộc Trà',False),('Mộc   Trà',True),('Moc Tra',False),('Mộc-Trà',False),
+    ('abcMộc Trà',False),('Mộc   Trà',True),('Moc Tra',True),('Mộc-Trà',True),('Mọc Trà',False),
     ('Mộc Trà_abc',False),('(Mộc Trà)?',True)])
 def test_brand_unicode_case_and_boundaries(text,expected):
     assert detects_brand(text,demo_brand()) == expected
@@ -1046,18 +1045,6 @@ def test_navigational_target_must_be_a_listed_competitor():
     assert form_codes('Trang hướng dẫn pha trà của Hội Trà Việt Nam nằm ở đâu?', brand=brand) == ['navigational_without_target']
 
 
-def about_coffee_slots():
-    # Shape of the web set (05/12/2026): persona-1 had no commercial or
-    # transactional slot and all six transactional slots used one topic.
-    topics = ['Cách pha cà phê ngon tại nhà', 'Chọn hạt cà phê theo mức rang']
-    plan = ([('informational', topics[0], 'persona-1')] * 6 + [('informational', topics[1], 'persona-2')] * 6
-            + [('navigational', topics[0], 'persona-1')] * 4 + [('navigational', topics[1], 'persona-2')] * 2
-            + [('commercial', topics[1], 'persona-2')] * 6 + [('transactional', topics[1], 'persona-2')] * 6)
-    slots = [dict(intent=intent, topic=topic, persona=persona, aspect=f'Khía cạnh {i}' + ('' if intent == 'transactional' else ' của Lá Xanh'),
-                  answer_goal=f'Mục tiêu {i}') for i, (intent, topic, persona) in enumerate(plan)]
-    return topics, slots
-
-
 def test_intent_review_policy_treats_unbranded_purchase_choice_as_commercial():
     from backend.domains.brand.prompt_intent import review_intents
 
@@ -1148,8 +1135,18 @@ def test_refill_flag_follows_text_instead_of_rejecting():
     assert result['prompts'][0]['mentions_brand'] is False and not result['rejected']
 
 
+def two_competitor_brand():
+    """Demo brand plus a second fictional competitor, declared in the brief with provenance."""
+    brand=demo_brand()
+    text=brand['sources'][0]['text'].replace('Đối thủ: Lá Xanh.','Đối thủ: Lá Xanh, Đồi Mây.')
+    brand['sources'][0]['text']=text
+    brand['attributes']['competitors'].append(dict(id='competitor-2',name='Đồi Mây',aliases=[]))
+    brand['provenance'].append(dict(path='/attributes/competitors/1/name',source_id='brief-1',quote='Đồi Mây',
+        start=text.index('Đồi Mây'),end=text.index('Đồi Mây')+len('Đồi Mây')))
+    return brand
+
+
 def test_refill_navigational_slots_name_least_used_competitor():
-    from backend.tests.brand.test_prompt_conflict_repair import two_competitor_brand
     value = sized([12, 6, 6, 6])
     kept = [r for r in value['prompts'] if r['intent'] != 'navigational'] + \
            [r for r in value['prompts'] if r['intent'] == 'navigational'][:4]  # 4 rows name Lá Xanh
@@ -1262,6 +1259,19 @@ def test_refill_commercial_slot_gets_a_product_pair_not_yet_compared():
     assert commercial_choices(rows, products[:1], 2) == [] and commercial_choices(rows, products, 0) == []
 
 
+def test_a_size_written_against_its_unit_still_names_the_product():
+    """Multi-topic run 18/12/2026 (food): "300g" in the question, "300 g" in the product list. The pair went
+    unrecognised and two refill rounds were sent the pair p20 had already compared."""
+    from backend.domains.brand.prompt_refill import commercial_choices, mentioned_products, product_cores
+    products = ['mứt gừng hộp 300 g 90000 đồng', 'gừng sấy dẻo túi 200 g 65000 đồng',
+                'trà gừng mật ong hũ 250 ml 110000 đồng', 'hộp quà ba món 250000 đồng']
+    p20 = 'Mứt gừng hộp 300g 90000 đồng hay gừng sấy dẻo túi 200g 65000 đồng đáng chọn hơn cho người thích đồ uống ấm?'
+    assert mentioned_products(p20, product_cores(products)) == ['mứt gừng hộp 300 g', 'gừng sấy dẻo túi 200 g']
+    pair = commercial_choices([dict(intent='commercial', text=p20)], products, 1)[0]
+    assert set(pair) != {'mứt gừng hộp 300 g', 'gừng sấy dẻo túi 200 g'}
+    assert mentioned_products('Sổ A5 kẻ dòng có hợp ghi bài?', product_cores(['sổ A5 kẻ dòng 40000 đồng', 'sổ A6 bỏ túi 25000 đồng'])) == ['sổ A5 kẻ dòng']
+
+
 def test_refill_payload_carries_target_choices(monkeypatch):
     import json as _json
     from backend.domains.brand.prompt_refill import generate_refill_candidates
@@ -1283,23 +1293,37 @@ def test_refill_payload_carries_target_choices(monkeypatch):
     assert 'target_choices' in client.calls[0]['system']
 
 
+@pytest.mark.parametrize('compared,needed,expected', [
+    (3, 0, 'other'),    # Every pair was compared and buying questions are enough: the spare slot goes elsewhere.
+    (3, 1, 'single'),   # One is really missing: still asked, about something other than a used pair.
+    (2, 0, 'pair'), (2, 1, 'pair'),
+])
+def test_a_spare_refill_slot_is_not_a_buying_question_once_every_pair_is_compared(monkeypatch, compared, needed, expected):
+    """Scenario run 18/12/2026 (food): three refill rounds asked again for product pairs already compared."""
+    import itertools as _itertools
+    import json as _json
+    import backend.domains.brand.prompt_refill as refill
+    products = ['ấm gốm 300000 đồng', 'ấm thủy tinh 250000 đồng', 'ấm sứ 200000 đồng']
+    value, original = sized([12, 6, 6, 6]), refill.prepare_inputs
+    buying = [row for row in value['prompts'] if row['intent'] == 'commercial']
+    for row, (left, right) in zip(buying, list(_itertools.combinations(['ấm gốm', 'ấm thủy tinh', 'ấm sứ'], 2))[:compared]):
+        row['text'] = f'Nên mua {left} hay {right}?'
+    kept = [row for row in value['prompts'] if row is not buying[-1]]
+    monkeypatch.setattr(refill, 'prepare_inputs', lambda *a: dict(original(*a), products=products))
+    client = Stub({'prompts': [dict(copy.deepcopy(buying[-1]), id='new-1')]})
+    refill.generate_refill_candidates(demo_brand(), TOPICS, kept, client, count=1, reserved_ids=[row['id'] for row in value['prompts']],
+                                      deficits=dict(minimum_by_intent={**{intent: 0 for intent in INTENTS}, 'commercial': needed}, max_new_brand_mentions=0))
+    target = _json.loads(client.calls[0]['user'])['coverage_targets'][0]
+    told = 'other' if target['intent'] != 'commercial' else 'pair' if 'target_choices' in target else 'single'
+    assert told == expected and ('mọi cặp sản phẩm đã được hỏi' in target['aspect']) == (expected == 'single')
+
+
 def test_unmarked_word_hint_skips_real_toneless_words():
     from backend.domains.brand.prompt_review import SYSTEM, unmarked_words
     # Scenario run 07/12/2026, round 5: "nhăn nheo" failed quality review as "uncertain".
     assert unmarked_words('Sau khi sổ bị ướt mưa, nên phơi như thế nào để giảm nhăn nheo?', set()) == []
     assert 'giong' in unmarked_words('Tỷ lệ gram cà phê giong và nước để pha cold brew?', set())
     assert 'không chấm uncertain chỉ vì' in SYSTEM
-
-
-STORAGE = 'Bảo quản cold brew sau khi pha'
-GRIND = 'Độ xay cà phê cho cold brew'
-
-
-def topic_codes(text, topic, topics=(STORAGE, GRIND), brand=None):
-    from backend.domains.brand.prompt_generation import prompt_form_issues
-    row = dict(id='p1', text=text, intent='informational', topic=topic)
-    return [i['code'] for i in prompt_form_issues([row], brand or coffee_brand(products=['Cà phê hạt rang mộc']),
-                                                  topics=list(topics))]
 
 
 @pytest.mark.parametrize('text,compound', [
@@ -1426,13 +1450,12 @@ def test_server_only_adds_a_missing_question_mark():
     # Web run 10/12/2026: six questions came without "?". Brand and competitor phrases are no longer
     # removed by the server (lean B03, 11/12/2026); the checks send them back to the model.
     from backend.domains.brand.prompt_generation import tidy_prompt_text, tidy_prompt_rows
-    brand = demo_brand()
     rows = [dict(intent='transactional', text='Làm sao thanh toán đơn ấm trà tại cửa hàng Lá Xanh'),
             dict(intent='commercial', text='Nên mua ấm gốm hay ấm thủy tinh nếu ưu tiên giá trên trang Mộc Trà?'),
             dict(intent='informational', text='Đặt mua ấm trà.')]
-    assert tidy_prompt_rows(rows, brand) == [0]
+    assert tidy_prompt_rows(rows) == [0]
     assert rows[0]['text'] == 'Làm sao thanh toán đơn ấm trà tại cửa hàng Lá Xanh?'
-    assert tidy_prompt_text(rows[1], brand) is None and rows[2]['text'] == 'Đặt mua ấm trà.'
+    assert tidy_prompt_text(rows[1]) is None and rows[2]['text'] == 'Đặt mua ấm trà.'
 
 
 def test_wrong_labels_from_the_writer_are_bound_from_the_plan_without_a_repair():
@@ -1594,3 +1617,80 @@ def test_suggested_actions_are_steps_before_the_order():
                                   'Người mới nên đăng ký lớp pha chế cơ bản hay lớp nâng cao?'])
 def test_service_choices_count_as_a_purchase_signal(text):
     assert 'commercial_without_purchase_signal' not in form_codes(text, intent='commercial')
+
+
+def test_short_form_of_a_long_brand_name_counts_as_a_mention():
+    # Web run 18/12/2026: "chén Lam Chiều" in 25 of 30 rows, counted only where "Gốm Lam Chiều" was written.
+    from backend.domains.brand.prompt_generation import brand_terms, detects_brand, prepare_inputs
+    brand = demo_brand()
+    brand['attributes'].update(name='Gốm Lam Chiều', aliases=[])
+    brand['attributes']['competitors'] = [dict(id='c1', name='Gốm Mộc Hương', aliases=[])]
+    assert brand_terms(brand) == ['Gốm Lam Chiều', 'Lam Chiều']
+    assert detects_brand('Đặt chén Lam Chiều online thì làm thế nào?', brand)
+    assert not detects_brand('Trang sản phẩm chén của Gốm Mộc Hương nằm ở đâu?', brand)
+    assert not detects_brand('Chén màu lam chiều tà hợp bàn ăn nào?', brand)
+    assert 'Lam Chiều' in prepare_inputs(brand, ['Chọn chén tặng sếp dịp Tết'])['aliases']
+
+
+def test_a_tail_shared_with_a_rival_or_a_short_name_gives_no_short_form():
+    from backend.domains.brand.brand_names import short_names
+    assert short_names('Trà Mộc Thềm', ['Mộc Thềm Xanh']) == []
+    assert short_names('Nếp Giấy') == [] and short_names('nhà sách phương nam') == []
+    assert short_names('Mứt Gừng Bà Hạ') == ['Gừng Bà Hạ', 'Bà Hạ']
+
+
+def _spelling_brand(name, competitors=()):
+    brand = demo_brand()
+    brand['attributes'].update(name=name, aliases=[])
+    brand['attributes']['competitors'] = [dict(id=f'c{i}', name=c, aliases=[]) for i, c in enumerate(competitors)]
+    return brand
+
+
+# (brand, rival, text, counted in a UC01 question, counted in a UC07 answer). UC01 needs a capital, as a
+# lowercase name can be an everyday phrase, and other accents make another word; UC07 also counts lowercase
+# and other accents, as its labels read "Môc Tràa" as a typo of the brand (see visibility.mention_spans).
+SPELLINGS = [
+    ('Hiên Trà', 'Vườn Sớm', 'Trang của Hiên Trà ở đâu?', True, True),
+    ('Hiên Trà', 'Vườn Sớm', 'HIÊN TRÀ có trà sen không?', True, True),
+    ('Hiên Trà', 'Vườn Sớm', 'Trang của Hien Tra ở đâu?', True, True),
+    ('Hiên Trà', 'Vườn Sớm', 'Trang của Hiên-Trà ở đâu?', True, True),
+    ('Hiên Trà', 'Vườn Sớm', 'Trang của Hiên   Trà ở đâu?', True, True),
+    ('Hiên Trà', 'Vườn Sớm', 'Trang của Hiền Trà ở đâu?', False, True),
+    ('Hiên Trà', 'Vườn Sớm', 'Hiên. Trà có không?', False, False),
+    ('Hiên Trà', 'Vườn Sớm', 'Hiên Tràng có trà không?', False, False),
+    ('Hiên Trà', 'Vườn Sớm', 'Ngồi mái hiên trà đá thế nào?', False, True),
+    ('Đồi Mây', 'Lá Xanh', 'Doi May giao hàng thế nào?', True, True),
+    ('Đồi Mây', 'Lá Xanh', 'Dồi Mây giao hàng thế nào?', False, True),
+    ('Gốm Lam Chiều', 'Gốm Mộc Hương', 'Chén Lam Chiều vẽ tay có bền không?', True, True),
+    ('Gốm Lam Chiều', 'Gốm Mộc Hương', 'Chén Mộc Hương có bền không?', False, False),
+    ('Mứt Gừng Bà Hạ', 'Bếp Sen', 'Mứt gừng Bà Hạ để được bao lâu?', True, True),
+    ('Bánh Xe', 'Lốp Việt', 'Vệ sinh bánh xe đạp thế nào?', False, True),
+]
+
+
+@pytest.mark.parametrize('name,rival,text,in_question,in_answer', SPELLINGS)
+def test_brand_spellings_in_questions_and_answers(name, rival, text, in_question, in_answer):
+    from backend.domains.brand.visibility import mention_spans
+    brand = _spelling_brand(name, [rival])
+    assert detects_brand(unicodedata.normalize('NFD', text), brand) == detects_brand(text, brand) == in_question
+    assert any(m['entity'] == 'brand' for m in mention_spans(text, brand['attributes'])) == in_answer
+
+
+@pytest.mark.parametrize('text,expected', [
+    ('Website chính thức của hien tra ở đâu?', True), ('Fanpage hiên trà là gì?', True),
+    ('Số hotline của hiên trà là bao nhiêu?', True), ('Trang chủ hiên trà có bản đồ không?', True),
+    ('Ngồi dưới mái hiên trà đá có mát không?', False), ('Pha trà ngoài hiên trà có nguội nhanh không?', False),
+    ('Website của quán có mái hiên trà đá không?', False), ('Fanpage hiên trà nào đẹp?', False),
+    ('Website của hiền trà ở đâu?', False), ('Trang web của hiên trà xanh ở đâu?', False)])
+def test_a_name_typed_in_lowercase_counts_after_a_word_for_its_own_page(text, expected):
+    """People type "website hien tra". Without such a word the lowercase form stays an ordinary phrase."""
+    brand = copy.deepcopy(demo_brand())
+    brand['attributes'].update(name='Hiên Trà', aliases=[], competitors=[dict(name='Hiên Trà Xanh', aliases=[])],
+                               products=['trà sen'], description='Quán trà.')
+    assert detects_brand(text, brand) is expected
+
+
+def test_a_name_that_is_also_a_product_word_needs_its_capitals_even_after_a_page_word():
+    brand = copy.deepcopy(demo_brand())
+    brand['attributes'].update(name='Nút Gốm', aliases=[], products=['nút gốm 4 lỗ'])
+    assert not detects_brand('Website nút gốm giá rẻ ở đâu?', brand) and detects_brand('Website Nút Gốm ở đâu?', brand)

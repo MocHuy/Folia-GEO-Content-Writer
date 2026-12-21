@@ -6,14 +6,12 @@ are evidence of limitations, not passes measuring extraction quality.
 import io
 import json
 import pytest
-from backend.domains.brand.brand_brief import BriefAnalysisError, SOURCE_ID, analyze_brief
+from backend.domains.brand.brand_brief import BriefAnalysisError, analyze_brief
 from backend.tools.trials.brief_trial import main as trial
 from backend.tools.evaluations.eval_briefs import DATASET, evaluate
 from backend.tests.brand.test_brand_brief import Stub, minimal, record, add_record, candidate
 from copy import deepcopy
-from backend.domains.brand.brand_brief import analyze_brief, BriefAnalysisError, EXTRACTION_SCHEMA
 from backend.contracts.brand_visibility import validate_contract
-from backend.tests.brand.test_brand_brief import candidate, record, Stub
 
 def add_fact(candidate, field, value, quote, state='present'):
     add_record(candidate, record(field, value, quote, state=state))

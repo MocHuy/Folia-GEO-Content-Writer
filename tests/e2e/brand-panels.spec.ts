@@ -514,7 +514,7 @@ test('UC01 acceptance page maps runs to the course criteria without model calls'
   await expect(cases).toContainText('Chưa đủ 30 câu');
   await expect(cases).not.toContainText('too_few_prompts');
   await expect(cases).toContainText('0,931');
-  await cases.getByText('Câu tự bỏ do cùng câu trả lời').click();
+  await cases.getByText('Câu tự bỏ vì trùng câu trả lời').click();
   await expect(cases).toContainText('Bỏ p-31, giữ p-20, cosine 0,84. Bộ rà cặp: Cùng so giá hai cỡ sổ.');
   await expect(cases).toContainText('p-31: Sổ A5 hay A6 rẻ hơn khi ghi hạn nộp?');
   await cases.getByText(/^Bộ câu hỏi ứng viên/).click();
@@ -539,6 +539,30 @@ test('UC01 acceptance page maps runs to the course criteria without model calls'
   expect(await page.evaluate(()=>(window as any).workflowCalls.filter((r:any)=>r.body).length)).toBe(0);
 });
 
+
+test('UC07 summary says when the measurements cannot be read', async ({page}) => {
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(()=>Object.assign(window,{evaluation:'UC-07',evaluationLegacy:true,failMeasurements:true}));
+  await page.addScriptTag({content:bundle});
+  const summary=page.locator('.acc-summary');
+  await expect(summary).toContainText('Chưa đọc được');
+  await expect(summary).not.toContainText('Đang tải');
+});
+
+test('UC07 acceptance page never shows unloaded results as missing', async ({page}) => {
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(()=>Object.assign(window,{evaluation:'UC-07',evaluationLegacy:true,uc07Report:'',uc01Nav:[],slowMeasurements:true}));
+  await page.addScriptTag({content:bundle});
+  const verdict=page.locator('.acc-verdict');
+  await expect(verdict).toContainText('Đang tải kết quả đã lưu');
+  // The eval cases do not wait for the measurements, which are recounted and slower.
+  await expect(page.getByRole('list',{name:'Eval case của đề bài'}).getByRole('listitem')).toHaveCount(6);
+  await expect(verdict).toContainText('Đang tải kết quả đã lưu');
+  await expect(verdict).not.toContainText('Tiêu chí chưa có dữ liệu');
+  await expect(page.locator('.acc-score').nth(1)).toContainText('…/5');
+  await expect(verdict).not.toContainText('Đang tải kết quả đã lưu');
+  await expect(page.locator('.acc-score').nth(1)).not.toContainText('…');
+});
 
 test('UC07 acceptance page reads scenarios and before/after measurements without model calls', async ({page}) => {
   await page.setViewportSize({width:1366,height:1000});
@@ -665,6 +689,9 @@ test("UC07 results lead with a plain summary and a new run reuses the checklist"
   const verdict = page.getByRole("region", { name: "Kết luận" });
   await expect(verdict.locator(".vr-use-count")).toHaveText("4/6");
   await expect(verdict.getByText("AI đọc thấy bài ở 5/6 câu trả lời.")).toBeVisible();
+  // More negative mentions but a smaller share of them: both are on screen, and so are the unrated ones of either store.
+  await expect(page.getByText("Lượt nhắc tiêu cực: 2 ở kho Trước (20%), 5 ở kho Sau (5%).")).toBeVisible();
+  await expect(page.getByText("Chưa được đánh giá sắc thái: 3 lượt nhắc ở kho Trước, 1 lượt nhắc ở kho Sau.")).toBeVisible();
   // Runs are told apart by time and size; the article they share is only a heading.
   await page.getByRole("button", { name: "Lần đo 2 lần đã lưu" }).click();
   const runs = page.getByRole("list", { name: "Các lần đo đã lưu" });
@@ -849,7 +876,7 @@ test("UC07 shows provisional figures from finished pairs while a run is still go
   // Whole counts behind the averages use the same two pairs: 2 + 2 before, 1 + 1 after.
   await expect(row("Lượt nhắc thương hiệu").locator("small")).toContainText("Tổng 4");
   await expect(row("Lượt nhắc thương hiệu").locator("small")).toContainText("2 lần");
-  await expect(row("Tỷ trọng lượt nhắc").locator(".vr-delta")).toHaveText("+25%");
+  await expect(row("Tỷ trọng lượt nhắc").locator(".vr-delta")).toHaveText("+25 điểm %");
   await expect(row("Sắc thái")).toContainText("Chưa có");
   await expect(row("Sắc thái").locator(".vr-delta")).toHaveText("Chưa so được");
   await expect(row("Độ nổi bật").locator(".vr-delta")).toHaveText("Không đổi");
@@ -875,6 +902,17 @@ test("B03 failure shows the rejected question and the review reason", async ({ p
   // An empty reason says so instead of leaving the row unexplained.
   await expect(issues.nth(1)).toContainText("Làm sao hủy đơn hạt cà phê đã đặt?");
   await expect(issues.nth(1)).toContainText("Model không ghi lý do.");
+});
+
+for (const open of [false, true]) test(`statistics count only the close pairs ${open ? "a person still has to settle" : "left open, none once the set passed"}`, async ({ page }) => {
+  await page.setContent('<html><body><div id="root"></div></body></html>');
+  await page.evaluate(promptPairsOpen => Object.assign(window, { promptPassed: true, promptPairsOpen }), open);
+  await page.addScriptTag({ content: bundle });
+  await page.getByRole("button", { name: /^Thống kê/ }).click();
+  const coverage = page.locator(".prompt-summary-facts");
+  await expect(coverage).toContainText("chủ đề có câu hỏi");
+  if (open) await expect(coverage).toContainText("1 cặp câu gần giống còn chờ bạn xác nhận");
+  else await expect(coverage).not.toContainText("chờ bạn xác nhận");
 });
 
 test("saved set after B04 shows how many questions each intent has", async ({ page }) => {
@@ -988,4 +1026,89 @@ test("saved question controls and full questions fit the mobile page", async ({ 
   await intent.selectOption({ index: 0 });
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath("saved-question-set-mobile.png") });
+});
+
+test("an older question set opens from the set name and the newest one comes back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(() => Object.assign(window, { workflow: true, restored: true, reuseQuestions: true, olderQuestionSet: true, jobRunning: false }));
+  await page.addScriptTag({ content: bundle });
+  await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") + fontCss });
+  await page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true }).click();
+  const sheet = page.locator(".brand-questions-sheet");
+  const current = sheet.locator(".brand-sets-current");
+  const trigger = current.locator(".brand-sets-trigger");
+  const menu = page.getByRole("list", { name: "Các bộ câu hỏi đã lưu" });
+  const newest = (await trigger.locator("strong").textContent())!;
+  await expect(menu).toHaveCount(0);
+  await trigger.click();
+  const rows = menu.getByRole("button");
+  const names = await menu.locator("b").allTextContents();
+  expect(names.length).toBeGreaterThan(1);
+  await expect(rows.first()).toHaveAttribute("aria-current", "true");
+  await expect(menu.getByText("Mới nhất")).toHaveCount(1);
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/question-sets-menu-1440.png" });
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await rows.last().click();
+  await expect(menu).toHaveCount(0);
+  await expect(trigger.locator("strong")).toHaveText(names.at(-1)!);
+  await expect(current.locator(":scope > span").getByText("Bộ câu hỏi cũ", { exact: true })).toBeVisible();
+  await page.screenshot({ path: ".local/test-artifacts/brand-panels/question-sets-older-1440.png" });
+  await trigger.click();
+  await rows.first().click();
+  await expect(trigger.locator("strong")).toHaveText(newest);
+  await expect(current.locator(":scope > span").getByText("Bộ câu hỏi cũ", { exact: true })).toHaveCount(0);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await trigger.click();
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.waitForTimeout(250);
+    if (width === 390) await page.screenshot({ path: ".local/test-artifacts/brand-panels/question-sets-menu-390.png" });
+    await page.mouse.click(width - 4, 840);
+    await expect(menu).toHaveCount(0);
+  }
+});
+
+test("a set waiting for review opens itself, not the newest saved set", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setContent('<div id="root"></div>');
+  await page.evaluate(() => Object.assign(window, { workflow: true, jobRunning: true, newerQuestionSet: true }));
+  await page.addScriptTag({ content: bundle });
+  await page.addStyleTag({ content: readFileSync(".local/test-artifacts/brand-panels/bundle/folio-geo-studio.css", "utf8") + fontCss });
+  const questions = page.getByRole("button", { name: "Câu hỏi khách hàng", exact: true });
+  const name = page.locator(".brand-sets-trigger strong");
+  await questions.click();
+  await expect(page.getByText(/Đang sinh câu hỏi cho \d chủ đề/)).toBeVisible();
+  // The run ends with pairs to review while another set, saved after it, is the newest one.
+  await page.evaluate(() => Object.assign(window, { jobRunning: false }));
+  await expect(page.getByText("Cần bạn rà soát các cặp câu", { exact: true })).toBeVisible();
+  const waiting = (await name.textContent())!;
+  expect(waiting).not.toBe("Bộ mới hơn");
+  // A set opened by choice stays open after a visit to the measurement page.
+  await page.locator(".brand-sets-trigger").click();
+  await page.getByRole("list", { name: "Các bộ câu hỏi đã lưu" }).getByRole("button").first().click();
+  await expect(name).toHaveText("Bộ mới hơn");
+  await page.getByRole("button", { name: "Đo độ hiện diện", exact: true }).click();
+  await questions.click();
+  await expect(name).toHaveText("Bộ mới hơn");
+  // Data read again for another reason keeps the set on screen.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("folio:prompts-updated", { detail: {} })));
+  await page.waitForTimeout(300);
+  await expect(name).toHaveText("Bộ mới hơn");
+  // Coming back from another page, the set still marked "Cần rà soát" opens.
+  await page.getByRole("button", { name: "Rời trang rồi quay lại" }).click();
+  await questions.click();
+  await expect(name).toHaveText(waiting);
+  // Its set was deleted meanwhile: the newest one opens instead of an empty page.
+  await page.evaluate(() => Object.assign(window, { jobSetDeleted: true }));
+  await page.getByRole("button", { name: "Rời trang rồi quay lại" }).click();
+  await questions.click();
+  await expect(page.locator(".brand-sets-current")).toContainText("Bộ mới hơn");
 });

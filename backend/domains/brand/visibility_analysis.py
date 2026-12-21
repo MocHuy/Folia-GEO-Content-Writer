@@ -3,9 +3,13 @@
 Code numbers the sentences; the agent walks through them and records every mention of a listed
 name, its sentiment, and which cited sources sit on the brand's site. The brand's position and
 the competitor counts follow from what the agent recorded. Code never trusts that output: every
-quote must exist in its sentence and every sentence must match an independent count. Disagreements
-go back to the agent for at most MAX_REPAIRS rounds, without the expected figure; what remains
-keeps the code's count and is flagged for review.
+quote must exist in its sentence and lie on a name the code found, and every sentence must hold the
+code's certain mentions. Disagreements go back to the agent for at most MAX_REPAIRS rounds, without
+the expected figure; what remains keeps the code's count and is flagged for review.
+
+A capitalised name written in lowercase only ("hiên trà" in "mái hiên trà đá") is a mention the code
+is not sure of. The agent reads the sentence and may leave it out; a verified reading then sets it
+aside. The agent can drop such a mention, never add one, and never drop a capitalised one.
 """
 import copy
 import json
@@ -15,9 +19,9 @@ from ...agent.retrieval import POLICY
 from ...contracts.brand_visibility import TEXT, array, enum, obj
 from ...contracts.llm_contracts import ProviderError
 from ...shared.crypto_utils import digest
-from .visibility import SENTIMENT_POLICY, entity_metrics, host, mention_spans
+from .visibility import SENTIMENT_POLICY, entity_metrics, host, mention_spans, named_entities
 
-AGENT = {"id": "visibility-analysis-agent", "version": 3}
+AGENT = {"id": "visibility-analysis-agent", "version": 4}
 MAX_REPAIRS = 2
 MAX_OUTPUT = 3000
 SYSTEM = (
@@ -27,7 +31,9 @@ SYSTEM = (
     "Đi lần lượt từng câu, trả về mọi câu theo đúng thứ tự. Với mỗi câu, mentions liệt kê từng lần một tên trong "
     "entities xuất hiện trong chính câu đó; một tên viết hai lần trong câu thì có hai mục; câu không có tên thì "
     "mentions là mảng rỗng, dù câu đó nói tiếp về cùng thương hiệu. Tính cả bí danh, cách viết không dấu và lỗi gõ "
-    "nhẹ. Không tính đại từ như họ, cách gọi chung như thương hiệu này, hay tên sản phẩm không có trong entities. "
+    "nhẹ, nhưng chỉ khi câu đang nói về chính thương hiệu hoặc đối thủ đó. Cụm từ thường trùng chữ với tên, hay một nơi, "
+    "người khác có tên gần giống thì không ghi: khi có tên Lá Non, câu \"nên hái lá non vào sáng sớm\" không nhắc thương hiệu. "
+    "Không tính đại từ như họ, cách gọi chung như thương hiệu này, hay tên sản phẩm không có trong entities. "
     "Trong mỗi mục: name là name chép từ entities; written_as chỉ gồm chữ của cái tên như viết trong câu, không chép "
     "cả câu; evidence chép nguyên văn phần khen hoặc chê khi sentiment là positive hoặc negative, để chuỗi rỗng khi neutral. "
     "brand_sources: so host của từng nguồn trong cited với brand_domains, chỉ ghi source_id khi host trùng hoặc là tên miền con. "
@@ -74,10 +80,9 @@ def split_sentences(text):
 
 def to_internal(output, brand):
     """The model works with names; code works with entity ids. Names outside the list are not measured."""
-    attributes = brand["attributes"]
     ids = {}
-    for key, item in [("brand", attributes), *(("competitor:" + item["id"], item) for item in attributes["competitors"])]:
-        for name in (item["name"], *item["aliases"]):
+    for key, official, aliases, shorts in named_entities(brand["attributes"]):
+        for name in (official, *aliases, *shorts):
             ids.setdefault(name.strip().casefold(), key)
     mentions = [{"sentence": row["id"], "entity": ids.get(item["name"].strip().casefold()), "quote": item["written_as"].strip(),
                  "sentiment": item["sentiment"], "evidence": item["evidence"].strip()}
@@ -107,9 +112,9 @@ def request(artifact, brand, rounds=()):
     cited = {item["id"]: {"source_id": item["id"], "title": item["title"], "host": host(item["url"])}
              for item in artifact["analysis"]["citations"]}
     payload = {
-        "entities": [{"role": "brand", "name": attributes["name"], "aliases": attributes["aliases"]},
-                     *({"role": "competitor", "name": item["name"], "aliases": item["aliases"]}
-                       for item in attributes["competitors"])],
+        # Short forms are counted by mention_spans, so the agent is told about them too.
+        "entities": [{"role": "brand" if entity == "brand" else "competitor", "name": name, "aliases": [*aliases, *shorts]}
+                     for entity, name, aliases, shorts in named_entities(attributes)],
         "brand_domains": attributes["website_domains"],
         "sentences": [{"id": number, "text": text[start:end]} for number, (start, end) in enumerate(spans, 1)],
         "cited": list(cited.values()),
@@ -170,7 +175,9 @@ def verify(output, artifact, brand):
     for number, (start, end) in enumerate(split_sentences(text), 1):
         for entity, name in names.items():
             found = sum(item["entity"] == entity and item["sentence"] == number for item in output["mentions"])
-            if found != sum(span["entity"] == entity and start <= span["start"] < end for span in counted):
+            here = [span for span in counted if span["entity"] == entity and start <= span["start"] < end]
+            # Every certain mention must be there; an uncertain one may be left out after reading the sentence.
+            if not sum(span["certain"] for span in here) <= found <= len(here):
                 issue("count_mismatch", f"Câu {number}: số lượt nhắc {name} đang ghi là {found}, chưa khớp với câu này.")
     cited = {item["id"]: item["brand_domain"] for item in artifact["analysis"]["citations"]}
     wrong = sorted({key for key, own in cited.items() if own} ^ set(output["brand_sources"]))
@@ -183,25 +190,72 @@ def finished(rounds):
     return bool(rounds) and (not rounds[-1]["issues"] or len(rounds) > MAX_REPAIRS)
 
 
+def covering(rows, item):
+    return next((row for row in rows if row["entity"] == item["entity"]
+                 and row["start"] <= item["start"] and item["end"] <= row["end"]), None)
+
+
+def last_reading(rounds, text):
+    """Rows of the last readable round, placed in the answer; [] when no round could be read.
+
+    Agent version 2 (before 13/12/2026) saved no sentence numbers: its quotes are found in order in the whole answer."""
+    usable = [item for item in rounds if item.get("output")]
+    if not usable:
+        return []
+    output = usable[-1]["output"]
+    if all("sentence" in item for item in output["mentions"]):
+        return [row for row in locate(output, text) if row["start"] >= 0]
+    rows, cursor = [], 0
+    for item in output["mentions"]:
+        start = text.find(item.get("quote", ""), cursor) if item.get("quote") else -1
+        if start >= 0 and item.get("entity"):
+            rows.append({**item, "start": start, "end": start + len(item["quote"])})
+            cursor = start + len(item["quote"])
+    return rows
+
+
+def agent_reading(artifact, brand):
+    """{(start, end, entity): sentiment} the saved agent rounds gave each mention the code finds now."""
+    rounds = (artifact["analysis"].get("agent") or {}).get("rounds") or []
+    text = artifact["response"]["text"]
+    placed = last_reading(rounds, text)
+    return {(item["start"], item["end"], item["entity"]): row["sentiment"]
+            for item in mention_spans(text, brand["attributes"]) if (row := covering(placed, item))}
+
+
 def merge(artifact, brand, rounds):
     """Final artifact: the code's counts, the agent's sentiment, and the trace of every round.
 
-    A mention the agent did not place keeps the label given with the answer.
+    A mention the agent did not place keeps the label given with the answer, or none. When the reading is
+    verified, an uncertain mention the agent left out is set aside, and the metrics are counted without it.
     """
     result = copy.deepcopy(artifact)
-    analysis = result["analysis"]
+    analysis, text = result["analysis"], result["response"]["text"]
     usable = [item for item in rounds if item["output"]]
-    last = usable[-1] if usable else None
-    if last:
-        placed = [row for row in locate(last["output"], result["response"]["text"]) if row["start"] >= 0]
-        for item in analysis["mentions"]:
-            item["sentiment"] = next((row["sentiment"] for row in placed if row["entity"] == item["entity"]
-                                      and row["start"] <= item["start"] and item["end"] <= row["end"]), item["sentiment"])
-        metrics, _ = entity_metrics(analysis["mentions"], brand)
-        analysis["metrics"]["sentiment"] = metrics["sentiment"]
-    status = "unavailable" if not last else "verified" if rounds[-1]["output"] and not rounds[-1]["issues"] else "needs_review"
+    status = "unavailable" if not usable else "verified" if rounds[-1]["output"] and not rounds[-1]["issues"] else "needs_review"
+    set_aside = []
+    if usable:
+        placed = last_reading(rounds, text)
+        certain = {(span["start"], span["end"], span["entity"]): span["certain"]
+                   for span in mention_spans(text, brand["attributes"])}
+        reasons = {entry["mention"]: entry["reason"] for entry in analysis.get("sentiment_defaulted", [])}
+        kept, notes = [], []
+        for index, item in enumerate(analysis["mentions"]):
+            row = covering(placed, item)
+            if row:
+                item["sentiment"] = row["sentiment"]
+            elif status == "verified" and not certain.get((item["start"], item["end"], item["entity"]), True):
+                set_aside.append({key: item[key] for key in ("entity", "start", "end", "quote")})
+                continue
+            if item.get("sentiment") is None:
+                notes.append({"mention": len(kept), "entity": item["entity"], "reason": reasons.get(index, "no_evaluation")})
+            kept.append(item)
+        analysis["mentions"], analysis["sentiment_defaulted"] = kept, notes
+        metrics, competitor_count = entity_metrics(kept, brand)
+        analysis["metrics"].update(metrics)
+        analysis["competitor_mentions"] = competitor_count
     analysis["agent"] = {**AGENT, "status": status, "repairs": max(0, len(rounds) - 1),
-                         "rounds": copy.deepcopy(list(rounds))}
+                         "rounds": copy.deepcopy(list(rounds)), "set_aside": set_aside}
     return result
 
 

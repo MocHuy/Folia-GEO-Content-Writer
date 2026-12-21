@@ -5,7 +5,7 @@ import type { PromptFailure, ReuseQuestions } from "./types";
 
 /** The server runs generation, saving and dedup (backend/api/prompt_jobs.py). This file only starts
  * a run and mirrors its state, so a reload or another page never loses the result. */
-export type BackgroundPromptPhase =
+type BackgroundPromptPhase =
   | "activating"
   | "generating"
   | "deduping"

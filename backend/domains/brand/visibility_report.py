@@ -13,6 +13,9 @@ from ...agent import skill_registry
 from ...agent.retrieval import POLICY
 from ...contracts.brand_visibility import TEXT, array, enum, obj
 from .visibility import METRICS, mention_spans, normalized, plain_words, proper_names
+from .number_words import spelled
+from .visibility_claims import DENIED_NEGATIVE, causal_claims, direction_claims, figure_claims, tone_pair, told_more_often
+from .visibility_relations import rate_told, relation_claims, unread_text
 
 SKILL = "visibility-report"
 MAX_REPAIRS = 2
@@ -24,7 +27,8 @@ FORMULAS = (
     ("brand_mentions", "số lần tên hoặc bí danh thương hiệu xuất hiện, chia cho số câu trả lời."),
     ("citation", "số lần nguồn thuộc website thương hiệu được trích, chia cho số câu trả lời."),
     ("share_of_voice", "100 × lượt nhắc thương hiệu chia cho tổng lượt nhắc thương hiệu và đối thủ."),
-    ("sentiment", "trung bình nhãn của các lượt nhắc thương hiệu: tích cực 1, trung tính 0, tiêu cực -1. Câu không nhắc thương hiệu không được tính."),
+    ("sentiment", "tích cực 1, trung tính 0, tiêu cực -1. Lấy trung bình các lượt nhắc thương hiệu trong từng câu trả lời, rồi trung bình các câu trả lời, "
+                  "nên mỗi câu tính ngang nhau dù nhắc mấy lần. Câu không nhắc thương hiệu và lượt nhắc chưa được model đánh giá không được tính."),
     ("prominence", "1 chia cho thứ tự lượt nhắc thương hiệu đầu tiên trong danh sách lượt nhắc thương hiệu và đối thủ; không nhắc thì 0. Lấy trung bình trên các câu trả lời."),
 )
 FORMULA_NOTE = ("Mỗi lượt đo cho một giá trị trên toàn bộ câu hỏi. Bảng ghi trung bình và độ lệch chuẩn mẫu qua các lượt. "
@@ -39,7 +43,8 @@ MAX_GAPS = 6
 MAX_ARTICLE = 24_000
 ARTICLE_CUT = "\n[Bài còn tiếp sau chỗ này nhưng không gửi kèm. Không kết luận bài thiếu một nội dung.]"
 SUGGESTION_NOTE = ("Đây là gợi ý để người viết tham khảo, hệ thống không tự sửa bài. Nếu sửa bài theo các câu này, "
-                   "hãy đo lại bằng bộ câu hỏi khác. Đo lại bằng chính các câu này thì kết quả sẽ đẹp hơn thực tế.")
+                   "hãy đo lại bộ câu hỏi này để so cùng điều kiện, và đo thêm một bộ câu hỏi khác. "
+                   "Chỉ đo lại các câu này thì kết quả sẽ đẹp hơn thực tế.")
 MISSING = "Chưa có"
 # Places this simulation never measured; naming one as the measured place is a false claim.
 SERVICES = re.compile(r"\b(?:chat ?gpt|gemini|google|perplexity|copilot|claude|bing)\b", re.IGNORECASE)
@@ -235,6 +240,208 @@ def gaps(detail, article):
     return [row for _, row in sorted(rows, key=lambda item: item[0])]
 
 
+# Signals are read by code from the run, so the agent explains them and cannot invent or skip one.
+SIGNALS = {
+    "presence_up_tone_down": "Lượt nhắc thương hiệu tăng nhưng sắc thái giảm",
+    "presence_up_negative_up": "Thương hiệu được nhắc nhiều hơn và có thêm lượt nhắc tiêu cực",
+    "presence_up_no_citation": "Lượt nhắc thương hiệu tăng nhưng website thương hiệu không được trích nhiều hơn",
+    "citation_up_presence_flat": "Website thương hiệu được trích nhiều hơn nhưng lượt nhắc thương hiệu không tăng rõ rệt",
+    "negative_up": "Có thêm lượt nhắc tiêu cực trong khi lượt nhắc thương hiệu không tăng rõ rệt",
+    "presence_up_voice_down": "Lượt nhắc thương hiệu tăng nhưng tỷ trọng lượt nhắc giảm",
+    "voice_up_presence_down": "Tỷ trọng lượt nhắc tăng nhưng lượt nhắc thương hiệu giảm",
+    "voice_up_presence_flat": "Tỷ trọng lượt nhắc tăng nhưng lượt nhắc thương hiệu không tăng rõ rệt",
+    "prominence_up_tone_down": "Độ nổi bật tăng nhưng sắc thái giảm",
+    "tone_up_few_rated": "Sắc thái tốt lên nhưng tính trên ít câu trả lời",
+    "all_improved": "Các chỉ số cùng cải thiện",
+    "average_improved": "Trung bình các chỉ số cùng tăng nhưng các lượt đo chưa cùng chiều về lượt nhắc thương hiệu",
+    "few_observations": "Có chỉ số thiếu lượt đo hợp lệ nên chưa kết luận chung",
+    "no_clear_change": "Các chỉ số đo được không đổi vượt độ dao động giữa các lượt",
+    "runs_disagree": "Các lượt đo không cùng chiều về lượt nhắc thương hiệu",
+    "insufficient": "Chưa đủ dữ liệu để đọc chiều thay đổi",
+}
+# Two figures moving apart: each must be explained in the report.
+TENSIONS = ("presence_up_tone_down", "presence_up_negative_up", "negative_up", "presence_up_no_citation", "citation_up_presence_flat",
+            "presence_up_voice_down", "voice_up_presence_down", "voice_up_presence_flat", "prominence_up_tone_down", "tone_up_few_rated")
+# Read from answers with a negative mention, so one of those answers must back the reading.
+NEGATIVE_SIGNALS = ("presence_up_negative_up", "negative_up")
+TONE_SIGNALS = (*NEGATIVE_SIGNALS, "presence_up_tone_down", "prominence_up_tone_down")
+DIRECTIONS = {"up": "tăng", "down": "giảm", "within_spread": "đổi trong độ dao động", "same": "không đổi", "unknown": "chưa có dữ liệu",
+              "few": "chưa đủ lượt đo để đọc chiều"}
+LABELS = ("positive", "neutral", "negative", None)
+MAX_TONE_ROWS = 6
+
+
+def direction(before, after):
+    """Up or down only when the change is larger than the spread between repeats of either store.
+
+    A reading rule of this product, not a significance test: repeats of one question are not independent.
+    """
+    if before["mean"] is None or after["mean"] is None:
+        return "unknown"
+    # One repeat has no spread, and a missing spread is not a spread of zero.
+    if before["std"] is None or after["std"] is None:
+        return "few"
+    if rounded(after["mean"]) == rounded(before["mean"]):
+        return "same"  # The table shows the same figure twice.
+    delta = after["mean"] - before["mean"]
+    if abs(delta) <= max(before["std"], after["std"]) + 1e-9:
+        return "within_spread"
+    return "up" if delta > 0 else "down"
+
+
+def brand_labels(analysis):
+    return [item.get("sentiment") for item in analysis["mentions"] if item["entity"] == "brand"]
+
+
+def tone_counts(details):
+    """Brand mention labels per store, with how many answers hold at least one labelled mention."""
+    counts = {}
+    for phase in ("before", "after"):
+        answers = [brand_labels(item["analysis"]) for item in details if item["analysis"] and item["phase"] == phase]
+        labels = [label for row in answers for label in row]
+        # One answer can name the brand several times: mentions and answers are counted apart so neither is told as the other.
+        counts[phase] = {**{key or "unrated": sum(label == key for label in labels) for key in LABELS},
+                         "answers": len(answers), "rated_answers": sum(any(label in LABELS[:3] for label in row) for row in answers),
+                         **{f"{key}_answers": sum(key in row for row in answers) for key in LABELS[:3]}}
+        # Ten times more mentions bring more negative ones even when the tone is better, so the share is told beside the count.
+        # Mentions without a label stay out; with none rated there is no share, not a share of zero.
+        rated = counts[phase]["rated"] = sum(label in LABELS[:3] for label in labels)
+        counts[phase]["negative_rate"] = 100 * counts[phase]["negative"] / rated if rated else None
+    return counts
+
+
+def per_question(details, prompt_ids, repeats):
+    """For each question, brand mentions After minus Before, averaged over the repeats both stores answered.
+
+    steady counts the questions where every such repeat moves the same way as the average."""
+    by = {(item["prompt_id"], item["repeat"], item["phase"]): item["analysis"]["metrics"]["brand_mentions"]
+          for item in details if item["analysis"]}
+    rows = {"up": 0, "down": 0, "same": 0, "unpaired": 0, "steady": 0}
+    for prompt in prompt_ids:
+        deltas = [by[(prompt, r, "after")] - by[(prompt, r, "before")] for r in range(1, repeats + 1)
+                  if (prompt, r, "after") in by and (prompt, r, "before") in by]
+        if not deltas:
+            rows["unpaired"] += 1
+            continue
+        average = sum(deltas) / len(deltas)
+        side = "up" if average > 0 else "down" if average < 0 else "same"
+        rows[side] += 1
+        rows["steady"] += side != "same" and len(deltas) > 1 and all((d > 0) == (average > 0) and d != 0 for d in deltas)
+    return rows
+
+
+def repeat_directions(details, repeats):
+    """Sign of the brand mention change in each repeat, over the questions both stores answered in it."""
+    signs = []
+    for repeat in range(1, repeats + 1):
+        values = {phase: {item["prompt_id"]: item["analysis"]["metrics"]["brand_mentions"] for item in details
+                          if item["analysis"] and item["repeat"] == repeat and item["phase"] == phase} for phase in ("before", "after")}
+        both = set(values["before"]) & set(values["after"])
+        if both:
+            delta = sum(values["after"][key] - values["before"][key] for key in both)
+            signs.append("up" if delta > 0 else "down" if delta < 0 else "same")
+    return signs
+
+
+def signals(detail):
+    """What the five metrics say together. Computed by code; shown on the result page and handed to the report agent."""
+    repeat, config = detail["repeat_metrics"], detail["config"]
+    moves = {name: direction(repeat["before"][name], repeat["after"][name]) for name in METRICS}
+    tone = tone_counts(detail["details"])
+    runs = repeat_directions(detail["details"], config["repeats"])
+    found = []
+    observed = {name: {phase: repeat[phase][name]["n"] for phase in ("before", "after")} for name in METRICS}
+    complete = detail["result"]["status"] == "completed"
+    if not complete or config["repeats"] < 2 or all(move in ("unknown", "few") for move in moves.values()):
+        found.append("insufficient")
+    # Mentions, share and negative mentions are three quantities: each claim reads its own, none stands in for another.
+    mentions, voice, flat = moves["brand_mentions"], moves["share_of_voice"], ("within_spread", "same")
+    if mentions == "up" and moves["sentiment"] == "down":
+        found.append("presence_up_tone_down")
+    if tone["after"]["negative"] > tone["before"]["negative"]:
+        found.append("presence_up_negative_up" if mentions == "up" else "negative_up")
+    if mentions == "up" and moves["citation"] in (*flat, "down"):
+        found.append("presence_up_no_citation")
+    if moves["citation"] == "up" and mentions in (*flat, "down"):
+        found.append("citation_up_presence_flat")
+    if mentions == "up" and voice == "down":
+        found.append("presence_up_voice_down")
+    # A larger share without more mentions means rivals were named less.
+    if voice == "up" and mentions == "down":
+        found.append("voice_up_presence_down")
+    if voice == "up" and mentions in flat:
+        found.append("voice_up_presence_flat")
+    if moves["prominence"] == "up" and moves["sentiment"] == "down":
+        found.append("prominence_up_tone_down")
+    # Rule of this product: a mean over fewer than half the After answers is said to be thin.
+    if moves["sentiment"] == "up" and 2 * tone["after"]["rated_answers"] < tone["after"]["answers"]:
+        found.append("tone_up_few_rated")
+    if "insufficient" not in found and any(0 < n < config["repeats"] for counts in observed.values() for n in counts.values()):
+        found.append("few_observations")
+    disagree = "up" in runs and "down" in runs
+    known = [move for move in moves.values() if move not in ("unknown", "few")]
+    # An overall verdict needs a finished run, all five figures from every repeat, every one up and nothing against it.
+    if not found and all(move == "up" for move in moves.values()):
+        found.append("average_improved" if disagree else "all_improved")
+    elif disagree:
+        found.append("runs_disagree")
+    if known and all(move in flat for move in known):
+        found.append("no_clear_change")
+    return {"moves": moves, "found": [{"id": key, "label": SIGNALS[key], "tension": key in TENSIONS} for key in found],
+            "tone": tone, "observed": observed, "questions": per_question(detail["details"], config["prompt_ids"], config["repeats"]),
+            "repeat_signs": runs,
+            "rule": "Tăng hoặc giảm khi chênh lệch lớn hơn độ lệch chuẩn giữa các lượt của kho Trước hoặc Sau. "
+                    "Đây là quy ước đọc số của hệ thống, không phải kiểm định thống kê."}
+
+
+def sentence_at(text, start):
+    """The sentence of the answer around one offset."""
+    head = max(text.rfind(mark, 0, start) for mark in (". ", "! ", "? ", "\n"))
+    tails = [index for index in (text.find(mark, start) for mark in (". ", "! ", "? ", "\n")) if index >= 0]
+    return text[head + 1 if head >= 0 else 0:(min(tails) + 1) if tails else len(text)].strip()[:300]
+
+
+def tone_evidence(detail):
+    """Answers that speak of the brand negatively, After first, each with what it read and cited.
+
+    At most MAX_TONE_ROWS; signals.tone holds the full count.
+
+    The agent judges whether a cited passage supports the remark; code only lays the material out.
+    """
+    texts = {(task["prompt_id"], task["repeat"], task["phase"]): task["response"]["text"]
+             for task in detail["result"]["tasks"] if task["response"]}
+    pairs = {key: {(row["prompt_id"], row["repeat"]) for row in detail["article_use"][key]} for key in ("cited_pairs", "retrieved_pairs")}
+    analyses = {(item["prompt_id"], item["repeat"], item["phase"]): item["analysis"] for item in detail["details"] if item["analysis"]}
+    rows = []
+    for phase in ("after", "before"):
+        for (prompt, repeat, side), analysis in sorted(analyses.items()):
+            negative = [item for item in analysis["mentions"] if item["entity"] == "brand" and item.get("sentiment") == "negative"]
+            if side != phase or not negative:
+                continue
+            text = texts.get((prompt, repeat, phase), "")
+            other = analyses.get((prompt, repeat, "before" if phase == "after" else "after"))
+            rows.append({"prompt_id": prompt, "repeat": repeat, "corpus": phase, "question": detail["questions"][prompt],
+                         "sentences": list(dict.fromkeys(sentence_at(text, item["start"]) for item in negative))[:2],
+                         "other_corpus_labels": [label or "unrated" for label in brand_labels(other)] if other else None,
+                         "cites_article": (prompt, repeat) in pairs["cited_pairs"] if phase == "after" else False,
+                         "read_article": (prompt, repeat) in pairs["retrieved_pairs"] if phase == "after" else False,
+                         "cited": [{"title": item["title"], "brand_site": item.get("brand_domain", False),
+                                    "quote": " ".join(item["quote"].split())[:300]} for item in analysis["citations"][:3]]})
+    return rows[:MAX_TONE_ROWS]
+
+
+def signal_facts(detail):
+    """signals() in display form for the report agent."""
+    found = detail.get("signals") or signals(detail)
+    tone = {phase: {key: shown(value) for key, value in counts.items()} for phase, counts in found["tone"].items()}
+    repeats = detail["config"]["repeats"]
+    few = [f"{METRIC_NAMES[name]}: có số ở {counts['before']}/{repeats} lượt lặp của phép đo tại kho Trước, {counts['after']}/{repeats} tại kho Sau"
+           for name, counts in found.get("observed", {}).items() if min(counts.values()) < repeats]
+    return {"moves": {METRIC_NAMES[name]: DIRECTIONS[move] for name, move in found["moves"].items()}, **({"few_observations": few} if few else {}),
+            "found": found["found"], "tone": tone, "questions": {key: shown(value) for key, value in found["questions"].items()},
+            "repeat_signs": [DIRECTIONS[sign] for sign in found["repeat_signs"]], "rule": found["rule"]}
+
+
 STOPPED = {"budget": "chạm trần số lời gọi hoặc token", "model_changed": "cấu hình model hoặc phép đo đã đổi",
            "task_errors": "một số lượt lỗi"}
 
@@ -265,6 +472,7 @@ def facts(detail, article, previous=None):
             f"{shown(agent['needs_review'])} câu chưa khớp nên cần xem lại, {shown(agent['unavailable'])} câu không đọc được."),
         "previous_run": None if previous is None else comparison(detail, previous),
         "examples": examples(detail, article),
+        "signals": signal_facts(detail), "tone_evidence": tone_evidence(detail),
         "gaps": silent[:MAX_GAPS], "gaps_left": shown(len(silent[MAX_GAPS:])), "article": article if len(article) <= MAX_ARTICLE else article[:MAX_ARTICLE] + ARTICLE_CUT,
     }
     return result
@@ -301,6 +509,10 @@ SCHEMA = obj({
     "previous_run_note": {"type": "string", "maxLength": 1200},
     "suggestions": array(obj({"prompt_id": TEXT, "title": {**TEXT, "maxLength": 90}, "advice": {**TEXT, "maxLength": 400}}), maxItems=MAX_GAPS),
     "limitations": array(PROSE, minItems=1, maxItems=8), "next_steps": array(PROSE, minItems=1, maxItems=6),
+    # One reading per signal: what it means, what the answers show as the cause, and what to do.
+    "readings": array(obj({"signal": enum(*SIGNALS), "meaning": {**TEXT, "maxLength": 600}, "cause": {**TEXT, "maxLength": 600},
+                           "evidence": array(obj({"prompt_id": TEXT, "repeat": {"type": "integer", "minimum": 1}, "corpus": enum("before", "after")}), maxItems=3),
+                           "action": {**TEXT, "maxLength": 400}}), maxItems=len(SIGNALS)),
 })
 INSTRUCTIONS = (
     "Bạn là agent viết báo cáo. Làm đúng skill dưới đây. Dữ liệu người dùng gửi là kết quả đo đã được code "
@@ -313,6 +525,18 @@ INSTRUCTIONS = (
     "người đọc báo cáo cũng thấy đoạn đó nên không chép lại. "
     "Không bịa thông tin về thương hiệu: chỗ nào cần số liệu hay sự thật mới thì nói người viết tự điền. "
     "suggestions để mảng rỗng khi gaps rỗng. "
+    "readings: mỗi mục trong signals.found có tension true đúng một mục, thêm được một mục cho tín hiệu khác trong signals.found. "
+    "meaning nói chỉ số nào đi ngược chiều và nghĩa là gì cho người làm nội dung; không coi lượt nhắc tăng là hiệu quả tốt khi sắc thái "
+    "hay trích dẫn đi ngược lại. cause nói điều câu trả lời cho thấy: AI không tìm thấy bài, đọc mà không dùng, dùng mà không nêu tên, "
+    "bài thiếu thông tin, nguồn mâu thuẫn, hay nhận xét tiêu cực có nguồn được trích ủng hộ; chưa đủ bằng chứng thì nói chưa xác định. "
+    "Chỉ nói có liên quan, không nói bài viết gây ra khi dữ liệu chỉ cho thấy cùng xuất hiện, kể cả câu phủ định như không phải do bài viết. "
+    "Trong signals.tone, positive, neutral, negative là số lượt nhắc; một câu trả lời có thể nhắc thương hiệu nhiều lần. "
+    "Khi nói số câu trả lời thì dùng answers, rated_answers hoặc negative_answers. negative_rate là tỷ lệ phần trăm lượt nhắc tiêu cực trên rated, số lượt nhắc đã đánh giá (không phải rated_answers, số câu trả lời): "
+    "số lượt tiêu cực tăng mà tỷ lệ giảm thì nói cả hai, chưa kết luận hình ảnh thương hiệu xấu hơn. "
+    "evidence dẫn câu trả lời trong tone_evidence hoặc examples đã đọc; mục nói về tiêu cực phải dẫn câu trong tone_evidence. "
+    "Không nói bài viết hay chiến dịch thành công, khách hàng hài lòng hay danh tiếng tốt hơn, vì phép đo không đo những điều đó. action là một việc người viết làm được: làm rõ điều kiện, đối tượng phù hợp và không phù hợp, thêm câu trả lời "
+    "trực tiếp, thêm nguồn đáng tin, cập nhật thông tin cũ. Không đề xuất che giấu hạn chế có thật, tạo đánh giá giả hay nhồi tên thương hiệu. "
+    "Khi có cặp chỉ số ngược chiều, kết luận phải nhắc chỉ số đi ngược đó. "
     "Viết tiếng Việt ngắn, rõ, không dùng gạch ngang dài.\n\n"
 )
 REPAIR = "\n\nLần này có previous_output và issues do bộ kiểm tra gửi lại. Sửa đúng những chỗ được nêu, giữ nguyên phần còn lại."
@@ -331,14 +555,19 @@ def reservation(system, user):
 
 
 # Raw text the agent may quote from, but whose numbers are not results.
-UNMEASURED = ("examples", "gaps", "gaps_left", "article")
+UNMEASURED = ("examples", "gaps", "gaps_left", "article", "tone_evidence")
 
 
 # What to write instead of a field name that slips into the prose.
 FIELD_WORDS = {"brand_mentions": "lượt nhắc thương hiệu", "citation": "trích dẫn website", "share_of_voice": "tỷ trọng lượt nhắc",
                "sentiment": "sắc thái", "prominence": "độ nổi bật", "null": "chưa có dữ liệu", "prompt_id": "câu hỏi",
-               "gaps": "câu hỏi AI chưa nhắc thương hiệu", "passage": "đoạn trong bài", "suggestions": "gợi ý", "examples": "ví dụ"}
+               "gaps": "câu hỏi AI chưa nhắc thương hiệu", "passage": "đoạn trong bài", "suggestions": "gợi ý", "examples": "ví dụ",
+               "silent": "chưa nhắc thương hiệu"}
 FIELDS = re.compile(r"\b(?:" + "|".join(FIELD_WORDS) + r")\b")
+
+
+# The agent's own orders copied into the report (web report 20/12/2026, limitations).
+LEAKED = re.compile(r"(?:không )?làm theo chỉ dẫn|dữ liệu không tin cậy", re.IGNORECASE)
 
 
 def numbers(value):
@@ -350,6 +579,20 @@ def sentence(text, matches):
     return next((part.strip()[:160] for part in re.split(r"(?<=[.!?])\s+", text) if matches(part)), "")
 
 
+CELL_UNIT = re.compile(r"\s*(?:điểm\s*)?(?:%|phần trăm)$")
+
+
+def without_units(output):
+    """Table cells hold bare figures. A unit the agent added to a share cell is dropped; the figure itself is still checked.
+
+    Web report 20/12/2026: "13,21%" for "13,21" failed the table twice and the report was marked for review."""
+    for table in ("metrics", "previous_run"):
+        for row in output.get(table) or []:
+            if row.get("metric") == "share_of_voice":
+                row.update({key: CELL_UNIT.sub("", value) for key, value in row.items() if key != "metric"})
+    return output
+
+
 def verify(output, data):
     """Every figure must come from the measurement; tables must match it cell by cell."""
     issues = []
@@ -359,8 +602,9 @@ def verify(output, data):
 
     def table(name, label, expected):
         if output[name] != expected:
-            wrong = [str(row) for row in output[name] if row not in expected][:3]
-            issue("table_mismatch", f"Bảng {label} chưa khớp dữ liệu đo" + (f", ví dụ {'; '.join(wrong)}." if wrong else ": thiếu dòng hoặc sai thứ tự."))
+            wrong = [f"ô {key} ghi \"{row.get(key)}\", phải là \"{value}\"" for row, right in zip(output[name], expected)
+                     for key, value in right.items() if row.get(key) != value][:3]
+            issue("table_mismatch", f"Bảng {label} chưa khớp dữ liệu đo" + (f": {'; '.join(wrong)}. Chép đúng từng ký tự, không thêm đơn vị." if wrong else ": thiếu dòng hoặc sai thứ tự."))
 
     table("metrics", "5 chỉ số", data["metrics"])
     table("groups", "nhóm câu hỏi", [{key: row[key] for key in ("group", "before", "after")} for row in data["groups"]])
@@ -383,15 +627,35 @@ def verify(output, data):
     shown_examples = numbers([row["comment"] for side in ("improved", "unimproved") for row in output[side]]) | numbers(
         [row["prompt_id"] for side in ("improved", "unimproved") for row in output[side]])
     for name, text in prose.items():
-        if extra := sorted(numbers(text) - measured - (shown_examples if name == "next_steps" else set())):
+        if extra := sorted(numbers(unread_text(text, data, name == "previous_run_note")) - measured - (shown_examples if name == "next_steps" else set())):
             wrong = sentence(text, lambda part: set(extra) & numbers(part))
             issue("unknown_number", f"Phần {name} có số không có trong dữ liệu đo: {', '.join(extra)}. Viết lại câu \"{wrong}\" không dùng số đó.")
     # "9/33" counts answers, so a real number can still be told as the wrong thing.
-    if counts := {data["scope"].get("questions"), *(row.get("questions") for row in data["groups"])} - {None}:
+    if counts := {data["scope"].get("questions"), *(row.get("questions") for row in data["groups"]),
+                 *((data.get("signals") or {}).get("questions") or {}).values()} - {None}:
         counts |= {str(len(data.get("gaps", []))), data.get("gaps_left", "0")}
-        told = re.findall(r"(?<![\d/.,])(\d+) câu hỏi", " ".join([*prose.values(), *(row["comment"] for side in ("improved", "unimproved") for row in output[side])]))
+        told = re.findall(r"(?<![\d/.,])(\d+) câu hỏi", spelled(" ".join([*prose.values(), *(row["comment"] for side in ("improved", "unimproved") for row in output[side])]))[0])
         if wrong := sorted(set(told) - counts):
             issue("question_count", f"Không có nhóm nào gồm {', '.join(wrong)} câu hỏi. Số sau dấu / là số câu trả lời; số câu hỏi xem ở trường questions.")
+    readings, suggested = output.get("readings", []), [f"{row['title']}. {row['advice']}" for row in output.get("suggestions", [])]
+    comments = [row["comment"] for side in ("improved", "unimproved") for row in output[side]]
+    found_in_run = [prose["conclusion"], *output["limitations"], *(row[key] for row in readings for key in ("meaning", "cause"))]
+    advice = [*output["next_steps"], *(row["action"] for row in readings)]
+    moves = (data.get("signals") or {}).get("moves", {})
+    flat = {key for key, name in METRIC_NAMES.items() if moves.get(name) in (DIRECTIONS["same"], DIRECTIONS["within_spread"])}
+    # What an answer or the article is quoted as saying is not the report's own claim.
+    sources = normalized(" ".join(strings([data.get("tone_evidence") or [], data.get("examples", {}), data.get("article_passages", []), data.get("article", "")])))
+
+    def own(parts):
+        return [QUOTED.sub(lambda quote: "\"...\"" if normalized(quote[1]).strip(" .,;:!?") in sources else quote[0], part) for part in parts]
+    run, advised_, single, note = map(own, (found_in_run, advice, [*comments, *suggested], [prose["previous_run_note"]]))
+    issues += [{"code": code, "message": message} for code, message in dict.fromkeys((
+        *figure_claims([*run, *advised_], data), *figure_claims(single, data, single=True), *figure_claims(note, data, earlier=True),
+        *direction_claims(run, data, flat), *direction_claims(advised_, data, flat, aims=True), *direction_claims(single, data, flat, single=True),
+        *direction_claims(note, data, flat, earlier=True),
+        *relation_claims([*run, *advised_], data, flat=flat), *relation_claims(single, data, single=True, flat=flat), *relation_claims(note, data, earlier=True, flat=flat)))]
+    issues += [{"code": "causal_claim", "message": message} for message in
+               (*causal_claims([*found_in_run, prose["previous_run_note"], *comments]), *causal_claims([*advice, *suggested], aims=True))]
     if re.search(r"nhóm (?:còn lại|khác)", prose["conclusion"], re.IGNORECASE):
         issue("unnamed_groups", "Kết luận gọi tên từng nhóm câu hỏi kèm số của nhóm đó, không gộp thành nhóm còn lại.")
     if earlier := sentence(prose["limitations"], lambda part: re.search(r"lần (?:đo )?trước", part, re.IGNORECASE)):
@@ -407,7 +671,7 @@ def verify(output, data):
             source = offered.get((row["prompt_id"], row["repeat"]))
             if source is None:
                 issue("unknown_example", f"Mục {side} dẫn câu {row['prompt_id']} lượt {row['repeat']} không nằm trong examples.{side}.")
-            elif extra := sorted(numbers(row["comment"]) - measured - numbers(source)):
+            elif extra := sorted(numbers(unread_text(row["comment"], data)) - measured - numbers(source)):
                 issue("unknown_number", f"Nhận xét của ví dụ {side} có số không có trong dữ liệu: {', '.join(extra)}.")
             if source and normalized(source["question"]).strip(" ?") in normalized(row["comment"]):
                 issue("repeated_question", f"Nhận xét của ví dụ {side} không chép lại câu hỏi, vì câu hỏi đã in sẵn.")
@@ -424,13 +688,21 @@ def verify(output, data):
         if extra := sorted(numbers(row["title"] + " " + row["advice"]) - quotable):
             issue("unknown_number", f"Gợi ý \"{row['title']}\" có số không có trong bài viết: {', '.join(extra)}. Nói người viết tự điền số.")
     text = " ".join([*prose.values(), *(row["comment"] for side in ("improved", "unimproved") for row in output[side]),
-                     *(f"{row['title']} {row['advice']}" for row in suggestions)])
+                     *(f"{row['title']} {row['advice']}" for row in suggestions),
+                     *(f"{row['meaning']} {row['cause']} {row['action']}" for row in output.get("readings", []))])
     if service := SERVICES.search(text):
         issue("service_name", f"Không nêu tên dịch vụ AI thật ({service.group()}); đây là phép đo mô phỏng.")
     for found in {item.group(): item for item in FIELDS.finditer(text)}.values():
         # Quote the place and give the words to use: naming the field alone left it there after two repairs.
         near = text[max(0, found.start() - 40):found.end() + 40].strip()
         issue("field_name", f"Đoạn \"{near}\" có tên trường kỹ thuật {found.group()}; thay bằng \"{FIELD_WORDS[found.group()]}\".")
+    voice = next((row for row in data["metrics"] if row["metric"] == "share_of_voice"), None)
+    for value in {voice["before"], voice["after"]} - {voice["delta"].lstrip("+-"), MISSING} if voice else ():
+        # The level is a percentage; only the difference of two levels is in percentage points.
+        if re.search(rf"(?<![\d.,]){re.escape(value)} điểm", text):
+            issue("percent_unit", f"Tỷ trọng lượt nhắc là {value}%, không phải {value} điểm %. Chỉ chênh lệch Sau trừ Trước mới ghi điểm %.")
+    if leaked := sentence(text, lambda part: LEAKED.search(part)):
+        issue("instruction_leak", f"Bỏ hẳn câu \"{leaked}\": đó là lời dặn cho agent, không phải kết quả hay giới hạn của phép đo.")
     if "\u2014" in text or "\u2013" in text:
         issue("long_dash", "Không dùng gạch ngang dài trong phần chữ; thay bằng dấu phẩy hoặc hai chấm.")
     if "mô phỏng" not in (prose["conclusion"] + prose["limitations"]).lower():
@@ -441,6 +713,8 @@ def verify(output, data):
     status = data["status"]
     if status["fixture"] and "dữ liệu thử" not in prose["conclusion"].lower():
         issue("fixture_notice", "Đây là dữ liệu thử, phải ghi rõ \"dữ liệu thử\" ở phần kết luận.")
+    if not status["fixture"] and "dữ liệu thử" in prose["conclusion"].lower():
+        issue("false_fixture", "Lần đo này hỏi model thật, không phải dữ liệu thử. Bỏ chữ \"dữ liệu thử\"; viết là phép đo mô phỏng trên kho nguồn đóng băng.")
     trend = data["metrics"][0]["delta"]
     if not status["complete"]:
         if "kết quả tạm tính" not in prose["conclusion"].lower() or status["succeeded"] not in numbers(prose["conclusion"]):
@@ -449,7 +723,128 @@ def verify(output, data):
         word = "không đổi" if trend == "0" else "giảm" if trend.startswith("-") else "tăng"
         if word not in prose["conclusion"].lower():
             issue("direction", f"Kết luận phải nói lượt nhắc thương hiệu {word}.")
+    issues += verify_readings(output, data, measured)
     return issues
+
+
+# Words the conclusion must use when a signal shows two figures moving apart.
+TENSION_WORDS = {"presence_up_tone_down": ("sắc thái",), "presence_up_negative_up": ("tiêu cực",),
+                 "negative_up": ("tiêu cực",), "presence_up_no_citation": ("trích",), "citation_up_presence_flat": ("trích",),
+                 "presence_up_voice_down": ("tỷ trọng",), "voice_up_presence_down": ("tỷ trọng",), "voice_up_presence_flat": ("tỷ trọng",),
+                 "prominence_up_tone_down": ("sắc thái",), "tone_up_few_rated": ("sắc thái",)}
+
+
+QUOTED = re.compile(r"[\"“]([^\"“”]+)[\"”]")
+CITES_ARTICLE = re.compile(r"^(?!.*\b(?:không|chưa)\b[^,;]*\b(?:trích|dẫn)).*\bcâu trả lời\b[^,;]{0,40}\b(?:trích|dẫn)(?: dẫn)?(?: từ| lại)? bài\b")
+
+
+def strings(value):
+    if isinstance(value, str):
+        return [value]
+    return [text for item in (value.values() if isinstance(value, dict) else value if isinstance(value, (list, tuple)) else ()) for text in strings(item)]
+
+
+def verify_readings(output, data, measured):
+    """Each signal code found is read once, with answers that exist and only figures of the run."""
+    found = (data.get("signals") or {}).get("found", [])
+    if not found:
+        return []
+    issues = []
+
+    def issue(code, message):
+        issues.append({"code": code, "message": message})
+    readings, ids = output.get("readings", []), [item["id"] for item in found]
+    written = [row["signal"] for row in readings]
+    if left := [item["id"] for item in found if item["tension"] and item["id"] not in written]:
+        issue("signal_left_out", "readings chưa giải thích tín hiệu: " + ", ".join(SIGNALS[key] for key in left) + ".")
+    if unknown := sorted(set(written) - set(ids)):
+        issue("unknown_signal", "readings nêu tín hiệu không có trong signals.found: " + ", ".join(unknown) + ".")
+    if len(written) != len(set(written)):
+        issue("signal_repeated", "Mỗi tín hiệu chỉ có một mục trong readings.")
+    tone = data.get("tone_evidence") or []
+    known = {(row["prompt_id"], row["repeat"], row["corpus"]) for row in tone}
+    known |= {(row["prompt_id"], row["repeat"], phase) for side in ("improved", "unimproved")
+              for row in data["examples"][side] for phase in ("before", "after")}
+    quotable = measured | numbers(tone) | numbers(data.get("examples", {})) | numbers(data.get("article_passages", []))
+    for row in readings:
+        cited = [(item["prompt_id"], item["repeat"], item["corpus"]) for item in row["evidence"]]
+        wrong = [f"{key[0]} lượt {key[1]}" for key in cited if key not in known]
+        if wrong:
+            issue("unknown_evidence", f"Mục {SIGNALS.get(row['signal'], row['signal'])} dẫn câu trả lời chưa đọc: {', '.join(wrong)}.")
+        # A tone can fall because praise went away: with no negative answer After there is none to ask for.
+        after = [item for item in tone if item["corpus"] == "after"]
+        if row["signal"] in TONE_SIGNALS and after:
+            # An answer that was read is not enough: it must speak of the brand negatively. Beside one that does, its
+            # twin in the other store may be cited to compare; any other answer is not evidence for the remark.
+            backing = {(item["prompt_id"], item["repeat"], item["corpus"]) for item in after}
+            related = {(key[0], key[1], phase) for key in backing for phase in ("before", "after")} | {(item["prompt_id"], item["repeat"], item["corpus"]) for item in tone}
+            if not cited:
+                issue("evidence_missing", f"Mục {SIGNALS[row['signal']]} phải dẫn ít nhất một câu trả lời trong tone_evidence.")
+            elif not wrong and (not backing & set(cited) or set(cited) - related):
+                offered = ", ".join(f"câu {key[0]} lượt {key[1]}" for key in sorted(backing)[:3])
+                issue("evidence_unrelated", f"Mục {SIGNALS[row['signal']]} dẫn câu trả lời không có nhận xét tiêu cực về thương hiệu. Chỉ dẫn câu trong tone_evidence, ví dụ {offered}.")
+        told_in_row = f"{row['meaning']} {row['cause']} {row['action']}"
+        sources = normalized(" ".join(strings([tone, data.get("examples", {}), data.get("article_passages", []), data.get("article", "")])))
+        if invented := [quote for quote in QUOTED.findall(told_in_row) if len(quote.split()) >= 4 and normalized(quote).strip(" .,;:!?") not in sources]:
+            issue("unknown_quote", f"Mục {SIGNALS.get(row['signal'], row['signal'])} trích nguyên văn \"{invented[0][:120]}\", nhưng không câu trả lời hay đoạn bài nào đã đọc có câu này.")
+        uses = [item.get("cites_article") for item in tone if (item["prompt_id"], item["repeat"], item["corpus"]) in cited]
+        if uses and not any(uses) and (claim := sentence(told_in_row, lambda part: CITES_ARTICLE.search(part.lower()))):
+            issue("not_cited", f"Câu \"{claim}\" nói câu trả lời trích bài viết, nhưng các câu được dẫn không trích bài; có thể chỉ đọc bài.")
+        rates = tone_pair(data, "negative_rate")
+        if (row["signal"] in NEGATIVE_SIGNALS and rates and MISSING not in rates and figure(rates[1]) < figure(rates[0])
+                and not rate_told(f"{row['meaning']} {row['cause']}", data)):
+            issue("negative_rate_left_out", f"Mục {SIGNALS[row['signal']]} phải nói cả tỷ lệ đổi thế nào, không chỉ nhắc tên: số lượt tiêu cực tăng nhưng tỷ lệ tiêu cực giảm từ {rates[0]}% xuống {rates[1]}%.")
+        if extra := sorted(numbers(" ".join(unread_text(row[key], data) for key in ("meaning", "cause", "action"))) - quotable):
+            issue("unknown_number", f"Mục {SIGNALS.get(row['signal'], row['signal'])} có số không có trong dữ liệu: {', '.join(extra)}.")
+    conclusion = output["conclusion"].lower()
+    for item in found:
+        words = TENSION_WORDS.get(item["id"])
+        if item["tension"] and words and not any(word in conclusion for word in words):
+            issue("tension_in_conclusion", f"Kết luận phải nhắc {words[0]}, vì {item['label'].lower()}.")
+    if set(NEGATIVE_SIGNALS) & set(ids) and (denied := DENIED_NEGATIVE.search(conclusion)):
+        issue("denied_negative", f"Kết luận viết \"{denied.group()}\", nhưng kho Sau có thêm lượt nhắc tiêu cực.")
+    told = " ".join([conclusion, *(f"{row['meaning']}. {row['cause']}".lower() for row in readings)])
+    moves = data["signals"].get("moves", {})
+    for name, move in moves.items():
+        if move != DIRECTIONS["up"] and (claim := better_claim(told, name.lower(), move == DIRECTIONS["within_spread"])):
+            if move == DIRECTIONS["few"] and re.search(r"từ [\d.,]+%? lên [\d.,]+", claim):
+                continue  # The two figures of a run that is not finished, told as figures; the code marks them provisional.
+            fix = (f"Viết {name.lower()} gần như không đổi, chênh lệch nằm trong độ dao động giữa các lượt."
+                   if move == DIRECTIONS["within_spread"] else "Viết đúng chiều đã đo.")
+            issue("direction_claim", f"Câu \"{claim.strip()}\" nói {name.lower()} tốt lên, nhưng chỉ số này {move}. {fix}")
+    mentions = moves.get(METRIC_NAMES["brand_mentions"])
+    if mentions not in (None, DIRECTIONS["up"]) and (claim := told_more_often(told)):
+        issue("direction_claim", f"Câu \"{claim}\" nói thương hiệu được nhắc nhiều hơn, nhưng lượt nhắc thương hiệu {mentions}.")
+    if not {"all_improved", "average_improved"} & set(ids) and (claim := better_claim(told, ALL_METRICS)):
+        issue("direction_claim", f"Câu \"{claim.strip()}\" nói mọi chỉ số cùng tốt lên, nhưng signals không có tín hiệu này.")
+    return issues
+
+
+# A claim that a figure got better, read clause by clause: the words right after the metric's name, up to a comma or a "nhưng".
+BETTER = re.compile(r"\b(?:tăng|tốt hơn|tốt lên|cải thiện|khả quan hơn)\b")
+NOT_BETTER = re.compile(r"\b(?:không|chưa|giảm|kém|tiêu cực)\b")
+# A comma or dot inside a figure ("0,01") does not end the clause.
+CLAUSE = re.compile(r"(?<!\d)[,.]|[,.](?!\d)|[;:!?()]|\b(?:nhưng|dù|trong khi|còn|song|tuy|so với)\b")
+ALL_METRICS = r"(?:mọi|tất cả(?: các)?|cả \S+) chỉ số|các chỉ số đều"
+
+
+def better_claim(text, name, spread=False):
+    """The clause after name when it says better and nothing in it says otherwise; name may be a pattern.
+
+    spread: the change is inside the spread, so a sentence that goes on to say so ("tăng từ 0 lên 0,01 nhưng đổi
+    trong độ dao động") is honest."""
+    for found in re.finditer(name if name is ALL_METRICS else re.escape(name), text):
+        clause = CLAUSE.split(text[found.end():], maxsplit=1)[0]
+        if BETTER.search(clause) and not NOT_BETTER.search(clause):
+            if spread and "dao động" in re.split(r"[.!?](?!\d)", text[found.end():], maxsplit=1)[0]:
+                continue
+            return text[found.start():found.end()] + clause
+    return None
+
+
+def figure(text):
+    """The number behind a displayed figure."""
+    return float(text.replace(".", "").replace(",", "."))
 
 
 def finished(rounds):
@@ -463,6 +858,50 @@ def outdated_note(status):
     """Said above a report whose run went on after it was written."""
     at = "" if status["complete"] else f", lúc mới xong {status['succeeded']}/{status['total']} lượt"
     return f"Báo cáo này viết trước khi lần đo chạy tiếp{at}. Cần viết lại báo cáo để dùng số mới."
+
+
+def readings_of(data):
+    """What a report was written from, by the note it needs when that part changes. Identities and figures only: a label
+    or a hint reworded in code changes nothing the report said."""
+    signals, use = data.get("signals") or {}, data.get("article_use")
+    previous = data.get("previous_run") or {}
+    rows = data.get("tone_evidence")
+    return {
+        "count": {"metrics": data.get("metrics"), "groups": data.get("groups"), "article_use": use, "agent": data.get("analysis_agent"),
+                  "previous": previous.get("after_corpus"), "previous_groups": previous.get("groups_after")},
+        "tone": {"tone": signals.get("tone")},
+        "rule": {"found": sorted(item["id"] for item in signals["found"]) if "found" in signals else None, "moves": signals.get("moves"),
+                 "questions": signals.get("questions"), "repeats": signals.get("repeat_signs")},
+        "evidence": {"answers": rows and [(row["prompt_id"], row["repeat"], row["corpus"], row.get("cites_article"), row.get("read_article"), tuple(row.get("sentences") or ())) for row in rows],
+                     "examples": {side: [(row.get("prompt_id"), row.get("repeat")) for row in shown] for side, shown in data["examples"].items()} if data.get("examples") else None}}
+
+
+RECOUNTED = {
+    "count": "Cách đếm lượt nhắc đã được sửa sau khi viết báo cáo này, nên số trong báo cáo khác số đang hiện trên trang. Cần viết lại báo cáo để dùng số mới.",
+    "tone": "Năm chỉ số không đổi, nhưng số lượt nhắc theo từng sắc thái đã được đếm lại sau khi viết báo cáo này. Cần viết lại báo cáo để dùng số mới.",
+    "rule": "Năm chỉ số không đổi, nhưng quy tắc đọc các chỉ số cùng nhau đã được sửa sau khi viết báo cáo này. Cần viết lại báo cáo để dùng cách đọc mới.",
+    "evidence": "Năm chỉ số không đổi, nhưng các câu trả lời dùng làm bằng chứng đã được chọn lại sau khi viết báo cáo này. Cần viết lại báo cáo để dẫn đúng câu."}
+
+
+def recounted_note(data, current):
+    """Why a saved report and the page beside it may disagree although the run did not go on: the page counts the saved
+    answers again with the current rules, the report keeps the facts it was written from. current: facts() computed now.
+
+    Only what the saved facts hold is compared, so a report written before a field existed is not called outdated for it."""
+    old, new = readings_of(data), readings_of(current)
+    return next((RECOUNTED[kind] for kind, parts in old.items() for name, value in parts.items() if value is not None and _changed(value, new[kind][name])), None)
+
+
+def _changed(old, new):
+    if isinstance(old, dict) and isinstance(new, dict):
+        return any(_changed(value, new.get(key)) for key, value in old.items())
+    if isinstance(old, (list, tuple)) and isinstance(new, (list, tuple)):
+        return len(old) != len(new) or any(map(_changed, old, new))
+    return old is not None and old != new
+
+
+def share(tone):
+    return MISSING.lower() if tone["negative_rate"] == MISSING else f"{tone['negative_rate']}%"
 
 
 def document(output, data, written="", review=(), outdated=None):
@@ -483,6 +922,25 @@ def document(output, data, written="", review=(), outdated=None):
                ("note", "Trung bình trên mỗi câu trả lời. Độ lệch chuẩn tính qua các lượt, càng nhỏ thì các lượt càng giống nhau."),
                ("heading", "Theo loại câu hỏi"),
                ("table", ("Số câu trả lời có nhắc thương hiệu", "Trước", "Sau"), [(row["group"], row["before"], row["after"]) for row in output["groups"]])]
+    if signals_shown := data.get("signals"):
+        tone = signals_shown["tone"]
+        blocks += [("heading", "Đọc các chỉ số cùng nhau"),
+                   ("text", "; ".join(f"{name}: {move}" for name, move in signals_shown["moves"].items()) + "."),
+                   ("text", "Lượt nhắc thương hiệu theo sắc thái, Trước rồi Sau: "
+                            + "; ".join(f"{word} {tone['before'][key]} và {tone['after'][key]}" for key, word in
+                                        (("positive", "tích cực"), ("neutral", "trung tính"), ("negative", "tiêu cực"), ("unrated", "chưa đánh giá"))) + "."),
+                   *([("text", f"Tỷ lệ tiêu cực trên số lượt nhắc đã đánh giá: {share(tone['before'])} ở kho Trước, {share(tone['after'])} ở kho Sau.")]
+                     if "negative_rate" in tone["before"] else []),
+                   *([("text", "Chưa đủ lượt đo hợp lệ: " + "; ".join(signals_shown["few_observations"]) + ".")] if signals_shown.get("few_observations") else [])]
+        labels = {item["id"]: item["label"] for item in signals_shown["found"]}
+        for row in output.get("readings", []):
+            notes = [f"Nguyên nhân: {row['cause']}"]
+            if row["evidence"]:
+                notes.append("Câu trả lời: " + ", ".join(f"câu {item['prompt_id']} lượt {item['repeat']} kho {'Sau' if item['corpus'] == 'after' else 'Trước'}"
+                                                        for item in row["evidence"]) + ".")
+            notes.append(f"Nên làm: {row['action']}")
+            blocks.append(("item", labels.get(row["signal"], SIGNALS[row["signal"]]), row["meaning"], notes))
+        blocks.append(("note", signals_shown["rule"]))
     if output.get("suggestions"):
         questions = {row["prompt_id"]: row for row in data.get("gaps", [])}
         blocks.append(("heading", "Nên bổ sung gì vào bài viết"))

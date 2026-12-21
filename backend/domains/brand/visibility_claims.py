@@ -1,0 +1,884 @@
+"""UC07: does a sentence of the report say what the measured figure is, and no more than the data shows?
+
+A figure that exists somewhere in the run is not enough. Every number is read as a claim with a key (the quantity,
+the store, the statistic, the unit, the whole it is a part of) and compared with the one figure that has the same key:
+12 negative mentions are not 12 answers, 8 answers After are not 8 Before, the spread of one metric is not that of
+another, and three repeats are not 180 tasks. Causes and verdicts are read clause by clause, so a doubt about one
+thing never excuses a certainty about another.
+
+Patterns read wording, not meaning; a sentence they do not recognise is left to the person who reads the report.
+"""
+import re
+import unicodedata
+
+from .number_words import spelled
+
+TONES = {"tích cực": "positive", "trung tính": "neutral", "tiêu cực": "negative"}
+WORDS = {key: word for word, key in TONES.items()}
+TONE = r"(?:tích cực|trung tính|tiêu cực)"
+INTEGER = r"\d+(?:\.\d{3})*"
+NUM = r"(?<![\w/.,])([+-]?\d+(?:\.\d{3})*(?:,\d+)?)(?!\d|[.,]\d)"  # Never half of a number.
+SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n")
+PHASES = ("before", "after")
+KHO = {"before": "kho Trước", "after": "kho Sau"}
+
+
+def whole(text):
+    return int(text.replace(".", ""))
+
+
+def plain(number):
+    return f"{number:,}".replace(",", ".")
+
+
+def real(text):
+    """The number behind a displayed figure, None for "Chưa có"."""
+    try:
+        return float(text.replace(".", "").replace(",", "."))
+    except (AttributeError, ValueError):
+        return None
+
+
+def shown(number):
+    return f"{number:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def unsigned(text):
+    return text.lstrip("+-")
+
+
+class Line(str):
+    """A sentence, with its counts in figures; written keeps the words the report used."""
+    written = ""
+
+
+def lines(text):
+    """(sentence, the same in lower case), in composed Unicode and with counts written in words as figures."""
+    result = []
+    for written in SENTENCE.split(unicodedata.normalize("NFC", text)):
+        line = Line(spelled(written)[0])
+        line.written = written
+        result.append((line, line.lower()))
+    return result
+
+
+def clean(line):
+    """The sentence as the report has it, short enough to quote back."""
+    return getattr(line, "written", line).strip().rstrip(".")[:160]
+
+
+def told(parts):
+    """(sentence, lower case, whether an earlier sentence of the same part spoke of negative mentions)."""
+    for part in parts:
+        seen = False
+        for line, lower in lines(part):
+            yield line, lower, seen
+            seen = seen or "tiêu cực" in lower
+
+
+def tones(data):
+    return (data.get("signals") or {}).get("tone") or {}
+
+
+def tone_pair(data, key):
+    """(before, after) of one tone figure, or None for a report whose facts do not hold it."""
+    pair = tuple(tones(data).get(phase, {}).get(key) for phase in PHASES)
+    return None if None in pair else pair
+
+
+# --- which store a number belongs to ----------------------------------------------------------------------------
+
+_STORES = (r"(?:kho (?P<one>trước|sau)|(?:ở|tại|bản|phía) (?P<short>trước|sau)(?! (?:khi|đó|này))|(?P<both>(?:cả )?hai kho)"
+           r"|(?P<when>trước|sau)(?: khi| lúc)? (?:có|thêm|đưa|bổ sung|đăng|viết)(?: \w+){0,2}? bài"
+           r"|(?P<each>(?:mỗi|từng) kho)|(?P<first>trước đó|ban đầu))\b")
+STORE_AFTER = re.compile(r"\b" + _STORES)
+# "so với kho Trước" names the other side of a comparison, not the place of the count.
+STORE_LEFT = re.compile(r"(?<!so với )(?<!so với ở )(?<!hơn )(?<!khác )(?<!như )\b" + _STORES)
+# Where the words belonging to a count stop.
+STOP = re.compile(r"[,;:()\d]|\.(?!\d)|\b(?:và|nhưng|trong khi|còn|gồm|so với|dù|song)\b")
+
+
+def tail(text, end):
+    """The words that still describe a count: "8 câu trả lời [ở kho Sau có lượt nhắc tiêu cực]"."""
+    rest = text[end:end + 90]
+    stop = STOP.search(rest)
+    return rest[:stop.start()] if stop else rest
+
+
+def store_of(sentence, start, end):
+    """before, after, each or both; None when the sentence names no store for the count at start:end.
+
+    The store right after the count ("8 câu trả lời tiêu cực ở kho Sau") goes first, then the last one named before
+    it ("Kho Trước có 0 và kho Sau có 8 ...")."""
+    left = list(STORE_LEFT.finditer(sentence, 0, start))
+    found = STORE_AFTER.search(tail(sentence, end)) or (left[-1] if left else None)
+    if not found:
+        return None
+    if side := found["one"] or found["short"] or found["when"]:
+        return "before" if side == "trước" else "after"
+    return "both" if found["both"] else "each" if found["each"] else "before"
+
+
+def phases(store):
+    return (store,) if store in PHASES else PHASES
+
+
+def at(pair, store):
+    """The figures of a (before, after) pair that the store named may mean."""
+    return {pair[PHASES.index(phase)] for phase in phases(store)}
+
+
+# --- the counts of the run, by key ------------------------------------------------------------------------------
+
+def _number(value):
+    return whole(value) if isinstance(value, str) and re.fullmatch(INTEGER, value) else None
+
+
+def _fraction(text):
+    found = re.fullmatch(rf"({INTEGER})/({INTEGER})", str(text or ""))
+    return (whole(found[1]), whole(found[2])) if found else None
+
+
+class Facts:
+    """Counts of the run by quantity and store. One the saved facts do not hold is None and is not checked."""
+
+    def __init__(self, data):
+        self.data, status = data, data.get("status") or {}
+        scope, use = data.get("scope") or {}, data.get("article_use") or {}
+        self.repeats = _number(scope.get("repeats"))
+        self.status = {key: _number(status.get(key)) for key in ("succeeded", "total", "failed", "pending")}
+        self.states = set(self.status.values()) - {None}
+        self.calls = _number((data.get("cost") or {}).get("calls"))
+        self.tone = {phase: {key: _number(value) for key, value in tones(data).get(phase, {}).items() if key != "negative_rate"} for phase in PHASES}
+        self.groups = {phase: [pair for row in data.get("groups", []) if (pair := _fraction(row.get(phase)))] for phase in PHASES}
+        self.use = {key: _number(use.get(key)) for key in ("cited", "retrieved", "answered")}
+        self.read = len(data.get("tone_evidence") or [])
+        # Counts about one question, the analysis agent, the whole run or the earlier one: they name no store of this run.
+        earlier = [row[key] for row in (data.get("previous_run") or {}).get("groups_after", []) for key in ("previous", "current")]
+        self.loose_pairs = {pair for text in (*(row.get("named") for row in data.get("gaps", [])), *earlier) if (pair := _fraction(text))}
+        self.loose_pairs |= {(done, self.status["total"]) for done in self.states}
+        self.loose = {part for pair in self.loose_pairs for part in pair} | self.states | {self.repeats}
+        self.loose |= {whole(n) for n in re.findall(INTEGER, str(data.get("analysis_agent") or ""))}
+
+    def pair(self, key):
+        """(before, after) of one tone count, or None."""
+        values = tuple(self.tone[phase].get(key) for phase in PHASES)
+        return None if None in values else values
+
+    def answers(self, phase):
+        return self.tone[phase].get("answers") or (self.use["answered"] if phase == "after" else None) or sum(row[1] for row in self.groups[phase]) or None
+
+    def named(self, phase):
+        """Answers that name the brand."""
+        return sum(row[0] for row in self.groups[phase]) if self.groups[phase] else None
+
+    def mentions(self):
+        kinds = [self.pair(key) for key in (*TONES.values(), "unrated")]
+        return None if None in kinds else tuple(map(sum, zip(*kinds)))
+
+    def answer_counts(self, phase):
+        """Every count of answers of one store, whatever it counts."""
+        counts = {value for key, value in self.tone[phase].items() if key == "answers" or key.endswith("_answers")}
+        counts |= {self.answers(phase), self.named(phase), *(part for row in self.groups[phase] for part in row)}
+        return (counts | (set(self.use.values()) if phase == "after" else set())) - {None}
+
+    def wholes(self, phase):
+        """What a share of the answers of one store may be out of."""
+        found = {self.answers(phase), self.tone[phase].get("rated_answers"), self.named(phase), *(row[1] for row in self.groups[phase])}
+        return (found | ({self.use["retrieved"], self.use["answered"]} if phase == "after" else set())) - {None, 0}
+
+
+CHANGE = re.compile(r"\b(?:thêm|tăng|giảm|bớt|nhiều hơn|ít hơn|hơn|chênh(?: lệch)?)(?: thêm| khoảng| đúng| tới| là)*\s*$")
+
+
+def fits(value, pair, store, told_before):
+    """The count belongs to the store named. With no store either one may be meant; a difference must be told as one."""
+    if CHANGE.search(told_before) and value == abs(pair[1] - pair[0]) and store != "before":
+        return True
+    if store == "each":
+        return value == pair[0] == pair[1]
+    return value == sum(pair) if store == "both" else value in at(pair, store)
+
+
+# --- counts with a unit -----------------------------------------------------------------------------------------
+
+PART = NUM + rf"(?:\s*/\s*({INTEGER})|\s+(?:trên|trong)(?: tổng)?(?: số)?\s+({INTEGER}))?\s+"
+ANSWERS = re.compile(PART + rf"(?:câu trả lời|phản hồi|lượt trả lời|câu(?= {TONE}))(?!\w)")
+TONED = re.compile(PART + rf"(?:lượt|lần)(?: nhắc)?(?: thương hiệu)?(?: có giọng)? ({TONE})")
+RATED = re.compile(PART + r"lượt(?: nhắc)?(?: thương hiệu)? (?:đã |được )+đánh giá")
+NAMING = re.compile(NUM + r"\s+lượt (?:trả lời )?(?:có|được) nhắc(?: đến| tới| tên| của)? thương hiệu\b(?! (?:của )?đối thủ)")
+MENTIONS = re.compile(PART + rf"lượt nhắc(?: thương hiệu)?(?! (?:có giọng )?{TONE}| (?:đã |được )+đánh giá|(?: của)?(?: các)? đối thủ| của)(?!\w)")
+CITED = re.compile(NUM + r"\s+(?:lượt|lần) trích\b")
+MENTION_RATE = re.compile(NUM + r"\s?%\s+(?:số )?lượt(?: nhắc)?(?: thương hiệu)? tiêu cực")
+RUNS = re.compile(NUM + r"\s+(lượt đo|lần đo|lượt lặp|lần lặp|lượt chạy|lần chạy|tác vụ|lượt|lần)\b"
+                  rf"(?! (?:trả lời|nhắc|trích|gọi|{TONE}|được nhắc|có nhắc|đã đánh giá|được đánh giá))")
+CALLS = re.compile(NUM + r"\s+(?:lần|lượt|lời) gọi (?:model|mô hình|api)\b")
+PER_QUESTION = re.compile(r"\b(?:mỗi|một|từng) câu(?: hỏi)?\b(?! trả lời)")
+ADVICE = re.compile(r"\b(?:nên|cần|hãy|lần (?:đo )?sau|đề xuất|khuyến nghị|có thể (?:tăng|thêm|đo))\b")
+# One answer or one question: its counts are not counts of a store.
+ONE_CASE = re.compile(r"\b(?:câu (?:hỏi |trả lời )?(?:này|đó)|cùng câu|q\d+|ví dụ)\b")
+NONE_OF = re.compile(r"\b(?:không|chưa)(?: hề| còn)?(?: có| thấy| ghi nhận| xuất hiện| phát sinh)+(?: thêm)?(?: bất kỳ| một)*"
+                     rf" (câu trả lời|phản hồi|lượt(?: nhắc)?|nhận xét|lời nhắc)(?: thương hiệu)?(?: nào)?(?: có giọng| mang giọng)? ({TONE})")
+TRAILING = re.compile(rf"^[^,;.:()\d]{{0,45}}?\b(?:trên|trong)(?: tổng)?(?: số)?\s+({INTEGER})(?![\d.,/]*\d)(?!\s*(?:%|lượt|lần|câu|phản hồi|trang|kho|đoạn|tác vụ))")
+# What an answer is counted for: the words after the count, and the figure with that meaning.
+COUNTED_FOR = ((re.compile(r"\b(?:trích|dẫn)(?: dẫn)?(?: lại)?(?: từ)?(?: được)? bài\b"), "cited"),
+               (re.compile(r"\b(?:đọc|truy hồi|tìm)(?: được| thấy)*(?: nội dung)? bài\b"), "retrieved"),
+               (re.compile(r"\bnhắc(?: đến| tới| tên)* thương hiệu\b(?! đối thủ)"), "named"))
+
+
+def _both_stores(pair):
+    return f"{plain(pair[0])} ở kho Trước và {plain(pair[1])} ở kho Sau"
+
+
+def _as_written(line, issues):
+    """Issues that quote a count in figures also quote the sentence that had it in words, so the agent finds it."""
+    if getattr(line, "written", line) == line:
+        return issues
+    return [(code, message if clean(line) in message else f"{message} Câu trong báo cáo: \"{clean(line)}\".") for code, message in issues]
+
+
+def answer_units(text, data):
+    """Each number told with a unit must be the count of that thing, in that store, out of that whole."""
+    if "status" not in data or "scope" not in data:
+        return []
+    facts = Facts(data)
+    return [issue for line, lower in lines(text) for check in (_answers, _none_of, _mentions, _runs) for issue in _as_written(line, check(line, lower, facts))]
+
+
+def _counts(pattern, lower):
+    """(match, value) of every whole number told with this unit; an average has a comma and is the metrics' affair."""
+    return [(found, whole(unsigned(found[1]))) for found in pattern.finditer(lower) if "," not in found[1]]
+
+
+def _share_problem(value, out_of):
+    if out_of == 0:
+        return "không có tỷ số nào trên 0"
+    return f"{plain(value)} không thể là một phần của {plain(out_of)}" if value > out_of else None
+
+
+def _out_of(found, lower):
+    """The whole the count is said to be part of: "8/90", "8 trên 90 câu trả lời", "8 câu trả lời tiêu cực trên 90"."""
+    if inner := found[2] or found[3]:
+        return whole(inner)
+    trailing = TRAILING.match(lower[found.end():])
+    return whole(trailing[1]) if trailing else None
+
+
+def _answers(line, lower, facts):
+    issues, negative = [], facts.pair("negative_answers")
+    for found, value in _counts(ANSWERS, lower):
+        out_of, words, before = _out_of(found, lower), tail(lower, found.end()), lower[:found.start()]
+        store = store_of(lower, found.start(), found.end())
+        tone = next((key for word, key in TONES.items() if re.search(rf"\b{word}\b", words)), None)
+        counted = next((key for pattern, key in COUNTED_FOR if pattern.search(words)), None)
+        if PER_QUESTION.search(before):
+            if facts.repeats:
+                most = 2 * facts.repeats
+                counts = {most} if store == "both" else {facts.repeats} if store else {facts.repeats, most}
+                if value > most if tone or counted or out_of else value not in counts:
+                    issues.append(("count_unit", f"\"{found[0]}\" không đúng: mỗi câu hỏi có {facts.repeats} câu trả lời ở mỗi kho, {most} trên cả hai kho."))
+            continue
+        problem = _share_problem(value, out_of) if out_of is not None else None
+        # "2/3 câu trả lời" of one question: the facts hold no total for it.
+        one_case = facts.repeats and (ONE_CASE.search(lower) or out_of in (facts.repeats, 2 * facts.repeats) and not tone)
+        if not problem and not one_case:
+            problem = _answer_problem(value, out_of, store, tone, counted, words, before, facts)
+        if not problem:
+            continue
+        hint = ""
+        mentioned = {number for key in (*TONES.values(), "rated") if (pair := facts.pair(key)) for number in at(pair, store)} | at(facts.mentions() or (None, None), store)
+        if taken := {value, out_of} & (mentioned - {None, 0}):
+            hint = f" {', '.join(map(plain, sorted(taken)))} là số lượt nhắc; một câu trả lời có thể nhắc thương hiệu nhiều lần."
+        if negative and (hint or tone == "negative"):
+            hint += f" Số câu trả lời có lượt nhắc tiêu cực là {_both_stores(negative)}."
+        near = clean(line) if line != line.written else line[max(0, found.start() - 40):found.end()].strip()
+        issues.append(("answer_unit", f"Đoạn \"{near}\" không khớp số câu trả lời của lần đo: {problem}.{hint}"))
+    return issues
+
+
+def _answer_problem(value, out_of, store, tone, counted, words, before, facts):
+    """Why this count of answers is not one the run holds under the same key, or None."""
+    sides, place = phases(store), f" ở {KHO[store]}" if store in PHASES else ""
+    # "90 câu trả lời không có lượt nhắc tiêu cực" counts the rest of them.
+    denied = re.search(r"\b(?:không|chưa)\b", words)
+    if out_of is not None and (value, out_of) not in facts.loose_pairs and not any(out_of in facts.wholes(side) for side in sides):
+        return f"không có tổng {plain(out_of)} câu trả lời{place}"
+    if tone:
+        pair = facts.pair(f"{tone}_answers")
+        if pair is None or tone == "negative" and value == facts.read and re.search(r"\b(?:đọc|xem|mẫu|dẫn|trích)\b", before):
+            return None  # The list of negative answers is cut short, so its length may be told as what was read.
+        if denied:
+            rest = {total - pair[PHASES.index(side)] for side in sides for total in facts.wholes(side)}
+            return None if value in rest else f"số câu trả lời không có lượt nhắc {WORDS[tone]}{place} không phải {plain(value)}"
+        return None if fits(value, pair, store, before) else f"số câu trả lời có lượt nhắc {WORDS[tone]}{place} không phải {plain(value)}"
+    if counted == "named" and facts.groups["before"] and facts.groups["after"]:
+        rows = {side: [(facts.named(side), facts.answers(side)), *facts.groups[side]] for side in sides}
+        rows[None] = list(facts.loose_pairs)
+        good = {(total or 0) - part if denied else part for pairs in rows.values() for part, total in pairs}
+        good |= set() if denied else {facts.tone[side].get("rated_answers") for side in sides}
+        changed = not denied and fits(value, (facts.named("before"), facts.named("after")), store, before)
+        return None if value in good or changed else f"số câu trả lời {'không ' if denied else ''}nhắc thương hiệu{place} không phải {plain(value)}"
+    if counted in ("cited", "retrieved") and (count := facts.use[counted]) is not None:
+        good = {total - count for total in (facts.use["answered"], facts.use["retrieved"]) if total} if denied else {count}
+        return None if value in good and store != "before" else f"số câu trả lời {'trích' if counted == 'cited' else 'đọc được'} bài viết là {plain(count)} ở kho Sau"
+    held = [facts.answer_counts(side) for side in sides]
+    if store in PHASES or store == "each":
+        good = set.intersection(*held)
+    else:
+        good = set().union(*held) | facts.loose | {facts.read} | ({sum(filter(None, map(facts.answers, PHASES)))} if store == "both" else set())
+    return None if value in good or (value, out_of) in facts.loose_pairs else f"không có số câu trả lời nào là {plain(value)}{place}"
+
+
+def _none_of(line, lower, facts):
+    """"Kho Sau không có phản hồi tiêu cực" is a count of zero."""
+    issues = []
+    for found in NONE_OF.finditer(lower):
+        before = lower[:found.start()]
+        # "82 câu trả lời không có nhận xét tiêu cực" is about those answers, checked above.
+        if re.search(rf"{INTEGER}(?:/{INTEGER})? (?:câu|phản hồi|lượt)[^,;.]*$", before) or re.search(r"\b(?:nhóm|mỗi|lượt \d)\b", before) or ONE_CASE.search(lower):
+            continue
+        key, store = TONES[found[2]], store_of(lower, found.start(), found.end())
+        answers = found[1] in ("câu trả lời", "phản hồi") and facts.pair(f"{key}_answers")
+        pair = answers or facts.pair(key)
+        if pair and (min if store is None else max)(at(pair, store)):
+            issues.append(("answer_unit", f"\"{clean(line)}\" không đúng: số {'câu trả lời có lượt nhắc' if answers else 'lượt nhắc'} {found[2]} là {_both_stores(pair)}."))
+    return issues
+
+
+def _toned(found, value, lower, pair, share=None):
+    if pair is None or ONE_CASE.search(lower):
+        return []
+    store = store_of(lower, found.start(), found.end())
+    problem = share and share(value, found, store)
+    if not problem and fits(value, pair, store, lower[:found.start()]):
+        return []
+    return [("answer_unit", f"\"{found[0]}\" không đúng dữ liệu: {problem + '. Số' if problem else 'số'} lượt nhắc {found[4]} là {_both_stores(pair)}. "
+                            "Một câu trả lời có thể có nhiều lượt nhắc; nếu muốn nói số câu thì viết \"câu trả lời\".")]
+
+
+def mention_units(text, tone):
+    """Web report 20/12/2026 19:36: "1 lượt nhắc tiêu cực" for 2 mentions held in 1 answer."""
+    facts = Facts({"signals": {"tone": tone}})
+    return [issue for _, lower in lines(text) for found, value in _counts(TONED, lower) for issue in _toned(found, value, lower, facts.pair(TONES[found[4]]))]
+
+
+def _mentions(line, lower, facts):
+    issues, total, rated = [], facts.mentions(), facts.pair("rated")
+
+    def share(value, found, store):
+        """What is wrong with the whole of "12/60 lượt nhắc tiêu cực", or None."""
+        out_of = _out_of(found, lower)
+        if out_of is None:
+            return None
+        wholes = {count for pair in (total, rated) if pair for count in at(pair, store)}
+        return _share_problem(value, out_of) or (f"không có tổng {plain(out_of)} lượt nhắc" if wholes and out_of not in wholes else None)
+
+    def labelled(value, store):
+        return any(value in at(pair, store) for key in (*TONES.values(), "unrated", "rated") if (pair := facts.pair(key)))
+    issues += [issue for found, value in _counts(TONED, lower) for issue in _toned(found, value, lower, facts.pair(TONES[found[4]]), share)]
+    for found in MENTION_RATE.finditer(lower):
+        rate = tone_pair(facts.data, "negative_rate")
+        if rate and found[1] not in at(rate, store_of(lower, found.start(), found.end())):
+            issues.append(("count_unit", f"\"{found[0]}\" không đúng: tỷ lệ lượt nhắc tiêu cực là {rate[0]}% ở kho Trước và {rate[1]}% ở kho Sau."))
+    for found, value in _counts(RATED, lower) if rated else ():
+        store = store_of(lower, found.start(), found.end())
+        part = found[2] or found[3]
+        problem = share(value, found, store) if part else None
+        if problem or not (labelled(value, store) if part else fits(value, rated, store, lower[:found.start()])):
+            other = " Con số này là số câu trả lời." if value in facts.answer_counts("before") | facts.answer_counts("after") else ""
+            issues.append(("count_unit", f"\"{found[0]}\" không đúng: số lượt nhắc đã đánh giá là {_both_stores(rated)}.{other}"))
+    rows = {row["metric"]: row for row in facts.data.get("metrics", [])}
+    if total:
+        naming = tuple(facts.named(phase) or 0 for phase in PHASES)
+        said = f"lượt có nhắc thương hiệu là {_both_stores(total)}, nằm trong {plain(naming[0])} và {plain(naming[1])} câu trả lời"
+        for found, value in _counts(NAMING, lower):
+            store, before = store_of(lower, found.start(), found.end()), lower[:found.start()]
+            if not (fits(value, total, store, before) or fits(value, naming, store, before)):
+                issues.append(("count_unit", f"\"{found[0]}\" không đúng: {said}. Số lượt lặp của phép đo ({facts.repeats}) là đại lượng khác."))
+        average = rows.get("brand_mentions")
+        for found, value in _counts(MENTIONS, lower):
+            store, before = store_of(lower, found.start(), found.end()), lower[:found.start()]
+            if ONE_CASE.search(lower) or average and unsigned(found[1]) in (average["before"], average["after"], unsigned(average["delta"])):
+                continue
+            # "12 lượt nhắc mang giọng tiêu cực" and "12/60 lượt nhắc" are a part of them.
+            part = (_out_of(found, lower) is not None or re.search(TONE + "|nhãn", tail(lower, found.end()))) and labelled(value, store)
+            if problem := share(value, found, store) or (None if part or fits(value, total, store, before) else f"không có {plain(value)} lượt nhắc như vậy"):
+                issues.append(("count_unit", f"\"{found[0]}\" không đúng: {problem}; {said}."))
+    if cited := rows.get("citation"):
+        for found in CITED.finditer(lower):
+            # The total is the average times the answers, as far as two decimals can tell.
+            totals = [(real(cited[phase]), facts.answers(phase)) for phase in phases(store_of(lower, found.start(), found.end()))]
+            if found[1] not in (cited["before"], cited["after"], unsigned(cited["delta"])) and not any(
+                    mean and count and abs(real(found[1]) - mean * count) <= .005 * count + .5 for mean, count in totals):
+                issues.append(("count_unit", f"\"{found[0]}\" không đúng: trích dẫn website trung bình mỗi câu trả lời là {cited['before']} ở kho Trước "
+                                             f"và {cited['after']} ở kho Sau. Số câu trả lời có trích bài thì viết \"câu trả lời\"."))
+    return issues
+
+
+def _runs(line, lower, facts):
+    """Repeats, tasks and model calls are three quantities; "mỗi câu hỏi" and "mỗi kho" say which total is meant."""
+    issues, repeats = [], facts.repeats
+    for found, value in _counts(CALLS, lower):
+        if facts.calls is not None and value != facts.calls:
+            issues.append(("count_unit", f"\"{found[0]}\" không đúng: lần đo này có {plain(facts.calls)} lời gọi model. Số tác vụ là đại lượng khác."))
+    if not repeats or ADVICE.search(lower):
+        return issues
+    for found, value in _counts(RUNS, lower):
+        unit, before, store = found[2], lower[:found.start()], store_of(lower, found.start(), found.end())
+        around = BREAK.split(before)[-1]
+        if PER_QUESTION.search(around) or PER_QUESTION.search(tail(lower, found.end())):
+            both = 2 * repeats
+            right = {both} if store == "both" or "tổng cộng" in around else {repeats, both} if unit == "tác vụ" and store is None else {repeats}
+            # "có 1 lượt không nhắc": some of the repeats of a question.
+            fine = value in right or unit in ("lượt", "lần") and value < repeats
+            said = f"mỗi câu hỏi có {repeats} lượt đo ở mỗi kho, {both} trên cả hai kho"
+        elif unit in ("lượt", "lần"):
+            continue
+        elif unit == "tác vụ":
+            total = facts.status["total"] or 0
+            fine = value in (facts.states if store in (None, "both") else {facts.answers(side) for side in phases(store)} | {total // 2})
+            said = f"phép đo có {plain(total)} tác vụ trên cả hai kho"
+        else:
+            fine = value in (facts.states if store is None else set()) | set(range(1, repeats + 1))
+            said = f"mỗi câu hỏi có {repeats} lượt đo ở mỗi kho"
+        if not fine:
+            issues.append(("count_unit", f"\"{found[0]}\" không đúng: {said}."))
+    return issues
+
+
+# --- a figure next to the name of a metric ----------------------------------------------------------------------
+
+# Longest names first, so "lượt nhắc tiêu cực" is not read as "lượt nhắc".
+NAMES = (
+    ("negative_answer_rate", r"t[ỷỉ] lệ (?:câu trả lời|phản hồi)(?: có)?(?: lượt nhắc| nhận xét)? tiêu cực"),
+    ("negative_rate", r"t[ỷỉ] (?:lệ|trọng) (?:lượt )?(?:nhắc )?(?:thương hiệu )?(?:nhận xét )?tiêu cực"),
+    ("named_answers", r"(?:câu trả lời|phản hồi) (?:có )?nhắc(?: đến| tới| tên)? thương hiệu"),
+    ("unrated", r"lượt(?: nhắc)?(?: thương hiệu)? chưa (?:được )?đánh giá"), ("rated", r"lượt(?: nhắc)?(?: thương hiệu)? (?:đã |được )+đánh giá"),
+    *((f"{key}_answers", rf"(?:câu trả lời|phản hồi)(?: có)?(?: lượt nhắc| nhận xét| giọng)? {word}") for word, key in TONES.items()),
+    *((key, rf"lượt(?: nhắc)?(?: thương hiệu)?(?: có giọng)? {word}") for word, key in TONES.items()),
+    ("negative_any", r"(?:nhận xét|sắc thái) tiêu cực(?! hơn)"),
+    # "Lượt nhắc tiêu cực tăng nhưng chiếm tỷ trọng thấp hơn" is about their share of the mentions, not the share of voice.
+    ("rate", r"chiếm (?:một |phần )?t[ỷỉ] trọng"),
+    ("share_of_voice", r"t[ỷỉ] trọng(?: lượt nhắc)?(?: thương hiệu)?"), ("citation", r"trích dẫn(?: website)?(?: thương hiệu)?"),
+    ("sentiment", r"sắc thái"), ("prominence", r"độ nổi bật"),
+    # Other quantities: a number after them is not a figure of the five metrics.
+    (None, r"lượt nhắc (?:của )?(?:các )?đối thủ|(?<!so với )(?<!so với các )đối thủ|(?<!mỗi )câu trả lời|phản hồi|nhóm|câu hỏi|t[ỷỉ] lệ (?:trích|nhắc|truy hồi|câu)"),
+    ("rate", r"t[ỷỉ] lệ"),
+    ("brand_mentions", r"lượt nhắc(?: thương hiệu)?"),
+)
+NAMED = re.compile("|".join(f"(?P<n{i}>\\b(?:{pattern})\\b)" for i, (_, pattern) in enumerate(NAMES)))
+# "Lượt nhắc, độ nổi bật và tỷ trọng ...": one run of names sharing what comes after.
+JOINED = re.compile(r"\s*(?:của thương hiệu )?(?:, và|,|và|cùng(?: với)?|lẫn|cũng như)\s*(?:cả )?(?:số )?")
+ARROW = r"(?:\s+(?:lên|xuống|thành|đến|còn|sang)\s+|\s*(?:→|->)\s*)"
+FROM_TO = re.compile(r"(?:\btừ\s+|\()" + NUM + r"\s?%?" + ARROW + NUM + r"(?!\s*(?:lượt|lần|câu)\b)(?!/)")
+GROUP_FROM_TO = re.compile(r"\btừ\s+(\d+/\d+)" + ARROW + r"(\d+/\d+)")
+BY = re.compile(r"\b(?:tăng|giảm)(?: thêm| khoảng)?\s+" + NUM + r"(\s?%|\s+phần trăm|\s+điểm)?(?!\s*(?:lượt|lần|câu)\b)(?!/)")
+IN_STORE = re.compile(NUM + r"\s?%?\s+(?:ở|trong|của) kho (?:trước|sau)\b")
+IS = re.compile(r"\b(?:là|đạt|bằng|ở mức|mức|còn|trung bình)\s+(?:khoảng |chỉ |chỉ còn )?" + NUM
+                + r"\s?%?(?!\s*(?:lượt|lần|câu|phản hồi|trang|kho|đoạn|tác vụ|đồng|g|gam|điểm)\b)(?!/)(?!\s?%?" + ARROW + r"\d)")
+DEVIATION = re.compile(r"\b(?:độ lệch chuẩn|độ lệch|sd|std)\b(?! (?:tính|qua))")
+SPREAD_FIGURE = re.compile(NUM + r"\s?%?(?!\s*(?:lượt|câu|lần)\b)")
+# "Tỷ lệ tiêu cực 22,22%", "tỷ lệ tiêu cực ở kho Sau: 22,22%": a level with no verb.
+BARE = re.compile(NUM + r"\s?%(?!\s*(?:lượt|câu|điểm))(?!\s?%?" + ARROW + r"\d)")
+BARE_GAP = re.compile(r"\s*(?:(?:ở|tại|của|trong) (?:kho )?(?:trước|sau))?\s*:?\s*(?:khoảng )?")
+PERCENT = {"share_of_voice", "negative_rate", "negative_answer_rate", "rate"}
+# In a remark about one answer, only figures that belong to a whole run are read as claims about the run.
+OF_A_RUN = {"share_of_voice", "negative_rate", "negative_answer_rate", *(f"{tone}_answers" for tone in TONES.values())}
+
+
+WHOLE = re.compile(r"\b(?:trên|trong)(?: tổng)?(?: số)?(?: các)? $")
+
+
+class Table:
+    """The shown figures of each quantity: (before, after, difference), several when an earlier run is told beside this one."""
+
+    def __init__(self, data, earlier=False):
+        self.rows = {row["metric"]: [(row["before"], row["after"], row["delta"])] for row in data.get("metrics", [])}
+        self.spread = {row["metric"]: (row.get("std_before"), row.get("std_after")) for row in data.get("metrics", [])}
+        pairs = {key: tone_pair(data, key) for key in (*TONES.values(), *(f"{key}_answers" for key in TONES.values()), "rated", "unrated", "negative_rate")}
+        naming = [[whole(row[phase].split("/")[0]) for row in data.get("groups", []) if _fraction(row.get(phase))] for phase in PHASES]
+        pairs["named_answers"] = tuple(plain(sum(counts)) for counts in naming) if all(naming) else None
+        for key, pair in pairs.items():
+            if pair:
+                values = [real(value) for value in pair]
+                self.rows[key] = [(*pair, None if None in values else shown(abs(values[1] - values[0])))]
+        part, shares = tone_pair(data, "negative_answers"), []
+        for key in ("answers", "rated_answers"):
+            if part and (total := tone_pair(data, key)) and all(real(count) for count in total):
+                shares.append((*(shown(100 * real(few) / real(all_of)) for few, all_of in zip(part, total)), None))
+        if "negative_rate" in self.rows:
+            self.rows["rate"] = self.rows["negative_rate"]
+            self.rows["negative_answer_rate"] = shares or self.rows["negative_rate"]
+        if "negative" in self.rows:
+            self.rows["negative_any"] = [*self.rows["negative"], *self.rows.get("negative_answers", [])]
+        previous = (data.get("previous_run") or {}) if earlier else {}
+        for row in previous.get("after_corpus", []):
+            self.rows.setdefault(row["metric"], []).append((row["previous"], row["current"], row["delta"]))
+        self.groups = {(row["before"], row["after"]) for row in data.get("groups", []) if "before" in row}
+        self.groups |= {(row["previous"], row["current"]) for row in previous.get("groups_after", [])}
+
+
+def _key(match):
+    return NAMES[int(match.lastgroup[1:])][0]
+
+
+def names_at(lower, position):
+    """The quantities a figure at this point can belong to, and where their names end: the nearest name before it, or
+    the run of names it closes ("lượt nhắc và tỷ trọng"). A name told earlier with a verb of its own never owns it."""
+    # "... trong tổng số lượt nhắc đã đánh giá" names the whole a share is taken of, not what the figure is about.
+    found = [match for match in NAMED.finditer(lower, 0, position) if not WHOLE.search(lower[:match.start()])]
+    if not found:
+        return [], 0
+    run = [found[-1]]
+    for match in reversed(found[:-1]):
+        if not JOINED.fullmatch(lower[match.end():run[0].start()]):
+            break
+        run.insert(0, match)
+    # "Số lượt tiêu cực tăng nhưng tỷ lệ giảm": a rate with no name is that of the negative mentions once they were named.
+    return [None if _key(match) == "rate" and "tiêu cực" not in lower[:match.start()] else _key(match) for match in run], run[-1].end()
+
+
+def key_at(lower, position, seen=False, inside=False):
+    """The one quantity spoken of at this point: "" when none is named, None for one the run has no figure of.
+
+    seen: an earlier sentence spoke of negative mentions, so a bare "tỷ lệ này" goes on about their share.
+    inside: the position is in the name itself."""
+    if inside:
+        named = next(match for match in NAMED.finditer(lower) if match.start() < position <= match.end())
+        key, before = _key(named), lower[:named.start()]
+    else:
+        keys, _ = names_at(lower, position)
+        if not keys:
+            return ""
+        if keys[-1]:
+            return keys[-1]
+        named = [match for match in NAMED.finditer(lower, 0, position) if not WHOLE.search(lower[:match.start()])][-1]
+        key, before = _key(named), lower[:named.start()]
+    return key if key != "rate" or seen or "tiêu cực" in before else None
+
+
+def owners(lower, found, pattern):
+    """names_at, with the figures of a list handed out in order: "A và B tăng lần lượt từ ... và từ ..."."""
+    keys, end = names_at(lower, found.start())
+    if len(keys) < 2:
+        return keys
+    following = NAMED.search(lower, end)
+    figures = [match.start() for match in pattern.finditer(lower, end, following.start() if following else len(lower))]
+    return [keys[figures.index(found.start())]] if len(figures) == len(keys) and found.start() in figures else keys
+
+
+def metric_claims(text, data, earlier=False, single=False):
+    """earlier: the note on the previous run, the one place where its figures may be told.
+    single: a remark about one answer, whose level is not the level of a store."""
+    table, issues = Table(data, earlier), []
+    if not data.get("metrics"):
+        return []
+    facts = Facts(data)
+
+    def check(line, lower, found, pattern, right):
+        keys = owners(lower, found, pattern)
+        known = [key for key in keys if key in table.rows]
+        if not known or None in keys or any(right(*row) for key in known for row in table.rows[key]):
+            return
+        before, after, delta = table.rows[known[-1]][0]
+        sign = "%" if known[-1] in PERCENT else ""
+        issues.append(("figure_mismatch", f"\"{found[0].strip(' (')}\" trong câu \"{clean(line)}\" chưa đúng đại lượng: ở đây kho Trước là {before}{sign}, "
+                                          f"kho Sau là {after}{sign}" + (f", chênh lệch {delta}." if delta else ".")))
+
+    for line, lower in lines(text):
+        for found in FROM_TO.finditer(lower):
+            check(line, lower, found, FROM_TO, lambda before, after, _, told=found: (told[1], told[2]) == (before, after))
+        for found in BY.finditer(lower):
+            keys = owners(lower, found, BY)
+            if (found[2] or "").strip() in ("%", "phần trăm") and None not in keys:
+                # "Giảm 50%" may be against the first figure. Of a count it can be nothing else, and the comparisons read it.
+                ratio = 1 + (1 if found[0].startswith("tăng") else -1) * real(unsigned(found[1])) / 100
+                off = (.05 if "," in found[1] else .5) / 100
+                about = "khoảng" if "khoảng" in found[0] else None
+                if not set(keys) & PERCENT or any(holds(*pair[:2], ratio, off, about, pair[2]) for key in keys for pair in pairs_of(key, table, facts, earlier)):
+                    continue
+            check(line, lower, found, BY, lambda before, after, delta, told=found: delta is None or unsigned(told[1]) == unsigned(delta))
+            if set(owners(lower, found, BY)) & PERCENT and (found[2] or "").strip() in ("%", "phần trăm"):
+                issues.append(("percent_unit", f"\"{found[0]}\": chênh lệch của hai tỷ lệ phần trăm ghi điểm %, không ghi %. Tăng 30 điểm % khác với tăng 30%."))
+        for pattern in (IN_STORE, *(() if single else (IS,))):
+            for found in pattern.finditer(lower):
+                # The level of a store. A spread is another statistic and has its own check.
+                if DEVIATION.search(re.split(r";|\.(?!\d)", lower[:found.start(1)])[-1]):
+                    continue
+                store, gap = store_of(lower, found.start(1), found.end(1)), lower[names_at(lower, found.start())[1]:found.start(1)]
+                changed = store != "before" and (pattern is IN_STORE or re.search(r"chênh|hiệu số|tăng|giảm", gap))
+                check(line, lower, found, pattern, lambda before, after, delta, told=found[1], store=store, changed=changed:
+                      told in at((before, after), store) or changed and unsigned(told) == unsigned(delta or ""))
+        for found in () if single else BARE.finditer(lower):
+            keys, end = names_at(lower, found.start())
+            if keys and keys[-1] in PERCENT and BARE_GAP.fullmatch(lower[end:found.start()]):
+                store = store_of(lower, found.start(1), found.end(1))
+                check(line, lower, found, BARE, lambda before, after, _, told=found[1], store=store: told in at((before, after), store))
+        for found in GROUP_FROM_TO.finditer(lower):
+            if table.groups and (found[1], found[2]) not in table.groups:
+                issues.append(("figure_mismatch", f"\"{found[0]}\" không phải Trước và Sau của nhóm câu hỏi nào."))
+        issues += _spreads(lower, table.spread)
+    return issues
+
+
+def _spreads(lower, spread):
+    """A standard deviation belongs to one metric and one store."""
+    issues = []
+    for found in DEVIATION.finditer(lower):
+        part = re.split(r"[;)]|\.(?!\d)|\b(?:tăng|giảm|nhưng|trung bình|chênh lệch)\b", lower[found.end():])[0]
+        named_before = [key for key in names_at(lower, found.start())[0] if key in spread]
+        for figure in SPREAD_FIGURE.finditer(part):
+            if figure.start() > 90 or re.search(r"\b(?:dưới|trên|hơn|quá|tối đa)\s*$", part[:figure.start()]):
+                continue
+            named = [key for match in NAMED.finditer(part, 0, figure.start()) if (key := _key(match)) in spread]
+            keys = named[-1:] or named_before or list(spread)
+            store = store_of(lower, found.end() + figure.start(1), found.end() + figure.end(1))
+            if any(figure[1] in at(spread[key], store) for key in keys):
+                continue
+            right = f"; độ lệch chuẩn của chỉ số này là {spread[keys[0]][0]} ở kho Trước và {spread[keys[0]][1]} ở kho Sau" if len(keys) == 1 else ""
+            issues.append(("count_unit", f"\"{lower[found.start():found.end() + figure.end()]}\": {figure[1]} không phải độ lệch chuẩn của chỉ số và kho đang nói{right}."))
+    return issues
+
+
+# --- which way a figure moved -----------------------------------------------------------------------------------
+
+ADVERSATIVE = r"nhưng|tuy nhiên|tuy|dù|dẫu|song|trong khi|còn|bù lại"
+# A comma or dot inside a figure ("0,01") does not end the clause.
+BREAK = re.compile(rf"(?<!\d)[,.]|[,.](?!\d)|[;:!?()]|\b(?:{ADVERSATIVE})\b")
+WAY = re.compile(r"\b(?:(?P<same>không (?:thay )?đổi|giữ nguyên|đi ngang|như cũ)|(?P<no>(?:không|chưa)(?: hề)? )?(?:(?P<up>tăng|cao hơn|nhiều hơn|lớn hơn|(?:đi|nhích|vọt|leo|nhảy) lên|nhiều lên)|(?P<down>giảm|thấp hơn|ít hơn|nhỏ hơn|(?:đi|hạ|tụt|rơi|lùi) xuống|ít đi)))\b")
+# "Kho Trước có nhiều lượt nhắc tiêu cực hơn kho Sau".
+MORE_OF = re.compile(r"(?<!không )(?<!chưa )\b(?P<way>nhiều|ít) (?P<name>(?:lượt|câu trả lời|phản hồi|nhận xét|trích dẫn)[^,.;:]{0,40}?) hơn\b")
+PLACED = re.compile(r",? ?(?:so với )?(?:ở |tại |của )?kho (?:trước|sau),?")
+# An aim, a condition or one group of questions says nothing about how the run as a whole moved.
+NOT_A_FINDING = re.compile(r"\b(?:để|nhằm|cần|muốn|nếu|giúp|mục tiêu|hãy|theo dõi|nhóm|lượt \d|câu hỏi (?:này|đó|chung|về|có|nhắc|thương hiệu)|q\d+)\b"
+                           # "có thêm bài nên tỷ lệ ..." draws a conclusion, "nên giữ ..." advises.
+                           r"|\bnên\b(?! (?:số |các )?(?:t[ỷỉ] |lượt|sắc thái|trích|độ nổi|kho|thương hiệu|câu trả lời))|(?<!trước )(?<!sau )(?<!trong )\bkhi\b(?! (?:có|thêm|đưa|bổ sung|đăng|viết))")
+PREAMBLE = re.compile(r"\b(?:cần|nên|phải|đáng|để)(?: được)? (?:chú ý|lưu ý|nhớ|nói rõ|nói thêm|biết|nhấn mạnh|nhắc|quan tâm|ý)\b")
+CONDITION = re.compile(r"^\s*(?:nếu|giả sử|để|nhằm|muốn|mục tiêu)\b")
+
+
+def finding(lower, start, end=None):
+    """Whether the words at start state a result, not an aim, advice, a condition or a doubt about that very statement.
+
+    A doubt joined by "và" is about its own half ("không có bằng chứng về giá và tỷ lệ ... gấp đôi"), unless it is one
+    over statements ("chưa thể kết luận A và B")."""
+    breaks = list(BREAK.finditer(lower, 0, start))
+    clause = lower[breaks[-1].end() if breaks else 0:start]
+    lead = lower[breaks[-2].end() if len(breaks) > 1 else 0:breaks[-1].start()] if breaks and breaks[-1][0] == "," else ""
+    if CONDITION.search(lead) or NOT_A_FINDING.search(PREAMBLE.sub(" ", clause)):
+        return False
+    *others, own = re.split(r"\bvà\b", clause)
+    if doubted(own) or any(STATING.search(CERTAIN.sub(" ", half)) for half in others):
+        return False
+    return end is None or not BEHIND.search(BREAK.split(lower[end:], maxsplit=1)[0])
+
+
+# --- two stores compared ----------------------------------------------------------------------------------------
+
+def _span(value, exact):
+    """The figure a shown one may stand for: counts are exact, the rest are rounded to two decimals."""
+    return (value, value) if exact else (max(value - .005, 0), value + .005)
+
+
+def holds(before, after, ratio, off, about=None, exact=False):
+    """Whether after/before is the ratio stated. Rounding is allowed for as far as the shown figures round."""
+    if before == 0 or None in (before, after):
+        return False
+    (low, high), (least, most) = _span(after, exact), _span(before, exact)
+    low, high = low / most, high / least if least else float("inf")
+    if about in ("gần",):
+        return high >= ratio * .85 and low < ratio
+    if about in ("hơn", "quá"):
+        return high > ratio and low <= ratio * 1.25
+    wide = off + (.05 * ratio if about else 0)
+    return low - wide - 1e-9 <= ratio <= high + wide + 1e-9
+
+
+def pairs_of(key, table, facts, earlier):
+    """[(before, after, exact)] of the quantity; the share of negative mentions is taken from its two counts."""
+    rows = [(real(row[0]), real(row[1]), key not in table.spread and key not in PERCENT) for row in table.rows.get(key, [])]
+    if key in ("negative_rate", "rate") and (few := facts.pair("negative")) and (rated := facts.pair("rated")):
+        return [tuple(100 * part / whole if whole else None for part, whole in zip(few, rated)) + (True,)]
+    if key == "brand_mentions" and not earlier and (total := facts.mentions()):
+        rows.append((*map(float, total), True))
+    return rows
+
+
+def sides(lower, start, end, change, earlier=False):
+    """(store spoken of, store it is compared with) for the comparison at start:end, After against Before when not said."""
+    def side(found):
+        word = found["one"] or found["short"] or found["when"] or ("trước" if found["first"] else None)
+        return word and ("before" if word == "trước" else "after")
+    if earlier and (runs := list(re.finditer(r"\blần (?:đo )?(trước|này)\b", lower))):
+        left = [item for item in runs if item.end() <= start and not lower[:item.start()].endswith("so với ")]
+        if left:
+            return ("before", "after") if left[-1][1] == "trước" else ("after", "before")
+        return "after", "before"
+    other = {"before": "after", "after": "before"}
+    against = [side(item) for item in re.finditer(r"so với (?:ở )?" + STORE_AFTER.pattern, lower[:start])]
+    if against and against[-1]:
+        return other[against[-1]], against[-1]
+    left = [side(item) for item in STORE_LEFT.finditer(lower, 0, start)]
+    rest = BREAK.split(lower[end:end + 70])[0]
+    right = STORE_AFTER.search(rest)
+    base = side(right) if right else None
+    spoken = left[-1] if left else None
+    # "gấp đôi ở kho Sau" with no store named before it speaks of that store.
+    if not spoken and base and not change and re.search(r"^\s*(?:ở|tại) $", rest[:right.start()]):
+        return base, other[base]
+    if change and not (spoken and base and spoken != base):
+        return "after", "before"  # "kho Trước tăng" has no meaning of its own.
+    if spoken:
+        return spoken, other[spoken]
+    return (other[base], base) if base else ("after", "before")
+
+
+def way_of(lower, found):
+    """up, down or same from Before to After. "Kho Trước cao hơn kho Sau" is a fall."""
+    if found["same"]:
+        return "same"
+    change = bool(re.search("tăng|giảm| lên$| xuống$", found[0]))
+    spoken, _ = sides(lower, found.start(), found.end(), change)
+    return ("up" if found["up"] else "down") if spoken == "after" else ("down" if found["up"] else "up")
+
+
+def direction_claims(parts, data, flat=(), earlier=False, single=False, aims=False):
+    """"Tỷ lệ tiêu cực cũng tăng" when the share fell. flat: metrics whose change lies inside the spread, which may be
+    told as unchanged. single: remarks about one answer. aims: advice, read only where it names a store or says "đã"."""
+    table, issues = Table(data, earlier), []
+    for line, lower, seen in told(parts):
+        if aims and not (ASSERTED.search(lower) or STORE_AFTER.search(lower)) or single and ONE_CASE.search(lower):
+            continue
+        for found in MORE_OF.finditer(lower):
+            named = NAMED.fullmatch(found["name"])
+            key = named and _key(named)
+            spoken, _ = sides(lower, found.start(), found.end(), False)
+            up = (found["way"] == "nhiều") == (spoken == "after")
+            pairs = pairs_of(key, table, Facts(data), earlier) if key in table.rows and not (single and key not in OF_A_RUN) else []
+            if pairs and finding(lower, found.start(), found.end()) and not any(None in pair or _moved(*pair[:2], "up" if up else "down", False) for pair in pairs):
+                before, after, *_ = table.rows[key][0]
+                issues.append(("direction_claim", f"Câu \"{clean(line)}\" nói sai chiều: {found['name']} là {before} ở kho Trước và {after} ở kho Sau."))
+        for found in WAY.finditer(lower):
+            keys, end = names_at(lower, found.start())
+            keys = [key or key_at(lower, found.start(), seen) for key in keys]
+            # The stores compared may stand between the name and the verb, with commas of their own.
+            gap = PLACED.sub(" ", lower[end:found.start()])
+            if not keys or None in keys or BREAK.search(gap) or re.search(r"\b(?:khiến|làm|so với|kéo|vì|do)\b", gap) or not finding(lower, found.start(), found.end()):
+                continue
+            way = way_of(lower, found) if not earlier else next(name for name in ("same", "up", "down") if found[name])
+            softened = re.match(r" (?:đáng kể|rõ|nhiều)", lower[found.end():]) or "gần như" in gap
+            for key in keys:
+                if single and key not in OF_A_RUN:
+                    continue
+                rows = [(real(row[0]), real(row[1])) for row in table.rows.get(key, [])]
+                # A metric one store lacks is read from the moves of the signals.
+                if not rows or key in table.spread and any(None in row for row in rows) or (way == "same" or found["no"]) and (key in flat or softened) or any(_moved(*row, way, bool(found["no"])) for row in rows if None not in row):
+                    continue
+                before, after, *_ = table.rows[key][0]
+                unit = "%" if key in PERCENT else ""
+                issues.append(("direction_claim", f"Câu \"{clean(line)}\" nói sai chiều: {lower[:end].rsplit(',')[-1].strip()[-60:]} là {before}{unit} ở kho Trước và {after}{unit} ở kho Sau."))
+    return list(dict.fromkeys(issues))
+
+
+def _moved(before, after, way, denied):
+    if way == "same":
+        return before == after
+    return (after > before if way == "up" else after < before) != denied
+
+
+def figure_claims(parts, data, earlier=False, single=False):
+    """Every check above on each part of the prose, kept apart so one part never lends its words to the next."""
+    return [issue for part in parts for issue in (*answer_units(part, data), *metric_claims(part, data, earlier, single))]
+
+
+# --- causes and verdicts ----------------------------------------------------------------------------------------
+
+# A cause stated as fact about the article or the change: "nhờ bài viết", "bài viết khiến", "không phải do bài viết kém".
+# The data only shows figures moving together. Reasons read off the figures ("vì đối thủ được nhắc ít hơn") are not caught.
+SUBJECT = r"(?:bài(?: viết)?|nội dung|thay đổi|chiến dịch|việc (?:chỉnh )?sửa(?: bài)?|việc (?:đăng|thêm|bổ sung) (?:bài|nội dung)|bản sửa)"
+EFFECT = (r"(?:gây ra|khiến|dẫn đến|làm (?:cho|tăng|giảm|thay đổi|xấu|tốt)|giúp|là nguyên nhân|kéo theo|thúc đẩy|mang lại|tạo ra"
+          r"|(?<!cần )(?<!nên )(?<!phải )(?<!để )(?<!chưa )(?:cải thiện|nâng))")
+CAUSAL = re.compile(rf"\b(?:nhờ|do|bởi|(?<!thay )vì)\s+(?:(?:có|việc|chính|sự|những|các|chất lượng|cách viết|lỗi|từ)\s+)*{SUBJECT}\b"
+                    rf"|\b{SUBJECT}\b[^,.;:]{{0,40}}\b{EFFECT}\b|\bkhông liên quan (?:gì )?(?:đến|tới)\s+(?:\w+\s+){{0,2}}?{SUBJECT}\b"
+                    # A citation may come from the article; a change that does is a cause.
+                    rf"|\b(?<!trích )(?<!trích dẫn )(?:tăng|giảm|cải thiện|thay đổi|khác biệt|chênh lệch|kết quả)\b(?:(?!\btrích)[^,.;:]){{0,40}}\bđến từ\s+(?:\w+\s+){{0,2}}?{SUBJECT}\b"
+                    rf"|\b(?:xuất phát từ|bắt nguồn từ|là (?:kết quả|hệ quả|công|tác dụng) của)\s+(?:\w+\s+){{0,2}}?{SUBJECT}\b")
+REPUTATION = r"(?:danh tiếng|uy tín|hình ảnh thương hiệu)"
+# Success, satisfaction and reputation are not among the five figures. What an article says about them is not a verdict.
+VERDICT = re.compile(rf"\b{SUBJECT}\b(?:(?!\b(?:nêu|viết về|ghi|nói|mô tả|trình bày|giải thích|đề cập)\b)[^,.;:]){{0,40}}\b(?:thành công|hiệu quả)\b"
+                     r"|\b(?:khách hàng|người mua|người dùng)\b[^,.;:]{0,30}\b(?:hài lòng|tin tưởng|yêu thích|ưa chuộng|tin dùng)\b"
+                     r"|\bthương hiệu\b[^,.;:]{0,25}\bđược (?:\w+ )?(?:yêu thích|yêu mến|tin tưởng|ưa chuộng|tin dùng)\b"
+                     rf"|\b{REPUTATION}\b[^,.;:]{{0,40}}\b(?:tốt hơn|tốt lên|tăng|giảm|cải thiện|xấu đi|xấu hơn|đi xuống|đi lên)\b"
+                     rf"|\b(?:cải thiện|nâng|làm xấu)\b[^,.;:]{{0,20}}\b{REPUTATION}\b")
+# Words that sound like a doubt and state a certainty.
+CERTAIN = re.compile(r"\b(?:không|chẳng|khó) (?:thể |có thể )?(?:phủ nhận|chối cãi|nghi ngờ)\b|\bkhông (?:có gì |còn gì |hề )?(?:phải |đáng )?nghi ngờ\b"
+                     r"|\bkhông (?:có|còn) (?:khả năng|lý do|nguyên nhân|cách)(?: nào)? khác\b|\bkhông chỉ\b"
+                     r"|(?<!không )(?<!chưa )\bcó thể (?:khẳng định|nói|kết luận|thấy|tin|chắc chắn)\b")
+# A doubt that takes a whole statement as its object: "chưa đủ dữ liệu để kết luận ...", "không có bằng chứng cho thấy ...".
+OVER = re.compile(r"\b(?:chưa|không|khó)(?: \w+){0,6}? (?:kết luận|khẳng định|xác định|nói|chứng minh|cho thấy|chứng tỏ|suy ra|đánh giá|quy)\b"
+                  r"|\b(?:không|chưa) (?:có )?(?:đủ )?(?:bằng chứng|cơ sở|căn cứ)\b|\b(?:không|chưa) (?:có nghĩa|đồng nghĩa|đo|phản ánh|phải là)\b"
+                  r"|\bgiả thuyết\b|\b(?:cần|phải) (?:kiểm tra|đo|xác minh)\b|(?<!dữ )\bliệu\b|\bcó phải\b")
+# A doubt inside the statement itself: "bài viết có thể ...".
+WITHIN = re.compile(r"\b(?:có thể|có lẽ|dường như|có khả năng|(?<!không )liên quan|cùng xuất hiện|chưa (?:chắc|rõ|chứng minh|đủ)|không chắc)\b")
+# "... là điều chưa thể kết luận", right after the statement.
+BEHIND = re.compile(r"^[^,;.:]{0,30}?\b(?:(?:chưa|không) (?:thể|đủ|chắc|rõ|được (?:chứng minh|xác định|kiểm chứng))|là (?:một )?giả thuyết|hay không)\b")
+# A doubt over statements, so over each one that "và" joins.
+STATING = re.compile(r"\b(?:chưa|không|khó)(?: \w+){0,6}? (?:kết luận|khẳng định|xác định|chứng minh|cho thấy|chứng tỏ|suy ra)\b")
+ASSERTED = re.compile(r"\b(?:đã|chắc chắn|rõ ràng|thực sự|chính|hiển nhiên)\b")
+
+
+def doubted(clause):
+    clause = CERTAIN.sub(" ", clause)
+    return bool(WITHIN.search(clause) or OVER.search(clause))
+
+
+def _hedged(lower, found):
+    """The statement at found is inside a doubt. A doubt in another clause is about something else.
+
+    "Chưa đủ dữ liệu để kết luận chiến dịch thành công" holds one; "Chiến dịch đã thành công, dù chưa đủ dữ liệu",
+    "Chưa đủ dữ liệu về đối thủ nhưng bài viết đã ..." and "Không có gì phải nghi ngờ, ..." do not."""
+    start, sentence, claim = 0, 0, lower[:found.end()]
+    for match in BREAK.finditer(lower, 0, found.start()):
+        # A list under the same doubt goes on: "chưa thể kết luận bài viết tốt hơn, khách hàng hài lòng hơn hay ...".
+        if match[0] != "," or ASSERTED.search(claim[match.end():]) or not OVER.search(CERTAIN.sub(" ", claim[start:match.start()])):
+            start = match.end()
+        if match[0] != ",":
+            sentence = match.end()
+    # "có thể do cách tìm nguồn đã đổi, không chỉ do bài viết": the same guess, with the article as one more part of it.
+    carried = re.match(r"\s*(?:không chỉ|hoặc|hay|cũng|và)\b", claim[start:]) and not ASSERTED.search(claim[start:]) and WITHIN.search(CERTAIN.sub(" ", claim[sentence:start]))
+    before, statement, after = CERTAIN.sub(" ", lower[start:found.start()]), CERTAIN.sub(" ", found[0]), lower[found.end():]
+    # A light doubt reaches only its own half of "... và ...".
+    return bool(carried or OVER.search(before) or WITHIN.search(re.split(r"\bvà\b", before)[-1]) or doubted(statement)
+                or BEHIND.search(BREAK.split(after, maxsplit=1)[0]))
+
+
+def causal_claims(parts, aims=False):
+    """Sentences that give the article or the change as a cause, or declare a success, without saying it is unproven.
+
+    aims: actions and next steps, which may say what a change is for; only what they state as done is read."""
+    issues = []
+
+    def stated(lower, pattern):
+        return any(not _hedged(lower, found) and (not aims or ASSERTED.search(found[0])) for found in pattern.finditer(lower))
+    for line, lower in (pair for part in parts for pair in lines(part)):
+        if stated(lower, CAUSAL):
+            issues.append(f"Câu \"{line.strip()[:160]}\" khẳng định nguyên nhân, nhưng dữ liệu đo chỉ cho thấy các chỉ số cùng thay đổi. "
+                          "Viết là có liên quan hoặc chưa xác định, và dẫn câu trả lời làm bằng chứng.")
+        elif stated(lower, VERDICT):
+            issues.append(f"Câu \"{line.strip()[:160]}\" kết luận điều phép đo không đo: thành công, hiệu quả, sự hài lòng hay danh tiếng. "
+                          "Chỉ nói chỉ số nào tăng hoặc giảm trong phép đo mô phỏng này.")
+    return issues
+
+
+# "Không có thêm lượt nhắc tiêu cực" names the negative mentions only to deny them.
+DENIED_NEGATIVE = re.compile(r"\b(?:không|chưa)\s+(?:(?:hề|còn|có|thấy|xuất hiện|phát sinh|ghi nhận|thêm)\s+)+(?:\w+\s+){0,4}?tiêu cực")
+MORE_OFTEN = re.compile(r"\bnhắc(?: đến| tới| tên)? nhiều hơn\b")
+
+
+def told_more_often(text):
+    """The clause that says the brand is named more often; one about rivals, or a denial, is not it."""
+    for clause in BREAK.split(text):
+        found = MORE_OFTEN.search(clause)
+        if found and not re.search(r"đối thủ|\b(?:không|chưa)\b", clause[:found.end()]):
+            return clause.strip()
+    return None

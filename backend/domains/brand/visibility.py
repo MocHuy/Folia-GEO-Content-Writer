@@ -15,6 +15,7 @@ from ...contracts.llm_contracts import ProviderError
 from ...llm.client import Client
 from backend.domains.knowledge.retrieval.bm25 import BM25Index
 from ...shared.crypto_utils import digest
+from .brand_names import short_names
 
 PHASES = ("before", "after")
 METRICS = ("brand_mentions", "citation", "share_of_voice", "sentiment", "prominence")
@@ -363,7 +364,12 @@ def system_hash(version=SYSTEM_VERSION):
 
 # v4: sentiment falls back to accent-insensitive entity names.
 # v5: a name inside a web address is part of the address, not a mention.
-ANALYSIS_VERSION = 5
+# v6: the capitalised short form of a name of three or more words is a mention (18/12/2026). Other accents
+#     on the same letters still count ("Môc Tràa" is a typo in uc-07-mentions.json), so "Hiền Trà" counts too.
+#     Saved answers are recounted on read; recounted 1.880 Hiên Trà answers, none changed.
+# v7: a mention no model labelled has no sentiment (None) and stays out of the mean, where v6 counted it as
+#     neutral (18/12/2026). Each mention also says whether it is written with a capital ("certain").
+ANALYSIS_VERSION = 7
 ADDRESS = re.compile(r"(?:https?://|www\.)[^\s<>()\[\]\"]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+/[^\s<>()\[\]\"]*", re.IGNORECASE)
 
 
@@ -409,27 +415,55 @@ def generic_definition(text, start, end):
                 and re.match(r'\s+(?:chi|nghia la|dung de chi)\b', after))
 
 
+def named_entities(attributes):
+    """(entity, official name, declared aliases, short forms) for the brand and each rival.
+
+    Short forms ("Lam Chiều" for "Gốm Lam Chiều", web run 18/12/2026) are dropped when their words
+    belong to another declared name."""
+    entities = [("brand", attributes["name"], attributes["aliases"])]
+    entities += [("competitor:" + item["id"], item["name"], item["aliases"]) for item in attributes["competitors"]]
+    declared = [name for _, official, aliases in entities for name in (official, *aliases) if name]
+    return [(entity, official, aliases,
+             [n for n in short_names(official, [d for d in declared if d not in {official, *aliases}]) if n not in aliases])
+            for entity, official, aliases in entities]
+
+
+def written_as_name(written, name):
+    """A capital in the written words, or none in the name: the form a name takes in Vietnamese.
+
+    A match in lowercase only ("mái hiên trà đá" for Hiên Trà, "bánh xe đạp" for Bánh Xe) may be an everyday
+    phrase. Code still counts it, and the analysis agent, which reads the sentence, may set it aside
+    (visibility_analysis.merge). Capitalised typos and other accents ("Mốc Tả", "Hiền Trà") stay certain:
+    letting the agent drop them cost two real typos of uc-07-mentions.json (m28, m29) on 18/12/2026.
+    """
+    return any(c.isupper() for c in "".join(written)) or not any(c.isupper() for c in name)
+
+
 def mention_spans(text, attributes):
-    """Prefer exact and longest aliases; reject ambiguous entity assignments."""
+    """Prefer exact and longest aliases; reject ambiguous entity assignments.
+
+    certain is False for a lowercase match of a capitalised name (see written_as_name)."""
     addresses = [match.span() for match in ADDRESS.finditer(text)]
     tokens = [(words(m.group())[0], m.start(), m.end())
               for m in re.finditer(r"[^\W_]+(?:[\u0300-\u036f]+[^\W_]*)*", text)
               if words(m.group()) and not any(start <= m.start() < end for start, end in addresses)]
-    entities = [("brand", attributes["name"], attributes["aliases"])]
-    entities += [("competitor:" + item["id"], item["name"], item["aliases"]) for item in attributes["competitors"]]
     patterns = []
-    for entity, official, aliases in entities:
+    for entity, official, aliases, shorts in named_entities(attributes):
         for name in [official, *aliases]:
             if name and (tokens_for_name := words(name)):
                 long_enough = len("".join(tokens_for_name)) >= (6 if len(tokens_for_name) > 1 else 8)
                 if entity.startswith('competitor:') and len(''.join(tokens_for_name)) < 8:
                     long_enough = False  # Short rival names need exact/declared aliases, even in headings.
-                patterns.append((entity, tokens_for_name, name == official and long_enough))
+                patterns.append((entity, tokens_for_name, name == official and long_enough, False, name))
+        # Short forms count only when written with capitals, and never fuzzily.
+        for name in shorts:
+            if (tokens_for_name := words(name)) and all(tokens_for_name != p[1] for p in patterns):
+                patterns.append((entity, tokens_for_name, False, True, name))
     results = []
     start = 0
     while start < len(tokens):
         matches = []
-        for entity, pattern, fuzzy in patterns:
+        for entity, pattern, fuzzy, capitals, name in patterns:
             end = start + len(pattern)
             if end > len(tokens):
                 continue
@@ -438,12 +472,14 @@ def mention_spans(text, attributes):
             if any(not re.fullmatch(separator, gap) for gap in gaps):
                 continue
             window = [item[0] for item in tokens[start:end]]
+            if capitals and not all(text[item[1]].isupper() for item in tokens[start:end]):
+                continue
             if window == pattern:
                 if not generic_definition(text, tokens[start][1], tokens[end - 1][2]):
-                    matches.append((True, len(pattern), entity, end))
+                    matches.append((True, len(pattern), entity, end, name))
             elif fuzzy and all(text[item[1]:item[2]][0].isupper() for item in tokens[start:end]) and one_edit(" ".join(window), " ".join(pattern)):
                 if not generic_definition(text, tokens[start][1], tokens[end - 1][2]):
-                    matches.append((False, len(pattern), entity, end))
+                    matches.append((False, len(pattern), entity, end, name))
         if not matches:
             start += 1
             continue
@@ -452,7 +488,10 @@ def mention_spans(text, attributes):
         end = start + best[1]
         if len(qualified) == 1:
             first, last = tokens[start][1], tokens[end - 1][2]
-            results.append({"entity": qualified.pop(), "start": first, "end": last, "quote": text[first:last]})
+            written = [text[item[1]:item[2]] for item in tokens[start:end]]
+            certain = any(written_as_name(written, match[4]) for match in matches if match[:2] == best)
+            results.append({"entity": qualified.pop(), "start": first, "end": last, "quote": text[first:last],
+                            "certain": certain})
         start = end
     return results
 
@@ -506,10 +545,12 @@ def entity_metrics(mentions, brand):
     own = [item for item in mentions if item["entity"] == "brand"]
     knows_competitors = bool(brand["attributes"]["competitors"] or "competitors" in brand["confirmed_absent"])
     first = next((rank for rank, item in enumerate(mentions, 1) if item["entity"] == "brand"), None)
+    # A mention nobody labelled is not a neutral one: it is left out, and sentiment is None when none is labelled.
+    rated = [SENTIMENT_SCORES[item["sentiment"]] for item in own if item.get("sentiment") in SENTIMENT_SCORES]
     metrics = {
         "brand_mentions": len(own),
         "share_of_voice": 100 * len(own) / len(mentions) if knows_competitors and mentions else None,
-        "sentiment": mean(SENTIMENT_SCORES[item["sentiment"]] for item in own) if own else None,
+        "sentiment": mean(rated) if rated else None,
         "prominence": 1 / first if first else 0,
     }
     return metrics, len(mentions) - len(own) if knows_competitors else None
@@ -519,14 +560,15 @@ def mention_sentiment(item, located, named):
     """Prefer the evaluation span covering the mention; fall back to the evaluated entity.
 
     The fallback resolves names without accents/case, so "Nep Giay" still labels "Nếp Giấy".
-    Returns (label, reason); reason is None when exactly one label applies.
+    Returns (label, reason); reason is None when exactly one label applies. Otherwise the label is None:
+    no evaluation, or two that disagree, says nothing about the mention's sentiment.
     """
     labels = {label for label, start, end in located if start <= item["start"] and item["end"] <= end}
     if not labels:
         labels = {label for label, entities in named if item["entity"] in entities}
     if len(labels) == 1:
         return labels.pop(), None
-    return "neutral", "conflicting_labels" if labels else "no_evaluation"
+    return None, "conflicting_labels" if labels else "no_evaluation"
 
 
 def analyze(paragraphs, selected, brand):
@@ -572,19 +614,38 @@ def analyze(paragraphs, selected, brand):
 
 
 def recount_artifact(artifact, brand):
-    """Refresh entity matching on saved answers, preserving text, sources and call ledger."""
+    """Refresh entity matching on saved answers, preserving text, sources and call ledger.
+
+    Labels follow their mention. A mention found only now, or one whose label was a v6 default
+    rather than a model's reading, has no sentiment. Mentions the analysis agent set aside stay out.
+    """
     updated = copy.deepcopy(artifact)
     analysis = updated['analysis']
     if analysis.get('version') == ANALYSIS_VERSION:
         return updated
-    old = {(m['start'], m['end'], m['entity']): m for m in analysis['mentions']}
-    mentions = mention_spans(updated['response']['text'], brand['attributes'])
-    for item in mentions:
-        item['sentiment'] = old.get((item['start'], item['end'], item['entity']), {}).get('sentiment', 'neutral')
+    from .visibility_analysis import agent_reading  # visibility_analysis imports this module
+    read = agent_reading(updated, brand)
+    defaulted = {index for index, entry in enumerate(analysis['mentions'])
+                 if any(item.get('mention') == index for item in analysis.get('sentiment_defaulted', []))}
+    old = {(m['start'], m['end'], m['entity']): (index, m) for index, m in enumerate(analysis['mentions'])}
+    aside = {(m['start'], m['end'], m['entity']) for m in (analysis.get('agent') or {}).get('set_aside', [])}
+    mentions, notes = [], []
+    for item in mention_spans(updated['response']['text'], brand['attributes']):
+        key = (item['start'], item['end'], item['entity'])
+        if key in aside:
+            continue
+        index, previous = old.get(key, (None, None))
+        label = read.get(key) or (previous['sentiment'] if previous and index not in defaulted else None)
+        item['sentiment'] = label
+        if label is None:
+            notes.append({"mention": len(mentions), "entity": item['entity'],
+                          "reason": "found_by_recount" if previous is None else "no_evaluation"})
+        mentions.append(item)
     metrics, competitor_count = entity_metrics(mentions, brand)
     # Saved answers keep no model evaluations, so labels stay those of the original revision.
     analysis.setdefault('sentiment_version', analysis.get('version'))
-    analysis.update(version=ANALYSIS_VERSION, mentions=mentions, competitor_mentions=competitor_count)
+    analysis.update(version=ANALYSIS_VERSION, mentions=mentions, competitor_mentions=competitor_count,
+                    sentiment_defaulted=notes)
     analysis['metrics'].update(metrics)
     return updated
 
@@ -678,8 +739,13 @@ def metric_explanations(brand, analyses, expected):
         reasons["share_of_voice"] = "Chưa khai báo thông tin đối thủ để tính SoV."
     elif not any(item["mentions"] for item in analyses):
         reasons["share_of_voice"] = "Không có lượt nhắc thương hiệu hoặc đối thủ để tính SoV."
+    own = [m for item in analyses for m in item["mentions"] if m.get("entity") == "brand"]
+    unrated = sum(m.get("sentiment") not in SENTIMENT_SCORES for m in own)
     if not any(item["metrics"]["brand_mentions"] for item in analyses):
         reasons["sentiment"] = "Không áp dụng: câu trả lời không nhắc thương hiệu."
+    elif unrated:
+        reasons["sentiment"] = (f"{unrated}/{len(own)} lượt nhắc thương hiệu chưa được model đánh giá sắc thái, "
+                                "không tính vào trung bình.")
     for name in ("brand_mentions", "citation", "share_of_voice", "sentiment", "prominence"):
         valid = sum(item["metrics"][name] is not None for item in analyses)
         if name not in reasons and valid < expected:

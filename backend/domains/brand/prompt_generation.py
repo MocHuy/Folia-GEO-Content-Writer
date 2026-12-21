@@ -16,8 +16,8 @@ from ...contracts.brand_visibility import (
     PROMPTS, ContractError, obj, validate_contract, validate_structure,
 )
 from backend.contracts.llm_contracts import ProviderError, safe_schema_issues
-from .prompt_diversity import (coverage_plan, model_coverage_plan, CoveragePlanError, product_type_terms,
-                               proper_name, purchase_fits, term_mentioned, TOPIC_FILLER)
+from .brand_names import Entity, named, product_type_terms, short_names
+from .prompt_diversity import (coverage_plan, model_coverage_plan, CoveragePlanError, purchase_fits, TOPIC_FILLER)
 from .prompt_intent import INTENT_POLICY, WRITING_GUIDANCE, review_intents, intent_issues
 from .prompt_rescue import MAX_ROWS as MAX_RESCUE_ROWS, rescue_rows, rescue_target
 
@@ -168,6 +168,14 @@ def normalized(value):
     return re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', value).casefold()).strip()
 
 
+def brand_terms(brand):
+    """Declared name and aliases, then the short forms people use for a long name."""
+    attrs = brand['attributes']
+    declared = [attrs['name'], *attrs['aliases']]
+    others = [*declared[1:], *competitor_terms(brand)]
+    return declared + [t for t in short_names(attrs['name'], others) if t not in declared]
+
+
 def brand_product_terms(brand):
     """Brand terms also used as a lowercase product type in the brand's own data (UC01
     narrow industry: "Nút Gốm" makes "nút gốm"). Derived from the profile only, so every
@@ -178,10 +186,21 @@ def brand_product_terms(brand):
     return product_type_terms([attrs['name'], *attrs['aliases']], texts)
 
 
+def brand_entities(brand):
+    """The brand, then each competitor, as the detector reads them. See brand_names for the rules."""
+    attrs = brand['attributes']
+    rivals = [Entity(f'competitor:{index}', row.get('name') or '', tuple(t for t in (row.get('name') or '', *(row.get('aliases') or [])) if t.strip()),
+                     any_case=True) for index, row in enumerate(attrs.get('competitors') or [])]
+    return [Entity('brand', attrs['name'], tuple(brand_terms(brand)), tuple(brand_product_terms(brand)),
+                   tuple(p for p in attrs.get('products') or [] if isinstance(p, str))), *rivals]
+
+
 def detects_brand(text, brand):
-    terms = [brand['attributes']['name'], *brand['attributes']['aliases']]
-    product_terms = brand_product_terms(brand)
-    return any(term_mentioned(text, t, t in product_terms or proper_name(t)) for t in terms)
+    return 'brand' in named(text, brand_entities(brand))
+
+
+def names_competitor(text, brand):
+    return any(entity != 'brand' for entity in named(text, brand_entities(brand)))
 
 
 # Wording rules a real user's question must meet. Topic fit, the item bought and the options
@@ -450,17 +469,13 @@ def has_listed_target(text, brand):
     """Navigational target the user declared: the brand or a competitor in the profile.
     Model-chosen third parties were often invented ("Hội Cà phê Việt Nam", Mây Rang
     web test 05/12/2026) and cannot be verified offline, so only listed names count."""
-    return detects_brand(text, brand) or any(term_mentioned(text, term) for term in competitor_terms(brand))
+    return bool(named(text, brand_entities(brand)))
 
 
 def declared_owners_in(text, brand):
     """Declared navigational owners named in a question: the brand, then competitors."""
-    names = [brand['attributes']['name']] if detects_brand(text, brand) else []
-    for row in brand['attributes'].get('competitors') or []:
-        terms = [row.get('name') or '', *(row.get('aliases') or [])]
-        if row.get('name') and any(term_mentioned(text, t) for t in terms if t.strip()):
-            names.append(row['name'])
-    return names
+    present = set(named(text, brand_entities(brand)))
+    return [entity.official for entity in brand_entities(brand) if entity.id in present and entity.official]
 
 
 def least_used_owners(rows, brand, *, exclude=(), brand_allowed=True):
@@ -637,16 +652,14 @@ def quality_key(row):
     return (row['text'], row['intent'], row.get('topic'), row.get('persona'))
 
 
-def prompt_form_issues(rows, brand, start=0, topics=None, plan=None):
+def prompt_form_issues(rows, brand, start=0):
     """B03 form rules: a real user's question, without the persona label inside.
 
-    Kept out of check_prompt_set so stored and user-edited sets keep their rules. topics and plan
-    are accepted for older callers; topic fit is judged by the quality review.
+    Kept out of check_prompt_set so stored and user-edited sets keep their rules.
+    Topic fit is judged by the quality review.
     """
     personas = brand['attributes']['personas']
     issues = []
-    # Only transactional rows need competitor names; some callers pass names as plain strings.
-    competitors = competitor_terms(brand) if any(row.get('intent') == 'transactional' for row in rows) else ()
     # A spelling the user wrote (a name in the brief or topic) is kept.
     own_words = impossible_syllables(json.dumps([brand['attributes'], brand.get('sources')],
                                                 ensure_ascii=False).replace('\\n', ' '))
@@ -679,7 +692,7 @@ def prompt_form_issues(rows, brand, start=0, topics=None, plan=None):
             issues.append(issue('brand_domain_in_text', path, row['id']))
         elif row['intent'] == 'navigational' and not has_listed_target(row['text'], brand):
             issues.append(issue('navigational_without_target', path, row['id']))
-        if row['intent'] == 'transactional' and any(term_mentioned(row['text'], term) for term in competitors):
+        if row['intent'] == 'transactional' and names_competitor(row['text'], brand):
             issues.append(issue('transactional_names_competitor', path, row['id']))
         if row['intent'] == 'commercial' and not has_purchase_signal(folded):
             issues.append(issue('commercial_without_purchase_signal', path, row['id']))
@@ -694,7 +707,7 @@ TRANSACTION_TAIL = re.compile(r'^((?:\S+\s+){4,}?(?:bước nào|như thế nào
                               r'(?:để|nhằm|cho trường hợp|trong trường hợp)\s+[^?]+\?\s*$', re.I)
 
 
-def tidy_prompt_text(row, brand=None):
+def tidy_prompt_text(row):
     """Add the missing "?" to a text that already has a question word; returns the new text or None.
 
     Web run 10/12/2026: six questions came without "?". A purpose tail after a transactional
@@ -710,11 +723,11 @@ def tidy_prompt_text(row, brand=None):
     return text if text != row['text'] else None
 
 
-def tidy_prompt_rows(rows, brand, start=0):
+def tidy_prompt_rows(rows, start=0):
     """Apply tidy_prompt_text in place; returns the changed positions (0-based, offset by start)."""
     changed = []
     for index, row in enumerate(rows, start):
-        text = tidy_prompt_text(row, brand)
+        text = tidy_prompt_text(row)
         if text:
             row['text'] = text
             changed.append(index)
@@ -799,6 +812,8 @@ def prepare_inputs(brand, topics):
     # Raw sources/brief, claims, evidence and eval data are deliberately not sent.
     context = {k: copy.deepcopy(attrs[k]) for k in
                ('name', 'aliases', 'personas', 'products', 'audience', 'voice', 'description')}
+    # Short forms join the aliases so the planner, the brand budget and brand_terms_to_avoid see them.
+    context['aliases'] = brand_terms(brand)[1:]
     # Models copy persona labels into questions ("Hà muốn...", "Sinh viên nên...").
     # The need is the context; the label stays on the server for rule checks.
     context['personas'] = [dict(id=p['id'], need=p['need']) for p in context['personas']]
@@ -1055,7 +1070,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                                            needs.get(slot['persona']), rejected, fixes)
 
         def row_issues(index, row):
-            tidy_prompt_rows([row], brand)
+            tidy_prompt_rows([row])
             row['mentions_brand'] = detects_brand(row['text'], brand)
             key = normalized(row['text'])
             found = []
@@ -1261,7 +1276,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 if rebound:
                     trace.append(dict(event='labels_bound_from_plan', attempt=attempt,
                                       positions=[index + 1 for index in rebound]))
-            tidied = tidy_prompt_rows(value['prompts'], brand)
+            tidied = tidy_prompt_rows(value['prompts'])
             if tidied:
                 trace.append(dict(event='text_tidied', attempt=attempt, positions=[index + 1 for index in tidied]))
             # The generated flag is derived from text. Keep the shared validator

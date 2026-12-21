@@ -1,7 +1,6 @@
 """Exact-input synthetic-vector demonstration, not real semantic measurements."""
 import json
 import copy
-from pathlib import Path
 
 from backend.domains.brand.semantic_dedup import deduplicate_prompt_set
 from backend.domains.brand.prompt_generation import prepare_inputs

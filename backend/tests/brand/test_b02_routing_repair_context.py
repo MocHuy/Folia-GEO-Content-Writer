@@ -3,7 +3,6 @@
 from backend.tests.helpers.paths import FIXTURES as FIXTURES_ROOT
 from copy import deepcopy
 import json
-from pathlib import Path
 
 import pytest
 

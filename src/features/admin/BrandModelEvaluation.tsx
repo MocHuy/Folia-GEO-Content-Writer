@@ -1,9 +1,9 @@
 /** Kiểu dữ liệu của GET /api/admin/evaluations/brand-model (UC-01 và UC-07). */
 
 /** Câu B04 tự bỏ khi bộ rà cặp kết luận cùng câu trả lời và đã hết lượt viết lại. */
-export type AutoDropped = { id:string; text:string; intent:string; kept_id:string; kept_text:string; similarity:number|null; reviewer_reason?:string|null; reason:string };
+type AutoDropped = { id:string; text:string; intent:string; kept_id:string; kept_text:string; similarity:number|null; reviewer_reason?:string|null; reason:string };
 
-/** Một tình huống UC01 do backend dựng (brand_scenario_details.run_case_details). */
+/** Một tình huống UC01 do backend dựng (scenario_details.run_case_details). */
 export type ScenarioDetail = {
  auto_dropped?:AutoDropped[];
  id:string; available:boolean;

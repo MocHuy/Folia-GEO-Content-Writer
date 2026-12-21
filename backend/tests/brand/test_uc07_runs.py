@@ -37,7 +37,7 @@ def test_scenario_runs_and_detail_read_saved_files_only(tmp_path):
     assert uc07_runs.run_detail('trial-../../x', tmp_path) is None
 
 
-def test_measurements_are_read_from_every_store_without_writing(tmp_path):
+def test_measurements_are_read_from_every_store_without_writing(tmp_path, monkeypatch):
     from backend.app import create_app
     from backend.api.visibility_jobs import VisibilityJobs
     from backend.tests.brand.test_b04_workspace import Vectors
@@ -62,8 +62,20 @@ def test_measurements_are_read_from_every_store_without_writing(tmp_path):
     assert set(row['delta_metrics']) == set(METRICS)
     assert len(chat.requests) == requests
     assert (local / 'workspace.sqlite3').stat().st_mtime_ns == before
+    recounted = []
+    with monkeypatch.context() as patch:  # a finished measurement is counted once, until it changes
+        detail = VisibilityJobs.detail
+        patch.setattr(VisibilityJobs, 'detail', lambda self, job_id: recounted.append(job_id) or detail(self, job_id))
+        assert uc07_runs.list_measurements(tmp_path) == listed and recounted == []
+        with app.state.store.connect() as db:
+            db.execute("UPDATE visibility_tasks SET state='failed' WHERE job_id=? AND position=0", (job,))
+        changed = uc07_runs.list_measurements(tmp_path)['jobs'][0]
+        assert recounted == [job] and changed['progress']['failed'] == 1
+        with app.state.store.connect() as db:
+            db.execute("UPDATE visibility_tasks SET state='succeeded' WHERE job_id=? AND position=0", (job,))
     with app.state.store.connect() as db:  # a workspace last opened before answer traces were stored
         db.execute('DROP TABLE visibility_traces')
+    uc07_runs._summaries.clear()
     old = uc07_runs.list_measurements(tmp_path)
     assert old['unreadable'] == 0 and old['jobs'] == listed['jobs']
 
@@ -79,9 +91,11 @@ def test_admin_endpoints_require_admin(tmp_path, monkeypatch):
     app = create_app(tmp_path / 'app.sqlite3', ai_client=None, tick_seconds=3600)
     with TestClient(app, base_url='http://localhost') as client:
         assert client.get('/api/admin/evaluations/uc07/runs').status_code == 401
+        assert client.get('/api/admin/evaluations/uc07/measurements').status_code == 401
         client.post('/api/auth/login', json=dict(username='admin', password='123'))
         body = client.get('/api/admin/evaluations/uc07/runs').json()
-        assert [item['id'] for item in body['runs']] == ['trial-scenario-uc07-a'] and body['measurements']['jobs'] == []
+        assert [item['id'] for item in body['runs']] == ['trial-scenario-uc07-a']
+        assert client.get('/api/admin/evaluations/uc07/measurements').json() == dict(jobs=[], unreadable=0)
         assert client.get('/api/admin/evaluations/uc07/runs/trial-scenario-uc07-a').status_code == 200
         assert client.get('/api/admin/evaluations/uc07/runs/trial-x').status_code == 404
 

@@ -61,10 +61,13 @@ type Job = {
   };
   details: (TaskKey & { cache_attempt: string | null; analysis: {
     citations: Source[]; retrieved: Source[];
-    mentions: { quote: string; start: number; end: number; sentiment: string; entity: string }[];
+    /** sentiment is null when no model labelled the mention; it is then left out of the mean. */
+    mentions: { quote: string; start: number; end: number; sentiment: string | null; entity: string }[];
     metrics?: Record<Metric, number | null>;
     /** Present when a separate agent read the answer; code keeps its own count when they disagree. */
-    agent?: { status: "verified" | "needs_review" | "unavailable"; repairs: number; rounds: { issues: { message: string }[] }[] };
+    agent?: { status: "verified" | "needs_review" | "unavailable"; repairs: number; rounds: { issues: { message: string }[] }[];
+      /** Words the code matched without being sure, which the agent read as not a name. */
+      set_aside?: { quote: string; entity: string }[] };
   } | null })[];
   missing: TaskKey[];
   corpus_manifest?: Record<Phase, CorpusSource[]>;
@@ -82,6 +85,8 @@ type Job = {
   pricing?: { input: number; output: number; source: string | null; cost: number | null; covered: number; total: number } | null;
   stop_reason: string | null;
   resumed_at?: string | null;
+  /** Code reads the five metrics together; absent on runs read by an older server. */
+  signals?: Signals;
   /** Finished tasks worth another try; null when there are none or the model setup has changed. */
   retry?: { answers: number; analyses: number } | null;
   calls: number;
@@ -214,12 +219,16 @@ function summary(compare: Comparison) {
 }
 
 /** Subtracts the rounded figures on screen, so a reader who checks the sum gets the same answer. */
-function Delta({ before, after, suffix }: { before: number | null; after: number | null; suffix: string }) {
+function Delta({ before, after, suffix, move }: { before: number | null; after: number | null; suffix: string; move?: Move }) {
   if (before === null || after === null) return <span className="vr-delta">Chưa so được</span>;
   const value = round(round(after) - round(before));
   if (value === 0) return <span className="vr-delta">Không đổi</span>;
-  return <span className="visibility-delta vr-delta" data-direction={value > 0 ? "up" : "down"} data-tip={suffix ? `Sau trừ Trước: ${value > 0 ? "+" : ""}${formatMetric(value)} điểm phần trăm.` : "Sau trừ Trước."}>
-    {value > 0 ? "+" : ""}{formatMetric(suffix && Math.abs(value) >= 1 ? Math.round(value) : value, suffix)}
+  // A change no larger than the spread between repeats is shown without the colour of a rise or a fall.
+  const flat = move === "within_spread" || move === "few";
+  const tip = (suffix ? `Sau trừ Trước: ${value > 0 ? "+" : ""}${formatMetric(value)} điểm phần trăm.` : "Sau trừ Trước.")
+    + (move === "few" ? " Chưa đủ lượt đo để đọc chiều." : flat ? " Chênh lệch không lớn hơn độ dao động giữa các lượt." : "");
+  return <span className="visibility-delta vr-delta" data-direction={flat ? "flat" : value > 0 ? "up" : "down"} data-tip={tip}>
+    {value > 0 ? "+" : ""}{formatMetric(value, suffix ? " điểm %" : "")}
   </span>;
 }
 
@@ -263,9 +272,40 @@ function MetricRow({ job, metric, compare }: { job: Job; metric: Metric; compare
         <ArrowRight size={12} aria-hidden="true" />
         <strong data-tip={tip("after")}><span className="sr-only">Sau: </span>{formatMetric(after, suffix)}</strong>
       </span>
-      <Delta before={before} after={after} suffix={suffix} />
+      <Delta before={before} after={after} suffix={suffix} move={compare.provisional ? undefined : job.signals?.moves[metric]} />
     </>}
   </li>;
+}
+
+type Move = "up" | "down" | "within_spread" | "same" | "unknown" | "few";
+type Signals = {
+  moves: Record<Metric, Move>;
+  found: { id: string; label: string; tension: boolean }[];
+  tone: Record<Phase, { positive: number; neutral: number; negative: number; unrated: number; answers: number; rated_answers: number; negative_rate: number | null }>;
+  /** How many repeats gave each metric a value. */
+  observed: Record<Metric, Record<Phase, number>>;
+  questions: { up: number; down: number; same: number; unpaired: number; steady: number };
+  rule: string;
+};
+
+/** Pairs of metrics that move apart come first: they change what the headline means. */
+function SignalNotes({ signals }: { signals: Signals }) {
+  const tensions = signals.found.filter(item => item.tension);
+  const other = signals.found.filter(item => !item.tension);
+  const { questions, tone } = signals;
+  const rate = (phase: Phase) => tone[phase].negative_rate === null ? "chưa có lượt nào được đánh giá" : `${formatMetric(tone[phase].negative_rate)}%`;
+  const unrated = ([["before", "Trước"], ["after", "Sau"]] as const).filter(([phase]) => tone[phase].unrated > 0);
+  return <div className="vr-signals">
+    {tensions.length > 0 && <ul className="vr-signal-list" aria-label="Chỉ số đi ngược chiều">
+      {tensions.map(item => <li key={item.id} data-tone="warning">{item.label}</li>)}</ul>}
+    {other.map(item => <p key={item.id} className="vr-use-note">{item.label}.</p>)}
+    <p className="vr-use-note" data-tip={signals.rule}>Theo câu hỏi: {questions.up} câu tăng lượt nhắc, {questions.down} câu giảm, {questions.same} câu không đổi
+      {questions.steady > 0 && <>; {questions.steady} câu cùng chiều ở mọi lượt</>}.</p>
+    {tone.before.negative + tone.after.negative > 0 && <p className="vr-use-note" data-tip="Tỷ lệ tính trên số lượt nhắc đã được đánh giá sắc thái. Được nhắc nhiều hơn thì số lượt tiêu cực cũng dễ tăng, nên cần xem cả tỷ lệ.">
+      Lượt nhắc tiêu cực: {tone.before.negative} ở kho Trước ({rate("before")}), {tone.after.negative} ở kho Sau ({rate("after")}).</p>}
+    {unrated.length > 0 && <p className="vr-use-note">
+      Chưa được đánh giá sắc thái: {unrated.map(([phase, label]) => `${tone[phase].unrated} lượt nhắc ở kho ${label}`).join(", ")}.</p>}
+  </div>;
 }
 
 /** Middle and slowest call, from the saved call log. */
@@ -420,8 +460,10 @@ function Answer({ job, phase, queryId, repeat, article }: { job: Job; phase: Pha
     {task?.response ? <>
       <div className="vr-response" key={key}>{task.response.text}</div>
       {!!analysis?.mentions.length && <ul className="vr-mentions" aria-label="Lượt nhắc đã nhận diện">
-        {analysis.mentions.map((item, index) => <li key={index}>{item.quote}: {sentimentLabels[item.sentiment]}</li>)}
+        {analysis.mentions.map((item, index) => <li key={index}>{item.quote}: {item.sentiment ? sentimentLabels[item.sentiment] : "Chưa đánh giá sắc thái"}</li>)}
       </ul>}
+      {!!analysis?.agent?.set_aside?.length && <p className="vr-set-aside">
+        Không tính là lượt nhắc sau khi agent đọc câu: {analysis.agent.set_aside.map(item => `"${item.quote}"`).join(", ")}</p>}
       {analysis?.agent && analysis.agent.status !== "verified" && <details className="vr-review">
         <summary>{analysis.agent.status === "unavailable" ? "Agent phân tích không trả lời, dùng số của bộ đếm" : "Agent phân tích và bộ đếm chưa khớp, cần xem lại"}</summary>
         <ul>{analysis.agent.rounds[analysis.agent.rounds.length - 1]?.issues.map((item, index) => <li key={index}>{item.message}</li>)}</ul>
@@ -515,6 +557,7 @@ function Results({ job }: { job: Job }) {
       <section className="vr-verdict" aria-label="Kết luận">
         <span className="vr-label">Kết luận</span>
         <p className="visibility-summary">{headline ?? (running ? "Chưa có cặp câu trả lời nào để so sánh. Kết quả tạm tính sẽ hiện ở đây." : "Không có cặp câu trả lời nào đủ để kết luận.")}</p>
+        {!running && job.signals && <SignalNotes signals={job.signals} />}
         <div className="vr-use">
           <span className="vr-use-count"><strong>{use.cited}</strong>/{use.answered}</span>
           <span className="vr-use-text">câu trả lời ở kho Sau trích bài này làm nguồn</span>

@@ -482,6 +482,24 @@ def test_report_save_retries_transient_windows_lock_and_preserves_old_report(tmp
         assert len(attempts) == 3
 
 
+def test_budget_ledger_survives_a_transient_windows_lock(tmp_path, monkeypatch):
+    # 18/12/2026: one lock while saving the ledger stopped a whole UC01 run as "interrupted".
+    from backend.domains.brand.evaluation.scenarios import TokenLedger
+    original, attempts = Path.replace, []
+
+    def locked_once(source, destination):
+        attempts.append(source)
+        if len(attempts) == 1:
+            raise PermissionError('simulated Windows file lock')
+        return original(source, destination)
+
+    monkeypatch.setattr(Path, 'replace', locked_once)
+    monkeypatch.setattr('backend.domains.brand.evaluation.acceptance.time.sleep', lambda seconds: None)
+    TokenLedger(tmp_path/'budget.json', None).reserve(100, 'first')
+    assert len(attempts) == 2
+    assert TokenLedger(tmp_path/'budget.json', None).data['charged'] == 100
+
+
 def test_uc01_runs_cheap_and_security_cases_before_prompt_generation(tmp_path,monkeypatch):
     # Runs 1 and 5 (05/12/2026): injection ran last and the shared token budget refused its call.
     import backend.domains.brand.evaluation.scenarios as trial

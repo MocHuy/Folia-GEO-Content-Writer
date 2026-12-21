@@ -20,7 +20,7 @@ from backend.domains.brand.website_enrichment import (EXCERPTS, MAX_WEBSITE_PAGE
 from backend.contracts.llm_contracts import ProviderError, validate
 from backend.domains.brand import (
     BrandDomainError, REQUIRED_BRAND_FIELDS, sanitize_incoming_profile,
-    evaluate_brand_projection,
+    evaluate_brand_projection, missing_writer_fields,
 )
 
 ID = r'[A-Za-z0-9][A-Za-z0-9._:-]{0,127}'
@@ -187,6 +187,7 @@ class BrandProfilesAPI:
             with self.store.lock:
                 return {'profileRef': candidate['profileRef'], 'brandProjection': candidate,
                         'canActivate': not blockers, 'blockers': blockers,
+                        'missingFields': missing_writer_fields(record['profile']),
                         'baseBrandHash': digest(self.store.state['brand'])}
         if method == 'POST' and action == 'activate':
             result = self.activate(record, body, user)

@@ -248,3 +248,74 @@ def test_a_report_says_which_evidence_it_never_got(tmp_path, monkeypatch, tool, 
         assert [item["code"] for item in saved["review"]] == ["missing_evidence"] and len(client.prompts) == 1
         assert "ví dụ improved" in saved["review"][0]["message"]
         assert worker.reports.pdf(job, saved["id"]).startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("changed,told", [("count", "Cách đếm lượt nhắc"), ("reading", "quy tắc đọc các chỉ số"), ("unrated", "theo từng sắc thái"),
+                                          ("evidence", "làm bằng chứng"), ("label", None)])
+def test_a_report_says_when_the_counting_or_reading_rules_changed_after_it(tmp_path, monkeypatch, changed, told):
+    """The page recounts saved answers with the current rules; the report keeps the figures it was written from."""
+    worker, clock, _, user, job = measured(tmp_path, Reporter())
+    old = write(worker, job, user, clock)
+    assert old["outdated"] is None
+    current = worker.detail
+
+    def detail(job_id):
+        value = current(job_id)
+        if changed == "count":
+            value["repeat_metrics"]["after"]["brand_mentions"]["mean"] += 1
+        elif changed == "reading":
+            value["signals"]["found"] = [{"id": "runs_disagree", "label": "x", "tension": False}]
+        elif changed == "unrated":
+            value["signals"]["tone"]["after"]["unrated"] += 1
+        elif changed == "evidence":
+            monkeypatch.setattr("backend.domains.brand.visibility_report.tone_evidence", lambda _: [{"prompt_id": "q", "repeat": 1, "corpus": "after"}])
+        else:  # A label reworded in code is not another finding.
+            value["signals"]["found"] = [{**row, "label": "viết khác"} for row in value["signals"]["found"]]
+        return value
+    monkeypatch.setattr(worker, "detail", detail)
+    worker.reports.recounted.clear()  # New rules arrive with a restart.
+    pages, calls = [], len(worker.client.requests)
+    monkeypatch.setattr("backend.domains.brand.visibility_report_pdf.render", lambda blocks: pages.append(blocks) or b"%PDF")
+    saved = worker.reports.list(job)["reports"][0]
+    assert saved["output"] == old["output"] and len(worker.client.requests) == calls
+    if told is None:
+        assert saved["outdated"] is None
+        return
+    assert told in saved["outdated"]
+    worker.reports.pdf(job, old["id"])
+    assert [text for kind, *text in pages[0] if kind == "warning"] == [[saved["outdated"]]]
+    assert len(worker.client.requests) == calls
+
+
+def test_a_report_saved_before_signals_existed_is_still_read(tmp_path):
+    from backend.domains.brand import visibility_report as report
+    worker, clock, _, user, job = measured(tmp_path, Reporter())
+    write(worker, job, user, clock)
+    current = report.facts(worker.detail(job), worker.article_text(job), None)
+    old = {key: value for key, value in current.items() if key not in ("signals", "tone_evidence", "analysis_agent")}
+    assert report.recounted_note(current, current) is None and report.recounted_note(old, current) is None
+    assert "đếm" in report.recounted_note({**old, "metrics": [dict(current["metrics"][0], after="9"), *current["metrics"][1:]]}, current)
+
+
+@pytest.mark.parametrize("name,allowed", [("Mộc Trà", True), ("moc tra", True), ("Trà quán Mộc Trà", True), ("Công ty TNHH Mộc Trà", True), ("Mộc Trà Shop", True),
+                                          (None, True), ("Cà phê Gió Núi", False), ("Mộc Trà Studio", False), ("Trà", False), ("Lá Xanh", False)])
+def test_a_measurement_needs_an_article_and_questions_of_one_brand(tmp_path, name, allowed):
+    _, worker, _, request, user = start(tmp_path, Reporter(), analysis=None)
+    with worker.store.connect() as db:
+        row = json.loads(db.execute("SELECT data FROM n5_revisions WHERE id=?", (request["revision_id"],)).fetchone()[0])
+        row["brand"] = {"name": name} if name else None
+        # Revisions never change, so the other brand comes as a revision of its own.
+        db.execute("INSERT INTO n5_revisions (id,article_id,version,created_at,data) VALUES (?,?,?,?,?)",
+                   ("rev-other", row["id"], 99, "2026-12-20T00:00:00Z", json.dumps(row, ensure_ascii=False)))
+    request = {**request, "revision_id": "rev-other"}
+    if allowed:
+        assert worker.create(request, user)["id"]
+    else:
+        def saved():
+            with worker.store.connect() as db:
+                return [db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] for table in ("visibility_jobs", "visibility_tasks", "visibility_attempts")]
+        before = saved()
+        with pytest.raises(ApiError) as refused:
+            worker.create(request, user)
+        assert refused.value.status == 409 and name in str(refused.value)
+        assert saved() == before and worker.client.requests == []

@@ -40,7 +40,12 @@ def facts(*, previous=False, complete=True, padding=0):
         "previous_run": {"changed": ["cách tìm nguồn: bản 4 đổi thành bản 5"], "after_corpus": [], "groups_after": []} if previous else None,
         "examples": {"improved": [example("p1", True)], "unimproved": [example("p2", False)]},
         "gaps": [{"prompt_id": "p2", "question": "Túi trà để được bao lâu?", "named": "0/3", "cause": report.CAUSES["not_found"], "passage": ""}],
-        "gaps_left": "0", "article": ARTICLE}
+        "gaps_left": "0", "article": ARTICLE,
+        "signals": {"moves": {report.METRIC_NAMES[name]: "tăng" for name in report.METRICS}, "found": [],
+                    "tone": {phase: {"positive": "0", "neutral": "3", "negative": "0", "unrated": "0", "answers": "6", "rated_answers": "3"}
+                             for phase in ("before", "after")},
+                    "questions": {"up": "1", "down": "0", "same": "1", "unpaired": "0", "steady": "1"}, "repeat_signs": ["tăng"] * 3, "rule": "Quy ước."},
+        "tone_evidence": []}
 
 
 def context(data, root=skill_registry.SKILLS, **changes):
@@ -61,7 +66,9 @@ def careful(payload):
         return turn(("load_skill", {"name": report.SKILL}), ("get_overview", {}))
     if "get_metrics" not in done:
         available = next(item["result"] for item in payload["results"] if item["tool"] == "get_overview")["available"]
-        actions = [("get_metrics", {}), ("get_question_groups", {})]
+        actions = [("get_metrics", {}), ("get_question_groups", {}), ("get_signals", {})]
+        if available.get("negative_answers"):
+            actions.append(("find_tone_evidence", {}))
         actions += [("find_examples", {"side": side}) for side in ("improved", "unimproved") if available[f"examples_{side}"]]
         if available["silent_questions"]:
             actions.append(("find_silent_questions", {}))
@@ -167,7 +174,7 @@ def fake_skill(scratch):
 def compaction_then_resume():
     data = facts(previous=True, complete=False, padding=8_000)
     agent, payloads = run(context(data), scripted(turn(("load_skill", {"name": report.SKILL}), ("get_overview", {})),
-                                                  turn(("get_metrics", {}), ("get_question_groups", {}), ("find_examples", {"side": "improved"}), ("find_examples", {"side": "unimproved"})),
+                                                  turn(("get_metrics", {}), ("get_question_groups", {}), ("get_signals", {}), ("find_examples", {"side": "improved"}), ("find_examples", {"side": "unimproved"})),
                                                   turn(("find_silent_questions", {}), risks=["Có 4711 câu bị lỗi.", "Kho có nhiều trang tự soạn."], step="Đọc lại 5 chỉ số."),
                                                   turn(("get_metrics", {}), ("compare_previous_run", {}), ("search_article", {"query": "Túi trà để được bao lâu?"})),
                                                   turn((reader.FINISH, {}))), restart=True)

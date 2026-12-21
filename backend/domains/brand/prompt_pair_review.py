@@ -35,7 +35,9 @@ so sánh chất liệu; chọn kích thước và kiểm tra đường may. Ch�
 Đánh giá là hỗ trợ tự động, không chứng nhận chất lượng hay sự thật.'''
 
 
-def shortlist_pairs(rows, vectors, cosine, suggested):
+def shortlist_pairs(rows, vectors, cosine, suggested, decided=()):
+    """The close pairs of this round and how many there are. MAX_PAIRS bounds what the model reads; a pair it already
+    decided in an earlier round costs nothing, so it never takes the place of one still unread."""
     pairs = {(pair['left_id'], pair['right_id']): pair for pair in suggested
              if pair['similarity'] >= PAIR_THRESHOLD}
     for i, left in enumerate(rows):
@@ -47,17 +49,18 @@ def shortlist_pairs(rows, vectors, cosine, suggested):
                     dict(left_id=left['id'], right_id=right['id'], similarity=score))
     ordered = sorted(pairs.values(), key=lambda pair: -pair['similarity'])
     # Cover each question's nearest candidate before filling the remaining budget.
-    chosen, covered = {}, set()
-    for pair in ordered:
-        if pair['left_id'] not in covered or pair['right_id'] not in covered:
-            chosen[pair['left_id'], pair['right_id']] = pair
-            covered.update((pair['left_id'], pair['right_id']))
-            if len(chosen) == MAX_PAIRS:
-                break
-    for pair in ordered:
-        if len(chosen) == MAX_PAIRS:
-            break
-        chosen.setdefault((pair['left_id'], pair['right_id']), pair)
+    chosen, covered, unread = {}, set(), 0
+    for nearest_only in (True, False):
+        for pair in ordered:
+            key = pair['left_id'], pair['right_id']
+            if key in chosen or nearest_only and key[0] in covered and key[1] in covered:
+                continue
+            if key not in decided:
+                if unread == MAX_PAIRS:
+                    continue
+                unread += 1
+            chosen[key] = pair
+            covered.update(key)
     return list(chosen.values()), len(ordered)
 
 
