@@ -58,6 +58,7 @@ export default function WorkspaceHome({
   onRetry,
   navigate,
   initialCalendarId,
+  onProfileOpenChange,
 }: {
   username?: string;
   accountName?: string;
@@ -74,6 +75,7 @@ export default function WorkspaceHome({
   onRetry: () => void;
   navigate: (hash: string) => void;
   initialCalendarId?: string;
+  onProfileOpenChange?: (open: boolean) => void;
 }) {
   const room =
     rooms?.find((item) => item.id === activeRoomId) ??
@@ -102,6 +104,10 @@ export default function WorkspaceHome({
   const title = room && newsroomDisplayName(room.name, brand?.name);
   const website = newsroomWebsite(brand?.website || room?.name || "");
   const canCreateInSelected = !!room && room.role !== "reviewer";
+
+  useEffect(() => {
+    onProfileOpenChange?.(profileOpen);
+  }, [profileOpen, onProfileOpenChange]);
 
   useEffect(() => {
     if (!room) return;
@@ -311,6 +317,22 @@ export default function WorkspaceHome({
                     )}
                     {brand?.description && (
                       <p className="workspace-home-description">{brand.description}</p>
+                    )}
+                    {(brand?.audience?.trim() || brand?.voice?.trim()) && (
+                      <dl className="newsroom-profile-meta">
+                        {brand.audience?.trim() && (
+                          <div>
+                            <dt>Khách hàng mục tiêu</dt>
+                            <dd>{brand.audience}</dd>
+                          </div>
+                        )}
+                        {brand.voice?.trim() && (
+                          <div>
+                            <dt>Giọng văn</dt>
+                            <dd>{brand.voice}</dd>
+                          </div>
+                        )}
+                      </dl>
                     )}
                     {!brand && overview?.id === room.id && (
                       <p className="workspace-home-description">

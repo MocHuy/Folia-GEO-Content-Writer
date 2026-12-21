@@ -83,6 +83,7 @@ export function useWorkspace(
   const [error, setError] = useState("");
   const [connected, setConnected] = useState(false);
   const [updatedAt, setUpdatedAt] = useState("");
+  const [watchPendingUntil, setWatchPendingUntil] = useState(0);
 
   const generation = useRef(0);
   const refreshSequence = useRef(0);
@@ -204,6 +205,10 @@ export function useWorkspace(
     }
   }, [fetchArticleDetail, loadWorkspace]);
 
+  const revalidate = useCallback(async () => {
+    await loadWorkspace({ bypassEtag: false });
+  }, [loadWorkspace]);
+
   // Initial load + room/user lifecycle + throttled focus refresh (ZERO idle polling).
   useEffect(() => {
     if (!enabled) {
@@ -242,14 +247,23 @@ export function useWorkspace(
       lastFocusRefreshRef.current = nowMs;
       runLoad(false);
     };
+    const onWorkspaceChanged = (event: Event) => {
+      const detail = (event as CustomEvent<{ watchRunningMs?: number }>).detail;
+      if (detail?.watchRunningMs && detail.watchRunningMs > 0) {
+        setWatchPendingUntil(Date.now() + Math.min(detail.watchRunningMs, 30_000));
+      }
+      runLoad(true);
+    };
     window.addEventListener("focus", onFocusOrVisible);
     document.addEventListener("visibilitychange", onFocusOrVisible);
+    window.addEventListener("folio:workspace-changed", onWorkspaceChanged);
     return () => {
       active = false;
       generation.current += 1;
       controller.abort();
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener("folio:workspace-changed", onWorkspaceChanged);
     };
   }, [enabled, identity, loadWorkspace]);
 
@@ -270,6 +284,25 @@ export function useWorkspace(
   // Smart polling: ONLY runs when at least one article is actively processing!
   const activeArticleRunning = Boolean(activeArticle && isRunning(activeArticle.status));
   const anyArticleRunning = Boolean(Array.isArray(data?.articles) && data.articles.some((a) => isRunning(a.status)));
+
+  useEffect(() => {
+    if (!enabled || anyArticleRunning || watchPendingUntil <= Date.now()) return;
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setInterval(() => {
+      if (!active || document.hidden) return;
+      if (Date.now() >= watchPendingUntil) {
+        setWatchPendingUntil(0);
+        return;
+      }
+      void loadWorkspace({ bypassEtag: false, signal: controller.signal }).catch(() => {});
+    }, 1500);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [enabled, anyArticleRunning, watchPendingUntil, loadWorkspace]);
 
   useEffect(() => {
     if (!enabled || !anyArticleRunning) return;
@@ -368,5 +401,6 @@ export function useWorkspace(
     connected: matches && connected,
     updatedAt: matches ? updatedAt : "",
     refresh,
+    revalidate,
   };
 }

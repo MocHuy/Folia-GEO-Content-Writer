@@ -105,6 +105,11 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
         : `Đã bắt đầu tạo ${updated.items.length} bài viết theo lịch.`;
       setNotice(method === "PATCH" ? msg : "Đã bắt đầu tạo bài. Lịch này không tự xuất bản bài.");
       notifyToast({ message: msg, tone: "ok" });
+      if (method === "POST") {
+        window.dispatchEvent(
+          new CustomEvent("folio:workspace-changed", { detail: { watchRunningMs: 25_000 } }),
+        );
+      }
     } catch (cause) {
       const msg = (cause as Error).message;
       setError(msg);

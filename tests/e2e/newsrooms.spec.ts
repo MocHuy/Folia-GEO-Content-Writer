@@ -283,7 +283,7 @@ test("articles use full width and keep scheduling, while Brand owns profile edit
   await calendarDrawer.getByRole("button", { name: "Xem 8 chủ đề" }).click();
   await expect(page.getByRole("heading", {name: "Chủ đề theo lịch"})).toBeVisible();
   await page.getByRole("button", {name: "Tạo 8 bài", exact: true}).click();
-  await expect(page.getByRole("status")).toContainText("Đã bắt đầu tạo bài");
+  await expect(calendarDrawer.getByRole("status").filter({ hasText: "Đã bắt đầu tạo bài" })).toBeVisible();
   await sidebar.getByRole("button", { name: "Bài viết", exact: true }).click();
   await expect(table.getByRole("row", { name: /Pha trà tại nhà cần chuẩn bị/ })).toBeVisible();
 

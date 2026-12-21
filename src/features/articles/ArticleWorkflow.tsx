@@ -201,7 +201,11 @@ export default function ArticleWorkflow({
           data-state={supervisorState.mode}
           tabIndex={0}
           aria-label={`${articleAgents.supervisor.name}: ${supervisorState.label}`}
-          onPointerEnter={(event) => showBubble("supervisor", event.currentTarget)}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse" && !window.matchMedia("(max-width: 960px)").matches) {
+              showBubble("supervisor", event.currentTarget);
+            }
+          }}
           onPointerLeave={closeBubble}
           onFocus={(event) => showBubble("supervisor", event.currentTarget)}
           onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeBubble(); }}
@@ -240,7 +244,11 @@ export default function ArticleWorkflow({
           const turns = turnsFor(step);
           return (
             <li key={step} data-agent={step} data-state={working ? "active" : "idle"}
-              onPointerEnter={(event) => showBubble(step, event.currentTarget)}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse" && !window.matchMedia("(max-width: 960px)").matches) {
+                  showBubble(step, event.currentTarget);
+                }
+              }}
               onPointerLeave={closeBubble}
               onFocus={(event) => showBubble(step, event.currentTarget)}
               onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) closeBubble(); }}

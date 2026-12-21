@@ -1,5 +1,7 @@
 import {
   ArrowDownWideNarrow,
+  Building2,
+  PanelRightClose,
   Plus,
   Search,
   SlidersHorizontal,
@@ -12,11 +14,13 @@ import {
   isRunning,
 } from "../../components";
 import { needsAttention, readyToReview, readyToSubmit, waitingForReview, waitingForRefreshReview } from "./state";
-import type { Article } from "../../types";
+import type { Article, Brand } from "../../types";
 import type { Role } from "../../auth";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import DateTimeFilter from './DateTimeFilter';
+import { useMobileViewport } from "../dashboard/useMobileDrawer";
+import ArticleInspectorPanel, { type ArticlesInspectorTab } from "./ArticleInspectorPanel";
 
 export interface ArticleListState {
   query: string;
@@ -36,6 +40,11 @@ export default function Articles({
   onSample,
   role,
   newsroomName,
+  brand,
+  sourceCount = 0,
+  initialPanelOpen = false,
+  selectedArticleId,
+  onSelectArticle,
   deleteFromNewsroom,
   connected = true,
 }: {
@@ -47,6 +56,11 @@ export default function Articles({
   onSample: () => void;
   role: Role;
   newsroomName?: string;
+  brand?: Brand;
+  sourceCount?: number;
+  initialPanelOpen?: boolean;
+  selectedArticleId?: string;
+  onSelectArticle?: (articleId: string | undefined) => void;
   deleteFromNewsroom?: { id: string; refresh: () => Promise<void>; notify: (message: string) => void };
   connected?: boolean;
 }) {
@@ -59,6 +73,73 @@ export default function Articles({
   const [deletedIds, setDeletedIds] = useState<Set<string>>(() => new Set());
   const articles = workspaceArticles.filter(article => !deletedIds.has(article.id));
   const currentTarget = deleteTarget && articles.find(article => article.id === deleteTarget.id);
+
+  const hasInspector = Boolean(brand || newsroomName);
+  const mobile = useMobileViewport();
+  const userToggledPanelRef = useRef(false);
+  const [panelOpen, setPanelOpen] = useState(
+    () =>
+      hasInspector &&
+      !window.matchMedia("(max-width: 960px)").matches &&
+      Boolean(initialPanelOpen),
+  );
+  const [inspectorTab, setInspectorTab] = useState<ArticlesInspectorTab>("newsroom");
+  const [internalSelectedId, setInternalSelectedId] = useState<string | undefined>(selectedArticleId);
+  const activeSelectedId = onSelectArticle ? selectedArticleId : internalSelectedId;
+  const setSelectedId = (id: string | undefined) => {
+    if (onSelectArticle) onSelectArticle(id);
+    else setInternalSelectedId(id);
+  };
+  const selectedArticle = activeSelectedId
+    ? articles.find((article) => article.id === activeSelectedId)
+    : undefined;
+
+  useEffect(() => {
+    if (!hasInspector) return;
+    if (mobile) {
+      if (!userToggledPanelRef.current) setPanelOpen(false);
+      return;
+    }
+    if (userToggledPanelRef.current || panelOpen) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPanelOpen(true);
+      return;
+    }
+    let frame2 = 0;
+    const frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        setPanelOpen(true);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      if (frame2) window.cancelAnimationFrame(frame2);
+    };
+  }, [hasInspector, mobile]);
+
+  useEffect(() => {
+    if (activeSelectedId && !selectedArticle) {
+      setSelectedId(undefined);
+      setInspectorTab("newsroom");
+    }
+  }, [activeSelectedId, selectedArticle]);
+
+  const handleSelectArticle = (article: Article) => {
+    userToggledPanelRef.current = true;
+    setSelectedId(article.id);
+    setInspectorTab("article");
+    setPanelOpen(true);
+  };
+
+  const handleTogglePanel = () => {
+    userToggledPanelRef.current = true;
+    setPanelOpen((current) => !current);
+  };
+
+  const handleClosePanel = () => {
+    userToggledPanelRef.current = true;
+    setPanelOpen(false);
+  };
 
   async function confirmDelete() {
     if (!deleteFromNewsroom || !currentTarget || !connected || deleting || isRunning(currentTarget.status)) return;
@@ -75,6 +156,10 @@ export default function Articles({
       return;
     }
     setDeletedIds(previous => new Set(previous).add(currentTarget.id));
+    if (activeSelectedId === currentTarget.id) {
+      setSelectedId(undefined);
+      setInspectorTab("newsroom");
+    }
     setDeleteTarget(null);
     setDeleting(false);
     notify("Đã xóa bài viết khỏi tòa soạn.");
@@ -186,11 +271,30 @@ export default function Articles({
   };
 
   const canCreate = role === "writer" || role === "owner";
-  const articleActions = canCreate && (
+  const showPanelToggle = hasInspector && (mobile || !panelOpen);
+  const articleActions = (canCreate || showPanelToggle) && (
     <div className="article-list-actions">
-      <button type="button" className="button button-primary" onClick={onCreate}>
-        <Plus size={16} /> Tạo bài viết
-      </button>
+      {showPanelToggle && (
+        <button
+          type="button"
+          className={`articles-panel-toggle${panelOpen ? " is-open" : ""}`}
+          aria-expanded={panelOpen}
+          aria-controls="articles-inspector-drawer"
+          onClick={handleTogglePanel}
+        >
+          {panelOpen ? (
+            <PanelRightClose size={14} aria-hidden="true" />
+          ) : (
+            <Building2 size={14} aria-hidden="true" />
+          )}
+          <span>{panelOpen ? "Thu gọn" : "Hồ sơ tòa soạn"}</span>
+        </button>
+      )}
+      {canCreate && (
+        <button type="button" className="button button-primary" onClick={onCreate}>
+          <Plus size={16} /> Tạo bài viết
+        </button>
+      )}
     </div>
   );
 
@@ -335,6 +439,8 @@ export default function Articles({
             <ArticleTable
               articles={filtered}
               openArticle={openArticle}
+              selectedId={hasInspector ? activeSelectedId : undefined}
+              onSelect={hasInspector ? handleSelectArticle : undefined}
               deleteDisabled={!connected || deleting}
               onDelete={deleteFromNewsroom ? (article) => {
                 setDeleteError("");
@@ -378,12 +484,33 @@ export default function Articles({
     </>
   );
 
+  const mainContent = hasInspector ? (
+    <div className={`articles-stage${panelOpen ? " is-panel-open" : ""}`}>
+      <div className="articles-stage-main">{articleList}</div>
+      <ArticleInspectorPanel
+        open={panelOpen}
+        mobile={mobile}
+        tab={inspectorTab}
+        onTabChange={setInspectorTab}
+        onClose={handleClosePanel}
+        newsroomName={newsroomName}
+        brand={brand}
+        articleCount={articles.length}
+        sourceCount={sourceCount}
+        selectedArticle={selectedArticle}
+        openArticle={openArticle}
+      />
+    </div>
+  ) : (
+    articleList
+  );
+
   return (
     <>
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">
         {newsroomName ? `Bài viết: ${newsroomName}` : "Danh sách bài viết"}
       </h1>
-      {newsroomName ? <div className="newsroom-articles-list">{articleList}</div> : articleList}
+      {newsroomName ? <div className="newsroom-articles-list">{mainContent}</div> : mainContent}
       {deleteFromNewsroom && (
         <Modal
           open={!!deleteTarget}

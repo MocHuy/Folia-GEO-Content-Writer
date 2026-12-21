@@ -177,11 +177,16 @@ export default function App() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   const workspaceEnabled = !isAdmin && deskPage && !!account && !!memberships &&
     (!!selectedRoom || (!route.newsroomId && account.role !== "member"));
+  const [previewArticleId, setPreviewArticleId] = useState<string | undefined>(undefined);
+  const homeProfileOpenRef = useRef(false);
+  const onHomeProfileOpenChange = useCallback((open: boolean) => {
+    homeProfileOpenRef.current = open;
+  }, []);
   const activeArticleId =
-    route.page === "articles" && !route.calendarPlanId && route.id && route.id !== "new"
-      ? route.id
+    route.page === "articles" && !route.calendarPlanId
+      ? (route.id && route.id !== "new" ? route.id : previewArticleId)
       : undefined;
-  const { data, error, connected, updatedAt, refresh } =
+  const { data, error, connected, updatedAt, refresh, revalidate } =
     useWorkspace(workspaceEnabled || !!workspaceRoom, account?.username, workspaceRoom?.id, activeArticleId);
   const room = selectedRoom && data?.membership?.id === selectedRoom.id
     ? { ...selectedRoom, ...data.membership }
@@ -260,7 +265,25 @@ export default function App() {
       setArticleControls(null);
       articleActionsRef.current = null;
     }
-  }, [route.page, route.id, route.newsroomId]);
+    if (route.page !== "articles" || route.id || route.calendarPlanId) {
+      setPreviewArticleId(undefined);
+    }
+    if (
+      route.page !== "home" &&
+      route.page !== "newsrooms" &&
+      !(route.page === "articles" && !route.id && !route.calendarPlanId)
+    ) {
+      homeProfileOpenRef.current = false;
+    }
+  }, [route.page, route.id, route.newsroomId, route.calendarPlanId]);
+  useEffect(() => {
+    if (route.page === "articles" && !route.id && !route.calendarPlanId && (workspaceEnabled || !!workspaceRoom)) {
+      void revalidate().catch(() => {});
+    }
+  }, [route.page, route.id, route.calendarPlanId, workspaceEnabled, workspaceRoom?.id, revalidate]);
+  useEffect(() => {
+    setPreviewArticleId(undefined);
+  }, [workspaceRoom?.id]);
   const [lists, setLists] = useState<Record<string, ArticleListState>>({});
   const listKey = room ? `folio.article-list.${user?.username}.${room.id}` : `folio.article-list.${user?.username}`;
   const list = lists[listKey] ?? savedList(listKey, user?.role);
@@ -592,6 +615,7 @@ export default function App() {
               onChoose={openNewsroom}
               onRetry={retryNewsrooms}
               navigate={navigate}
+              onProfileOpenChange={onHomeProfileOpenChange}
             />
           ) : page === "sample" ? (
             <Suspense fallback={<div className="app-loading" role="status">Đang tải bài mẫu…</div>}>
@@ -751,6 +775,11 @@ export default function App() {
                     <Articles
                       key={listKey}
                       newsroomName={room ? workspaceName : undefined}
+                      brand={data.brand}
+                      sourceCount={data.sourceMembershipCount ?? data.sources.length}
+                      initialPanelOpen={homeProfileOpenRef.current}
+                      selectedArticleId={previewArticleId}
+                      onSelectArticle={setPreviewArticleId}
                       deleteFromNewsroom={room?.role === "owner" && room.owner === account?.username
                         ? { id: room.id, refresh, notify: setToast }
                         : undefined}

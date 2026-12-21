@@ -231,12 +231,16 @@ export function verificationLabel(article: Article) {
 export function ArticleTable({
   articles,
   openArticle,
+  selectedId,
+  onSelect,
   onDelete,
   deleteDisabled = false,
   compact = false,
 }: {
   articles: Article[];
   openArticle: (id: string) => void;
+  selectedId?: string;
+  onSelect?: (article: Article) => void;
   onDelete?: (article: Article) => void;
   deleteDisabled?: boolean;
   compact?: boolean;
@@ -274,15 +278,33 @@ export function ArticleTable({
                   (claim) => !claim.checked || claim.verdict !== "supported",
                 ).length;
             const hasIssues = unresolvedCount > 0;
+            const isSelected = Boolean(onSelect && selectedId === article.id);
             return (
-              <tr key={article.id} onClick={() => openArticle(article.id)}>
+              <tr
+                key={article.id}
+                className={isSelected ? "is-selected" : undefined}
+                data-selected={isSelected ? "true" : undefined}
+                onClick={() => (onSelect ? onSelect(article) : openArticle(article.id))}
+                onDoubleClick={onSelect ? () => openArticle(article.id) : undefined}
+              >
                 <td>
                   <button
+                    type="button"
                     className="article-title-button"
+                    aria-pressed={onSelect ? isSelected : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
-                      openArticle(article.id);
+                      if (onSelect) onSelect(article);
+                      else openArticle(article.id);
                     }}
+                    onDoubleClick={
+                      onSelect
+                        ? (e) => {
+                            e.stopPropagation();
+                            openArticle(article.id);
+                          }
+                        : undefined
+                    }
                   >
                     <span
                       className={`document-icon ${article.status === "published" ? "document-published" : ""}`}
