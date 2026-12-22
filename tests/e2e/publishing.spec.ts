@@ -300,8 +300,9 @@ test("WordPress shows the next step for a blocked article on desktop and mobile"
   await expect(destination.getByText("Chưa cấp quyền", { exact: true })).toBeVisible();
   await expect(destination.getByRole("link", { name: destinationUrl })).toHaveAttribute("href", destinationUrl);
   await expect(conditions.getByText("Cần xử lý", { exact: true })).toBeVisible();
-  await expect(request.getByRole("button", { name: "Lập yêu cầu WordPress" })).toBeDisabled();
-  await expect(request.getByText("Thiết lập website đích trước khi lập yêu cầu.")).toBeVisible();
+  await expect(request.getByRole("button", { name: "Xem lại trước khi đăng" })).toHaveCount(0);
+  await expect(destination.getByText(/Chủ tòa soạn cần cấp quyền WordPress/)).toBeVisible();
+  await panel.getByText(/Lịch sử yêu cầu WordPress/).click();
   await expect(panel.getByRole("region", { name: "Lịch sử yêu cầu" })).toContainText("Chưa có yêu cầu WordPress cho bài này.");
   await expect(conditions.getByText("Thiếu nhãn AI.", { exact: true })).toBeHidden();
   const contentSummary = conditions.getByText(/mục cần xử lý trước khi duyệt/);
@@ -313,18 +314,20 @@ test("WordPress shows the next step for a blocked article on desktop and mobile"
   await contentSummary.press("Enter");
   await expect(longItem).toBeHidden();
   await contentSummary.click();
-  await conditions.getByText(/mục cần kiểm tra trong JSON-LD/).click();
-  await expect(conditions.getByRole("listitem").filter({ hasText: "Chưa sinh JSON-LD." })).toBeVisible();
-  const left = (await conditions.boundingBox())!;
-  expect((await request.boundingBox())!.x).toBeGreaterThan(left.x + left.width);
-  await conditions.screenshot({ path: testInfo.outputPath("wordpress-issues-desktop.png"), animations: "disabled" });
+  const preview = panel.getByRole("region", { name: "Xem trước bài viết" });
+  await expect(preview.getByRole("heading", { level: 1 })).toBeVisible();
+  await preview.getByText("Thông tin kỹ thuật", { exact: true }).click();
+  await expect(preview.getByRole("listitem").filter({ hasText: "Chưa sinh JSON-LD." })).toBeVisible();
+  const left = (await preview.boundingBox())!;
+  expect((await conditions.boundingBox())!.x).toBeGreaterThan(left.x + left.width);
+  await panel.screenshot({ path: testInfo.outputPath("wordpress-issues-desktop.png"), animations: "disabled" });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const top = (await conditions.boundingBox())!;
-  expect((await request.boundingBox())!.y).toBeGreaterThan(top.y + top.height);
+  const top = (await preview.boundingBox())!;
+  expect((await conditions.boundingBox())!.y).toBeGreaterThan(top.y + top.height);
   expect(await longItem.evaluate((item) => item.scrollWidth <= item.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await conditions.screenshot({ path: testInfo.outputPath("wordpress-issues-mobile.png"), animations: "disabled" });
+  await panel.screenshot({ path: testInfo.outputPath("wordpress-issues-mobile.png"), animations: "disabled" });
   await conditions.getByRole("button", { name: "Mở kiểm tra bài" }).click();
   await expect(page.getByRole("tabpanel", { name: "Nội dung", exact: true })).toBeVisible();
   const review = page.getByRole("tablist", { name: "Công cụ bản thảo" })
@@ -342,8 +345,10 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
   await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await expect(
-    panel.getByRole("button", { name: "Sinh và kiểm tra JSON-LD" }),
-  ).toBeDisabled();
+    panel.getByRole("button", { name: "Kiểm tra thông tin bài viết" }),
+  ).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Gửi duyệt nội dung" })).toBeEnabled();
+  await page.screenshot({ path: ".local/e2e/publication-start.png" });
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await expect(
     panel.getByText("Bản hiện tại đã gửi người duyệt."),
@@ -372,14 +377,16 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
     review.getByText("Nội dung đã được duyệt cho bản hiện tại."),
   ).toBeVisible();
   await expect(
-    panel.getByRole("button", { name: "Sinh và kiểm tra JSON-LD" }),
+    panel.getByRole("button", { name: "Kiểm tra thông tin bài viết" }),
   ).toBeEnabled();
-  await panel.getByRole("button", { name: "Sinh và kiểm tra JSON-LD" }).click();
+  await panel.getByRole("button", { name: "Kiểm tra thông tin bài viết" }).click();
+  await panel.getByText("Thông tin kỹ thuật", { exact: true }).click();
   await expect(
     panel.getByText("JSON-LD hợp lệ cho bản hiện tại.", { exact: true }),
   ).toBeVisible();
-  await panel.getByLabel("Thao tác", { exact: true }).selectOption("publish");
-  await panel.getByRole("button", { name: "Lập yêu cầu WordPress" }).click();
+  await expect(panel.getByLabel("Mã JSON-LD", { exact: true })).toContainText('"@graph"');
+  await panel.getByRole("button", { name: "Xem lại trước khi đăng" }).click();
+  await panel.getByText(/Lịch sử yêu cầu WordPress/).click();
   const history = panel.getByRole("region", { name: "Lịch sử yêu cầu" });
   await expect(history.getByRole("heading", { name: "Xuất bản", exact: true })).toBeVisible();
   await expect(history.getByText("Chờ xác nhận đích", { exact: true })).toBeVisible();
@@ -410,6 +417,7 @@ test("content approval -> markup -> target confirmation -> uncertain -> reconcil
     .getByRole("button", { name: "Xác nhận gửi" })
     .click();
   const reviewerHistory = review.getByRole("region", { name: "Lịch sử yêu cầu" });
+  await reviewerHistory.getByText(/Lịch sử yêu cầu WordPress/).click();
   await expect(reviewerHistory.getByText("Chưa rõ kết quả, cần đối soát", { exact: true })).toBeVisible();
   await expect(
     review.getByRole("button", { name: "Gửi thao tác đã xác nhận" }),
@@ -458,9 +466,8 @@ test("reject, withdraw and pre-publication blockers remain authoritative", async
     .getByLabel("Nhận xét quyết định")
     .fill("Cần sửa trước khi gửi lại");
   await panel.getByRole("button", { name: "Trả về sửa" }).click();
-  await expect(
-    panel.getByText("user2 - reject: Cần sửa trước khi gửi lại"),
-  ).toHaveCount(1);
+  await panel.getByText("Lịch sử quyết định", { exact: true }).click();
+  await expect(panel.getByText("user2 (Trả về sửa): Cần sửa trước khi gửi lại")).toBeVisible();
   await page.request.post("/api/auth/logout");
   await login(page, "user");
   await page.goto("/#articles/e2e-reject");

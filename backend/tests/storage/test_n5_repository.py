@@ -82,3 +82,66 @@ def test_job_key_conflict_and_append_only_audit(tmp_path):
         repo.enqueue(**options, payload={'query': 'b'})
     with pytest.raises(sqlite3.IntegrityError), store.connect() as db:
         db.execute('UPDATE n5_audit SET at=?', ('forged',))
+
+
+def test_delete_first_article_only_updates_shifted_positions_without_repacking(tmp_path, monkeypatch):
+    path = tmp_path / 'workspace.sqlite3'
+    store = Store(path)
+    base = copy.deepcopy(store.state['articles'][0])
+    extra1 = {**copy.deepcopy(base), 'id': 'a-extra-1', 'title': 'Bài mẫu thêm 1'}
+    extra2 = {**copy.deepcopy(base), 'id': 'a-extra-2', 'title': 'Bài mẫu thêm 2'}
+    store.state['articles'].extend([extra1, extra2])
+    store.save()
+
+    pack_calls = []
+    capture_calls = []
+    orig_pack = store.source_repo.pack
+    orig_capture = store.n5.capture
+
+    def spy_pack(*args, **kwargs):
+        pack_calls.append(args[0])
+        return orig_pack(*args, **kwargs)
+
+    def spy_capture(db, article, brand):
+        capture_calls.append(article['id'])
+        return orig_capture(db, article, brand)
+
+    monkeypatch.setattr(store.source_repo, 'pack', spy_pack)
+    monkeypatch.setattr(store.n5, 'capture', spy_capture)
+
+    removed_id = store.state['articles'][0]['id']
+    expected_ids = [a['id'] for a in store.state['articles'][1:]]
+    store.state['articles'].pop(0)
+    store.save()
+
+    assert pack_calls == []
+    assert capture_calls == []
+
+    reloaded = Store(path)
+    assert [a['id'] for a in reloaded.state['articles']] == expected_ids
+    assert removed_id not in [a['id'] for a in reloaded.state['articles']]
+
+
+def test_concurrent_delete_and_edit_different_articles_merges_without_false_conflict(tmp_path):
+    path = tmp_path / 'workspace.sqlite3'
+    first = Store(path)
+    base = copy.deepcopy(first.state['articles'][0])
+    first.state['articles'].append({**copy.deepcopy(base), 'id': 'a-second', 'title': 'Bài thứ hai'})
+    first.save()
+
+    second = Store(path)
+    removed_id = second.state['articles'][0]['id']
+    # Process 1 edits the appended article.
+    first.state['articles'][-1]['title'] = 'Bài thứ hai đã cập nhật'
+    touch(first.state['articles'][-1])
+    first.save()
+
+    # Process 2 (with stale generation) deletes first article, shifting all remaining indexes.
+    second.state['articles'].pop(0)
+    second.save()
+
+    reloaded = Store(path)
+    ids = [a['id'] for a in reloaded.state['articles']]
+    assert removed_id not in ids
+    assert reloaded.state['articles'][-1]['id'] == 'a-second'
+    assert reloaded.state['articles'][-1]['title'] == 'Bài thứ hai đã cập nhật'

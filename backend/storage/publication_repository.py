@@ -116,6 +116,19 @@ class N5Repository:
             return [json.loads(row[0]) for row in db.execute(
                 'SELECT data FROM n5_records WHERE kind=? AND article_id=? ORDER BY rowid', (kind, article_id))]
 
+    def records_by_kinds(self, kinds, article_id):
+        result = {kind: [] for kind in kinds}
+        if not kinds:
+            return result
+        placeholders = ','.join('?' for _ in kinds)
+        with self.store.connect() as db:
+            for kind, raw in db.execute(
+                f'SELECT kind, data FROM n5_records WHERE article_id=? AND kind IN ({placeholders}) ORDER BY rowid',
+                (article_id, *kinds),
+            ):
+                result[kind].append(json.loads(raw))
+        return result
+
     def audit(self, actor, action, decision, db=None, **fields):
         item = {'at': now(), 'actor': actor, 'action': action, 'decision': decision, **fields}
         if db is None:
@@ -245,6 +258,9 @@ class N5Repository:
         timestamp = time.time() if clock is None else clock
         recovered = []
         with self.store.connect() as db:
+            # Fast read-only precheck avoids taking a write lock when no lease has expired.
+            if not db.execute("SELECT 1 FROM n5_jobs WHERE state='running' AND lease_until<=? LIMIT 1", (timestamp,)).fetchone():
+                return recovered
             db.execute('BEGIN IMMEDIATE')
             rows = db.execute("SELECT data FROM n5_jobs WHERE state='running' AND lease_until<=?", (timestamp,)).fetchall()
             for row in rows:

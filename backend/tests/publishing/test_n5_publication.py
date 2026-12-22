@@ -403,8 +403,20 @@ def test_profile_roles_schema_stale_request_and_regeneration(tmp_path):
     ok(client.post('/api/articles/a1/schema', json={'revisionId': revision}))
     login(client, 'admin')
     assert client.put('/api/brand/schema-profile', json={'author': 'invented'}).status_code == 400
-    ok(client.put('/api/brand/schema-profile', json=profile))
-    assert app.state.store.state['articles'][0].get('verification') is None
+    running = copy.deepcopy(app.state.store.state['articles'][0])
+    running.update(id='a-running', status='writing', stageIndex=0)
+    app.state.store.state['articles'].append(running)
+    app.state.store.save()
+    updated_profile = copy.deepcopy(profile)
+    updated_profile['author']['name'] = 'Tác giả mới'
+    ok(client.put('/api/brand/schema-profile', json=updated_profile))
+    # Content verification must stay intact, running articles must stay untouched,
+    # while stale JSON-LD schemaResult is cleared so schema is regenerated before publish.
+    assert app.state.store.state['articles'][0].get('verification') is not None
+    assert app.state.store.state['articles'][0].get('schemaResult') is None
+    saved_running = next(a for a in app.state.store.state['articles'] if a['id'] == 'a-running')
+    assert saved_running['status'] == 'writing'
+    assert saved_running.get('verification') is not None
     assert remote.writes == 0
 
 
@@ -580,3 +592,85 @@ def test_outbound_redirect_is_not_followed(tmp_path):
     assert client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code == 502
     assert app.state.store.n5.job(job['id'])['state'] == 'failed'
     assert remote.writes == 1 and not remote.posts
+
+
+def test_wordpress_render_uses_times_new_roman_and_avoids_duplicate_title():
+    from backend.integrations.wordpress.posts import WordPressPosts, render
+
+    article = {
+        'title': 'Dấu hiệu trà hoa nhẹ đạt chuẩn',
+        'excerpt': 'Trà hoa nhẹ cho nước trong và mùi dịu.',
+        'engine': 'ai',
+        'content': [
+            {
+                'heading': 'Dấu hiệu trà hoa nhẹ đạt chuẩn',
+                'level': 2,
+                'paragraphs': [
+                    'Trà hoa nhẹ cho nước trong và mùi dịu.',
+                    'Quan sát dưới ánh sáng tự nhiên giúp dễ nhận biết.',
+                ],
+                'list': ['Nước trong', 'Hương dịu'],
+            },
+            {
+                'heading': 'Bảng so sánh nhanh',
+                'level': 2,
+                'paragraphs': [],
+                'table': [['Tiêu chí', 'Đạt chuẩn'], ['Màu nước', 'Vàng nhạt, trong']],
+            },
+        ],
+    }
+    rendered = render(article, {'@context': 'https://schema.org', '@graph': []}, embed_jsonld=False)
+    assert 'Times New Roman' in rendered
+    assert '<h2' in rendered and 'Bảng so sánh nhanh' in rendered
+    assert rendered.count('Dấu hiệu trà hoa nhẹ đạt chuẩn') == 0
+    assert rendered.count('Trà hoa nhẹ cho nước trong và mùi dịu.') == 1
+    assert '<thead><tr><th ' in rendered and '<tbody><tr><td ' in rendered
+    assert 'application/ld+json' not in rendered
+
+    marker = '<!-- folio-action:test -->'
+    full_html = rendered + '\n' + marker
+    # Simulate harmless WordPress KSES spacing/trailing-semicolon normalization inside style=""
+    kses_html = full_html.replace('style="font-family:Times New Roman,Times,Georgia,serif;',
+                                  'style="font-family: Times New Roman, Times, Georgia, serif; ')
+    kses_html = kses_html.replace('text-align:left"', 'text-align: left;"')
+    posts = WordPressPosts(connection=None)
+    payload = {
+        'action': 'draft',
+        'site': SITE,
+        'desiredStatus': 'draft',
+        'marker': marker,
+        'jsonldEmbedded': False,
+        'body': {'slug': 'folio-test', 'title': article['title'], 'content': full_html},
+    }
+    remote_post = {
+        'ID': 123,
+        'URL': SITE['url'] + '/?p=123',
+        'status': 'draft',
+        'slug': 'folio-test',
+        'title': article['title'],
+        'content': kses_html,
+        'modified': 'v1',
+    }
+    res, mismatch = posts.verify_result(remote_post, payload)
+    assert mismatch is None and res['remoteId'] == '123'
+    tampered = {**remote_post, 'content': kses_html + '<p>Injected</p>'}
+    assert posts.verify_result(tampered, payload) == (None, 'content')
+
+
+def test_stale_embed_uncertain_job_can_be_cancelled_after_policy_change(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    job = ok(proposal(client, revision, action='draft'))
+    remote.strip_markup = True
+    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
+    assert result['state'] == 'uncertain'
+    login(client, 'reviewer')
+    # Before policy change, cancelling an uncertain job is still forbidden.
+    assert client.post('/api/publication-jobs/' + job['id'] + '/cancel', json={
+        'payloadHash': job['payloadHash'], 'reason': 'Thử hủy khi chính sách chưa đổi'
+    }).status_code == 409
+    # After disabling JSON-LD embed on the server, the stale markup-mismatched job can be cancelled.
+    app.state.wordpress.config = replace(app.state.wordpress.config, embed_jsonld=False)
+    cancelled = ok(client.post('/api/publication-jobs/' + job['id'] + '/cancel', json={
+        'payloadHash': job['payloadHash'], 'reason': 'Hủy yêu cầu lỗi nhúng JSON-LD cũ'
+    }))
+    assert cancelled['state'] == 'cancelled'

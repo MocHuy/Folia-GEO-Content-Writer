@@ -16,7 +16,9 @@ REQUIRED = ('WORDPRESS_CLIENT_ID', 'WORDPRESS_CLIENT_SECRET', 'WORDPRESS_REDIREC
 
 def preflight(values):
     values = {key: str(value or '').strip() for key, value in values.items()}
-    missing = [key for key in REQUIRED if not values.get(key)]
+    flexible = values.get('WORDPRESS_ALLOW_ANY_SITE', 'true').lower() != 'false'
+    required = REQUIRED[:3] if flexible else REQUIRED
+    missing = [key for key in required if not values.get(key)]
     config = WordPressConfig(client_id=values.get('WORDPRESS_CLIENT_ID', ''),
                              client_secret=values.get('WORDPRESS_CLIENT_SECRET', ''),
                              redirect_uri=values.get('WORDPRESS_REDIRECT_URI', ''),
@@ -24,14 +26,18 @@ def preflight(values):
                              publish_site_url=values.get('WORDPRESS_PUBLISH_SITE_URL', ''))
     issues = []
     if all(key not in missing for key in REQUIRED[:3]) and not config.configured:
-        issues.append('OAuth app/callback chưa hợp lệ. Client ID phải là số và callback phải trỏ về /api/wordpress/callback trên localhost hoặc 127.0.0.1.')
-    if not config.publish_site_id.isdecimal() or int(config.publish_site_id or '0') <= 0:
-        issues.append('WORDPRESS_PUBLISH_SITE_ID phải là ID số dương của site thử nghiệm.')
-    try:
-        site_origin(config.publish_site_url)
-    except ApiError:
-        issues.append('WORDPRESS_PUBLISH_SITE_URL phải là origin HTTPS của đúng site thử nghiệm.')
-    return {'configurationReady': not missing and not issues, 'missingVariables': missing,
+        issues.append('OAuth app/callback chưa hợp lệ. Client ID phải là số và callback phải trỏ về /api/wordpress/callback trên localhost hoặc domain HTTPS.')
+    public_url = values.get('FOLIA_PUBLIC_URL', '').rstrip('/')
+    if config.configured and public_url and public_url != config.origin:
+        issues.append('WORDPRESS_REDIRECT_URI phải cùng địa chỉ và cổng với FOLIA_PUBLIC_URL.')
+    if not flexible:
+        if not config.publish_site_id.isdecimal() or int(config.publish_site_id or '0') <= 0:
+            issues.append('WORDPRESS_PUBLISH_SITE_ID phải là ID số dương của site thử nghiệm.')
+        try:
+            site_origin(config.publish_site_url)
+        except ApiError:
+            issues.append('WORDPRESS_PUBLISH_SITE_URL phải là origin HTTPS của đúng site thử nghiệm.')
+    return {'allowAnySite': flexible, 'configurationReady': not missing and not issues, 'missingVariables': missing,
             'issues': issues, 'fixturePublishingEnabled': values.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').lower() == 'true',
             'networkCalls': 0, 'liveVerified': False,
             'nextSteps': ['Lấy Client ID và Client Secret tại https://developer.wordpress.com/apps/ rồi điền vào .env.',

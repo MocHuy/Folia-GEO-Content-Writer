@@ -20,11 +20,18 @@ def main():
     wordpress = WordPressConfig(
         client_id=os.environ.get('WORDPRESS_CLIENT_ID', '').strip(),
         client_secret=os.environ.get('WORDPRESS_CLIENT_SECRET', '').strip(),
-        redirect_uri=os.environ.get('WORDPRESS_REDIRECT_URI', 'http://localhost:5173/api/wordpress/callback').strip(),
+        redirect_uri=os.environ.get('WORDPRESS_REDIRECT_URI', 'http://localhost:5174/api/wordpress/callback').strip(),
         publish_site_id=os.environ.get('WORDPRESS_PUBLISH_SITE_ID', '').strip(),
         publish_site_url=os.environ.get('WORDPRESS_PUBLISH_SITE_URL', '').strip(),
         allow_fixture_publish=os.environ.get('WORDPRESS_ALLOW_FIXTURE_PUBLISH', '').strip().lower() == 'true',
         embed_jsonld=os.environ.get('WORDPRESS_EMBED_JSONLD', 'true').strip().lower() != 'false',
+        allow_any_site=os.environ.get('WORDPRESS_ALLOW_ANY_SITE', 'true').strip().lower() != 'false',
+        credential_key=(
+            os.environ.get('FOLIA_CREDENTIAL_KEY')
+            or os.environ.get('WORDPRESS_CLIENT_SECRET')
+            or os.environ.get('PGPASSWORD')
+            or ''
+        ).strip(),
     )
     research = ResearchService(os.environ.get('TAVILY_API_KEY', ''))
     from .domains.knowledge.discovery import SafeBrowsing

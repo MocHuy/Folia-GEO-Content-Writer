@@ -115,16 +115,22 @@ class N5API:
                     profile(brand)
                 except ValueError as error:
                     raise ApiError(400, str(error)) from None
+                previous_profile = self.store.state['brand'].get('schemaProfile')
                 self.store.state['brand'] = brand
-                for article in self.store.state['articles']:
-                    invalidate(article)
-                    if article['status'] == 'published':
-                        article['status'] = 'review'
+                if previous_profile != body:
+                    # Schema profile only affects JSON-LD author/publisher metadata; never wipe
+                    # content verification/editorReview or mutate currently running AI articles.
+                    for article in self.store.state['articles']:
+                        if article.get('status') in {'researching', 'writing', 'checking'}:
+                            continue
+                        article.pop('schemaResult', None)
                 self.store.save()
                 self.repo.audit(user['username'], 'schema-profile', 'changed')
                 return brand['schemaProfile']
             _, article_id, action, *tail = path.split('/')
             article = self.article(article_id)
+            if method != 'GET' and article.get('archivedAt'):
+                raise ApiError(409, 'Bài viết đang trong kho lưu trữ. Hãy bỏ lưu trữ trước khi tiếp tục thao tác.')
             if action == 'revisions' and method == 'GET':
                 self.store.save()
                 if tail:
@@ -137,11 +143,15 @@ class N5API:
             if action == 'audit' and method == 'GET':
                 return self.repo.audits(article_id)
             if action == 'publication' and method == 'GET':
-                self.repo.recover()
-                return {'items': self.repo.jobs('wordpress', article_id)}
+                items = self.repo.jobs('wordpress', article_id)
+                if any(job.get('state') == 'running' for job in items):
+                    self.repo.recover()
+                    items = self.repo.jobs('wordpress', article_id)
+                return {'items': items}
             if action == 'submission' and method == 'GET':
-                records = self.repo.records('submission', article_id)
-                approvals = self.repo.records('content-decision', article_id)
+                grouped = self.repo.records_by_kinds(('submission', 'content-decision', 'approval-draft-error'), article_id)
+                records = grouped['submission']
+                approvals = grouped['content-decision']
                 revision = self.current(article)
                 binding = content_binding(article, self.store.state['brand'])
                 approved = self.matching_approval(article, self.store.state['brand'], approvals=approvals, submissions=records)
@@ -150,7 +160,7 @@ class N5API:
                 current_submission = bool(submitted and submitted['revisionId'] == revision and submitted['binding'] == binding)
                 internal = (self.internal_approval(approvals, article, revision, binding, blockers)
                             if article['status'] == 'review' and not article.get('n5ApprovalId') and blockers else None)
-                draft_reports = self.repo.records('approval-draft-error', article_id) if approved and approved.get('draftSite') else []
+                draft_reports = grouped['approval-draft-error'] if approved and approved.get('draftSite') else []
                 draft_error = next((r['error'] for r in reversed(draft_reports) if r['approvalId'] == approved['id']), None)
                 return {'revisionId': revision, 'submissionId': article.get('n5SubmissionId'),
                         'approvalId': article.get('n5ApprovalId'), 'contentApproved': bool(approved),
@@ -288,8 +298,13 @@ class N5API:
             require(user, 'writer')
             if not article.get('n5SubmissionId') or body.get('submissionId') != article['n5SubmissionId']:
                 raise ApiError(409, 'Phiên gửi duyệt không còn hiện hành.')
-            if article.get('createdBy') and not account_matches(user, article['createdBy']):
+            if user.get('role') != 'owner' and article.get('createdBy') and not account_matches(user, article['createdBy']):
                 raise ApiError(403, 'Chỉ tác giả được rút bài.')
+            if any(
+                j.get('state') in {'awaiting_approval', 'queued', 'running', 'uncertain'}
+                for j in self.repo.jobs('wordpress', article_id)
+            ):
+                raise ApiError(409, 'Hãy hủy hoặc đối soát yêu cầu WordPress đang mở trước khi rút duyệt.')
             article.pop('n5SubmissionId', None)
             article.pop('n5ApprovalId', None)
             article.update(status='draft')
@@ -501,9 +516,20 @@ class N5API:
                 if approved['id'] != job['payload']['contentApprovalId'] or self.posts.target() != job['payload']['site']:
                     raise ApiError(409, 'Quyết định nội dung/website đã đổi.')
                 self.check_embed_policy(job['payload'])
+            stale_embed_uncertain = (
+                action == 'cancel'
+                and job.get('state') == 'uncertain'
+                and job['payload'].get('action') != 'delete'
+                and job['payload'].get('jsonldEmbedded', True) != self.connection.config.embed_jsonld
+            )
+            allowed_states = (
+                {'awaiting_approval', 'queued', 'uncertain'} if stale_embed_uncertain
+                else {'awaiting_approval', 'queued'} if action == 'cancel'
+                else {'awaiting_approval'}
+            )
             with self.store.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
-                result = self.repo.transition(job['id'], {'awaiting_approval', 'queued'} if action == 'cancel' else {'awaiting_approval'},
+                result = self.repo.transition(job['id'], allowed_states,
                                               'cancelled' if action == 'cancel' else 'queued', actor=user['username'],
                                               updates={'approval': {'actor': user['username'], 'at': now(), 'reason': reason,
                                                                     'payloadHash': job['payloadHash'], 'decision': action}}, db=db)
