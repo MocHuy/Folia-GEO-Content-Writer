@@ -247,3 +247,18 @@ def test_hientra_geo_corpus_is_gated_by_website_and_runs_cleanly(tmp_path):
     assert detail['source_count'] == 50 and detail['sample_source_count'] == 50
     assert detail['article_stats']['word_count'] > 0
     assert detail['brand_mention_rate']['after'] is not None
+
+    # Also unlock mini_web_geo via saved WordPress site_json when brand.website is cleared.
+    with app.state.store.atomic_change():
+        app.state.store.state['brand'] = {**app.state.store.state['brand'], 'website': ''}
+    assert worker.options()['is_hientra'] is False
+    with app.state.store.connect() as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS wordpress_connection (id TEXT PRIMARY KEY, mode TEXT NOT NULL, site_json TEXT NOT NULL, secret_enc TEXT NOT NULL, updated_at TEXT NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO wordpress_connection (id, mode, site_json, secret_enc, updated_at) VALUES (?, ?, ?, ?, ?)",
+            ('current', 'wpcom', json.dumps({'url': 'https://hientrablog.wordpress.com'}), 'enc', '2026-12-23T00:00:00Z'),
+        )
+        db.commit()
+    assert worker.options()['is_hientra'] is True

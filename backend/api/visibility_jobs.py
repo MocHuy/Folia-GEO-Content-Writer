@@ -306,13 +306,14 @@ class VisibilityJobs:
             run = runs.get(run.get("input", {}).get("review_of"))
         return False
 
-    def newsroom_wp_url(self, db):
+    def newsroom_wp_url(self):
         try:
-            row = db.execute("SELECT data FROM wordpress_connection LIMIT 1").fetchone()
+            with self.store.connect() as wp_db:
+                row = wp_db.execute("SELECT site_json FROM wordpress_connection LIMIT 1").fetchone()
             if row and row[0]:
                 payload = json.loads(row[0]) if isinstance(row[0], str) else row[0]
                 if isinstance(payload, dict):
-                    return payload.get("siteUrl") or payload.get("site_url")
+                    return payload.get("url") or payload.get("siteUrl") or payload.get("site_url")
         except Exception:
             return None
         return None
@@ -454,8 +455,8 @@ class VisibilityJobs:
                     available[same[0]] = chosen
                 else:
                     available.insert(0, chosen)
-            wp_url = self.newsroom_wp_url(db)
             articles_list = self.measurable_articles(db)
+        wp_url = self.newsroom_wp_url()
         mini_web = mini_web_corpus()
         is_hientra = is_hientra_newsroom(self.store.state.get("brand"), wp_url=wp_url)
         geo = geo_experiment_corpus() if is_hientra else []
