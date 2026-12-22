@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarLayout, CalendarStartPicker, calendarToday, nextLocalDay } from "./CalendarLayout";
+import {
+  CalendarLayout,
+  CalendarStartPicker,
+  calendarToday,
+  nextLocalDay,
+} from "./CalendarLayout";
 import { api } from "../../api";
 import { CalendarProgress } from "./CalendarProgress";
 
@@ -11,6 +16,8 @@ export type CalendarItem = {
   keyword: string;
   week: number;
   plannedFor: string;
+  plannedTime?: string;
+  autoPublishOnApprove?: boolean;
   status: string;
   checkpoint: { error?: string } | null;
   targetPrompt: { id: string; text: string };
@@ -18,6 +25,8 @@ export type CalendarItem = {
 
 export type Calendar = {
   id: string;
+  origin?: string;
+  defaultPublishTime?: string;
   startDate: string;
   endDate: string;
   engine: "ai" | "demo";
@@ -31,12 +40,43 @@ type CalendarRoomCache = {
 };
 
 const roomCache = new Map<string, CalendarRoomCache>();
+const cacheListeners = new Set<(newsroomId: string | undefined) => void>();
 const cacheKeyFor = (newsroomId?: string) => newsroomId || "__default__";
+
+function notifyCalendarCache(newsroomId: string | undefined) {
+  for (const listener of cacheListeners) {
+    try {
+      listener(newsroomId);
+    } catch {
+      /* Ignore listener errors. */
+    }
+  }
+}
+
+export function subscribeCalendarCache(
+  listener: (newsroomId: string | undefined) => void,
+): () => void {
+  cacheListeners.add(listener);
+  return () => {
+    cacheListeners.delete(listener);
+  };
+}
+
+export function getCachedCalendars(newsroomId: string | undefined): Calendar[] | undefined {
+  return roomCache.get(cacheKeyFor(newsroomId))?.calendars;
+}
+
+export function isVisibleStartedCalendar(plan: Calendar): boolean {
+  if (plan.status === "planned") return false;
+  const remaining = plan.items.filter((item) => item.status !== "deleted");
+  return remaining.length > 0;
+}
 
 export function primeCalendarCache(newsroomId: string | undefined, calendars: Calendar[]) {
   const key = cacheKeyFor(newsroomId);
   const prev = roomCache.get(key) ?? {};
   roomCache.set(key, { ...prev, calendars });
+  notifyCalendarCache(newsroomId);
 }
 
 export function upsertCachedCalendar(newsroomId: string | undefined, plan: Calendar) {
@@ -47,6 +87,15 @@ export function upsertCachedCalendar(newsroomId: string | undefined, plan: Calen
     ? list.map((item) => (item.id === plan.id ? plan : item))
     : [...list, plan];
   roomCache.set(key, { ...prev, calendars: next });
+  notifyCalendarCache(newsroomId);
+}
+
+export function removeCachedCalendar(newsroomId: string | undefined, planId: string) {
+  const key = cacheKeyFor(newsroomId);
+  const prev = roomCache.get(key) ?? {};
+  const list = prev.calendars ?? [];
+  roomCache.set(key, { ...prev, calendars: list.filter((item) => item.id !== planId) });
+  notifyCalendarCache(newsroomId);
 }
 
 export function getCachedCalendar(newsroomId: string | undefined, planId: string): Calendar | undefined {
@@ -60,12 +109,9 @@ export function primePromptKeyCache(newsroomId: string | undefined, promptKey: s
 }
 
 function pickInitialPlan(plans: Calendar[], initialPlanId?: string) {
-  const visiblePlans = plans.filter((plan) => !(
-    plan.status !== "planned" &&
-    plan.status !== "running" &&
-    plan.items.length > 0 &&
-    plan.items.every((item) => item.status === "deleted")
-  ));
+  const visiblePlans = plans.filter(
+    (plan) => plan.items.some((item) => item.status !== "deleted"),
+  );
   return plans.find((plan) => plan.id === initialPlanId)
     ?? visiblePlans.find((plan) => plan.status === "running")
     ?? visiblePlans.at(-1);
@@ -232,9 +278,19 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
       </div>}
     </> : !loading && (promptKey ? <form className="content-calendar-create" onSubmit={(event) => {
       event.preventDefault();
-      if (!busy && startDate >= calendarToday()) void saveOrStart("/content-calendars", { promptSetKey: promptKey, startDate, engine });
+      if (!busy && startDate >= calendarToday()) {
+        void saveOrStart("/content-calendars", {
+          promptSetKey: promptKey,
+          startDate,
+          engine,
+        });
+      }
     }}>
-      <CalendarStartPicker value={startDate} disabled={busy} onChange={setStartDate} />
+      <CalendarStartPicker
+        value={startDate}
+        disabled={busy}
+        onChange={setStartDate}
+      />
       {!aiConfigured && <p className="content-calendar-note">Chưa cấu hình AI, lịch dùng dữ liệu mẫu.</p>}
       <div className="content-calendar-footer">
         {onCancel && <button type="button" className="button button-secondary" disabled={busy} onClick={onCancel}>Hủy tạo lịch</button>}

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Pencil } from "lucide-react";
 import { api } from "../../api";
 import { type Calendar, getCachedCalendar, upsertCachedCalendar } from "./ContentCalendar";
-import { calendarToday, nextLocalDay } from "./CalendarLayout";
+import { TimeSelect, calendarToday, nextLocalDay } from "./CalendarLayout";
 import { CalendarProgress, calendarItemLabels } from "./CalendarProgress";
 import { notifyToast } from "../../components/ToastHost";
 
@@ -12,7 +12,7 @@ const dayFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 const dayLabel = (date: string) => dayFormat.format(new Date(`${date}T00:00:00Z`));
 
-export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, canEdit, connected, onCancel, onOpenArticle, compact = false }: {
+export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, canEdit, connected, onCancel, onOpenArticle, onStarted, compact = false }: {
   compact?: boolean;
   planId: string;
   newsroomId: string;
@@ -21,6 +21,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
   connected: boolean;
   onCancel: () => void;
   onOpenArticle: (id: string) => void;
+  onStarted?: (plan: Calendar) => void;
 }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -106,15 +107,29 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
       setPlan(updated);
       setEditing("");
       setReplacement("");
-      const msg = method === "PATCH"
-        ? "Đã đổi chủ đề, giữ nguyên ngày."
-        : `Đã bắt đầu tạo ${updated.items.length} bài viết theo lịch.`;
+      const isTimePatch = method === "PATCH" && body && "plannedTime" in body && !("promptId" in body);
+      const msg = isTimePatch
+        ? "Đã cập nhật giờ đăng dự kiến."
+        : method === "PATCH"
+          ? "Đã đổi chủ đề, giữ nguyên ngày."
+          : `Đã bắt đầu tạo ${updated.items.length} bài viết theo lịch.`;
       if (method === "PATCH") setNotice(msg);
       notifyToast({ message: msg, tone: "ok" });
       if (method === "POST") {
         window.dispatchEvent(
           new CustomEvent("folio:workspace-changed", { detail: { watchRunningMs: 25_000 } }),
         );
+        window.dispatchEvent(
+          new CustomEvent("folio:calendars-updated", {
+            detail: {
+              roomId: newsroomId,
+              planId: updated.id,
+              action: "started",
+              itemCount: updated.items.length,
+            },
+          }),
+        );
+        onStarted?.(updated);
       }
     } catch (cause) {
       const msg = (cause as Error).message;
@@ -127,7 +142,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
 
   const editable = canEdit && plan?.status === "planned";
   const locked = busy || !connected;
-  const items = plan?.items ?? [];
+  const items = (plan?.items ?? []).filter(item => item.status !== "deleted");
   const today = calendarToday();
   const containsPastDays = items.some(item => item.plannedFor < today);
   const used = new Set(items.map(item => item.targetPrompt.id));
@@ -149,7 +164,25 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
       {[1, 2, 3, 4].map(week => <section key={week} className="calendar-topic-week" aria-labelledby={`${id}-week-${week}`}>
         {compact ? <h3 id={`${id}-week-${week}`}>Tuần {week}</h3> : <h2 id={`${id}-week-${week}`}>Tuần {week}</h2>}
         <ul>{items.filter(item => item.week === week).map(item => <li key={item.articleId} data-planned-for={item.plannedFor}>
-          <time dateTime={item.plannedFor}>{dayLabel(item.plannedFor)}</time>
+          <div className="calendar-topic-slot-row">
+            <time dateTime={item.plannedFor}>
+              {dayLabel(item.plannedFor)}, {item.plannedTime || "00:00"}
+            </time>
+            {editable && (
+              <span className="calendar-topic-time-edit">
+                <TimeSelect
+                  value={item.plannedTime || "00:00"}
+                  disabled={locked}
+                  ariaLabel={`Đổi giờ đăng ngày ${dayLabel(item.plannedFor)}`}
+                  onChange={(nextTime) => {
+                    if (nextTime && !locked) {
+                      void update(base, "PATCH", { articleId: item.articleId, plannedTime: nextTime });
+                    }
+                  }}
+                />
+              </span>
+            )}
+          </div>
           {editable ? <button type="button" className="calendar-topic-choice" disabled={locked || !choicePool.length}
             aria-expanded={editing === item.articleId} aria-label={`Đổi chủ đề ngày ${dayLabel(item.plannedFor)}: ${item.title}`}
             onClick={() => { setEditing(editing === item.articleId ? "" : item.articleId); setReplacement(""); }}>

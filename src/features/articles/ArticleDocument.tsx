@@ -90,7 +90,7 @@ export default function ArticleDocument({
           const checking = running && activity?.claimIds?.includes(c.id);
           const state = checking ? 'checking' : c.checked ? (c.supervisorAccepted ? 'supported' : c.verdict) : 'pending';
           const label = checking ? 'Đang đối chiếu lại với nguồn' : !c.checked ? 'Chờ kiểm chứng' :
-            (c.verdict === 'supported' ? 'Có bằng chứng hỗ trợ' : c.supervisorAccepted ? 'Chấp nhận (hiển nhiên)' : c.verdict === 'contradicted' ? 'Mâu thuẫn với bằng chứng' : 'Chưa đủ bằng chứng') +
+            (c.verdict === 'supported' ? 'Có bằng chứng hỗ trợ' : c.supervisorAccepted ? 'Suy luận hợp lệ' : c.verdict === 'contradicted' ? 'Mâu thuẫn với bằng chứng' : 'Chưa đủ bằng chứng') +
             (c.reused ? '. Giữ kết quả còn hiệu lực, không gọi kiểm lại' : '. Đã đối chiếu trong lượt này');
           pieces.push(<mark key={c.id} className={`claim-verdict claim-verdict-${state}`} title={label}
             data-active-claim={activeClaim?.id === c.id ? 'true' : undefined}>

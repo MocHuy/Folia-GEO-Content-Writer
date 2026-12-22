@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
@@ -12,10 +13,12 @@ import SourceDetails from "./SourceDetails";
 import { isClaimResolved } from "./features/articles/state";
 import type { Article, Claim, Source } from "./types";
 
+type ClaimFilter = "issues" | "unverifiable" | "contradicted" | "all" | "supported" | "accepted";
+
 export function claimLabel(claim: Claim) {
   if (claim.checked !== true) return "Chưa kiểm tra";
   if (claim.verdict === "supported") return "Có bằng chứng hỗ trợ";
-  if (claim.supervisorAccepted) return "Chấp nhận (hiển nhiên)";
+  if (claim.supervisorAccepted) return "Suy luận hợp lệ";
   if (claim.verdict === "contradicted") return "Nguồn mâu thuẫn";
   if (claim.abstainReason === "citation_mismatch") return "Chưa gắn đúng trích dẫn";
   if (claim.abstainReason === "tier_insufficient") return "Thiếu nguồn Tier A/B";
@@ -91,29 +94,121 @@ export default function EvidenceInspector({
   const [listOpen, setListOpen] = useState(false);
   const listId = useId();
   const listToggle = useRef<HTMLButtonElement>(null);
-  const [filter, setFilter] = useState<"issues" | "all">("issues");
-  const supportedCount = article.claims.filter(
+  const filterWrapRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<ClaimFilter>("issues");
+  const [openMenu, setOpenMenu] = useState<"issues" | "all" | null>(null);
+  const supportedClaims = article.claims.filter(
     (item) => item.checked === true && item.verdict === "supported",
-  ).length;
-  const acceptedCount = article.claims.filter(
+  );
+  const acceptedClaims = article.claims.filter(
     (item) => item.checked === true && item.verdict !== "supported" && Boolean(item.supervisorAccepted),
-  ).length;
+  );
   const unresolved = article.claims.filter((item) => !isClaimResolved(item));
+  const contradictedClaims = unresolved.filter(
+    (item) => item.checked === true && item.verdict === "contradicted",
+  );
+  const unverifiableClaims = unresolved.filter(
+    (item) => !(item.checked === true && item.verdict === "contradicted"),
+  );
+  const supportedCount = supportedClaims.length;
+  const acceptedCount = acceptedClaims.length;
+  const contradicted = contradictedClaims.length;
+  const unverifiableCount = unverifiableClaims.length;
+  const hasAllDropdown = acceptedCount > 0;
+
   useEffect(() => {
-    if (
-      filter === "issues" &&
-      selectedId &&
-      article.claims.some(item => item.id === selectedId) &&
-      !unresolved.some((item) => item.id === selectedId)
-    ) {
+    if (!openMenu) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (filterWrapRef.current && !filterWrapRef.current.contains(event.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenu(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenu]);
+
+  const claimsForFilter = (target: ClaimFilter): Claim[] => {
+    switch (target) {
+      case "issues":
+        return unresolved;
+      case "unverifiable":
+        return unverifiableClaims;
+      case "contradicted":
+        return contradictedClaims;
+      case "supported":
+        return supportedClaims;
+      case "accepted":
+        return acceptedClaims;
+      case "all":
+      default:
+        return article.claims;
+    }
+  };
+
+  let effectiveFilter: ClaimFilter = filter;
+  if (!unresolved.length && (effectiveFilter === "issues" || effectiveFilter === "unverifiable" || effectiveFilter === "contradicted")) {
+    effectiveFilter = "all";
+  } else if (effectiveFilter === "unverifiable" && !unverifiableCount) {
+    effectiveFilter = unresolved.length ? "issues" : "all";
+  } else if (effectiveFilter === "contradicted" && !contradicted) {
+    effectiveFilter = unresolved.length ? "issues" : "all";
+  } else if (effectiveFilter === "accepted" && !acceptedCount) {
+    effectiveFilter = "all";
+  } else if (effectiveFilter === "supported" && !hasAllDropdown) {
+    effectiveFilter = "all";
+  }
+
+  const prevSelectedIdRef = useRef<string | null>(selectedId);
+  const baseVisible = claimsForFilter(effectiveFilter);
+  const selectedChangedExternally =
+    Boolean(selectedId) &&
+    selectedId !== prevSelectedIdRef.current &&
+    article.claims.some((item) => item.id === selectedId) &&
+    !baseVisible.some((item) => item.id === selectedId);
+
+  useEffect(() => {
+    prevSelectedIdRef.current = selectedId;
+    if (selectedChangedExternally) {
       setFilter("all");
     }
-  }, [filter, selectedId, article.claims]);
-  const contradicted = unresolved.filter(item => item.checked === true && item.verdict === "contradicted").length;
-  const showAll =
-    !unresolved.length || filter === "all" ||
-    (!!selectedId && article.claims.some(item => item.id === selectedId) && !unresolved.some((item) => item.id === selectedId));
-  const visibleClaims = showAll ? article.claims : unresolved;
+  }, [selectedId, selectedChangedExternally]);
+
+  const visibleClaims = selectedChangedExternally ? article.claims : baseVisible;
+  const activeFilter: ClaimFilter = selectedChangedExternally ? "all" : effectiveFilter;
+  const isIssuesGroup = activeFilter === "issues" || activeFilter === "unverifiable" || activeFilter === "contradicted";
+  const isAllGroup = !isIssuesGroup;
+
+  const applyFilter = (next: ClaimFilter) => {
+    setFilter(next);
+    setOpenMenu(null);
+    const nextList = claimsForFilter(next);
+    if (nextList.length && !nextList.some((item) => item.id === selectedId)) {
+      prevSelectedIdRef.current = nextList[0].id;
+      onSelect(nextList[0].id);
+    }
+  };
+
+  const issuesButtonLabel =
+    activeFilter === "unverifiable"
+      ? `Chưa đủ căn cứ (${unverifiableCount})`
+      : activeFilter === "contradicted"
+        ? `Mâu thuẫn (${contradicted})`
+        : `Cần xử lý (${unresolved.length})`;
+
+  const allButtonLabel =
+    activeFilter === "supported"
+      ? `Có bằng chứng (${supportedCount})`
+      : activeFilter === "accepted"
+        ? `Suy luận hợp lệ (${acceptedCount})`
+        : `Tất cả (${article.claims.length})`;
+
   const claim =
     visibleClaims.find((item) => item.id === selectedId) || visibleClaims[0];
   const claimIndex = claim
@@ -162,42 +257,162 @@ export default function EvidenceInspector({
           <div
             className="evidence-summary-bar"
             role="img"
-            aria-label={`${supportedCount} có bằng chứng, ${acceptedCount} chấp nhận hiển nhiên, ${unresolved.length - contradicted} chưa đủ căn cứ, ${contradicted} mâu thuẫn, trên tổng ${article.claims.length} khẳng định`}
+            aria-label={`${supportedCount} có bằng chứng, ${acceptedCount} suy luận hợp lệ, ${unverifiableCount} chưa đủ căn cứ, ${contradicted} mâu thuẫn, trên tổng ${article.claims.length} khẳng định`}
           >
             <span className="supported" style={{ flexGrow: supportedCount }} />
             <span className="accepted" style={{ flexGrow: acceptedCount }} />
-            <span className="unresolved" style={{ flexGrow: unresolved.length - contradicted }} />
+            <span className="unresolved" style={{ flexGrow: unverifiableCount }} />
             <span className="contradicted" style={{ flexGrow: contradicted }} />
           </div>
           <ul className="evidence-summary" aria-label="Kết quả đối chiếu">
             <li className="supported"><span>Có bằng chứng</span><strong>{supportedCount}</strong></li>
-            <li className="accepted"><span>Chấp nhận (hiển nhiên)</span><strong>{acceptedCount}</strong></li>
-            <li className="unresolved"><span>Chưa đủ căn cứ</span><strong>{unresolved.length - contradicted}</strong></li>
+            <li className="accepted"><span>Suy luận hợp lệ</span><strong>{acceptedCount}</strong></li>
+            <li className="unresolved"><span>Chưa đủ căn cứ</span><strong>{unverifiableCount}</strong></li>
             <li className="contradicted"><span>Mâu thuẫn</span><strong>{contradicted}</strong></li>
           </ul>
           {!unresolved.length && <p className="evidence-all-supported">
             {acceptedCount > 0
-              ? `Mọi khẳng định cần đối chiếu đều có bằng chứng; ${acceptedCount} ý hiển nhiên đã được Bé Lứt chấp nhận không cần trích nguồn.`
+              ? `Mọi khẳng định cần đối chiếu đều đạt; trong đó ${acceptedCount} khẳng định được Bé Đậu xác nhận là Suy luận hợp lệ.`
               : "Mọi khẳng định trong báo cáo đều có bằng chứng hỗ trợ."}
           </p>}
           <div
+            ref={filterWrapRef}
             className="claim-filters"
             role="group"
             aria-label="Lọc khẳng định"
           >
-            <button
-              aria-pressed={!showAll}
-              disabled={!unresolved.length}
-              onClick={() => {
-                setFilter("issues");
-                if (unresolved.length) onSelect(unresolved[0].id);
-              }}
-            >
-              Cần xử lý ({unresolved.length})
-            </button>
-            <button aria-pressed={showAll} onClick={() => setFilter("all")}>
-              Tất cả ({article.claims.length})
-            </button>
+            <div className="claim-filter-slot">
+              <button
+                type="button"
+                aria-pressed={isIssuesGroup}
+                aria-haspopup={unresolved.length > 0 ? "menu" : undefined}
+                aria-expanded={unresolved.length > 0 ? openMenu === "issues" : undefined}
+                disabled={!unresolved.length}
+                onClick={() => {
+                  if (!unresolved.length) return;
+                  if (!isIssuesGroup) {
+                    setFilter("issues");
+                    if (!unresolved.some((item) => item.id === selectedId)) {
+                      onSelect(unresolved[0].id);
+                    }
+                    setOpenMenu("issues");
+                  } else {
+                    setOpenMenu((prev) => (prev === "issues" ? null : "issues"));
+                  }
+                }}
+              >
+                <span className="claim-filter-label">{issuesButtonLabel}</span>
+                {unresolved.length > 0 && (
+                  <ChevronDown
+                    size={13}
+                    className={`claim-filter-caret${openMenu === "issues" ? " is-open" : ""}`}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              {openMenu === "issues" && unresolved.length > 0 && (
+                <div className="claim-filter-menu" role="menu" aria-label="Lọc mục cần xử lý">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === "issues"}
+                    className={activeFilter === "issues" ? "is-active" : undefined}
+                    onClick={() => applyFilter("issues")}
+                  >
+                    <span>Tất cả cần xử lý</span>
+                    <strong>{unresolved.length}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === "unverifiable"}
+                    className={activeFilter === "unverifiable" ? "is-active" : undefined}
+                    disabled={!unverifiableCount}
+                    onClick={() => applyFilter("unverifiable")}
+                  >
+                    <span className="claim-filter-opt"><i className="dot unresolved" aria-hidden="true" />Chưa đủ căn cứ</span>
+                    <strong>{unverifiableCount}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === "contradicted"}
+                    className={activeFilter === "contradicted" ? "is-active" : undefined}
+                    disabled={!contradicted}
+                    onClick={() => applyFilter("contradicted")}
+                  >
+                    <span className="claim-filter-opt"><i className="dot contradicted" aria-hidden="true" />Mâu thuẫn</span>
+                    <strong>{contradicted}</strong>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="claim-filter-slot">
+              <button
+                type="button"
+                aria-pressed={isAllGroup}
+                aria-haspopup={hasAllDropdown ? "menu" : undefined}
+                aria-expanded={hasAllDropdown ? openMenu === "all" : undefined}
+                onClick={() => {
+                  if (!hasAllDropdown) {
+                    applyFilter("all");
+                    return;
+                  }
+                  if (!isAllGroup) {
+                    setFilter("all");
+                    setOpenMenu("all");
+                  } else {
+                    setOpenMenu((prev) => (prev === "all" ? null : "all"));
+                  }
+                }}
+              >
+                <span className="claim-filter-label">{allButtonLabel}</span>
+                {hasAllDropdown && (
+                  <ChevronDown
+                    size={13}
+                    className={`claim-filter-caret${openMenu === "all" ? " is-open" : ""}`}
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              {openMenu === "all" && hasAllDropdown && (
+                <div className="claim-filter-menu is-right" role="menu" aria-label="Lọc tất cả khẳng định">
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === "all"}
+                    className={activeFilter === "all" ? "is-active" : undefined}
+                    onClick={() => applyFilter("all")}
+                  >
+                    <span>Tất cả</span>
+                    <strong>{article.claims.length}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === "supported"}
+                    className={activeFilter === "supported" ? "is-active" : undefined}
+                    disabled={!supportedCount}
+                    onClick={() => applyFilter("supported")}
+                  >
+                    <span className="claim-filter-opt"><i className="dot supported" aria-hidden="true" />Có bằng chứng</span>
+                    <strong>{supportedCount}</strong>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFilter === "accepted"}
+                    className={activeFilter === "accepted" ? "is-active" : undefined}
+                    disabled={!acceptedCount}
+                    onClick={() => applyFilter("accepted")}
+                  >
+                    <span className="claim-filter-opt"><i className="dot accepted" aria-hidden="true" />Suy luận hợp lệ</span>
+                    <strong>{acceptedCount}</strong>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           <div className="evidence-claim-toolbar">
             <button
@@ -280,7 +495,7 @@ export default function EvidenceInspector({
             </div>
             {claim.supervisorAccepted && claim.supervisorAcceptReason && (
               <p className="evidence-accepted-note">
-                <strong>Bé Lứt:</strong> {claim.supervisorAcceptReason}
+                <strong>Bé Đậu (Suy luận hợp lệ):</strong> {claim.supervisorAcceptReason}
               </p>
             )}
             {claim.explanation && <ClampText className="evidence-explanation">{claim.explanation}</ClampText>}
@@ -289,6 +504,9 @@ export default function EvidenceInspector({
               : 'Đã đối chiếu trong lượt kiểm chứng này.'}</p>}
             {claim.evidence && claim.evidence.length > 0 ? (
               <>
+                {claim.supervisorAccepted && (
+                  <p className="evidence-premise-label">Nguồn tiền đề cho suy luận:</p>
+                )}
                 {claim.evidence.map((ev, idx) => {
                   const src =
                     sources.find((s) => s.id === ev.sourceId) ||
@@ -317,9 +535,9 @@ export default function EvidenceInspector({
                 <blockquote>{claim.quote}</blockquote>
 
               </>
-            ) : (
+            ) : !claim.supervisorAccepted ? (
               <p className="evidence-empty">Chưa có đoạn bằng chứng.</p>
-            )}
+            ) : null}
             {claim.suggestedCorrection && (
               <div className="evidence-correction">
                 <strong>Gợi ý sửa</strong>

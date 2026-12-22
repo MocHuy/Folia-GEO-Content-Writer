@@ -45,6 +45,57 @@ export function readyToSubmit(article: Article) {
   return readyToReview(article) && !waitingForReview(article);
 }
 
+export type ArticleGroup = "drafting" | "approval" | "issues" | "calendar";
+
+export function isArticleRunning(status: Article["status"]): boolean {
+  return ["researching", "writing", "checking"].includes(status);
+}
+
+export function isArticleFailed(article: Article): boolean {
+  return ["failed", "paused_by_budget", "failed_budget"].includes(article.status);
+}
+
+export function isArticleNeedsRefresh(article: Article): boolean {
+  return (
+    waitingForRefreshReview(article) ||
+    (article.status === "published" &&
+      (!article.approvalCurrent ||
+        (article.refreshProposal?.status === "pending" && Boolean(article.refreshProposal.requiresWriter))))
+  );
+}
+
+export function isArticleNeedsEvidence(article: Article): boolean {
+  return article.status === "review" && !readyToReview(article);
+}
+
+export function isArticleCleanPublished(article: Article): boolean {
+  return article.status === "published" && !isArticleNeedsRefresh(article);
+}
+
+export function isArticleArchived(article: Article): boolean {
+  return Boolean(article.archivedAt);
+}
+
+export function articleGroup(article: Article): Exclude<ArticleGroup, "calendar"> {
+  if (article.status === "draft" || isArticleRunning(article.status)) return "drafting";
+  if (
+    readyToSubmit(article) ||
+    (waitingForReview(article) && !waitingForRefreshReview(article)) ||
+    isArticleCleanPublished(article)
+  ) {
+    return "approval";
+  }
+  return "issues";
+}
+
+export function articleGroupForFilter(filter: string): ArticleGroup | null {
+  if (filter === "group_calendar") return "calendar";
+  if (["group_drafting", "running", "draft"].includes(filter)) return "drafting";
+  if (["group_approval", "ready", "submitted", "published"].includes(filter)) return "approval";
+  if (["group_issues", "attention", "needs_evidence", "review", "rejected", "failed"].includes(filter)) return "issues";
+  return null;
+}
+
 export function wordpressLabel(article: Article) {
   const published = article.wordpressPublication;
   if (!published) return null;
@@ -65,4 +116,75 @@ export function articleStateLabel(article: Article) {
   if (article.status === "published" && !article.approvalCurrent)
     return "Cần kiểm tra lại";
   return null;
+}
+
+export type ArticleNotificationTone = "attention" | "error" | "ready" | "review";
+
+export interface ArticleNotificationItem {
+  article: Article;
+  label: string;
+  reason: string;
+  tone: ArticleNotificationTone;
+}
+
+export function articleNotificationLabel(article: Article): string {
+  if (waitingForRefreshReview(article)) return "Chờ duyệt làm mới";
+  if (waitingForReview(article)) return "Bài đã gửi duyệt";
+  if (readyToSubmit(article)) return "Sẵn sàng duyệt";
+  return "Bài cần xử lý";
+}
+
+export function articleNotificationTone(article: Article): ArticleNotificationTone {
+  if (waitingForReview(article)) return "review";
+  if (readyToSubmit(article)) return "ready";
+  if (["failed", "rejected", "paused_by_budget", "failed_budget"].includes(article.status)) {
+    return "error";
+  }
+  return "attention";
+}
+
+export function articleNotificationReason(article: Article): string {
+  if (waitingForReview(article)) {
+    return article.status === "published"
+      ? "Đề xuất làm mới đang chờ người duyệt quyết định"
+      : "Bài đã gửi, đang chờ người duyệt quyết định";
+  }
+  if (article.status === "failed") {
+    if (article.lastFailure?.code === "user_stopped") return "Bài đã dừng theo yêu cầu";
+    return `Lỗi xử lý: ${article.lastError || "Gián đoạn ở bước chạy"}`;
+  }
+  if (article.status === "paused_by_budget" || article.status === "failed_budget") {
+    return "Tạm dừng do hết hạn mức lượt chạy";
+  }
+  if (article.status === "rejected") return "Được yêu cầu sửa đổi nội dung";
+  if (article.status === "published" && !article.approvalCurrent) {
+    return "Cần kiểm tra lại do hồ sơ hoặc nguồn thay đổi";
+  }
+  const unresolved = article.summaryOnly && article.claimSummary
+    ? article.claimSummary.unverifiable + article.claimSummary.contradicted
+    : article.claims.filter((claim) => !isClaimResolved(claim)).length;
+  if (unresolved > 0) return `${unresolved} câu cần đối chiếu bằng chứng`;
+  if (readyToReview(article)) return "Bản thảo đã kiểm tra đủ điều kiện, sẵn sàng duyệt";
+  return "Cần xem lại báo cáo kiểm chứng";
+}
+
+export function actionableArticles(articles: Article[], role?: string): ArticleNotificationItem[] {
+  const active = articles.filter((article) => !article.archivedAt);
+  if (!active.length || role === "admin") return [];
+  const relevant = role === "reviewer"
+    ? active.filter(waitingForReview)
+    : active.filter((article) => waitingForReview(article) || needsAttention(article) || readyToSubmit(article));
+  const priority = (article: Article) => {
+    if (waitingForReview(article)) return 0;
+    if (needsAttention(article)) return 1;
+    return 2;
+  };
+  return [...relevant]
+    .sort((a, b) => priority(a) - priority(b) || b.updatedAt.localeCompare(a.updatedAt))
+    .map((article) => ({
+      article,
+      label: articleNotificationLabel(article),
+      reason: articleNotificationReason(article),
+      tone: articleNotificationTone(article),
+    }));
 }

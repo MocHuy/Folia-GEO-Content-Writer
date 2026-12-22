@@ -19,6 +19,52 @@ const statuses: Record<string, string> = {
 
 export const calendarToday = () => new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Ho_Chi_Minh"});
 
+export function localClockNow(): { today: string; hour: number; minute: number } {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  return {
+    today: `${pick("year")}-${pick("month")}-${pick("day")}`,
+    hour: Number(pick("hour")) % 24,
+    minute: Number(pick("minute")),
+  };
+}
+
+export function defaultPublishTimeForDate(
+  isoDate: string,
+  leadHours = 5,
+): { time: string; isTodayLead: boolean; overflowedMidnight: boolean } {
+  const { today, hour, minute } = localClockNow();
+  if (isoDate === today) {
+    const shiftedHour = hour + leadHours;
+    if (shiftedHour < 24) {
+      return {
+        time: `${String(shiftedHour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+        isTodayLead: true,
+        overflowedMidnight: false,
+      };
+    }
+    return {
+      time: "23:59",
+      isTodayLead: true,
+      overflowedMidnight: true,
+    };
+  }
+  return {
+    time: "00:00",
+    isTodayLead: false,
+    overflowedMidnight: false,
+  };
+}
+
 export function nextLocalDay() {
   return dayKey(add(dateValue(calendarToday()), 1));
 }
@@ -44,10 +90,77 @@ function daysInView(startDate: string, endDate: string) {
 
 const monthLabel = new Intl.DateTimeFormat("vi-VN", { month: "long", year: "numeric", timeZone: "UTC" });
 
-export function CalendarStartPicker({ value, disabled, onChange }: {
+export function TimeSelect({
+  value,
+  disabled = false,
+  ariaLabel,
+  onChange,
+}: {
+  value: string;
+  disabled?: boolean;
+  ariaLabel: string;
+  onChange: (nextTime: string) => void;
+}) {
+  const [rawHour = "00", rawMinute = "00"] = (value || "00:00").split(":");
+  const hour = /^\d{2}$/.test(rawHour) ? rawHour : "00";
+  const minute = /^\d{2}$/.test(rawMinute) ? rawMinute : "00";
+  return (
+    <span className="calendar-time-select" role="group" aria-label={ariaLabel}>
+      <select
+        className="select-sm"
+        aria-label={`${ariaLabel}, giờ`}
+        value={hour}
+        disabled={disabled}
+        onChange={(event) => onChange(`${event.target.value}:${minute}`)}
+      >
+        {Array.from({ length: 24 }, (_, idx) => {
+          const item = String(idx).padStart(2, "0");
+          return (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          );
+        })}
+      </select>
+      <span className="calendar-time-sep" aria-hidden="true">:</span>
+      <select
+        className="select-sm"
+        aria-label={`${ariaLabel}, phút`}
+        value={minute}
+        disabled={disabled}
+        onChange={(event) => onChange(`${hour}:${event.target.value}`)}
+      >
+        {Array.from({ length: 60 }, (_, idx) => {
+          const item = String(idx).padStart(2, "0");
+          return (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          );
+        })}
+      </select>
+    </span>
+  );
+}
+
+export function CalendarStartPicker({
+  value,
+  disabled,
+  onChange,
+  firstTime,
+  defaultTime,
+  onFirstTimeChange,
+  onDefaultTimeChange,
+  singleMode = false,
+}: {
   value: string;
   disabled: boolean;
   onChange: (date: string) => void;
+  firstTime?: string;
+  defaultTime?: string;
+  onFirstTimeChange?: (time: string) => void;
+  onDefaultTimeChange?: (time: string) => void;
+  singleMode?: boolean;
 }) {
   function firstOfMonth(date: Date) {
     const first = new Date(date);
@@ -58,6 +171,7 @@ export function CalendarStartPicker({ value, disabled, onChange }: {
   const [month, setMonth] = useState(() => firstOfMonth(dateValue(value >= today ? value : today)));
   const beginning = add(month, -((month.getUTCDay() + 6) % 7));
   const days = Array.from({ length: 42 }, (_, index) => add(beginning, index));
+  const leadInfo = defaultPublishTimeForDate(value);
 
   function changeMonth(delta: number) {
     const target = new Date(month);
@@ -66,7 +180,9 @@ export function CalendarStartPicker({ value, disabled, onChange }: {
   }
 
   return <div className="calendar-layout calendar-start-picker">
-    <p className="content-calendar-note">Nhấn vào một ngày để chọn ngày bắt đầu lên lịch.</p>
+    <p className="content-calendar-note">
+      {singleMode ? "Nhấn vào một ngày để chọn ngày đăng bài." : "Nhấn vào một ngày để chọn ngày bắt đầu lên lịch."}
+    </p>
     <div className="calendar-board">
       <div className="calendar-board-header">
         <strong aria-live="polite"><CalendarDays size={15} aria-hidden="true" /> {monthLabel.format(month)}</strong>
@@ -79,7 +195,7 @@ export function CalendarStartPicker({ value, disabled, onChange }: {
           </button>
         </div>
       </div>
-      <div className="calendar-grid" role="group" aria-label="Chọn ngày bắt đầu lên lịch">
+      <div className="calendar-grid" role="group" aria-label={singleMode ? "Chọn ngày đăng bài" : "Chọn ngày bắt đầu lên lịch"}>
         {WEEKDAYS.map(day => <span key={day} className="calendar-weekday" aria-hidden="true">{day}</span>)}
         {days.map((day, index) => {
           const key = dayKey(day);
@@ -105,10 +221,47 @@ export function CalendarStartPicker({ value, disabled, onChange }: {
         })}
       </div>
     </div>
-    <p className="content-calendar-note" aria-live="polite">
-      {value >= today ? <strong>Bắt đầu {format.format(dateValue(value))}.</strong>
-        : <strong>Chọn một ngày từ hôm nay trở đi.</strong>} Folia gợi ý 8 ngày viết trong 4 tuần.
-    </p>
+    {firstTime !== undefined && onFirstTimeChange && (
+      <div className="calendar-time-panel">
+        <div className="calendar-time-fields">
+          <div className="calendar-time-field">
+            <span>{singleMode ? "Giờ đăng dự kiến" : `Bài đầu (${format.format(dateValue(value))})`}</span>
+            <TimeSelect
+              value={firstTime}
+              disabled={disabled}
+              ariaLabel={singleMode ? "Giờ đăng dự kiến" : "Giờ đăng bài đầu tiên"}
+              onChange={onFirstTimeChange}
+            />
+          </div>
+          {!singleMode && defaultTime !== undefined && onDefaultTimeChange && (
+            <div className="calendar-time-field">
+              <span>Các ngày sau</span>
+              <TimeSelect
+                value={defaultTime}
+                disabled={disabled}
+                ariaLabel="Giờ đăng các ngày sau"
+                onChange={onDefaultTimeChange}
+              />
+            </div>
+          )}
+        </div>
+        <p className="calendar-time-hint">
+          {leadInfo.isTodayLead
+            ? leadInfo.overflowedMidnight
+              ? "Chọn hôm nay cộng 5 giờ trừ hao viết bài đã chạm cuối ngày (23:59). Bài chỉ đăng sau khi bạn duyệt."
+              : `Chọn hôm nay tự cộng 5 giờ trừ hao viết bài (${leadInfo.time}). Các ngày sau mặc định 00:00 nếu đã duyệt.`
+            : singleMode
+              ? "Ngày hôm sau mặc định 00:00 sáng, chỉ tự đăng sau khi bài đã được duyệt."
+              : "Các ngày sau mặc định 00:00 sáng (chỉ tự đăng sau khi bài đã được duyệt)."}
+        </p>
+      </div>
+    )}
+    {!singleMode && (
+      <p className="content-calendar-note" aria-live="polite">
+        {value >= today ? <strong>Bắt đầu {format.format(dateValue(value))}.</strong>
+          : <strong>Chọn một ngày từ hôm nay trở đi.</strong>} Folia gợi ý 8 ngày viết trong 4 tuần.
+      </p>
+    )}
   </div>;
 }
 
@@ -131,7 +284,9 @@ export function CalendarLayout({ plan, busy, reveal, onChange, onStartDateChange
   const focusAfter = useRef<string | undefined>(undefined);
   const cardNodes = useRef(new Map<string, HTMLElement>());
   const positions = useRef(new Map<string, DOMRect>());
-  const sorted = [...plan.items].sort((a, b) => a.plannedFor.localeCompare(b.plannedFor));
+  const sorted = [...plan.items]
+    .filter((item) => item.status !== "deleted")
+    .sort((a, b) => a.plannedFor.localeCompare(b.plannedFor));
   const indexed = new Map(sorted.map((item, index) => [item.plannedFor,
     { item, index, tone: sorted.slice(0, index).filter(other => other.week === item.week).length }]));
   const editable = plan.status === "planned";
@@ -282,8 +437,10 @@ export function CalendarLayout({ plan, busy, reveal, onChange, onStartDateChange
               ref={node => { if (node) cardNodes.current.set(item.articleId, node); else cardNodes.current.delete(item.articleId); }}>
               <button type="button" disabled={!editable || busy} title={item.title} aria-pressed={choice?.kind === "move" && choice.item.articleId === item.articleId}
                 onClick={() => setChoice({kind: "move", item})} aria-label={`Đổi ngày ${format.format(dateValue(item.plannedFor))}: ${item.title}`}>
-                <span className="calendar-slot-date"><time dateTime={item.plannedFor}>{format.format(dateValue(item.plannedFor))}</time>
-                  {editable && <Pencil size={12} aria-hidden="true" />}</span>
+                <span className="calendar-slot-date">
+                  <time dateTime={item.plannedFor}>{format.format(dateValue(item.plannedFor))}</time>
+                  {editable && <Pencil size={12} aria-hidden="true" />}
+                </span>
                 <strong>{item.title}</strong>
                 {!editable && <small>{statuses[item.status] ?? item.status}</small>}
                 {item.checkpoint?.error && <small className="error-inline">{item.checkpoint.error}</small>}

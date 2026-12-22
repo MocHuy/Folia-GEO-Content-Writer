@@ -20,8 +20,8 @@ const progressDate = new Intl.DateTimeFormat("vi-VN", {
 
 export function CalendarProgress({ plan, compact, children }: { plan: Calendar; compact?: boolean; children?: ReactNode }) {
   const id = useId();
-  const { items } = plan;
-  const processed = items.filter(item => ["review", "approved", "failed", "deleted"].includes(item.status)).length;
+  const items = plan.items.filter(item => item.status !== "deleted");
+  const processed = items.filter(item => ["review", "approved", "failed"].includes(item.status)).length;
   const positions = items.map((item, index) => ({ item, index }));
   const active = positions.filter(({item}) => ["researching", "drafting"].includes(item.status));
   const next = positions.find(({item}) => item.status === "todo");
@@ -51,10 +51,10 @@ export function CalendarProgress({ plan, compact, children }: { plan: Calendar; 
       {visible.map(({item, index}) => <div className="calendar-topic-current" key={item.articleId}>
         <strong>Bài {index + 1}/{items.length}, ngày <time dateTime={item.plannedFor}>
           {progressDate.format(new Date(`${item.plannedFor}T00:00:00Z`))}
-        </time></strong>
+        </time> lúc {item.plannedTime || "00:00"}</strong>
         <p><strong>{active.length ? calendarItemLabels[item.status] : "Tiếp theo"}:</strong> {item.title}</p>
       </div>)}
-      <p>Bài hoàn thành được đưa sang chờ duyệt, không tự xuất bản.</p>
+      <p>Bài hoàn thành được đưa sang chờ duyệt, chỉ đăng theo lịch sau khi bạn duyệt.</p>
     </>}
     {children}
   </aside>;

@@ -273,7 +273,7 @@ export default function Brand({
       {activeTab === "integrations" && (
         <div className="brand-integrations-tab" role="tabpanel" id={`${id}-integrations-panel`} aria-labelledby={`${id}-integrations`}>
           <div className="integrations-container">
-            <WordPressConnection readOnly={readOnly} />
+            <WordPressConnection readOnly={readOnly} notify={notify} />
           </div>
         </div>
       )}

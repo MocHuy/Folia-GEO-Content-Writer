@@ -216,3 +216,45 @@
   color: var(--muted);
   opacity: .55;
 }
+
+.calendar-time-panel {
+  display: grid;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.calendar-time-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.calendar-time-field {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.calendar-time-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.calendar-time-sep {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.calendar-time-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}

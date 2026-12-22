@@ -11,12 +11,47 @@ export type ToastInput = {
   undoLabel?: string;
   undoneMessage?: string;
   onUndo?: () => void;
+  system?: boolean;
 };
 
+export interface SystemNotice {
+  id: string;
+  message: string;
+  tone: ToastTone;
+  at: string;
+}
+
 type ToastListener = (payload: ToastInput) => void;
+type SystemListener = (items: SystemNotice[]) => void;
 
 const listeners = new Set<ToastListener>();
+const systemListeners = new Set<SystemListener>();
 const pendingQueue: ToastInput[] = [];
+let systemNotices: SystemNotice[] = [];
+let noticeSeq = 0;
+
+function emitSystemNotices() {
+  const snapshot = [...systemNotices];
+  systemListeners.forEach((fn) => fn(snapshot));
+}
+
+export function getSystemNotices(): SystemNotice[] {
+  return [...systemNotices];
+}
+
+export function clearSystemNotices(): void {
+  if (!systemNotices.length) return;
+  systemNotices = [];
+  emitSystemNotices();
+}
+
+export function subscribeSystemNotices(listener: SystemListener): () => void {
+  systemListeners.add(listener);
+  listener([...systemNotices]);
+  return () => {
+    systemListeners.delete(listener);
+  };
+}
 
 function inferTone(message: string): ToastTone {
   const lower = message.toLowerCase();
@@ -30,6 +65,19 @@ export function notifyToast(input: string | ToastInput): void {
     ? { message: input.trim(), tone: inferTone(input) }
     : { ...input, message: input.message.trim(), tone: input.tone ?? inferTone(input.message) };
   if (!normalized.message) return;
+  if (normalized.system || normalized.tone === "warn" || normalized.tone === "error") {
+    const entry: SystemNotice = {
+      id: `sys-${++noticeSeq}`,
+      message: normalized.message,
+      tone: normalized.tone ?? "info",
+      at: new Date().toISOString(),
+    };
+    const prev = systemNotices[0];
+    if (!prev || prev.message !== entry.message || Date.now() - Date.parse(prev.at) > 4000) {
+      systemNotices = [entry, ...systemNotices].slice(0, 15);
+      emitSystemNotices();
+    }
+  }
   if (listeners.size === 0) {
     pendingQueue.push(normalized);
     if (pendingQueue.length > 5) pendingQueue.shift();

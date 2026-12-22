@@ -22,7 +22,49 @@ const steps: ArticleAgent[] = [
   "editor",
 ];
 
-function computeElapsedMs(article: Article | undefined, running: boolean, nowMs: number): number | null {
+const MAX_IDLE_GAP_MS = 10 * 60 * 1000;
+
+function sumEventSpan(
+  timed: { event: Article["trace"][number]; ms: number }[],
+  isActiveRun: boolean,
+  nowMs: number,
+  updatedAt?: string,
+): number {
+  if (!timed.length) return 0;
+  let total = 0;
+  let segStart: number | null = timed[0].ms;
+  let lastMs = timed[0].ms;
+
+  for (let i = 1; i < timed.length; i += 1) {
+    const { event, ms } = timed[i];
+    if (segStart === null) {
+      segStart = ms;
+    } else if (ms - lastMs > MAX_IDLE_GAP_MS) {
+      total += Math.max(0, lastMs - segStart);
+      segStart = event.node === "error" ? null : ms;
+    } else if (event.node === "error") {
+      total += Math.max(0, ms - segStart);
+      segStart = null;
+    }
+    lastMs = ms;
+  }
+
+  if (isActiveRun) {
+    const activeSince = segStart ?? lastMs;
+    total += Math.max(0, nowMs - activeSince);
+  } else if (segStart !== null) {
+    const updatedMs = updatedAt ? Date.parse(updatedAt) : Number.NaN;
+    const endMs =
+      Number.isFinite(updatedMs) && updatedMs >= lastMs && updatedMs - lastMs < 60_000
+        ? updatedMs
+        : lastMs;
+    total += Math.max(0, endMs - segStart);
+  }
+
+  return total;
+}
+
+export function computeRunElapsedMs(article: Article | undefined, running: boolean, nowMs: number): number | null {
   if (!article) return null;
   const scoped = article.activityId
     ? article.trace.filter((event) => event.activityId === article.activityId && event.at)
@@ -38,37 +80,49 @@ function computeElapsedMs(article: Article | undefined, running: boolean, nowMs:
     return Number.isFinite(fallback) ? Math.max(0, nowMs - fallback) : 0;
   }
 
-  let total = 0;
-  let segStart: number | null = timed[0].ms;
-  let lastMs = timed[0].ms;
+  return sumEventSpan(timed, running, nowMs, article.updatedAt);
+}
 
-  for (let i = 1; i < timed.length; i += 1) {
-    const { event, ms } = timed[i];
-    if (segStart === null) {
-      segStart = ms;
-    } else if (event.node === "error") {
-      total += Math.max(0, ms - segStart);
-      segStart = null;
-    }
-    lastMs = ms;
+export function computeTotalElapsedMs(article: Article | undefined, running: boolean, nowMs: number): number | null {
+  if (!article) return null;
+  const groups = new Map<string, { event: Article["trace"][number]; ms: number }[]>();
+  for (const event of article.trace) {
+    if (!event.at) continue;
+    const ms = Date.parse(event.at);
+    if (!Number.isFinite(ms)) continue;
+    const key = event.activityId || "__default__";
+    const bucket = groups.get(key);
+    if (bucket) bucket.push({ event, ms });
+    else groups.set(key, [{ event, ms }]);
   }
 
-  if (running) {
-    const activeSince = segStart ?? lastMs;
-    total += Math.max(0, nowMs - activeSince);
-  } else if (segStart !== null) {
-    const updatedMs = Date.parse(article.updatedAt);
-    const endMs =
-      Number.isFinite(updatedMs) && updatedMs >= lastMs && updatedMs - lastMs < 60_000
-        ? updatedMs
-        : lastMs;
-    total += Math.max(0, endMs - segStart);
+  if (!groups.size) {
+    if (!running) return null;
+    const fallback = Date.parse(article.activeActivity?.at || article.updatedAt || article.createdAt);
+    return Number.isFinite(fallback) ? Math.max(0, nowMs - fallback) : 0;
+  }
+
+  const keys = Array.from(groups.keys());
+  const latestKey = article.activityId && groups.has(article.activityId)
+    ? article.activityId
+    : keys[keys.length - 1];
+  let total = 0;
+
+  for (const [key, items] of groups.entries()) {
+    items.sort((a, b) => a.ms - b.ms);
+    const isCurrent = key === latestKey;
+    total += sumEventSpan(items, running && isCurrent, nowMs, isCurrent ? article.updatedAt : undefined);
+  }
+
+  if (running && article.activityId && !groups.has(article.activityId)) {
+    const fallback = Date.parse(article.activeActivity?.at || article.updatedAt);
+    if (Number.isFinite(fallback)) total += Math.max(0, nowMs - fallback);
   }
 
   return total;
 }
 
-function formatElapsed(ms: number): string {
+export function formatElapsed(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
@@ -96,7 +150,7 @@ export default function ArticleWorkflow({
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [running, article?.id, article?.activityId]);
-  const elapsedMs = computeElapsedMs(article, running, nowMs);
+  const elapsedMs = computeRunElapsedMs(article, running, nowMs);
   const isAI = article?.engine !== "demo";
   const active = activeArticleAgents(article, running);
   const events = article?.trace.filter((event) => !article.activityId || event.activityId === article.activityId) ?? [];
@@ -185,11 +239,15 @@ export default function ArticleWorkflow({
         {elapsedMs !== null && (
           <span
             className={`agent-workflow-timer${running ? " is-running" : ""}`}
-            title={running ? "Thời gian đang xử lý" : "Tổng thời gian xử lý"}
-            aria-label={`Thời gian xử lý ${formatElapsed(elapsedMs)}`}
+            title={
+              running
+                ? "Thời gian của lượt chạy hiện tại (tự tính lại từ 0 mỗi khi chạy mới hoặc kiểm chứng lại)"
+                : "Thời gian của lượt chạy gần nhất (tự tính lại từ 0 mỗi khi chạy mới hoặc kiểm chứng lại)"
+            }
+            aria-label={`${running ? "Thời gian lượt hiện tại" : "Thời gian lượt gần nhất"} ${formatElapsed(elapsedMs)}`}
           >
             <Clock size={12} aria-hidden="true" />
-            <span>{formatElapsed(elapsedMs)}</span>
+            <span>{running ? "Lượt này" : "Lượt gần nhất"} {formatElapsed(elapsedMs)}</span>
           </span>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowRight,
   ArrowUp,
@@ -11,9 +12,8 @@ import {
   Loader2,
   Lock,
   MessageSquareText,
-  Search,
+  PanelLeftClose,
   Sparkles,
-  Tag,
   X,
 } from "lucide-react";
 import { api, currentNewsroomId } from "../../api";
@@ -27,6 +27,8 @@ import {
   useBackgroundPromptJob,
 } from "../prompt-generation/backgroundPromptJob";
 import { primePromptKeyCache } from "./ContentCalendar";
+import HomeMascotLounge from "./HomeMascotLounge";
+import { launchMascotsToArticle } from "./mascotFlight";
 import type { Article, Workspace } from "../../types";
 import "./article-composer.css";
 
@@ -67,7 +69,22 @@ export default function ArticleComposer({
   connected,
   newsroomId,
   embedded = false,
+  displayName,
+  role,
+  activeDrawer = null,
+  brandVoice,
+  brandAudience,
+  sourceCount,
+  calendarCount = 0,
+  runningCalendarCount = 0,
+  suggestionsOpen: controlledSuggestionsOpen,
+  suggestionsPortal,
+  onToggleSuggestions,
+  onCloseSuggestions,
+  mobileViewport = false,
   onCreated,
+  onOpenArticle,
+  onOpenCalendarList,
   onOpenSources,
   onOpenQuestions,
   onOpenCalendar,
@@ -77,7 +94,22 @@ export default function ArticleComposer({
   connected: boolean;
   newsroomId?: string;
   embedded?: boolean;
+  displayName?: string;
+  role?: string;
+  activeDrawer?: "suggestions" | "profile" | "activity" | "calendar" | null;
+  brandVoice?: string;
+  brandAudience?: string;
+  sourceCount?: number;
+  calendarCount?: number;
+  runningCalendarCount?: number;
+  suggestionsOpen?: boolean;
+  suggestionsPortal?: HTMLElement | null;
+  onToggleSuggestions?: () => void;
+  onCloseSuggestions?: () => void;
+  mobileViewport?: boolean;
   onCreated: (article: Article) => void;
+  onOpenArticle?: (articleId: string) => void;
+  onOpenCalendarList?: () => void;
   onOpenSources: () => void;
   onOpenQuestions: () => void;
   onOpenCalendar?: () => void;
@@ -87,23 +119,33 @@ export default function ArticleComposer({
   const [intent, setIntent] = useState<IntentId>("informational");
   const [intentOpen, setIntentOpen] = useState(false);
   const [selectedTopic, setSelectedTopic] = useState("");
-  const [topicOpen, setTopicOpen] = useState(false);
+  const [expandedTopics, setExpandedTopics] = useState<Set<string>>(() => new Set());
+  const [localSuggestionsOpen, setLocalSuggestionsOpen] = useState(false);
   const [pickedPromptId, setPickedPromptId] = useState("");
   const [additionalPromptIds, setAdditionalPromptIds] = useState<string[]>([]);
   const [showTargetPreview, setShowTargetPreview] = useState(false);
-  const [promptSearch, setPromptSearch] = useState("");
-  const [showAllPrompts, setShowAllPrompts] = useState(false);
-  const [browseOpen, setBrowseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [allPrompts, setAllPrompts] = useState<SavedPrompt[]>([]);
   const [availableTopics, setAvailableTopics] = useState<string[]>([]);
   const intentRef = useRef<HTMLDivElement>(null);
-  const topicRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
   const targetButtonRef = useRef<HTMLButtonElement>(null);
   const targetPopoverRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const isControlledSuggestions = typeof controlledSuggestionsOpen === "boolean" && Boolean(onToggleSuggestions);
+  const suggestionsOpen = isControlledSuggestions ? controlledSuggestionsOpen : localSuggestionsOpen;
+  const toggleSuggestions = () => {
+    setIntentOpen(false);
+    setShowTargetPreview(false);
+    if (isControlledSuggestions) onToggleSuggestions?.();
+    else setLocalSuggestionsOpen((open) => !open);
+  };
+  const closeSuggestions = () => {
+    if (isControlledSuggestions) onCloseSuggestions?.();
+    else setLocalSuggestionsOpen(false);
+  };
 
   const sourceReady = !!data.research?.configured;
   const aiReady = !!data.ai?.configured;
@@ -118,13 +160,10 @@ export default function ArticleComposer({
   }, [dirty, onDirtyChange]);
 
   useEffect(() => {
-    if (!intentOpen && !topicOpen && !showTargetPreview) return;
+    if (!intentOpen && !showTargetPreview) return;
     const onPointerDown = (event: PointerEvent) => {
       if (intentOpen && intentRef.current && !intentRef.current.contains(event.target as Node)) {
         setIntentOpen(false);
-      }
-      if (topicOpen && topicRef.current && !topicRef.current.contains(event.target as Node)) {
-        setTopicOpen(false);
       }
       if (showTargetPreview && targetRef.current && !targetRef.current.contains(event.target as Node)) {
         setShowTargetPreview(false);
@@ -136,7 +175,6 @@ export default function ArticleComposer({
           targetButtonRef.current?.focus();
         }
         setIntentOpen(false);
-        setTopicOpen(false);
         setShowTargetPreview(false);
       }
     };
@@ -146,7 +184,7 @@ export default function ArticleComposer({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [intentOpen, topicOpen, showTargetPreview]);
+  }, [intentOpen, showTargetPreview]);
 
   useLayoutEffect(() => {
     if (!showTargetPreview) return;
@@ -263,14 +301,32 @@ export default function ArticleComposer({
     return () => controller.abort();
   }, [data.brand.name, activeRoomId, promptReload]);
 
-  const topicCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const prompt of allPrompts) {
-      if (!prompt.topic) continue;
-      counts.set(prompt.topic, (counts.get(prompt.topic) ?? 0) + 1);
+  const topicGroups = useMemo(() => {
+    const byTopic = new Map<string, SavedPrompt[]>();
+    for (const topic of availableTopics) {
+      byTopic.set(topic, []);
     }
-    return counts;
-  }, [allPrompts]);
+    const uncategorized: SavedPrompt[] = [];
+    for (const prompt of allPrompts) {
+      if (prompt.topic) {
+        const list = byTopic.get(prompt.topic);
+        if (list) list.push(prompt);
+        else byTopic.set(prompt.topic, [prompt]);
+      } else {
+        uncategorized.push(prompt);
+      }
+    }
+    const groups: { key: string; label: string; prompts: SavedPrompt[] }[] = [];
+    for (const [topic, prompts] of byTopic.entries()) {
+      if (prompts.length > 0) {
+        groups.push({ key: topic, label: topic, prompts });
+      }
+    }
+    if (uncategorized.length > 0) {
+      groups.push({ key: "__other__", label: "Chủ đề khác", prompts: uncategorized });
+    }
+    return groups;
+  }, [allPrompts, availableTopics]);
 
   const linkedTargetPrompts = useMemo(() => {
     const picked = pickedPromptId
@@ -286,32 +342,13 @@ export default function ArticleComposer({
     item.id !== pickedPromptId && (!selectedTopic || item.topic === selectedTopic),
   );
 
-  const filteredPrompts = useMemo(() => {
-    const query = promptSearch.trim().toLowerCase();
-    return allPrompts.filter((item) => {
-      if (!showAllPrompts && selectedTopic && item.topic !== selectedTopic) return false;
-      if (query) {
-        const hay = `${item.text} ${item.topic || ""}`.toLowerCase();
-        if (!hay.includes(query)) return false;
-      }
-      return true;
+  function toggleTopicGroup(topicKey: string) {
+    setExpandedTopics((prev) => {
+      const next = new Set(prev);
+      if (next.has(topicKey)) next.delete(topicKey);
+      else next.add(topicKey);
+      return next;
     });
-  }, [allPrompts, promptSearch, selectedTopic, showAllPrompts]);
-
-  function selectTopicFromDropdown(nextTopic: string) {
-    const previousTopic = selectedTopic;
-    setSelectedTopic(nextTopic);
-    setPickedPromptId("");
-    setAdditionalPromptIds([]);
-    setShowAllPrompts(false);
-    setTopicOpen(false);
-    setError("");
-    if (nextTopic && (!title.trim() || title.trim() === previousTopic)) {
-      setTitle(nextTopic);
-    } else if (!nextTopic && title.trim() === previousTopic) {
-      setTitle("");
-    }
-    inputRef.current?.focus();
   }
 
   function pickPromptQuestion(item: SavedPrompt) {
@@ -321,6 +358,7 @@ export default function ArticleComposer({
     setSelectedTopic(item.topic || "");
     if (isValidIntent(item.intent)) setIntent(item.intent);
     setError("");
+    if (mobileViewport) closeSuggestions();
     inputRef.current?.focus();
   }
 
@@ -360,6 +398,7 @@ export default function ArticleComposer({
         }),
       });
       onDirtyChange?.(false);
+      launchMascotsToArticle();
       notifyToast({
         message: "Đã bắt đầu tạo bản thảo. Các bé đang tiếp nhận yêu cầu.",
         tone: "ok",
@@ -382,10 +421,93 @@ export default function ArticleComposer({
   const promptReady = allPrompts.length >= MIN_PROMPTS_TO_WRITE;
   const composerLocked = !promptReady;
   const canRunNow = !busy && connected && aiReady && sourceReady && promptReady && title.trim().length >= 8;
-  const displayedPrompts = browseOpen ? filteredPrompts : filteredPrompts.slice(0, 3);
+
+  const suggestionsPanelContent = promptReady ? (
+    <aside
+      id="workspace-home-suggestions"
+      className="workspace-home-profile is-side workspace-home-suggestions"
+      aria-labelledby="workspace-home-suggestions-title"
+    >
+      <div className="workspace-home-profile-top">
+        <h2 id="workspace-home-suggestions-title" className="workspace-home-section-label">
+          <Sparkles size={14} aria-hidden="true" />
+          <span>Gợi ý chủ đề</span>
+          <span className="home-suggestions-count">{allPrompts.length}</span>
+        </h2>
+        <button
+          type="button"
+          className="workspace-home-profile-close"
+          aria-label="Đóng gợi ý chủ đề"
+          title="Thu gọn"
+          onClick={closeSuggestions}
+        >
+          <PanelLeftClose size={15} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="home-suggestions-groups" role="list" aria-label="Danh sách chủ đề gợi ý">
+        {topicGroups.map((group) => {
+          const isOpen = expandedTopics.has(group.key);
+          const hasPicked = group.prompts.some((item) => item.id === pickedPromptId);
+          return (
+            <div
+              key={group.key}
+              role="listitem"
+              className={`home-suggestions-group${isOpen ? " is-open" : ""}${hasPicked ? " has-selected" : ""}`}
+            >
+              <button
+                type="button"
+                className="home-suggestions-group-toggle"
+                aria-expanded={isOpen}
+                onClick={() => toggleTopicGroup(group.key)}
+              >
+                <span className="home-suggestions-group-label">{group.label}</span>
+                <span className="home-suggestions-group-meta">
+                  <span className="home-suggestions-group-count">{group.prompts.length}</span>
+                  <ChevronDown size={14} className="home-suggestions-group-chevron" aria-hidden="true" />
+                </span>
+              </button>
+              <div className="home-suggestions-group-panel" inert={!isOpen}>
+                <div className="home-suggestions-group-inner">
+                  <ul className="home-suggestions-list">
+                    {group.prompts.map((item) => {
+                      const intentInfo = INTENT_OPTIONS.find((opt) => opt.id === item.intent);
+                      const active = pickedPromptId === item.id;
+                      return (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            className={`home-suggestions-item${active ? " is-selected" : ""}`}
+                            onClick={() => pickPromptQuestion(item)}
+                          >
+                            <span className="home-suggestions-item-copy">
+                              <strong>{item.text}</strong>
+                              {intentInfo && <small>{intentInfo.label}</small>}
+                            </span>
+                            {active ? (
+                              <Check size={14} aria-hidden="true" />
+                            ) : (
+                              <ArrowUpRight size={14} aria-hidden="true" />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </aside>
+  ) : null;
 
   return (
-    <div className={`composer-shell${embedded ? " is-embedded" : ""}${browseOpen ? " is-browsing" : ""}`}>
+    <div className={`composer-shell${embedded ? " is-embedded" : ""}`}>
+      {suggestionsPortal && suggestionsPanelContent
+        ? createPortal(suggestionsPanelContent, suggestionsPortal)
+        : null}
       <header className="composer-head">
         <h2>Bạn muốn viết về chủ đề gì?</h2>
         <p>
@@ -405,7 +527,6 @@ export default function ArticleComposer({
               aria-expanded={intentOpen}
               disabled={busy || composerLocked}
               onClick={() => {
-                setTopicOpen(false);
                 setIntentOpen((open) => !open);
               }}
             >
@@ -492,63 +613,23 @@ export default function ArticleComposer({
                 </span>
               </span>
             )}
-            {!composerLocked && availableTopics.length > 0 && (
-              <div className="composer-topic-picker" ref={topicRef}>
-                <button
-                  type="button"
-                  className={`composer-topic-btn${selectedTopic ? " is-selected" : ""}${topicOpen ? " is-open" : ""}`}
-                  aria-haspopup="menu"
-                  aria-expanded={topicOpen}
-                  aria-label="Chọn chủ đề trọng tâm"
-                  disabled={busy}
-                  onClick={() => {
-                    setIntentOpen(false);
-                    setShowTargetPreview(false);
-                    setTopicOpen((open) => !open);
-                  }}
-                >
-                  <Tag size={12} aria-hidden="true" />
-                  <span className="composer-topic-btn-label">
-                    {selectedTopic || "Tất cả chủ đề"}
-                  </span>
-                  <ChevronDown size={13} className="composer-intent-caret" aria-hidden="true" />
-                </button>
-                {topicOpen && (
-                  <div className="composer-topic-menu" role="menu" aria-label="Chọn chủ đề từ bộ câu hỏi">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={`composer-intent-option${!selectedTopic ? " is-active" : ""}`}
-                      onClick={() => selectTopicFromDropdown("")}
-                    >
-                      <span>
-                        <strong>Chủ đề tự nhập</strong>
-                        <small>Tự gõ chủ đề hoặc chọn bất kỳ câu hỏi nào bên dưới</small>
-                      </span>
-                      {!selectedTopic && <Check size={14} aria-hidden="true" />}
-                    </button>
-                    {availableTopics.map((topic) => {
-                      const active = topic === selectedTopic;
-                      const count = topicCounts.get(topic) ?? 0;
-                      return (
-                        <button
-                          key={topic}
-                          type="button"
-                          role="menuitem"
-                          className={`composer-intent-option${active ? " is-active" : ""}`}
-                          onClick={() => selectTopicFromDropdown(topic)}
-                        >
-                          <span>
-                            <strong>{topic}</strong>
-                            {count > 0 && <small>{count} câu hỏi khách hàng</small>}
-                          </span>
-                          {active && <Check size={14} aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+            {!composerLocked && allPrompts.length > 0 && (
+              <button
+                type="button"
+                className={`composer-topic-btn${suggestionsOpen ? " is-selected is-open" : ""}`}
+                aria-expanded={suggestionsOpen}
+                aria-controls="workspace-home-suggestions"
+                disabled={busy}
+                onClick={toggleSuggestions}
+              >
+                {suggestionsOpen ? (
+                  <PanelLeftClose size={13} aria-hidden="true" />
+                ) : (
+                  <Sparkles size={13} aria-hidden="true" />
                 )}
-              </div>
+                <span className="composer-topic-btn-label">Gợi ý chủ đề</span>
+                <span className="composer-topic-btn-count">{allPrompts.length}</span>
+              </button>
             )}
 
             {linkedTargetPrompts.length > 0 && (
@@ -562,7 +643,6 @@ export default function ArticleComposer({
                   aria-controls="composer-target-dialog"
                   onClick={() => {
                     setIntentOpen(false);
-                    setTopicOpen(false);
                     setShowTargetPreview((open) => !open);
                   }}
                   title="Chọn câu hỏi phụ cho bài viết"
@@ -670,116 +750,46 @@ export default function ArticleComposer({
         </div>
       )}
 
-      <section
-        className={`composer-suggestions${browseOpen ? " is-expanded" : " is-compact"}`}
-        aria-label="Chọn từ bộ câu hỏi khách hàng"
-      >
-        <div className="composer-suggestions-bar">
-          <div className="composer-suggestions-head">
-            <Sparkles size={13} aria-hidden="true" />
-            <span>
-              {promptReady
-                ? browseOpen
-                  ? `Bộ câu hỏi khách hàng (${filteredPrompts.length}/${allPrompts.length})`
-                  : selectedTopic
-                    ? `Gợi ý trong chủ đề (${filteredPrompts.length} câu)`
-                    : "Gợi ý từ bộ câu hỏi khách hàng"
-                : "Chuẩn bị trước khi tạo bài viết"}
-            </span>
-          </div>
-
-          {promptReady && (
-            <div className="composer-suggestions-tools">
-              {browseOpen && selectedTopic && (
-                <button
-                  type="button"
-                  className={`composer-filter-toggle${showAllPrompts ? " is-active" : ""}`}
-                  onClick={() => setShowAllPrompts((value) => !value)}
-                >
-                  {showAllPrompts ? "Đang xem tất cả" : `Xem cả ${allPrompts.length} câu`}
-                </button>
-              )}
-              {browseOpen && (
-                <label className="composer-search-box">
-                  <Search size={13} aria-hidden="true" />
-                  <input
-                    type="search"
-                    value={promptSearch}
-                    onChange={(event) => setPromptSearch(event.target.value)}
-                    placeholder="Lọc câu hỏi…"
-                    aria-label="Lọc câu hỏi khách hàng"
-                  />
-                </label>
-              )}
-              {allPrompts.length > 3 && (
-                <button
-                  type="button"
-                  className="composer-browse-toggle"
-                  aria-expanded={browseOpen}
-                  onClick={() => {
-                    setBrowseOpen((open) => {
-                      if (open) setPromptSearch("");
-                      return !open;
-                    });
-                  }}
-                >
-                  {browseOpen ? "Thu gọn" : `Xem tất cả (${allPrompts.length})`}
-                </button>
-              )}
-            </div>
-          )}
+      {!suggestionsPortal && suggestionsOpen && suggestionsPanelContent && (
+        <div className="composer-inline-suggestions">
+          {suggestionsPanelContent}
         </div>
+      )}
 
-        {promptReady ? (
-          displayedPrompts.length > 0 ? (
-            <ul className={`composer-suggestion-list${browseOpen ? " is-scrollable" : " is-quiet"}`}>
-              {displayedPrompts.map((item) => {
-                const intentInfo = INTENT_OPTIONS.find((opt) => opt.id === item.intent);
-                const active = pickedPromptId === item.id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      className={`composer-suggestion-item${active ? " is-selected" : ""}`}
-                      onClick={() => pickPromptQuestion(item)}
-                    >
-                      <span className="composer-suggestion-copy">
-                        <strong>{item.text}</strong>
-                        {browseOpen && (item.topic || intentInfo) && (
-                          <small>
-                            {[item.topic, intentInfo?.label].filter(Boolean).join("; ")}
-                          </small>
-                        )}
-                      </span>
-                      {active ? (
-                        <Check size={14} aria-hidden="true" />
-                      ) : (
-                        <ArrowUpRight size={14} aria-hidden="true" />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="composer-suggestion-empty">
-              <div className="composer-suggestion-empty-copy">
-                <strong>Không có câu hỏi khớp bộ lọc hiện tại</strong>
-                <p>Xóa từ khóa tìm kiếm hoặc xem toàn bộ {allPrompts.length} câu hỏi đã tạo.</p>
-              </div>
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => {
-                  setPromptSearch("");
-                  setShowAllPrompts(true);
-                }}
-              >
-                Xem tất cả ({allPrompts.length})
-              </button>
+      {embedded && promptReady && (
+        <HomeMascotLounge
+          displayName={displayName}
+          brandName={brandName}
+          brandVoice={brandVoice ?? data.brand.voice}
+          brandAudience={brandAudience ?? data.brand.audience}
+          sourceCount={sourceCount ?? data.sourceMembershipCount ?? data.sources.length}
+          calendarCount={calendarCount}
+          runningCalendarCount={runningCalendarCount}
+          activeDrawer={activeDrawer}
+          newsroomId={activeRoomId ?? undefined}
+          articles={data.articles}
+          samplePrompts={allPrompts}
+          draftingTitle={title}
+          aiConfigured={aiReady}
+          connected={connected}
+          role={role}
+          onOpenArticle={onOpenArticle}
+          onOpenCalendarList={onOpenCalendarList}
+          onPickPrompt={pickPromptQuestion}
+        />
+      )}
+
+      {!promptReady && (
+        <section
+          className="composer-suggestions is-compact"
+          aria-label="Chuẩn bị trước khi tạo bài viết"
+        >
+          <div className="composer-suggestions-bar">
+            <div className="composer-suggestions-head">
+              <Sparkles size={13} aria-hidden="true" />
+              <span>Chuẩn bị trước khi tạo bài viết</span>
             </div>
-          )
-        ) : (
+          </div>
           <div className="composer-waiting-stack">
             <div className="composer-suggestion-empty">
               <span className="composer-suggestion-icon" aria-hidden="true">
@@ -866,8 +876,8 @@ export default function ArticleComposer({
               </div>
             )}
           </div>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }

@@ -38,10 +38,10 @@ export default function CheckDisclosure({ entries, current, claims, onLocate }: 
       {checked.map(claim => <details key={claim.id} className="activity-finding" data-agent="check">
         <summary><span className="activity-finding-summary"><span>{claim.text}</span>
           <span className="activity-finding-meta"><span data-passed={claim.verdict === "supported" || Boolean(claim.supervisorAccepted)}>
-            {claim.verdict === "supported" ? "Có bằng chứng" : claim.supervisorAccepted ? "Chấp nhận (hiển nhiên)" : claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ chứng cứ"}
+            {claim.verdict === "supported" ? "Có bằng chứng" : claim.supervisorAccepted ? "Suy luận hợp lệ" : claim.verdict === "contradicted" ? "Mâu thuẫn với nguồn" : "Chưa đủ chứng cứ"}
           </span></span></span></summary>
         <div className="activity-finding-detail"><p>{claim.explanation}</p>
-          {claim.supervisorAccepted && claim.supervisorAcceptReason && <p>Bé Lứt: {claim.supervisorAcceptReason}</p>}
+          {claim.supervisorAccepted && claim.supervisorAcceptReason && <p>Bé Đậu (Suy luận hợp lệ): {claim.supervisorAcceptReason}</p>}
           {claim.suggestedCorrection && <p>{claim.suggestedCorrection}</p>}
           {claim.location?.path && <button type="button" className="text-link" onClick={() => onLocate(claim.location!.path.split(".sentence.")[0])}>Tới câu trong bài</button>}
         </div>
