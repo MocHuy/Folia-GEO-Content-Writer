@@ -1,4 +1,5 @@
 """Bounded model-assisted review; judgments are not independent ground truth."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import unicodedata
@@ -130,19 +131,54 @@ bằng tiếng Việt: chỗ sai cụ thể trong câu (từ, cụm từ hay ti�
 Chỉ JSON theo schema; đánh giá này là tự động, không chứng nhận tuyệt đối.''' + '\n' + INTENT_POLICY
 
 
-def review_candidates(brand, kept, batch, client):
-    """Review once more when a reply cannot be read (run 12/12/2026, fix-r1 narrow: one unreadable
-    review of 30 rows stopped the whole set). A second failure still fails closed."""
-    result = _review_once(brand, kept, batch, client)
+def _review_with_retry(brand, kept, chunk, client, *, selected_topics=None, prechecked=None):
+    result = _review_once(brand, kept, chunk, client, selected_topics=selected_topics, prechecked=prechecked)
     if result['error'] and result['error']['code'] == 'review_failed':
-        retry = _review_once(brand, kept, batch, client)
+        retry = _review_once(brand, kept, chunk, client, selected_topics=selected_topics, prechecked=prechecked)
         retry['calls'] += result['calls']
         retry['retried_after'] = result['error'].get('cause')
         return retry
     return result
 
 
-def _review_once(brand, kept, batch, client):
+def review_candidates(brand, kept, batch, client, *, batch_size=None):
+    """Review once more when a reply cannot be read (run 12/12/2026, fix-r1 narrow: one unreadable
+    review of 30 rows stopped the whole set). A second failure still fails closed."""
+    if not batch_size or len(batch) <= batch_size or client is None:
+        return _review_with_retry(brand, kept, batch, client)
+    selected_topics = sorted({row['topic'] for row in [*kept, *batch] if row.get('topic')})
+    checked_all = with_spelling_checks(batch, brand['attributes'], kept,
+                                       [row['topic'] for row in [*kept, *batch] if row.get('topic')])
+    chunks = [(batch[i:i + batch_size], checked_all[i:i + batch_size]) for i in range(0, len(batch), batch_size)]
+    with ThreadPoolExecutor(max_workers=min(3, len(chunks)), thread_name_prefix='prompt-quality') as pool:
+        parts = list(pool.map(
+            lambda pair: _review_with_retry(brand, kept, pair[0], client,
+                                            selected_topics=selected_topics, prechecked=pair[1]),
+            chunks,
+        ))
+    origin = 'fixture' if getattr(client, 'origin', None) == 'fixture' else 'model_assisted'
+    calls = sum(p['calls'] for p in parts)
+    usages = [p['usage'] for p in parts if isinstance(p.get('usage'), dict)]
+    merged_usage = ({k: sum(u.get(k, 0) for u in usages) for k in ('inputTokens', 'outputTokens', 'totalTokens')
+                     if any(k in u for u in usages)} if usages else None)
+    failed = next((p for p in parts if p.get('error')), None)
+    if failed is not None:
+        return dict(status='needs_review', origin=origin, calls=calls, usage=merged_usage,
+                    judgments=[], accepted_ids=[], rejected_ids=[], uncertain_ids=[],
+                    error=failed['error'], max_output_tokens=max(p['max_output_tokens'] for p in parts))
+    judgments = [j for p in parts for j in p['judgments']]
+    accepted_ids = [i for p in parts for i in p['accepted_ids']]
+    rejected_ids = [i for p in parts for i in p['rejected_ids']]
+    uncertain_ids = [i for p in parts for i in p['uncertain_ids']]
+    values = [j[k] for j in judgments for k in CRITERIA]
+    status = 'rejected' if 'fail' in values else 'needs_review' if 'uncertain' in values else 'accepted'
+    return dict(status=status, origin=origin, calls=calls, usage=merged_usage,
+                judgments=judgments, accepted_ids=accepted_ids, rejected_ids=rejected_ids,
+                uncertain_ids=uncertain_ids, error=None,
+                max_output_tokens=max(p['max_output_tokens'] for p in parts))
+
+
+def _review_once(brand, kept, batch, client, *, selected_topics=None, prechecked=None):
     base = dict(status='needs_review', origin='model_assisted', calls=0, usage=None,
                 judgments=[], accepted_ids=[], rejected_ids=[], uncertain_ids=[],
                 error=None, max_output_tokens=min(5000, max(800, len(batch)*170)))
@@ -158,11 +194,13 @@ def _review_once(brand, kept, batch, client):
                      'reason': {'type': 'string', 'maxLength': 2000}})}})
     base['calls'] = 1
     try:
+        topics_list = selected_topics if selected_topics is not None else sorted({row['topic'] for row in [*kept, *batch] if row.get('topic')})
+        candidates_payload = prechecked if prechecked is not None else with_spelling_checks(
+            batch, brand['attributes'], kept, [row['topic'] for row in [*kept, *batch] if row.get('topic')])
         response = client.json(system=SYSTEM, user=json.dumps(dict(attributes=brand['attributes'],
-            selected_topics=sorted({row['topic'] for row in [*kept, *batch] if row.get('topic')}),
-            retained_prompts=kept,candidates=with_spelling_checks(batch, brand['attributes'], kept,
-                [row['topic'] for row in [*kept, *batch] if row.get('topic')])),ensure_ascii=False), schema=schema,
-            name='prompt_quality_review',maxTokens=base['max_output_tokens'])
+            selected_topics=topics_list,
+            retained_prompts=kept, candidates=candidates_payload), ensure_ascii=False), schema=schema,
+            name='prompt_quality_review', maxTokens=base['max_output_tokens'])
         data = response.get('data') if isinstance(response, dict) else None
         rows = data.get('judgments') if isinstance(data, dict) else None
         for row in rows if isinstance(rows, list) else []:

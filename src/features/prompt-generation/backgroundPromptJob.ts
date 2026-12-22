@@ -23,6 +23,9 @@ interface ServerPromptJob {
   profile: ProfileRef;
   promptCount?: number;
   inputKey?: string;
+  progress?: number;
+  statusLabel?: string;
+  subStage?: string;
   error?: string;
   failure?: PromptFailure;
   updatedAt: string;
@@ -131,7 +134,10 @@ function describe(job: ServerPromptJob): Pick<BackgroundPromptJob, "progress" | 
   const count = job.promptCount || 0;
   switch (job.phase) {
     case "activating": return { progress: 18, label: "Đang kích hoạt hồ sơ…" };
-    case "generating": return { progress: 45, label: `Đang sinh câu hỏi cho ${job.topics.length} chủ đề…` };
+    case "generating": return {
+      progress: typeof job.progress === "number" ? job.progress : 45,
+      label: job.statusLabel || `Đang sinh câu hỏi cho ${job.topics.length} chủ đề…`,
+    };
     case "deduping": return { progress: 80, label: count ? `Đang lọc trùng ${count} câu hỏi…` : "Đang lọc trùng câu hỏi…" };
     case "done": return { progress: 100, label: count ? `Đã lưu ${count} câu hỏi` : "Đã lưu bộ câu hỏi" };
     case "needs_review": return { progress: 100, label: "Cần rà soát lọc trùng" };

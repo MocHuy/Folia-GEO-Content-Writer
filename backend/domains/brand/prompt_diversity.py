@@ -604,7 +604,7 @@ def with_owner(aspect, owner, others):
     return text if plan_mentions(text, [owner], others=others) else text.rstrip(' .,;:?!') + ' của ' + owner
 
 
-def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=()):
+def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=(), skip_intent_review=False):
     number = {'slot': {'type': 'integer', 'minimum': 1, 'maximum': sum(PLAN_COUNTS.values())}}
     # With several topics each item first names the slot and topic it is written for.
     echo = len(topics) > 1
@@ -737,7 +737,7 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=
                       for number, used in strays.items()] + check_plan(slots)
             # A repaired slot can drift to another intent (fifth web run 10/12/2026). Once a repair
             # has run, review on every attempt; the cache keys on content, so unchanged slots are free.
-            if not issues or attempt >= 2:
+            if (not skip_intent_review) and (not issues or attempt >= 2):
                 review = review_intents(slots, client, intent_cache)
                 review_calls += review['calls']
                 if review['calls']:

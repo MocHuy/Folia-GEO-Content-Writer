@@ -1,5 +1,6 @@
 """Bounded same-answer review for embedding-shortlisted pairs."""
 import copy
+from concurrent.futures import ThreadPoolExecutor
 import json
 
 from ...contracts.brand_visibility import obj
@@ -68,7 +69,7 @@ def shortlist_pairs(rows, vectors, cosine, suggested, decided=(), same_task=lamb
     return list(chosen.values()), len(ordered)
 
 
-def review_pairs(rows, pairs, client, cache, *, personas=(), brand=None):
+def review_pairs(rows, pairs, client, cache, *, personas=(), brand=None, parallel=False):
     by_id = {row['id']: row for row in rows}
     # Recheck saved decisions too: a resumed run must obey the current guard.
     def guard(pair):
@@ -97,17 +98,13 @@ def review_pairs(rows, pairs, client, cache, *, personas=(), brand=None):
     pending = [pair for pair in pairs if (pair['left_id'], pair['right_id']) not in cache]
     result = dict(calls=0, judgments=[], usage=[], status='reviewed',
                   error=None, missing_pairs=[], origin='fixture' if getattr(client, 'origin', None) == 'fixture' else 'model_assisted')
-    for offset in range(0, len(pending), BATCH_SIZE):
-        batch = pending[offset:offset + BATCH_SIZE]
-        if client is None:
-            result['status'] = 'unavailable'
-            break
+
+    def _run_batch(batch):
         identifiers = [str(index) for index in range(len(batch))]
         schema = obj({'judgments': {'type': 'array', 'minItems': len(batch), 'maxItems': len(batch),
             'items': obj({'pair_id': {'type': 'string', 'enum': identifiers},
                           'verdict': {'type': 'string', 'enum': VERDICTS},
                           'reason': {'type': 'string', 'minLength': 1, 'maxLength': MODEL_REASON_LIMIT}})}})
-        result['calls'] += 1
         try:
             response = client.json(system=SYSTEM, user=json.dumps({'personas': list(personas), 'pairs': [
                 dict(pair_id=str(index), left=by_id[pair['left_id']], right=by_id[pair['right_id']])
@@ -118,22 +115,51 @@ def review_pairs(rows, pairs, client, cache, *, personas=(), brand=None):
             if {row['pair_id'] for row in judgments} != set(identifiers):
                 raise ProviderError('invalid_pair_ids', 'Thiếu hoặc lặp mã cặp.',
                                     schema_issues=[dict(keyword='uniqueItems', path='/judgments')])
+            parsed = {}
             for row in judgments:
                 pair = batch[int(row['pair_id'])]
                 reason = row['reason'].strip() or row['reason']
                 clipped = {'reason_truncated': True} if len(reason) > REASON_LIMIT else {}
-                cache[pair['left_id'], pair['right_id']] = guard(dict(pair, verdict=row['verdict'],
+                parsed[pair['left_id'], pair['right_id']] = guard(dict(pair, verdict=row['verdict'],
                     reason=reason[:REASON_LIMIT - 1] + '…' if clipped else reason, **clipped,
                     **({'policy_revision': 2} if row['verdict'] == 'same_answer' else {})))
             usage = response.get('usage')
-            result['usage'].append({key: value for key, value in (usage or {}).items()
-                if key in ('inputTokens', 'outputTokens', 'totalTokens') and type(value) is int and value >= 0})
+            usage_clean = {key: value for key, value in (usage or {}).items()
+                if key in ('inputTokens', 'outputTokens', 'totalTokens') and type(value) is int and value >= 0}
+            return dict(ok=True, parsed=parsed, usage=usage_clean)
         except Exception as error:
-            result['error'] = dict(code=getattr(error, 'code', 'invalid_pair_review'),
-                                   http_status=getattr(error, 'http_status', None), batch_size=len(batch),
-                                   schema_issues=safe_schema_issues(getattr(error, 'schema_issues', []), schema))
-            result['status'] = 'failed'
-            break
+            return dict(ok=False, error=dict(
+                code=getattr(error, 'code', 'invalid_pair_review'),
+                http_status=getattr(error, 'http_status', None), batch_size=len(batch),
+                schema_issues=safe_schema_issues(getattr(error, 'schema_issues', []), schema)))
+
+    if pending and client is None:
+        result['status'] = 'unavailable'
+    elif pending and parallel and len(pending) > 6:
+        chunk_size = 6
+        batches = [pending[offset:offset + chunk_size] for offset in range(0, len(pending), chunk_size)]
+        with ThreadPoolExecutor(max_workers=min(3, len(batches)), thread_name_prefix='prompt-pairs') as pool:
+            outcomes = list(pool.map(_run_batch, batches))
+        for out in outcomes:
+            result['calls'] += 1
+            if out['ok']:
+                cache.update(out['parsed'])
+                result['usage'].append(out['usage'])
+            elif result['error'] is None:
+                result['error'] = out['error']
+                result['status'] = 'failed'
+    else:
+        for offset in range(0, len(pending), BATCH_SIZE):
+            batch = pending[offset:offset + BATCH_SIZE]
+            result['calls'] += 1
+            out = _run_batch(batch)
+            if out['ok']:
+                cache.update(out['parsed'])
+                result['usage'].append(out['usage'])
+            else:
+                result['error'] = out['error']
+                result['status'] = 'failed'
+                break
     result['judgments'] = [dict(pair, **{key: value for key, value in copy.deepcopy(cache[pair['left_id'], pair['right_id']]).items() if key not in pair}) for pair in pairs
                           if (pair['left_id'], pair['right_id']) in cache]
     result['missing_pairs'] = [dict(pair) for pair in pairs if (pair['left_id'], pair['right_id']) not in cache]

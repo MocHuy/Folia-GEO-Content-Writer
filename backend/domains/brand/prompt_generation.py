@@ -947,7 +947,13 @@ def check_prompt_set(value, brand, topics):
 
 
 def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_with_model=False, review_quality=False,
-                     avoid_buying=(), parallel_reviews=False):
+                     avoid_buying=(), parallel_reviews=False, fast_mode=False, on_stage=None):
+    def emit_stage(stage, pct, label):
+        if callable(on_stage):
+            try:
+                on_stage(stage, pct, label)
+            except Exception:
+                pass
     if type(max_repairs) is not int or not 0 <= max_repairs <= MAX_REPAIRS:
         raise PromptGenerationError('invalid_repair_limit', 'Số lần sửa phải là số nguyên 0-2.')
     # Work on snapshots so a caller/client cannot silently change the input mid-run.
@@ -962,9 +968,11 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
     diversity_plan = coverage_plan(context, topics)
     planning = dict(calls=0, repairs=0, usage=[])
     if plan_with_model:
+        emit_stage('planning', 24, f'Đang lập kế hoạch 30 câu hỏi cho {len(topics)} chủ đề…')
         try:
             diversity_plan, planning = model_coverage_plan(context, topics, client, max_repairs=max_repairs,
-                                                           avoid_buying=avoid_buying)
+                                                           avoid_buying=avoid_buying,
+                                                           skip_intent_review=fast_mode)
         except CoveragePlanError as error:
             details = {}
             if error.provider_error:
@@ -1218,14 +1226,60 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
         standing = None
         try:
             system = RATIO_REPAIR_SYSTEM if targets else SYSTEM
+            if attempt == 1 and not targets:
+                emit_stage('writing', 44, f'Đang sinh 30 câu hỏi cho {len(topics)} chủ đề…')
+            elif targets:
+                emit_stage('repairing', 72, f'Đang tinh chỉnh {len(targets)} câu hỏi chưa đạt…')
 
             def call_model():
                 return client.json(system=system + '\n' + INTENT_POLICY if plan_with_model else system, user=user,
                                    schema=copy.deepcopy(request_schema),
                                    name='brand_prompt_replacements' if targets else 'brand_prompt_set',
                                    maxTokens=min(4000, max(1000, len(targets) * 350)) if targets else 12000)
+
+            def call_initial_parallel():
+                from backend.contracts.llm_contracts import validate as _validate
+                chunk_size = 10
+                chunks = [diversity_plan[i:i + chunk_size] for i in range(0, len(diversity_plan), chunk_size)]
+                sys_prompt = system + '\n' + INTENT_POLICY
+
+                def run_chunk(chunk_slots):
+                    chunk_schema = copy.deepcopy(request_schema)
+                    chunk_schema['properties']['prompts'].update(minItems=len(chunk_slots), maxItems=len(chunk_slots))
+                    chunk_payload = dict(payload, coverage_plan=chunk_slots)
+                    res = client.json(
+                        system=sys_prompt,
+                        user=json.dumps(chunk_payload, ensure_ascii=False),
+                        schema=chunk_schema,
+                        name='brand_prompt_set',
+                        maxTokens=min(5500, max(2500, len(chunk_slots) * 420)),
+                    )
+                    if not isinstance(res, dict) or 'data' not in res:
+                        raise ProviderError('invalid_response', 'Invalid client response')
+                    _validate(chunk_schema, res['data'])
+                    return res
+
+                with ThreadPoolExecutor(max_workers=min(3, len(chunks)), thread_name_prefix='prompt-gen') as pool:
+                    parts = list(pool.map(run_chunk, chunks))
+                merged_prompts = []
+                usages = []
+                for res in parts:
+                    if isinstance(res.get('usage'), dict):
+                        usages.append(res['usage'])
+                    for row in res['data']['prompts']:
+                        copied = copy.deepcopy(row)
+                        copied['id'] = f'p{len(merged_prompts) + 1:02d}'
+                        merged_prompts.append(copied)
+                merged_usage = ({k: sum(u.get(k, 0) for u in usages) for k in ('inputTokens', 'outputTokens', 'totalTokens')
+                                 if any(k in u for u in usages)} if usages else None)
+                return {'data': {'topics': topics, 'brand_profile': reference, 'prompts': merged_prompts},
+                        'usage': merged_usage}
+
+            use_parallel_gen = (
+                fast_mode and attempt == 1 and not targets and plan_with_model and len(diversity_plan) >= 20
+            )
             try:
-                response = call_model()
+                response = call_initial_parallel() if use_parallel_gen else call_model()
             except ProviderError as error:
                 # Run 12/12/2026 (fix-r1 full): one unreadable reply used a whole repair and the
                 # set failed. Unreadable output is resent once per run; it carries no feedback.
@@ -1295,24 +1349,26 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                                               value['prompts'][index]['id']) for index in repeated)
                 report['passed'] = not report['issues']
             can_review_intents = plan_with_model and all(i['code'] in REVIEWABLE_CODES for i in report['issues'])
+            review_batch = 10 if fast_mode else None
             prepared_intents = prepared_quality = None
             if parallel_reviews and can_review_intents and review_quality:
                 from .prompt_review import review_candidates
                 kept = [row for row in value['prompts'] if quality_key(row) in quality_accepted]
                 batch = [row for row in value['prompts'] if quality_key(row) not in quality_accepted]
                 if batch:
+                    emit_stage('reviewing', 62 if attempt == 1 else 76, 'Đang kiểm tra ý định và chất lượng câu hỏi…')
                     # Both readers see the same fixed candidate, not each other's judgments.
                     # Apply results and fail closed below in the original order. Only the
                     # intent worker owns intent_cache; quality_accepted is updated afterwards.
                     with ThreadPoolExecutor(max_workers=2, thread_name_prefix='prompt-review') as readers:
-                        intent_future = readers.submit(review_intents, value['prompts'], client, intent_cache)
-                        quality_future = readers.submit(review_candidates, dict(attributes=context), kept, batch, client)
+                        intent_future = readers.submit(review_intents, value['prompts'], client, intent_cache, batch_size=review_batch)
+                        quality_future = readers.submit(review_candidates, dict(attributes=context), kept, batch, client, batch_size=review_batch)
                         prepared_intents = intent_future.result()
                         prepared_quality = quality_future.result()
             if can_review_intents:
                 # Form issues are wording only: review intent in the same attempt so every issue is
                 # repaired together (web test 05/12/2026 found an intent mismatch only at the end).
-                latest_intent_review = prepared_intents if prepared_intents is not None else review_intents(value['prompts'], client, intent_cache)
+                latest_intent_review = prepared_intents if prepared_intents is not None else review_intents(value['prompts'], client, intent_cache, batch_size=review_batch)
                 intent_review_calls += latest_intent_review['calls']
                 if latest_intent_review['calls']:
                     usage.append(latest_intent_review['usage'])
@@ -1343,7 +1399,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 kept = [row for row in value['prompts'] if quality_key(row) in quality_accepted]
                 batch = [row for row in value['prompts'] if quality_key(row) not in quality_accepted]
                 if batch:
-                    latest_quality_review = prepared_quality if prepared_quality is not None else review_candidates(dict(attributes=context), kept, batch, client)
+                    latest_quality_review = prepared_quality if prepared_quality is not None else review_candidates(dict(attributes=context), kept, batch, client, batch_size=review_batch)
                     usage.append(latest_quality_review.get('usage'))
                     if latest_quality_review['error']:
                         report['quality_review'] = copy.deepcopy(latest_quality_review)
@@ -1376,7 +1432,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 report['passed'] = not report['issues']
             issues = report['issues']
             if not issues:
-                if plan_with_model and review_quality and max_repairs:
+                if plan_with_model and review_quality and max_repairs and not fast_mode:
                     settle_borderline_intents()
                 return passed_result()
         except PromptGenerationError:

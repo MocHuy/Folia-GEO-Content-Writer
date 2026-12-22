@@ -116,3 +116,62 @@ def test_background_job_enables_parallel_readers_and_saves_only_the_accepted_set
     assert len(saved) == len(runs) == 1
     assert len(saved[0]['prompt_set']['prompts']) == 30
     assert runs[0]['input_key'] == 'accepted-questions'
+
+
+def test_parallel_batch_chunking_for_intents_quality_and_pairs():
+    from backend.domains.brand.prompt_intent import review_intents
+    from backend.domains.brand.prompt_review import review_candidates
+    from backend.domains.brand.prompt_pair_review import review_pairs
+
+    rows = [
+        {'id': f'p{i + 1:02d}', 'text': f'Pha cà phê phin câu số {i + 1} thế nào?',
+         'intent': 'informational', 'topic': 'Pha cà phê phin', 'persona': 'persona-1'}
+        for i in range(25)
+    ]
+
+    class BatchStub:
+        def __init__(self):
+            self.calls = []
+            self._lock = threading.Lock()
+
+        def json(self, *, system, user, schema, name, maxTokens):
+            payload = json.loads(user)
+            with self._lock:
+                self.calls.append((name, len(payload.get('items') or payload.get('candidates') or payload.get('pairs') or [])))
+            if name == 'prompt_intent_review':
+                items = payload['items']
+                return {
+                    'data': {'judgments': [{'item': it['item'], 'observed_intent': 'informational', 'reason': 'Hỏi cách pha.'} for it in items]},
+                    'usage': {'inputTokens': 100, 'outputTokens': 50, 'totalTokens': 150},
+                }
+            if name == 'prompt_quality_review':
+                cands = payload['candidates']
+                return {
+                    'data': {'judgments': [
+                        {'id': c['id'], 'observed_intent': 'informational', 'intent': 'pass',
+                         'natural_clear': 'pass', 'useful_on_topic': 'pass',
+                         'grounded_presuppositions': 'pass', 'reason': ''}
+                        for c in cands
+                    ]},
+                    'usage': {'inputTokens': 100, 'outputTokens': 50, 'totalTokens': 150},
+                }
+            if name == 'prompt_pair_review':
+                pairs = payload['pairs']
+                return {
+                    'data': {'judgments': [{'pair_id': p['pair_id'], 'verdict': 'different_answers', 'reason': 'Khác mục tiêu.'} for p in pairs]},
+                    'usage': {'inputTokens': 100, 'outputTokens': 50, 'totalTokens': 150},
+                }
+            raise AssertionError(name)
+
+    stub = BatchStub()
+    cache = {}
+    res_i = review_intents(rows, stub, cache, batch_size=10)
+    assert res_i['error'] is None and res_i['calls'] == 3 and len(res_i['judgments']) == 25
+
+    res_q = review_candidates({'attributes': {'name': 'Cà Phê', 'aliases': [], 'products': [], 'competitors': []}}, [], rows, stub, batch_size=10)
+    assert res_q['error'] is None and res_q['calls'] == 3 and len(res_q['accepted_ids']) == 25
+
+    pairs = [{'left_id': f'p{i + 1:02d}', 'right_id': f'p{i + 2:02d}', 'similarity': 0.85} for i in range(14)]
+    pair_cache = {}
+    res_p = review_pairs(rows, pairs, stub, pair_cache, parallel=True)
+    assert res_p['status'] == 'reviewed' and res_p['calls'] == 3 and len(res_p['judgments']) == 14

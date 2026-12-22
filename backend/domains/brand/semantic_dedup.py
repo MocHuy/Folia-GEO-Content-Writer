@@ -383,7 +383,8 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                 cosine, pairs.get('review_pairs', []), pair_cache, same_task_pairs(brand))
             if selected:
                 review = review_pairs(rows, selected, review_client, pair_cache,
-                                      personas=brand['attributes']['personas'], brand=brand)
+                                      personas=brand['attributes']['personas'], brand=brand,
+                                      parallel=bool(getattr(review_client, 'base_url', None)))
                 report['pair_reviews'].append(dict(round=round_index, shortlisted_count=total_pairs, **review))
                 report['pair_review_calls'] += review['calls']
                 report['semantic_quality'] = 'model_assisted_bounded_review'

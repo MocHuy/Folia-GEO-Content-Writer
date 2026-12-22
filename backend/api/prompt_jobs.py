@@ -197,7 +197,8 @@ class PromptJobs:
         """The intent and quality readings B03 gives every question. Returns the accepted ones and feedback on the rest."""
         if not new:
             return [], []
-        intents = review_intents(new, client, {})
+        batch_sz = 10 if getattr(client, 'base_url', None) else None
+        intents = review_intents(new, client, {}, batch_size=batch_sz)
         if intents['error']:
             raise ApiError(502, 'Chưa kiểm tra được ý định của câu mới. Các câu trong bộ cũ vẫn nguyên vẹn.')
         feedback = [dict(id=new[row['index']]['id'], failed_checks=['intent'], uncertain_checks=[])
@@ -206,7 +207,7 @@ class PromptJobs:
         batch = [row for row in new if row['id'] not in wrong]
         if not batch:
             return [], feedback
-        review = review_candidates(dict(attributes=prepare_inputs(profile, topics)), rows, batch, client)
+        review = review_candidates(dict(attributes=prepare_inputs(profile, topics)), rows, batch, client, batch_size=batch_sz)
         if review['error']:
             raise ApiError(502, 'Chưa kiểm tra được chất lượng của câu mới. Các câu trong bộ cũ vẫn nguyên vẹn.')
         judged = {row['id']: row for row in review['judgments']}
@@ -249,8 +250,17 @@ class PromptJobs:
         avoid = []
         while True:
             try:
-                return generate_prompts(profile, job['topics'], self.client(), plan_with_model=True, review_quality=True,
-                                        avoid_buying=avoid, parallel_reviews=True)
+                client = self.client()
+                fast = bool(getattr(client, 'base_url', None))
+                return generate_prompts(
+                    profile, job['topics'], client,
+                    plan_with_model=True, review_quality=True,
+                    avoid_buying=avoid, parallel_reviews=True,
+                    fast_mode=fast,
+                    on_stage=lambda stage, pct, label: self.update(
+                        job, subStage=stage, progress=pct, statusLabel=label
+                    ),
+                )
             except PromptGenerationError as error:
                 failure = error.as_dict()
                 if not content_failure(failure) or job.get('restarts', 0) >= RESTARTS:
