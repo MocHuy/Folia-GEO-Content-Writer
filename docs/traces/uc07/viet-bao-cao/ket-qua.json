@@ -1,0 +1,405 @@
+{
+  "scenario": "more_negative_lower_rate",
+  "data": "câu trả lời mô phỏng, báo cáo do model thật viết",
+  "model": "solar-pro4",
+  "status": "completed",
+  "progress": {
+    "total": 36,
+    "succeeded": 36,
+    "failed": 0,
+    "pending": 0
+  },
+  "signals": [
+    "presence_up_negative_up"
+  ],
+  "tone": {
+    "before": {
+      "positive": 7,
+      "neutral": 0,
+      "negative": 2,
+      "unrated": 0,
+      "answers": 18,
+      "rated_answers": 9,
+      "positive_answers": 7,
+      "neutral_answers": 0,
+      "negative_answers": 2,
+      "rated": 9,
+      "negative_rate": 22.22222222222222
+    },
+    "after": {
+      "positive": 24,
+      "neutral": 0,
+      "negative": 3,
+      "unrated": 0,
+      "answers": 18,
+      "rated_answers": 15,
+      "positive_answers": 12,
+      "neutral_answers": 0,
+      "negative_answers": 3,
+      "rated": 27,
+      "negative_rate": 11.11111111111111
+    }
+  },
+  "charged_tokens": 40832,
+  "report": {
+    "mode": "agent",
+    "compared": false,
+    "state": "completed",
+    "charged": 40832,
+    "usage": {
+      "calls": 7,
+      "input_tokens": 37339,
+      "output_tokens": 3493,
+      "seconds": 42.2,
+      "cost": 0.007696649999999999
+    },
+    "first_draft_issues": 1,
+    "drafts": 2,
+    "issues": [
+      [
+        {
+          "code": "cause_against_evidence",
+          "message": "Câu \"AI dùng bài nhưng không nêu tên thương hiệu trong câu chứa thông tin, và có nhận xét tiêu cực có nguồn được trích ủng hộ.\" nói AI không nêu tên thương hiệu, nhưng câu trả lời có nhận xét tiêu cực đều nêu tên thương hiệu. Bỏ hẳn câu này, thay bằng nhận xét có trong câu trả lời đã dẫn. Câu trả lời p01 lượt 1 viết: \"Mộc Trà giao hàng chậm.\""
+        }
+      ],
+      []
+    ],
+    "issues_left": 0,
+    "dropped": [],
+    "agent": {
+      "steps": [
+        {
+          "turn": 1,
+          "by": "agent",
+          "tool": "load_skill",
+          "label": "Đọc skill",
+          "detail": "visibility-report",
+          "arguments": {
+            "name": "visibility-report"
+          },
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "Đã nạp"
+        },
+        {
+          "turn": 1,
+          "by": "agent",
+          "tool": "get_overview",
+          "label": "Xem tổng quan",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "36/36 lượt đã đo"
+        },
+        {
+          "turn": 2,
+          "by": "agent",
+          "tool": "get_metrics",
+          "label": "Đọc 5 chỉ số",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "Lượt nhắc 0,5 ở kho Trước, 1,5 ở kho Sau"
+        },
+        {
+          "turn": 2,
+          "by": "agent",
+          "tool": "get_signals",
+          "label": "Đọc chiều các chỉ số",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "1 cặp chỉ số ngược chiều"
+        },
+        {
+          "turn": 2,
+          "by": "agent",
+          "tool": "get_question_groups",
+          "label": "Đọc nhóm câu hỏi",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "1 nhóm"
+        },
+        {
+          "turn": 2,
+          "by": "agent",
+          "tool": "find_examples",
+          "label": "Tìm ví dụ",
+          "detail": "Đã cải thiện",
+          "arguments": {
+            "side": "improved"
+          },
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "2 ví dụ"
+        },
+        {
+          "turn": 2,
+          "by": "agent",
+          "tool": "find_examples",
+          "label": "Tìm ví dụ",
+          "detail": "Chưa cải thiện",
+          "arguments": {
+            "side": "unimproved"
+          },
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "1 ví dụ"
+        },
+        {
+          "turn": 3,
+          "by": "agent",
+          "tool": "find_silent_questions",
+          "label": "Tìm câu chưa nhắc thương hiệu",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "1 câu"
+        },
+        {
+          "turn": 3,
+          "by": "agent",
+          "tool": "find_tone_evidence",
+          "label": "Tìm câu trả lời tiêu cực",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "5 câu trả lời"
+        },
+        {
+          "turn": 3,
+          "by": "agent",
+          "tool": "search_article",
+          "label": "Tìm trong bài viết",
+          "detail": "trà pha tại nhà",
+          "arguments": {
+            "query": "trà pha tại nhà"
+          },
+          "status": "ok",
+          "attempts": 1,
+          "ms": 1,
+          "summary": "2 đoạn"
+        },
+        {
+          "turn": 4,
+          "by": "agent",
+          "tool": "read_answer",
+          "label": "Đọc câu trả lời",
+          "detail": "Câu p04, lượt 1, kho Sau",
+          "arguments": {
+            "corpus": "after",
+            "prompt_id": "p04",
+            "repeat": 1
+          },
+          "status": "ok",
+          "attempts": 1,
+          "ms": 2,
+          "summary": "46 ký tự"
+        },
+        {
+          "turn": 5,
+          "by": "agent",
+          "tool": "write_report",
+          "label": "Chuyển sang viết",
+          "detail": "",
+          "arguments": {},
+          "status": "ok",
+          "attempts": 1,
+          "ms": 0,
+          "summary": "Đã đọc đủ"
+        }
+      ],
+      "turns": 5,
+      "stopped": null,
+      "reasons": [
+        {
+          "turn": 1,
+          "text": "Mục tiêu là đo sự thay đổi nhắc thương hiệu, nhóm chưa cải thiện và gợi ý sửa bài. Skill visibility-report phù hợp nhất; cần xem tổng quan để biết dữ liệu còn thiếu."
+        },
+        {
+          "turn": 2,
+          "text": "Đã nạp skill visibility-report và xem tổng quan. Cần đọc 5 chỉ số, tín hiệu, nhóm câu hỏi, ví dụ, câu im và bài viết để đủ 8 phần báo cáo."
+        },
+        {
+          "turn": 3,
+          "text": "Cần đọc 3 phần còn thiếu: câu chưa nhắc thương hiệu, câu trả lời nhắc thương hiệu tiêu cực, và tìm trong bài xem đã có ý trả lời các câu AI không tìm thấy bài chưa."
+        },
+        {
+          "turn": 4,
+          "text": "Đã đọc đủ dữ liệu bắt buộc từ các công cụ trước. Chỉ cần đọc câu trả lời p04 để làm rõ ví dụ unimproved và câu chưa nhắc thương hiệu trước khi viết báo cáo."
+        },
+        {
+          "turn": 5,
+          "text": "Đã đọc đủ dữ liệu bắt buộc từ overview, metrics, signals, groups, examples, silent questions và tone evidence. Chỉ còn câu p04 đã đọc xong, không cần đọc thêm. Gọi chuyển sang viết để chuyển sang bước viết."
+        }
+      ],
+      "compactions": [
+        {
+          "turn": 2,
+          "tokens_before": 9217,
+          "tokens_after": 2582,
+          "issues": []
+        }
+      ],
+      "checks": [
+        {
+          "code": "skill",
+          "label": "Agent tự chọn đúng skill",
+          "passed": true
+        },
+        {
+          "code": "evidence",
+          "label": "Agent tự đọc đủ dữ liệu cần cho báo cáo",
+          "passed": true
+        },
+        {
+          "code": "permission",
+          "label": "Không công cụ nào ngoài danh sách được chạy",
+          "passed": true
+        },
+        {
+          "code": "handover",
+          "label": "Bàn giao sang bước viết đủ năm phần",
+          "passed": true
+        },
+        {
+          "code": "compaction",
+          "label": "Nén ngữ cảnh không mất thông tin",
+          "passed": true
+        },
+        {
+          "code": "figures",
+          "label": "Mọi bảng và con số khớp kết quả đo",
+          "passed": true
+        }
+      ]
+    },
+    "output": {
+      "conclusion": "Đây là phép đo mô phỏng. Đây là dữ liệu thử. Trên kho nguồn của tòa soạn, thương hiệu được nhắc nhiều hơn và có thêm lượt nhắc tiêu cực. Lượt nhắc thương hiệu trung bình mỗi câu trả lời tăng từ 0,5 lên 1,5; tỷ trọng lượt nhắc giữ ở 100%; sắc thái tăng từ 0,56 lên 0,6 nhưng độ dao động lớn; độ nổi bật tăng từ 0,5 lên 0,83. Nhóm câu hỏi chung tăng từ 9/18 lên 15/18 câu trả lời có nhắc thương hiệu.",
+      "groups": [
+        {
+          "after": "15/18",
+          "before": "9/18",
+          "group": "Câu hỏi chung"
+        }
+      ],
+      "improved": [
+        {
+          "comment": "Kho Trước không nhắc thương hiệu, kho Sau có nhắc. Câu trả lời ở kho Sau nhắc Mộc Trà giao hàng chậm, khác với câu trả lời ở kho Trước chỉ nói nên rửa dụng cụ và tráng ấm.",
+          "prompt_id": "p02",
+          "repeat": 1
+        }
+      ],
+      "limitations": [
+        "Đây là phép đo mô phỏng, không phải số đo trên dịch vụ AI thật.",
+        "Kho nguồn có 1 trang tự soạn.",
+        "Chỉ có 1 câu chưa nhắc thương hiệu, mẫu nhỏ.",
+        "Trích dẫn website thương hiệu chưa có dữ liệu ở cả hai kho."
+      ],
+      "metrics": [
+        {
+          "after": "1,5",
+          "before": "0,5",
+          "delta": "+1",
+          "metric": "brand_mentions",
+          "std_after": "0,58",
+          "std_before": "0"
+        },
+        {
+          "after": "Chưa có",
+          "before": "Chưa có",
+          "delta": "Chưa có",
+          "metric": "citation",
+          "std_after": "Chưa có",
+          "std_before": "Chưa có"
+        },
+        {
+          "after": "100",
+          "before": "100",
+          "delta": "0",
+          "metric": "share_of_voice",
+          "std_after": "0",
+          "std_before": "0"
+        },
+        {
+          "after": "0,6",
+          "before": "0,56",
+          "delta": "+0,04",
+          "metric": "sentiment",
+          "std_after": "0,69",
+          "std_before": "0,38"
+        },
+        {
+          "after": "0,83",
+          "before": "0,5",
+          "delta": "+0,33",
+          "metric": "prominence",
+          "std_after": "0",
+          "std_before": "0"
+        }
+      ],
+      "next_steps": [
+        "Giữ nguyên bộ câu hỏi này, model và kho nguồn để so cùng điều kiện, và thêm một bộ câu hỏi chưa dùng để sửa bài.",
+        "Sau khi sửa bài, đo cả hai bộ để so cùng điều kiện."
+      ],
+      "previous_run": [],
+      "previous_run_note": "",
+      "readings": [
+        {
+          "action": "Làm rõ điều kiện giao hàng và đối tượng phù hợp, thêm câu trả lời trực tiếp cho câu hỏi về dụng cụ cơ bản.",
+          "cause": "Câu trả lời có nhận xét tiêu cực đều nêu tên thương hiệu, ví dụ p01 lượt 1 viết: Mộc Trà giao hàng chậm. Chưa đủ bằng chứng để kết luận hình ảnh xấu hơn vì tỷ lệ tiêu cực giảm từ 22,22% xuống 11,11%.",
+          "evidence": [
+            {
+              "corpus": "after",
+              "prompt_id": "p01",
+              "repeat": 1
+            },
+            {
+              "corpus": "after",
+              "prompt_id": "p02",
+              "repeat": 1
+            },
+            {
+              "corpus": "after",
+              "prompt_id": "p06",
+              "repeat": 1
+            }
+          ],
+          "meaning": "Lượt nhắc tăng nhưng sắc thái đổi trong độ dao động và có thêm lượt nhắc tiêu cực. Chỉ số đi ngược là sắc thái và lượt nhắc tiêu cực tăng trong khi lượt nhắc tăng.",
+          "signal": "presence_up_negative_up"
+        }
+      ],
+      "scope": "Thương hiệu Mộc Trà. Đo 6 câu hỏi, mỗi câu 3 lượt ở mỗi kho, xong 36/36 lượt. Nguồn là kho nguồn của tòa soạn, 1 trang: 0 trang thu thập và 1 trang tự soạn. Kho Sau có thêm bài viết đang đo.",
+      "suggestions": [
+        {
+          "advice": "Bài chưa trả lời rõ ý đó, gợi ý viết câu trả lời trực tiếp cho người mới bắt đầu học pha trà từ bước nào. Chỗ cần thông tin mới thì người viết tự điền.",
+          "prompt_id": "p04",
+          "title": "Thêm câu trả lời trực tiếp cho người mới bắt đầu"
+        }
+      ],
+      "unimproved": [
+        {
+          "comment": "Câu trả lời ở kho Sau vẫn không nhắc thương hiệu. Câu trả lời chỉ nói nên rửa dụng cụ và tráng ấm trước khi pha trà, giống câu trả lời ở kho Trước.",
+          "prompt_id": "p04",
+          "repeat": 1
+        }
+      ]
+    }
+  }
+}

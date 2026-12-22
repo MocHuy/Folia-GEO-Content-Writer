@@ -1,6 +1,6 @@
 # Eval UC01 và UC07
 
-Cập nhật 12/12/2026. [Báo cáo UC01](../../docs/domains/01-brand-and-visibility/bao-cao-uc-01.md) và [UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md) trình bày yêu cầu đồ án, phần đã làm và việc còn lại. Thư mục này chứa dữ liệu evaluator, không phải nguồn đưa vào agent/retriever.
+Cập nhật 22/12/2026. [Báo cáo UC01](../../docs/domains/01-brand-and-visibility/bao-cao-uc-01.md) và [UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md) trình bày yêu cầu đồ án, phần đã làm và việc còn lại. Thư mục này chứa dữ liệu evaluator, không phải nguồn đưa vào agent/retriever.
 
 ## 1. Ba loại kiểm tra
 
@@ -23,9 +23,10 @@ Chỉ mở trang, lọc, tìm kiếm, chọn câu hoặc tải lại kết quả
 | [uc-07-mentions.json](uc-07-mentions.json) | Bộ 50 câu cũ kiểm riêng mention offline. Không dùng điểm bộ này thay điểm ba nhãn của bộ mới. |
 | [uc-07-mentions-extended.json](uc-07-mentions-extended.json) | 15 câu tự soạn ngày 18/12/2026 trên 4 thương hiệu: viết thường, không dấu, khác dấu, gõ sai dấu, tên viết tắt, tên rút gọn, tên trùng cụm từ thường, phủ định, sắc thái hỗn hợp. Soạn sau khi sửa bộ đếm nên không phải bộ kiểm mù. Đáp án theo cách người đọc hiểu, nên giữ cả ca code còn sai. `npm run eval` báo số ở mục `visibilityMentionsExtended`, không dùng làm điều kiện đạt: `correct` là code đếm mọi lượt, `certainOnly` chỉ đếm lượt viết hoa, `reachableByAgent` là số ca agent phân tích có thể sửa đúng mà không thêm lượt. Test chỉ báo lỗi khi có ca trượt mới ngoài x06, x07, x15. Agent phân tích chạy bằng model qua `python -m backend.tools.trials.uc07_extended_agent_trial --enable-provider --token-budget 60000`; thêm `--labelled-50` để chạy trên bộ 50 câu. |
 | [uc-07-retrieval-holdout.json](uc-07-retrieval-holdout.json) | 40 câu kiểm riêng bước tìm nguồn trên mini-web, kèm đoạn cần tìm. Không trùng 30 câu đã đo, không đưa vào runtime. |
-| [uc-01-replay.json](uc-01-replay.json) | Câu trả lời thật của model trong một lượt nghiệm thu ngày 18/12/2026, trước khi thử sửa lời dặn câu Tìm hiểu. Bản sửa đó đã hoàn lại vì ca food trượt và chưa có bằng chứng cải thiện; bản ghi theo lời dặn đã hoàn lại cất ở `.local/ra-soat/uc-01-replay-18-12-toi-loi-dan-moi.json`. `npm run eval` phát lại để chạy 5 tình huống UC01, thêm một lỗi tiêm có chủ đích (mọi câu gần trùng nhau, hệ thống phải dừng và không lưu), và chấm 40 câu ý định theo nhãn. Vector embedding dựng lại từ độ giống đã lưu của các cặp câu. Kết quả chấm code, không chấm model. `requestMatches` đếm lời gọi khớp hoàn toàn, khác lời dặn hệ thống, khác schema, khác model, khác nội dung và chưa đối chiếu được; bản ghi này thuộc loại cuối vì ghi trước khi có dấu vân tay. `rewordedRequests` khác 0 nghĩa là lời dặn đã đổi so với lượt ghi: ghi lại bằng `python -m backend.tools.evaluations.eval_uc01_replay <thư mục lượt chạy> <intent.json>`. |
+| [uc-01-replay.json](uc-01-replay.json) | Câu trả lời thật của model trong lượt chạy 5 kịch bản ngày 22/12/2026 sau khi sửa lỗi câu na ná nhau, đạt 5/5 (xem mục 4). `npm run eval` phát lại để chạy 5 tình huống UC01, thêm một lỗi tiêm có chủ đích (mọi câu gần trùng nhau, hệ thống phải dừng và không lưu), và chấm 40 câu ý định theo nhãn. Vector embedding dựng lại từ độ giống đã lưu của các cặp câu. Kết quả chấm code, không chấm model. `requestMatches` đếm lời gọi khớp hoàn toàn, khác lời dặn hệ thống, khác schema, khác model, khác nội dung và chưa đối chiếu được; bản ghi này có dấu vân tay nên mọi lời gọi đều khớp hoàn toàn khi lời dặn chưa đổi. `rewordedRequests` khác 0 nghĩa là lời dặn đã đổi so với lượt ghi: ghi lại bằng `python -m backend.tools.evaluations.eval_uc01_replay <thư mục lượt chạy> <intent.json>`. |
 | [uc-07-replay.json](uc-07-replay.json) | 25 câu trả lời thật của model ghi ngày 12/12/2026. `npm run eval` phát lại để chạy 6 tình huống UC07 mà không gọi model; kết quả chấm code, không chấm model. |
 | [uc-07-report-harness.json](uc-07-report-harness.json) | Số liệu 13 báo cáo thật ngày 13/12/2026, trước và sau khi agent tự đọc qua công cụ: lỗi từng bản nháp, token, thời gian, chi phí và các bước agent đã chọn. |
+| [uc-07-report-rounds.json](uc-07-report-rounds.json) | Số liệu 80 báo cáo thật ngày 22/12/2026 qua 10 đợt nâng harness: lượt đọc, công cụ gọi lại, lần nén, lỗi từng bản nháp, token, thời gian. `issues_with_final_checks` chấm lại mọi bản nháp bằng cùng bộ kiểm cuối. Kèm 2 báo cáo trên lần đo thật `fc261626`. Bộ kiểm được chỉnh trên 4 tình huống này nên không phải bộ kiểm mù. |
 | [acceptance-scenarios.json](acceptance-scenarios.json) | Kế hoạch 5 tình huống UC01 và 6 UC07, gồm đầu vào và expected checks. Đây không phải kết quả đã chạy. |
 | [uc01-multi-topic-scenarios.json](uc01-multi-topic-scenarios.json) | 4 tình huống UC01 trên nhiều ngành (cà phê, sửa xe đạp, đồ ăn làm quà, sổ tay), mỗi bộ 2 hoặc 3 chủ đề. Chạy bằng `--suite uc01-multi`; tách khỏi kịch bản nghiệm thu và không công bố. Đây không phải kết quả đã chạy. |
 | [Manifest mẫu](mini-web-manifest.example.json), [nhãn bẫy mẫu](mini-web-labels.example.json) | Khung bàn giao UC02; ví dụ rỗng không đủ điều kiện nghiệm thu. |
@@ -52,11 +53,16 @@ Kết quả mới nhất:
 | --- | --- | --- |
 | 40 câu ý định, 12/12/2026 | 39/40, 8.358 token | Model `solar-pro4`, nhãn đã kiểm chéo. |
 | 40 câu ý định, 18/12/2026 | 40/40, 8.263 token | Model `solar-pro4`, cùng chính sách ý định, `.local/kiem-thu-19-12/intent`. |
+| 40 câu ý định, 22/12/2026 | 40/40, 8.246 token | Model `solar-pro4`, `.local/uc01-22-12/intent`. |
+| 5 kịch bản UC01, 22/12/2026 | 9/10 ca qua 2 lượt, 514.128 token | Trần 150.000 token mỗi ca. Ca trượt: chèn lệnh, lượt 2; lượt rà ý định cuối đổi kết luận về 2 câu so sánh mà lúc sinh đã nhận là Tìm hiểu. `.local/uc01-22-12`. |
+| 5 kịch bản UC01 sau khi sửa câu na ná nhau, 22/12/2026 | 6/6 ca, 422.082 token | Mỗi kịch bản 1 lần, riêng ngành hẹp 2 lần, nên chưa đủ để so tỉ lệ đạt với dòng trên. Câu hỏi cách đo đường kính lỗ khuy ở ca ngành hẹp: 1 câu ở cả hai lượt, bản trước là 4 câu ở lượt 1 và 1 câu ở lượt 2. Lượt 1 vẫn còn một câu gần nghĩa về đo khoảng cách hai lỗ. `.local/uc01-doi-san-pham`. |
 | 5 kịch bản UC01, 12/12/2026 | 15/15 ca qua 3 lượt | Đo trước các chỗ sửa cuối ngày, xem [bảng hồi quy](../../docs/domains/01-brand-and-visibility/hoi-quy-uc01.md). |
 | 4 kịch bản nhiều chủ đề, 12/12/2026 | 11/12 ca qua 3 lượt | Như trên. |
 | 50 câu trả lời UC07, 12/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 50/50 sắc thái, 6.051 token | Chấm gộp 10 câu một lần. Nhãn đã kiểm chéo. Ngày 06/12/2026 sắc thái đạt 49/50. |
 | 50 câu trả lời UC07, 13/12/2026 | 50/50 nhắc, 50/50 trích dẫn, 46/50 sắc thái, 66.932 token | Từng câu qua agent phân tích, như lúc đo thật. |
 | 6 tình huống UC07, 12/12/2026 | 6/6, 141.977 token | Mini-web, có agent phân tích. Ngày 06/12/2026 đạt 6/6 trên nguồn kiểm soát. |
+| 6 tình huống UC07, 22/12/2026 | 6/6, 157.911 token | Code hiện tại, mini-web, có agent phân tích. Chạy tiếp sau khi tắt gọi đúng 12 lần cho 12 tác vụ. |
+| 30 câu UC07 Trước và Sau, 22/12/2026 | 180/180 tác vụ, lượt nhắc 0,07 lên 1,14, 964.662 token | Cùng bài, câu hỏi và nguồn với lần 12/12, code hiện tại. |
 | 30 câu UC07 Trước và Sau, 12/12/2026 | 180/180 tác vụ, lượt nhắc 0,19 lên 0,77 | Mini-web 86 trang, xem [báo cáo UC07](../../docs/domains/01-brand-and-visibility/bao-cao-uc-07.md). |
 
 Bảng dưới là kết quả cũ ngày 02/12/2026, giữ để so sánh.

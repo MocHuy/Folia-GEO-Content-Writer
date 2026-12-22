@@ -153,7 +153,9 @@ def test_words_quoted_from_an_answer_are_not_the_reports_own_claim(run):
     ("Tỷ lệ tiêu cực giảm.", False), ("Số lượt nhắc tiêu cực tăng từ 2 lên 3, nhưng tỷ lệ giảm từ 22,22% xuống 11,11%.", False),
     ("Lượt nhắc tiêu cực tăng, trong khi tỷ lệ tiêu cực giảm một nửa.", False), ("Tỷ lệ tiêu cực ở kho Sau bằng một nửa kho Trước.", False),
     ("Số lượt nhắc tiêu cực tăng nhưng chiếm tỷ trọng thấp hơn trong tổng số lượt nhắc đã được đánh giá.", False),
-    ("Tỷ lệ tiêu cực ở kho Trước là 22,22%, ở kho Sau là 11,11%.", False)])
+    ("Tỷ lệ tiêu cực ở kho Trước là 22,22%, ở kho Sau là 11,11%.", False),
+    # Real report 22/12/2026: the doubt is about the brand's image, the rate is its stated reason.
+    ("Chưa đủ bằng chứng để kết luận hình ảnh thương hiệu xấu hơn vì tỷ lệ tiêu cực giảm từ 22,22% xuống 11,11%.", False)])
 def test_a_rate_that_fell_must_be_told_not_only_named(run, text, kept):
     data, draft = run
     value = copy.deepcopy(draft)
@@ -230,14 +232,14 @@ def test_a_wrong_relation_is_sent_back_once_and_repaired(tmp_path):
     assert saved["review"] == [] and len(client.prompts) == 2 and "gấp đôi" not in str(printed(worker, job))
 
 
-def test_a_relation_still_wrong_after_the_repairs_is_kept_for_review(tmp_path):
+def test_a_relation_still_wrong_after_the_repairs_is_taken_out(tmp_path):
     client = Reporter([lambda out: {**out, "limitations": [*out["limitations"], WRONG.strip()]}] * 5)
     worker, clock, _, user, job = measured(tmp_path, client)
     saved = write(worker, job, user, clock)
-    assert [item["code"] for item in saved["review"]] == ["relation_claim"] and len(client.prompts) == 1 + report.MAX_REPAIRS
-    # What the page shows and what the PDF prints carry the same warning and the same words.
-    blocks = printed(worker, job)
-    assert WRONG.strip() in next(block[1] for block in blocks if block[0] == "list") and WRONG.strip() in saved["output"]["limitations"]
+    assert [item["code"] for item in saved["trace"]["rounds"][-1]["issues"]] == ["relation_claim"] and len(client.prompts) == 1 + report.MAX_REPAIRS
+    # The page and the PDF both go without the sentence, and the page names it.
+    assert saved["review"] == [] and saved["dropped"] == [WRONG.strip()]
+    assert WRONG.strip() not in str(printed(worker, job)) and WRONG.strip() not in saved["output"]["limitations"]
 
 
 def test_a_run_that_stopped_is_read_the_same_way(tmp_path):
@@ -248,3 +250,11 @@ def test_a_run_that_stopped_is_read_the_same_way(tmp_path):
     before = {item["code"] for item in report.verify(draft, data)}
     for text in ("Tỷ lệ tiêu cực ở kho Trước gấp đôi kho Sau.", "Số lượt nhắc tiêu cực tăng gấp đôi."):
         assert {item["code"] for item in report.verify(add(draft, text), data)} - before == {"relation_claim"}
+
+
+@pytest.mark.parametrize("times,right", [("cao hơn 9 lần", True), ("chỉ cao hơn 9 lần", True), ("gấp 9 lần", True), ("cao hơn 20 lần", False), ("gấp 3 lần", False)])
+def test_a_change_told_in_spreads_is_checked_against_the_spread(times, right):
+    """Real report 22/12/2026: 1,56 is over nine times 0,17, and the check read it as one store against the other."""
+    data = dict(metrics=[dict(metric="brand_mentions", before="0,12", after="1,68", delta="+1,56", std_before="0,04", std_after="0,17")], groups=[])
+    text = f"Độ lệch chuẩn lượt nhắc thương hiệu ở kho Sau là 0,17, chênh lệch +1,56 {times} độ lệch chuẩn."
+    assert [code for code, _ in relations.relation_claims([text], data)] == ([] if right else ["relation_claim"])

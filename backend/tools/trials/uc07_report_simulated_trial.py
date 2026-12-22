@@ -122,6 +122,7 @@ def signal_lines(detail):
 
 def main(argv=None):
     from backend.domains.brand.evaluation.scenarios import BudgetClient, TokenLedger, save
+    from backend.domains.brand.visibility import one_model
     from backend.llm.provider import configured_client
     from backend.tools.trials.uc07_report_trial import write_report
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -144,7 +145,7 @@ def main(argv=None):
     directory = (args.directory / args.scenario).resolve()
     if not directory.is_relative_to((ROOT / ".local").resolve()):
         parser.error("Kết quả phải nằm trong .local của repo.")
-    client = configured_client(os.environ)
+    client = one_model(configured_client(os.environ))
     if not client:
         parser.error("Chưa cấu hình client trong môi trường tiến trình.")
     directory.mkdir(parents=True, exist_ok=True)

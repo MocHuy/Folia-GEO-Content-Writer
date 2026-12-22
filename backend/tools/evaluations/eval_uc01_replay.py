@@ -8,8 +8,8 @@ Embedding vectors were not saved, only the cosine of each pair the run looked at
 give those cosines, and OTHER_PAIRS for every pair the run did not list, which is below the review line.
 
 A recording made from 20/12/2026 on also holds fingerprints of the instructions, the schema, the review policy and
-the model of each call, so a replay says which of them changed since. The kept recording is older: it holds the user
-message only, and its calls are counted as "unverified", never as matching.
+the model of each call, so a replay says which of them changed since. The kept recording, made on 22/12/2026, has them.
+A call recorded without them is counted as "unverified", never as matching.
 
 Rebuild the recording: python -m backend.tools.evaluations.eval_uc01_replay <run> <intent.json>
 """
@@ -33,7 +33,10 @@ from backend.domains.brand.semantic_dedup import MAX_REFILLS
 from backend.paths import ROOT
 
 RECORDING = ROOT / 'evals/brand/uc-01-replay.json'
-OTHER_PAIRS = 0.6
+# Every pair at 0.8 or more is listed, so all that is known of the others is that they are lower. The value sits just
+# under the line because one far below it leaves no vectors for a narrow brief, whose questions are all close
+# (22/12/2026, 22 listed pairs: no vectors exist with 0.6 or 0.72, they do from 0.75).
+OTHER_PAIRS = 0.78
 NEAR_COPIES = 0.95
 DIMENSION = 128  # more than the questions of any round, and the same in every round
 BRAND_ID = re.compile(r'brand-[0-9a-f]{32}')  # drawn at random for every profile
@@ -109,8 +112,8 @@ class ReplayVectors:
     model = dict(provider='replay', name='recorded-cosines', revision=None)
 
     def __init__(self, pairs, other_pairs=OTHER_PAIRS):
-        self.cosines = {frozenset(pair['texts']): pair['cosine'] for pair in pairs}
-        self.other_pairs = other_pairs
+        self.cosines = {frozenset(pair['texts']): (pair['cosine'], pair.get('since', 0)) for pair in pairs}
+        self.other_pairs, self.calls = other_pairs, 0
 
     def embed(self, texts):
         """Cholesky rows of the cosine table: the dot product of two rows is their recorded cosine."""
@@ -119,24 +122,32 @@ class ReplayVectors:
         for i, key in enumerate(keys):
             row = []
             for j in range(i):
-                target = self.cosines.get(frozenset((key, keys[j])), self.other_pairs)
+                target, since = self.cosines.get(frozenset((key, keys[j])), (self.other_pairs, 0))
+                if self.calls < since:
+                    target = self.other_pairs
                 row.append((target - math.fsum(a * b for a, b in zip(row, rows[j]))) / rows[j][j])
             rest = 1 - math.fsum(value * value for value in row)
             if rest <= 0:
                 raise ValueError('Các độ giống đã ghi không dựng được thành vector.')
             rows.append(row + [math.sqrt(rest)])
+        self.calls += 1
         return dict(vectors=[row + [0.0] * (DIMENSION - len(row)) for row in rows], model=self.model, usage=None)
 
 
 def recorded_pairs(artifact, sent=()):
     """First cosine seen for each pair; a later round embeds again and moves the last digits.
 
-    sent lists, per pair-review call of the run, its pairs in the order sent: highest cosine first.
+    sent lists, per pair-review call of the run, its pairs in the order sent: the nearest pair of each question,
+    highest cosine first, then the other close pairs, highest first again. So a later pair may be closer than an
+    earlier one, and only a pair with a lower cosine bounds the missing value from below (run 22/12/2026, p08 and p23).
     A pair sent there can lack a decision, when one of its questions was dropped by another pair in the
     same round (UC01 injection run, 18/12/2026: p19 and p23). It gets a cosine between its neighbours,
     so the replay sends the same pairs in the same order; the value itself was never saved.
+
+    since is the embedding call that first listed the pair. The provider moves the last digits from one call to the next,
+    so a pair can be under the review line in one round and over it in a later one (run 22/12/2026, p19 and p22).
     """
-    found = {}
+    found, since, embedded = {}, {}, 0
     for attempt in artifact.get('dedup_attempts', []):
         result = attempt['result']
         report = result['report']
@@ -148,14 +159,18 @@ def recorded_pairs(artifact, sent=()):
             reviewed = [(item['left_id'], item['right_id'], item['similarity'])
                         for item in round_['pairs'].get('semantic_decisions', [])]
             for left, right, cosine in removed + reviewed:
-                found.setdefault(tuple(sorted((text_key(texts[left]), text_key(texts[right])))), cosine)
+                key = tuple(sorted((text_key(texts[left]), text_key(texts[right]))))
+                found.setdefault(key, cosine)
+                since.setdefault(key, embedded)
+            embedded += 1
     for pairs in sent:
         for index, key in enumerate(pairs):
             if key not in found:
                 above = next((found[other] for other in reversed(pairs[:index]) if other in found), None)
-                below = next((found[other] for other in pairs[index + 1:] if other in found), PAIR_THRESHOLD)
+                below = next((found[other] for other in pairs[index + 1:]
+                              if other in found and (above is None or found[other] < above)), PAIR_THRESHOLD)
                 found[key] = (above + below) / 2 if above is not None else min(below + 0.005, (below + 1) / 2)
-    return [dict(texts=list(key), cosine=value) for key, value in found.items()]
+    return [dict(texts=list(key), cosine=value, **({'since': since[key]} if since.get(key) else {})) for key, value in found.items()]
 
 
 def saved_calls(folder):

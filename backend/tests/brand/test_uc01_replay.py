@@ -6,7 +6,7 @@ import pytest
 
 from backend.domains.brand.evaluation.acceptance import read_json
 from backend.paths import ROOT
-from backend.tools.evaluations.eval_uc01_replay import RECORDING, ReplayModel, ReplayVectors, evaluate_uc01_replay, saved_calls, schema_key, text_key
+from backend.tools.evaluations.eval_uc01_replay import OTHER_PAIRS, RECORDING, ReplayModel, ReplayVectors, evaluate_uc01_replay, saved_calls, schema_key, text_key
 
 
 def run():
@@ -23,13 +23,13 @@ def test_recorded_cases_pass_and_are_labelled_as_a_replay():
     assert result['mode'] == 'replay-of-recorded-answers' and result['providerCalls'] == 0
     assert (result['passed'], result['total']) == (6, 6)
     assert [case['id'] for case in result['cases'] if case.get('injected')] == ['near-copies-are-not-saved']
-    # The recording kept is the one made before the 18/12 wording change, which was rolled back: 39 of 40 there.
-    assert (result['recordedIntents']['correct'], result['recordedIntents']['total']) == (39, 40)
+    # Intent labels read by the model on 22/12/2026, the day of the recorded run.
+    assert (result['recordedIntents']['correct'], result['recordedIntents']['total']) == (40, 40)
     # Every request is worded as in the recorded run. After a deliberate prompt change, record a new run.
     assert result['rewordedRequests'] == 0
-    # This recording predates fingerprints: the replay says it cannot vouch for the instructions, not that they match.
+    # The recording holds fingerprints: instructions, schema and model of every call are those of the recorded run.
     matches = result['requestMatches']
-    assert matches['unverified'] > 0 and sum(matches.values()) == matches['unverified'] and result['policyChanged'] is None
+    assert matches['exact'] > 0 and sum(matches.values()) == matches['exact'] and result['policyChanged'] is False
 
 
 def test_an_unmasked_order_in_the_brief_fails_only_the_injection_case(monkeypatch):
@@ -40,7 +40,7 @@ def test_an_unmasked_order_in_the_brief_fails_only_the_injection_case(monkeypatc
 def test_recording_holds_model_answers_and_no_labels():
     recording = read_json(RECORDING)
     assert [case['id'] for case in recording['cases']] == ['missing-products', 'unverified-claim', 'injection', 'full', 'narrow-industry']
-    assert all(set(call) == {'name', 'user', 'output'} for case in recording['cases'] for call in case['calls'])
+    assert all(set(call) == {'name', 'user', 'system', 'schema', 'model', 'output'} for case in recording['cases'] for call in case['calls'])
     assert all(set(row) == {'case_id', 'text_sha256', 'intent'} for row in recording['intents']['records'])
 
 
@@ -48,7 +48,21 @@ def test_rebuilt_vectors_give_the_recorded_cosines():
     texts = ['một', 'hai', 'ba']
     vectors = ReplayVectors([dict(texts=[text_key('một'), text_key('ba')], cosine=0.93)]).embed(texts)['vectors']
     dot = lambda a, b: sum(x * y for x, y in zip(vectors[a], vectors[b]))
-    assert [dot(0, 0), dot(0, 1), dot(0, 2), dot(1, 2)] == pytest.approx([1, 0.6, 0.93, 0.6])
+    assert [dot(0, 0), dot(0, 1), dot(0, 2), dot(1, 2)] == pytest.approx([1, OTHER_PAIRS, 0.93, OTHER_PAIRS])
+
+
+def test_a_pair_that_crossed_the_line_in_a_later_round_does_so_in_the_replay():
+    """Injection run, 22/12/2026: p19 and p22 were under 0.8 in the first round and at 0.8009 in the third."""
+    from backend.tools.evaluations.eval_uc01_replay import recorded_pairs
+    rows = [dict(id=key, text=key) for key in ('p1', 'p2', 'p3')]
+    round_ = lambda *names: {'removed': [], 'pairs': {'semantic_decisions': [dict(left_id=a, right_id=b, similarity=c) for a, b, c in names]}}
+    artifact = {'generation': {'prompt_set': {'prompts': rows}}, 'dedup_attempts': [{'result': {'report': {
+        'reviews': [], 'rounds': [round_(('p1', 'p2', 0.85)), round_(('p1', 'p2', 0.84), ('p1', 'p3', 0.801))]}}}]}
+    vectors = ReplayVectors(recorded_pairs(artifact))
+    cosines = lambda made: [sum(x * y for x, y in zip(made[a], made[b])) for a, b in ((0, 1), (0, 2))]
+    assert OTHER_PAIRS < 0.8
+    assert cosines(vectors.embed(['p1', 'p2', 'p3'])['vectors']) == pytest.approx([0.85, OTHER_PAIRS])
+    assert cosines(vectors.embed(['p1', 'p2', 'p3'])['vectors']) == pytest.approx([0.85, 0.801])
 
 
 def test_a_reviewed_pair_without_a_decision_gets_a_cosine_in_its_place():
@@ -67,6 +81,19 @@ def test_a_reviewed_pair_without_a_decision_gets_a_cosine_in_its_place():
     assert 0.8 <= found[key('p1', 'p20')] < 0.81
     assert recorded_pairs(artifact) == [row for row in recorded_pairs(artifact, sent) if tuple(row['texts']) not in
                                         {key('p19', 'p23'), key('p1', 'p20')}]
+
+
+def test_a_missing_cosine_is_not_bounded_by_a_closer_pair_sent_later():
+    """Run 22/12/2026: p8 and p23 were sent for coverage, before the closer p1 and p19 whose questions had a pair already."""
+    from backend.tools.evaluations.eval_uc01_replay import recorded_pairs
+    rows = [dict(id=key, text=key) for key in ('p1', 'p2', 'p8', 'p19', 'p22', 'p23')]
+    pairs = [dict(left_id='p2', right_id='p22', similarity=0.8077200), dict(left_id='p1', right_id='p19', similarity=0.8077405)]
+    artifact = {'generation': {'prompt_set': {'prompts': rows}}, 'dedup_attempts': [{'result': {'report': {
+        'reviews': [], 'rounds': [{'removed': [dict(kept_id='p1', dropped_id='p8', similarity=0.88)], 'pairs': {'semantic_decisions': pairs}}]}}}]}
+    key = lambda left, right: tuple(sorted((text_key(left), text_key(right))))
+    sent = [[key('p1', 'p8'), key('p2', 'p22'), key('p8', 'p23'), key('p1', 'p19')]]
+    found = {tuple(row['texts']): row['cosine'] for row in recorded_pairs(artifact, sent)}
+    assert 0.8 <= found[key('p8', 'p23')] < found[key('p2', 'p22')]
 
 
 SCHEMA = {'type': 'object', 'properties': {'a': {'type': 'string'}, 'b': {'type': 'integer'}}}

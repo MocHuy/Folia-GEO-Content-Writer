@@ -133,7 +133,7 @@ def test_only_failed_answers_are_asked_again(tmp_path):
     def flaky(system, user, schema, name, maxTokens):
         # The second question task is refused until the model is repaired.
         if broken and name == "visibility_answer" and len(client.requests) == 1:
-            raise ProviderError("http_500", "hỏng", 500)
+            raise ProviderError("provider_http", "hỏng", 400)
         return answer(system, user, schema, name, maxTokens)
     client.json = flaky
     job = worker.create(request, user)["id"]
@@ -155,7 +155,7 @@ def test_only_failed_answers_are_asked_again(tmp_path):
 
 
 def test_an_unread_answer_only_gets_its_analysis_again(tmp_path):
-    client = Analyst([ProviderError("invalid_json", "hỏng", 502)] * 3)
+    client = Analyst([ProviderError("invalid_json", "hỏng")] * 3)
     _, worker, clock, request, user = start(tmp_path, client)
     job = worker.create(request, user)["id"]
     first = poll(worker, job, clock)
@@ -176,7 +176,7 @@ def test_a_report_written_before_a_retry_says_its_figures_are_old(tmp_path, monk
 
     def flaky(system, user, schema, name, maxTokens):
         if broken and name == "visibility_answer" and len(client.requests) == 1:
-            raise ProviderError("http_500", "hỏng", 500)
+            raise ProviderError("provider_http", "hỏng", 400)
         return answer(system, user, schema, name, maxTokens)
     client.json = flaky
     job = worker.create(request, user)["id"]
@@ -219,7 +219,7 @@ def test_a_comparison_is_marked_when_the_other_run_goes_on(tmp_path):
 
 
 def test_retry_is_not_offered_under_another_model(tmp_path):
-    client = Chat([ProviderError("http_500", "hỏng", 500)])
+    client = Chat([ProviderError("provider_http", "hỏng", 400)])
     _, worker, clock, request, user = start(tmp_path, client, analysis=None)
     job = worker.create({**request, "request_id": "uc07-again"}, user)["id"]
     assert poll(worker, job, clock)["retry"]["answers"] == 1

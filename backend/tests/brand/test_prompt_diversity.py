@@ -1125,3 +1125,54 @@ def test_every_close_pair_is_read_once_over_the_rounds(count):
         decided.update(dict.fromkeys(unread, 'different_answers'))
         rounds.append(len(unread))
     assert sum(rounds) == count and len(rounds) == -(-count // MAX_PAIRS)
+
+
+BUTTONS = ['nút tròn 2 lỗ 5000 đồng', 'nút 4 lỗ 6000 đồng', 'nút dẹt 7000 đồng', 'nút phủ men 8000 đồng', 'nút màu mộc 4000 đồng']
+BUTTON_TOPIC = 'Chọn, sử dụng và mua nút gốm để may áo.'
+
+
+@pytest.mark.parametrize('left,right,same', [
+    # Run 22/12/2026, narrow industry: one question about measuring, asked for four products.
+    ('Làm sao đo đường kính lỗ khuy để chọn nút tròn 2 lỗ vừa áo?', 'Đo đường kính lỗ khuy trên áo cũ thế nào để chọn nút dẹt khớp kích thước?', True),
+    ('Làm sao đo đường kính lỗ khuy để chọn nút tròn 2 lỗ vừa áo?', 'Đo lỗ khuy như thế nào để chọn nút phủ men có đường kính phù hợp?', True),
+    ('Làm sao đo đường kính lỗ khuy để chọn nút tròn 2 lỗ vừa áo?', 'Làm sao đo lỗ khuy để chọn nút màu mộc đúng kích thước may vào áo?', True),
+    # Another task about another product, the same product twice, and a comparison of products.
+    ('Làm sao đo đường kính lỗ khuy để chọn nút tròn 2 lỗ vừa áo?', 'Bảo quản nút phủ men thế nào để không bị vỡ?', False),
+    ('Làm sao đo lỗ khuy để chọn nút dẹt?', 'Đo lỗ khuy thế nào để chọn nút dẹt?', False),
+    ('Nút dẹt và nút phủ men khác nhau thế nào khi may áo khoác?', 'Nút màu mộc và nút tròn 2 lỗ khác nhau thế nào khi may áo khoác?', False)])
+def test_one_task_asked_for_another_product_is_marked(left, right, same):
+    from backend.domains.brand.prompt_diversity import product_phrases, same_task_other_product
+    assert same_task_other_product(left, right, BUTTON_TOPIC, product_phrases(BUTTONS)) is same
+
+
+def test_a_plan_repair_names_another_task_instead_of_another_product():
+    from backend.domains.brand.prompt_diversity import informational_overlap_issues, minor_plan_issues, topic_axes, PLAN_FIXES
+    rows = [dict(intent='informational', topic=BUTTON_TOPIC, aspect=aspect) for aspect in (
+        'Cách đo đường kính lỗ khuy để chọn nút gốm tròn 2 lỗ phù hợp', 'Cách đo lỗ khuy để chọn nút phủ men vừa kích thước',
+        'Cách bảo quản nút gốm để không bị vỡ', 'Cách đo để chọn nút màu mộc vừa lỗ khuy')]
+    issues = informational_overlap_issues(rows, products=BUTTONS)
+    assert [(i['code'], i['path'], i['expected']) for i in issues] == [
+        ('planning_product_swap', '/slots/1/aspect', 1), ('planning_product_swap', '/slots/3/aspect', 1)]
+    # Each slot is offered its own angle, so two repairs do not land on one idea again.
+    assert len({i['axis'] for i in issues}) == 2 and {i['axis'] for i in issues} <= set(topic_axes(BUTTON_TOPIC))
+    assert '{axis}' in PLAN_FIXES['planning_product_swap']
+    # Left over after the repairs, it is a warning: the pair review still reads the written questions.
+    assert minor_plan_issues(issues)
+
+
+def test_pairs_that_only_swap_a_product_are_read_whatever_their_cosine():
+    from backend.domains.brand.prompt_pair_review import shortlist_pairs
+    rows = [dict(id=key) for key in ('a', 'b', 'c')]
+    pairs, total = shortlist_pairs(rows, rows, lambda left, right: .5, [], same_task=lambda left, right: right['id'] == 'b')
+    assert [(pair['left_id'], pair['right_id'], pair['similarity']) for pair in pairs] == [('a', 'b', .5)] and total == 1
+    assert shortlist_pairs(rows, rows, lambda left, right: .5, []) == ([], 0)
+
+
+def test_the_dedup_step_marks_only_questions_to_learn_from_on_one_topic():
+    from backend.domains.brand.semantic_dedup import same_task_pairs
+    marked = same_task_pairs(dict(attributes=dict(products=BUTTONS)))
+    row = lambda text, intent='informational', topic=BUTTON_TOPIC: dict(text=text, intent=intent, topic=topic)
+    first, second = 'Đo lỗ khuy thế nào để chọn nút dẹt?', 'Đo lỗ khuy thế nào để chọn nút phủ men?'
+    assert marked(row(first), row(second))
+    assert not marked(row(first), row(second, topic='Bảo quản nút gốm')) and not marked(row(first, 'commercial'), row(second, 'commercial'))
+    assert not same_task_pairs(dict(attributes={}))(row(first), row(second))

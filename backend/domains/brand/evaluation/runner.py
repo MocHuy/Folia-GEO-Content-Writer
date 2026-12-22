@@ -12,7 +12,7 @@ from threading import Lock
 from backend.contracts.brand_visibility import obj, array, enum, TEXT
 from backend.contracts.llm_contracts import validate
 from backend.domains.brand.prompt_intent import review_intents, INTENT_POLICY
-from backend.domains.brand.visibility import analyze, SENTIMENT_POLICY
+from backend.domains.brand.visibility import analyze, one_model, SENTIMENT_POLICY
 from backend.domains.brand.evaluation.acceptance import text_hash, fingerprint, save_json
 
 
@@ -389,7 +389,7 @@ class BrandModelEvaluation:
         try:
             directory.mkdir(parents=True, exist_ok=True)
             ledger = TokenLedger(directory/'budget.json', campaign['token_budget'])
-            client = BudgetClient(self.client, ledger, directory/'calls')
+            client = BudgetClient(one_model(self.client), ledger, directory/'calls')
             run_uc07_answers(client, directory, mini_web=True, with_agent=True, after_case=case_done)
             for faults, name in ((False, 'restart-halfway'), (True, 'retry-429')):
                 run_uc07_state(client, directory, faults=faults, mini_web=True)

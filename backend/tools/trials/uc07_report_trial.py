@@ -78,7 +78,7 @@ def write_report(jobs, ledger, job_id, number, mode, compare_with=None):
             return dict(mode=mode, compared=bool(compare_with), state=saved["state"], charged=ledger.data["charged"] - before, usage=saved["trace"]["usage"],
                         first_draft_issues=len(saved["trace"]["rounds"][0]["issues"]) if saved["trace"]["rounds"] else None,
                         drafts=len(saved["trace"]["rounds"]), issues=[item["issues"] for item in saved["trace"]["rounds"]],
-                        issues_left=len(saved["review"] or []), agent=saved["trace"]["agent"], output=saved["output"])
+                        issues_left=len(saved["review"] or []), dropped=saved["dropped"], agent=saved["trace"]["agent"], output=saved["output"])
 
 
 def summary(rows):

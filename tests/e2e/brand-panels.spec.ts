@@ -797,8 +797,10 @@ test("UC07 report is written on request and compared with an earlier run", async
   await expect(report.getByRole("alert")).toHaveCount(0);
   // What the agent adds is open; the comparison table, limits and formulas stay folded until asked for.
   await expect(report.getByText("Thêm mục chọn hạt cho người mới")).toBeVisible();
+  await expect(report.getByRole("region", { name: "Thêm hoặc viết rõ nội dung" })).toContainText("2/3 câu trả lời có nhắc");
+  await expect(report.getByRole("region", { name: "Nêu tên thương hiệu" })).toHaveCount(0);
   await report.getByText("Vì sao có gợi ý này").click();
-  await expect(report.getByText("2/3 câu trả lời có nhắc. AI đọc thấy bài nhưng không dùng.", { exact: false })).toBeVisible();
+  await expect(report.getByText("AI đọc thấy bài nhưng không dùng.", { exact: false })).toBeVisible();
   await expect(report.getByText("Hạt rang mới giữ hương tốt hơn.", { exact: false })).toBeVisible();
   await expect(report.getByText("Kho Sau vẫn không nhắc.")).toBeVisible();
   await expect(report.getByRole("table")).toHaveCount(0);
@@ -810,12 +812,16 @@ test("UC07 report is written on request and compared with an earlier run", async
   await report.getByText("Phạm vi và cách tính").click();
   await expect(report.getByText("số lần tên thương hiệu xuất hiện", { exact: false })).toBeVisible();
   const file = page.waitForEvent("download");
+  await report.getByText("Bộ kiểm đã bỏ 1 câu mà agent chưa sửa đúng sau 1 lần sửa").click();
+  await expect(report.getByText("Lượt nhắc tăng 5 lần.")).toBeVisible();
   await report.getByText("Agent đã làm gì").click();
-  const journal = report.getByRole("table", { name: "Các bước agent đã chọn" });
-  await expect(journal.getByRole("row")).toHaveCount(4);
-  await expect(journal.getByRole("row", { name: /wp_publish/ })).toContainText("Bị từ chối, không có quyền");
-  await expect(report.getByText("4 lời gọi model, 23.300 token, 14 giây, 0,0046 USD.", { exact: false })).toBeVisible();
-  await expect(report.getByRole("table", { name: "Nén ngữ cảnh" }).getByRole("row").last()).toHaveText(/2\s*9\.944\s*2\.578\s*74%\s*Đạt/);
+  const journal = report.getByRole("list", { name: "Các bước agent đã chọn" });
+  await expect(journal.locator(":scope > li")).toHaveCount(2);
+  await expect(journal.locator(":scope > li").first()).toContainText("Lý do Agent nêu: Cần tổng quan để biết còn dữ liệu nào.");
+  await expect(journal.locator(".vr-log-steps > div", { hasText: "wp_publish" })).toContainText("Bị từ chối, không có quyền");
+  await expect(journal.locator(".vr-log-steps > div", { hasText: "Tìm trong bài viết" })).toContainText("Bài chưa có ý này (thử 2 lần)");
+  await expect(report.locator(".vr-log-facts")).toHaveText("Bước đã làm3Lời gọi model4Token23.300Thời gian14 giâyChi phí0,0046 USD");
+  await expect(journal.locator(".vr-log-pack")).toContainText("Từ 9.944 còn 2.578 token (ước tính), giảm 74%. Kiểm tra sau nén: đạt.");
   await page.screenshot({ path: ".local/test-artifacts/brand-panels/visibility-report-journal-1440.png", fullPage: true });
   await report.getByRole("button", { name: "Tải PDF" }).click();
   expect((await file).suggestedFilename()).toMatch(/^bao-cao-do-hien-dien-12122026-\d{4}\.pdf$/);

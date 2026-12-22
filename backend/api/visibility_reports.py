@@ -29,6 +29,22 @@ SCHEMA = (
 MAX_RETRIES = 3
 
 
+def failure_cause(call):
+    """Why the last call of a report gave nothing, in words for the page; None when the model did reply."""
+    code, status = call.get("error") or "", call.get("http_status")
+    if status in (401, 403):
+        return f"Nhà cung cấp model từ chối yêu cầu (HTTP {status}). Kiểm tra khóa API và quyền dùng model rồi tạo lại báo cáo."
+    if status == 429:
+        return "Nhà cung cấp model đang giới hạn lượt gọi (HTTP 429). Chờ ít phút rồi tạo lại báo cáo."
+    if code == "provider_http":
+        return f"Nhà cung cấp model báo lỗi HTTP {status}. Thử tạo lại báo cáo sau." if status else None
+    if code == "connection":
+        return "Không kết nối được nhà cung cấp model. Kiểm tra mạng rồi tạo lại báo cáo."
+    if code.startswith("timeout"):
+        return "Model không trả lời kịp sau nhiều lần thử. Tạo lại báo cáo sau ít phút."
+    return None
+
+
 class VisibilityReports:
     def __init__(self, jobs):
         self.jobs, self.store = jobs, jobs.store
@@ -98,7 +114,7 @@ class VisibilityReports:
         outdated.update(self.recount(job_id, {key: data for key, _, _, data in rows if data.get("output") and not outdated[key]}))
         return {"comparable": comparable, "formula_note": report.FORMULA_NOTE, "suggestion_note": report.SUGGESTION_NOTE,
                 "formulas": [{"label": report.METRIC_NAMES[key], "text": text} for key, text in report.FORMULAS], "reports": [{
-            "id": key, "state": state, "created_at": stamp, "compare_with": data["compare_with"], "review": data.get("review"), "outdated": outdated[key],
+            "id": key, "state": state, "created_at": stamp, "compare_with": data["compare_with"], "review": data.get("review"), "dropped": data.get("dropped", []), "outdated": outdated[key],
             "output": data.get("output"), "gaps": data["facts"].get("gaps", []), "gaps_left": data["facts"].get("gaps_left", "0"), "signals": data["facts"].get("signals"), "error": data.get("error"),
             "examples": data["facts"]["examples"] if data.get("output") else None,
             "changed": (data["facts"]["previous_run"] or {}).get("changed", []),
@@ -201,10 +217,12 @@ class VisibilityReports:
     @staticmethod
     def given(data):
         """Facts the writer can be held to. A part its tools never delivered is not demanded back; the review names it instead."""
-        if not (data.get("agent") or {}).get("unread"):
+        agent = data.get("agent")
+        if not agent:
             return data["facts"]
-        received = reader.evidence(data["agent"], data["facts"])[0]
-        return {**data["facts"], **{key: received[key] for key in ("examples", "gaps", "gaps_left", "previous_run")}}
+        received = reader.evidence(agent, data["facts"])[0]
+        lost = ("examples", "gaps", "gaps_left", "previous_run") if agent.get("unread") else ()
+        return {**data["facts"], **{key: received[key] for key in ("answers_read", *lost)}}
 
     def read(self, job_id, data, output, failed):
         """Run the tools this turn asked for. They only read, so a turn cut short by a restart is simply asked again."""
@@ -286,7 +304,7 @@ class VisibilityReports:
 
     def call(self, key, job_id, data, lease, call, reading, system, user):
         agent = data.get("agent")
-        output, usage, code, retryable, failed = None, {}, None, False, None
+        output, usage, code, status, retryable, refused, failed = None, {}, None, None, False, False, None
         try:
             if reading:
                 schema, name, limit = reader.SCHEMA, "visibility_report_read", reader.MAX_OUTPUT
@@ -295,23 +313,27 @@ class VisibilityReports:
             result = self.jobs.client.json(system, user, schema, name, maxTokens=limit, **single_call(self.jobs.client))
             output, usage = result["data"], result.get("usage", {})
             if not reading:
-                output = report.without_units(output)
+                output = report.without_repeats(report.without_earlier_run(report.without_units(output), self.given(data)))
             if not reading and agent:
                 output = reader.plain(output)
-            issues = None if reading else report.verify(output, self.given(data))
+            checked = None if reading else report.review(output, self.given(data))
         except ProviderError as error:
-            output, code, retryable = None, error.code, self.jobs.retryable(error)
+            output, code, status, retryable, refused = None, error.code, error.http_status, self.jobs.retryable(error), self.jobs.refused(error)
             failed = failed_round(code, error)
         except Exception:
             output, code = None, "invalid_report"
             failed = failed_round(code)
         spent, total = self.receipt(usage)
-        call.update(status="failed" if code else "succeeded", error=code, finished_at=now(), **spent, charged_tokens=total or call["reserved_tokens"])
-        if reading and not retryable:
+        call.update(status="failed" if code else "succeeded", error=code, finished_at=now(), **spent, charged_tokens=total or call["reserved_tokens"],
+                    **({"http_status": status} if status else {}))
+        if reading and not retryable and not refused:
             self.read(job_id, data, output, failed)
         with self.store.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if not self.owns(db, key, lease):
+                return
+            if refused:
+                self.finish(db, key, data, "")
                 return
             if retryable:
                 db.execute("UPDATE visibility_reports SET data=?,ready_at=?,lease_until=0 WHERE id=?",
@@ -321,20 +343,23 @@ class VisibilityReports:
             if reading:
                 db.execute("UPDATE visibility_reports SET data=?,lease_until=0 WHERE id=?", (encode(data), key))
                 return
-            data["rounds"].append(failed or {"output": output, "issues": issues})
+            data["rounds"].append(failed or {"output": output, **checked})
             if report.finished(data["rounds"]):
                 self.finish(db, key, data, "Model không trả được báo cáo đọc được.")
             else:
                 db.execute("UPDATE visibility_reports SET data=?,lease_until=0 WHERE id=?", (encode(data), key))
 
     def finish(self, db, key, data, error):
-        """Keep the newest readable report. Without one the report failed."""
+        """Keep the newest readable report. Without one the report failed, for the reason of its last call when that is known."""
+        error = (failure_cause(data["calls"][-1]) if data["calls"] else None) or error
         readable = [item for item in data["rounds"] if item["output"]]
         if not readable:
             self.close(db, key, data, "failed", error)
             return
-        output = {**readable[-1]["output"], "scope": report.scope_text(data["facts"])}
-        data.update(output=output, review=[*readable[-1]["issues"], *reader.lost_evidence(data.get("agent"))])
+        last = readable[-1]
+        # What the agent did not settle in its repairs is taken out sentence by sentence; only the rest is left to a person.
+        output = {**report.without(last["output"], last.get("drop", ())), "scope": report.scope_text(data["facts"])}
+        data.update(output=output, dropped=last.get("dropped", []), review=[*last.get("left", last["issues"]), *reader.lost_evidence(data.get("agent"))])
         try:
             report.document(output, data["facts"])
         except Exception:

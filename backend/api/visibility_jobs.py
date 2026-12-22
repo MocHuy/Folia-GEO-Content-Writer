@@ -12,7 +12,7 @@ from ..contracts.brand_visibility import ref, validate_contract
 from ..contracts.llm_contracts import ProviderError
 from ..domains.brand.visibility import (
     ANALYSIS_VERSION, MAX_OUTPUT, PHASES, SYSTEM_VERSION, TOP_K, RETRIEVAL_VERSION, RETRIEVAL_VERSIONS, AnswerEngine,
-    corpus_entry, host, summarize, recount_artifact, article_use, metric_explanations, single_call, system_hash,
+    corpus_entry, host, summarize, recount_artifact, article_use, metric_explanations, one_model, single_call, system_hash,
 )
 from ..domains.brand import visibility_analysis as agent
 from ..domains.brand.brand_names import same_brand
@@ -159,7 +159,7 @@ class VisibilityJobs:
 
     def __init__(self, store, client, *, clock=time.time):
         self.store = store
-        self.client = client
+        self.client = client = one_model(client)
         self.engine = AnswerEngine(client)
         self.clock = clock
         self.reports = VisibilityReports(self)
@@ -629,7 +629,7 @@ class VisibilityJobs:
             if state in ("running", "pending"):
                 return {"id": job_id}
             data = json.loads(raw)
-            stopped = state == "partial" and data["stopped_reason"] in ("budget", "model_changed")
+            stopped = state == "partial" and data["stopped_reason"] in ("budget", "model_changed", "provider_refused")
             if not stopped and not any(self.retry_counts(db, job_id).values()):
                 raise ApiError(409, "Lần đo này đã xử lý hết các tác vụ.")
             if not self.configuration_current(data):
@@ -740,7 +740,7 @@ class VisibilityJobs:
 
     def run_task(self, job_id, position, lease, data, task, cache_key, analysing):
         provider_id = str(uuid4())
-        usage, artifact, code, retryable = {}, None, None, False
+        usage, artifact, code, retryable, refused = {}, None, None, False, False
         if analysing:
             self.analyse(job_id, position, lease, provider_id, data, task, cache_key)
             return
@@ -764,7 +764,7 @@ class VisibilityJobs:
                 artifact, usage = self.engine.answer(
                     user, chunks, data["brand"], system_version=data["config"]["system_prompt"]["reference"]["version"])
             except ProviderError as error:
-                code = error.code
+                code, refused = error.code, self.refused(error)
                 # A badly formed answer is worth another try: the model rarely repeats it.
                 retryable = self.retryable(error) or code in ("invalid_output", "invalid_json", "invalid_citation")
             except Exception:
@@ -775,18 +775,32 @@ class VisibilityJobs:
                 return
             if code != "retrieval_failed":
                 self.end_call(db, provider_id, reservation, usage, code, {"stage": "answer"})
-            if retryable and task["attempts"] <= MAX_RETRIES:
+            if refused:
+                self.put_back(db, job_id, position, task)
+            elif retryable and task["attempts"] <= MAX_RETRIES:
                 self.back_off(db, job_id, position, task)
             else:
                 if artifact:
                     db.execute("INSERT INTO visibility_cache (key,attempt_id,data) VALUES (?,?,?) ON CONFLICT DO NOTHING",
                                (cache_key, provider_id, encode(artifact)))
                 self.advance(db, job_id, position, data, task, artifact, code=code)
-            self.release(db, job_id, data)
+            self.release(db, job_id, data, "provider_refused" if refused else None)
 
     @staticmethod
     def retryable(error):
-        return error.http_status == 429 or error.code.startswith("timeout")
+        """Faults that pass by themselves: too many requests, no reply in time, no connection, a provider error."""
+        return error.http_status == 429 or (error.http_status or 0) >= 500 or error.code.startswith("timeout") or error.code == "connection"
+
+    @staticmethod
+    def refused(error):
+        """The key or the account may not use the model, so every later call would fail the same way."""
+        return error.http_status in (401, 403)
+
+    @staticmethod
+    def put_back(db, job_id, position, task):
+        """Keep the task waiting for when access is restored; the refused call does not use up one of its tries."""
+        task.update(earlier_attempts=task.get("earlier_attempts", 0) + task["attempts"], attempts=0)
+        db.execute("UPDATE visibility_tasks SET data=? WHERE job_id=? AND position=?", (encode(task), job_id, position))
 
     def start_call(self, db, job_id, position, data, task, attempt_id, reservation, trace):
         """Record a call before making it, or stop the job when it would pass a limit."""
@@ -851,12 +865,12 @@ class VisibilityJobs:
             db.execute("BEGIN IMMEDIATE")
             if not self.owns(db, job_id, lease) or not self.start_call(db, job_id, position, data, task, attempt_id, reserved, trace):
                 return
-        output, usage, code, retryable, issues, failed = None, {}, None, False, [], None
+        output, usage, code, retryable, refused, issues, failed = None, {}, None, False, False, [], None
         try:
             output, usage = agent.ask(self.client, draft, brand, rounds, **single_call(self.client))
             issues = agent.verify(output, draft, brand)
         except ProviderError as error:
-            output, code, retryable = None, error.code, self.retryable(error)
+            output, code, retryable, refused = None, error.code, self.retryable(error), self.refused(error)
             failed = agent.failed_round(code, error)
         except Exception:
             output, code = None, "invalid_analysis"
@@ -868,7 +882,9 @@ class VisibilityJobs:
             if not self.owns(db, job_id, lease):
                 return
             self.end_call(db, attempt_id, reserved, usage, code, dict(trace, issues=issues))
-            if retryable and task["attempts"] <= MAX_RETRIES:
+            if refused:
+                self.put_back(db, job_id, position, task)
+            elif retryable and task["attempts"] <= MAX_RETRIES:
                 self.back_off(db, job_id, position, task)
             elif retryable:
                 self.close_analysis(db, job_id, position, data, task, code)
@@ -883,11 +899,27 @@ class VisibilityJobs:
                 else:
                     task.update(rounds=rounds, earlier_attempts=task.get("earlier_attempts", 0) + task["attempts"], attempts=0)
                     db.execute("UPDATE visibility_tasks SET data=? WHERE job_id=? AND position=?", (encode(task), job_id, position))
-            self.release(db, job_id, data)
+            self.release(db, job_id, data, "provider_refused" if refused else None)
 
     @staticmethod
     def owns(db, job_id, lease):
         return bool(db.execute("SELECT 1 FROM visibility_jobs WHERE id=? AND lease=?", (job_id, lease)).fetchone())
+
+    @staticmethod
+    def failure_message(code):
+        """What went wrong with one answer, in words for the answer page."""
+        code = code or ""
+        if code == "connection":
+            cause = "không kết nối được nhà cung cấp model"
+        elif code.startswith("timeout"):
+            cause = "model không trả lời kịp"
+        elif code == "provider_http":
+            cause = "nhà cung cấp model báo lỗi"
+        elif code in ("invalid_output", "invalid_json", "invalid_citation", "invalid_response", "token_limit"):
+            cause = "câu trả lời của model không đọc được"
+        else:
+            return "Không lấy được câu trả lời cho tác vụ này."
+        return f"Không lấy được câu trả lời vì {cause}."
 
     @staticmethod
     def finish_task(db, job_id, position, task, *, artifact=None, code=None, cache_attempt=None, cache_hits=None):
@@ -912,7 +944,7 @@ class VisibilityJobs:
         else:
             stage = "retrieval" if code == "retrieval_failed" else "provider"
             task["errors"] = [{"code": code or "provider_failed", "stage": stage,
-                               "message": "Không lấy được câu trả lời cho tác vụ này.", "retryable": False}]
+                               "message": VisibilityJobs.failure_message(code), "retryable": False}]
         db.execute("UPDATE visibility_tasks SET state=?,data=? WHERE job_id=? AND position=?",
                    ("succeeded" if artifact else "failed", encode(task), job_id, position))
 

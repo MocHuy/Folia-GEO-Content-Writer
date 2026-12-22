@@ -137,7 +137,7 @@ def test_unreadable_reply_uses_a_repair_and_a_rate_limit_backs_off(tmp_path):
 
 
 def test_unavailable_agent_never_loses_the_answer(tmp_path):
-    client = Analyst([ProviderError("server_error", "x", 500)] * 3)
+    client = Analyst([ProviderError("provider_http", "x", 400)] * 3)
     _, worker, clock, request, user = start(tmp_path, client)
     detail = poll(worker, worker.create(request, user)["id"], clock)
     assert detail["details"][0]["analysis"]["agent"]["status"] == "unavailable"

@@ -18,19 +18,24 @@ type Output = {
   readings?: { signal: string; meaning: string; cause: string; action: string;
     evidence: { prompt_id: string; repeat: number; corpus: "before" | "after" }[] }[];
 };
-type Step = { turn: number; by: "agent" | "code"; label: string; detail: string; status: string; attempts: number; ms: number; summary: string };
+type Step = { turn: number; by: "agent" | "code"; label: string; detail: string; status: string; attempts: number; ms: number; summary: string; recalled?: boolean };
 type Trace = {
   rounds: { issues: Issue[] }[]; calls: { status: string }[];
   /** Absent in reports written before the agent read through tools. */
-  agent?: { steps: Step[]; turns: number; stopped: string | null; compactions: { turn: number; tokens_before: number; tokens_after: number; issues: string[] }[]; checks: { code: string; label: string; passed: boolean }[] } | null;
+  agent?: { steps: Step[]; /** Why the agent chose what it did in a turn; absent before 22/12/2026. */ reasons?: { turn: number; text: string }[]; turns: number; stopped: string | null; compactions: { turn: number; tokens_before: number; tokens_after: number; issues: string[] }[]; checks: { code: string; label: string; passed: boolean }[] } | null;
   usage?: { calls: number; input_tokens: number | null; output_tokens: number | null; seconds: number; cost: number | null };
 };
 type Saved = {
   id: string; state: "pending" | "completed" | "failed"; created_at: string;
   /** Why the figures are older than the run beside them; null while they still match. */
   outdated?: string | null;
-  review: Issue[] | null; output: Output | null; error: string | null; changed: string[];
-  gaps?: { prompt_id: string; question: string; named: string; cause: string; passage?: string }[];
+  review: Issue[] | null;
+  /** Sentences code took out because the agent had not put them right in its repairs; absent before 22/12/2026. */
+  dropped?: string[];
+  output: Output | null; error: string | null; changed: string[];
+  gaps?: { prompt_id: string; question: string; named: string; cause: string; passage?: string;
+    /** What to change in the article: its content, or the brand name in a sentence AI already used. Absent before 22/12/2026. */
+    kind?: "content" | "name" }[];
   gaps_left?: string;
   signals?: { found: { id: string; label: string; tension: boolean }[] } | null;
   examples: Record<"improved" | "unimproved", { prompt_id: string; repeat: number; question: string }[]> | null;
@@ -66,38 +71,58 @@ const refusals: Record<string, string> = { denied: "Bị từ chối, không có
 const count = new Intl.NumberFormat("vi-VN");
 const usd = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
 
-/** What the agent chose to read, in order, and the checks code ran on it. */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+function StepResult({ step }: { step: Step }) {
+  const notes = [step.by === "code" && "code đọc thay agent", step.attempts > 1 && `thử ${step.attempts} lần`, step.ms >= 1000 && `${count.format(Math.round(step.ms / 100) / 10)} giây`].filter(Boolean).join(", ");
+  return <li data-status={step.status}>
+    {step.detail && <span>{step.detail}</span>}
+    <span className="vr-log-result">{step.recalled ? "Xem lại kết quả đã lưu" : refusals[step.status] ?? step.summary}{notes && ` (${notes})`}</span>
+  </li>;
+}
+
+/** What the agent chose to read, turn by turn, and the checks code ran on it. */
 function Journal({ trace }: { trace: Trace }) {
   const { agent, usage } = trace;
   if (!agent) return null;
+  const reason = new Map(agent.reasons?.map(item => [item.turn, item.text]));
   const tokens = usage && usage.input_tokens !== null && usage.output_tokens !== null ? usage.input_tokens + usage.output_tokens : null;
-  const spent = usage && [`${usage.calls} lời gọi model`, tokens !== null && `${count.format(tokens)} token`, `${count.format(Math.round(usage.seconds))} giây`,
-    usage.cost !== null && `${usd.format(usage.cost)} USD`].filter(Boolean).join(", ");
+  const facts = [["Bước đã làm", count.format(agent.steps.length)], usage && ["Lời gọi model", count.format(usage.calls)], tokens !== null && ["Token", count.format(tokens)],
+    usage && ["Thời gian", `${count.format(Math.round(usage.seconds))} giây`], usage && usage.cost !== null && ["Chi phí", `${usd.format(usage.cost)} USD`]].filter(Boolean) as string[][];
+  // Calls of one tool in a row read as one line with several results.
+  const turns = [...new Set(agent.steps.map(step => step.turn))].map(turn => {
+    const groups: Step[][] = [];
+    for (const step of agent.steps.filter(item => item.turn === turn)) {
+      if (groups.at(-1)?.[0].label === step.label) groups.at(-1)!.push(step); else groups.push([step]);
+    }
+    return { turn, groups, packs: agent.compactions.filter(item => item.turn === turn) };
+  });
   return <Part title="Agent đã làm gì" by="Nhật ký" folded>
-    <div className="vr-report-table vr-report-journal"><table>
-      <caption className="sr-only">Các bước agent đã chọn</caption>
-      <thead><tr>{["Lượt", "Việc", "Kết quả", "Thời gian"].map(cell => <th scope="col" key={cell}>{cell}</th>)}</tr></thead>
-      <tbody>{agent.steps.map((step, index) => <tr key={index} data-status={step.status}>
-        <td>{step.turn}</td>
-        <th scope="row">{step.label}{step.detail && <small>{step.detail}</small>}</th>
-        <td>{refusals[step.status] ?? step.summary}{step.by === "code" && <small>Code đọc thay agent</small>}{step.attempts > 1 && <small>Thử {step.attempts} lần</small>}</td>
-        <td>{step.ms} ms</td>
-      </tr>)}</tbody>
-    </table></div>
-    <ul className="vr-report-checks">{agent.checks.map(item => <li key={item.code} data-passed={item.passed}>
+    <dl className="vr-log-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
+    <ul className="vr-report-checks" aria-label="Kết quả kiểm tra">{agent.checks.map(item => <li key={item.code} data-passed={item.passed}>
       {item.passed ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}<span>{item.label}<span className="sr-only">{item.passed ? ": đạt" : ": chưa đạt"}</span></span></li>)}</ul>
-    {agent.compactions.length ? <div className="vr-report-table vr-report-packs"><table>
-      <caption>Nén ngữ cảnh</caption>
-      <thead><tr>{["Sau lượt", "Token trước", "Token sau", "Giảm", "Kiểm tra"].map(cell => <th scope="col" key={cell}>{cell}</th>)}</tr></thead>
-      <tbody>{agent.compactions.map((item, index) => <tr key={index}>
-        <td>{item.turn}</td><td>{count.format(item.tokens_before)}</td><td>{count.format(item.tokens_after)}</td>
-        <td>{Math.round(100 * (1 - item.tokens_after / item.tokens_before))}%</td>
-        <td data-passed={!item.issues.length}>{item.issues.length ? `Không nén: ${item.issues.join(" ")}` : "Đạt"}</td>
-      </tr>)}</tbody>
-    </table></div> : <p className="vr-muted">Ngữ cảnh còn ngắn nên chưa cần nén.</p>}
-    <p className="vr-muted">{spent && `${spent}. `}{agent.compactions.length > 0 && "Token khi nén là số ước tính. "}{agent.stopped}</p>
+    <ol className="vr-log" aria-label="Các bước agent đã chọn">{turns.map(({ turn, groups, packs }) => <li key={turn}>
+      <strong className="vr-log-turn">Lượt {turn}</strong>
+      <div>
+        {reason.has(turn) && <p className="vr-log-why"><strong>Lý do Agent nêu:</strong> {reason.get(turn)}</p>}
+        <dl className="vr-log-steps">{groups.map((steps, index) => <div key={index}>
+          <dt>{steps[0].label}</dt>
+          <dd><ul>{steps.map((step, place) => <StepResult key={place} step={step} />)}</ul></dd>
+        </div>)}</dl>
+        {packs.map((item, index) => <p className="vr-log-pack" data-passed={!item.issues.length} key={index}>
+          <strong>Nén ngữ cảnh</strong> {item.issues.length ? `Không nén: ${item.issues.join(" ")}`
+            : `Từ ${count.format(item.tokens_before)} còn ${count.format(item.tokens_after)} token (ước tính), giảm ${Math.round(100 * (1 - item.tokens_after / item.tokens_before))}%. Kiểm tra sau nén: đạt.`}</p>)}
+      </div>
+    </li>)}</ol>
+    {(agent.stopped || !agent.compactions.length) && <p className="vr-muted">{[agent.stopped, !agent.compactions.length && "Ngữ cảnh còn ngắn nên chưa cần nén."].filter(Boolean).join(" ")}</p>}
   </Part>;
 }
+
+const kinds = [["content", "Thêm hoặc viết rõ nội dung", "AI chưa lấy được câu trả lời từ bài."],
+  ["name", "Nêu tên thương hiệu", "AI đã dùng nội dung của bài nhưng không nhắc tên. Sửa ngay trong câu chứa thông tin đó."]] as const;
+type Gap = NonNullable<Saved["gaps"]>[number];
+/** Reports written before the kind was saved still say it in the cause. */
+const kindOf = (gap?: Gap) => gap?.kind ?? (gap?.cause.includes("không nêu tên") ? "name" : "content");
 
 /** The figures sit right above on the page, so this holds what the agent adds to them. The PDF carries everything. */
 function Body({ saved, reports, onOpenAnswer }: { saved: Saved; reports?: Reports; onOpenAnswer: OpenAnswer }) {
@@ -121,16 +146,22 @@ function Body({ saved, reports, onOpenAnswer }: { saved: Saved; reports?: Report
       </li>)}</ol>
     </Part>}
     {!!output.suggestions?.length && <Part title="Nên bổ sung vào bài" by="Agent viết">
-      <ol className="vr-report-advice">{output.suggestions.map(item => {
-        const gap = asked.get(item.prompt_id);
-        return <li key={item.prompt_id ?? item.title}>
-          <strong>{item.title}</strong>
-          <p>{item.advice}</p>
-          {gap && <details><summary>Vì sao có gợi ý này</summary>
-            <p className="vr-report-asked">Câu hỏi: <button type="button" onClick={() => onOpenAnswer(gap.prompt_id, 1)}>{gap.question}</button> {gap.named} câu trả lời có nhắc. {gap.cause}.</p>
-            {gap.passage && <p className="vr-report-asked">Đoạn trong bài: {gap.passage}</p>}</details>}
-        </li>;
-      })}</ol>
+      <div className="vr-report-kinds">{kinds.map(([kind, title, note]) => {
+        const rows = output.suggestions!.filter(item => kindOf(asked.get(item.prompt_id)) === kind);
+        return rows.length > 0 && <section key={kind} aria-label={title}>
+          <h5>{title}</h5><p className="vr-muted">{note}</p>
+          <ol className="vr-report-advice">{rows.map(item => {
+            const gap = asked.get(item.prompt_id);
+            return <li key={item.prompt_id ?? item.title}>
+              <div className="vr-report-advice-head"><strong>{item.title}</strong>{gap && <small>{gap.named} câu trả lời có nhắc</small>}</div>
+              <p>{item.advice}</p>
+              {gap && <details><summary>Vì sao có gợi ý này</summary>
+                <p className="vr-report-asked">Câu hỏi: <button type="button" onClick={() => onOpenAnswer(gap.prompt_id, 1)}>{gap.question}</button> {gap.cause}.</p>
+                {gap.passage && <p className="vr-report-asked">Đoạn trong bài: {gap.passage}</p>}</details>}
+            </li>;
+          })}</ol>
+        </section>;
+      })}</div>
       {reports?.suggestion_note && <p className="vr-muted">
         {saved.gaps_left && saved.gaps_left !== "0" ? `Còn ${saved.gaps_left} câu khác AI chưa nhắc thương hiệu ở ít nhất một lượt. ` : ""}{reports.suggestion_note}</p>}
     </Part>}
@@ -151,19 +182,20 @@ function Body({ saved, reports, onOpenAnswer }: { saved: Saved; reports?: Report
         rows={output.previous_run.map(row => [labels[row.metric], row.previous, row.current, row.delta])} />
       <div>
         <strong>Hệ thống đã đổi gì</strong>
-        {saved.changed.length ? <ul>{saved.changed.map(item => <li key={item}>{item.charAt(0).toUpperCase() + item.slice(1)}</li>)}</ul>
+        {saved.changed.length ? <ul>{saved.changed.map(item => <li key={item}>{sentence(item)}</li>)}</ul>
           : <p>Không đổi.</p>}
         <p className="vr-muted">Hai lần đo dùng cùng câu hỏi, nguồn và bài viết, nên không quy chênh lệch này cho bài viết.</p>
       </div>
     </div></Part>}
     <Part title="Giới hạn và việc tiếp theo" by="Agent viết" folded><div className="vr-report-split">
-      <div><strong>Giới hạn</strong><ul>{output.limitations.map(item => <li key={item}>{item}</li>)}</ul></div>
-      <div><strong>Việc nên làm tiếp</strong><ul>{output.next_steps.map(item => <li key={item}>{item}</li>)}</ul></div>
+      <div><h5>Giới hạn</h5><ul className="vr-report-notes">{output.limitations.map(item => <li key={item}>{item}</li>)}</ul></div>
+      <div><h5>Việc nên làm tiếp</h5><ol className="vr-report-notes">{output.next_steps.map(item => <li key={item}>{item}</li>)}</ol></div>
     </div></Part>
     {!!reports?.formulas?.length && <Part title="Phạm vi và cách tính" by="Code tính" folded>
-      <p>{output.scope}</p>
-      <dl className="vr-report-formulas">{reports.formulas.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.text}</dd></div>)}</dl>
-      <p className="vr-muted">{reports.formula_note}</p>
+      <div className="vr-report-scope"><h5>Phạm vi</h5><p>{output.scope}</p></div>
+      <div className="vr-report-scope"><h5>Cách tính</h5>
+        <dl className="vr-report-formulas">{reports.formulas.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{sentence(item.text)}</dd></div>)}</dl>
+        <p className="vr-muted">{reports.formula_note}</p></div>
     </Part>}
     <Journal trace={saved.trace} />
   </article>;
@@ -263,6 +295,10 @@ export default function VisibilityReport({ jobId, onOpenAnswer }: { jobId: strin
       {!!saved.review?.length && <details className="vr-review">
         <summary>Cần xem lại trước khi dùng, còn {saved.review.length} điểm chưa khớp sau {repairs} lần sửa</summary>
         <ul>{saved.review.map((item, index) => <li key={index}>{item.message}</li>)}</ul>
+      </details>}
+      {!!saved.dropped?.length && <details className="vr-dropped">
+        <summary>Bộ kiểm đã bỏ {saved.dropped.length} câu mà agent chưa sửa đúng sau {repairs} lần sửa</summary>
+        <ul>{saved.dropped.map((text, index) => <li key={index}>{text}</li>)}</ul>
       </details>}
       <Body key={saved.id} saved={saved} reports={data} onOpenAnswer={onOpenAnswer} />
     </>}

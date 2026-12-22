@@ -139,7 +139,7 @@ def topic_axes(topic):
 # Trials 13/12/2026 lost two of eleven sets on one slot whose idea read as another intent or repeated a
 # goal. The plan is a draft: every written question is checked again for intent, brand name and repeats,
 # so a few such slots are left to that step. Owner, topic and empty goals still stop the plan.
-SOFT_PLAN_CODES = frozenset({'planning_informational_overlap', 'planning_transactional_repeat'})
+SOFT_PLAN_CODES = frozenset({'planning_informational_overlap', 'planning_product_swap', 'planning_transactional_repeat'})
 RECHECKED_PLAN_CODES = frozenset({'intent_semantic_mismatch', 'planning_duplicate_goal', 'planning_brand_budget'})
 MAX_RECHECKED_SLOTS = 3
 
@@ -157,6 +157,8 @@ PLAN_FIXES = {
     'planning_informational_overlap': ('Khía cạnh này gần như chép khía cạnh vị trí {expected} cùng topic, chỉ đổi '
                                        'vài từ hoặc tên sản phẩm. Chọn một khía cạnh khác hẳn của topic (một yếu tố, '
                                        'tình huống hay bước khác), answer_goal cũng khác vị trí {expected}.'),
+    'planning_product_swap': ('Vị trí {expected} đã hỏi đúng việc này, chỉ khác tên sản phẩm. Thay sản phẩm khác vẫn là '
+                              'lặp: bỏ hẳn việc đang hỏi và viết về một việc khác của topic, ví dụ góc nhìn "{axis}".'),
     'planning_transactional_repeat': ('Vị trí {expected} đã là hành động "{used}". Chọn một hành động mua khác, ví dụ '
                                       '"{action}"; chỉ đổi sản phẩm hay persona không tạo câu hỏi khác.'),
     'planning_transactional_competitor': ('Bỏ tên đối thủ khỏi aspect và answer_goal của vị trí giao dịch này; viết '
@@ -349,6 +351,55 @@ def _aspect_words(text, topic):
     return words - set(re.findall(r'\w+', plain(topic))) - _ASPECT_FILLER
 
 
+# Words that say a product suits; they do not say what is asked about it.
+_FIT_WORDS = frozenset({'vừa', 'phù', 'hợp', 'khớp', 'đúng', 'kích', 'thước', 'thích', 'thật', 'cụ', 'thể', 'được', 'bị', 'này', 'đó',
+                        'ra', 'lại', 'thì', 'cần', 'phải', 'nhau', 'loại', 'muốn', 'chính', 'xác', 'nhất', 'hiện', 'sẵn', 'tương',
+                        'ứng', 'biết'})
+_PACK_SIZE = re.compile(r'\d[\d.,]*\s*(?:g|gam|kg|ml|l)(?!\w)')
+SWAP_LIMIT = 0.4
+
+
+def product_phrases(products):
+    """For each declared product, the word groups that name it and no other product of the brand."""
+    named = [re.findall(r'\w+', _PACK_SIZE.sub(' ', PRICE.sub(' ', plain(item)))) for item in products]
+    common = set.intersection(*map(set, named)) if len(named) > 1 else set()
+    groups = []
+    for words in named:
+        own = [word for word in words if word not in common]
+        phrases = {pair for pair in zip(words, words[1:]) if not set(pair) <= common}
+        phrases |= {(word,) for word in words if len(own) == 1 and word in own or re.fullmatch(r'[a-z]+\d+|\d+[a-z]+', word)}
+        groups.append(phrases)
+    shared = Counter(phrase for phrases in groups for phrase in phrases)
+    return [{phrase for phrase in phrases if shared[phrase] == 1} for phrases in groups]
+
+
+def _task_words(text, topic, phrases):
+    """The products a text names, and the words left that say what is asked about them."""
+    words = re.findall(r'\w+', plain(text))
+    named, used = set(), set()
+    for index, group in enumerate(phrases):
+        for phrase in group:
+            for start in range(len(words) - len(phrase) + 1):
+                if tuple(words[start:start + len(phrase)]) == phrase:
+                    named.add(index)
+                    used.update(range(start, start + len(phrase)))
+    left = {word for index, word in enumerate(words) if index not in used and not word.isdigit()}
+    return named, left - _ASPECT_FILLER - _FIT_WORDS - set(re.findall(r'\w+', plain(topic)))
+
+
+def same_task_other_product(left, right, topic, phrases):
+    """Two texts of one topic that ask one thing about two products ("đo lỗ khuy để chọn nút dẹt", "... nút phủ men").
+
+    Run 22/12/2026, narrow industry: four of twelve informational questions were this one, and the embeddings of three
+    pairs stayed under the review line. A text that compares products asks about the products themselves: left out.
+    A hit is a reason to look, not a verdict: in 176 stored sets it marks 32 pairs, a few of them two real needs."""
+    (first, a), (second, b) = (_task_words(text, topic, phrases) for text in (left, right))
+    if first == second or max(len(first), len(second)) > 1 or not a or not b:
+        return False
+    shared = a & b
+    return len(shared) / len(a | b) >= SWAP_LIMIT or len(shared) >= 2 and len(shared) == min(len(a), len(b))
+
+
 def contrast_pairs(aspect, topic):
     """Option pairs such as "thô hay mịn", left as word sets. Web B03 11/12/2026: "Mức xay thô hay
     mịn phù hợp" and "So sánh độ xay thô và mịn" shared only 2 of 6 words, yet asked the same thing."""
@@ -357,20 +408,26 @@ def contrast_pairs(aspect, topic):
             if pair[0] != pair[1] and set(pair) <= words}
 
 
-def informational_overlap_issues(slots, name_terms=()):
+def informational_overlap_issues(slots, name_terms=(), products=()):
     """Informational aspects of one topic that share most of their words.
 
     Web B04 10/12/2026: four grind size questions overlapped and the user resolved six pairs
     by hand. In 47 stored plans, 26 pairs reached Jaccard 0.5 on words outside the topic
     name (3+ words each); all only swapped a product. Brand and competitor names are left out."""
     names = {word for term in name_terms for word in re.findall(r'\w+', plain(term))}
-    issues, seen = [], []
+    issues, seen, phrases = [], [], product_phrases(products)
     for index, row in enumerate(slots):
         if row['intent'] != 'informational':
             continue
         words = _aspect_words(row['aspect'], row['topic']) - names
         pairs = contrast_pairs(row['aspect'], row['topic'])
-        for earlier, topic, other, other_pairs in seen:
+        swapped = next((earlier for earlier, topic, *_ in seen if topic == row['topic']
+                        and same_task_other_product(slots[earlier]['aspect'], row['aspect'], topic, phrases)), None)
+        if swapped is not None:
+            axes = topic_axes(row['topic'])
+            issues.append(dict(code='planning_product_swap', path=f'/slots/{index}/aspect', expected=swapped + 1,
+                               axis=axes[index % len(axes)]))
+        for earlier, topic, other, other_pairs in seen if swapped is None else ():
             contained = min(len(words), len(other)) >= 2 and (words < other or other < words)
             if topic == row['topic'] and (contained or pairs & other_pairs or len(words) >= 3 and len(other) >= 3
                                           and len(words & other) / len(words | other) >= OVERLAP_LIMIT):
@@ -468,7 +525,7 @@ def place_by_topic(skeleton, written):
 
 
 def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), competitor_groups=(),
-                         suggested_actions=SUGGESTED_ACTIONS):
+                         suggested_actions=SUGGESTED_ACTIONS, products=()):
     """Constraint checks on a model-written plan. Wording quality is left to the reviews."""
     issues = []
     brand_name = brand_terms[0] if brand_terms else None
@@ -501,7 +558,7 @@ def check_coverage_slots(slots, topics, brand_terms=(), product_terms=(), compet
                                                      for field in ('aspect', 'answer_goal')):
             issues.append(dict(code='planning_transactional_competitor', path=f'/slots/{index}/aspect'))
     issues += transactional_repeat_issues(slots, suggested_actions)
-    issues += informational_overlap_issues(slots, [*brand_terms, *competitor_names])
+    issues += informational_overlap_issues(slots, [*brand_terms, *competitor_names], products)
     counts = Counter(row['intent'] for row in slots)
     for intent in PLAN_COUNTS:
         if counts[intent] < 5:
@@ -574,7 +631,7 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=
     transport_retries = 0
 
     def check_plan(rows):
-        return check_coverage_slots(rows, topics, brand_terms, product_terms, groups, actions)
+        return check_coverage_slots(rows, topics, brand_terms, product_terms, groups, actions, context.get('products', ()))
 
     def slot_view(row):
         view = dict(slot=row['slot'], intent=row['intent'], topic=row['topic'], persona=row['persona'],
@@ -616,7 +673,7 @@ def model_coverage_plan(context, topics, client, *, max_repairs=2, avoid_buying=
                     failed_checks=[i['code'] for i in issues if _slot_index(i) == index],
                     fixes=[PLAN_FIXES[i['code']].format(brand=context['name'], expected=i.get('expected', ''),
                                                         owner=i.get('owner', ''), used=i.get('used', ''),
-                                                        action=i.get('action', 'một hành động mua khác'),
+                                                        action=i.get('action', 'một hành động mua khác'), axis=i.get('axis', ''),
                                                         topic=slots[index]['topic'])
                            for i in issues if _slot_index(i) == index and i['code'] in PLAN_FIXES],
                     rejected_goals=rejected_goals[index]) for index in targets])

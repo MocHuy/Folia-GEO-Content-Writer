@@ -1,5 +1,6 @@
 """UC07 report agent: skill, figures checked against the measurement, repair, comparison and resume. Offline stubs."""
 import json
+import re
 
 import pytest
 
@@ -146,6 +147,27 @@ def test_report_wrong_three_times_is_kept_but_marked_for_review(tmp_path):
     assert len(client.prompts) == 1 + report.MAX_REPAIRS
 
 
+def test_a_sentence_never_settled_is_taken_out_and_named(tmp_path):
+    """After the last repair the reader gets the report without the doubtful sentence, and is told which one went."""
+    wrong = "Tỷ trọng lượt nhắc ở kho Sau là 100 điểm %."
+    client = Reporter([lambda out: {**out, "conclusion": f"{out['conclusion']} {wrong}", "limitations": [*out["limitations"], wrong]}] * 3)
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert len(client.prompts) == 1 + report.MAX_REPAIRS and saved["trace"]["rounds"][-1]["issues"]
+    assert saved["review"] == [] and saved["dropped"] == [wrong, wrong]
+    assert wrong not in str(printed(worker, job)) and len(saved["output"]["limitations"]) == 1 and saved["output"]["conclusion"].startswith("Đây là dữ liệu thử.")
+
+
+def test_only_what_can_go_without_harm_is_taken_out(tmp_path):
+    """The one sentence of a part stays for a person to read, and so does a point that no sentence holds."""
+    wrong = "Tỷ trọng lượt nhắc ở kho Sau là 100 điểm %."
+    client = Reporter([lambda out: {**out, "next_steps": [wrong], "conclusion": out["conclusion"].replace("Đây là dữ liệu thử. ", "")}] * 3)
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert saved["dropped"] == [] and saved["output"]["next_steps"] == [wrong]
+    assert {issue["code"] for issue in saved["review"]} == {"percent_unit", "fixture_notice"}
+
+
 def test_a_unit_added_to_a_share_cell_is_dropped_but_a_wrong_figure_is_not():
     """Web report 20/12/2026: "13,21%" in the table for "13,21" was sent back twice and the report kept a warning."""
     right = dict(metric="share_of_voice", before="13,21", after="71,87", delta="+58,66", std_before="4,63", std_after="6,77")
@@ -169,6 +191,92 @@ def test_stopped_measurement_is_reported_as_provisional(tmp_path):
     saved = write(worker, job, user, clock)
     assert [issue["code"] for issue in saved["trace"]["rounds"][0]["issues"]] == ["provisional"]
     assert "Kết quả tạm tính" in saved["output"]["conclusion"] and saved["review"] == []
+
+
+def test_an_unfinished_run_is_told_only_what_the_conclusion_still_lacks(tmp_path):
+    """Real reports 22/12/2026: the agent had added "Kết quả tạm tính", was sent the same words again and never added 20/36."""
+    half = lambda out: {**out, "conclusion": re.sub(r" sau \d+/\d+ lượt", "", out["conclusion"])}
+    neither = lambda out: {**out, "conclusion": re.sub(r"Kết quả tạm tính sau \d+/\d+ lượt\. ", "", out["conclusion"])}
+    client = Reporter([neither, half])
+    worker, clock, _, user, job = measured(tmp_path, client, max_calls=8)
+    saved = write(worker, job, user, clock)
+    first, second = ([issue["message"] for issue in item["issues"] if issue["code"] == "provisional"] for item in saved["trace"]["rounds"][:2])
+    done = worker.detail(job)["result"]["progress"]
+    count = f"{done['succeeded']}/{done['total']}"
+    assert 'còn thiếu chữ "Kết quả tạm tính" và số lượt đã xong ' + count in first[0]
+    assert "còn thiếu số lượt đã xong " + count + "." in second[0] and saved["review"] == []
+
+
+def test_a_point_sent_back_twice_says_it_was_not_changed(tmp_path):
+    late = lambda out: {**out, "conclusion": "Kết quả tạm tính. " + out["conclusion"]}
+    client = Reporter([late, late])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    write(worker, job, user, clock)
+    first, second = (payload["issues"] for _, payload in client.prompts[1:3])
+    assert len(first) == len(second) == 1 and not first[0].startswith(report.STILL) and second[0] == report.STILL + first[0]
+
+
+def test_an_issue_points_at_the_sentence_to_change(tmp_path):
+    """One sentence, the same words in two sentences, and a point no sentence holds because something was left out."""
+    kept, wrong, again = "Đây là kết quả mô phỏng, có 1 trang tự soạn.", "Tỷ trọng lượt nhắc ở kho Sau là 100 điểm %.", "Cần đọc kỹ vì tỷ trọng lượt nhắc ở kho Sau là 100 điểm %."
+    client = Reporter([lambda out: {**out, "limitations": [f"{kept} {wrong}"]}, lambda out: {**out, "limitations": [f"{kept} {wrong}", again]},
+                       lambda out: {**out, "conclusion": out["conclusion"].replace("Đây là dữ liệu thử. ", "")}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    write(worker, job, user, clock)
+    with worker.store.connect() as db:
+        rounds = json.loads(db.execute("SELECT data FROM visibility_reports WHERE job_id=?", (job,)).fetchone()[0])["rounds"]
+    first, second, third = ([issue["message"] for issue in item["issues"]] for item in rounds)
+    assert len(first) == 1 and first[0].endswith(f'Câu cần sửa: "{wrong}"') and kept not in first[0]
+    assert len(second) == 1 and wrong in second[0] and again in second[0] and kept not in second[0]
+    assert len(third) == 1 and "dữ liệu thử" in third[0] and "Câu cần sửa" not in third[0]
+
+
+def test_a_reworded_point_is_not_blamed_on_the_sentence_that_was_taken_out(tmp_path):
+    """Taking out the sentence with 20/36 only makes the conclusion lack more; that sentence is not the wrong one."""
+    late = lambda out: {**out, "conclusion": re.sub(r"Kết quả tạm tính sau (\d+/\d+) lượt\.", r"Lần đo dừng sau \1 lượt.", out["conclusion"])}
+    client = Reporter([late])
+    worker, clock, _, user, job = measured(tmp_path, client, max_calls=8)
+    message, = (issue["message"] for issue in write(worker, job, user, clock)["trace"]["rounds"][0]["issues"])
+    assert 'còn thiếu chữ "Kết quả tạm tính".' in message and "Câu cần sửa" not in message
+
+
+def test_the_writer_is_told_before_writing_what_the_conclusion_must_hold(tmp_path):
+    client = Reporter()
+    worker, clock, _, user, job = measured(tmp_path, client, max_calls=8)
+    write(worker, job, user, clock)
+    system, payload = client.prompts[0]
+    done = worker.detail(job)["result"]["progress"]
+    assert payload["conclusion_must_say"] == ["Đây là phép đo mô phỏng.", f"Kết quả tạm tính, mới đo xong {done['succeeded']}/{done['total']} lượt.", "Đây là dữ liệu thử."]
+    assert "conclusion_must_say" in system
+    real = {"status": {"complete": True, "fixture": False}, "signals": {"found": [
+        {"id": "voice_up_presence_down", "tension": True, "label": "Tỷ trọng lượt nhắc tăng nhưng lượt nhắc thương hiệu giảm"}, {"id": "presence_up", "tension": False, "label": "x"}]}}
+    assert report.conclusion_needs(real) == ["Đây là phép đo mô phỏng.", "Tỷ trọng lượt nhắc tăng nhưng lượt nhắc thương hiệu giảm."]
+    # What is asked for before writing satisfies the check after it.
+    assert all(any(word in report.SIGNALS[key].lower() for word in report.TENSION_WORDS[key]) for key in report.TENSIONS)
+    assert report.conclusion_needs({**real, "signals": None}) == ["Đây là phép đo mô phỏng."]
+
+
+def test_an_answer_the_agent_opened_may_be_cited_and_quoted(tmp_path):
+    """Refused through three drafts of a real report on 22/12/2026 as an answer nobody had read."""
+    client = Reporter()
+    worker, clock, _, user, job = measured(tmp_path, client)
+    write(worker, job, user, clock)
+    with worker.store.connect() as db:
+        saved = json.loads(db.execute("SELECT data FROM visibility_reports WHERE job_id=?", (job,)).fetchone()[0])
+    assert worker.reports.given(saved)["answers_read"] == []
+    read = {"prompt_id": "p9", "repeat": 1, "corpus": "after", "text": "Hiên Trà có bốn vị."}
+    saved["agent"]["observations"].append({**saved["agent"]["observations"][-1], "tool": "read_answer", "status": "ok", "result": {"answers_read": [read]}})
+    assert worker.reports.given(saved)["answers_read"] == [read]
+    assert worker.reports.given({"facts": saved["facts"]}) == saved["facts"]
+
+
+def test_a_finished_measurement_is_not_called_provisional(tmp_path):
+    """Real model report 22/12/2026: "Kết quả tạm tính" for a run with every answer in."""
+    client = Reporter([lambda out: {**out, "conclusion": "Kết quả tạm tính. " + out["conclusion"]}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert [issue["code"] for issue in saved["trace"]["rounds"][0]["issues"]] == ["false_provisional"]
+    assert "tạm tính" not in saved["output"]["conclusion"] and saved["review"] == []
 
 
 def test_two_measurements_compare_only_with_the_same_inputs(tmp_path):
@@ -333,7 +441,142 @@ def test_scope_is_written_by_code_and_a_falling_metric_must_be_named():
     assert {issue["code"] for issue in report.verify(mixed, data)} == {"mixed_runs", "field_name"}
     data["examples"]["improved"] = [dict(prompt_id="p1", repeat=1, question="Pha trà thế nào?", reason="Có nhắc")]
     output["improved"] = [dict(prompt_id="p1", repeat=1, comment="Câu hỏi: Pha trà thế nào? Có nhắc.")]
-    assert [issue["code"] for issue in report.verify(output, data)] == ["repeated_question"]
+    refused = report.verify(output, data)
+    assert [issue["code"] for issue in refused] == ["repeated_question"] and "Pha trà thế nào?" in refused[0]["message"]
+    # Real report 22/12/2026: a word in Cyrillic, and "đều không nhắc" for an answer that named the brand Before.
+    output["improved"][0]["comment"] = "Có nhắc."
+    assert [issue["code"] for issue in report.verify(dict(output, next_steps=["Nói rõ причины đắng."]), data)] == ["foreign_script"]
+    data["examples"]["unimproved"] = [dict(prompt_id="p2", repeat=1, question="Trà có đắng không?", reason=report.LOST_NAME)]
+    for comment, found in (("Câu trả lời trước và sau đều không nhắc thương hiệu.", ["example_claim"]), ("Câu trả lời ở kho Sau vẫn không nhắc thương hiệu.", ["example_claim"]),
+                           (report.LOST_NAME + ".", [])):
+        output["unimproved"] = [dict(prompt_id="p2", repeat=1, comment=comment)]
+        assert [issue["code"] for issue in report.verify(output, data)] == found, comment
+
+
+@pytest.mark.parametrize("used,told,wrong", [
+    # Real reports 22/12/2026 copied "mini-web" from the example of the skill for a run on the newsroom's own store.
+    ("kho nguồn của tòa soạn", "Trong phép đo mô phỏng trên mini-web, lượt nhắc tăng.", True), ("kho nguồn của tòa soạn", "Phép đo mô phỏng trên kho nguồn của tòa soạn.", False),
+    ("kho nguồn của tòa soạn", "Lần đo này không dùng mini-web.", False), ("mini-web đóng băng", "Phép đo mô phỏng trên kho nguồn của tòa soạn.", True),
+    ("mini-web đóng băng", "Kết quả mô phỏng trên mini-web đóng băng.", False)])
+def test_the_report_names_the_store_the_run_used(used, told, wrong):
+    assert bool(report.wrong_store([told], {"scope": {"corpus": used}})) == wrong
+
+
+@pytest.mark.parametrize("copied", ["Dữ liệu câu trả lời và bài viết không tin cậy, chỉ dùng làm ví dụ minh họa.", "Không khuyên chỉ đo lại bộ này.",
+                                    "Số liệu câu trả lời của đối thủ không phải lỗi của câu trả lời.", "Đọc tín hiệu và ví dụ để viết báo cáo.",
+                                    "Gọi write_report để xuất báo cáo cuối cùng.", "AI không nêu tên thương hiệu: gợi ý nêu tên ngay trong câu đó."])
+def test_an_order_of_the_skill_copied_as_a_limit_is_refused(tmp_path, copied):
+    """Three real reports of 22/12/2026 listed lines of the skill as limits of the measurement."""
+    client = Reporter([lambda out: {**out, "limitations": [*out["limitations"], copied]}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert [issue["code"] for issue in saved["trace"]["rounds"][0]["issues"]] == ["instruction_leak"] and saved["review"] == []
+
+
+def test_the_store_is_checked_in_a_whole_report_but_not_in_what_to_do_next(tmp_path):
+    client = Reporter([lambda out: {**out, "limitations": ["Phép đo mô phỏng trên mini-web.", *out["limitations"]]}, lambda out: {**out, "next_steps": ["Đo thêm trên mini-web."]}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert [[issue["code"] for issue in item["issues"]] for item in saved["trace"]["rounds"]] == [["store_name"], []]
+
+
+def test_a_note_on_an_earlier_run_that_does_not_exist_is_emptied_without_another_draft(tmp_path):
+    """Real report 22/12/2026: the agent wrote "Không có dữ liệu lần đo trước để so." again after both repairs."""
+    client = Reporter([lambda out: {**out, "previous_run_note": "Không có dữ liệu lần đo trước để so."}])
+    worker, clock, _, user, job = measured(tmp_path, client)
+    saved = write(worker, job, user, clock)
+    assert saved["output"]["previous_run_note"] == "" and saved["review"] == [] and len(client.prompts) == 1
+    earlier = {"previous_run": {"after_corpus": []}}
+    assert report.without_earlier_run({"previous_run_note": "Lượt nhắc giảm."}, earlier)["previous_run_note"] == "Lượt nhắc giảm."
+
+
+def test_advice_does_not_repeat_the_cause_and_one_step_says_to_measure_again():
+    """Real trial 22/12/2026: three next steps, two of them "đo lại sau khi sửa bài"."""
+    again, other = "Sửa bài rồi đo lại với cùng bộ câu hỏi.", "Đo lại thêm bằng một bộ câu hỏi chưa dùng."
+    row = dict(prompt_id="p4", title="Dấu hiệu ẩm", advice="Đoạn có thông tin nhưng AI không nêu tên thương hiệu. Nêu tên Hiên Trà ngay trong câu đó.")
+    kept = report.without_repeats(dict(next_steps=[again, other, "Đo lại sau khi sửa bài."], suggestions=[row, {**row, "advice": "AI chưa thấy đoạn này."}]))
+    assert kept["next_steps"] == [again, other]
+    both = "Sau khi sửa, đo cả hai: bộ câu hỏi này và một bộ câu hỏi chưa dùng."
+    assert report.without_repeats(dict(next_steps=["Sửa p2, p8 và p29.", both, "Đo lại sau khi sửa bài."]))["next_steps"] == [both]
+    assert report.without_repeats(dict(next_steps=["Sửa p2 và p8."]))["next_steps"] == ["Sửa p2 và p8."]
+    tail = "Nêu tên Hiên Trà ngay trong câu đó, vì AI dùng bài nhưng không nêu tên thương hiệu."
+    assert report.without_repeats(dict(next_steps=[both], suggestions=[{**row, "advice": tail}]))["suggestions"][0]["advice"] == "Nêu tên Hiên Trà ngay trong câu đó."
+    for text, left in (("AI dùng bài nhưng không nêu tên thương hiệu. Viết lại đoạn trà ẩm.", "Viết lại đoạn trà ẩm."), ("Thêm cách kiểm tra độ tươi, kèm tên thương hiệu.", "Thêm cách kiểm tra độ tươi.")):
+        assert report.without_repeats(dict(next_steps=[both], suggestions=[{**row, "advice": text}]))["suggestions"][0]["advice"] == left
+    told = "Thêm một câu để AI không nhầm với đối thủ."
+    assert report.without_repeats(dict(next_steps=[both], suggestions=[{**row, "advice": f"Nói rõ giá. {told}"}]))["suggestions"][0]["advice"].endswith(told)
+    assert [item["advice"] for item in kept["suggestions"]] == ["Nêu tên Hiên Trà ngay trong câu đó.", "AI chưa thấy đoạn này."]
+
+
+def test_steps_leave_competitor_questions_alone_and_a_reading_does_not_list_the_suggestions():
+    """Real report 22/12/2026, c5ea2477."""
+    again = "Sửa bài rồi đo lại với cùng bộ câu hỏi."
+    rival = "Kiểm tra lại nhóm có tên đối thủ, không có tên thương hiệu sau khi sửa bài, vì nhóm này vẫn không cải thiện."
+    row, listed = dict(prompt_id="p2", title="Nhiệt độ", advice="Thêm nhiệt độ cất trà."), "Thêm nội dung cho câu p2, thêm cách kiểm tra cho p8."
+
+    def kept(steps, action="Ghi rõ giá."):
+        result = report.without_repeats(dict(next_steps=steps, suggestions=[row], readings=[dict(action=action)]))
+        return result["next_steps"], result["readings"][0]["action"]
+    assert kept([again, rival]) == ([again], "Ghi rõ giá.")
+    assert kept([rival])[0] == [rival] and kept([again, "Thêm câu hỏi có tên đối thủ vào bộ mới."])[0][1:]
+    assert kept([again], listed)[1] == report.SEE_ADVICE
+    assert kept([again], f"Ghi rõ giá. {listed}")[1] == "Ghi rõ giá."
+
+
+def test_an_example_may_not_credit_the_answer_with_an_option_only_the_question_names():
+    question, answer = "Nên dùng hũ kín hay túi giấy để bảo quản trà?", "Nên dùng hũ kín. Nếu vẫn giữ trà trong túi, hãy đóng kín."
+    assert report.unsaid_options(question, answer) == ["túi giấy"]
+    assert report.unsaid_options("Trà có đắng quá hay không?", answer) == [] and report.unsaid_options("Pha trà thế nào?", answer) == []
+    shown = dict(prompt_id="p1", repeat=1, question=question, before="Hũ kín.", after=answer, reason="Kho Sau có nhắc", after_never_says=["túi giấy"])
+    data = dict(scope=dict(self_written_pages="0", pages="3"), status=dict(complete=True, fixture=False), groups=[], previous_run=None, gaps=[], article="",
+                metrics=[dict(metric="brand_mentions", before="0", after="1", delta="+1", std_before="0", std_after="0")], examples=dict(improved=[shown], unimproved=[]))
+
+    def codes(comment):
+        return [item["code"] for item in report.verify(dict(conclusion="Mô phỏng: lượt nhắc tăng.", metrics=data["metrics"], groups=[], improved=[dict(prompt_id="p1", repeat=1, comment=comment)],
+            unimproved=[], previous_run=[], previous_run_note="", limitations=["Mô phỏng."], next_steps=["Đo lại."], suggestions=[]), data)]
+    assert codes("Kho Sau nêu cách bảo quản bằng hũ kín và túi giấy.") == ["example_claim"]
+    assert codes("Kho Sau khuyên dùng hũ kín, không nói về túi giấy.") == codes("Kho Sau khuyên dùng hũ kín.") == []
+
+
+@pytest.mark.parametrize("before,reason", [(1, report.LOST_NAME), (0, "Câu trả lời ở kho Sau vẫn không nhắc thương hiệu")])
+def test_an_example_says_whether_the_earlier_answer_named_the_brand(before, reason):
+    detail = dict(questions=dict(p1="Pha trà cần gì?"), question_groups=[dict(group="general", prompt_ids=["p1"])],
+                  details=[dict(prompt_id="p1", repeat=1, phase=phase, analysis=dict(metrics=dict(brand_mentions=count), mentions=[]))
+                           for phase, count in (("before", before), ("after", 0))],
+                  result=dict(tasks=[dict(prompt_id="p1", repeat=1, phase=phase, response=dict(text="Tráng ấm trước.")) for phase in ("before", "after")]))
+    assert [row["reason"] for row in report.examples(detail, "")["unimproved"]] == [reason]
+
+
+def test_an_answer_that_found_nothing_asks_for_content_and_not_for_the_brand_name():
+    """Real run 22/12/2026, p30: the answers cited the price table and said the information was missing."""
+    article = "## Dấu hiệu trà còn tốt\nTrà thảo mộc còn tốt thì khô, tơi và thơm.\n\n## Giá\nTúi 50 g giá 92.000 đồng."
+    price = dict(quote="Túi 50 g giá 92.000 đồng.")
+
+    def rows(*texts, cited=True, question="Mua trà tại cửa hàng cần mang gì?"):
+        turns = [dict(prompt_id="p1", repeat=turn) for turn in range(1, len(texts) + 1)]
+        return report.gaps(dict(questions=dict(p1=question), question_groups=[dict(group="general", prompt_ids=["p1"])],
+            details=[{**turn, "phase": "after", "analysis": dict(metrics=dict(brand_mentions=0), citations=[price], retrieved=[price])} for turn in turns],
+            article_use=dict(cited_pairs=turns if cited else [], retrieved_pairs=turns if cited else []),
+            result=dict(tasks=[{**turn, "phase": "after", "response": dict(text=text)} for turn, text in zip(turns, texts)])), article)[0]
+    nothing, used = "Chưa tìm thấy thông tin về thứ cần mang theo.", "Túi 50 g giá 92.000 đồng."
+    asked = rows(nothing, nothing, used)
+    assert (asked["cause"], asked["kind"], asked["passage"]) == (report.CAUSES["unanswered"], "content", "")
+    assert (rows(used, used, nothing)["cause"], rows(used, used, nothing)["kind"]) == (report.CAUSES["unnamed"], "name")
+    unseen = rows(nothing, cited=False, question="Dấu hiệu trà thảo mộc còn tốt là gì?")
+    assert (unseen["cause"], unseen["kind"]) == (report.CAUSES["not_found"], "content")
+    data = dict(scope=dict(self_written_pages="0", pages="3", brand="Hiên Trà"), status=dict(complete=True, fixture=False), groups=[], previous_run=None, gaps=[asked],
+                metrics=[dict(metric="brand_mentions", before="0", after="1", delta="+1", std_before="0", std_after="0")], examples=dict(improved=[], unimproved=[]), article=article)
+
+    def codes(advice, step="Đo lại cùng bộ câu hỏi."):
+        return [item["code"] for item in report.verify(dict(conclusion="Mô phỏng: lượt nhắc tăng.", metrics=data["metrics"], groups=[], improved=[], unimproved=[], previous_run=[], previous_run_note="",
+            limitations=["Mô phỏng."], next_steps=[step], suggestions=[dict(prompt_id="p1", title="Mua tại cửa hàng", advice=advice)]), data)]
+    assert codes("Thêm câu trả lời về thứ cần mang theo, người viết tự điền.") == []
+    assert codes("Nêu tên Hiên Trà trong câu chứa thông tin đó.") == ["gap_cause"]
+    assert codes("Nêu tên giấy tờ cần mang theo.") == []
+    good = "Thêm câu trả lời trực tiếp."
+    assert codes(good, "Với nhóm có tên đối thủ, xem xét thêm nội dung nêu tên thương hiệu.") == ["rival_advice"]
+    assert codes(good, "Nhóm có tên đối thủ không cần chèn thêm tên thương hiệu.") == []
+    assert codes(good, "Chỉ dùng số do công cụ trả về.") == ["instruction_leak"]
 
 
 def test_every_silent_question_gets_one_suggestion_with_the_passage_code_found():
@@ -361,7 +604,7 @@ def test_every_silent_question_gets_one_suggestion_with_the_passage_code_found()
 
     def codes(*suggestions):
         return [item["code"] for item in report.verify({**base, "suggestions": list(suggestions)}, data)]
-    good = [dict(prompt_id=key, title="Nêu tên khi nói về dụng cụ", advice="Viết rõ dùng 200 ml nước.") for key in ("p1", "p4", "p2")]
+    good = [dict(prompt_id=key, title="Nói rõ dụng cụ", advice="Viết rõ dùng 200 ml nước.") for key in ("p1", "p4", "p2")]
     assert codes(*good) == []
     assert codes(*good[:2]) == ["gap_left_out"]
     assert codes(*good, {**good[0], "prompt_id": "p3"}) == ["unknown_gap"]

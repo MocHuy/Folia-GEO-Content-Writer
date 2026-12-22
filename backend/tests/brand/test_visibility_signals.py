@@ -110,6 +110,28 @@ def test_every_pair_moving_apart_needs_one_reading_backed_by_real_answers():
     assert [i["code"] for i in report.verify_readings(wrong, data, set())] == ["unknown_evidence"]
     bare = {**good, "readings": [reading(tensions[0], evidence=[]), *good["readings"][1:]]}
     assert [i["code"] for i in report.verify_readings(bare, data, set())] == ["evidence_missing"]
+    # An answer the agent opened itself counts as read; one about the tone must still hold such a remark.
+    opened = {**data, "answers_read": [{"prompt_id": "q9", "repeat": 1, "corpus": "after", "text": "Hiên Trà có 4 vị."}]}
+    assert [i["code"] for i in report.verify_readings(wrong, opened, set())] == ["evidence_unrelated"]
+    other = {**good, "readings": [reading(key, evidence=[{"prompt_id": "q9", "repeat": 1, "corpus": "after"}]) if key not in report.TONE_SIGNALS else reading(key) for key in tensions]}
+    assert set(tensions) - set(report.TONE_SIGNALS)
+    assert "unknown_evidence" in [i["code"] for i in report.verify_readings(other, data, set())] and report.verify_readings(other, opened, set()) == []
+    # Two real reports of 22/12/2026 gave the skill's whole list as the cause, one of them as the action too.
+    for part, listed, chosen in (
+            ("cause", "AI không tìm thấy bài, đọc mà không dùng, dùng mà không nêu tên, bài thiếu thông tin hay nguồn mâu thuẫn.", "Bài thiếu thông tin về thời gian giao."),
+            ("cause", "Có thể do AI dùng bài nhưng không nêu tên thương hiệu, hoặc bài thiếu thông tin.", "Bài thiếu thông tin về thời gian giao hoặc phí giao."),
+            ("action", "Làm rõ điều kiện phù hợp, thêm câu trả lời trực tiếp, thêm nguồn đáng tin, cập nhật thông tin cũ.", "Làm rõ điều kiện giao hàng và đối tượng phù hợp.")):
+        told = lambda text: [i["code"] for i in report.verify_readings({**good, "readings": [reading(tensions[0], **{part: text}), *good["readings"][1:]]}, data, set())]
+        assert told(listed) == ["reading_lists_all"] and told(chosen) == []
+    # A remark on the brand names it, so "not named" cannot be the cause (four real reports of 22/12/2026).
+    unnamed = {**good, "readings": [reading(tensions[0], cause="AI dùng bài nhưng không nêu tên thương hiệu."), *good["readings"][1:]]}
+    [found] = report.verify_readings(unnamed, data, set())
+    assert found["code"] == "cause_against_evidence" and f'viết: "{" ".join(data["tone_evidence"][0]["sentences"])}' in found["message"]
+    # The sentence to drop is quoted alone, so the part that is already right is not taken for the answer.
+    honest = "Chưa đủ bằng chứng để xác định nguyên nhân. "
+    listed = "Không thể phân biệt AI không tìm thấy bài, đọc mà không dùng, dùng mà không nêu tên, bài thiếu thông tin hay nguồn mâu thuẫn."
+    [found] = report.verify_readings({**good, "readings": [reading(tensions[0], cause=honest + listed), *good["readings"][1:]]}, data, set())
+    assert f'Bỏ hẳn câu "{listed}"' in found["message"] and honest.strip() not in found["message"]
     made_up = {**good, "readings": [reading(tensions[0], cause="Có 37 lời chê."), *good["readings"][1:]]}
     assert [i["code"] for i in report.verify_readings(made_up, data, set())] == ["unknown_number"]
     quiet = {**good, "conclusion": "Mô phỏng: lượt nhắc tăng."}
@@ -253,8 +275,15 @@ def test_a_mention_count_told_as_answers_is_caught():
     issues = claims.answer_units("Lượt nhắc tiêu cực tăng từ 0 lên 12 trên 18 câu trả lời đã được đánh giá.", unit_data())
     assert [code for code, _ in issues] == ["answer_unit"]
     assert "12 là số lượt nhắc" in issues[0][1] and "6 ở kho Sau" in issues[0][1]
+    both = unit_data()
+    both["signals"]["tone"]["before"]["negative_answers"] = "2"
+    assert claims.answer_units("Có 8 câu trả lời nhắc thương hiệu tiêu cực, trong đó 6 câu ở kho Sau.", both) == []
+    assert claims.answer_units("Có 7 câu trả lời nhắc thương hiệu tiêu cực, trong đó 6 câu ở kho Sau.", both)
     for honest in ("6 câu trả lời ở kho Sau có lượt nhắc tiêu cực, gồm 12 lượt nhắc.", "5/9 câu trả lời nhóm này có nhắc thương hiệu.",
-                   "Đã đo 36 câu trả lời.", "Có 12 lượt nhắc tiêu cực."):
+                   "Đã đo 36 câu trả lời.", "Có 12 lượt nhắc tiêu cực.",
+                   "Có 6 câu trả lời nhắc thương hiệu tiêu cực, trong đó 6 câu ở kho Sau.",
+                   # The "không" is about the source (real report 22/12/2026).
+                   "Có 6 câu trả lời ở kho Sau nhắc thương hiệu tiêu cực kèm trích một nguồn không thuộc website thương hiệu."):
         assert claims.answer_units(honest, unit_data()) == [], honest
 
 
@@ -280,6 +309,14 @@ def test_a_decimal_comma_does_not_cut_the_claim_and_a_stated_spread_is_honest():
     """Web report 20/12/2026: "tăng từ 0 lên 0,01" was sent back cut at the comma, and kept after the agent had said it was inside the spread."""
     claim = "sắc thái trung bình tăng từ 0 lên 0,01"
     assert report.better_claim(f"{claim}. có 1 câu trả lời tiêu cực.", "sắc thái", True) == claim
+    assert report.better_claim("sắc thái tăng 0,04, chênh lệch nhỏ hơn độ lệch chuẩn 0,38.", "sắc thái", True) is None
+    assert report.better_claim("sắc thái tăng 0,04, chênh lệch lớn hơn độ lệch chuẩn.", "sắc thái", True)
+    halves = "tỷ trọng lượt nhắc {} và độ nổi bật tăng từ 0,5 lên 0,83."
+    assert report.better_claim(halves.format("giữ ở 100%"), "tỷ trọng lượt nhắc") is None
+    assert report.better_claim(halves.format("tăng từ 25% lên 31%"), "tỷ trọng lượt nhắc") and report.better_claim("tỷ trọng lượt nhắc và độ nổi bật tăng.", "tỷ trọng lượt nhắc")
+    # Refused in six real drafts of 22/12/2026 although the share of voice did rise.
+    shares = "tỷ trọng lượt nhắc thương hiệu tăng từ 25% lên 31,56%, nhưng lượt nhắc thương hiệu {} từ 2."
+    assert report.better_claim(shares.format("giảm"), "lượt nhắc thương hiệu") is None and report.better_claim(shares.format("tăng"), "lượt nhắc thương hiệu")
     assert report.better_claim(f"{claim} nhưng đổi trong độ dao động.", "sắc thái", True) is None
     # Only a change that was measured inside the spread may be told that way, and only in the same sentence.
     assert report.better_claim(f"{claim} nhưng đổi trong độ dao động.", "sắc thái") == claim + " "
@@ -294,11 +331,14 @@ def test_the_agents_own_orders_are_recognised_in_a_report():
 def test_a_count_of_answers_is_not_told_as_a_count_of_mentions():
     """Web report 20/12/2026 19:36: 2 negative mentions sat in 1 answer, and the report said 1 mention."""
     tone = {"before": {"positive": "0", "neutral": "11", "negative": "0"}, "after": {"positive": "3", "neutral": "133", "negative": "2"}}
-    wrong = claims.mention_units("Sắc thái chỉ có 1 lượt nhắc tiêu cực ở kho Sau.", tone)
+
+    def told(text, tone):
+        return claims.answer_units(text, {"status": {}, "scope": {}, "groups": [], "signals": {"tone": tone}})
+    wrong = told("Sắc thái chỉ có 1 lượt nhắc tiêu cực ở kho Sau.", tone)
     assert [code for code, _ in wrong] == ["answer_unit"] and "0 ở kho Trước và 2 ở kho Sau" in wrong[0][1]
     for right in ("có thêm 2 lượt nhắc tiêu cực", "1 câu trả lời có lượt nhắc tiêu cực", "thêm 122 lượt nhắc trung tính", "3 lượt lặp"):
-        assert claims.mention_units(right, tone) == [], right
-    assert claims.mention_units("1 lượt nhắc tiêu cực", {}) == []
+        assert told(right, tone) == [], right
+    assert told("1 lượt nhắc tiêu cực", {}) == []
     large = {"before": {"neutral": "11"}, "after": {"neutral": "1.234"}}
-    assert claims.mention_units("thêm 1.223 lượt nhắc trung tính", large) == []
-    assert len(claims.mention_units("thêm 1.224 lượt nhắc trung tính", large)) == 1
+    assert told("thêm 1.223 lượt nhắc trung tính", large) == []
+    assert len(told("thêm 1.224 lượt nhắc trung tính", large)) == 1

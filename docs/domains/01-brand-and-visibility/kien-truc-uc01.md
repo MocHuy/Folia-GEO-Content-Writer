@@ -1,6 +1,6 @@
 # Kiến trúc UC-01 và các chế độ lỗi
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 20/12/2026.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 22/12/2026.
 
 UC-01 nhận brief thương hiệu và 1 đến 3 chủ đề, trả về hồ sơ thương hiệu có nguồn trích và bộ 30 câu hỏi mà khách hàng thật có thể hỏi trợ lý AI. Tài liệu này mô tả luồng xử lý, phần nào do server quyết định, phần nào để model viết, và mỗi loại lỗi được bắt ở đâu. Kết quả đo nằm ở [báo cáo UC-01](bao-cao-uc-01.md).
 
@@ -72,6 +72,7 @@ Cột "Lần gặp" ghi lượt chạy đã thấy lỗi đó. Thư mục lượ
 | Dòng ghi nhãn chân dung bị bỏ sót | `unassigned_personas` | Hỏi lại bước phân loại một lần; vẫn thiếu thì giữ thiếu, không tự điền. | `rescue-r1a` |
 | Brief viết thành đoạn văn, câu giới thiệu chỉ được gán cho tên và sản phẩm | `unassigned_introduction` | Hỏi lại bước phân loại một lần. Dòng có nhãn như "Tên thương hiệu: ..." không bị hỏi. Thiếu giới thiệu thì hồ sơ không dùng được cho bài viết. | 6 brief văn xuôi, 18/12/2026: có giới thiệu 9/12 lần trước khi sửa, 12/12 sau khi sửa |
 | Hai vị trí cùng mục tiêu trả lời | `planning_duplicate_goal`, `planning_informational_overlap` | Sửa vị trí sau; trùng gần ở lượt cuối chỉ cảnh báo vì B04 còn lọc. | Kiểm lại 35 kế hoạch đã lưu |
+| Hai câu Tìm hiểu hỏi cùng một việc, chỉ thay tên sản phẩm ("đo lỗ khuy để chọn nút dẹt" và "... nút phủ men") | `planning_product_swap` ở bước kế hoạch; `same_task_pairs` ở B04 | Kế hoạch: báo vị trí sau phải viết về một việc khác, lượt sửa cuối chỉ cảnh báo. B04: đưa cặp này cho lần rà cặp đọc dù cosine thấp. Đây là dấu hiệu để đọc lại, model rà cặp mới là bên kết luận. | Ca ngành hẹp 22/12/2026: 4/12 câu Tìm hiểu cùng hỏi cách đo đường kính lỗ khuy |
 | Hai câu giao dịch cùng một hành động | `planning_transactional_repeat` | Gợi ý một hành động còn trống, hợp hàng hóa hay dịch vụ; lượt sửa cuối chỉ cảnh báo vì B04 còn lọc. | Kiểm lại 35 kế hoạch đã lưu |
 | Câu giao dịch về đơn đã đặt (hủy, theo dõi, đổi trả) | Rà chất lượng (`useful_on_topic`) | Không gợi ý các việc sau khi đặt; lời dặn chỉ lập bước trước hoặc trong lúc đặt. | `lean-r1` đến `-r3` |
 | Câu hỏi có đuôi mục đích ("ở đâu để xem...", "trang nào để tìm...") | `appended_purpose_clause` | Câu điều hướng có cách sửa riêng: đưa nội dung vào tên trang. | `lean-r1`, `fix-r3` |
@@ -92,6 +93,8 @@ Cột "Lần gặp" ghi lượt chạy đã thấy lỗi đó. Thư mục lượ
 | Câu gượng, sai ngữ pháp, sai từ | Rà chất lượng (`natural_clear`) | Sửa theo lý do cụ thể của lần rà. | `lean-r2`, `fix-r1` |
 | Lần rà chất lượng chấm sai vì nhầm thương hiệu hoặc đòi nêu người bán | `waived_criteria` | Chỉ miễn khi lý do của lần rà nói đúng việc đó. Câu Điều hướng bị chê lệch chủ đề chỉ được miễn khi nội dung trang khớp chủ đề được gán. Câu Giao dịch phải mua thứ có trong hồ sơ, đúng kiểu hàng hóa hay dịch vụ, và là bước trước khi đặt. Lý do nghi ngờ nội dung thì không miễn. Bước sinh câu, sửa câu và cứu câu dùng chung một hàm; B04 không miễn. | Chấm lại 586 lần rà đã lưu |
 | Model trả JSON không đọc được | Client | Gửi lại 1 lần, tính vào giới hạn 2 lần sửa schema. | `fix-r1` |
+| Bản sửa câu model trả về sai cấu trúc | `generate_prompts` | Giữ bộ câu và danh sách lỗi của lượt trước, báo lỗi cấu trúc cho lượt sửa sau. Trước đó cả bộ câu bị bỏ theo bản sửa hỏng. | `test_malformed_repair.py` |
+| Câu viết thêm cho một bộ cũ chưa được rà | `review_new` (`backend/api/prompt_jobs.py`) | Đọc ý định và chất lượng như câu mới sinh. Câu đạt được giữ, câu không đạt được viết lại kèm lý do. Không rà được thì báo lỗi, bộ cũ giữ nguyên. | `test_prompt_jobs.py` |
 | Lần rà chất lượng trả kết quả không đọc được | `review_candidates` | Hỏi lại 1 lần; lần hai hỏng thì dừng `quality_review_failed`. | `fix-r1` |
 | Hai câu cùng câu trả lời | B04, cosine từ 0,90 trở lên | Bộ vừa sinh tự thay câu lặp hoặc chưa phân biệt được, rồi sinh bù, tối đa 3 lượt. Hết lượt bù, hoặc bộ đã có câu người dùng sửa, thì chờ người dùng chọn. Từ 18/12/2026 lượt nghiệm thu cũng chạy B04 như web, không còn bước viết lại cặp riêng. | Các lượt 05/12 đến 07/12/2026, thử 16 bộ 13/12/2026, ca chèn lệnh 18/12/2026 |
 | Câu mua hàng không hợp chủ đề (chủ đề bảo quản, cách dùng) | Khung 30 vị trí, sinh bù B04 | Câu Cân nhắc mua và Giao dịch dồn về chủ đề chọn mua; không có thì tránh chủ đề cách làm, bảo quản. Lần viết lại cả bộ tránh thêm chủ đề vừa bị chê lệch. | Kiểm offline bộ 3 chủ đề, `echo-r1` đến `-r3`, thử 16 bộ 13/12/2026 |
@@ -100,12 +103,13 @@ Cột "Lần gặp" ghi lượt chạy đã thấy lỗi đó. Thư mục lượ
 
 ## 4. Kiểm tự động không gọi model
 
-`npm run eval`, mục `uc01Replay`, chạy lại 5 tình huống của đề bằng câu trả lời thật đã ghi ngày 18/12/2026: kiểm brief, lập kế hoạch, luật, sửa câu và lọc trùng đều là code hiện tại. Ca thứ sáu có lỗi tiêm có chủ đích: mọi câu được cho là gần giống nhau, và không bộ nào được phép lưu. Kết quả này cho biết code còn chạy đúng, không đo chất lượng model. `requestMatches` cho biết bao nhiêu lời gọi khớp cả lời dặn và schema với lúc ghi. Bản ghi hiện tại chưa lưu hai phần đó nên mọi lời gọi được báo `unverified`, không coi là khớp.
+`npm run eval`, mục `uc01Replay`, chạy lại 5 tình huống của đề bằng câu trả lời thật đã ghi ngày 22/12/2026: kiểm brief, lập kế hoạch, luật, sửa câu và lọc trùng đều là code hiện tại. Ca thứ sáu có lỗi tiêm có chủ đích: mọi câu được cho là gần giống nhau, và không bộ nào được phép lưu. Kết quả này cho biết code còn chạy đúng, không đo chất lượng model. `requestMatches` cho biết bao nhiêu lời gọi khớp cả lời dặn và schema với lúc ghi; bản ghi hiện tại khớp 58/58 lời gọi. Sửa lời dặn hoặc luật kế hoạch thì phải chạy lại 5 tình huống bằng model và ghi lại.
 
 ## 5. Giới hạn còn lại
 
 - Điều kiện miễn lỗi đọc lý do của lần rà bằng mẫu câu. Lý do viết theo cách lạ thì câu đi tiếp vào bước sửa, không được miễn.
 - Tên gọi tắt của đối thủ chưa được nhận.
+- Luật "chỉ thay tên sản phẩm" so chữ, không hiểu nghĩa. Câu gần nghĩa dùng chữ khác vẫn có thể lọt, như câu đo khoảng cách hai lỗ khuy bên cạnh câu đo đường kính lỗ (22/12/2026).
 - Tên viết thường ở đầu câu hoặc sau "sản phẩm", "đặt hàng" ("Hiên trà có tốt không?") chưa được nhận, vì dễ nhầm với từ thường. Khai thêm dạng viết thường vào tên khác của hồ sơ thì nhận được. Ngược lại "cửa hàng bánh xe" được tính là tên của thương hiệu Bánh Xe.
 - Luật hình thức bắt được dạng câu đã gặp; câu sai dạng mới do lần rà chất lượng của model bắt, và lần rà này có thể chấm sai.
 - Cách nhận biết hàng hóa hay dịch vụ dựa trên từ trong tên sản phẩm. Sản phẩm đặt tên lạ có thể bị nhận nhầm; khi đó chỉ gợi ý hành động mua bị lệch, nhãn và luật không đổi.

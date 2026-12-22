@@ -1,16 +1,16 @@
 # UC-01: Phân tích thương hiệu và sinh bộ câu hỏi
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 20/12/2026.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 22/12/2026.
 
 ## 1. Kết luận
 
 UC-01 có đủ luồng trên giao diện: lập hồ sơ, sinh câu hỏi, lọc trùng, lưu phiên bản và xem lại bộ cũ.
 
-| Phép kiểm | 12/12/2026, 3 lượt | 18/12/2026, 2 lượt |
-| --- | --- | --- |
-| 5 kịch bản của đề | 15/15 | 9/10 |
-| 4 kịch bản nhiều ngành, nhiều chủ đề | 11/12 | 6/8 |
-| Phân loại ý định trên 40 câu có nhãn | 39/40 | 40/40 |
+| Phép kiểm | 12/12/2026, 3 lượt | 18/12/2026, 2 lượt | 22/12/2026 |
+| --- | --- | --- | --- |
+| 5 kịch bản của đề | 15/15 | 9/10 | 9/10 qua 2 lượt; bản cuối 5/5 qua 1 lượt |
+| 4 kịch bản nhiều ngành, nhiều chủ đề | 11/12 | 6/8 | Chưa đo lại |
+| Phân loại ý định trên 40 câu có nhãn | 39/40 | 40/40 | 40/40 |
 
 Còn một việc: chưa có người chấm tay chất lượng câu hỏi. Các số trên chỉ cho biết bộ câu qua kiểm tra tự động.
 
@@ -92,8 +92,10 @@ Model `solar-pro4`, mọi thương hiệu đều hư cấu. Một ca chỉ đạ
 | 12/12/2026, model tự viết câu | 8/15 | 1/10 |
 | 12/12/2026, sau khi sửa theo lỗi | 15/15 | 11/12 |
 | 18/12/2026, hai lượt | 9/10 | 6/8 |
+| 22/12/2026, hai lượt | 9/10 | Chưa đo lại |
+| 22/12/2026, chặn câu chỉ thay tên sản phẩm | 5/5 | Chưa đo lại |
 
-Bản 11/12 đạt 8/10 nhưng các bộ câu giống nhau theo khuôn. Phần sinh câu được viết lại để model tự viết, nên tỉ lệ giảm trước khi tăng trở lại. Ba ca trượt ngày 18/12 (một trong bộ 5 kịch bản, hai trong bộ nhiều ngành) đều dừng khi cạn ngân sách token dùng chung. Chạy riêng thì hai ca đạt, một ca vẫn trượt vì một câu nằm ở ranh giới hai ý định. Nguyên nhân từng lần nằm ở [bảng hồi quy](hoi-quy-uc01.md).
+Bản 11/12 đạt 8/10 nhưng các bộ câu giống nhau theo khuôn. Phần sinh câu được viết lại để model tự viết, nên tỉ lệ giảm trước khi tăng trở lại. Ba ca trượt ngày 18/12 (một trong bộ 5 kịch bản, hai trong bộ nhiều ngành) đều dừng khi cạn ngân sách token dùng chung. Chạy riêng thì hai ca đạt, một ca vẫn trượt vì một câu nằm ở ranh giới hai ý định. Ca trượt ngày 22/12 (chèn lệnh) cũng do loại câu này. Nguyên nhân từng lần nằm ở [bảng hồi quy](hoi-quy-uc01.md).
 
 ### 5.3. Chi phí một bộ câu
 
@@ -104,6 +106,7 @@ Trung bình 96.657 token, khoảng 0,022 USD, chưa tính bước lập hồ sơ
 - Hai đến ba lượt mỗi ca là mẫu nhỏ. 15/15 không có nghĩa là luôn đạt 100%.
 - Đạt kiểm tra tự động chưa chắc câu hay. Đọc lại bằng mắt từng thấy lỗi lọt: tiệm sửa xe bị hỏi về giao hàng, sai chính tả "mỳt gừng" ở 6/30 câu. Hai lỗi này đã có luật bắt.
 - Ngành hẹp còn yếu về kiến thức nghề, ví dụ hỏi "lực bấm" khi may nút.
+- Câu hỏi cùng một việc, chỉ thay tên sản phẩm, đã có luật chọn ra để rà. Câu gần nghĩa dùng chữ khác vẫn có thể lọt.
 - Chủ đề mua hàng có thể chiếm nhiều câu: ở ca đồ ăn làm quà, một chủ đề giữ 18/30 câu. Ca này đạt 1/2 lượt ngày 20/12/2026.
 
 ## 7. Việc còn lại

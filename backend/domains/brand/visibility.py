@@ -13,6 +13,7 @@ from ...agent.retrieval import POLICY, STOP
 from ...contracts.brand_visibility import TEXT, array, enum, obj
 from ...contracts.llm_contracts import ProviderError
 from ...llm.client import Client
+from ...llm.fallback import FallbackClient
 from backend.domains.knowledge.retrieval.bm25 import BM25Index
 from ...shared.crypto_utils import digest
 from .brand_names import short_names
@@ -513,6 +514,17 @@ def corpus_entry(source):
 def single_call(client):
     """One HTTP try per recorded call: the job counts and spaces its own retries."""
     return {"max_attempts": 1, "usage_unknown": True} if isinstance(client, Client) else {}
+
+
+def one_model(client):
+    """The configured model alone, without its fallback providers.
+
+    A fallback would answer part of a run with another model while the run, its cache and its cost name one."""
+    if not isinstance(client, FallbackClient):
+        return client
+    alone = copy.copy(client.primary)
+    alone.unit_price = getattr(client, "unit_price", None)
+    return alone
 
 
 class AnswerEngine:

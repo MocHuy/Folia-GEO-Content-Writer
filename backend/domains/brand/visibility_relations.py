@@ -129,6 +129,22 @@ def _key(lower, found, seen):
     return key_at(lower, found.end() + named.start() + 1, seen, inside=True) if named else None
 
 
+OF_SPREAD = re.compile(r" (?:lần )?(?:của |so với )?(?:độ lệch chuẩn|độ dao động)\b")
+
+
+def _times_spread(line, key, told_, data):
+    """"Chênh lệch +1,56 cao hơn 9 lần độ lệch chuẩn" compares a change with its spread, not one store with the other."""
+    def number(value):
+        return float(value.replace(".", "").replace(",", ".").lstrip("+")) if value and re.fullmatch(r"[+-]?[\d.,]+", value) else None
+    row = next((item for item in data["metrics"] if item["metric"] == key), {})
+    change, spreads = number(row.get("delta")), [number(row.get(f"std_{side}")) for side in ("before", "after")]
+    ratios = [abs(change) / spread for spread in spreads if change is not None and spread]
+    if any(told_ in (int(ratio), round(ratio), int(ratio) - 1) or abs(told_ - ratio) < 0.06 for ratio in ratios):
+        return []
+    right = " và ".join(f"{ratio:.1f}".replace(".", ",") for ratio in ratios) or "không tính được"
+    return [("relation_claim", f"Câu \"{clean(line)}\" nói sai chênh lệch gấp mấy lần độ lệch chuẩn. Đúng là: {right}. Bỏ phép so này hoặc chỉ ghi hai con số.")]
+
+
 def relation_claims(parts, data, earlier=False, single=False, flat=()):
     """(code, message) of each comparison the figures do not bear out. single: remarks about one answer."""
     if not data.get("metrics"):
@@ -147,6 +163,9 @@ def relation_claims(parts, data, earlier=False, single=False, flat=()):
                     continue
                 if kind.endswith("_percent") and key in PERCENT and re.match("tăng|giảm", found[0]):
                     continue  # "giảm 11,11%" of a share is read with the difference in points.
+                if kind in ("times", "more_times") and OF_SPREAD.match(lower, found.end()):
+                    issues += _times_spread(line, key, _stated(kind, found)[0], data)
+                    continue
                 pairs = pairs_of(key, table, facts, earlier)
                 spoken, _ = sides(lower, found.start(), found.end(), bool(re.search(r"\b(?:tăng|giảm)\b", lower[max(0, found.start() - 12):found.end()])), earlier)
                 ratio, off, about = _stated(kind, found)
@@ -179,14 +198,22 @@ def rate_told(text, data):
     pairs = pairs_of("negative_rate", table, facts, False)
     levels = {value for value in (table.rows.get("negative_rate") or [((), ())])[0][:2] if value}
     for _, lower, seen in told([text]):
+        def stated(start, end=None):
+            """"Chưa thể kết luận hình ảnh xấu đi vì tỷ lệ giảm": the doubt is about what stands before the reason."""
+            because = lower.rfind(" vì ", 0, start)
+            if finding(lower, start, end) or because < 0:
+                return finding(lower, start, end)
+            cut = because + len(" vì ")
+            return finding(lower[cut:], start - cut, None if end is None else end - cut)
+
         def about(position):
-            return key_at(lower, position, seen) in ("negative_rate", "rate") and finding(lower, position)
+            return key_at(lower, position, seen) in ("negative_rate", "rate") and stated(position)
         for found in WAY.finditer(lower):
-            if about(found.start()) and finding(lower, found.start(), found.end()) and not found["no"] and way_of(lower, found) == "down":
+            if about(found.start()) and stated(found.start(), found.end()) and not found["no"] and way_of(lower, found) == "down":
                 return True
         for kind, pattern in RELATIONS:
             for found in pattern.finditer(lower):
-                if kind != "same" and _key(lower, found, seen) in ("negative_rate", "rate") and finding(lower, found.start(), found.end()):
+                if kind != "same" and _key(lower, found, seen) in ("negative_rate", "rate") and stated(found.start(), found.end()):
                     spoken, _ = sides(lower, found.start(), found.end(), bool(re.match(r"tăng|giảm", found[0])))
                     if any(holds(*((a, b) if spoken == "after" else (b, a)), *_stated(kind, found), exact) for a, b, exact in pairs):
                         return True

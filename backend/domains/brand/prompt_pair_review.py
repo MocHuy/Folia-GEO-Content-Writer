@@ -30,21 +30,25 @@ Lịch vệ sinh định kỳ khác chọn cách cất túi. Xử lý túi đang
 khi cất túi lâu ngày. Chỉ loại nếu không mất thông tin cần thiết của câu bị loại.
 different_answers khi mỗi câu thực sự cần thông tin riêng: ví dụ so sánh giá và
 so sánh chất liệu; chọn kích thước và kiểm tra đường may. Chủ đề chung không đủ
-để coi là trùng. Dùng uncertain khi thiếu căn cứ. Không tự viết câu trả lời.
+để coi là trùng. Hai câu hỏi cùng một việc mà chỉ thay tên loại sản phẩm, hoặc chỉ
+khác chân dung người hỏi, là same_answer khi cách làm không đổi: giặt áo sơ mi xanh và
+giặt áo sơ mi trắng cùng một cách giặt. Chỉ chọn different_answers cho cặp như vậy khi
+nêu được bước hay thông tin nào phải khác vì sản phẩm. Dùng uncertain khi thiếu căn cứ. Không tự viết câu trả lời.
 Đưa lý do ngắn cụ thể bằng tiếng Việt cho từng cặp, tối đa 200 ký tự; không dùng cosine làm lý do.
 Đánh giá là hỗ trợ tự động, không chứng nhận chất lượng hay sự thật.'''
 
 
-def shortlist_pairs(rows, vectors, cosine, suggested, decided=()):
+def shortlist_pairs(rows, vectors, cosine, suggested, decided=(), same_task=lambda left, right: False):
     """The close pairs of this round and how many there are. MAX_PAIRS bounds what the model reads; a pair it already
-    decided in an earlier round costs nothing, so it never takes the place of one still unread."""
+    decided in an earlier round costs nothing, so it never takes the place of one still unread. A pair same_task marks is
+    read whatever its cosine: another product name alone can hold two copies of a question under PAIR_THRESHOLD."""
     pairs = {(pair['left_id'], pair['right_id']): pair for pair in suggested
              if pair['similarity'] >= PAIR_THRESHOLD}
     for i, left in enumerate(rows):
         for j in range(i + 1, len(rows)):
             score = cosine(vectors[i], vectors[j])
-            if score >= PAIR_THRESHOLD:
-                right = rows[j]
+            right = rows[j]
+            if score >= PAIR_THRESHOLD or same_task(left, right):
                 pairs.setdefault((left['id'], right['id']),
                     dict(left_id=left['id'], right_id=right['id'], similarity=score))
     ordered = sorted(pairs.values(), key=lambda pair: -pair['similarity'])

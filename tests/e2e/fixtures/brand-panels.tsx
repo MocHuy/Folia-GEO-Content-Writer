@@ -253,7 +253,7 @@ function visibilityFixture() {
   const report = { id: "report-1", state: "pending", created_at: "2026-12-12T02:00:00+00:00", compare_with: "older-run" as string | null, error: null, outdated: null as string | null,
     review: null as unknown, output: null as unknown, gaps: [] as unknown[], examples: null as unknown, changed: [] as string[],
     trace: { rounds: [] as unknown[], calls: [{ status: "in_flight" }] } };
-  const finishReport = () => Object.assign(report, { state: "completed", review: [], gaps: [{ prompt_id: "p2", question: questions.p2, named: "2/3", cause: "AI đọc thấy bài nhưng không dùng", passage: "Hạt rang mới giữ hương tốt hơn." }],
+  const finishReport = () => Object.assign(report, { state: "completed", review: [], dropped: ["Lượt nhắc tăng 5 lần."], gaps: [{ prompt_id: "p2", question: questions.p2, named: "2/3", cause: "AI đọc thấy bài nhưng không dùng", passage: "Hạt rang mới giữ hương tốt hơn." }],
     changed: ["cách tìm nguồn: bản 4, 5 đoạn đổi thành bản 5, 8 đoạn"],
     examples: { improved: [{ prompt_id: "p1", repeat: 1, question: questions.p1 }], unimproved: [{ prompt_id: "p2", repeat: 2, question: questions.p2 }] },
     output: { conclusion: "Dữ liệu thử. Trong phép đo mô phỏng, lượt nhắc thương hiệu tăng từ 0,33 lên 1,67.", scope: "Đo 2 câu, 3 lượt mỗi câu.",
@@ -265,7 +265,7 @@ function visibilityFixture() {
       limitations: ["Đây là kết quả mô phỏng."], next_steps: ["Bổ sung trang hướng dẫn pha."] },
     trace: { ...report.trace, rounds: [{ issues: [{ message: "x" }] }, { issues: [] }], calls: [{ status: "succeeded" }, { status: "succeeded" }],
       usage: { calls: 4, input_tokens: 21000, output_tokens: 2300, seconds: 14.2, cost: 0.0046 },
-      agent: { turns: 3, stopped: null, compactions: [{ turn: 2, tokens_before: 9944, tokens_after: 2578, issues: [] }], checks: [{ code: "skill", label: "Agent tự chọn đúng skill", passed: true }, { code: "figures", label: "Mọi bảng và con số khớp kết quả đo", passed: true }],
+      agent: { turns: 3, stopped: null, reasons: [{ turn: 1, text: "Cần tổng quan để biết còn dữ liệu nào." }], compactions: [{ turn: 2, tokens_before: 9944, tokens_after: 2578, issues: [] }], checks: [{ code: "skill", label: "Agent tự chọn đúng skill", passed: true }, { code: "figures", label: "Mọi bảng và con số khớp kết quả đo", passed: true }],
         steps: [{ turn: 1, by: "agent", label: "Đọc skill", detail: "visibility-report", status: "ok", attempts: 1, ms: 1, summary: "visibility-report" },
           { turn: 1, by: "agent", label: "wp_publish", detail: "", status: "denied", attempts: 0, ms: 0, summary: "Không có quyền dùng công cụ này." },
           { turn: 2, by: "agent", label: "Tìm trong bài viết", detail: "chọn hạt cho người mới", status: "ok", attempts: 2, ms: 7, summary: "Bài chưa có ý này" }] } } });

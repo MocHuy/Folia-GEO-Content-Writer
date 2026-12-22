@@ -9,7 +9,8 @@
 | 5 kịch bản của đề, 3 lượt ngày 12/12/2026 | 15/15 |
 | 4 kịch bản nhiều ngành, 3 lượt ngày 12/12/2026 | 11/12 |
 | Đo lại hai lượt ngày 18/12/2026 | 5 kịch bản 9/10, nhiều ngành 6/8 |
-| Phân loại ý định trên 40 câu có nhãn | 39/40 (12/12), 40/40 (18/12) |
+| Đo lại ngày 22/12/2026, 5 kịch bản | 9/10, sau khi sửa câu na ná nhau 5/5 |
+| Phân loại ý định trên 40 câu có nhãn | 39/40 (12/12), 40/40 (18/12 và 22/12) |
 
 **Cách làm:** server giữ luật (số câu, ý định, chủ đề, câu nào được nhắc tên), model viết câu. Không đạt sau khi hết lượt sửa thì dừng, không lưu thành bộ hoàn tất.
 

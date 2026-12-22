@@ -250,6 +250,97 @@ def test_recreate_keeps_checked_rows_and_only_generates_missing_questions(tmp_pa
     assert old['result']['prompt_set']['prompts'] == final
 
 
+class Refill(RecordingClient):
+    """Writes the scripted new questions. The readers know every text of the old set and the given labels."""
+
+    def __init__(self, rows, *rounds, labels=None, bad=()):
+        super().__init__()
+        self.labels = {**{row['text']: row['intent'] for row in rows}, **(labels or {})}
+        self.rounds, self.bad, self.refills, self.names = list(rounds), set(bad), [], []
+
+    def json(self, **kwargs):
+        request, name = json.loads(kwargs['user']), kwargs['name']
+        self.names.append(name)
+        if name == 'brand_prompt_refill':
+            self.refills.append(request)
+            return dict(data=dict(prompts=self.rounds.pop(0)), usage=None)
+        if name == 'prompt_intent_review':
+            return dict(data=dict(judgments=[dict(item=row['item'], observed_intent=self.labels[row['text']], reason='Nhãn thử.')
+                                             for row in request['items']]))
+        result = super().json(**kwargs)
+        if name == 'prompt_quality_review':
+            texts = {row['id']: row['text'] for row in request['candidates']}
+            for row in result['data']['judgments']:
+                if texts[row['id']] in self.bad:
+                    row['useful_on_topic'] = 'fail'
+        return result
+
+
+def reuse_case(tmp_path, drop=1):
+    """A filtered set of 30 whose first informational questions are to be written again."""
+    from backend.tools.demos.prompt_generation_demo import run_demo
+    from backend.tests.brand.test_b04_workspace import Vectors
+
+    app, client = make_client(tmp_path)
+    profile = demo_brand()
+    save(client, profile)
+    app.state.b04.embedding_factory = Vectors
+    original = run_demo()['result']['prompt_set']
+    key = client.post('/api/b04/inputs', json=dict(brand=profile, prompt_set=original, origin='user_supplied')).json()['key']
+    old = client.post('/api/b04/runs', json=dict(input_key=key, request_id='create-original', confirm_provider=True, max_refills=0)).json()
+    final = old['result']['prompt_set']['prompts']
+    dropped = [row for row in final if row['intent'] == 'informational'][:drop]
+    kept = [row for row in final if row not in dropped]
+
+    def recreate(stub):
+        app.state.ai_client = app.state.b04.chat = stub
+        reuse = dict(sourceKey=old['output_key'], promptIds=[row['id'] for row in kept])
+        assert start(client, profile, reuse=reuse).status_code == 202
+        wait(app)
+        job = client.get(LATEST).json()['job']
+        saved = next((row for row in client.get('/api/b04/inputs').json() if row['key'] == job.get('inputKey')), None)
+        return job, saved and [row for row in saved['prompt_set']['prompts'] if row not in kept]
+    return recreate, final, dropped
+
+
+FLIGHT = 'Mua vé máy bay đi Đà Lạt giá rẻ ở đâu?'
+
+
+@pytest.mark.parametrize('labels, failed', [({FLIGHT: 'transactional'}, 'intent'), ({FLIGHT: 'informational'}, 'useful_on_topic')])
+def test_a_new_question_beside_reused_ones_is_read_for_intent_and_quality(tmp_path, labels, failed):
+    recreate, final, (gone,) = reuse_case(tmp_path)
+    wrong = dict(gone, id='new-1', text=FLIGHT, keywords=['vé máy bay'])
+    stub = Refill(final, [wrong], [dict(gone, id='new-2')], labels=labels, bad=[FLIGHT])
+    job, new = recreate(stub)
+    assert job['phase'] == 'done', job
+    assert new == [dict(gone, id='new-2')]
+    # The second request says which question was turned down and why.
+    again = stub.refills[1]
+    assert [row['id'] for row in again['removed_prompts']] == ['new-1']
+    assert again['review_feedback'] == [dict(id='new-1', failed_checks=[failed], uncertain_checks=[])]
+
+
+def test_new_questions_that_passed_are_kept_while_the_rest_are_written_again(tmp_path):
+    recreate, final, gone = reuse_case(tmp_path, drop=2)
+    first = [dict(gone[0], id='new-1'), dict(gone[1], id='new-2', text=FLIGHT, keywords=['vé máy bay'])]
+    stub = Refill(final, first, [dict(gone[1], id='new-3')], labels={FLIGHT: 'transactional'})
+    job, new = recreate(stub)
+    assert job['phase'] == 'done', job
+    assert [request['count'] for request in stub.refills] == [2, 1]
+    assert [row['id'] for row in new] == ['new-1', 'new-3']
+
+
+def test_reuse_saves_nothing_when_new_questions_keep_failing_or_cannot_be_read(tmp_path):
+    recreate, final, (gone,) = reuse_case(tmp_path)
+    rows = [[dict(gone, id=f'new-{n}', text=text, keywords=['vé'])] for n, text in enumerate((FLIGHT, 'Đặt vé tàu đi Huế ở đâu?', 'Đặt vé xe đi Vinh ở đâu?'))]
+    stub = Refill(final, *rows, labels={row[0]['text']: 'transactional' for row in rows})
+    job, new = recreate(stub)
+    assert (job['phase'], new) == ('error', None) and 'ý định và chất lượng' in job['error'] and len(stub.refills) == 3
+    stub = Refill(final, rows[0])  # The reader has no label for this text and fails.
+    job, new = recreate(stub)
+    assert (job['phase'], new) == ('error', None) and 'Chưa kiểm tra được ý định' in job['error'] and len(stub.refills) == 1
+
+
 def test_pinned_questions_are_not_silently_removed_during_dedup():
     from backend.domains.brand.semantic_dedup import filter_vectors, repeated_rows
 

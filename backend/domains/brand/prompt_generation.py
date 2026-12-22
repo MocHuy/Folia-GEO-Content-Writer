@@ -1012,6 +1012,8 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
     provider_details = {}
     transport_retried = plan_resent = False
     bad_replies = 0
+    # Schema errors of a malformed repair reply. They go into the next request next to the row issues.
+    reply_issues = []
 
     def passed_result():
         report['diversity_plan'] = diversity_plan
@@ -1129,8 +1131,9 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
         bad_reply = False
         trace.append(dict(event='generate' if attempt == 1 else 'repair', attempt=attempt))
         payload = dict(brand_profile=reference, attributes=context, topics=topics,
-                       coverage_plan=diversity_plan, repair_issues=issues[:100])
-        targets = []
+                       coverage_plan=diversity_plan, repair_issues=[*issues, *reply_issues][:100])
+        reply_issues = []
+        targets, first_repairs = [], set()
         unchanged_targets = False
         request_schema = schema
         brand_issue_codes = {'brand_ratio_exceeded', 'brand_outside_navigational', 'b01.brand_intent'}
@@ -1179,6 +1182,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 rejected = rejected_intent_texts.setdefault(index, [])
                 if value['prompts'][index]['text'] not in rejected:
                     rejected.append(value['prompts'][index]['text'])
+            first_repairs = set(targets) - repaired_once
             repaired_once.update(targets)
             judgments = {row['index']: row for row in (latest_intent_review or {}).get('judgments', [])}
 
@@ -1211,6 +1215,7 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                 'items': obj({field: fields[field] for field in ('text', 'keywords')}),
             }})
         user = json.dumps(payload, ensure_ascii=False)
+        standing = None
         try:
             system = RATIO_REPAIR_SYSTEM if targets else SYSTEM
 
@@ -1385,6 +1390,9 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
                                             attempts=attempt, issues=issues, report=report, trace=trace, usage=usage,
                                             planning=planning if plan_with_model else None,
                                             **provider_details) from None
+            if targets:
+                # A malformed repair changed nothing: the set and its open rows are still the ones just judged.
+                standing = report, issues
             issues = safe_schema_issues(error.schema_issues, request_schema) or [issue(error.code, '/')]
             report = dict(passed=False, issues=issues, semantic_quality='not_evaluated', semantic_dedup='not_run')
         except Exception:
@@ -1400,6 +1408,10 @@ def generate_prompts(brand, topics, client, *, max_repairs=MAX_REPAIRS, plan_wit
         # The assignment allows two corrections of a reply that breaks the schema; the resend counts as one.
         if bad_replies > max_repairs:
             break
+        if standing:
+            reply_issues = issues
+            report, issues = standing
+            repaired_once -= first_repairs
         if unchanged_targets and issues and all(i['code'] in ('intent_semantic_mismatch', 'repeated_rejected_text')
                                                 for i in issues):
             report['stopped_reason'] = 'unchanged_intent_repair'

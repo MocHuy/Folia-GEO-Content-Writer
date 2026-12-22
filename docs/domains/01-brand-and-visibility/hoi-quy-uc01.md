@@ -1,6 +1,6 @@
 # Bảng hồi quy UC-01
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 20/12/2026.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 22/12/2026.
 
 Tỉ lệ đạt của UC-01 qua các phiên bản code, để biết mỗi lần sửa làm tốt lên hay xấu đi. Mọi lượt chạy bằng lệnh dưới đây trong container backend, model `solar-pro4`:
 
@@ -34,6 +34,10 @@ Dữ liệu: [acceptance-scenarios.json](../../../evals/brand/acceptance-scenari
 | 18/12 | Lọc trùng như web | 5/5 | 253.250 |
 | 18/12 | Thêm kiểm giới thiệu, tên gọi tắt, tên không dấu | 5/5 | 274.132 |
 | 18/12 | Cùng bản trên, lượt thứ hai | 4/5 | 283.997 |
+| 22/12 | Giữ bộ câu khi bản sửa sai cấu trúc, sửa giao câu Cân nhắc mua | 9/10 | 257.064 |
+| 22/12 | Chặn câu chỉ thay tên sản phẩm | 5/5 | 302.687 |
+
+Ngày 22/12 mỗi ca có trần riêng 150.000 token, không dùng chung 300.000 token như trước. Ca ngành hẹp ở bản cuối được chạy thêm một lần, đạt, 119.395 token.
 
 Từ 05/12 đến 07/12 code thay đổi giữa các lượt, nên không phải nhiều mẫu của cùng một phiên bản.
 
@@ -81,6 +85,9 @@ Dữ liệu: [uc01-multi-topic-scenarios.json](../../../evals/brand/uc01-multi-t
 | "Hãng hiên trà" không được đếm, "Hiên Trà Xanh" bị đếm thành Hiên Trà (20/12) | So từng tên riêng lẻ, không xét vị trí và tên dài hơn | Nhận mọi tên cùng lúc, lấy tên dài nhất |
 | "Thương hiệu mộc trà xuất xứ từ đâu?" không được đếm nên bộ 4/30 câu vẫn đạt giới hạn 3/30 (21/12) | Chữ đứng sau tên phải có trong một danh sách cố định | Đã có "thương hiệu", "cửa hàng", "website" đứng trước thì đủ để là tên |
 | "Trong các thương hiệu, mộc trà đứng thứ mấy?" và "Thương hiệu: mộc trà..." vẫn không được đếm (21/12, lần 2) | Chữ trước tên bị cắt tại dấu câu, nên mất chữ "thương hiệu" ở vế trước | Đọc cả câu: vế khác nói về thương hiệu và tên mở đầu vế của nó thì là tên, trừ khi vế đó nói về món đồ |
+| Nhiều câu Tìm hiểu hỏi cùng một việc, chỉ thay tên sản phẩm (22/12) | Cosine của các cặp này dưới ngưỡng rà nên không được đọc | Luật kế hoạch và B04 nhận ra cặp chỉ khác tên sản phẩm, đưa cho lần rà cặp đọc, xem mục 5 |
+| Bản sửa sai cấu trúc làm mất cả bộ câu (22/12) | Bộ câu bị thay bằng bản sửa hỏng | Giữ bộ câu của lượt trước, báo lỗi cấu trúc cho lượt sau |
+| Câu viết thêm cho bộ cũ không được đọc ý định và chất lượng (22/12) | Đường này chỉ kiểm luật hình thức | Dùng chung hai lần rà với câu mới sinh |
 | Tên gọi tắt, tên không dấu không được đếm (18/12) | Chỉ so đúng tên đầy đủ có dấu | Nhận thêm hai dạng này; chữ khác dấu vẫn là tên khác |
 
 ## 4. Ca trượt ngày 18/12 và ca đồ ăn làm quà
@@ -109,8 +116,25 @@ Ngày 21/12 chạy lại ca này hai lượt độc lập trên code đã sửa 
 
 Đọc bằng mắt vẫn thấy câu chưa tốt dù qua hết phép kiểm: hai câu về cách pha trà từ hũ sẵn gần trùng nhau (p09 và p11, lượt 2), câu "Đầu tư mua trà gừng... hay mua số lượng lớn mứt gừng" gượng (lượt 1), câu hỏi mứt loại giòn trong khi brief không có loại này (lượt 1).
 
-## 5. Kiểm không gọi model
+## 5. Ca trượt và câu na ná nhau ngày 22/12
 
-`npm run eval`, mục `uc01Replay`, chạy code hiện tại trên câu trả lời thật đã ghi: 6/6 ca. Kết quả này cho biết code còn chạy đúng, không đo chất lượng model.
+**Ca trượt:** chèn lệnh, lượt 2. Lần đọc ý định cuối coi hai câu so sánh là Cân nhắc mua, trong khi lúc sinh đã nhận là Tìm hiểu. Đây vẫn là lỗi câu ở ranh giới hai ý định, chưa sửa dứt.
 
-Kết quả gốc của từng lượt nằm trong volume `nhom-19-sach_folio_runtime`: `.local/scenario-uc01-*`, `.local/scenario-uc01multi-*`, `.local/ra-soat-18-12/`, `.local/kiem-thu-19-12/`, `.local/kiem-thu-20-12/`.
+**Câu na ná nhau:** ca ngành hẹp lượt 1 đạt hết phép kiểm nhưng đọc bằng mắt thấy 4/12 câu Tìm hiểu cùng hỏi cách đo đường kính lỗ khuy, chỉ thay loại nút. Lượt 2 có 1 câu như vậy. Sau khi sửa, chạy lại ca này hai lần:
+
+| Lượt | Câu hỏi cách đo đường kính lỗ khuy | Token |
+| --- | --- | --- |
+| Trước khi sửa, lượt 1 | 4 | 103.963 |
+| Trước khi sửa, lượt 2 | 1 | 65.309 |
+| Sau khi sửa, lượt 1 | 1 | 75.497 |
+| Sau khi sửa, lượt 2 | 1 | 119.395 |
+
+Lượt 1 sau khi sửa vẫn còn một câu gần nghĩa về đo khoảng cách hai lỗ. Mỗi bản chỉ có hai lượt nên chưa đủ để nói lỗi đã hết. Chạy luật này trên 176 bộ câu đã lưu thì có 32 cặp được đánh dấu, trong đó vài cặp là hai nhu cầu khác nhau, nên luật chỉ dùng để chọn cặp cần đọc.
+
+Bộ nhiều ngành chưa chạy lại sau ngày 18/12, trừ ca đồ ăn làm quà ở mục 4.
+
+## 6. Kiểm không gọi model
+
+`npm run eval`, mục `uc01Replay`, chạy code hiện tại trên câu trả lời thật ghi ngày 22/12: 6/6 ca, 58/58 lời gọi khớp với lúc ghi. Kết quả này cho biết code còn chạy đúng, không đo chất lượng model.
+
+Kết quả gốc của từng lượt nằm trong volume `nhom-19-sach_folio_runtime`: `.local/scenario-uc01-*`, `.local/scenario-uc01multi-*`, `.local/ra-soat-18-12/`, `.local/kiem-thu-19-12/`, `.local/kiem-thu-20-12/`, `.local/uc01-22-12/`, `.local/uc01-doi-san-pham/`.

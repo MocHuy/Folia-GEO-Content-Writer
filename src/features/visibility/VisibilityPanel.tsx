@@ -546,6 +546,7 @@ function Results({ job }: { job: Job }) {
     {job.result.origin === "fixture" && <p className="visibility-notice">Dữ liệu mô phỏng dùng để thử luồng, không phải câu trả lời thật của AI.</p>}
     {job.stop_reason === "budget" && <p className="visibility-notice">Lần đo đã dừng vì chạm giới hạn. Tăng giới hạn ở cuối trang để chạy tiếp.</p>}
     {job.stop_reason === "model_changed" && <p className="visibility-notice">Cần cấu hình lại model và phiên bản phép đo ban đầu để tiếp tục.</p>}
+    {job.stop_reason === "provider_refused" && <p className="visibility-notice">Lần đo đã dừng vì nhà cung cấp model từ chối yêu cầu. Kiểm tra khóa API và quyền dùng model, rồi tiếp tục ở cuối trang. Phần đã đo được giữ nguyên.</p>}
     {job.stop_reason === "task_errors" && <p className="visibility-notice">Một số lượt hỏi không có câu trả lời. Mở thẻ Câu trả lời, chọn câu và lượt tương ứng để xem lỗi.{job.retry && " Có thể chạy lại các lượt này ở cuối trang."}</p>}
     {(running || progress.failed > 0 || progress.pending > 0) && <div className="visibility-progress" role="status">
       <span>{running ? "Đang hỏi AI" : "Đã xử lý"} <strong>{progress.succeeded + progress.failed}/{progress.total} lượt</strong></span>
@@ -933,7 +934,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     : !options.model ? "Backend chưa cấu hình model trả lời."
     : running ? "Đang có một lần đo chạy. Chờ lần đo này xong."
     : "";
-  const stopped = job?.stop_reason === "budget" || job?.stop_reason === "model_changed";
+  const stopped = job?.stop_reason === "budget" || job?.stop_reason === "model_changed" || job?.stop_reason === "provider_refused";
   const retry = !running && !stopped ? job?.retry : null;
   const showSetup = setupOpen || (!!options && !history.length && !jobId);
 
@@ -1083,7 +1084,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
           <label>Token tối đa mới<input type="number" min={job.limits.max_tokens} value={resumeTokens} onChange={event => setResumeTokens(Number(event.target.value))} /></label>
         </div>}
         <div className="visibility-actions">
-          <small>{job.stop_reason === "budget" ? "Tăng ít nhất một giới hạn để chạy tiếp." : "Sau khi cấu hình model ban đầu, bạn có thể tiếp tục tại đây."}</small>
+          <small>{job.stop_reason === "budget" ? "Tăng ít nhất một giới hạn để chạy tiếp." : job.stop_reason === "provider_refused" ? "Khi model dùng lại được, bạn có thể tiếp tục tại đây." : "Sau khi cấu hình model ban đầu, bạn có thể tiếp tục tại đây."}</small>
           <button type="button" className="button button-secondary" disabled={busy || (job.stop_reason === "budget" &&
             (resumeCalls < job.limits.max_calls || resumeTokens < job.limits.max_tokens ||
             (resumeCalls === job.limits.max_calls && resumeTokens === job.limits.max_tokens)))}

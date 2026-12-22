@@ -3,10 +3,12 @@
 One model turn returns a few tool calls. Code checks each call against the registry below,
 runs it with a time limit and retries, and keeps the result outside the prompt. When the
 prompt grows past CONTEXT_LIMIT, older results are replaced by a five-part state (goal,
-constraints, done, open risks, next step) that code rebuilds and checks. An agent that does
+constraints, done, open risks, next step) that code builds from the log. The shorter prompt is
+checked before use, and a dropped result comes back when the agent asks for it. An agent that does
 not finish reading is never allowed to block the report: code reads the rest and says so.
 """
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as ToolTimeout
 from types import SimpleNamespace
@@ -28,6 +30,8 @@ MAX_OUTPUT = 900
 CONTEXT_LIMIT = 9_000
 TOOL_SECONDS = 5
 TOOL_RETRIES = 2
+# The agent picks from the skill and the overview first; what it left out is named once this few parts remain.
+NAME_LEFT = 3
 FINISH = "write_report"
 
 GOAL = ("Viết báo cáo cho người phụ trách nội dung: thêm bài viết thì AI có nhắc thương hiệu nhiều hơn không, "
@@ -116,9 +120,52 @@ def count_passages(result):
     return f"{len(rows)} đoạn" if rows else "Bài chưa có ý này"
 
 
+def keep_passages(result):
+    rows = result["article_passages"][0]["passages"]
+    return f"Bài có {len(rows)} đoạn gần ý này: {'; '.join(clip(row['heading'] or row['text'], 80) for row in rows)}" if rows else "Bài chưa có ý này"
+
+
 def lead_metric(result):
     row = result["metrics"][0]
     return f"Lượt nhắc {row['before']} ở kho Trước, {row['after']} ở kho Sau"
+
+
+def keep_metrics(result):
+    return "; ".join(f"{report.METRIC_NAMES[row['metric']]} Trước {row['before']}, Sau {row['after']}" for row in result["metrics"])
+
+
+def keep_signals(result):
+    found = result["signals"] or {}
+    moves = "; ".join(f"{name} {move}" for name, move in found.get("moves", {}).items())
+    pairs = "; ".join(item["label"] for item in found.get("found", []))
+    return f"{moves}. {pairs or 'Không có tín hiệu nào cần giải thích'}"
+
+
+def keep_groups(result):
+    return "; ".join(f"{row['group']} Trước {row['before']}, Sau {row['after']}" for row in result["groups"])
+
+
+def keep_tone(result):
+    rows = result["tone_evidence"]
+    return f"{len(rows)} câu trả lời" + "".join(
+        f"; {row['prompt_id']} lượt {row['repeat']} kho {PHASE_NAMES[row['corpus']]}: {clip(' '.join(row['sentences']), 90)}" for row in rows)
+
+
+def keep_examples(result):
+    rows = next(iter(result["examples"].values()))
+    return f"{len(rows)} ví dụ" + "".join(f"; {row['prompt_id']} {clip(row['question'], 80)}" for row in rows)
+
+
+def keep_previous(result):
+    return f"Khác lần trước: {'; '.join(result['previous_run']['changed']) or 'không có thay đổi nào'}"
+
+
+def clip(text, size):
+    text = " ".join(text.split())
+    return text if len(text) <= size else text[:size].rsplit(" ", 1)[0] + "..."
+
+
+PHASE_NAMES = {"before": "Trước", "after": "Sau"}
 
 
 # The whole permission list of this agent: every entry only reads. Anything else is refused.
@@ -127,35 +174,35 @@ TOOLS = {
                        lambda result: "Đã nạp", keep=lambda result: result["skill"]["name"], name=TEXT),
     "get_overview": tool("Xem tổng quan", "Trạng thái lần đo, phạm vi, chi phí, số câu đọc bài, và lần đo này có những dữ liệu nào để đọc tiếp.", overview,
                          lambda result: f"{result['status']['succeeded']}/{result['status']['total']} lượt đã đo", keep=keep_overview),
-    "get_metrics": tool("Đọc 5 chỉ số", "Năm chỉ số Trước, Sau, chênh lệch và độ lệch chuẩn.", lambda ctx: {"metrics": ctx.facts["metrics"]}, lead_metric),
+    "get_metrics": tool("Đọc 5 chỉ số", "Năm chỉ số Trước, Sau, chênh lệch và độ lệch chuẩn.", lambda ctx: {"metrics": ctx.facts["metrics"]}, lead_metric, keep=keep_metrics),
     "get_signals": tool("Đọc chiều các chỉ số", "Code đọc năm chỉ số cùng nhau: chỉ số nào tăng, giảm hay chỉ đổi trong độ dao động, các cặp chỉ số đi ngược chiều, "
                         "số lượt nhắc tích cực, trung tính, tiêu cực và chưa đánh giá ở mỗi kho, số câu hỏi tăng hoặc giảm.",
                         lambda ctx: {"signals": ctx.facts.get("signals")},
-                        lambda result: f"{sum(item['tension'] for item in (result['signals'] or {}).get('found', []))} cặp chỉ số ngược chiều"),
+                        lambda result: f"{sum(item['tension'] for item in (result['signals'] or {}).get('found', []))} cặp chỉ số ngược chiều", keep=keep_signals),
     "find_tone_evidence": tool("Tìm câu trả lời tiêu cực", "Các câu trả lời nhắc thương hiệu với sắc thái tiêu cực, kho Sau trước: câu chứa nhận xét, "
                                "nhãn ở kho còn lại, câu trả lời có đọc hoặc trích bài không, và các nguồn được trích.",
                                lambda ctx: {"tone_evidence": ctx.facts.get("tone_evidence", [])},
-                               lambda result: f"{len(result['tone_evidence'])} câu trả lời"),
+                               lambda result: f"{len(result['tone_evidence'])} câu trả lời", keep=keep_tone),
     "get_question_groups": tool("Đọc nhóm câu hỏi", "Số câu trả lời có nhắc thương hiệu theo từng nhóm câu hỏi.",
-                                lambda ctx: {"groups": ctx.facts["groups"]}, lambda result: f"{len(result['groups'])} nhóm"),
+                                lambda ctx: {"groups": ctx.facts["groups"]}, lambda result: f"{len(result['groups'])} nhóm", keep=keep_groups),
     "find_examples": tool("Tìm ví dụ", "Các câu hỏi có thể làm ví dụ và lý do được chọn. improved là đã cải thiện, unimproved là chưa.",
                           lambda ctx, side: {"examples": {side: ctx.facts["examples"][side]}},
-                          lambda result: f"{len(next(iter(result['examples'].values())))} ví dụ", side=enum("improved", "unimproved")),
+                          lambda result: f"{len(next(iter(result['examples'].values())))} ví dụ", keep=keep_examples, side=enum("improved", "unimproved")),
     "find_silent_questions": tool("Tìm câu chưa nhắc thương hiệu", "Câu hỏi mà câu trả lời ở kho Sau chưa nhắc thương hiệu, kèm nguyên nhân và đoạn bài liên quan.",
                                   lambda ctx: {key: ctx.facts[key] for key in ("gaps", "gaps_left")}, lambda result: f"{len(result['gaps'])} câu", keep=keep_gaps),
-    "search_article": tool("Tìm trong bài viết", "Tìm các đoạn của bài viết đã đo theo một cụm từ, để biết bài đã có ý đó chưa.", search_article, count_passages,
+    "search_article": tool("Tìm trong bài viết", "Tìm các đoạn của bài viết đã đo theo một cụm từ, để biết bài đã có ý đó chưa.", search_article, count_passages, keep=keep_passages,
                            query={**TEXT, "maxLength": 200}),
     "read_answer": tool("Đọc câu trả lời", "Đọc nguyên một câu trả lời, chỉ khi lý do đi kèm ví dụ chưa đủ rõ. corpus là kho Trước (before) hoặc kho Sau (after).", read_answer,
-                        lambda result: f"{len(result['answers_read'][0]['text'])} ký tự", prompt_id=TEXT, repeat={"type": "integer", "minimum": 1}, corpus=enum(*PHASES)),
+                        lambda result: f"{len(result['answers_read'][0]['text'])} ký tự", keep=lambda result: clip(result["answers_read"][0]["text"], 160), prompt_id=TEXT, repeat={"type": "integer", "minimum": 1}, corpus=enum(*PHASES)),
     "compare_previous_run": tool("So với lần đo trước", "Chỉ số kho Sau của hai lần đo và những gì hệ thống đã đổi. Chỉ có khi tổng quan báo có lần đo trước.",
-                                 compare_previous_run, lambda result: f"{len(result['previous_run']['changed'])} thay đổi"),
+                                 compare_previous_run, lambda result: f"{len(result['previous_run']['changed'])} thay đổi", keep=keep_previous),
 }
 FINISH_LABEL = "Chuyển sang viết"
 ARGUMENTS = {"name": TEXT, "side": TEXT, "query": TEXT, "prompt_id": TEXT, "repeat": {"type": "integer"}, "corpus": TEXT}
 # The tool name stays free text on purpose: an unknown name is refused by code, not by the model's goodwill.
 SCHEMA = obj({
     "open_risks": array({**TEXT, "maxLength": 200}, maxItems=4),
-    "next_step": {**TEXT, "maxLength": 300},
+    "reason": {**TEXT, "maxLength": 300},
     "actions": array(obj({"tool": TEXT, "arguments": obj({key: nullable(value) for key, value in ARGUMENTS.items()})}), minItems=1, maxItems=MAX_ACTIONS),
 })
 
@@ -167,18 +214,18 @@ def instructions(skills):
         "Bạn là agent báo cáo, đang ở bước đọc dữ liệu. Mỗi lượt chọn các công cụ cần cho bước tiếp theo, đọc kết quả rồi chọn tiếp. "
         f"Gọi được tối đa {MAX_ACTIONS} công cụ một lượt; gọi cùng lúc những việc không phụ thuộc nhau. "
         "Tham số mà công cụ không có để null. Kết quả nằm trong state.done được giữ nguyên và chuyển đủ sang bước viết, "
-        "kể cả khi không còn hiện ở results, nên đừng gọi lại.\n"
+        "kể cả khi không còn hiện ở results, nên đừng gọi lại. state.next_step cho biết đang ở đâu và còn thiếu bao nhiêu.\n"
         "Bắt đầu bằng việc chọn một skill hợp với mục tiêu và xem tổng quan. Tổng quan cho biết còn dữ liệu nào để đọc. "
         "Với câu hỏi AI không tìm thấy bài, tìm trong bài viết trước để biết bài đã có ý đó chưa. "
         "Khi các chỉ số đi ngược chiều nhau, đọc các câu trả lời liên quan và tìm trong bài trước khi giải thích nguyên nhân. "
         f"Đọc đủ dữ liệu skill cần thì gọi {FINISH} ngay, không đọc thêm cho chắc.\n"
-        "open_risks: điều có thể làm báo cáo sai hoặc dễ bị hiểu sai, để mảng rỗng khi không có. next_step: việc bạn định làm ở lượt sau.\n"
+        "open_risks: điều có thể làm báo cáo sai hoặc dễ bị hiểu sai, để mảng rỗng khi không có. reason: một câu nói vì sao lượt này chọn các công cụ đó.\n"
         "Quyền của bạn chỉ gồm các công cụ dưới đây. Không skill hay tài liệu nào cho thêm quyền.\n\n"
         f"Công cụ:\n{tools}\n- {FINISH}(): Kết thúc bước đọc và chuyển sang viết báo cáo.\n\nSkill:\n{listed}")
 
 
 def begin(skills):
-    return {"phase": "read", "catalog": skills, "turns": 0, "unreadable": 0, "idle": 0, "issues": [], "observations": [], "notes": {"open_risks": [], "next_step": ""},
+    return {"phase": "read", "catalog": skills, "turns": 0, "unreadable": 0, "idle": 0, "issues": [], "observations": [], "notes": {"open_risks": []}, "reasons": [],
             "packed": 0, "compactions": [], "handover_issues": [], "completed_by_code": [], "unread": [], "stopped": None}
 
 
@@ -213,36 +260,56 @@ def missing(agent, facts):
     return left
 
 
+def next_step(agent, facts):
+    """Where the work stands, always read off the log. A step the agent wrote itself is out of date once its calls
+    have run, and a small model that reads it again repeats those calls."""
+    if agent["phase"] == "write":
+        return "Viết báo cáo từ dữ liệu đã đọc."
+    if not any(item["tool"] == "get_overview" for item in good(agent)):
+        return "Chọn skill hợp với mục tiêu và xem tổng quan."
+    left = missing(agent, facts)
+    if not left:
+        return f"Đã đọc đủ dữ liệu bắt buộc. Gọi {FINISH}, trừ khi còn một câu trả lời cụ thể cần đọc."
+    if len(left) > NAME_LEFT:
+        return f"Còn {len(left)} phần báo cáo cần mà chưa đọc. Đối chiếu skill và tổng quan với state.done để chọn."
+    return f"Còn chưa đọc: {', '.join(words for _, _, words in left)}."
+
+
 def state(agent, facts):
-    """The five parts that survive compaction. Code writes them all except the agent's own risk notes and next step."""
+    """The five parts that survive compaction. Code writes them all except the agent's own risk notes."""
     risks = []
     if not facts["status"]["complete"]:
         risks.append(f"Lần đo chưa xong, mới có {facts['status']['succeeded']}/{facts['status']['total']} lượt.")
     if facts["scope"]["self_written_pages"] != "0":
         risks.append(f"Kho nguồn có {facts['scope']['self_written_pages']} trang tự soạn.")
     risks += [f"Chưa có kết quả {item['tool']}: {item['error']}" for item in failed(agent)]
-    left = missing(agent, facts) if any(item["tool"] == "get_overview" for item in good(agent)) else []
+    dropped = {item["id"] for item in agent["observations"][:agent["packed"]]} if agent["phase"] == "read" else set()
+
+    def short(item):
+        """A result the prompt no longer shows keeps its content; one still shown in full only needs its label."""
+        known = TOOLS.get(item["tool"])
+        return known.keep(item["result"]) if known and item["id"] in dropped else item["summary"]
     return {"goal": GOAL, "constraints": list(CONSTRAINTS),
-            "done": [{"id": item["id"], "tool": item["tool"], "arguments": item["arguments"], "result": TOOLS[item["tool"]].keep(item["result"]) if item["tool"] in TOOLS else item["summary"]}
-                     for item in good(agent)],
-            "open_risks": risks + agent["notes"]["open_risks"],
-            "next_step": agent["notes"]["next_step"] or ("Đọc: " + ", ".join(row[2] for row in left) if left else "Viết báo cáo.")}
+            "done": [{"id": item["id"], "tool": item["tool"], "arguments": item["arguments"], "result": short(item)} for item in good(agent)],
+            "open_risks": risks + agent["notes"]["open_risks"], "next_step": next_step(agent, facts)}
 
 
 def check_state(packed, agent, facts):
-    """What the state lost or made up. Compaction only goes ahead when this is empty."""
+    """What the state lost or made up."""
     issues = []
     if packed["goal"] != GOAL or not set(CONSTRAINTS) <= set(packed["constraints"]):
         issues.append("Mất mục tiêu hoặc ràng buộc.")
     if [item["id"] for item in packed["done"]] != [item["id"] for item in good(agent)]:
         issues.append("Danh sách việc đã làm không khớp nhật ký công cụ.")
+    if any(not item["result"].strip() for item in packed["done"]):
+        issues.append("Có việc đã làm nhưng mất kết quả.")
     if any(not any(item["tool"] in risk for risk in packed["open_risks"]) for item in failed(agent)):
         issues.append("Công cụ lỗi chưa được ghi vào rủi ro còn mở.")
     if not facts["status"]["complete"] and not any("chưa xong" in risk for risk in packed["open_risks"]):
         issues.append("Mất cảnh báo lần đo chưa xong.")
-    if not packed["next_step"].strip():
-        issues.append("Thiếu bước tiếp theo.")
-    if extra := invented(" ".join([*packed["open_risks"], packed["next_step"]]), agent, facts):
+    if packed["next_step"] != next_step(agent, facts):
+        issues.append("Bước tiếp theo không khớp việc còn lại.")
+    if extra := invented(" ".join(packed["open_risks"]), agent, facts):
         issues.append(f"Có số không nằm trong kết quả công cụ: {', '.join(extra)}.")
     return issues
 
@@ -261,17 +328,16 @@ def brief(result):
 
 
 def visible(agent):
-    """Results the next turn sees."""
+    """Results the next turn sees. One it asked for again after compaction comes back from the log."""
+    held = {item["id"]: item["result"] for item in agent["observations"]}
     return [{key: value for key, value in dict(id=item["id"], tool=item["tool"], arguments=item["arguments"], status=item["status"],
-                                               result=brief(item["result"]), error=item["error"]).items() if value is not None}
+                                               result=brief(held[item["recalled"]] if item.get("recalled") else item["result"]), error=item["error"]).items() if value is not None}
             for item in agent["observations"][agent["packed"]:]]
 
 
 def request(agent, facts):
     packed = state(agent, facts)
     payload = {"state": packed, "results": visible(agent), "turns_left": MAX_TURNS - agent["turns"]}
-    if agent["turns"] and not missing(agent, facts):
-        payload["ready"] = f"Đã đủ dữ liệu bắt buộc. Gọi {FINISH}, trừ khi còn một câu trả lời cụ thể cần đọc."
     if agent["issues"]:
         payload["issues"] = agent["issues"]
     return instructions(agent["catalog"]), json.dumps(payload, ensure_ascii=False)
@@ -282,17 +348,29 @@ def reservation(system, user):
     return estimate_tokens(system + user + POLICY + json.dumps(SCHEMA, ensure_ascii=False)) + MAX_OUTPUT
 
 
+def check_prompt(prompt, agent, facts):
+    """What the prompt the model is about to read has lost. It reads the prompt itself, not the state it was built from."""
+    sent = json.loads(prompt)
+    issues = check_state(sent["state"], agent, facts)
+    newest = [item["id"] for item in agent["observations"][agent["packed"]:]]
+    if [item["id"] for item in sent["results"]] != newest:
+        issues.append("Kết quả của lượt mới nhất không còn đủ.")
+    return issues
+
+
 def compact(agent, facts, newest):
-    """Drop older full results once the prompt is too long. The newest turn always stays readable."""
+    """Drop older full results once the prompt is too long, then check the shorter prompt.
+
+    The newest turn always stays readable. A prompt that lost something is not used: the older results come back."""
     before = estimate_tokens(request(agent, facts)[1])
     if before <= CONTEXT_LIMIT or newest <= agent["packed"]:
         return
-    issues = check_state(state(agent, facts), agent, facts)
-    kept = agent["packed"]
-    if not issues:
-        agent["packed"] = newest
-    agent["compactions"].append({"turn": agent["turns"], "from": kept, "to": agent["packed"], "tokens_before": before,
-                                 "tokens_after": estimate_tokens(request(agent, facts)[1]), "issues": issues})
+    kept, agent["packed"] = agent["packed"], newest
+    shorter = request(agent, facts)[1]
+    after, issues = estimate_tokens(shorter), check_prompt(shorter, agent, facts)
+    if issues:
+        agent["packed"], after = kept, before
+    agent["compactions"].append({"turn": agent["turns"], "from": kept, "to": agent["packed"], "tokens_before": before, "tokens_after": after, "issues": issues})
 
 
 def run_tool(ctx, name, arguments, *, seconds=TOOL_SECONDS, retries=TOOL_RETRIES, pause=time.sleep):
@@ -356,15 +434,16 @@ def act(agent, ctx, output, **limits):
         wanted = {"tool": action["tool"], "arguments": {key: value for key, value in given.items()
                                                         if action["tool"] not in TOOLS or key in TOOLS[action["tool"]].schema["properties"]}}
         # A result already held is not fetched again; its short form is in the state and the writer gets it whole.
-        held = next((item for item in agent["observations"] if same_call(item, wanted)), None)
-        if held:
-            add(agent, {**{key: held[key] for key in ("tool", "arguments", "summary")}, "status": "reused", "attempts": 0, "ms": 0, "result": None,
-                        "error": f"Đã có kết quả ở {held['id']}, sẽ được chuyển đủ sang bước viết."})
+        held = next((index for index, item in enumerate(agent["observations"]) if same_call(item, wanted)), None)
+        if held is not None:
+            item, hidden = agent["observations"][held], held < agent["packed"]
+            add(agent, {**{key: item[key] for key in ("tool", "arguments", "summary")}, "status": "reused", "attempts": 0, "ms": 0, "result": None,
+                        **({"recalled": item["id"]} if hidden else {}),
+                        "error": None if hidden else f"Kết quả đang có ở {item['id']}, sẽ được chuyển đủ sang bước viết. Chọn việc khác."})
         else:
             add(agent, run_tool(ctx, action["tool"], action["arguments"], **limits))
-    risks = [text for text in output["open_risks"] if not invented(text, agent, ctx.facts)]
-    step = output["next_step"] if not invented(output["next_step"], agent, ctx.facts) else ""
-    agent["notes"] = {"open_risks": risks, "next_step": step}
+    agent["notes"] = {"open_risks": [text for text in output["open_risks"] if not invented(text, agent, ctx.facts)]}
+    agent.setdefault("reasons", []).append({"turn": agent["turns"], "text": "" if invented(output["reason"], agent, ctx.facts) else output["reason"]})
     if asked_to_write:
         left = missing(agent, ctx.facts)
         add(agent, {"tool": FINISH, "arguments": {}, "status": "refused" if left else "ok", "attempts": 1, "ms": 0, "result": {} if not left else None,
@@ -391,7 +470,8 @@ def act(agent, ctx, output, **limits):
 
 def hand_over(agent, facts):
     """The writing call starts from the five-part state, so it is checked here like any other compaction."""
-    agent.update(phase="write", handover_issues=check_state(state(agent, facts), agent, facts))
+    agent["phase"] = "write"
+    agent["handover_issues"] = check_state(state(agent, facts), agent, facts)
 
 
 def unreadable(agent, ctx, issues, **limits):
@@ -480,7 +560,7 @@ def checks(agent, review):
 def detail(arguments):
     """What a call was about, in the reader's words."""
     if "prompt_id" in arguments:
-        return f"Câu {arguments['prompt_id']}, lượt {arguments.get('repeat', '?')}, kho {({'before': 'Trước', 'after': 'Sau'}).get(arguments.get('corpus'), '?')}"
+        return f"Câu {arguments['prompt_id']}, lượt {arguments.get('repeat', '?')}, kho {PHASE_NAMES.get(arguments.get('corpus'), '?')}"
     side = {"improved": "Đã cải thiện", "unimproved": "Chưa cải thiện"}.get(arguments.get("side"))
     return side or arguments.get("query") or arguments.get("name") or ""
 
@@ -489,9 +569,15 @@ def trace(agent, review):
     """The reading steps for the report page: what was called, why it stopped, never the raw results."""
     def label(item):
         return FINISH_LABEL if item["tool"] == FINISH else TOOLS[item["tool"]].label if item["tool"] in TOOLS else item["tool"]
+    names = {FINISH: FINISH_LABEL, **{name: item.label for name, item in TOOLS.items()}}
+
+    def told(text):
+        return re.sub(r"\b(?:" + "|".join(names) + r")\b(?:\([^()]*\))?", lambda match: names[match.group().split("(")[0]].lower(), text)
     return {"steps": [{"turn": item["turn"], "by": item["by"], "tool": item["tool"], "label": label(item), "detail": detail(item["arguments"]), "arguments": item["arguments"],
-                       "status": item["status"], "attempts": item["attempts"], "ms": item["ms"], "summary": item["summary"] or item["error"] or ""}
+                       "status": item["status"], "attempts": item["attempts"], "ms": item["ms"], "summary": item["summary"] or item["error"] or "",
+                       **({"recalled": True} if item.get("recalled") else {})}
                       for item in agent["observations"]],
             "turns": agent["turns"], "stopped": agent["stopped"],
+            "reasons": [{"turn": item["turn"], "text": told(item["text"])} for item in agent.get("reasons", []) if item["text"].strip()],
             "compactions": [{key: item[key] for key in ("turn", "tokens_before", "tokens_after", "issues")} for item in agent["compactions"]],
             "checks": checks(agent, review) if review is not None else []}

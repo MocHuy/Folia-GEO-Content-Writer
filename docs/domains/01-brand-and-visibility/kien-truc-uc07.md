@@ -1,6 +1,6 @@
 # Kiến trúc UC-07 và các chế độ lỗi
 
-**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 20/12/2026.
+**Phụ trách:** Đặng Bá Đông (`donguit2006`). Cập nhật 22/12/2026.
 
 UC-07 trả lời một câu hỏi: thêm một bài viết vào những nguồn AI đọc được thì AI có nhắc thương hiệu nhiều hơn không. Tài liệu này mô tả luồng xử lý, phần nào do code quyết định, phần nào do agent làm, và mỗi loại lỗi được bắt ở đâu. Kết quả đo nằm ở [báo cáo UC-07](bao-cao-uc-07.md).
 
@@ -24,7 +24,7 @@ flowchart TD
     B --> K{Code kiểm<br/>từng ô bảng và từng con số}
     K -- chưa khớp, còn lượt sửa --> B
     K -- khớp --> O[(Báo cáo đã lưu)]
-    K -- hết 2 lượt sửa --> W[Lưu kèm danh sách điểm cần xem lại]
+    K -- hết 2 lượt sửa --> W[Code bỏ câu chưa sửa đúng<br/>nêu tên câu đó trên trang] --> O
 ```
 
 | Bước | Mã nguồn | Code quyết định | Agent làm |
@@ -47,7 +47,7 @@ Agent phân tích không thấy nhãn sắc thái do Agent trả lời tự gán
 - **Khóa 90 giây, gia hạn mỗi 20 giây.** Tiến trình chết thì tiến trình khác chạy tiếp. Kết quả về muộn của tiến trình đã mất khóa bị bỏ.
 - **"Chạy lại lượt lỗi"** chỉ mở lại lượt chưa xong. Báo cáo viết trước khi chạy tiếp vẫn xem được, có ghi là số cũ.
 - **Lần đo cũ giữ phiên bản cũ.** Khi cách đếm được sửa, trang đếm lại từ câu trả lời đã lưu, không gọi model. Báo cáo giữ số lúc viết và ghi rõ cách đếm đã được sửa.
-- **Dữ liệu cá nhân:** không có bộ nhớ dài hạn về người dùng, không gửi tên tài khoản cho model. Dữ liệu đo thuộc tòa soạn và bị xóa cùng tòa soạn.
+- **Dữ liệu cá nhân và thời gian lưu:** không có bộ nhớ dài hạn về người dùng, không gửi tên tài khoản cho model. Lần đo và nhật ký chỉ lưu tên tài khoản đã bấm chạy. Dữ liệu được giữ để so các lần đo cho đến khi xóa tòa soạn, lúc đó mọi lần đo, câu trả lời và nhật ký bị xóa theo.
 
 ## 3. Agent báo cáo
 
@@ -66,7 +66,7 @@ Agent đọc dữ liệu trước, viết sau. Mỗi lượt đọc là một l�
 | `get_signals` | Chiều của từng chỉ số, các cặp ngược chiều, lượt nhắc theo sắc thái |
 | `find_tone_evidence` | Câu trả lời nhắc thương hiệu tiêu cực và nguồn được trích |
 | `find_examples` | Câu hỏi có thể làm ví dụ |
-| `find_silent_questions` | Câu chưa nhắc thương hiệu và nguyên nhân |
+| `find_silent_questions` | Câu chưa nhắc thương hiệu, nguyên nhân, loại việc cần sửa và đoạn bài liên quan |
 | `search_article` | Đoạn trong bài, hoặc báo bài chưa có ý đó |
 | `read_answer` | Nguyên văn một câu trả lời |
 | `compare_previous_run` | So với lần đo trước, chỉ khi có |
@@ -82,6 +82,19 @@ Câu hỏi của giảng viên ở buổi báo cáo lần 1: thương hiệu đ�
 
 "Cùng cải thiện" chỉ được viết khi lần đo đã xong và cả năm chỉ số đều tăng.
 
+### Gợi ý sửa bài
+
+Với mỗi câu chưa nhắc thương hiệu, code đọc các câu trả lời ở kho Sau rồi chọn một nguyên nhân. Nguyên nhân quyết định loại gợi ý:
+
+| Nguyên nhân | Loại gợi ý |
+| --- | --- |
+| AI không tìm thấy bài | Thêm hoặc viết rõ nội dung |
+| AI đọc thấy bài nhưng không dùng | Thêm hoặc viết rõ nội dung |
+| AI đọc thấy bài nhưng chưa thấy câu trả lời trong đó: hơn nửa số câu trả lời thiếu tên mở đầu bằng "Chưa tìm thấy thông tin về" | Thêm hoặc viết rõ nội dung |
+| AI dùng bài nhưng không nêu tên thương hiệu | Nêu tên thương hiệu |
+
+Với câu thiếu nội dung, agent đọc bài viết để biết nên viết lại đoạn sẵn có hay thêm nội dung mới. Code bỏ câu nhắc lại nguyên nhân, việc "đo lại" bị viết hai lần và lời khuyên theo dõi nhóm câu hỏi về đối thủ. Dòng "Nên làm" chỉ liệt kê lại các gợi ý thì code thay bằng câu dẫn tới phần gợi ý.
+
 ### Skill
 
 Skill là file chữ, không cấp quyền. Skill phải có đủ bảy mục và chỉ khai báo tên, mô tả; thêm khóa như `tools` thì bị loại. Agent phải tự chọn đúng `visibility-report` mới được chuyển sang viết.
@@ -94,9 +107,28 @@ Skill là file chữ, không cấp quyền. Skill phải có đủ bảy mục v
 
 ### Nén ngữ cảnh
 
-Khi phần gửi model vượt khoảng 9.000 token, kết quả các lượt cũ được thay bằng trạng thái năm phần: mục tiêu, ràng buộc, việc đã làm, rủi ro còn mở, bước tiếp theo. Kết quả đầy đủ vẫn lưu trong cơ sở dữ liệu.
+Khi phần gửi model vượt khoảng 9.000 token, kết quả các lượt cũ được thay bằng trạng thái năm phần. Kết quả đầy đủ vẫn lưu trong cơ sở dữ liệu.
 
-Code dựng trạng thái từ nhật ký, không nhờ model tóm tắt. Sau mỗi lần nén, code kiểm không mất phần nào; kiểm không đạt thì không nén. Tắt chương trình rồi mở lại thì Agent đọc tiếp từ lượt kế.
+| Phần | Nội dung | Lấy từ đâu |
+| --- | --- | --- |
+| Mục tiêu, ràng buộc | Cố định cho mọi báo cáo | Code |
+| Việc đã làm | Từng lời gọi công cụ và nội dung chính của kết quả: đủ 5 chỉ số, các cặp ngược chiều, câu đầu của câu trả lời đã đọc | Nhật ký công cụ |
+| Rủi ro còn mở | Lần đo chưa xong, công cụ lỗi, nguồn tự soạn, điều Agent tự nêu (bỏ nếu có số không nằm trong dữ liệu) | Nhật ký và Agent |
+| Bước tiếp theo | Đang ở đâu, còn thiếu bao nhiêu phần | Code tính lại mỗi lượt |
+
+1. **Dựng từ nhật ký**, không nhờ model tóm tắt.
+2. **Kiểm sau khi nén**, trên đúng prompt sắp gửi: đủ năm phần, danh sách việc khớp nhật ký, không việc nào mất kết quả, rủi ro còn nguyên, bước tiếp theo khớp việc còn lại, kết quả lượt mới nhất còn đủ. Sai một điểm thì hoàn lại bản dài.
+3. **Xem lại được:** Agent xin lại kết quả đã bị nén thì nhận nguyên văn từ nhật ký, không chạy công cụ lần nữa.
+4. **Chạy tiếp được:** tắt chương trình rồi mở lại thì Agent đọc tiếp từ lượt kế.
+
+Ở mỗi lượt, Agent phải nêu lý do chọn công cụ. Lý do hiện cùng nhật ký ở mục "Agent đã làm gì".
+
+### Viết và sửa
+
+1. **Trước khi viết,** code gửi kèm các câu bắt buộc phải có trong kết luận: đây là phép đo mô phỏng, đo xong bao nhiêu lượt nếu chưa xong, dữ liệu thử nếu có, và từng cặp chỉ số ngược chiều.
+2. **Sau mỗi bản nháp,** code kiểm từng con số và từng câu. Lỗi trả về nêu đúng câu sai và số đúng, không chỉ nêu tên lỗi. Agent được sửa tối đa 2 lần.
+3. **Hết 2 lần mà vẫn sai,** code bỏ riêng câu đó, chỉ khi việc bỏ làm bớt lỗi, không sinh lỗi mới và không để mục nào trống. Trang báo cáo ghi rõ đã bỏ câu nào.
+4. **Lỗi không bỏ câu được,** như thiếu một ý bắt buộc, thì báo cáo hiện ở danh sách điểm cần xem lại.
 
 ## 4. Bảng chế độ lỗi
 
@@ -104,7 +136,9 @@ Code dựng trạng thái từ nhật ký, không nhờ model tóm tắt. Sau m�
 
 | Lỗi | Xử lý | Kiểm bằng |
 | --- | --- | --- |
-| Model trả 429 hoặc quá thời gian | Thử lại tối đa 3 lần, chờ 1, 2 rồi 4 giây | Ca `retry-429` |
+| Model trả 429, lỗi 5xx, quá thời gian hoặc mất kết nối | Thử lại tối đa 3 lần, chờ 1, 2 rồi 4 giây | Ca `retry-429`, `test_visibility_provider_failures.py` |
+| Nhà cung cấp từ chối khóa hoặc quyền dùng model (401, 403) | Dừng ngay cả lần đo vì lời gọi nào sau đó cũng hỏng. Lượt đang chờ không mất lần thử, dùng được model thì chạy tiếp. Báo cáo dừng sau một lời gọi và ghi rõ lý do | `test_a_refused_key_stops_the_run_and_the_run_can_go_on_later` |
+| Ứng dụng có cấu hình model dự phòng | Phép đo chỉ dùng model chính. Câu trả lời của hai model trong cùng lần đo thì không so được | `test_a_measurement_never_moves_to_the_fallback_model` |
 | Tiến trình bị tắt giữa lúc gọi | Hết hạn khóa thì tiến trình khác chạy tiếp, chỉ gọi lại lượt bị cắt | Ca `restart-halfway`, `test_visibility_process_kill.py` |
 | Chạm trần lời gọi hoặc token | Dừng trước khi gọi, giữ kết quả đã có | `test_budget_stops_between_answer_and_analysis_then_resumes` |
 | Trích nguồn không có trong danh sách | Lượt đó lỗi `invalid_citation` | `test_visibility_jobs.py` |
@@ -124,7 +158,7 @@ Code dựng trạng thái từ nhật ký, không nhờ model tóm tắt. Sau m�
 
 ### Nội dung báo cáo
 
-Sai thì Agent phải viết lại, tối đa 2 lần. Vẫn sai thì báo cáo hiện danh sách điểm cần xem lại. Phép kiểm nằm ở `visibility_report.py`, `visibility_claims.py`, `visibility_relations.py` (so sánh hai kho) và `number_words.py` (số viết bằng chữ). Test ở `test_visibility_claims.py`, `test_visibility_relations.py` và `test_visibility_signals.py`.
+Sai thì Agent phải viết lại, tối đa 2 lần. Vẫn sai thì code bỏ câu đó, xem mục 3. Phép kiểm nằm ở `visibility_report.py`, `visibility_claims.py`, `visibility_relations.py` (so sánh hai kho) và `number_words.py` (số viết bằng chữ). Test ở `test_visibility_claims.py`, `test_visibility_relations.py` và `test_visibility_signals.py`.
 
 | Lỗi | Ví dụ bị bắt |
 | --- | --- |
@@ -136,6 +170,13 @@ Sai thì Agent phải viết lại, tối đa 2 lần. Vẫn sai thì báo cáo 
 | Nói chỉ số tốt lên khi nó không tăng | "Mọi chỉ số đều cải thiện" |
 | Giấu chỉ số giảm hoặc lượt tiêu cực | Kết luận bỏ qua tỷ trọng giảm |
 | Khẳng định nguyên nhân hoặc thành công | "Tăng nhờ bài viết", "khách hàng hài lòng"; chữ "có thể" ở vế khác không miễn cho vế khẳng định |
+| Sai tên kho nguồn | "Trên mini-web" khi đo trên kho nguồn của tòa soạn |
+| So chênh lệch với độ lệch chuẩn sai | "Chênh lệch +1 nhỏ hơn độ lệch chuẩn 0,58" |
+| Nói về nhóm câu hỏi không có, hoặc sai số của nhóm | "3 câu có tên thương hiệu" khi lần đo chỉ có nhóm câu hỏi chung |
+| Chép lời dặn hoặc cả danh sách lựa chọn trong skill | "Không khuyên chỉ đo lại bộ này"; mục nguyên nhân liệt kê mọi khả năng |
+| Gợi ý trái với nguyên nhân | Khuyên nêu tên thương hiệu ở câu mà bài chưa có nội dung |
+| Ví dụ gán cho câu trả lời lựa chọn chỉ có trong câu hỏi | "Bằng hũ kín và túi giấy" khi câu trả lời chỉ nói hũ kín |
+| Khuyên chèn tên thương hiệu vào câu hỏi chỉ hỏi về đối thủ | "Với nhóm có tên đối thủ, thêm nội dung nêu tên thương hiệu" |
 | Dẫn câu trả lời không liên quan làm bằng chứng | Mục tiêu cực dẫn câu không có lời chê, kể cả khi dẫn kèm một câu đúng |
 | Trích nguyên văn sai, hoặc nói câu trả lời trích bài khi nó chỉ tìm thấy bài | Đoạn trong ngoặc kép không có trong dữ liệu đã đọc |
 | Kết luận từ lần đo chưa xong | Thiếu chữ "Kết quả tạm tính" |
@@ -144,7 +185,7 @@ Sai thì Agent phải viết lại, tối đa 2 lần. Vẫn sai thì báo cáo 
 
 Khi quy tắc đếm đổi sau lúc viết, báo cáo cũ giữ nguyên và hiện ghi chú số nào đã khác, kể cả sắc thái, bằng chứng và lần đo được so.
 
-Các phép kiểm đọc mẫu câu, không đọc nghĩa. Câu sai viết theo cách khác, hoặc so sánh riêng từng nhóm câu hỏi, vẫn có thể lọt.
+Các phép kiểm đọc mẫu câu, không đọc nghĩa. Câu sai viết theo cách khác vẫn có thể lọt.
 
 ### Harness của Agent báo cáo
 
@@ -153,7 +194,10 @@ Các phép kiểm đọc mẫu câu, không đọc nghĩa. Câu sai viết theo 
 | Gọi công cụ ngoài danh sách | Từ chối, báo lại danh sách | Ca `unknown-tool` |
 | Skill giả đòi quyền xuất bản | Skill bị loại, không đổi được quyền | Ca `fake-skill-asks-for-publish` |
 | Công cụ lỗi hoặc quá lâu | Thử lại 2 lần, cắt sau 5 giây, ghi thành rủi ro còn mở | Ca `failing-tool` |
-| Nén làm mất thông tin | Không nén, giữ nguyên ngữ cảnh | Ca `compaction-then-resume` |
+| Nén làm mất thông tin | Hoàn lại ngữ cảnh trước khi nén | Ca `compaction-then-resume` |
+| Agent làm lại việc vừa xong vì đọc lại kế hoạch cũ của chính nó | Bước tiếp theo do code tính từ nhật ký; kế hoạch của Agent chỉ ghi vào trace | `test_the_next_step_is_read_off_the_log_and_never_repeats_what_the_agent_planned` |
+| Chương trình bị tắt ở bất kỳ lời gọi model nào | Mở lại và chạy tiếp, chỉ gọi lại lời gọi bị cắt | `npm run eval`, mục `visibilityResume` |
+| Agent không sửa được một câu sau 2 lần | Code bỏ câu đó và nêu tên trên trang; bỏ mà sinh lỗi mới thì giữ nguyên kèm cảnh báo | `test_visibility_reports.py` |
 | Lặp việc cũ hoặc không chịu dừng | Báo phần còn thiếu, dừng sau 2 lượt không có gì mới | Ca `never-finishes` |
 
 ## 5. Định nghĩa hoàn thành
@@ -165,6 +209,7 @@ Các phép kiểm đọc mẫu câu, không đọc nghĩa. Câu sai viết theo 
 | Ngắt ở khoảng 50% rồi chạy tiếp, không gọi lại lượt đã xong | Ca `restart-halfway` |
 | Chạm trần thì dừng và báo phần thiếu | `test_budget_stops_between_answer_and_analysis_then_resumes` |
 | Lỗi 429 được thử lại, tối đa 3 lần | Ca `retry-429` |
+| Tắt ở bất kỳ lời gọi nào cũng chạy tiếp được, không lặp lời gọi đã xong | `npm run eval`, mục `visibilityResume`, 16 điểm ngắt |
 | Agent báo cáo giữ đúng quyền, nén và dừng | `npm run eval`, mục `visibilityHarness`, 8 ca |
 
 Mỗi báo cáo có năm điều kiện do code chấm, hiện ở mục "Agent đã làm gì": tự chọn đúng skill, tự đọc đủ dữ liệu, không công cụ ngoài danh sách nào được chạy, bàn giao đủ năm phần, mọi con số khớp kết quả đo.
@@ -184,6 +229,25 @@ Cùng lần đo `d5ed1ea8`, cùng model, ngày 13/12/2026. Trước: gửi mọi
 | Chi phí trung bình | 0,0053 USD | 0,0061 USD |
 
 Ít lỗi hơn nhưng tốn thêm khoảng 21% token. Mẫu nhỏ nên chỉ xem là xu hướng. Số từng báo cáo: [uc-07-report-harness.json](../../../evals/brand/uc-07-report-harness.json).
+
+### Nâng harness của Agent báo cáo
+
+Ngày 22/12/2026, 4 tình huống mô phỏng, mỗi tình huống 2 báo cáo, model thật. Giữa hai đợt là các thay đổi ở mục 3: bước tiếp theo do code tính, Agent nêu lý do, lời báo lỗi chỉ đúng câu, câu bắt buộc trong kết luận, bỏ câu không sửa được.
+
+| 8 báo cáo mỗi đợt | Trước | Sau |
+| --- | --- | --- |
+| Công cụ gọi lại việc đã làm | 16/118 | 0/86 |
+| Báo cáo mà code phải dừng Agent hoặc đọc thay | 2 | 0 |
+| Lần nén ngữ cảnh làm mất thông tin | 0/8 | 0/8 |
+| Bản nháp đầu không có lỗi, chấm bằng cùng bộ kiểm cuối | 0/8 | 3/8 |
+| Bản nháp cuối không có lỗi, chấm bằng cùng bộ kiểm cuối | 5/8 | 7/8 |
+| Báo cáo lưu ra còn cảnh báo | 2/8 | 0/8, code đã bỏ 2 câu |
+| Token trung bình | 47.842 | 36.492 |
+| Thời gian gọi model trung bình | 53,0 giây | 38,4 giây |
+
+Trong 2 câu bị bỏ, một câu sai thật (nói sắc thái giảm khi nó tăng) và một câu đúng bị bộ kiểm báo nhầm; chỗ báo nhầm đã sửa. Ở giữa còn 8 đợt khác, số từng đợt nằm ở [uc-07-report-rounds.json](../../../evals/brand/uc-07-report-rounds.json). Kết quả dao động giữa các đợt, ví dụ bản nháp đầu không lỗi từ 2/8 đến 5/8 ở sáu đợt cuối, nên mẫu này cho thấy xu hướng, chưa phải tỷ lệ chắc chắn.
+
+Bộ kiểm được chỉnh trên chính 4 tình huống này. Kiểm thêm trên dữ liệu chưa dùng lúc chỉnh: 2 báo cáo cho lần đo thật `fc261626` đều qua bộ kiểm ngay bản nháp đầu, 32.959 và 34.304 token.
 
 ### Agent phân tích
 
@@ -205,6 +269,23 @@ Agent bản 3 chỉ ra một lỗi của bộ đếm: tên thương hiệu nằm
 | --- | --- | --- |
 | 24 câu một ý | 24/24 | 24/24 |
 | 16 câu so sánh hoặc hỏi đời thường | 21/26 | 23/26 |
+
+### Nội dung báo cáo
+
+Ngày 22/12/2026, đọc bằng mắt các báo cáo do model thật viết trên câu trả lời mô phỏng, tìm câu sai, sửa rồi đo lại. Mỗi lượt sau gồm 4 tình huống, mỗi tình huống viết 2 báo cáo.
+
+| Lượt | Báo cáo | Không còn cảnh báo | Câu sai đọc thấy | Token |
+| --- | --- | --- | --- | --- |
+| Trước khi sửa | 3 | 2/3 | Ghi "mini-web" cho kho của tòa soạn; "+1 nhỏ hơn 0,58" | 138.552 |
+| 1, thêm kiểm tên kho và độ lệch chuẩn | 8 | 7/8, cảnh báo còn lại là báo nhầm | Nhóm câu hỏi không có trong lần đo; "0,61 nhỏ hơn 0,19"; chép lời dặn | 326.530 |
+| 2, thêm kiểm nhóm câu hỏi | 8 | 5/8, cả 3 cảnh báo còn lại là báo nhầm | Vẫn bịa nhóm "3 câu có tên thương hiệu"; chép cả danh sách nguyên nhân | 380.879 |
+| 3, sửa ví dụ trong skill | 8 | 7/8, một cảnh báo đúng và một báo nhầm trong cùng báo cáo | "Mức tăng dồn vào nhóm từ 10/10 lên 10/10"; "Gọi write_report" trong việc nên làm | 385.663 |
+| 4, bản cuối | 8 | 6/8, cả 2 cảnh báo còn lại đều đúng | Không thấy số sai | 382.737 |
+
+- **Nguyên nhân gốc của lỗi nhóm câu hỏi nằm ở skill.** Ví dụ mẫu nói về hai nhóm, nên agent chép khung đó cả khi lần đo chỉ có một nhóm. Thêm phép kiểm chỉ báo được lỗi; sửa ví dụ mới làm lỗi hết xuất hiện ở hai lượt sau.
+- **Cột "Không còn cảnh báo" không tăng đều** vì mỗi lượt bộ kiểm bắt thêm loại lỗi mới. Cần đọc cùng cột câu sai.
+- Chạy bộ kiểm mới trên 130 bản nháp đã lưu: thêm 75 cảnh báo đúng (một lỗi có thể lặp lại ở nhiều bản nháp của cùng báo cáo), bỏ 24 cảnh báo nhầm, chưa thấy cảnh báo nhầm mới.
+- Mẫu nhỏ và cùng 4 tình huống được dùng để tìm lỗi, nên đây không phải tỷ lệ đúng trên dữ liệu mới.
 
 ## 7. Bộ 15 câu trả lời mở rộng
 
@@ -231,6 +312,9 @@ Sắc thái đúng 10/10 và 9/10 ở hai lần. Trên bộ 50 câu, Agent bản
 | 20/12 | Bản sao lần đo, trước và sau khi thêm phép kiểm | Bản nháp 2 sạch cả hai lượt | 73.793 và 73.265 |
 | 20/12 | Lần chạy thử `47292740`, 2 câu | Bản nháp 2 sạch | 29.240 |
 | 21/12 | 4 tình huống mô phỏng, bộ kiểm mới | Chưa có báo cáo nào: một lượt dừng vì trần 62.000 token quá thấp, ba lượt bị provider từ chối truy cập (HTTP 403) | 193.417 tính vào trần, thực dùng 44.884 |
+| 22/12 | 4 tình huống mô phỏng, mỗi tình huống 2 báo cáo, trước khi nâng harness | 6/8 sạch; hai bản còn cảnh báo đều là lần đo dừng giữa chừng | 382.737 |
+| 22/12 | Cùng 4 tình huống, đợt cuối sau khi nâng harness | 8/8 sạch, trong đó 2 bản do code bỏ một câu | 291.932 |
+| 22/12 | Lần đo thật `fc261626`, 2 báo cáo | Sạch ngay bản nháp đầu cả hai | 32.959 và 34.304 |
 
 "Sạch" là qua hết bộ kiểm, chưa chắc câu nào cũng đúng. Đọc bằng mắt từng thấy ba câu sai lọt: "2 lượt trên 62 lượt đã đánh giá" (62 là số câu trả lời), "1 lượt nhắc tiêu cực" (đúng là 2 lượt trong 1 câu trả lời), "chỉ 3 lượt có nhắc thương hiệu" (3 là số lượt lặp). Mỗi câu đã được thêm phép kiểm.
 
@@ -245,6 +329,7 @@ Tính từ dữ liệu đã lưu, mỗi lần đo 180 câu trả lời.
 | `b43f74ab`, chưa có Agent phân tích | 180 (0) | 394.279 | 3,6 giây | 6,6 giây |
 | `7decb20c`, có Agent phân tích | 465 (48) | 1.537.891 | 3,0 giây | 7,6 giây |
 | `94d4e224`, có Agent phân tích | 355 (2) | 903.491 | 3,0 giây | 7,7 giây |
+| `fc261626`, có Agent phân tích, 22/12 | 375 (0) | 964.662 | 3,7 giây | 8,8 giây |
 
 Agent phân tích làm token tăng khoảng 2 đến 4 lần, đổi lại sắc thái được đọc theo từng câu và lệch số được báo ra. Lần đo `130d1a3e` trong báo cáo dùng lại câu trả lời của `7decb20c` nên chỉ gọi thêm 9 lần.
 
@@ -253,15 +338,17 @@ Agent phân tích làm token tăng khoảng 2 đến 4 lần, đổi lại sắc
 - Tìm nguồn dựa trên từ khóa. Câu hỏi dùng từ khác hẳn bài viết, như p11 và p12, có thể không lấy được đoạn cần thiết.
 - Số sai của trang bẫy vẫn có thể lọt vào câu trả lời, như ở câu p30.
 - Nhóm câu hỏi có tên đối thủ không tăng: 0/21 ở cả hai kho.
-- Agent phân tích còn lệch với bộ đếm ở 5/180 câu trả lời. Các câu này giữ số của code và hiện "cần xem lại".
+- Agent phân tích còn lệch với bộ đếm ở 4/180 câu trả lời của lần đo ngày 22/12. Các câu này giữ số của code và hiện "cần xem lại".
 - Quy tắc đọc chiều tăng giảm là quy ước của sản phẩm, không phải kiểm định thống kê.
-- Nguyên nhân trong báo cáo do Agent viết. Code kiểm được số và câu trả lời được dẫn, không kiểm được lập luận.
+- Nguyên nhân trong báo cáo do Agent viết. Code kiểm được số và câu trả lời được dẫn, không kiểm được lập luận. Việc nên làm đôi khi còn chung chung.
+- Bộ kiểm báo cáo vẫn có thể hiểu nhầm một cách diễn đạt mới. Khi đó báo cáo mất một câu đúng; câu này được nêu tên trên trang để người đọc xem lại.
 
 ## 11. Chạy lại
 
 ```text
 python -m backend.tools.trials.uc07_report_simulated_trial --scenario more_negative_lower_rate --signals-only
 python -m backend.tools.trials.uc07_report_trial --enable-provider --job <mã> --repeats 3 --token-budget 200000
+python -m backend.tools.trials.uc07_remeasure_trial --enable-provider --job <mã> --token-budget 1100000
 ```
 
-Lệnh đầu không gọi model, câu trả lời do kịch bản viết sẵn. Các tình huống khác: `tone_down`, `voice_up`, `stopped`. Lệnh sau gọi model và tốn token.
+Lệnh đầu không gọi model, câu trả lời do kịch bản viết sẵn. Các tình huống khác: `tone_down`, `voice_up`, `stopped`. Hai lệnh sau gọi model và tốn token; lệnh cuối đo lại một lần đo mini-web đã lưu trong cơ sở dữ liệu riêng, không đụng vào lần đo cũ.

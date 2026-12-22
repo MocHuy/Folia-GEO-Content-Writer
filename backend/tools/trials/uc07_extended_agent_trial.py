@@ -60,6 +60,7 @@ def run(client, directory, path=DATASET):
 
 
 def main(argv=None):
+    from backend.domains.brand.visibility import one_model
     from backend.llm.provider import configured_client
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--enable-provider", action="store_true")
@@ -72,7 +73,7 @@ def main(argv=None):
     directory = args.directory.resolve()
     if not directory.is_relative_to((ROOT / ".local").resolve()):
         parser.error("Kết quả phải nằm trong .local của repo.")
-    client = configured_client(os.environ)
+    client = one_model(configured_client(os.environ))
     if not client:
         parser.error("Chưa cấu hình client trong môi trường tiến trình.")
     ledger = TokenLedger(directory / "budget.json", args.token_budget)

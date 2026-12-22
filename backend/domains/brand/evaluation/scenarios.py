@@ -13,7 +13,7 @@ from backend.domains.brand.evaluation.acceptance import GOLD, ROOT, read_json, s
 from backend.domains.brand.brief_analysis import analyze_brief_two_step
 from backend.domains.brand.prompt_generation import generate_prompts, check_prompt_set
 from backend.domains.brand.semantic_dedup import deduplicate_prompt_set
-from backend.domains.brand.visibility import RETRIEVAL_VERSION, SYSTEM_VERSION, AnswerEngine, analyze
+from backend.domains.brand.visibility import RETRIEVAL_VERSION, SYSTEM_VERSION, AnswerEngine, analyze, one_model
 from backend.domains.brand.visibility_analysis import AGENT, AGENT_HASH, analyse_saved
 
 
@@ -521,8 +521,9 @@ def main(argv=None):
         parser.error('Ledger phải nằm trong .local của repo.')
     ledger=TokenLedger(budget_file,args.token_budget)
     bounded=BudgetClient(client,ledger,directory/'calls')
+    measured=BudgetClient(one_model(client),ledger,directory/'calls')  # UC07 compares one model with itself.
     if args.suite=='uc07-labels':
-        report=run_uc07_labels(bounded,directory)
+        report=run_uc07_labels(measured,directory)
         print(json.dumps(dict(charged_tokens=ledger.data['charged'],limit=ledger.data['limit'],agent_status=report['agent_status'],
             metrics=report['score']['metrics']),ensure_ascii=False))
         return
@@ -535,9 +536,9 @@ def main(argv=None):
         finally:embedding.close()
     if args.suite in ('uc07','all'):
         mini_web=args.corpus=='mini-web'
-        records+=run_uc07_answers(bounded,directory,mini_web=mini_web,with_agent=mini_web)
+        records+=run_uc07_answers(measured,directory,mini_web=mini_web,with_agent=mini_web)
         for faults in (False,True):
-            try:records.append(run_uc07_state(bounded,directory,faults=faults,mini_web=mini_web))
+            try:records.append(run_uc07_state(measured,directory,faults=faults,mini_web=mini_web))
             except Exception as error:
                 save(directory/f"state-error-{'retry' if faults else 'restart'}.json",dict(error_code=getattr(error,'code',type(error).__name__)))
     save(directory/'evidence.json',dict(records=records))

@@ -49,6 +49,7 @@ const issueText: Record<string, string> = {
   planning_navigational_owner: "Vị trí điều hướng chưa nêu chủ thể cần tìm",
   planning_duplicate_goal: "Kế hoạch có hai mục tiêu trùng nhau",
   planning_informational_overlap: "Hai khía cạnh tìm hiểu cùng chủ đề gần như giống nhau",
+  planning_product_swap: "Hai khía cạnh hỏi cùng một việc, chỉ khác tên sản phẩm",
   planning_axis_repeat: "Hai câu tìm hiểu cùng chủ đề dùng chung một trục khía cạnh",
   planning_axis_missing: "Câu tìm hiểu trong kế hoạch chưa chọn trục khía cạnh",
   planning_item_repeat: "Nhiều câu mua hoặc giao dịch cùng chủ đề xoay quanh một món",

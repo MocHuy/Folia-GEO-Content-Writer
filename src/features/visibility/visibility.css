@@ -391,11 +391,18 @@
 .vr-report-part[data-folded] > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .vr-report-part[data-folded] > summary:hover strong { color: var(--accent-ink); }
 .vr-report-part[data-folded] > summary small { margin-left: auto; }
-.vr-report-part[data-folded] > div { padding: 4px 0 20px; font-size: 13px; animation: visibility-reveal .2s ease-out; }
+.vr-report-part[data-folded] > div { gap: 24px; padding: 8px 0 32px; font-size: 13px; animation: visibility-reveal .2s ease-out; }
 .vr-report-lead { max-width: 52rem; font-size: 16px; line-height: 1.65; }
 .vr-report-advice { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; counter-reset: advice; }
 .vr-report-advice > li { position: relative; display: grid; gap: 4px; max-width: 52rem; padding-left: 36px; counter-increment: advice; }
 .vr-report-advice > li::before { content: counter(advice); position: absolute; top: 0; left: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-pale); color: var(--accent-ink); font-size: 12px; font-weight: 600; }
+/* One number runs through both kinds of advice. */
+.vr-report-kinds { display: grid; gap: 24px; counter-reset: advice; }
+.vr-report-kinds > section > p { margin: 4px 0 12px; font-size: 13px; }
+.vr-report-body .vr-report-kinds h5 { color: var(--ink); font-size: 13px; }
+.vr-report-kinds .vr-report-advice { counter-reset: none; }
+.vr-report-advice-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.vr-report-advice-head small { font-variant-numeric: tabular-nums; }
 .vr-report-asked { padding-top: 4px; color: var(--muted); font-size: 13px; }
 .vr-report-asked button { display: inline; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--control-line); text-underline-offset: 3px; cursor: pointer; }
 .vr-report-asked button:hover { color: var(--accent-ink); text-decoration-color: currentColor; }
@@ -409,32 +416,54 @@
 .vr-report-example[data-side="unimproved"] .vr-report-side { color: var(--amber); }
 .vr-report-jump { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .vr-report-jump:hover { text-decoration: underline; text-underline-offset: 3px; }
-.vr-report-formulas { display: grid; gap: 8px; max-width: 46rem; margin: 0; }
-.vr-report-formulas > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 2px 16px; }
+.vr-report-body h5 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1.5; }
+.vr-report-body .vr-report-notes { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; counter-reset: note; }
+.vr-report-notes li { padding: 8px 0; border-top: 1px solid var(--line); }
+ol.vr-report-notes li { display: grid; grid-template-columns: 20px minmax(0, 1fr); counter-increment: note; }
+ol.vr-report-notes li::before { content: counter(note); color: var(--accent-ink); font-weight: 600; }
+.vr-report-scope { display: grid; gap: 8px; }
+.vr-report-scope > p { max-width: 52rem; }
+.vr-report-formulas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; margin: 0; }
+.vr-report-formulas > div { display: grid; align-content: start; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
 .vr-report-formulas dt { font-weight: 600; }
 .vr-report-formulas dd { margin: 0; color: var(--muted); }
+/* The agent's journal: totals and checks first, then one block per turn. */
+.vr-log-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; padding: 12px 16px; border-radius: var(--radius-lg); background: var(--paper); }
+.vr-log-facts dt { color: var(--muted); font-size: 12px; }
+.vr-log-facts dd { margin: 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vr-log { margin: 0; padding: 0; list-style: none; }
+.vr-log > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.vr-log > li:last-child { padding-bottom: 0; }
+.vr-log > li > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.vr-log-turn { color: var(--accent-ink); font-weight: 600; }
+.vr-log-why { max-width: 52rem; color: var(--muted); }
+.vr-log-why strong { color: var(--ink); font-weight: 500; }
+.vr-log-steps { display: grid; gap: 8px; margin: 0; }
+.vr-log-steps > div { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 4px 16px; }
+.vr-log-steps dt { font-weight: 500; }
+.vr-log-steps dd { margin: 0; }
+.vr-report-body .vr-log-steps ul { gap: 4px; padding: 0; list-style: none; }
+.vr-log-steps li { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.vr-log-result { color: var(--muted); }
+.vr-log-steps li:is([data-status="denied"], [data-status="error"], [data-status="refused"], [data-status="invalid"]) .vr-log-result { color: var(--amber); }
+.vr-log-pack { justify-self: start; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--paper); }
+.vr-log-pack strong { margin-right: 8px; font-weight: 600; }
+.vr-log-pack[data-passed="false"] { background: var(--amber-pale); color: var(--amber); }
 .vr-report-table table { border-collapse: collapse; width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
 .vr-report-table :is(th, td) { padding: 8px; white-space: normal; overflow-wrap: normal; font-size: 13px; font-weight: 400; text-align: right; }
 .vr-report-table :is(th, td):first-child { padding-left: 0; text-align: left; }
 .vr-report-table thead th { background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
 .vr-report-table tbody tr { box-shadow: 0 -1px 0 var(--line); }
-.vr-report-journal :is(th, td) { text-align: left; vertical-align: top; }
-.vr-report-journal :is(th, td):first-child { width: 48px; }
-.vr-report-journal :is(th, td):last-child { width: 88px; text-align: right; color: var(--muted); }
-.vr-report-journal small { display: block; color: var(--muted); font-size: 12px; }
-.vr-report-journal tr:is([data-status="denied"], [data-status="error"], [data-status="refused"], [data-status="invalid"]) td:nth-child(3) { color: var(--amber); }
-.vr-report-packs table { max-width: 40rem; }
-.vr-report-packs caption { padding-bottom: 4px; font-size: 13px; font-weight: 600; text-align: left; }
-.vr-report-packs [data-passed="true"] { color: var(--green); }
-.vr-report-packs [data-passed="false"] { color: var(--amber); }
-.vr-report-body .vr-report-checks { gap: 6px 24px; padding: 0; list-style: none; }
+.vr-report-body .vr-report-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 32px; padding: 0; list-style: none; }
 .vr-report-checks li { display: flex; align-items: center; gap: 8px; }
 .vr-report-checks svg { flex: none; }
 .vr-report-checks [data-passed="true"] svg { color: var(--green); }
 .vr-report-checks [data-passed="false"] svg { color: var(--amber); }
 .vr-review { margin-top: 12px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--amber-pale); color: var(--amber); font-size: 13px; }
 .vr-review > summary { font-weight: 600; cursor: pointer; }
-.vr-review ul { margin: 6px 0 0; padding-left: 18px; }
+.vr-review ul, .vr-dropped ul { margin: 6px 0 0; padding-left: 18px; }
+.vr-dropped { font-size: 13px; color: var(--muted); }
+.vr-dropped > summary { cursor: pointer; }
 .visibility-resume { display: grid; gap: 8px; margin-top: 24px; padding: 16px 20px; border-radius: var(--radius-lg); background: var(--paper); }
 /* The card shares the page with the sidebar, so these follow its own width, not the window. */
 @container (max-width: 62rem) {
@@ -455,7 +484,7 @@
   .vr-group-name > p { white-space: normal; }
   .vr-group-card { width: 100%; }
   .vr-groups .vr-metric-values { grid-template-columns: auto 12px auto; justify-content: start; }
-  .vr-report-formulas > div { grid-template-columns: minmax(0, 1fr); }
+  .vr-report-formulas, .vr-report-body .vr-report-checks, .vr-log > li, .vr-log-steps > div { grid-template-columns: minmax(0, 1fr); }
   .vr-report-table :is(th, td) { padding: 8px 4px; }
 }
 @media (max-width: 760px) {

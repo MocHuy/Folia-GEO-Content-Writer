@@ -14,9 +14,12 @@ from uuid import uuid4
 
 from .errors import ApiError
 from ..domains.brand.prompt_generation import (
-    INTENTS, PromptGenerationError, check_prompt_set, content_failure, generate_prompts, off_topic_buying,
+    INTENTS, PromptGenerationError, check_prompt_set, content_failure, generate_prompts, normalized, off_topic_buying,
+    prepare_inputs, waived_criteria,
 )
+from ..domains.brand.prompt_intent import review_intents
 from ..domains.brand.prompt_refill import generate_refill_candidates, plan_refill
+from ..domains.brand.prompt_review import CRITERIA, review_candidates
 
 LOGGER = logging.getLogger(__name__)
 RUNNING = ('activating', 'generating', 'deduping')
@@ -143,24 +146,76 @@ class PromptJobs:
         rules = check_prompt_set(saved, profile, topics)
         if not count and rules['passed']:
             return dict(prompt_set=saved, report=rules)
-        plan = plan_refill(kept, rules)
+        plan = first_plan = plan_refill(kept, rules)
         if not plan or plan['count'] != count:
             raise ApiError(400, 'Không thể giữ các câu đã chọn trong bộ 30 câu đạt quy tắc. Hãy bỏ chọn bớt.')
-        issues = []
+        client = self.client()
+        # New questions that passed every check stay while the next try writes the ones still missing.
+        fresh, issues, feedback, turned_down = [], [], [], {}
+        reserved = {row['id'] for row in kept}
         for _ in range(3):
+            rows = [*kept, *fresh]
             try:
-                batch = generate_refill_candidates(profile, topics, kept, self.client(), count=count,
-                    deficits=plan, reserved_ids={row['id'] for row in kept}, previous_issues=issues)
+                batch = generate_refill_candidates(profile, topics, rows, client, count=plan['count'], deficits=plan,
+                    reserved_ids=reserved, removed_prompts=list(turned_down.values()), previous_issues=issues,
+                    review_feedback=feedback)
             except PromptGenerationError as error:
-                issues = error.issues
+                issues, feedback = error.issues, []
+                refused = getattr(error, 'rejected', None) or []
+                turned_down.update({row['id']: row for row in refused})
+                reserved |= {row['id'] for row in refused}
                 continue
-            merged = dict(saved, prompts=[*kept, *batch['prompts']])
+            refused = batch.get('rejected') or []
+            turned_down.update({row['id']: row for row in refused})
+            reserved |= {row['id'] for row in [*batch['prompts'], *refused]}
+            seen = {normalized(row['text']) for row in [*rows, *turned_down.values()]}
+            new = []
+            for row in batch['prompts']:
+                if normalized(row['text']) in seen:
+                    turned_down[row['id']] = row
+                else:
+                    seen.add(normalized(row['text']))
+                    new.append(row)
+            accepted, feedback = self.review_new(profile, topics, rows, new, client)
+            turned_down.update({row['id']: row for row in new if row not in accepted})
+            fresh += accepted
+            merged = dict(saved, prompts=[*kept, *fresh])
             rules = check_prompt_set(merged, profile, topics)
             missing_topics = set(topics) - {row['topic'] for row in merged['prompts']}
             if rules['passed'] and len(merged['prompts']) == 30 and not missing_topics:
                 return dict(prompt_set=merged, report=rules)
             issues = [*batch.get('issues', []), *rules['issues']]
-        raise ApiError(502, 'Chưa sinh đủ câu mới đạt quy tắc. Các câu trong bộ cũ vẫn nguyên vẹn.')
+            following = plan_refill(merged['prompts'], rules)
+            if following and following['target_total'] == 30:
+                plan = following
+            else:  # These new questions cannot complete a valid set of 30, so write all of them again.
+                fresh, plan = [], first_plan
+        raise ApiError(502, 'Chưa sinh đủ câu mới đạt quy tắc, ý định và chất lượng. Các câu trong bộ cũ vẫn nguyên vẹn.')
+
+    @staticmethod
+    def review_new(profile, topics, rows, new, client):
+        """The intent and quality readings B03 gives every question. Returns the accepted ones and feedback on the rest."""
+        if not new:
+            return [], []
+        intents = review_intents(new, client, {})
+        if intents['error']:
+            raise ApiError(502, 'Chưa kiểm tra được ý định của câu mới. Các câu trong bộ cũ vẫn nguyên vẹn.')
+        feedback = [dict(id=new[row['index']]['id'], failed_checks=['intent'], uncertain_checks=[])
+                    for row in intents['judgments'] if row['observed_intent'] != row['expected_intent']]
+        wrong = {row['id'] for row in feedback}
+        batch = [row for row in new if row['id'] not in wrong]
+        if not batch:
+            return [], feedback
+        review = review_candidates(dict(attributes=prepare_inputs(profile, topics)), rows, batch, client)
+        if review['error']:
+            raise ApiError(502, 'Chưa kiểm tra được chất lượng của câu mới. Các câu trong bộ cũ vẫn nguyên vẹn.')
+        judged = {row['id']: row for row in review['judgments']}
+        accepted = [row for row in batch if row['id'] in review['accepted_ids']
+                    or waived_criteria(row, judged[row['id']], profile, topics)]
+        feedback += [dict(id=row['id'], failed_checks=[key for key in CRITERIA if judged[row['id']][key] == 'fail'],
+                          uncertain_checks=[key for key in CRITERIA if judged[row['id']][key] == 'uncertain'])
+                     for row in batch if row not in accepted]
+        return accepted, feedback
 
     def run(self, job, profile, path, user, kept=None):
         try:

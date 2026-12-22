@@ -13,6 +13,7 @@ from backend.domains.editorial.validators import validate_article
 from backend.tools.evaluations.eval_publishing import evaluate_publishing
 from backend.tools.evaluations.eval_uc01_replay import evaluate_uc01_replay
 from backend.tools.evaluations.eval_visibility_harness import evaluate_visibility_harness
+from backend.tools.evaluations.eval_visibility_resume import evaluate_visibility_resume
 from backend.tools.evaluations.eval_visibility_replay import evaluate_visibility_replay
 from backend.tools.evaluations.eval_authoring import evaluate_refresh
 from backend.tools.demos.n4_demo import run_demo
@@ -157,6 +158,7 @@ def main():
     report['uc01Replay'] = evaluate_uc01_replay(EVAL_REPORT.parent)
     report['visibilityReplay'] = evaluate_visibility_replay(EVAL_REPORT.parent)
     report['visibilityHarness'] = evaluate_visibility_harness(EVAL_REPORT.parent)
+    report['visibilityResume'] = evaluate_visibility_resume(EVAL_REPORT.parent)
     with TemporaryDirectory(dir=EVAL_REPORT.parent) as directory:
         pending = Path(directory) / EVAL_REPORT.name
         pending.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -165,7 +167,7 @@ def main():
     if (not report['visibilityMentions']['passed']
             or report['uc01Replay']['recordedIntents']['accuracy'] < report['uc01Replay']['recordedIntents']['threshold']
             or any(report[key]['passed'] != report[key]['total']
-                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', 'uc01Replay', 'visibilityReplay', 'visibilityHarness', *publishing))):
+                   for key in ('writer', 'refresh', 'editorial', 'calendar', 'promptGeneration', 'uc01Replay', 'visibilityReplay', 'visibilityHarness', 'visibilityResume', *publishing))):
         raise SystemExit(1)
 if __name__ == '__main__':
     main()

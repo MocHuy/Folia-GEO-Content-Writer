@@ -8,6 +8,7 @@ import math
 import re
 
 from ...contracts.brand_visibility import ContractError, validate_contract
+from .prompt_diversity import product_phrases, same_task_other_product
 from .prompt_generation import (MAX_PROMPTS, PromptGenerationError, check_prompt_set,
                                 normalized, prepare_inputs)
 from .prompt_refill import plan_refill, generate_refill_candidates
@@ -79,6 +80,13 @@ def cosine(a, b):
     norm_a = math.sqrt(math.fsum(x * x for x in a))
     norm_b = math.sqrt(math.fsum(x * x for x in b))
     return min(1.0, max(-1.0, math.fsum(x * y for x, y in zip(a, b)) / (norm_a * norm_b)))
+
+
+def same_task_pairs(brand):
+    """Whether two questions to learn from ask one thing about two products of the brand (see same_task_other_product)."""
+    phrases = product_phrases(brand['attributes'].get('products') or [])
+    return lambda left, right: (left['intent'] == right['intent'] == 'informational' and left['topic'] == right['topic']
+                                and same_task_other_product(left['text'], right['text'], left['topic'], phrases))
 
 
 def filter_vectors(rows, vectors, reuse_ids=frozenset()):
@@ -372,7 +380,7 @@ def deduplicate_prompt_set(prompt_set, brand, embedding_client, *, embedding_mod
                     report['reviews'][-1]['reserve_not_selected_ids'] = reserve_ids
             unresolved_pairs, dropped_for = False, {}
             selected, total_pairs = shortlist_pairs(rows, [embedded[row['id']] for row in rows],
-                cosine, pairs.get('review_pairs', []), pair_cache)
+                cosine, pairs.get('review_pairs', []), pair_cache, same_task_pairs(brand))
             if selected:
                 review = review_pairs(rows, selected, review_client, pair_cache,
                                       personas=brand['attributes']['personas'], brand=brand)

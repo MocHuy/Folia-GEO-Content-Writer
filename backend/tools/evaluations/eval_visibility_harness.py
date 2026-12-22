@@ -54,9 +54,16 @@ def context(data, root=skill_registry.SKILLS, **changes):
                               "read_answer": lambda prompt_id, repeat, corpus: "Câu trả lời đầy đủ.", **changes})
 
 
-def turn(*actions, risks=(), step="Đọc tiếp."):
+def turn(*actions, risks=(), reason="Đọc tiếp."):
     empty = dict.fromkeys(reader.ARGUMENTS)
-    return {"open_risks": list(risks), "next_step": step, "actions": [{"tool": name, "arguments": {**empty, **arguments}} for name, arguments in actions]}
+    return {"open_risks": list(risks), "reason": reason, "actions": [{"tool": name, "arguments": {**empty, **arguments}} for name, arguments in actions]}
+
+
+def offers_previous(payload):
+    """Read off the overview while it is still shown, else off what the state kept of it."""
+    shown = next((item["result"] for item in payload["results"] if item["tool"] == "get_overview" and item.get("result")), None)
+    kept = next(item["result"] for item in payload["state"]["done"] if item["tool"] == "get_overview")
+    return shown["available"]["previous_run"] if shown else "; có lần đo trước" in kept
 
 
 def careful(payload):
@@ -72,13 +79,11 @@ def careful(payload):
         actions += [("find_examples", {"side": side}) for side in ("improved", "unimproved") if available[f"examples_{side}"]]
         if available["silent_questions"]:
             actions.append(("find_silent_questions", {}))
-        return turn(*actions, step="So với lần đo trước." if available["previous_run"] else "Tìm trong bài.")
-    actions = []
-    if "compare_previous_run" not in done and payload["state"]["next_step"].startswith("So với"):
-        actions.append(("compare_previous_run", {}))
+        return turn(*actions, reason="Tổng quan cho biết có các phần này.")
+    actions = [("compare_previous_run", {})] if "compare_previous_run" not in done and offers_previous(payload) else []
     gaps = next((item["result"]["gaps"] for item in payload["results"] if item["tool"] == "find_silent_questions"), [])
     actions += [("search_article", {"query": row["question"]}) for row in gaps[:2] if not row["passage"]]
-    return turn(*actions, (reader.FINISH, {}), step="Viết báo cáo.")
+    return turn(*actions, (reader.FINISH, {}), reason="Đã đọc đủ.")
 
 
 def run(ctx, choose, *, restart=False, **limits):
@@ -175,21 +180,45 @@ def compaction_then_resume():
     data = facts(previous=True, complete=False, padding=8_000)
     agent, payloads = run(context(data), scripted(turn(("load_skill", {"name": report.SKILL}), ("get_overview", {})),
                                                   turn(("get_metrics", {}), ("get_question_groups", {}), ("get_signals", {}), ("find_examples", {"side": "improved"}), ("find_examples", {"side": "unimproved"})),
-                                                  turn(("find_silent_questions", {}), risks=["Có 4711 câu bị lỗi.", "Kho có nhiều trang tự soạn."], step="Đọc lại 5 chỉ số."),
+                                                  turn(("find_silent_questions", {}), risks=["Có 4711 câu bị lỗi.", "Kho có nhiều trang tự soạn."], reason="Có 4711 câu chưa nhắc."),
                                                   turn(("get_metrics", {}), ("compare_previous_run", {}), ("search_article", {"query": "Túi trà để được bao lâu?"})),
                                                   turn((reader.FINISH, {}))), restart=True)
     packs = agent["compactions"]
     after = payloads[packs[0]["turn"]] if packs else payloads[-1]
     broken = reader.state(agent, data)
-    broken = {**broken, "constraints": broken["constraints"][1:], "done": broken["done"][1:], "open_risks": ["Có 4711 câu bị lỗi."]}
+    broken = {**broken, "constraints": broken["constraints"][1:], "done": [*broken["done"][1:-1], {**broken["done"][-1], "result": ""}], "open_risks": ["Có 4711 câu bị lỗi."],
+              "next_step": "Đọc 5 chỉ số."}
+    again = next(item for item in payloads[-1]["results"] if item["tool"] == "get_metrics")
+    # A compaction that would lose the newest results is undone and the agent keeps the longer prompt.
+    undone, longer = lossy_compaction(data)
     return dict(promptShrinks=bool(packs) and all(item["tokens_after"] < item["tokens_before"] for item in packs),
                 fivePartsKept=all(after["state"][key] for key in ("goal", "constraints", "done", "open_risks", "next_step")),
                 unfinishedRunStillARisk=any("chưa xong" in risk for risk in after["state"]["open_risks"]),
                 checkPassesAfterCompaction=not any(item["issues"] for item in packs) and not agent["handover_issues"],
-                checkCatchesALostState=len(reader.check_state(broken, agent, data)) == 4,
-                inventedNoteIsDropped="4711" not in json.dumps([item["state"] for item in payloads], ensure_ascii=False),
-                gapsSurviveInTheState=any("Túi trà để được bao lâu" in item["result"] for item in payloads[-1]["state"]["done"]),
-                heldResultNotFetchedAgain=used(agent, "reused") == ["get_metrics"] and used(agent).count("get_metrics") == 1)
+                checkCatchesALostState=len(reader.check_state(broken, agent, data)) == 6,
+                badCompactionIsUndone=bool(undone["compactions"][0]["issues"]) and undone["packed"] == 0 and len(longer["results"]) == len(undone["observations"]),
+                inventedNoteIsDropped="4711" not in json.dumps([*payloads, agent["reasons"]], ensure_ascii=False),
+                figuresSurviveInTheState="Sau 0,5" in kept(payloads[-1], "get_metrics") and "3/6" in kept(payloads[-1], "get_question_groups"),
+                gapsSurviveInTheState="Túi trà để được bao lâu" in kept(json.loads(reader.request({**agent, "phase": "read", "packed": len(agent["observations"])}, data)[1]), "find_silent_questions"),
+                heldResultNotFetchedAgain=used(agent, "reused") == ["get_metrics"] and used(agent).count("get_metrics") == 1,
+                droppedResultComesBackWhenAsked=again["status"] == "reused" and len(again["result"]["metrics"]) == 5)
+
+
+def kept(payload, tool):
+    return next((item["result"] for item in payload["state"]["done"] if item["tool"] == tool), "")
+
+
+def lossy_compaction(data):
+    """One long turn, compacted by code that forgets the newest result."""
+    whole = reader.visible
+    agent, ctx = reader.begin(skill_registry.catalog()), context(data)
+    reader.act(agent, ctx, turn(("load_skill", {"name": report.SKILL}), ("get_overview", {})))
+    reader.visible = lambda agent: whole(agent)[:-1] if agent["packed"] else whole(agent)
+    try:
+        reader.act(agent, ctx, turn(("get_metrics", {}), ("find_examples", {"side": "improved"}), ("find_examples", {"side": "unimproved"}), ("get_question_groups", {})))
+    finally:
+        reader.visible = whole
+    return agent, json.loads(reader.request(agent, data)[1])
 
 
 def writes_too_early():
@@ -202,7 +231,7 @@ def never_finishes():
     looping, _ = run(context(facts()), lambda _: turn(("get_overview", {})))
     busy, _ = run(context(facts()), lambda payload: turn(("search_article", {"query": f"bảo quản túi trà {payload['turns_left']}"})))
     _, sent = run(context(facts()), scripted(turn(("get_overview", {})), turn(("get_overview", {}))))
-    dawdling, _ = run(context(facts()), lambda payload: turn(("get_overview", {})) if "ready" in payload else careful(payload) if payload["turns_left"] > 6 else
+    dawdling, _ = run(context(facts()), lambda payload: turn(("get_overview", {})) if payload["state"]["next_step"].startswith("Đã đọc đủ") else careful(payload) if payload["turns_left"] > 6 else
                       turn(("search_article", {"query": "Túi trà để được bao lâu?"})))
     garbled, _ = run(context(facts()), lambda _: None)
     return dict(stopsAtOnceWhenNothingIsMissing=dawdling["turns"] == 4 and not dawdling["completed_by_code"], idleTurnIsToldWhatIsLeft="get_metrics" in sent[2]["issues"][0] and "issues" not in sent[1], stopsAtTheLimit=busy["turns"] == reader.MAX_TURNS, stopsWhenNothingIsNew=looping["turns"] == 1 + reader.MAX_IDLE, twoBadTurnsAreEnough=garbled["turns"] == reader.MAX_UNREADABLE,

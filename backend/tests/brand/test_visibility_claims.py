@@ -328,6 +328,22 @@ def test_the_thin_figures_handed_to_the_agent_name_their_unit():
     assert all("lượt lặp của phép đo" in row for row in report.signal_facts(item)["few_observations"])
 
 
+@pytest.mark.parametrize("text,wrong", [
+    ("Chỉ có 2 lượt đo ở kho Trước và 3 lượt ở kho Sau trong nhóm đã đo.", True),  # Two real reports of 22/12/2026.
+    ("Chưa có độ lệch chuẩn vì chỉ có 2 lượt đo ở kho Sau và 1 lượt ở kho Trước.", True),
+    ("Chỉ có 1 lượt đo ở kho Trước và 1 lượt ở kho Sau.", False), ("Chỉ có số ở 1/3 lượt lặp của phép đo tại kho Trước và 1/3 tại kho Sau.", False),
+    ("Mỗi câu hỏi có 3 lượt đo ở kho Trước.", False)])
+def test_the_rounds_of_an_unfinished_run_are_counted_per_store(text, wrong):
+    data = figures()
+    data["scope"]["repeats"] = "3"
+    names = [report.METRIC_NAMES[row["metric"]] for row in data["metrics"]]
+    data["signals"]["few_observations"] = [f"{name}: có số ở 1/3 lượt lặp của phép đo tại kho Trước, 1/3 tại kho Sau" for name in names]
+    assert [code for code, _ in claims.figure_claims([text], data) if code == "count_unit"] == ["count_unit"] * wrong
+    # Only one metric is thin: the other four were seen in all three rounds.
+    data["signals"]["few_observations"] = data["signals"]["few_observations"][:1]
+    assert claims.figure_claims(["Chỉ có 3 lượt đo ở kho Trước và 3 lượt ở kho Sau."], data) == []
+
+
 # --- one figure, one key ----------------------------------------------------------------------------------------
 
 def keyed():
@@ -585,3 +601,190 @@ def test_the_same_store_with_its_own_figure_passes(text):
     ("Các lượt trích dẫn tăng thêm đến từ bài viết.", False), ("Chưa thể kết luận mức tăng đến từ bài viết.", False)])
 def test_a_change_said_to_come_from_the_article_is_a_cause(text, wrong):
     assert bool(claims.causal_claims([text])) == wrong
+
+
+# --- prose: a difference, a missing figure, the pages of the store (real model reports 22/12/2026) ---------------
+
+def small_run():
+    """Shares 25 to 31,56 with a spread of 3,08, mentions 2 to 1,39 with 0,19, no citation, a store of one page of our own."""
+    rows = (("brand_mentions", "2", "1,39", "-0,61", "0", "0,19"), ("citation", *["Chưa có"] * 5), ("share_of_voice", "25", "31,56", "+6,56", "0", "3,08"),
+            ("sentiment", "0", "0", "0", "0", "0"), ("prominence", "1", "0,89", "-0,11", "0", "0,19"))
+    tone = {phase: {"positive": "0", "neutral": count, "negative": "0", "unrated": "0", "rated": count} for phase, count in (("before", "36"), ("after", "25"))}
+    return {"status": {"succeeded": "36", "total": "36", "failed": "0", "pending": "0"}, "signals": {"tone": tone},
+            "scope": {"repeats": "3", "questions": "6", "pages": "1", "self_written_pages": "1", "other_pages": "0"},
+            "metrics": [dict(zip(("metric", "before", "after", "delta", "std_before", "std_after"), row)) for row in rows]}
+
+
+def claim_codes(sentence):
+    data = small_run()
+    return [code for code, _ in (*claims.figure_claims([sentence], data), *claims.direction_claims([sentence], data))]
+
+
+@pytest.mark.parametrize("sentence,code", [
+    ("Kho nguồn có 1 trang tự soạn, số trang thật là 1.", "page_count"), ("Kho nguồn không có trang tự soạn.", "page_count"), ("Kho có 3 trang thu thập.", "page_count"), ("Số trang thật bằng 2.", "page_count"),
+    ("Trích dẫn website thương hiệu và độ nổi bật chưa có dữ liệu ở cả hai kho.", "missing_claim"), ("Sắc thái không có số liệu ở kho Sau.", "missing_claim"),
+    ("Chênh lệch tỷ trọng là 25% ở kho Trước và 31,56% ở kho Sau.", "level_as_difference"),
+    ("Chênh lệch lượt nhắc nhỏ hơn độ lệch chuẩn, nên đọc là giảm trong độ dao động.", "spread_claim"),
+    ("Chênh lệch độ nổi bật lớn hơn độ lệch chuẩn.", "spread_claim"),
+    # A figure between the name and the comparison hid the next ones (real report 22/12/2026: "+1 nhỏ hơn 0,58").
+    ("Chênh lệch tỷ trọng lượt nhắc (+6,56) nhỏ hơn độ lệch chuẩn kho Sau (3,08), nên chỉ là tăng trong độ dao động.", "spread_claim"),
+    ("Chênh lệch lượt nhắc thương hiệu là -0,61, nằm trong độ dao động.", "spread_claim"), ("Lượt nhắc giảm từ 2 xuống 1,39, chênh lệch nằm trong độ dao động.", "spread_claim"),
+    ("Chênh lệch lượt nhắc thương hiệu là -0,72.", "figure_mismatch"), ("Tỷ trọng lượt nhắc chỉ tăng trong độ dao động.", "spread_claim"), ("Độ nổi bật không giảm trong độ dao động.", "spread_claim"),
+    ("Số lượt nhắc giảm từ 36 xuống 20.", "figure_mismatch")])
+def test_a_wrong_difference_gap_or_page_count_is_caught(sentence, code):
+    assert code in claim_codes(sentence)
+
+
+@pytest.mark.parametrize("sentence", [
+    # The first was refused on 22/12/2026, and the repair turned a right sentence into a wrong one.
+    "Chênh lệch tỷ trọng lớn hơn độ lệch chuẩn của kho Sau (3,08), nên hệ thống đọc là tăng.", "Chênh lệch độ nổi bật nằm trong độ dao động giữa các lượt.",
+    "Chênh lệch tỷ trọng (+6,56) lớn hơn độ lệch chuẩn kho Sau (3,08), nên là tăng.", "Độ nổi bật giảm từ 1 xuống 0,89 nhưng đổi trong độ dao động.",
+    "Độ nổi bật gần như không đổi vì chênh lệch 0,11 nằm trong độ dao động giữa các lượt.", "Tỷ trọng tăng từ 25% lên 31,56%, không phải tăng trong độ dao động.",
+    "Chênh lệch lượt nhắc thương hiệu là -0,61.", "Lượt nhắc giảm và tỷ trọng tăng, độ nổi bật đổi trong độ dao động.", "Chênh lệch được đọc theo quy ước của hệ thống (lớn hơn độ lệch chuẩn), không phải kiểm định thống kê.",
+    "Số lượt nhắc giảm từ 36 xuống 25.", "Tỷ trọng là 25% ở kho Trước và 31,56% ở kho Sau, chênh lệch 6,56 điểm %.",
+    "Trích dẫn website thương hiệu chưa có dữ liệu ở cả hai kho.", "Sắc thái chưa có dữ liệu để so với lần khác.",
+    "Kho nguồn chỉ có 1 trang tự soạn, không có trang thật.", "Lần sau nên thêm 5 trang thật."])
+def test_a_right_difference_gap_or_page_count_passes(sentence):
+    assert claim_codes(sentence) == []
+
+
+def test_a_change_named_in_the_sentence_before_is_read_against_its_own_spread():
+    """Real report 22/12/2026: "... giảm từ 2 xuống 1,39. Mức giảm này nhỏ hơn độ lệch chuẩn 0,19 ở kho Sau" for a change of 0,61."""
+    told = "Lượt nhắc thương hiệu trung bình mỗi câu trả lời giảm từ 2 xuống 1,39. Mức giảm này {} độ lệch chuẩn 0,19 ở kho Sau."
+    assert "spread_claim" in claim_codes(told.format("nhỏ hơn")) and claim_codes(told.format("lớn hơn")) == []
+    # Nothing says which metric is meant.
+    assert claim_codes("Mức giảm này nhỏ hơn độ lệch chuẩn.") == [] and "spread_claim" not in claim_codes("Lượt nhắc giảm, tỷ trọng tăng. Mức giảm này nhỏ hơn độ lệch chuẩn.")
+
+
+def test_one_spread_told_for_two_metrics_must_hold_for_both():
+    """Real report 22/12/2026: "sắc thái và độ nổi bật có độ lệch chuẩn 0 ở kho Trước" when only one of them had."""
+    assert "count_unit" in claim_codes("Lượt nhắc và sắc thái có độ lệch chuẩn 0 ở kho Sau.")
+    assert claim_codes("Lượt nhắc và sắc thái có độ lệch chuẩn 0 ở kho Trước.") == []
+
+
+def test_a_change_told_as_answers_is_the_change_of_a_total_or_a_group():
+    """Refused through both repairs on 22/12/2026: "18/18 ở kho Trước và 16/18 ở kho Sau, giảm 2 câu trả lời"."""
+    data = {**small_run(), "groups": [{"group": "Câu hỏi chung", "questions": "6", "before": "18/18", "after": "16/18"}]}
+    codes = lambda text: [code for code, _ in claims.figure_claims([text], data)]
+    told = "Nhóm câu hỏi chung có 18/18 câu trả lời nhắc thương hiệu ở kho Trước và 16/18 ở kho Sau, {} câu trả lời."
+    assert codes(told.format("giảm 2")) == []
+    assert "answer_unit" in codes(told.format("tăng 2")) and "answer_unit" in codes(told.format("giảm 3"))
+
+
+def test_the_name_of_a_difference_may_follow_its_figure():
+    """Refused through both repairs on 22/12/2026: "mức tăng 0,5 lượt nhắc và mức giảm 0,67 sắc thái"."""
+    assert claim_codes("Khó đánh giá mức tăng 6,56 tỷ trọng và mức giảm 0,11 độ nổi bật.") == []
+    assert "figure_mismatch" in claim_codes("Khó đánh giá mức giảm 0,61 lượt nhắc của tỷ trọng và mức giảm 0,42 độ nổi bật.")
+
+
+def test_a_closed_bracket_does_not_name_the_figure_after_it():
+    """Refused through both repairs on 22/12/2026: "40% (6/15 lượt đã đánh giá) so với 0% ở kho Trước"."""
+    data = small_run()
+    data["signals"] = {"tone": {"before": {"positive": "10", "neutral": "0", "negative": "0", "unrated": "0", "rated": "10", "negative_rate": "0"},
+                                "after": {"positive": "9", "neutral": "0", "negative": "6", "unrated": "0", "rated": "15", "negative_rate": "40"}}}
+    codes = lambda text: [code for code, _ in claims.metric_claims(text, data)]
+    told = "Tỷ lệ lượt nhắc tiêu cực ở kho Sau là 40% (6/15 lượt đã đánh giá) so với {}% ở kho Trước."
+    assert codes(told.format(0)) == [] and codes(told.format(12)) == ["figure_mismatch"]
+
+
+def test_a_spread_told_from_one_store_to_the_other_is_not_read_as_a_level():
+    """Refused through both repairs on 22/12/2026: "độ dao động tăng từ 0,38 lên 0,69" beside the level of the tone."""
+    for name in ("độ dao động", "độ lệch chuẩn"):
+        assert claim_codes(f"Lượt nhắc giảm từ 2 xuống 1,39 còn {name} tăng từ 0 lên 0,19.") == []
+        assert "count_unit" in claim_codes(f"Lượt nhắc giảm từ 2 xuống 1,39 còn {name} tăng từ 0 lên 0,91.")
+
+
+def test_the_word_for_the_earlier_store_alone_places_the_figure():
+    """Refused through both repairs on 22/12/2026 although it was right."""
+    assert claim_codes("Tỷ trọng lượt nhắc tăng (31,56% ở kho Sau, trước là 25%).") == []
+    assert "figure_mismatch" in claim_codes("Tỷ trọng lượt nhắc tăng (31,56% ở kho Sau, trước là 31,56%).")
+
+
+# Right sentences of real reports of 22/12/2026 that were refused, each beside a wrong one of the same shape. Every refusal
+# cost a repair, and one repair turned the right sentence into a wrong one.
+@pytest.mark.parametrize("right,wrong,code", [
+    ("Tỷ trọng lượt nhắc ở kho Sau là 31,56%, cao hơn kho Trước là 25%.", "Tỷ trọng lượt nhắc ở kho Sau là 31,56%, cao hơn kho Trước là 31,56%.", "figure_mismatch"),
+    ("Lượt nhắc giảm từ 2 xuống 1,39 và thương hiệu được nhắc nhiều hơn ở vài câu.", "Lượt nhắc giảm từ 2 xuống 1,39 và lượt nhắc thương hiệu nhiều hơn.", "direction_claim"),
+    ("Độ nổi bật gần như không đổi trong độ dao động.", "Tỷ trọng lượt nhắc gần như không đổi trong độ dao động.", "spread_claim"),
+    ("Chênh lệch tỷ trọng lớn hơn độ lệch chuẩn 0 của kho Trước, còn lượt nhắc -0,61 cũng lớn hơn độ lệch chuẩn 0 của kho Trước.",
+     "Độ lệch chuẩn của tỷ trọng là 0 ở kho Trước còn kho Sau là 0,19.", "count_unit"),
+    ("Độ nổi bật là 1 ở kho Trước, giảm xuống 0,89 ở kho Sau.", "Tỷ trọng lượt nhắc là 25% ở kho Trước, giảm xuống 31,56% ở kho Sau.", "direction_claim"),
+    ("Độ nổi bật giảm nhẹ, tỷ trọng lượt nhắc tăng từ 25% lên 31,56%.", "Độ nổi bật, tỷ trọng lượt nhắc đều tăng.", "direction_claim"),
+    ("Kho Sau có 25 lượt đã đánh giá, thấp hơn kho Trước là 36 lượt đã đánh giá.", "Kho Sau có 25 lượt đã đánh giá, thấp hơn kho Trước là 25 lượt đã đánh giá.", "count_unit"),
+    ("Trích dẫn chưa có độ lệch chuẩn, và chỉ có số sắc thái ở 3/3 lượt lặp.", "Độ nổi bật có độ lệch chuẩn 0,5 ở kho Sau.", "count_unit"),
+    ("Tỷ trọng lượt nhắc từ 25% lên 31,56%, số lượt từ 36 xuống 25.", "Tỷ trọng lượt nhắc từ 36 xuống 25.", "figure_mismatch")])
+def test_a_right_sentence_is_not_refused_and_its_wrong_twin_is(right, wrong, code):
+    assert claim_codes(right) == []
+    assert code in claim_codes(wrong)
+
+
+def test_the_share_of_voice_is_not_read_as_the_share_of_negative_mentions():
+    data = {**small_run(), "signals": {"tone": {phase: {**small_run()["signals"]["tone"][phase], "negative_rate": rate} for phase, rate in (("before", "22,22"), ("after", "11,11"))}}}
+    codes = lambda *parts: [code for code, _ in claims.direction_claims([" ".join(parts)], data)]
+    seen = "Có thêm lượt nhắc tiêu cực."
+    assert codes(seen, "Thương hiệu được nhắc nhiều hơn nhưng không chiếm tỷ trọng lớn hơn.") == []
+    assert codes("Lượt nhắc tiêu cực chiếm tỷ trọng lớn hơn.") == ["direction_claim"]
+
+
+def test_an_answer_naming_the_brand_more_often_is_not_a_count_of_answers():
+    data = {**small_run(), "groups": [{"group": "Câu hỏi chung", "questions": "6", "before": "18/18", "after": "16/18"}]}
+    codes = lambda text: [code for code, _ in claims.direction_claims([text], data)]
+    assert codes("Các câu trả lời nhắc thương hiệu nhiều hơn nhưng ít tích cực hơn.") == [] and claims.told_more_often("các câu trả lời nhắc thương hiệu nhiều hơn")
+    assert codes("Số câu trả lời nhắc thương hiệu nhiều hơn ở kho Sau.") == ["direction_claim"]
+
+
+FOUR_GROUPS = [("Có tên thương hiệu", "6/6", "6/6"), ("Có tên đối thủ, không có tên thương hiệu", "0/21", "0/21"), ("Có tên riêng nêu trong bài", "0/30", "29/30"), ("Câu hỏi chung", "0/33", "9/33")]
+
+
+@pytest.mark.parametrize("groups,sentence,wrong", [
+    # The first two are one real report of 22/12/2026, whose only group went from 9/18 to 15/18.
+    ([("Câu hỏi chung", "9/18", "15/18")], "Mức tăng tập trung ở nhóm câu hỏi có tên thương hiệu hoặc sản phẩm: 15/18 ở kho Sau, so với 9/18 ở kho Trước.", True),
+    ([("Câu hỏi chung", "9/18", "15/18")], "Nhóm câu hỏi chung không cải thiện, vẫn là 9/18 câu trả lời có nhắc thương hiệu.", True),
+    ([("Câu hỏi chung", "9/18", "15/18")], "Mức tăng tập trung ở nhóm câu hỏi chung: 9/18 câu trả lời ở kho Trước, 15/18 ở kho Sau.", False),
+    ([("Câu hỏi chung", "9/18", "15/18")], "Không có nhóm có tên đối thủ trong phép đo.", False),
+    ([("Câu hỏi chung", "18/18", "18/18")], "Nhóm câu hỏi chung không cải thiện, vẫn là 18/18.", False),
+    (FOUR_GROUPS, "Nhóm có tên thương hiệu giữ nguyên 6/6, nhóm có tên đối thủ không có tên thương hiệu vẫn 0/21.", False),
+    (FOUR_GROUPS, "Nhóm có tên riêng nêu trong bài (10 câu): 29/30 ở kho Sau, so với 0/30 ở kho Trước; nhóm câu hỏi chung cũng tăng từ 0/33 lên 9/33.", False),
+    (FOUR_GROUPS, "Nhóm có tên đối thủ tăng từ 0/33 lên 9/33.", True), (FOUR_GROUPS, "Nhóm câu hỏi chung giữ nguyên 9/33 ở cả hai kho.", True),
+    # Two more real reports of the same day, told without the word "nhóm".
+    ([("Câu hỏi chung", "9/18", "15/18")], "Mức tăng tập trung ở 3 câu có tên thương hiệu: 15/18 câu trả lời có nhắc thương hiệu.", True),
+    ([("Câu hỏi chung", "9/18", "15/18")], "6 câu hỏi chung chỉ có 9/18 câu trả lời ở kho Trước và 9/18 ở kho Sau.", True),
+    ([("Câu hỏi chung", "9/18", "15/18")], "6 câu hỏi chung có 9/18 câu trả lời ở kho Trước và 15/18 ở kho Sau.", False),
+    ([("Câu hỏi chung", "9/18", "15/18")], "Có 3 câu trả lời có tên thương hiệu ở kho Sau.", False),
+    ([("Câu hỏi chung", "10/10", "10/10")], "Mức tăng dồn vào nhóm câu hỏi chung: từ 10/10 lên 10/10 câu trả lời có nhắc thương hiệu.", True),
+    ([("Câu hỏi chung", "9/18", "15/18")], "Mức tăng dồn vào nhóm câu hỏi chung: từ 9/18 lên 15/18 câu trả lời có nhắc thương hiệu.", False),
+    # Right shares, wrong word between them (real report 22/12/2026).
+    ([("Câu hỏi chung", "18/18", "18/18")], "Nhóm câu hỏi chung tăng từ 18/18 lên 18/18 câu trả lời có nhắc thương hiệu.", True),
+    ([("Câu hỏi chung", "18/18", "18/18")], "Nhóm câu hỏi chung giữ nguyên, từ 18/18 đến 18/18 câu trả lời có nhắc thương hiệu.", False),
+    ([("Câu hỏi chung", "18/18", "18/18")], "Nhóm câu hỏi chung không tăng, từ 18/18 đến 18/18 câu trả lời có nhắc thương hiệu.", False),
+    ([("Câu hỏi chung", "18/18", "16/18")], "Nhóm câu hỏi chung giảm từ 18/18 xuống 16/18 câu trả lời có nhắc thương hiệu.", False),
+    ([("Câu hỏi chung", "9/18", "15/18")], "Nhóm câu hỏi chung giảm từ 9/18 lên 15/18 câu trả lời có nhắc thương hiệu.", True),
+    (FOUR_GROUPS, "Trong nhóm câu hỏi chung, 5/33 câu trả lời trích bài.", False), (FOUR_GROUPS, "Nhóm câu hỏi chung cần thêm nội dung vì chưa cải thiện.", False),
+    (FOUR_GROUPS, "Nhóm câu hỏi chung được nhắc nhiều hơn nhưng sắc thái không đổi.", False)])
+def test_what_is_said_of_a_group_of_questions_matches_its_row(groups, sentence, wrong):
+    data = {"groups": [dict(zip(("group", "before", "after"), row)) for row in groups]}
+    assert bool(claims.group_claims([sentence], data)) == wrong
+
+
+def test_an_effect_told_after_a_comma_is_still_a_cause():
+    told = "AI tìm thấy bài và dùng thông tin từ bài để trả lời, dẫn đến lượt nhắc thương hiệu tăng."
+    assert claims.causal_claims([told])
+    for honest in ("Có thể AI dùng thông tin từ bài để trả lời, dẫn đến lượt nhắc tăng.", "AI đọc thấy bài, lượt nhắc thương hiệu tăng từ 0,5 lên 1,5.",
+                   # Two real reports of 22/12/2026: a reading it warns against, and a remark off the topic of the article.
+                   "Tỷ trọng tăng nhưng lượt nhắc giảm, dễ hiểu sai là bài viết giúp AI nhắc thương hiệu nhiều hơn.",
+                   "AI đọc bài nhưng đưa ra nhận xét không liên quan đến nội dung bài."):
+        assert claims.causal_claims([honest]) == [], honest
+
+
+def test_the_words_that_name_a_cause_are_quoted_however_long_the_sentence_is():
+    """The sentence of a real report (22/12/2026) was cut at 160 characters, before the words that were wrong."""
+    told = ("Có 3 câu trả lời ở kho Sau có lượt nhắc tiêu cực, trong đó câu trả lời p01 lặp 1 trích nguồn không thuộc website thương hiệu, "
+            "nhưng dữ liệu chỉ cho thấy cùng xuất hiện, không phải do bài viết.")
+    message, = claims.causal_claims([told])
+    assert message.startswith('Cụm "không phải do bài viết" trong câu') and told in message
+
+
+def test_facts_saved_without_page_counts_are_not_guessed():
+    data = small_run()
+    data["scope"] = {"repeats": "3", "questions": "6"}
+    assert claims.scope_claims("Số trang thật là 4.", data) == []
