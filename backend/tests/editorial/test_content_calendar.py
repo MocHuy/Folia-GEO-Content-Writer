@@ -419,3 +419,43 @@ def test_cancel_calendar_preserves_completed_work_and_never_queues_another_artic
     assert after[done] == before[done]
     assert after[active]['content'] == before[active]['content']
     assert after[active]['lastFailure']['code'] == 'user_stopped'
+
+
+def test_create_new_calendar_same_start_date_after_previous_calendar_deleted(tmp_path):
+    from backend.api.prompt_dedup import PromptDedupAPI
+    from backend.domains.editorial.content_calendar import (
+        mark_article_deleted,
+        save_calendar,
+        shift_calendar_window,
+        start_calendar,
+    )
+    from datetime import date
+
+    path = tmp_path / 'recreate-calendar.sqlite3'
+    store = Store(path, initial_state={**eval_calendar.TEMPLATE, 'articles': [], 'sources': []})
+    prompt_input = json.loads((eval_calendar.FIXTURE_DIR / 'prompt-set.json').read_text(encoding='utf-8'))
+    key = PromptDedupAPI(store).import_input(prompt_input)['key']
+
+    first = save_calendar(store, {'promptSetKey': key, 'startDate': '2026-12-22', 'engine': 'demo'}, 'writer')
+    start_calendar(store, first['id'], 'writer', None)
+    with store.atomic_change():
+        for item in first['items']:
+            mark_article_deleted(store.state, {'id': item['articleId'], 'calendarId': first['id']})
+    finished = store.state['contentCalendars'][0]
+    assert finished['status'] == 'completed'
+    assert all(i['status'] == 'deleted' for i in finished['items'])
+
+    # Creating a new calendar on the exact same startDate must return a fresh planned calendar, NOT the old deleted one!
+    second = save_calendar(store, {'promptSetKey': key, 'startDate': '2026-12-22', 'engine': 'demo'}, 'writer')
+    assert second['id'] != first['id']
+    assert second['status'] == 'planned'
+    assert all(i['status'] == 'todo' for i in second['items'])
+
+    # Shifting another draft onto 2026-12-22 must only conflict with active (planned/running) plans, not finished ones.
+    third = save_calendar(store, {'promptSetKey': key, 'startDate': '2026-12-29', 'engine': 'demo'}, 'writer')
+    with store.atomic_change():
+        second_plan = next(p for p in store.state['contentCalendars'] if p['id'] == second['id'])
+        second_plan['status'] = 'cancelled'
+        third_plan = next(p for p in store.state['contentCalendars'] if p['id'] == third['id'])
+        shift_calendar_window(store.state, third_plan, date(2026, 12, 22))
+    assert third_plan['startDate'] == '2026-12-22'

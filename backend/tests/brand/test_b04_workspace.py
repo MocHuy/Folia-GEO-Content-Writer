@@ -628,6 +628,10 @@ def test_reviewed_sets_follow_their_root_set(tmp_path):
     login(client)
     listed = {row['key']: row for row in client.get('/api/b04/inputs').json()}
     assert set(listed) == {'new', 'new-reviewed'} and listed['new-reviewed']['set_root'] == 'prompts-new'
+    summary = {row['key']: row for row in client.get('/api/b04/inputs?view=summary').json()}
+    assert set(summary) == {'new', 'new-reviewed'}
+    assert summary['new-reviewed']['set_root'] == 'prompts-new'
+    assert 'prompt_set' not in summary['new'] and summary['new']['set_id'] == 'prompts-new'
 
 
 @pytest.mark.parametrize('text,accepted', [

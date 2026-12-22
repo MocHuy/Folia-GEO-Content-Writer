@@ -91,8 +91,9 @@ def save_calendar(store, body, username, *, not_before=None):
             raise ApiError(404, 'Chưa có bộ prompt UC-01 này trong tòa soạn.')
         source = json.loads(raw[0])
         plans = store.state.setdefault('contentCalendars', [])
-        plan = next((p for p in plans if (p['promptSetKey'], p['startDate'], p['engine'])
-                     == (key, start_date.isoformat(), engine)), None)
+        plan = next((p for p in plans
+                     if p.get('status') in {'planned', 'running'}
+                     and (p['promptSetKey'], p['startDate'], p['engine']) == (key, start_date.isoformat(), engine)), None)
         if plan is None:
             plan = {
                 'id': uuid4().hex, 'promptSetKey': key, 'promptSetOrigin': source['origin'],
@@ -118,7 +119,8 @@ def shift_calendar_window(state, plan, start_date):
     except OverflowError:
         raise ApiError(422, 'Ngày bắt đầu không hợp lệ cho lịch bốn tuần.') from None
     start_value = start_date.isoformat()
-    if any(other is not plan and other['startDate'] == start_value
+    if any(other is not plan and other.get('status') in {'planned', 'running'}
+           and other['startDate'] == start_value
            and other['promptSetKey'] == plan['promptSetKey'] and other['engine'] == plan['engine']
            for other in state.get('contentCalendars', [])):
         raise ApiError(409, 'Đã có lịch cùng bộ câu hỏi bắt đầu vào ngày này.')

@@ -27,7 +27,7 @@ def topic_group(data):
     return profile.get('id'), profile.get('version'), tuple(topics)
 
 
-def set_meta(db):
+def set_meta(db, *, input_rows=None, run_rows=None):
     """User names and hidden marks of prompt sets, keyed by prompt_set.id.
 
     Inputs and runs stay immutable; deleting a set only hides it from lists so
@@ -40,13 +40,28 @@ def set_meta(db):
     except Exception:  # Stores created before this table have no names yet.
         rows = []
     meta = {set_id: dict(name=name, deleted=bool(deleted), replaced=False) for set_id, name, deleted in rows}
+    if input_rows is None:
+        parsed_inputs = [json.loads(raw) for (raw,) in db.execute('SELECT data FROM b04_inputs ORDER BY rowid DESC')]
+    else:
+        parsed_inputs = list(input_rows)
+    needed_run_ids = sorted({data['review_of'] for data in parsed_inputs if data.get('review_of')})
     # A review saves its result under a new set id that points back through review_of;
     # every such set follows the set the user created (its root).
-    run_sets = {run_id: ((data.get('input') or {}).get('prompt_set') or {}).get('id')
-                for run_id, data in ((row[0], json.loads(row[1])) for row in db.execute('SELECT id,data FROM b04_runs'))}
+    run_sets = {}
+    if needed_run_ids:
+        if run_rows is not None:
+            needed_set = set(needed_run_ids)
+            for run_id, data in run_rows:
+                if run_id in needed_set:
+                    run_sets[run_id] = ((data.get('input') or {}).get('prompt_set') or {}).get('id')
+        else:
+            placeholders = ','.join('?' for _ in needed_run_ids)
+            query = f'SELECT id,data FROM b04_runs WHERE id IN ({placeholders})'
+            for run_id, raw in db.execute(query, tuple(needed_run_ids)):
+                data = json.loads(raw)
+                run_sets[run_id] = ((data.get('input') or {}).get('prompt_set') or {}).get('id')
     parent, roots_newest_first = {}, []
-    for (raw,) in db.execute('SELECT data FROM b04_inputs ORDER BY rowid DESC'):
-        data = json.loads(raw)
+    for data in parsed_inputs:
         set_id = data['prompt_set']['id']
         if data['prompt_set'].get('version') != 1 or set_id in parent:
             continue
@@ -124,24 +139,31 @@ class PromptDedupAPI:
         if path=='b04/config' and method=='GET': return dict(self.config(), automatic_pair_review=True)
         if path=='b04/inputs' and method=='GET':
             with self.store.connect() as db:
-                meta = set_meta(db)
-                rows = [dict(key=k,**json.loads(d)) for k,d in db.execute('SELECT key,data FROM b04_inputs ORDER BY rowid DESC')]
+                raw_rows = [(k, json.loads(d)) for k, d in db.execute('SELECT key,data FROM b04_inputs ORDER BY rowid DESC')]
+                meta = set_meta(db, input_rows=[data for _, data in raw_rows])
+            summary_only = isinstance(b, dict) and b.get('view') == 'summary'
             listed = []
-            for row in rows:
-                info = meta.get(row['prompt_set']['id'])
+            for key, data in raw_rows:
+                ps = data['prompt_set']
+                set_id = ps['id']
+                info = meta.get(set_id)
                 if info and info['deleted']:
                     continue
+                if summary_only:
+                    entry = dict(key=key, set_id=set_id, version=ps.get('version'))
+                else:
+                    entry = dict(key=key, **data)
                 if info and info['name']:
-                    row['set_name'] = info['name']
-                if info and info['root'] != row['prompt_set']['id']:
-                    row['set_root'] = info['root']
-                listed.append(row)
+                    entry['set_name'] = info['name']
+                if info and info['root'] != set_id:
+                    entry['set_root'] = info['root']
+                listed.append(entry)
             return listed
         if path=='b04/runs' and method=='GET':
             with self.store.connect() as db:
-                meta = set_meta(db)
-                rows = [json.loads(d) for (d,) in db.execute('SELECT data FROM b04_runs ORDER BY rowid DESC')]
-            return [row for row in rows
+                raw_runs = [(rid, json.loads(d)) for rid, d in db.execute('SELECT id,data FROM b04_runs ORDER BY rowid DESC')]
+                meta = set_meta(db, run_rows=raw_runs)
+            return [row for _, row in raw_runs
                     if not meta.get(((row.get('input') or {}).get('prompt_set') or {}).get('id'), {}).get('deleted')]
         if path.startswith('b04/sets/') and method in ('PATCH','DELETE'):
             return self.update_set(path.removeprefix('b04/sets/'), method, b)

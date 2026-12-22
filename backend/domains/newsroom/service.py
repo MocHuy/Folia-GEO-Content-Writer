@@ -1227,13 +1227,14 @@ class NewsroomServices:
         if not isinstance(newsroom_id, str) or not re.fullmatch(r"[a-f0-9]{32}", newsroom_id):
             raise ApiError(400, "Mã tòa soạn không hợp lệ.")
         with self.lock:
+            cached = self.services.get(newsroom_id)
+            if cached is not None and not cached.store.closed:
+                return cached
             with self.global_store.connect() as db:
                 row = db.execute("SELECT name FROM newsrooms WHERE id=?", (newsroom_id,)).fetchone()
             if not row:
                 raise ApiError(404, "Không tìm thấy tòa soạn.")
             name = row[0]
-            if newsroom_id in self.services:
-                return self.services[newsroom_id]
             initial = copy.deepcopy(TEMPLATE)
             initial["brand"] = {
                 "name": name, "tagline": "", "description": "", "audience": "",

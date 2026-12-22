@@ -16,7 +16,9 @@ async def b04_config(request: Request):
 async def list_b04_inputs(request: Request):
     b04 = getattr(request.state, "services", request.app.state).b04
     user = getattr(request.state, "user", None)
-    return await asyncio.to_thread(b04.dispatch, "b04/inputs", "GET", {}, user)
+    view = request.query_params.get("view")
+    params = {"view": view} if view else {}
+    return await asyncio.to_thread(b04.dispatch, "b04/inputs", "GET", params, user)
 
 
 @router.post("/inputs")

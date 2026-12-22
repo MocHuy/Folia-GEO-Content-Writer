@@ -359,8 +359,23 @@ class Auth(AccountSecurity):
         if not token:
             return None
         with self.store.connect() as db:
-            row = db.execute("SELECT users.username, users.role FROM sessions JOIN users USING (username) WHERE token_hash=? AND expires_at>? AND users.role!='retired'", (self._token_hash(token), int(time.time()))).fetchone()
-            return self.profile(db, row[0], row[1]) if row else None
+            row = db.execute(
+                """SELECT u.username, u.role, a.handle, COALESCE(a.display_name, p.display_name)
+                   FROM sessions s
+                   JOIN users u ON u.username=s.username
+                   LEFT JOIN account_settings a ON a.username=u.username
+                   LEFT JOIN account_profiles p ON p.username=u.username
+                   WHERE s.token_hash=? AND s.expires_at>? AND u.role!='retired'""",
+                (self._token_hash(token), int(time.time())),
+            ).fetchone()
+        if not row:
+            return None
+        user = {"username": row[0], "role": row[1]}
+        if row[2]:
+            user["accountCode"] = row[2]
+        if row[3]:
+            user["displayName"] = row[3]
+        return user
 
     def logout(self, token):
         if token:

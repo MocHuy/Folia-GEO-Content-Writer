@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarLayout, CalendarStartPicker, calendarToday, nextLocalDay } from "./CalendarLayout";
 import { api } from "../../api";
 import { CalendarProgress } from "./CalendarProgress";
@@ -25,6 +25,52 @@ export type Calendar = {
   items: CalendarItem[];
 };
 
+type CalendarRoomCache = {
+  calendars?: Calendar[];
+  promptKey?: string;
+};
+
+const roomCache = new Map<string, CalendarRoomCache>();
+const cacheKeyFor = (newsroomId?: string) => newsroomId || "__default__";
+
+export function primeCalendarCache(newsroomId: string | undefined, calendars: Calendar[]) {
+  const key = cacheKeyFor(newsroomId);
+  const prev = roomCache.get(key) ?? {};
+  roomCache.set(key, { ...prev, calendars });
+}
+
+export function upsertCachedCalendar(newsroomId: string | undefined, plan: Calendar) {
+  const key = cacheKeyFor(newsroomId);
+  const prev = roomCache.get(key) ?? {};
+  const list = prev.calendars ?? [];
+  const next = list.some((item) => item.id === plan.id)
+    ? list.map((item) => (item.id === plan.id ? plan : item))
+    : [...list, plan];
+  roomCache.set(key, { ...prev, calendars: next });
+}
+
+export function getCachedCalendar(newsroomId: string | undefined, planId: string): Calendar | undefined {
+  return roomCache.get(cacheKeyFor(newsroomId))?.calendars?.find((item) => item.id === planId);
+}
+
+export function primePromptKeyCache(newsroomId: string | undefined, promptKey: string) {
+  const key = cacheKeyFor(newsroomId);
+  const prev = roomCache.get(key) ?? {};
+  roomCache.set(key, { ...prev, promptKey });
+}
+
+function pickInitialPlan(plans: Calendar[], initialPlanId?: string) {
+  const visiblePlans = plans.filter((plan) => !(
+    plan.status !== "planned" &&
+    plan.status !== "running" &&
+    plan.items.length > 0 &&
+    plan.items.every((item) => item.status === "deleted")
+  ));
+  return plans.find((plan) => plan.id === initialPlanId)
+    ?? visiblePlans.find((plan) => plan.status === "running")
+    ?? visiblePlans.at(-1);
+}
+
 export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onReview, initialPlanId, onCancel }: {
   aiConfigured: boolean;
   openPrompts: () => void;
@@ -33,32 +79,48 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
   initialPlanId?: string;
   onCancel?: () => void;
 }) {
-  const [calendars, setCalendars] = useState<Calendar[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [promptKey, setPromptKey] = useState("");
+  const initialCache = roomCache.get(cacheKeyFor(newsroomId));
+  const [calendars, setCalendars] = useState<Calendar[]>(() => initialCache?.calendars ?? []);
+  const [selectedId, setSelectedId] = useState(() => pickInitialPlan(initialCache?.calendars ?? [], initialPlanId)?.id || "");
+  const [promptKey, setPromptKey] = useState(() => initialCache?.promptKey ?? "");
   const [startDate, setStartDate] = useState(nextLocalDay);
   const engine: Calendar["engine"] = aiConfigured ? "ai" : "demo";
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !(initialCache?.calendars !== undefined && initialCache?.promptKey !== undefined));
   const [revealId, setRevealId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const userClearedSelection = useRef(false);
   const selected = calendars.find((calendar) => calendar.id === selectedId);
   const runningId = selected?.status === "running" ? selected.id : undefined;
 
   useEffect(() => {
+    userClearedSelection.current = false;
+    const cached = roomCache.get(cacheKeyFor(newsroomId));
+    const hasWarmCache = cached?.calendars !== undefined && cached?.promptKey !== undefined;
+    if (hasWarmCache) {
+      setCalendars(cached.calendars!);
+      setPromptKey(cached.promptKey!);
+      setSelectedId(pickInitialPlan(cached.calendars!, initialPlanId)?.id || "");
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const request = new AbortController();
     const headers = newsroomId ? { "X-Folio-Newsroom": newsroomId } : undefined;
     Promise.all([
-      api<PromptInput[]>("/b04/inputs", { signal: request.signal, headers }),
+      api<PromptInput[]>("/b04/inputs?view=summary", { signal: request.signal, headers }),
       api<Calendar[]>("/content-calendars", { signal: request.signal, headers }),
     ]).then(([promptSets, plans]) => {
       if (request.signal.aborted) return;
-      setPromptKey(promptSets[0]?.key || "");
+      const latestKey = promptSets[0]?.key || "";
+      primePromptKeyCache(newsroomId, latestKey);
+      primeCalendarCache(newsroomId, plans);
+      setPromptKey(latestKey);
       setCalendars(plans);
-      const picked = plans.find((plan) => plan.id === initialPlanId)
-        ?? plans.find((plan) => plan.status === "running")
-        ?? plans.at(-1);
-      setSelectedId(picked?.id || "");
+      const picked = pickInitialPlan(plans, initialPlanId);
+      if (!userClearedSelection.current) {
+        setSelectedId(picked?.id || "");
+      }
       const today = calendarToday();
       if (picked && picked.status === "planned" && picked.items.some((item) => item.plannedFor < today)) {
         const freshStart = nextLocalDay();
@@ -69,6 +131,7 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
           body: JSON.stringify({ startDate: freshStart }),
         }).then((shifted) => {
           if (request.signal.aborted) return;
+          upsertCachedCalendar(newsroomId, shifted);
           setCalendars((current) => current.map((item) => item.id === shifted.id ? shifted : item));
         }).catch(() => {
           // Keep original draft visible; user can still click Tạo bài or adjust date manually.
@@ -91,6 +154,7 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
         const plan = await api<Calendar>(`/content-calendars/${runningId}`, { signal: request.signal,
           headers: newsroomId ? { "X-Folio-Newsroom": newsroomId } : undefined });
         if (request.signal.aborted) return;
+        upsertCachedCalendar(newsroomId, plan);
         setCalendars((current) => current.map((item) => item.id === plan.id ? plan : item));
         setError("");
         if (plan.status !== "running") return;
@@ -116,6 +180,8 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
         headers: newsroomId ? { "X-Folio-Newsroom": newsroomId } : undefined,
         body: JSON.stringify(body ?? {}),
       });
+      userClearedSelection.current = false;
+      upsertCachedCalendar(newsroomId, plan);
       setCalendars((current) => current.some((item) => item.id === plan.id)
         ? current.map((item) => item.id === plan.id ? plan : item)
         : [...current, plan]);
@@ -142,7 +208,7 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
                 {selected.status === "running" ? "Xem chi tiết" : "Xem chủ đề"}
               </button>
               {selected.status !== "running" && <button type="button" className="text-link calendar-progress-detail"
-                onClick={() => { setSelectedId(""); setRevealId(""); setError(""); }}>Lịch mới</button>}
+                onClick={() => { userClearedSelection.current = true; setSelectedId(""); setRevealId(""); setError(""); }}>Lịch mới</button>}
             </CalendarProgress>
           )}
           onStartDateChange={(startDate) => saveOrStart(`/content-calendars/${selected.id}`, { startDate }, "PATCH")}
@@ -153,6 +219,7 @@ export function ContentCalendar({ aiConfigured, openPrompts, newsroomId, onRevie
       </div>
       {selected.status === "planned" && <div className="content-calendar-run">
         <button type="button" className="button button-secondary" disabled={busy} onClick={() => {
+          userClearedSelection.current = true;
           setSelectedId("");
           setRevealId("");
           setError("");

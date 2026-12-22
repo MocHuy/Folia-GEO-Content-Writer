@@ -147,6 +147,34 @@ def test_pg_pool_bounds_connections_across_concurrent_newsroom_schemas():
     assert all(c.closed for c in created_conns)
 
 
+def test_pg_pool_prefers_idle_connection_with_matching_search_path():
+    created = []
+
+    def connect_fn(dsn, connect_timeout=5.0):
+        c = _FakeConn(dsn)
+        created.append(c)
+        return c
+
+    pool = PgConnectionPool("postgresql://u:p@h:5432/db", max_size=4, connect_fn=connect_fn)
+    # Warm two connections concurrently: one on public (None), one on newsroom_a
+    with pool.connection(None):
+        with pool.connection("folio_newsroom_a"):
+            pass
+    assert len(created) == 2
+    initial_switches = sum(1 for c in created for sql, _ in c.queries if "SET search_path" in sql)
+
+    # Alternate public and newsroom_a repeatedly: schema affinity should avoid extra SET search_path calls
+    for _ in range(6):
+        with pool.connection(None):
+            pass
+        with pool.connection("folio_newsroom_a"):
+            pass
+
+    after_switches = sum(1 for c in created for sql, _ in c.queries if "SET search_path" in sql)
+    assert after_switches == initial_switches
+    pool.close()
+
+
 def test_pg_pool_rolls_back_and_evicts_broken_connections():
     conns = []
 

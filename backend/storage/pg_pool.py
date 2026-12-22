@@ -7,7 +7,6 @@ PostgreSQL without requiring third-party pooling dependencies.
 from __future__ import annotations
 
 import os
-import queue
 import re
 import threading
 import time
@@ -115,7 +114,8 @@ class PgConnectionPool:
         self.idle_ttl = idle_ttl
         self._connect_fn = connect_fn
         self._lock = threading.Lock()
-        self._idle: queue.LifoQueue[_PooledEntry] = queue.LifoQueue()
+        self._cond = threading.Condition(self._lock)
+        self._idle: list[_PooledEntry] = []
         self._created = 0
         self._active = 0
         self._waiters = 0
@@ -154,23 +154,46 @@ class PgConnectionPool:
             entry.conn.commit()
         entry.search_path = target_schema
 
+    def _pop_idle(self, target_schema: Optional[str]) -> Optional[_PooledEntry]:
+        """Prefer an idle connection already pinned to target_schema (caller holds self._lock)."""
+        for idx in range(len(self._idle) - 1, -1, -1):
+            if self._idle[idx].search_path == target_schema:
+                return self._idle.pop(idx)
+        return self._idle.pop() if self._idle else None
+
     def _checkout(self, target_schema: Optional[str]) -> _PooledEntry:
         started = time.monotonic()
         deadline = started + self.wait_timeout
         while True:
             entry: Optional[_PooledEntry] = None
             should_create = False
-            with self._lock:
+            with self._cond:
                 if self._closed:
                     raise RuntimeError("PostgreSQL connection pool is closed.")
-                try:
-                    entry = self._idle.get_nowait()
-                except queue.Empty:
+                entry = self._pop_idle(target_schema)
+                if entry is None:
                     if self._created < self.max_size:
                         self._created += 1
                         should_create = True
                     else:
                         self._waiters += 1
+                        try:
+                            while not self._closed and not self._idle and self._created >= self.max_size:
+                                remaining = deadline - time.monotonic()
+                                if remaining <= 0:
+                                    self._total_errors += 1
+                                    raise TimeoutError(
+                                        f"Hết thời gian chờ kết nối PostgreSQL từ pool ({self.max_size} kết nối đang bận)."
+                                    )
+                                self._cond.wait(timeout=min(remaining, 0.25))
+                            if self._closed:
+                                raise RuntimeError("PostgreSQL connection pool is closed.")
+                            entry = self._pop_idle(target_schema)
+                            if entry is None and self._created < self.max_size:
+                                self._created += 1
+                                should_create = True
+                        finally:
+                            self._waiters = max(0, self._waiters - 1)
                 if entry is not None or should_create:
                     self._active += 1
                     self._total_checkouts += 1
@@ -179,48 +202,34 @@ class PgConnectionPool:
                 try:
                     entry = self._open_new()
                 except BaseException:
-                    with self._lock:
+                    with self._cond:
                         self._created = max(0, self._created - 1)
                         self._active = max(0, self._active - 1)
                         self._total_errors += 1
+                        self._cond.notify()
                     raise
             elif entry is None:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    with self._lock:
-                        self._waiters = max(0, self._waiters - 1)
-                        self._total_errors += 1
-                    raise TimeoutError(
-                        f"Hết thời gian chờ kết nối PostgreSQL từ pool ({self.max_size} kết nối đang bận)."
-                    )
-                try:
-                    entry = self._idle.get(timeout=min(remaining, 0.25))
-                    with self._lock:
-                        self._waiters = max(0, self._waiters - 1)
-                        self._active += 1
-                        self._total_checkouts += 1
-                except queue.Empty:
-                    with self._lock:
-                        self._waiters = max(0, self._waiters - 1)
-                    continue
+                continue
 
             now_ts = time.monotonic()
             expired = (now_ts - entry.last_used) > self.idle_ttl
             if expired or not _is_connection_usable(entry.conn):
                 _close_quietly(entry.conn)
-                with self._lock:
+                with self._cond:
                     self._created = max(0, self._created - 1)
                     self._active = max(0, self._active - 1)
+                    self._cond.notify()
                 continue
 
             try:
                 self._apply_search_path(entry, target_schema)
             except BaseException:
                 _close_quietly(entry.conn)
-                with self._lock:
+                with self._cond:
                     self._created = max(0, self._created - 1)
                     self._active = max(0, self._active - 1)
                     self._total_errors += 1
+                    self._cond.notify()
                 raise
 
             wait_ms = (time.monotonic() - started) * 1000.0
@@ -230,13 +239,15 @@ class PgConnectionPool:
 
     def _checkin(self, entry: _PooledEntry, *, failed: bool = False) -> None:
         usable = (not failed) and _reset_connection_transaction(entry.conn)
-        with self._lock:
+        with self._cond:
             self._active = max(0, self._active - 1)
             if usable and not self._closed:
                 entry.last_used = time.monotonic()
-                self._idle.put(entry)
+                self._idle.append(entry)
+                self._cond.notify()
                 return
             self._created = max(0, self._created - 1)
+            self._cond.notify()
         _close_quietly(entry.conn)
 
     @contextmanager
@@ -278,7 +289,7 @@ class PgConnectionPool:
                 "maxSize": self.max_size,
                 "created": self._created,
                 "active": self._active,
-                "idle": self._idle.qsize(),
+                "idle": len(self._idle),
                 "waiters": self._waiters,
                 "totalCheckouts": checkouts,
                 "totalConnects": self._total_connects,
@@ -288,15 +299,12 @@ class PgConnectionPool:
             }
 
     def close(self) -> None:
-        with self._lock:
+        with self._cond:
             self._closed = True
-            drained = []
-            while True:
-                try:
-                    drained.append(self._idle.get_nowait())
-                except queue.Empty:
-                    break
+            drained = list(self._idle)
+            self._idle.clear()
             self._created = max(0, self._created - len(drained))
+            self._cond.notify_all()
         for entry in drained:
             _close_quietly(entry.conn)
 

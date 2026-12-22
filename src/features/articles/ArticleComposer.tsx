@@ -26,6 +26,7 @@ import {
   isBackgroundPromptRunning,
   useBackgroundPromptJob,
 } from "../prompt-generation/backgroundPromptJob";
+import { primePromptKeyCache } from "./ContentCalendar";
 import type { Article, Workspace } from "../../types";
 import "./article-composer.css";
 
@@ -206,6 +207,7 @@ export default function ArticleComposer({
     })
       .then((items) => {
         if (controller.signal.aborted) return;
+        primePromptKeyCache(activeRoomId ?? undefined, items[0]?.key || "");
         const normalizedBrand = (data.brand.name || "").trim().toLowerCase();
         const matching = items.filter((item) => {
           if (item.origin === "fixture") return false;

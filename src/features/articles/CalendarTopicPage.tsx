@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Pencil } from "lucide-react";
 import { api } from "../../api";
-import type { Calendar } from "./ContentCalendar";
+import { type Calendar, getCachedCalendar, upsertCachedCalendar } from "./ContentCalendar";
 import { calendarToday, nextLocalDay } from "./CalendarLayout";
 import { CalendarProgress, calendarItemLabels } from "./CalendarProgress";
 import { notifyToast } from "../../components/ToastHost";
@@ -28,7 +28,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
     if (compact) heading.current?.focus({ preventScroll: true });
   }, [compact]);
 
-  const [plan, setPlan] = useState<Calendar>();
+  const [plan, setPlan] = useState<Calendar | undefined>(() => getCachedCalendar(newsroomId, planId));
   const [choices, setChoices] = useState<Topic[]>();
   const [editing, setEditing] = useState("");
   const [replacement, setReplacement] = useState("");
@@ -42,7 +42,10 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
     const controller = new AbortController();
     const options = { signal: controller.signal, headers: {"X-Folio-Newsroom": newsroomId} };
     api<Calendar>(base, options).then(value => {
-      if (!controller.signal.aborted) setPlan(value);
+      if (!controller.signal.aborted) {
+        upsertCachedCalendar(newsroomId, value);
+        setPlan(value);
+      }
     }).catch((cause: Error) => {
       if (!controller.signal.aborted) setError(cause.message);
     });
@@ -64,6 +67,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
           signal: controller.signal, headers: {"X-Folio-Newsroom": newsroomId},
         });
         if (controller.signal.aborted) return;
+        upsertCachedCalendar(newsroomId, current);
         setPlan(current);
         if (current.status !== "running") return;
       } catch (cause) {
@@ -88,6 +92,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
           headers,
           body: JSON.stringify({ startDate: nextLocalDay() }),
         });
+        upsertCachedCalendar(newsroomId, shifted);
         setPlan(shifted);
         notifyToast({
           message: "Đã tự động dời lịch nháp sang từ ngày mai để bắt đầu tạo bài.",
@@ -97,6 +102,7 @@ export default function CalendarTopicPage({ planId, newsroomId, aiConfigured, ca
       const updated = await api<Calendar>(path, {
         method, headers, body: JSON.stringify(body ?? {}),
       });
+      upsertCachedCalendar(newsroomId, updated);
       setPlan(updated);
       setEditing("");
       setReplacement("");

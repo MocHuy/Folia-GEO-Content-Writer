@@ -436,7 +436,7 @@ export default function WorkspaceSidebar({
             <BrandName />
           </button>
           <div className="ws-sidebar-foot-actions">
-            <InvitationNotifications key={username} onAccept={onAcceptInvitation} />
+            {!mobile && <InvitationNotifications key={username} onAccept={onAcceptInvitation} />}
             <AccountMenu
               username={username}
               accountName={accountName}
@@ -478,7 +478,7 @@ export default function WorkspaceSidebar({
           <BrandMark />
           <BrandName />
         </button>
-        <InvitationNotifications key={`mobile-${username}`} onAccept={onAcceptInvitation} />
+        {mobile && <InvitationNotifications key={`mobile-${username}`} onAccept={onAcceptInvitation} />}
       </div>
 
       <aside className="ws-sidebar" aria-label="Thanh điều hướng chính"

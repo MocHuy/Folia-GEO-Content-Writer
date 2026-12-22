@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import type { Workspace } from "../../types";
+import { type Calendar, primeCalendarCache } from "../articles/ContentCalendar";
 
 export const MIN_PROMPTS_TO_WRITE = 30;
 
@@ -78,6 +79,7 @@ export function useNewsroomSetup(
       }
 
       if (calendarsRes.status === "fulfilled" && Array.isArray(calendarsRes.value)) {
+        primeCalendarCache(roomId, calendarsRes.value as Calendar[]);
         setCalendarCount(calendarsRes.value.length);
       }
 
