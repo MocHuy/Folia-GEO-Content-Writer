@@ -181,9 +181,15 @@ def has_numeric_evidence(sources):
                if not c.get('security', {}).get('suspicious'))
 
 
-def validate_source_limits(value, sources):
+def validate_source_limits(value, sources, *, allowed_texts=()):
     if has_numeric_evidence(sources):
         return
+    allowed_digit_tokens = {
+        word.casefold()
+        for text in (allowed_texts or ())
+        for word in words(str(text or ''))
+        if re.search(r'\d', word)
+    }
     errors = []
 
     def visit(node, path):
@@ -192,7 +198,9 @@ def validate_source_limits(value, sources):
                 if key == 'research_requests':
                     continue
                 if key in {'text', 'title', 'meta_description', 'heading', 'question'} and isinstance(child, str):
-                    if any(re.search(r'\d', word) for word in words(child)):
+                    bad = [word for word in words(child)
+                           if re.search(r'\d', word) and word.casefold() not in allowed_digit_tokens]
+                    if bad:
                         errors.append({'path': '.'.join(path + [key]), 'rule': 'numeric_evidence',
                                        'expected': 'Dùng diễn đạt định tính; evidence chưa có số liệu.'})
                 else:
@@ -335,9 +343,9 @@ def expand_sections(value, sections):
     return result
 
 
-def expand_draft(value, outline, sources, repair_claims=()):
+def expand_draft(value, outline, sources, repair_claims=(), *, allowed_texts=()):
     validate(draft_request_schema(outline, sources), value, 'Writer response')
-    validate_source_limits(value, sources)
+    validate_source_limits(value, sources, allowed_texts=allowed_texts)
     draft = {key: copy.deepcopy(outline[key]) for key in ['title', 'meta_description', 'primary_keyword', 'secondary_keywords']}
     draft.update(title=value['title'], meta_description=value['meta_description'])
     draft['excerpt'] = value['excerpt']

@@ -1087,5 +1087,313 @@ def test_verification_budget_and_editor_guidance_include_dash_and_similarity_tar
     assert 'trà cúc khô pha với nước nóng' in instr
 
 
+def test_retrieve_priority_source_ids_exposes_freshly_fetched_pages_to_relevance_judge():
+    from backend.domains.knowledge.research import ResearchService
+
+    svc = ResearchService(store=None, policy=[
+        *[{'domain': f'old{i}.vn', 'tier': 'B'} for i in range(12)],
+        {'domain': 'teaguide.org', 'tier': 'A'},
+    ])
+    # 12 older library sources that repeat the exact Vietnamese keywords "hộp trà 12 vị"
+    old_sources = [
+        {
+            'id': f'old-{i}',
+            'title': f'Hộp quà trà 12 vị mẫu {i}',
+            'origin': 'web',
+            'domain': f'old{i}.vn',
+            'originalUrl': f'https://old{i}.vn/hop-tra-{i}',
+            'trustTier': 'B',
+            'content': f'Hộp quà trà 12 vị đóng gói giấy cứng sang trọng số {i}. ' * 3,
+        }
+        for i in range(12)
+    ]
+    # Freshly fetched English/Vietnamese assortment guide that could be buried by BM25 keyword counts
+    fresh_source = {
+        'id': 'fresh-assortment',
+        'title': 'Tea Sampler Assortment Box Guide',
+        'origin': 'web',
+        'domain': 'teaguide.org',
+        'originalUrl': 'https://teaguide.org/sampler-box',
+        'trustTier': 'A',
+        'content': 'A multi-flavor tea sampler box organizes floral infusions, green and oolong leaf teas, and spiced warming blends in clear rows.',
+    }
+
+    seen_source_ids = set()
+
+    class CapturingJudge:
+        def json(self, **req):
+            payload = json.loads(req['user'])
+            if req['name'] == 'research_relevance':
+                for c in payload['chunks']:
+                    seen_source_ids.add(c['sourceId'])
+                fresh_ids = [c['id'] for c in payload['chunks'] if c['sourceId'] == 'fresh-assortment']
+                return {'data': {
+                    'labels': [{'id': c['id'], 'questions': [0] if c['id'] in fresh_ids else []} for c in payload['chunks']],
+                    'answers': [{'question': 0, 'support': fresh_ids, 'sufficient': bool(fresh_ids), 'reason': 'ok'}],
+                }}
+            if req['name'] == 'source_credibility':
+                from backend.tests.knowledge.test_uc2_pipeline import stub_assessments
+                return {'data': stub_assessments(payload)}
+            raise AssertionError(f"Unexpected call {req['name']}")
+
+    result = svc.retrieve(
+        old_sources + [fresh_source],
+        'Hộp thử trà 12 vị thường sắp xếp các loại hoa, lá và vị ấm như thế nào?',
+        questions=['Hộp thử trà 12 vị thường sắp xếp các loại hoa, lá và vị ấm như thế nào?'],
+        retrieval_query='Hộp thử trà 12 vị thường sắp xếp các loại hoa, lá và vị ấm tea sampler assortment box floral leaf warming',
+        priority_source_ids={'fresh-assortment'},
+        client=CapturingJudge(),
+    )
+    assert 'fresh-assortment' in seen_source_ids
+    assert result['coverage'] == 'sufficient'
+    assert [s['id'] for s in result['sources']] == ['fresh-assortment']
+
+
+def test_validate_source_limits_allows_locked_outline_numbers_but_blocks_fabricated_numbers():
+    from backend.contracts.llm_contracts import ProviderError
+    from backend.agent.writer_contracts import validate_source_limits
+
+    sources = [{
+        'id': 's1',
+        'chunks': [{'id': 'c1', 'quote': 'Thử trà từ vị nhẹ đến vị ấm giúp vị giác cảm nhận rõ hơn.', 'security': {'suspicious': False}}],
+    }]
+    locked_texts = ['Gợi ý sắp xếp mẫu trong hộp thử 12 vị', 'Tôi có thể thử cả 12 vị trong một lần không?']
+
+    # Locked number "12" from outline/topic is permitted without crashing Writer
+    valid_draft = {
+        'title': 'Thứ tự thử trà trong hộp thử',
+        'meta_description': 'Hướng dẫn thử trà từ vị nhẹ đến vị ấm cho hộp thử.',
+        'sections': {'s1': {'heading': 'Gợi ý sắp xếp mẫu trong hộp thử 12 vị', 'paragraphs': [{'text': 'Bạn có thể thử từ vị nhẹ sang vị ấm trong hộp thử 12 vị.'}]}},
+        'faq': {'faq-1': {'question': 'Tôi có thể thử cả 12 vị trong một lần không?', 'text': 'Nên chia nhỏ để vị giác không bị mệt.'}},
+    }
+    validate_source_limits(valid_draft, sources, allowed_texts=locked_texts)
+
+    # Fabricated number "85" not in sources or locked outline is STILL rejected
+    bad_draft = copy.deepcopy(valid_draft)
+    bad_draft['sections']['s1']['paragraphs'][0]['text'] = 'Nên dùng nước 85 độ C để pha trà.'
+    with pytest.raises(ProviderError) as exc:
+        validate_source_limits(bad_draft, sources, allowed_texts=locked_texts)
+    assert exc.value.code == 'invalid_output'
+
+
+def test_tier_insufficient_first_revision_routes_to_writer_without_premature_human_escalation():
+    article = _ready_article(stage_index=1, status='checking', researchMode='web', webExpansionPolicy='autonomous')
+    article['claims'] = [
+        {
+            'id': 'c-tier-1',
+            'text': 'Ngâm hoa cúc khô với nước nóng khoảng 10 phút.',
+            'verdict': 'unverifiable',
+            'abstainReason': 'tier_insufficient',
+            'importance': 'important',
+            'checked': True,
+            'explanation': 'Chỉ có 1 nguồn Tier C nêu 10 phút.',
+            'location': {'heading': 'Cách pha', 'path': 'content.0.paragraphs.0'},
+        },
+        {
+            'id': 'c-minor-1',
+            'text': 'Có thể kết hợp thêm gừng ấm.',
+            'verdict': 'unverifiable',
+            'abstainReason': 'no_relevant_sources',
+            'importance': 'minor',
+            'checked': True,
+            'explanation': 'Chưa có nguồn.',
+            'location': {'heading': 'Kết hợp', 'path': 'content.0.paragraphs.1'},
+        },
+    ]
+    article['verification'] = {'complete': True, 'round': 1}
+    article['supplementalResearch'] = {'rounds': [{'requester': 'check', 'status': 'no_evidence'}], 'seen': [], 'coveredClaimIds': []}
+    ensure_supervisor(article)['autoWebExpansionUsed'] = True
+
+    handled = decide_after_verification(
+        article, {'sources': []},
+        lambda *a, **kw: pytest.fail('Deterministic tier_insufficient first revision must not call LLM'),
+        None,
+        limit=100, non_stage_calls_fn=lambda a: 0,
+    )
+    assert handled is True
+    assert article['stageIndex'] == 0 and article['status'] == 'writing'
+    assert article['supervisor']['autoRevisions'] == 1
+    assert article['supervisor']['llmCalls'] == 0
+    assert article.get('supervisorGuidance')
+
+
+def test_newly_introduced_contradiction_gets_one_self_fix_before_human_escalation():
+    article = _ready_article(stage_index=1, status='checking')
+    # Round 1 had 0 contradictions; Round 2 newly introduced 1 contradiction after revision
+    article['verificationHistory'] = [{
+        'round': 1,
+        'contentHash': 'prev-hash-before-edit',
+        'claims': [{'id': 'c-old', 'verdict': 'supported', 'checked': True}],
+    }]
+    article['verification'] = {'complete': True, 'round': 2}
+    article['claims'] = [{
+        'id': 'c-new-contra',
+        'text': 'Ngăn kéo bàn gọn hơn cạnh máy nước nóng.',
+        'verdict': 'contradicted',
+        'checked': True,
+        'suggestedCorrection': 'Sửa theo nguồn bảo quản trà khô thoáng.',
+        'location': {'heading': 'Vị trí', 'path': 'content.0.paragraphs.0'},
+    }]
+
+    handled = decide_after_verification(
+        article, {'sources': []},
+        lambda *a, **kw: pytest.fail('Must not call LLM'),
+        None,
+        limit=100, non_stage_calls_fn=lambda a: 0,
+    )
+    assert handled is True
+    assert article['stageIndex'] == 0 and article['status'] == 'writing'
+    assert article['supervisor']['contradictionSelfFixUsed'] is True
+
+    # If a contradiction STILL persists on Round 3 -> MUST escalate to human!
+    article['verification'] = {'complete': True, 'round': 3}
+    handled_again = decide_after_verification(
+        article, {'sources': []},
+        lambda *a, **kw: pytest.fail('Must not call LLM'),
+        None,
+        limit=100, non_stage_calls_fn=lambda a: 0,
+    )
+    assert handled_again is True
+    assert article['stageIndex'] == 3 and article['status'] == 'review'
+    assert article['supervisor']['state'] == 'escalated'
+
+
+def test_attach_candidate_snapshot_does_not_emit_source_warning_or_invalidate():
+    from backend.domains.knowledge.article_sources import attach
+    from backend.domains.knowledge.source_retrieval import snapshot
+
+    first = snapshot({
+        'id': 'src-1', 'title': 'Trà khô', 'origin': 'web', 'domain': 'example.vn',
+        'originalUrl': 'https://example.vn/tra', 'trustTier': 'B',
+        'content': 'Bảo quản trà lá khô nơi thoáng mát và kín mùi. ' * 4,
+    })
+    article = {
+        'id': 'art-1',
+        'evidenceSources': [first],
+        'sourceIds': ['src-1'],
+        'verification': {'complete': True, 'round': 1},
+    }
+    attach(article, first)
+    changed = snapshot({
+        **{k: v for k, v in first.items() if k not in ('chunks', 'snapshotId', 'contentHash')},
+        'content': first['content'] + ' Cập nhật giao diện mới.',
+    })
+    attach(article, changed)
+    assert article['articleSources'][0]['candidateSnapshotId'] == changed['snapshotId']
+    assert not article.get('sourceWarnings')
+    assert article['verification']['complete'] is True
+
+
+def test_supervisor_obvious_claim_acceptance_guardrails_and_approval_gate():
+    from backend.agent.supervisor import (
+        accept_obvious_claims,
+        can_attempt_research_recovery,
+        claim_resolved,
+        decide_after_editor,
+        is_claim_eligible_obvious,
+        is_valid_supervisor_accepted_claim,
+    )
+    from backend.api.views import _claim_summary
+    from backend.domains.editorial.approval_gate import can_approve
+
+    # 1. Hard eligibility guards: NEVER accept numbers, tier_insufficient, contradicted, or high-risk medical/cert claims
+    assert is_claim_eligible_obvious({
+        'id': 'c-num', 'checked': True, 'verdict': 'unverifiable', 'abstainReason': 'no_relevant_sources',
+        'claimType': 'numerical', 'text': 'Ngâm trà khoảng 10 phút với nước 85 độ C.',
+    }) is False
+    assert is_claim_eligible_obvious({
+        'id': 'c-tier', 'checked': True, 'verdict': 'unverifiable', 'abstainReason': 'tier_insufficient',
+        'claimType': 'qualitative', 'text': 'Nên dùng nước ấm khi pha trà.',
+    }) is False
+    assert is_claim_eligible_obvious({
+        'id': 'c-contra', 'checked': True, 'verdict': 'contradicted', 'abstainReason': None,
+        'claimType': 'qualitative', 'text': 'Điều chỉnh theo khẩu vị cá nhân.',
+    }) is False
+    assert is_claim_eligible_obvious({
+        'id': 'c-med', 'checked': True, 'verdict': 'unverifiable', 'abstainReason': 'no_relevant_sources',
+        'claimType': 'qualitative', 'text': 'Trà hoa cúc giúp chữa bệnh mất ngủ và an toàn tuyệt đối cho bà bầu.',
+    }) is False
+    assert is_claim_eligible_obvious({
+        'id': 'c-ok', 'checked': True, 'verdict': 'unverifiable', 'abstainReason': 'no_relevant_sources',
+        'claimType': 'qualitative', 'text': 'Bảng dưới đây gợi ý cách pha cơ bản, có thể điều chỉnh theo khẩu vị.',
+    }) is True
+
+    # 2. End-to-end: 9 supported + 1 obvious claim (90% supported, 10% obvious <= 15%) -> can_approve passes!
+    article = _ready_article(stage_index=2, status='review')
+    src = article['evidenceSources'][0]
+    chunk = src['chunks'][0]
+    supported_claims = [
+        {
+            'id': f'c-sup-{i}', 'unitId': f'u-sup-{i}', 'checked': True, 'verdict': 'supported',
+            'claimType': 'qualitative', 'text': f'Khẳng định đã đối chiếu số {i}.',
+            'sourceId': src['id'], 'quote': chunk['quote'], 'evidenceIds': [chunk['id']],
+            'evidence': [chunk], 'location': {'heading': 'Mục 1', 'path': f'content.0.paragraphs.{i}'},
+        }
+        for i in range(9)
+    ]
+    obvious_claims = [
+        {
+            'id': 'c-obv-1', 'unitId': 'u-obv-1', 'checked': True, 'verdict': 'unverifiable',
+            'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative', 'importance': 'minor',
+            'text': 'Bạn có thể điều chỉnh theo khẩu vị để chọn độ đậm nhẹ phù hợp.',
+            'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
+            'location': {'heading': 'Lưu ý', 'path': 'content.0.paragraphs.9'},
+        },
+    ]
+    all_claims = supported_claims + obvious_claims
+    article['claims'] = copy.deepcopy(all_claims)
+    article['engine'] = 'demo'  # keeps unit check simple while testing server approval_gate reasons()
+    article['verification'] = {
+        'id': 'ver-obv-1',
+        'policyVersion': 'grounding-python-v2',
+        'contentHash': content_hash(article),
+        'contentVersion': article.get('contentVersion'),
+        'evidenceHash': evidence_hash(article),
+        'mode': 'demo',
+        'complete': True,
+        'phase': 'complete',
+        'round': 1,
+        'claims': copy.deepcopy(all_claims),
+    }
+
+    accepted_n = accept_obvious_claims(article, call=None)
+    assert accepted_n == 1
+    c = next(x for x in article['claims'] if x['id'] == 'c-obv-1')
+    assert c['verdict'] == 'unverifiable'  # NEVER mutated to supported!
+    assert c['supervisorAccepted'] is True
+    assert c['supervisorAcceptReason']
+    assert claim_resolved(c, article['claims']) is True
+    assert _claim_summary(article['claims']) == {
+        'total': 10, 'supported': 9, 'accepted': 1, 'unverifiable': 0, 'contradicted': 0,
+    }
+    assert can_approve(article) == []
+
+    # 3. Server ratio guardrail: if accepted > 15% (e.g. tampered 2/10 = 20%, supported 80% < 85%), server gate MUST reject!
+    tampered = copy.deepcopy(article)
+    tampered['claims'][8] = {
+        'id': 'c-obv-2', 'unitId': 'u-obv-2', 'checked': True, 'verdict': 'unverifiable',
+        'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative',
+        'text': 'Tỷ lệ pha có thể linh hoạt theo khẩu vị.', 'supervisorAccepted': True,
+        'supervisorAcceptReason': 'Thử vượt trần 15%.', 'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
+    }
+    tampered['verification']['claims'] = copy.deepcopy(tampered['claims'])
+    assert is_valid_supervisor_accepted_claim(tampered['claims'][8], tampered['claims']) is False
+    assert can_approve(tampered)
+
+    # 4. Partial coverage with explicit missingQuestions triggers 1 bounded recovery pass
+    partial_art = _ready_article(researchMode='web', sourceIds=['s-1'])
+    web_res = {'stopReason': 'url_budget_exhausted', 'discoveryStatus': 'complete',
+               'budget': {'searches': 7, 'maxSearches': 20, 'urlsFound': 20, 'maxUrls': 20}}
+    assert can_attempt_research_recovery(
+        partial_art,
+        {'coverage': 'partial', 'missingQuestions': ['Hộp thử trà 12 vị sắp xếp như thế nào?']},
+        web_res,
+        remaining_calls=20,
+    ) is True
+
+
+
+
+
 
 

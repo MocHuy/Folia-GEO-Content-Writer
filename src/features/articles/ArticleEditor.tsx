@@ -148,7 +148,7 @@ export default function ArticleEditor({
     );
   }
   const unsupported = article.claims
-    .filter((claim) => !claim.checked || claim.verdict !== "supported")
+    .filter((claim) => !claim.checked || (claim.verdict !== "supported" && !claim.supervisorAccepted))
     .map((claim) => claim.text);
   function removeUnsupported() {
     setUndo(structuredClone(content));

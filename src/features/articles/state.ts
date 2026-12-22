@@ -1,9 +1,14 @@
-import type { Article } from "../../types";
+import type { Article, Claim } from "../../types";
+
+export function isClaimResolved(claim: Claim) {
+  return claim.checked === true && (claim.verdict === "supported" || Boolean(claim.supervisorAccepted));
+}
 
 export function readyToReview(article: Article) {
   const claimsOk = article.summaryOnly && article.claimSummary
-    ? article.claimSummary.total > 0 && article.claimSummary.supported === article.claimSummary.total
-    : article.claims.length > 0 && article.claims.every((claim) => claim.checked && claim.verdict === "supported");
+    ? article.claimSummary.total > 0 &&
+      article.claimSummary.supported + (article.claimSummary.accepted ?? 0) === article.claimSummary.total
+    : article.claims.length > 0 && article.claims.every(isClaimResolved);
   return (
     article.status === "review" &&
     article.aiDisclosure &&

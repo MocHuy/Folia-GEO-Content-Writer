@@ -216,7 +216,7 @@ export default function ArticleActivity({
   const checkedClaims = article.verification?.mode === "ai"
     ? article.claims.filter((claim) => claim.checked)
     : [];
-  const claimIssues = checkedClaims.filter((claim) => claim.verdict !== "supported");
+  const claimIssues = checkedClaims.filter((claim) => claim.verdict !== "supported" && !claim.supervisorAccepted);
   const notes = article.engine === "ai" ? [...claimIssues]
     .sort((a, b) => Number(b.verdict === "contradicted") - Number(a.verdict === "contradicted"))
     .map((claim) => ({

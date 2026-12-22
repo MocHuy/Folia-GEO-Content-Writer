@@ -13,7 +13,7 @@ import {
   Modal,
   isRunning,
 } from "../../components";
-import { needsAttention, readyToReview, readyToSubmit, waitingForReview, waitingForRefreshReview } from "./state";
+import { isClaimResolved, needsAttention, readyToReview, readyToSubmit, waitingForReview, waitingForRefreshReview } from "./state";
 import type { Article, Brand } from "../../types";
 import type { Role } from "../../auth";
 import { useEffect, useRef, useState } from "react";
@@ -264,7 +264,7 @@ export default function Articles({
     if (art.status === "failed") return `Lỗi xử lý: ${art.lastError || "Gián đoạn ở bước chạy"}`;
     if (art.status === "rejected") return "Được yêu cầu sửa đổi nội dung";
     if (art.status === "published" && !art.approvalCurrent) return "Cần kiểm tra lại do hồ sơ/nguồn thay đổi";
-    const unresolved = art.claims.filter(c => !c.checked || c.verdict !== "supported").length;
+    const unresolved = art.claims.filter(c => !isClaimResolved(c)).length;
     if (unresolved > 0) return `${unresolved} câu cần đối chiếu bằng chứng`;
     if (readyToReview(art)) return "Bản thảo đã kiểm tra đủ điều kiện, sẵn sàng duyệt";
     return "Cần xem lại báo cáo kiểm chứng";

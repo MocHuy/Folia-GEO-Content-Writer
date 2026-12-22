@@ -74,9 +74,13 @@ SUPERVISOR_SYSTEM_PROMPT = (
     'Ưu tiên xử lý nhóm vấn đề cùng nguyên nhân:\n'
     '1. Nếu thiếu bằng chứng cho thông tin quan trọng và được phép tìm nguồn -> chọn request_research (target_agent=research).\n'
     '2. Nếu nguồn không có con số hoặc chi tiết quá hẹp nhưng hỗ trợ ý rộng hơn -> chọn revise_content (target_agent=writer) '
-    'và ghi rõ hướng dẫn thu hẹp khẳng định về đúng phạm vi nguồn hỗ trợ hoặc bỏ chi tiết phụ không làm mất giá trị bài.\n'
+    'và ghi rõ hướng dẫn thu hẹp khẳng định về đúng phạm vi nguồn hỗ trợ hoặc bỏ chi tiết phụ không làm mất giá trị bài. '
+    'Đặc biệt, khi auto_revisions == 0 (Bé Gạo chưa sửa bài lần nào) và contradicted == 0, LUÔN ưu tiên chọn revise_content '
+    'nếu các khẳng định thiếu căn cứ là số liệu thiếu chuẩn Tier A/B (tier_insufficient như nhiệt độ, thời gian, số lần dùng) '
+    'hoặc chi tiết có thể diễn đạt lại định tính theo nguồn hiện có để bài tiếp tục sang Bé Đậu và Bé Cám.\n'
     '3. Nếu nhận xét của Bé Cám về cấu trúc dàn ý không thể sửa cục bộ -> repair_outline (target_agent=outline).\n'
-    '4. Nếu khẳng định cốt lõi không thể xác minh hoặc mâu thuẫn cần biên tập viên quyết định -> request_human_decision (target_agent=human).\n'
+    '4. Chỉ chọn request_human_decision (target_agent=human) khi khẳng định cốt lõi không thể thu hẹp mà không phá vỡ bài viết '
+    '(ví dụ chứng nhận lâm sàng, số liệu kiểm định độc quyền) hoặc khi đã thử tự sửa mà vẫn còn mâu thuẫn/lỗi không giảm.\n'
     'Viết reason, instructions và expected_improvement bằng tiếng Việt tự nhiên, ngắn gọn, không dùng ký tự em dash hay en dash. '
     'Trả duy nhất JSON đúng schema.'
 )
@@ -510,13 +514,17 @@ def can_attempt_research_recovery(article, research, web_research, *, remaining_
     if article.get('sourceIds') and coverage == 'sufficient':
         return False
     zero_sources = not article.get('sourceIds')
+    partial_with_gaps = (
+        coverage == 'partial'
+        and bool((research or {}).get('missingQuestions'))
+    )
     # Recover after abnormal interruption (timeout or incomplete fetch),
-    # OR when zero usable sources were selected after exhausting the initial URL/query plan
-    # while search budget still remains.
+    # OR when zero usable sources or partial coverage with explicit missing questions
+    # exhausted the initial URL/query plan while search budget still remains.
     recoverable_stop = (
         stop_reason == 'time_budget_exhausted'
         or discovery_status == 'incomplete_fetch'
-        or (zero_sources and stop_reason in {'url_budget_exhausted', 'search_plan_exhausted'})
+        or ((zero_sources or partial_with_gaps) and stop_reason in {'url_budget_exhausted', 'search_plan_exhausted'})
     )
     if not recoverable_stop:
         return False
@@ -539,9 +547,10 @@ def build_recovery_queries(article, topic, missing_questions, attempted_queries,
             fallback_candidates.append(text)
     llm_candidates = []
     instruction = (
-        'Các truy vấn trước chưa tìm được nguồn web phù hợp (0 nguồn được chọn), thường do truy vấn quá hẹp hoặc gắn với tên thương hiệu/gói combo riêng lẻ. '
-        'Hãy tạo 2 truy vấn tiếng Việt và 1 truy vấn tiếng Anh ngắn gọn, mở rộng nhẹ sang phạm trù kiến thức chung của đúng chủ thể/nhóm sản phẩm '
-        '(lược bỏ tên thương hiệu ít phổ biến hoặc số lượng gói cụ thể nếu cần), chưa trùng với attempted_queries. Không thêm khẳng định mới.'
+        'Các truy vấn trước chưa tìm được nguồn web phù hợp (0 nguồn được chọn), thường do truy vấn quá hẹp, gắn tên thương hiệu nhỏ hoặc con số gói cụ thể (ví dụ "12 vị"). '
+        'Hãy tạo 2 truy vấn tiếng Việt tự nhiên (lược bỏ tên thương hiệu nhỏ và số lượng gói cụ thể để tìm bài hướng dẫn/phân loại thực tế về đúng nhóm sản phẩm) '
+        'và 1 truy vấn tiếng Anh TỰ NHIÊN theo đúng thuật ngữ ngành (4-10 từ, TUYỆT ĐỐI KHÔNG dịch từng chữ kiểu "12-taste trial box" hay "warming taste"; '
+        'ví dụ dùng "tea sampler assortment box floral herbal spiced guide"), chưa trùng với attempted_queries. Không thêm khẳng định mới.'
         if zero_sources else
         'Tạo 2 đến 3 truy vấn tìm kiếm ngắn, cụ thể hơn và chưa trùng với attempted_queries để tìm bằng chứng trực tiếp cho chủ đề và các câu hỏi còn thiếu. '
         'Bổ sung ít nhất 1 truy vấn tiếng Việt và 1 truy vấn tiếng Anh tương đương giữ nguyên phạm vi và chủ thể. Không thêm khẳng định mới.'
@@ -577,11 +586,227 @@ def build_recovery_queries(article, topic, missing_questions, attempted_queries,
 
 
 # ---------------------------------------------------------------------------
+# 2b. Obvious / Non-Critical Claim Acceptance (Server-Enforced Guardrails)
+# ---------------------------------------------------------------------------
+
+MAX_OBVIOUS_ACCEPT_RATIO = 0.15
+MIN_SUPPORTED_RATIO_FOR_OBVIOUS = 0.85
+
+_HIGH_RISK_CLAIM_RE = re.compile(
+    r'(?<!\w)(?:'
+    r'chữa|điều\s+trị|ngăn\s+ngừa|phòng\s+ngừa|phòng\s+chống|chống\s+ung\s+thư|ung\s+thư|'
+    r'bệnh|độc\s+hại|tác\s+dụng\s+phụ|dị\s+ứng|bà\s+bầu|mang\s+thai|thai\s+nhi|trẻ\s+em|trẻ\s+nhỏ|'
+    r'chứng\s+nhận|kiểm\s+định|lâm\s+sàng|iso|fda|tiêu\s+chuẩn|'
+    r'hiệu\s+quả\s+hơn|tốt\s+nhất|rẻ\s+nhất|an\s+toàn\s+tuyệt\s+đối|độc\s+quyền|cam\s+kết|đảm\s+bảo|'
+    r'giảm\s+cân|huyết\s+áp|tiểu\s+đường|tim\s+mạch|caffeine|kháng\s+sinh|kháng\s+viêm|thuốc|'
+    r'giá|vnđ|vnd|đồng|usd|phần\s+trăm|độ\s*c|phút|giờ|ngày|tuần|tháng|năm|gram|ml|lít'
+    r')(?!\w)|%',
+    re.IGNORECASE,
+)
+
+_DETERMINISTIC_OBVIOUS_PATTERNS = (
+    (re.compile(r'(?:bảng|danh\s+sách|phần|mục)\s+dưới\s+đây|dưới\s+đây\s+là\s+(?:gợi\s+ý|các\s+bước|tóm\s+tắt)', re.IGNORECASE),
+     'Câu dẫn cấu trúc giới thiệu bảng/mục trong bài, không phải khẳng định cần trích nguồn.'),
+    (re.compile(r'(?:tùy|theo)\s+(?:khẩu\s+vị|sở\s+thích|nhu\s+cầu|gu|nhịp\s+của\s+mình)|điều\s+chỉnh\s+theo\s+(?:khẩu\s+vị|độ\s+đậm\s+nhẹ|sở\s+thích)|tỷ\s+lệ\s+pha\s+có\s+thể\s+linh\s+hoạt', re.IGNORECASE),
+     'Gợi ý điều chỉnh linh hoạt theo khẩu vị cá nhân, không phải thông số cần trích nguồn.'),
+    (re.compile(r'nếu\s+(?:bạn\s+)?thích\s+.{2,40}(?:có\s+thể\s+(?:thử|chọn)|hãy\s+(?:thử|chọn))|thử\s+nhiều\s+vị\s+.{0,40}tìm\s+hương', re.IGNORECASE),
+     'Gợi ý lựa chọn hương vị theo sở thích cá nhân, hiển nhiên không cần nguồn độc lập.'),
+    (re.compile(r'^(?:một\s+lượng\s+vừa|vừa\s+đủ|tùy\s+chọn|không\s+bắt\s+buộc|nhưng\s+không\s+phải\s+lúc\s+nào\s+cũng\s+bắt\s+buộc)\.?$', re.IGNORECASE),
+     'Cụm định lượng ước lệ/tùy chọn hiển nhiên, không mang dữ kiện thực tế cần dẫn nguồn.'),
+    (re.compile(r'quen\s+thuộc\s+với\s+người\s+uống|dễ\s+(?:hình\s+dung|thưởng\s+thức\s+tại\s+nhà)|không\s+cần\s+quá\s+nhiều\s+dụng\s+cụ|theo\s+cách\s+riêng\s+của\s+mình', re.IGNORECASE),
+     'Diễn đạt trải nghiệm đời thường mang tính hiển nhiên, không cần dẫn nguồn chuyên môn.'),
+)
+
+OBVIOUS_TRIAGE_SCHEMA = obj({
+    'decisions': {
+        'type': 'array',
+        'items': obj({
+            'id': STR,
+            'acceptable': {'type': 'boolean'},
+            'reason': {**STR, 'maxLength': 240},
+        }),
+    },
+})
+
+
+def is_claim_eligible_obvious(claim):
+    """Hard server-side eligibility filter: only low-risk qualitative no_relevant_sources claims."""
+    if not isinstance(claim, dict) or not claim.get('checked'):
+        return False
+    if claim.get('verdict') != 'unverifiable':
+        return False
+    if claim.get('abstainReason') != 'no_relevant_sources':
+        return False
+    if claim.get('claimType') in {'numerical', 'quantitative'}:
+        return False
+    text = clean(claim.get('text') or '')
+    if not text or len(text) > 260 or re.search(r'\d', text):
+        return False
+    if _HIGH_RISK_CLAIM_RE.search(text):
+        return False
+    return True
+
+
+def is_valid_supervisor_accepted_claim(claim, all_claims=()):
+    """Server-side gate verifying a Bé Lứt obvious-claim exemption is valid and within safe bounds."""
+    if not isinstance(claim, dict) or claim.get('supervisorAccepted') is not True:
+        return False
+    if not clean(claim.get('supervisorAcceptReason') or ''):
+        return False
+    if not is_claim_eligible_obvious(claim):
+        return False
+    claims = list(all_claims or ())
+    if claims:
+        total = len(claims)
+        if any(c.get('checked') and c.get('verdict') == 'contradicted' for c in claims):
+            return False
+        supported = sum(1 for c in claims if c.get('checked') and c.get('verdict') == 'supported')
+        accepted = sum(
+            1 for c in claims
+            if c.get('supervisorAccepted') is True and is_claim_eligible_obvious(c) and clean(c.get('supervisorAcceptReason') or '')
+        )
+        if supported / total < MIN_SUPPORTED_RATIO_FOR_OBVIOUS:
+            return False
+        if accepted / total > MAX_OBVIOUS_ACCEPT_RATIO:
+            return False
+    return True
+
+
+def claim_resolved(claim, all_claims=()):
+    """True when a claim is verified supported OR validly exempted as obvious by Bé Lứt."""
+    if not isinstance(claim, dict) or not claim.get('checked'):
+        return False
+    if claim.get('verdict') == 'supported':
+        return True
+    return is_valid_supervisor_accepted_claim(claim, all_claims)
+
+
+def _sync_verification_claims(article):
+    ver = article.get('verification')
+    if isinstance(ver, dict) and isinstance(ver.get('claims'), list) and len(ver['claims']) == len(article.get('claims', [])):
+        ver['claims'] = copy.deepcopy(article['claims'])
+
+
+def accept_obvious_claims(article, call=None, *, observe=None, allow_llm=True):
+    """Evaluate remaining unverifiable no_relevant_sources claims for obvious/common-sense acceptance.
+
+    - Never changes Bé Đậu's `verdict` (stays 'unverifiable'); adds transparent `supervisorAccepted` metadata.
+    - Enforces hard server guardrails: 0 contradictions, >= 85% genuinely supported, <= 15% accepted,
+      0 digits, 0 high-risk medical/safety/certification/price/comparative claims.
+    Returns count of newly accepted claims.
+    """
+    claims = article.get('claims') or []
+    total = len(claims)
+    if total == 0:
+        return 0
+    if any(c.get('checked') and c.get('verdict') == 'contradicted' for c in claims):
+        return 0
+    supported = sum(1 for c in claims if c.get('checked') and c.get('verdict') == 'supported')
+    if supported / total < MIN_SUPPORTED_RATIO_FOR_OBVIOUS:
+        return 0
+    max_accepted = int(total * MAX_OBVIOUS_ACCEPT_RATIO)
+    if max_accepted <= 0:
+        return 0
+    already_accepted = sum(
+        1 for c in claims
+        if c.get('supervisorAccepted') is True and is_claim_eligible_obvious(c) and clean(c.get('supervisorAcceptReason') or '')
+    )
+    remaining_slots = max_accepted - already_accepted
+    if remaining_slots <= 0:
+        return 0
+
+    candidates = [c for c in claims if not c.get('supervisorAccepted') and is_claim_eligible_obvious(c)]
+    if not candidates:
+        return 0
+
+    newly_accepted = []
+    still_pending = []
+    for c in candidates:
+        matched_reason = None
+        for pattern, reason in _DETERMINISTIC_OBVIOUS_PATTERNS:
+            if pattern.search(c['text']):
+                matched_reason = reason
+                break
+        if matched_reason and len(newly_accepted) < remaining_slots:
+            c['supervisorAccepted'] = True
+            c['supervisorAcceptReason'] = matched_reason
+            c['supervisorAcceptedAt'] = now()
+            newly_accepted.append(c)
+        else:
+            still_pending.append(c)
+
+    # Optional bounded LLM triage for remaining everyday/obvious qualitative claims (at most once per content version).
+    sup = ensure_supervisor(article)
+    limits = supervisor_limits(article)
+    cur_hash = content_hash(article)
+    remaining_slots = max_accepted - (already_accepted + len(newly_accepted))
+    non_eligible_unresolved = any(
+        not claim_resolved(c, claims) and not is_claim_eligible_obvious(c)
+        for c in claims
+    )
+    if (allow_llm and call is not None and still_pending and remaining_slots > 0
+            and not non_eligible_unresolved
+            and article.get('engine') == 'ai' and article.get('writerContractVersion')
+            and total >= 4
+            and sup.get('obviousTriageContentHash') != cur_hash
+            and sup.get('llmCalls', 0) < limits['maxLlmCalls']):
+        sup['obviousTriageContentHash'] = cur_hash
+        batch = still_pending[:min(12, remaining_slots + 4)]
+        by_id = {c['id']: c for c in batch}
+        try:
+            sup['llmCalls'] = sup.get('llmCalls', 0) + 1
+            raw = call(
+                'supervisor',
+                'Bạn là Bé Lứt, giám sát kiểm chứng của Folia. Đánh giá từng câu chưa tìm thấy nguồn dưới đây '
+                'xem có phải kiến thức đời thường hiển nhiên, gợi ý trải nghiệm/khẩu vị cá nhân, hoặc câu dẫn mượt bài '
+                'KHÔNG cần trích nguồn độc lập hay không.\n'
+                'CHỈ đặt acceptable=true khi câu hoàn toàn hiển nhiên trong đời sống, gợi ý nhẹ nhàng tùy khẩu vị/thói quen '
+                'hoặc diễn đạt nối ý an toàn.\n'
+                'BẮT BUỘC đặt acceptable=false nếu câu chứa cơ chế khoa học/kỹ thuật cụ thể, công dụng sức khỏe, '
+                'khẳng định đặc trưng sản phẩm/thương hiệu chưa xác minh, so sánh hơn kém hoặc thông tin chuyên môn cần nguồn.\n'
+                'Trả đủ mọi id đã cung cấp, reason viết 1 câu tiếng Việt ngắn gọn (không dùng em/en dash).',
+                {
+                    'topic': article.get('title', ''),
+                    'candidates': [{'id': c['id'], 'text': c['text'][:240], 'heading': (c.get('location') or {}).get('heading', '')} for c in batch],
+                },
+                OBVIOUS_TRIAGE_SCHEMA,
+                'geo_supervisor_obvious_triage',
+                900,
+            )
+            for item in (raw.get('decisions') or []):
+                if already_accepted + len(newly_accepted) >= max_accepted:
+                    break
+                cid = item.get('id')
+                if cid in by_id and item.get('acceptable') is True and clean(item.get('reason') or ''):
+                    target = by_id[cid]
+                    if not target.get('supervisorAccepted') and is_claim_eligible_obvious(target):
+                        target['supervisorAccepted'] = True
+                        target['supervisorAcceptReason'] = clean(item['reason'])[:240]
+                        target['supervisorAcceptedAt'] = now()
+                        newly_accepted.append(target)
+        except ProviderError as err:
+            if err.code == 'user_stopped':
+                raise
+        except Exception:
+            pass
+
+    if newly_accepted:
+        _sync_verification_claims(article)
+        msg = (
+            f'Mình đã rà soát và chấp nhận {len(newly_accepted)} ý hiển nhiên/gợi ý khẩu vị '
+            'không cần trích nguồn (giữ nguyên kết quả kiểm chứng gốc của Bé Đậu).'
+        )
+        log(article, 'supervisor', msg, 'info', action='continue_workflow', targetAgent='none', decisionMode='rule')
+        _emit_supervisor_state(article, 'watching', msg, observe=observe)
+    return len(newly_accepted)
+
+
+# ---------------------------------------------------------------------------
 # 3. Evidence grouping, editor classification & stagnation detection
 # ---------------------------------------------------------------------------
 
 def group_unresolved_claims(article):
-    """Group non-supported claims by root cause and section for batch handling."""
+    """Group non-supported (and non-exempted) claims by root cause and section for batch handling."""
     claims = article.get('claims', [])
     groups = {
         'citation_mismatch': [],
@@ -592,7 +817,7 @@ def group_unresolved_claims(article):
     }
     by_section = {}
     for claim in claims:
-        if claim.get('verdict') == 'supported':
+        if claim_resolved(claim, claims):
             continue
         abstain = claim.get('abstainReason')
         if claim.get('verdict') == 'contradicted':
@@ -827,15 +1052,22 @@ def check_core_preservation(article, validation=None):
 
 
 def summarize_evidence_progress(article, validation=None):
-    """Track claim counts and distinguish sourced/resolved, modified, removed, and open claims."""
+    """Track claim counts and distinguish sourced/resolved, obvious-accepted, modified, removed, and open claims."""
     claims = article.get('claims', [])
     total = len(claims)
     supported = sum(1 for c in claims if c.get('checked') and c.get('verdict') == 'supported')
+    accepted_obvious = sum(
+        1 for c in claims
+        if c.get('checked') and c.get('verdict') != 'supported' and is_valid_supervisor_accepted_claim(c, claims)
+    )
     contradicted = sum(1 for c in claims if c.get('checked') and c.get('verdict') == 'contradicted')
-    unverifiable = sum(1 for c in claims if not c.get('checked') or c.get('verdict') == 'unverifiable')
+    unverifiable = sum(
+        1 for c in claims
+        if not claim_resolved(c, claims) and c.get('verdict') != 'contradicted'
+    )
     citation_mismatch = sum(
         1 for c in claims
-        if c.get('verdict') == 'unverifiable' and c.get('abstainReason') == 'citation_mismatch'
+        if not claim_resolved(c, claims) and c.get('verdict') == 'unverifiable' and c.get('abstainReason') == 'citation_mismatch'
     )
     resolved_from_prev = sum(1 for c in claims if c.get('statusChange') == 'resolved')
     prev_history = article.get('verificationHistory') or []
@@ -847,6 +1079,7 @@ def summarize_evidence_progress(article, validation=None):
     summary = {
         'total': total,
         'supported': supported,
+        'acceptedObvious': accepted_obvious,
         'unverifiable': unverifiable,
         'contradicted': contradicted,
         'citationMismatch': citation_mismatch,
@@ -1192,8 +1425,56 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
     round_num = (article.get('verification') or {}).get('round', 0)
 
     # 1. Human decision gate for persistent contradictions (never bypassed).
+    # If the immediately preceding verified version had 0 contradictions (so this contradiction was
+    # newly introduced by Writer's latest edit and never had a fix attempt), allow ONE bounded
+    # targeted self-correction pass before escalating persistent contradictions to the user.
     if requires_human_decision(round_num, claims):
         contradicted_count = ev_summary['contradicted']
+        prior_history = article.get('verificationHistory') or []
+        cur_hash = content_hash(article)
+        last_prior = next((h for h in reversed(prior_history) if h.get('contentHash') != cur_hash), None)
+        prior_had_contradiction = (
+            True if last_prior is None
+            else any(c.get('verdict') == 'contradicted' for c in (last_prior.get('claims') or []))
+        )
+        limits = supervisor_limits(article)
+        auto_revisions = max(sup.get('autoRevisions', 0), article.get('editorRevisionCount', 0))
+        if (not prior_had_contradiction
+                and not sup.get('contradictionSelfFixUsed')
+                and auto_revisions < limits['maxAutoRevisions']
+                and non_stage_calls_fn(article) + 3 < limit):
+            sup['contradictionSelfFixUsed'] = True
+            contradicted_ids = [c['id'] for c in claims if c.get('verdict') == 'contradicted' and c.get('id')]
+            article['supervisorGuidance'] = build_claim_guidance(
+                article,
+                instructions=(
+                    f'Bản sửa gần nhất vừa phát sinh {contradicted_count} khẳng định mâu thuẫn với nguồn. '
+                    'Sửa trực tiếp các câu trong rewrite_contradicted để khớp hoàn toàn với trích dẫn nguồn hoặc lược bỏ chi tiết sai lệch; giữ nguyên các phần đã đạt.'
+                ),
+                affected_claim_ids=contradicted_ids,
+            )
+            sup['autoRevisions'] = auto_revisions + 1
+            article['editorRevisionCount'] = article.get('editorRevisionCount', 0) + 1
+            article['revisionCount'] = article.get('revisionCount', 0) + 1
+            article.pop('saveAfterRevision', None)
+            article.update(stageIndex=0, status='writing', progress=45)
+            msg = (
+                f'Bản sửa vừa phát sinh {contradicted_count} câu mâu thuẫn mới với nguồn. '
+                'Mình nhờ Bé Gạo chỉnh lại đúng vị trí mâu thuẫn rồi gửi Bé Đậu kiểm chứng lại.'
+            )
+            _emit_supervisor_state(article, 'coordinating', msg, observe=observe)
+            log(article, 'supervisor', msg, 'handoff', recipient='writer', action='revise_content', targetAgent='writer', decisionMode='rule')
+            _record_decision(
+                article,
+                trigger='newly_introduced_contradiction',
+                mode='rule',
+                action='revise_content',
+                target_agent='writer',
+                reason=msg,
+                metrics=ev_summary,
+            )
+            return True
+
         msg = (
             f'Vẫn còn {contradicted_count} khẳng định mâu thuẫn với nguồn sau giới hạn kiểm chứng tự động. '
             'Bạn có thể sửa và lưu bài, rồi chủ động kiểm chứng lại.'
@@ -1242,6 +1523,13 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
     if not article.get('writerContractVersion'):
         return False
 
+    # 2b. Exempt clearly obvious / everyday preference claims (server-guarded: 0 contradictions,
+    # >= 85% genuinely supported, <= 15% accepted, 0 numbers, 0 high-risk terms) before spending
+    # web searches or revisions on trivial stylistic sentences.
+    if accept_obvious_claims(article, call, observe=observe):
+        ev_summary = summarize_evidence_progress(article)
+        claims = article.get('claims', [])
+
     # 3. Manage supplemental research consent & grouped evidence completion.
     consent = article.get('researchConsent') or {}
     if consent.get('status') in {'pending', 'accepted'} and (
@@ -1281,7 +1569,7 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
     covered_ids = ledger.get('coveredClaimIds', [])
     unresolved = [
         c for c in claims
-        if c.get('verdict') != 'supported'
+        if not claim_resolved(c, claims)
         and c.get('abstainReason') != 'citation_mismatch'
         and c['text'].casefold() not in seen
         and c.get('id') not in covered_ids
@@ -1338,7 +1626,7 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
     covered_ids = ledger.get('coveredClaimIds', [])
     unresolved_all = [
         c for c in claims
-        if c.get('verdict') != 'supported' and c.get('abstainReason') != 'citation_mismatch'
+        if not claim_resolved(c, claims) and c.get('abstainReason') != 'citation_mismatch'
     ]
     web_budget = article.get('webResearch', {}).get('budget', {})
     searches_used = web_budget.get('searches', 0) + sum(r.get('searches', 0) for r in ledger.get('rounds', []))
@@ -1367,6 +1655,9 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
                 trigger='autonomous_web_expansion_choice',
                 summary_payload={
                     'evidence_summary': ev_summary,
+                    'auto_revisions': auto_revisions,
+                    'max_auto_revisions': limits['maxAutoRevisions'],
+                    'editor_review_completed': bool(article.get('editorReview')),
                     'remaining_search_budget': max(0, max_searches - searches_used),
                     'unresolved_count': len(unresolved_all),
                     'grouped_request_count': len(grouped_requests),
@@ -1537,6 +1828,49 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
                 observe=observe,
             )
             return True
+        # Fast rule path: when Writer has not had a single revision yet (auto_revisions == 0),
+        # there are 0 contradictions, and every important unresolved claim is tier_insufficient
+        # (e.g., exact numbers from Tier C sources that Writer can qualify cleanly), route directly
+        # to Bé Gạo -> Bé Đậu -> Bé Cám without risking premature human escalation (0 Bé Lứt LLM calls).
+        all_important_tier_only = (
+            bool(important_unresolved)
+            and ev_summary['contradicted'] == 0
+            and all(c.get('abstainReason') == 'tier_insufficient' for c in important_unresolved)
+        )
+        if all_important_tier_only and auto_revisions == 0 and can_revise_more:
+            article['supervisorGuidance'] = build_claim_guidance(
+                article,
+                instructions=(
+                    f'Còn {len(unresolved_all)} khẳng định chưa đủ chuẩn Tier A/B cho số liệu cụ thể. '
+                    'Hãy bỏ các con số thiếu nguồn Tier A/B (chuyển sang diễn đạt định tính đúng phạm vi nguồn hỗ trợ) '
+                    'và lược bỏ chi tiết phụ không có nguồn để bài sang bước kiểm chứng lại và rà soát biên tập.'
+                ),
+                affected_claim_ids=[c['id'] for c in unresolved_all if c.get('id')][:20],
+            )
+            sup['autoRevisions'] = auto_revisions + 1
+            article['editorRevisionCount'] = article.get('editorRevisionCount', 0) + 1
+            article['revisionCount'] = article.get('revisionCount', 0) + 1
+            article.pop('saveAfterRevision', None)
+            article.update(stageIndex=0, status='writing', progress=45)
+            msg = (
+                f'Còn {len(unresolved_all)} ý chứa số liệu hoặc chi tiết chưa đủ chuẩn nguồn kiểm chứng. '
+                'Mình đã nhờ Bé Gạo điều chỉnh về phạm vi định tính mà nguồn hỗ trợ rồi gửi Bé Đậu và Bé Cám rà soát.'
+            )
+            _emit_supervisor_state(article, 'coordinating', msg, observe=observe)
+            log(
+                article, 'supervisor', msg, 'handoff', recipient='writer',
+                action='revise_content', targetAgent='writer', decisionMode='rule',
+            )
+            _record_decision(
+                article,
+                trigger='tier_insufficient_first_revision',
+                mode='rule',
+                action='revise_content',
+                target_agent='writer',
+                reason=msg,
+                metrics=ev_summary,
+            )
+            return True
         if important_unresolved and can_revise_more and sup.get('llmCalls', 0) < limits['maxLlmCalls']:
             allowed = {'revise_content', 'continue_workflow', 'request_human_decision'}
             grouped = group_unresolved_claims(article)
@@ -1546,6 +1880,9 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
                 trigger='unresolved_important_claims_after_research',
                 summary_payload={
                     'evidence_summary': ev_summary,
+                    'auto_revisions': auto_revisions,
+                    'max_auto_revisions': limits['maxAutoRevisions'],
+                    'editor_review_completed': bool(article.get('editorReview')),
                     'research_consent': consent.get('status') or 'none',
                     'unresolved_by_cause': {
                         k: [{'id': c['id'], 'text': c['text'][:180], 'importance': c.get('importance', 'minor'),
@@ -1623,6 +1960,9 @@ def decide_after_editor(article, state, call, research_client, *, limit, non_sta
 
     sup = ensure_supervisor(article)
     limits = supervisor_limits(article)
+    # Give Bé Lứt one final server-guarded obvious-claim triage pass if editorial checks passed.
+    if report.get('verdict') == 'pass':
+        accept_obvious_claims(article, call, observe=observe)
     ev_summary = summarize_evidence_progress(article, validation)
     findings = classify_editor_findings(article, report, validation)
 
@@ -1647,7 +1987,12 @@ def decide_after_editor(article, state, call, research_client, *, limit, non_sta
         article.pop('supervisorGuidance', None)
         blockers = can_approve(article)
         if not blockers:
-            msg = 'Bài viết đã đủ điều kiện gửi duyệt.'
+            accepted_n = ev_summary.get('acceptedObvious', 0)
+            msg = (
+                f'Bài viết đã đủ điều kiện gửi duyệt ({ev_summary["supported"]} ý có bằng chứng, '
+                f'{accepted_n} ý hiển nhiên đã được chấp nhận không cần trích nguồn).'
+                if accepted_n else 'Bài viết đã đủ điều kiện gửi duyệt.'
+            )
             _emit_supervisor_state(article, 'ready', msg, observe=observe)
             log(article, 'supervisor', msg, 'info', action='finish', targetAgent='none', decisionMode='rule')
             _record_decision(
@@ -1825,7 +2170,8 @@ def decide_after_editor(article, state, call, research_client, *, limit, non_sta
                 'section_id': gap.get('location', 'article')[:100],
             })
         if not requests:
-            unresolved = [c for c in article.get('claims', []) if c.get('verdict') != 'supported']
+            all_claims = article.get('claims', [])
+            unresolved = [c for c in all_claims if not claim_resolved(c, all_claims)]
             requests = build_grouped_research_requests(
                 unresolved, seen=ledger.get('seen', []), max_items=3, covered_claim_ids=ledger.get('coveredClaimIds', ()),
             )

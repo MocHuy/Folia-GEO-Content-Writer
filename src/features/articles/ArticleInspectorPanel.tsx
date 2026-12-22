@@ -7,6 +7,7 @@ import {
   verificationLabel,
 } from "../../components";
 import type { Article, Brand } from "../../types";
+import { isClaimResolved } from "./state";
 import { newsroomDisplayName, newsroomWebsite } from "../../app/newsroomIdentity";
 import { useMobileDrawerFocus } from "../dashboard/useMobileDrawer";
 import ArticleWorkflow from "./ArticleWorkflow";
@@ -57,9 +58,7 @@ export default function ArticleInspectorPanel({
   const unresolvedCount = selectedArticle
     ? selectedArticle.summaryOnly && selectedArticle.claimSummary
       ? selectedArticle.claimSummary.unverifiable + selectedArticle.claimSummary.contradicted
-      : selectedArticle.claims.filter(
-          (claim) => !claim.checked || claim.verdict !== "supported",
-        ).length
+      : selectedArticle.claims.filter((claim) => !isClaimResolved(claim)).length
     : 0;
   const hasIssues = unresolvedCount > 0;
   const hasDraft = Boolean(

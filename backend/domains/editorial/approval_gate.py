@@ -57,7 +57,8 @@ def reasons(a):
         planned = [cid for v in r.get("classifications", {}).values() for cid in v["claimIds"]]
         if any((not any((c["id"] == cid and c.get("checked") for c in r["claims"])) for cid in planned)):
             errors.append("Còn claim chưa kiểm.")
-    if not r["claims"] or any((not c.get("checked") or c["verdict"] != "supported" for c in r["claims"])):
+    from ...agent.supervisor import claim_resolved
+    if not r["claims"] or any((not claim_resolved(c, r["claims"]) for c in r["claims"])):
         errors.append("Còn khẳng định chưa đủ nguồn, mâu thuẫn hoặc chưa kiểm.")
     if r["claims"] != a.get("claims"):
         errors.append("Claim hiển thị không khớp báo cáo.")

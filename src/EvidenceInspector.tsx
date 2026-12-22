@@ -1,4 +1,4 @@
-﻿import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -9,11 +9,13 @@ import {
 import "./features/articles/evidence.css";
 import ClaimRepair, { type RepairDraft } from "./features/articles/ClaimRepair";
 import SourceDetails from "./SourceDetails";
+import { isClaimResolved } from "./features/articles/state";
 import type { Article, Claim, Source } from "./types";
 
 export function claimLabel(claim: Claim) {
   if (claim.checked !== true) return "Chưa kiểm tra";
   if (claim.verdict === "supported") return "Có bằng chứng hỗ trợ";
+  if (claim.supervisorAccepted) return "Chấp nhận (hiển nhiên)";
   if (claim.verdict === "contradicted") return "Nguồn mâu thuẫn";
   if (claim.abstainReason === "citation_mismatch") return "Chưa gắn đúng trích dẫn";
   if (claim.abstainReason === "tier_insufficient") return "Thiếu nguồn Tier A/B";
@@ -90,9 +92,13 @@ export default function EvidenceInspector({
   const listId = useId();
   const listToggle = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState<"issues" | "all">("issues");
-  const unresolved = article.claims.filter(
-    (item) => item.checked !== true || item.verdict !== "supported",
-  );
+  const supportedCount = article.claims.filter(
+    (item) => item.checked === true && item.verdict === "supported",
+  ).length;
+  const acceptedCount = article.claims.filter(
+    (item) => item.checked === true && item.verdict !== "supported" && Boolean(item.supervisorAccepted),
+  ).length;
+  const unresolved = article.claims.filter((item) => !isClaimResolved(item));
   useEffect(() => {
     if (
       filter === "issues" &&
@@ -122,7 +128,12 @@ export default function EvidenceInspector({
     onSelect(visibleClaims[next].id);
   };
   const evidenceSource = sources.find((item) => item.id === claim?.sourceId);
-  const claimVerdict = claim?.checked === true && claim.verdict === "supported" ? "supported" : "unresolved";
+  const claimVerdict =
+    claim?.checked === true && claim.verdict === "supported"
+      ? "supported"
+      : claim?.checked === true && claim.supervisorAccepted
+        ? "accepted"
+        : "unresolved";
   const claimTone = claim?.checked === true && claim.verdict === "contradicted" ? "contradicted" : claimVerdict;
   return (
     <section
@@ -151,19 +162,23 @@ export default function EvidenceInspector({
           <div
             className="evidence-summary-bar"
             role="img"
-            aria-label={`${article.claims.length - unresolved.length} có bằng chứng, ${unresolved.length - contradicted} chưa đủ căn cứ, ${contradicted} mâu thuẫn, trên tổng ${article.claims.length} khẳng định`}
+            aria-label={`${supportedCount} có bằng chứng, ${acceptedCount} chấp nhận hiển nhiên, ${unresolved.length - contradicted} chưa đủ căn cứ, ${contradicted} mâu thuẫn, trên tổng ${article.claims.length} khẳng định`}
           >
-            <span className="supported" style={{ flexGrow: article.claims.length - unresolved.length }} />
+            <span className="supported" style={{ flexGrow: supportedCount }} />
+            <span className="accepted" style={{ flexGrow: acceptedCount }} />
             <span className="unresolved" style={{ flexGrow: unresolved.length - contradicted }} />
             <span className="contradicted" style={{ flexGrow: contradicted }} />
           </div>
           <ul className="evidence-summary" aria-label="Kết quả đối chiếu">
-            <li className="supported"><span>Có bằng chứng</span><strong>{article.claims.length - unresolved.length}</strong></li>
+            <li className="supported"><span>Có bằng chứng</span><strong>{supportedCount}</strong></li>
+            <li className="accepted"><span>Chấp nhận (hiển nhiên)</span><strong>{acceptedCount}</strong></li>
             <li className="unresolved"><span>Chưa đủ căn cứ</span><strong>{unresolved.length - contradicted}</strong></li>
             <li className="contradicted"><span>Mâu thuẫn</span><strong>{contradicted}</strong></li>
           </ul>
           {!unresolved.length && <p className="evidence-all-supported">
-            Mọi khẳng định trong báo cáo đều có bằng chứng hỗ trợ.
+            {acceptedCount > 0
+              ? `Mọi khẳng định cần đối chiếu đều có bằng chứng; ${acceptedCount} ý hiển nhiên đã được Bé Lứt chấp nhận không cần trích nguồn.`
+              : "Mọi khẳng định trong báo cáo đều có bằng chứng hỗ trợ."}
           </p>}
           <div
             className="claim-filters"
@@ -250,7 +265,7 @@ export default function EvidenceInspector({
             <h3 aria-live="polite">{claim.text}</h3>
             <div className="evidence-badges">
               <span className={"evidence-verdict " + claimVerdict}>
-                {claimVerdict === "supported" ? (
+                {claimVerdict === "supported" || claimVerdict === "accepted" ? (
                   <CheckCircle2 size={15} aria-hidden="true" />
                 ) : (
                   <CircleAlert size={15} aria-hidden="true" />
@@ -263,6 +278,11 @@ export default function EvidenceInspector({
                 </span>
               )}
             </div>
+            {claim.supervisorAccepted && claim.supervisorAcceptReason && (
+              <p className="evidence-accepted-note">
+                <strong>Bé Lứt:</strong> {claim.supervisorAcceptReason}
+              </p>
+            )}
             {claim.explanation && <ClampText className="evidence-explanation">{claim.explanation}</ClampText>}
             {claim.checked && <p className="evidence-caption">{claim.reused
               ? 'Giữ kết quả còn hiệu lực: nội dung, ngữ cảnh và bộ nguồn không thay đổi.'

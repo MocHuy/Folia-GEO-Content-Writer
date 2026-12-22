@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import type { Article, Status } from "./types";
-import { articleStateLabel, wordpressLabel } from "./features/articles/state";
+import { articleStateLabel, isClaimResolved, wordpressLabel } from "./features/articles/state";
 
 export const statusLabels: Record<Status, string> = {
   draft: "Bản nháp",
@@ -219,9 +219,7 @@ export function verificationLabel(article: Article) {
     : article.claims.length;
   const unresolved = article.summaryOnly && article.claimSummary
     ? article.claimSummary.unverifiable + article.claimSummary.contradicted
-    : article.claims.filter(
-        (claim) => !claim.checked || claim.verdict !== "supported",
-      ).length;
+    : article.claims.filter((claim) => !isClaimResolved(claim)).length;
   if (unresolved) return `${unresolved} câu cần đối chiếu bằng chứng`;
   if (article.approvalReasons?.length) return "Cần kiểm tra lại điều kiện duyệt";
   if (!totalClaims) return "Chưa có khẳng định";
@@ -274,9 +272,7 @@ export function ArticleTable({
             const isFailed = article.status === "failed";
             const unresolvedCount = article.summaryOnly && article.claimSummary
               ? article.claimSummary.unverifiable + article.claimSummary.contradicted
-              : article.claims.filter(
-                  (claim) => !claim.checked || claim.verdict !== "supported",
-                ).length;
+              : article.claims.filter((claim) => !isClaimResolved(claim)).length;
             const hasIssues = unresolvedCount > 0;
             const isSelected = Boolean(onSelect && selectedId === article.id);
             return (

@@ -116,8 +116,8 @@ def attach(article, source, original_url=None, kind='external_source'):
             if previous:
                 row['selectedSource'] = copy.deepcopy(previous)
         row.update(candidateSource=copy.deepcopy(source), candidateSnapshotId=source['snapshotId'])
-        from .source_management import warning
-        warning(article, row.get('domain'), 'Đã tìm thấy phiên bản nguồn mới; phiên bản đang dùng được giữ nguyên.')
+        # The pinned selectedSource and citations remain unchanged until the user explicitly adopts
+        # the candidate snapshot; do not invalidate verification or raise a source-changed banner.
         return row
     row.pop('removedAt', None)
     row.pop('candidateSource', None)

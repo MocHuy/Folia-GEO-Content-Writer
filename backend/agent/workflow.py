@@ -525,23 +525,38 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 system = request['system']
                 if request['name'] in {'research_relevance', 'research_candidate_relevance', 'research_answer'}:
                     from .context_manager import compact_brand_summary
-                    from backend.domains.knowledge.source_relation import should_fetch_competitors
+                    from backend.domains.knowledge.source_relation import brand_terms, _term_hits, should_fetch_competitors
                     payload['brandContext'] = compact_brand_summary(brand)
                     want_competitors = should_fetch_competitors(topic, intent=a.get('intent', 'informational'), brand=brand)
-                    competitor_rule = (
-                        'Include at least 3 distinct "brand" sources and at least 3 distinct "competitor" sources '
-                        '(providing concrete technical or market context for objective comparison) when relevant chunks exist. '
-                        if want_competitors else
-                        'Prioritize diverse "brand" sources (across multiple independent domains, aiming for at least 3 distinct sources) '
-                        'and authoritative technical references; avoid unrelated competitor PR fluff. '
+                    prompt_texts = ' '.join(
+                        [topic, *[p.get('text', '') for p in (a.get('targetPrompts') or ()) if isinstance(p, dict)]]
                     )
+                    topic_mentions_brand = bool(brand and _term_hits(prompt_texts, brand_terms(brand)) > 0)
+                    if want_competitors:
+                        scope_rule = (
+                            'Include at least 3 distinct "brand" sources and at least 3 distinct "competitor" sources '
+                            '(providing concrete technical or market context for objective comparison) when relevant chunks exist. '
+                        )
+                    elif topic_mentions_brand:
+                        scope_rule = (
+                            'Prioritize diverse "brand" sources (across multiple independent domains, aiming for at least 3 distinct sources) '
+                            'and authoritative technical references; avoid unrelated competitor PR fluff. '
+                        )
+                    else:
+                        scope_rule = (
+                            'The research question is a GENERAL topic/category question and does NOT ask exclusively about the newsroom brand. '
+                            'Do NOT reject a relevant source merely because it does not mention the newsroom brand or discusses a general category / another reputable example. '
+                            'For general practice, grouping, or classification questions, complementary reputable sources covering the underlying categories and typical assortment/usage patterns '
+                            'can together adequately answer the question even when no single page states an arbitrary pack count (e.g. a specific number of flavors). '
+                        )
                     system += ('\nbrandContext is internal context for interpreting the field, audience, '
-                               'brand and competitors. It is not evidence that a chunk answers a question. '
+                               'brand and competitors. It is not evidence that a chunk answers a question, '
+                               'and MUST NOT be used to invent a brand-specific requirement when the question itself is general. '
                                'Chunks may carry `sourceRelation`: "brand" (directly about the newsroom brand), '
                                '"competitor" (about declared competitors), or "general". '
-                               + competitor_rule +
+                               + scope_rule +
                                'Prefer multiple independent domains rather than concentrating all chunks on one retailer site. '
-                               'Still strictly reject pure unrelated off-topic lifestyle/discount news, spam, or toxic content. '
+                               'Still strictly reject pure unrelated off-topic lifestyle/discount news, spam, wrong subject/domain, or toxic content. '
                                'Write user-facing explanations in Vietnamese; keep JSON keys unchanged.')
                 node = ('research-relevance' if request['name'] in {'research_relevance', 'research_candidate_relevance'}
                         else 'research-answer' if request['name'] == 'research_answer'
@@ -730,8 +745,14 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                               for source in research['sources']],
             points=[source_point(source, stored_ids) for source in research['sources']])
         if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
+            web_res = a.get('webResearch') or {}
+            is_interrupted = (
+                web_res.get('stopReason') == 'time_budget_exhausted'
+                or web_res.get('discoveryStatus') == 'incomplete_fetch'
+            )
             if (isinstance(research_client, ResearchService)
-                    and can_attempt_research_recovery(a, research, a.get('webResearch'), remaining_calls=limit - non_stage_calls(a))):
+                    and (is_interrupted or research_client.store is not None)
+                    and can_attempt_research_recovery(a, research, web_res, remaining_calls=limit - non_stage_calls(a))):
                 sup = ensure_supervisor(a)
                 sup['researchRecoveries'] = sup.get('researchRecoveries', 0) + 1
                 missing_q = research.get('missingQuestions') or [topic]

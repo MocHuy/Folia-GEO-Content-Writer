@@ -267,7 +267,7 @@ class ResearchService:
                  reason=report['reason'], sourceCredibility=report)
         return rerank_pool(result, reports)
 
-    def retrieve(self, sources, query, brand=None, top_k=16, max_sources=8, *, questions=None, client=None, intent='informational', on_event=None):
+    def retrieve(self, sources, query, brand=None, top_k=16, max_sources=8, *, questions=None, client=None, intent='informational', on_event=None, retrieval_query=None, priority_source_ids=None):
         """Tenant-bound ingestion retrieval. Unbound callers use a private transient index."""
         from .hybrid import retrieve
         scope = getattr(self.store, 'newsroom_id', 'default')
@@ -289,7 +289,53 @@ class ResearchService:
         max_per_domain = 2 if (brand and len(distinct_web_domains) >= 2) else None
         relation_rank = {'brand': 0, 'competitor': 1 if include_competitors else 2, 'general': 2 if include_competitors else 1}
         objectives = list(questions or [query])
-        pools = [retrieve(sources, question, brand, 8, 8, db_path=self.store) for question in objectives]
+        per_q_k = 16 if len(objectives) == 1 else 8
+        per_q_sources = 12 if len(objectives) == 1 else 8
+        priority_ids = set(priority_source_ids or ())
+        pools = []
+        for question in objectives:
+            q_lookup = retrieval_query if (retrieval_query and len(objectives) == 1) else question
+            pool = retrieve(sources, q_lookup, brand, per_q_k, per_q_sources, db_path=self.store)
+            # Guarantee freshly fetched pages from this search run are evaluated by Bé Bắp
+            # instead of being buried unseen behind dozens of older newsroom sources.
+            if priority_ids:
+                present_sids = {c['sourceId'] for c in pool.get('chunks', [])}
+                missed_fresh = [s for s in sources if s['id'] in priority_ids and s['id'] not in present_sids]
+                if missed_fresh:
+                    fresh_pool = retrieve(
+                        missed_fresh, q_lookup, brand,
+                        top_k=min(12, len(missed_fresh) * 2), max_sources=len(missed_fresh), db_path=self.store,
+                    )
+                    fresh_chunks = []
+                    seen_fresh_sids = set()
+                    for chunk in fresh_pool.get('chunks', []):
+                        if chunk['sourceId'] not in seen_fresh_sids:
+                            seen_fresh_sids.add(chunk['sourceId'])
+                            fresh_chunks.append(chunk)
+                            if len(fresh_chunks) >= 5:
+                                break
+                    if fresh_chunks:
+                        existing = list(pool.get('chunks', []))
+                        # Keep at most 2 chunks per older source if we need room for fresh pages.
+                        trimmed, per_src_count = [], {}
+                        for chunk in existing:
+                            sid = chunk['sourceId']
+                            limit_here = 2 if sid not in priority_ids else 3
+                            if per_src_count.get(sid, 0) < limit_here:
+                                trimmed.append(chunk)
+                                per_src_count[sid] = per_src_count.get(sid, 0) + 1
+                        budget_old = max(0, per_q_k - len(fresh_chunks))
+                        merged_chunks = trimmed[:budget_old] + fresh_chunks
+                        merged_sids = {c['sourceId'] for c in merged_chunks}
+                        source_map = {s['id']: s for s in pool.get('sources', [])}
+                        for s in fresh_pool.get('sources', []):
+                            source_map.setdefault(s['id'], s)
+                        pool = {
+                            **pool,
+                            'chunks': merged_chunks,
+                            'sources': [source_map[sid] for sid in merged_sids if sid in source_map],
+                        }
+            pools.append(pool)
         # Judge answer relevance before spending credibility calls or ranking quality.
         relevant_pools = []
         for pool, question in zip(pools, objectives):
@@ -300,12 +346,12 @@ class ResearchService:
                     for c in pool['chunks']]}
             try:
                 judgment = select_fast(pool, [question], client or self.client,
-                                       max_sources=8, top_k=8)
+                                       max_sources=per_q_sources, top_k=per_q_k)
             except ProviderError as error:
                 if error.code != 'relevance_response':
                     raise
                 judgment = accept_evidence(pool, [question], client or self.client,
-                                           max_sources=8, top_k=8, batch_size=32)
+                                           max_sources=per_q_sources, top_k=per_q_k, batch_size=32)
             accepted = {item['chunkId'] for item in judgment['relevanceTrace'] if item['accepted']}
             chunks = [chunk for chunk in pool['chunks'] if chunk['id'] in accepted]
             source_ids = {chunk['sourceId'] for chunk in chunks}
@@ -602,8 +648,19 @@ class ResearchService:
                 break
         phase_timings['searchFetchMs'] += round((time.monotonic() - fetch_started) * 1000)
         retrieval_query = topic
+        retrieval_hint = (
+            ' '.join(dict.fromkeys([topic, *queries[:3]]))[:500]
+            if skip_brand_queries and queries else None
+        )
+        def run_retrieve():
+            fresh_ids = {s['id'] for s in all_sources.values()}
+            return self.retrieve(
+                sources, retrieval_query, brand=brand, questions=questions, client=client,
+                intent=intent, on_event=on_event, retrieval_query=retrieval_hint,
+                priority_source_ids=fresh_ids,
+            )
         ret_started = time.monotonic()
-        result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent, on_event=on_event)
+        result = run_retrieve()
         phase_timings['retrievalMs'] += round((time.monotonic() - ret_started) * 1000)
         if result is not None and on_selection:
             on_selection(result, list(all_sources.values()))
@@ -633,7 +690,7 @@ class ResearchService:
                     if collection_ready():
                         break
                 if supplements:
-                    result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent, on_event=on_event)
+                    result = run_retrieve()
                     if on_selection:
                         on_selection(result, list(all_sources.values()))
         while (can_follow_up and result and (self.domains if free_discovery else primary)
@@ -665,7 +722,7 @@ class ResearchService:
                     break
                 attempted.add(followup)
                 queries.append(followup)
-                result = self.retrieve(sources, retrieval_query, brand=brand, questions=questions, client=client, intent=intent, on_event=on_event)
+                result = run_retrieve()
                 emit(on_event, 'coverage', 'complete', 'Đã đánh giá bằng chứng sau truy vấn bổ sung.',
                      coverage=result['coverage'], missingQuestions=result['missingQuestions'], searched=searches)
                 if on_selection:

@@ -27,7 +27,7 @@ import PassageComment, {
 } from "./PassageComment";
 import { AgentDocumentMark } from "./AgentDocumentMark";
 import { agentByNode, articleAgents, type ArticleAgent } from "./articleAgents";
-import { readyToReview, waitingForReview } from "./state";
+import { isClaimResolved, readyToReview, waitingForReview } from "./state";
 import ArticleActivity from "./ArticleActivity";
 import ArticleToolsDrawer from "./ArticleToolsDrawer";
 import { useMobileViewport } from "../dashboard/useMobileDrawer";
@@ -264,9 +264,7 @@ export default function ArticleDetail({
   const canResumeEditor = live && article.status === 'failed' && article.stageIndex === 2 &&
     article.lastFailure?.stage === 'editor' && !!article.writerContractVersion &&
     !!article.content.length && !!article.evidenceSources?.length;
-  const unresolved = article.claims.filter(
-    (claim) => !claim.checked || claim.verdict !== "supported",
-  );
+  const unresolved = article.claims.filter((claim) => !isClaimResolved(claim));
   const activeClaim =
     article.claims.find((claim) => claim.id === selectedClaimId) ||
     unresolved[0] ||

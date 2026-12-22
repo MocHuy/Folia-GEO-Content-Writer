@@ -91,13 +91,20 @@ def article_view(article, live_activity=None):
 
 
 def _claim_summary(claims):
-    total = len(claims or [])
-    supported = sum(1 for c in (claims or []) if c.get("checked") and c.get("verdict") == "supported")
-    contradicted = sum(1 for c in (claims or []) if c.get("checked") and c.get("verdict") == "contradicted")
-    unverifiable = total - supported - contradicted
+    from ..agent.supervisor import is_valid_supervisor_accepted_claim
+    items = claims or []
+    total = len(items)
+    supported = sum(1 for c in items if c.get("checked") and c.get("verdict") == "supported")
+    accepted = sum(
+        1 for c in items
+        if c.get("checked") and c.get("verdict") != "supported" and is_valid_supervisor_accepted_claim(c, items)
+    )
+    contradicted = sum(1 for c in items if c.get("checked") and c.get("verdict") == "contradicted")
+    unverifiable = max(0, total - supported - accepted - contradicted)
     return {
         "total": total,
         "supported": supported,
+        "accepted": accepted,
         "unverifiable": unverifiable,
         "contradicted": contradicted,
     }

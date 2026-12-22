@@ -180,6 +180,9 @@ export interface Claim {
   sourceId: string | null;
   quote: string;
   checked?: boolean;
+  supervisorAccepted?: boolean;
+  supervisorAcceptReason?: string | null;
+  supervisorAcceptedAt?: string | null;
   explanation?: string;
   evidenceAssessment?: {
     method: string;
@@ -472,7 +475,7 @@ export interface Article {
     approvalReasonsCount: number;
   };
   sectionCount?: number;
-  claimSummary?: { total: number; supported: number; unverifiable: number; contradicted: number };
+  claimSummary?: { total: number; supported: number; accepted?: number; unverifiable: number; contradicted: number };
   traceCount?: number;
   queuePosition?: number | null;
   sourceIds: string[];
@@ -673,7 +676,7 @@ export interface ArticleProgress {
   contentChanged?: boolean;
   wordCount?: number;
   sectionCount?: number;
-  claimSummary?: { total: number; supported: number; unverifiable: number; contradicted: number };
+  claimSummary?: { total: number; supported: number; accepted?: number; unverifiable: number; contradicted: number };
   lastError?: string | null;
   lastFailure?: Article["lastFailure"];
   supervisor?: Article["supervisor"];

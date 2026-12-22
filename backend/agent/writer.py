@@ -31,7 +31,7 @@ def model_context(article, node):
     if editor:
         editor['items'] = [item for item in editor.get('items', []) if not item['passed']]
     claims = [{key: copy.deepcopy(claim[key]) for key in ['id', 'text', 'verdict', 'explanation', 'action', 'location', 'abstainReason', 'evidenceAssessment', 'suggestedCorrection'] if key in claim}
-              for claim in article.get('claims', []) if claim.get('verdict') != 'supported']
+              for claim in article.get('claims', []) if claim.get('verdict') != 'supported' and not claim.get('supervisorAccepted')]
     continuity = {'goal': {'topic': article['title'], 'intent': article.get('intent', 'informational'),
                            'target_prompt_ids': [p['id'] for p in article.get('targetPrompts', [])]},
                   'constraints': {'brandHash': digest(article.get('brandSnapshot', {})), 'evidenceHash': evidence_hash(article),
@@ -106,7 +106,9 @@ def outline_article(article, call, *, topic=None, observe=None):
             'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
             'primary_keyword PHẢI xuất hiện nguyên cụm liền nhau (exact substring, không phân biệt hoa thường) trong title (tối đa 70 ký tự), meta_description và sections[0].heading. Giữ cả liên từ trong cụm, ví dụ "bền bỉ và chống va đập". '
             'Không dùng em dash (U+2014) hoặc en dash (U+2013); dùng dấu phẩy, hai chấm hoặc tách câu. '
-            'Không yêu cầu số liệu khi evidence không có số liệu. '
+            'Không yêu cầu số liệu khi evidence không có số liệu. Khi numeric_data_available=false, KHÔNG đưa chữ số '
+            '(như số lượng vị/gói, nhiệt độ, thời gian) vào title, heading, answer_first, points hay câu hỏi FAQ '
+            'trừ khi con số đó đã xuất hiện nguyên văn trong chủ đề gốc (topic). '
             'Khi nguồn đưa khoảng số liệu khác nhau, chỉ đặt chúng cạnh nhau khi nêu rõ model, điều kiện đo '
             'và giới hạn; không tự tạo nhóm sản phẩm để hợp thức hóa khác biệt. '
             'Section ID ổn định, không dùng tiền tố faq-.\n' + skills,
@@ -114,6 +116,7 @@ def outline_article(article, call, *, topic=None, observe=None):
              'keyword': article['keyword'] if len(str(article.get('keyword') or '')) <= 50 else '',
              'intent': article.get('intent', 'informational'),
              'brand': article['brandSnapshot'],
+             'numeric_data_available': has_numeric_evidence(article.get('evidenceSources', [])),
              'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
             OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
     except ProviderError as error:
@@ -294,7 +297,7 @@ def repair_sections(article):
     locations = [item.get('location', 'article') for item in (article.get('writerFeedback') or {}).get('items', [])
                  if not item['passed']]
     locations += [(c.get('location') or {}).get('path', 'article') for c in article.get('claims', [])
-                  if c.get('verdict') != 'supported']
+                  if c.get('verdict') != 'supported' and not c.get('supervisorAccepted')]
     locations += [i.get('location', 'article') for i in (article.get('writerValidation') or {}).get('issues', [])
                   if i.get('severity') == 'error']
     selected = set()
@@ -369,7 +372,10 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'Không biến các khoảng số liệu khác nhau thành hai loại sản phẩm tưởng tượng. '
         'Phân biệt cùng model, bật/tắt ANC, một lần sạc và tổng kèm hộp; '
         'nếu chưa giải thích được khác biệt thì nêu giới hạn từng nguồn hoặc bỏ kết luận chung. '
-        'Không lặp nguyên câu giữa đoạn văn, answer_first và danh sách. '
+        'Không lặp nguyên câu giữa đoạn văn, answer_first và danh sách (list chỉ tóm gọn khác cách diễn đạt). '
+        'KHÔNG tự ghép "<Tên thương hiệu> gợi ý..." hoặc "<Tên thương hiệu> khuyên..." cho lời khuyên chung không có trong nguồn web; '
+        'hãy viết trung tính kèm trích dẫn nguồn web. '
+        'Khi lập bảng so sánh từ nguồn, PHẢI diễn đạt lại ngắn gọn bằng câu chữ mới, tuyệt đối không chép nguyên văn cả bảng hay câu dài từ nguồn (giữ 8-gram dưới 5%). '
         'excerpt là bản tóm tắt viết riêng, không chép nguyên câu từ đoạn mở đầu hay answer_first. '
         'Khi chỉ dựa vào hồ sơ thương hiệu, ghi “Theo hồ sơ thương hiệu”, nêu tên bộ hoặc sản phẩm và '
         'thành phần có trong description hoặc products.detail. Không dùng hồ sơ để chứng minh số liệu '
@@ -403,6 +409,13 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         batch_size = 2
 
     repair_claims = context['feedback']['claims']
+    allowed_numeric_texts = [
+        article.get('requestedTopic', ''),
+        *(p.get('text', '') for p in article.get('targetPrompts', []) if isinstance(p, dict)),
+        outline.get('title', ''),
+        *(s.get('heading', '') for s in outline.get('sections', [])),
+        *(f.get('question', '') for f in outline.get('faq', [])),
+    ]
     from .writer_contracts import forbidden_numeric_summary
     if not batch_size or batch_size >= len(all_sections):
         full_forbidden = forbidden_numeric_summary(repair_claims)
@@ -441,8 +454,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
              'location_map': previous['locations'] if previous else {},
              'feedback': full_feedback},
             draft_request_schema(outline, sources), 'geo_draft', 10000,
-            validate_output=lambda value: expand_draft(value, outline, sources, repair_claims))
-        raw = expand_draft(raw, outline, sources, repair_claims)
+            validate_output=lambda value: expand_draft(value, outline, sources, repair_claims, allowed_texts=allowed_numeric_texts))
+        raw = expand_draft(raw, outline, sources, repair_claims, allowed_texts=allowed_numeric_texts)
     else:
         num_sections = len(all_sections)
         section_batches = [all_sections[i:i + batch_size] for i in range(0, num_sections, batch_size)]
@@ -537,7 +550,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 batch_payload['feedback']['forbidden_unsupported_numbers'] = batch_forbidden
 
             def validate_batch(value):
-                validate_source_limits(value, sources)
+                validate_source_limits(value, sources, allowed_texts=allowed_numeric_texts)
                 validate_numeric_repair(value, sources, owned_claims)
                 validate_excerpt_is_summary(value, all_sections[0]['id'])
                 expand_sections(value, batch_sections)
