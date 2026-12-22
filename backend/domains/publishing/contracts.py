@@ -98,7 +98,13 @@ def normalize_editor_review(report, article=None):
     return result
 
 
-def editor_gate_errors(report, article, revision_id, allow_fixture=False):
+def _brand_without_schema_profile(brand):
+    if not isinstance(brand, dict):
+        return None
+    return {k: v for k, v in brand.items() if k != 'schemaProfile'}
+
+
+def editor_gate_errors(report, article, revision_id, allow_fixture=False, *, brand=None):
     try:
         checked = normalize_editor_review(report, article)
     except ApiError as error:
@@ -109,7 +115,18 @@ def editor_gate_errors(report, article, revision_id, allow_fixture=False):
         errors.append('Không dùng Editor fixture cho bài AI/xuất bản thật.')
     if checked['contractVersion'] == 1 and not fixture:
         errors.append('Editor summary v1 chưa có checklist toàn bài; cần báo cáo v2.')
-    if (checked['revisionId'] != revision_id or checked['contentHash'] != content_hash(article)
+    valid_revisions = {revision_id}
+    if isinstance(brand, dict):
+        # schemaProfile only governs JSON-LD author/publisher metadata; configuring or updating it
+        # must not invalidate a passing editorial review of unchanged article/editorial brand content.
+        editorial_brand = _brand_without_schema_profile(brand)
+        if 'schemaProfile' in brand:
+            valid_revisions.add(revision_data(article, editorial_brand)['revisionId'])
+        snapshot_brand = article.get('brandSnapshot')
+        if (isinstance(snapshot_brand, dict)
+                and _brand_without_schema_profile(snapshot_brand) == editorial_brand):
+            valid_revisions.add(revision_data(article, snapshot_brand)['revisionId'])
+    if (checked['revisionId'] not in valid_revisions or checked['contentHash'] != content_hash(article)
             or checked['verdict'] != 'pass' or checked['compliance'] is not True or checked['score'] < 80):
         errors.append('EditorReview chưa đạt hoặc không thuộc revision/hash hiện tại.')
     return errors

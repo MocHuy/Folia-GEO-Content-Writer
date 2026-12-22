@@ -133,8 +133,117 @@ function jobTone(state: string) {
   return state === "cancelled" ? "neutral" : "waiting";
 }
 
+type PublicationBundle = {
+  submission: Submission;
+  config: Config;
+  schema: SchemaResult;
+  jobs: Job[];
+  profile: Profile;
+  connection: Connection;
+};
+
+type NewsroomPubCacheEntry = {
+  config: Config;
+  connection: Connection;
+  profile: Profile;
+};
+
+type ArticlePubCacheEntry = {
+  submission: Submission;
+  schema: SchemaResult;
+  jobs: Job[];
+};
+
+const newsroomPubCache = new Map<string, NewsroomPubCacheEntry>();
+const articlePubCache = new Map<string, ArticlePubCacheEntry>();
+const inflightPrefetches = new Map<string, Promise<PublicationBundle>>();
+
+if (typeof window !== "undefined") {
+  window.addEventListener("folio:wordpress-updated", () => {
+    newsroomPubCache.clear();
+    articlePubCache.clear();
+  });
+}
+
+function pubNewsroomKey(newsroomId?: string) {
+  return newsroomId || "__default__";
+}
+
+function pubArticleKey(
+  article: Pick<Article, "id" | "contentVersion" | "contentHash">,
+  newsroomId?: string,
+) {
+  return `${pubNewsroomKey(newsroomId)}:${article.id}:${article.contentVersion ?? 0}:${article.contentHash ?? ""}`;
+}
+
+async function fetchPublicationBundle(articleId: string): Promise<PublicationBundle> {
+  const base = `/articles/${encodeURIComponent(articleId)}`;
+  try {
+    const bundle = await api<PublicationBundle>(`${base}/publication-state`);
+    if (bundle && bundle.submission && bundle.config && bundle.connection) {
+      return bundle;
+    }
+  } catch {
+    // Fall back to individual endpoints if backend does not serve the combined route.
+  }
+  const [submission, config, schema, pubJobs, profile, connection] = await Promise.all([
+    api<Submission>(`${base}/submission`),
+    api<Config>("/wordpress/publication-config"),
+    api<SchemaResult>(`${base}/schema`),
+    api<{ items: Job[] }>(`${base}/publication`),
+    api<Profile>("/brand/schema-profile"),
+    api<Connection>("/wordpress"),
+  ]);
+  return {
+    submission,
+    config,
+    schema,
+    jobs: pubJobs.items,
+    profile,
+    connection,
+  };
+}
+
+function storePublicationBundle(
+  article: Pick<Article, "id" | "contentVersion" | "contentHash">,
+  newsroomId: string | undefined,
+  bundle: PublicationBundle,
+) {
+  newsroomPubCache.set(pubNewsroomKey(newsroomId), {
+    config: bundle.config,
+    connection: bundle.connection,
+    profile: bundle.profile,
+  });
+  articlePubCache.set(pubArticleKey(article, newsroomId), {
+    submission: bundle.submission,
+    schema: bundle.schema,
+    jobs: bundle.jobs,
+  });
+}
+
+export function prefetchPublicationState(
+  article: Pick<Article, "id" | "contentVersion" | "contentHash">,
+  newsroomId?: string,
+) {
+  const key = pubArticleKey(article, newsroomId);
+  if (inflightPrefetches.has(key)) return;
+  const req = fetchPublicationBundle(article.id)
+    .then((bundle) => {
+      if (Array.isArray(bundle.submission.contentGateReasons)) {
+        storePublicationBundle(article, newsroomId, bundle);
+      }
+      return bundle;
+    })
+    .finally(() => {
+      inflightPrefetches.delete(key);
+    });
+  inflightPrefetches.set(key, req);
+  void req.catch(() => {});
+}
+
 export default function PublicationPanel({
   article,
+  newsroomId,
   brandName,
   role,
   canPublish,
@@ -143,27 +252,36 @@ export default function PublicationPanel({
   notify,
   onOpenSettings,
   onOpenReview,
+  onBackToArticle,
 }: {
   article: Article;
+  newsroomId?: string;
   brandName?: string;
   role: Role;
   canPublish?: boolean;
   onOpenSettings: () => void;
   onOpenReview: () => void;
+  onBackToArticle?: () => void;
   connected: boolean;
   refresh: () => Promise<void>;
   notify?: (message: string) => void;
 }) {
-  const [submission, setSubmission] = useState<Submission | null>(null);
-  const [config, setConfig] = useState<Config | null>(null);
-  const [connection, setConnection] = useState<Connection | null>(null);
+  const cachedRoom = newsroomPubCache.get(pubNewsroomKey(newsroomId));
+  const cachedArticle = articlePubCache.get(pubArticleKey(article, newsroomId));
+  const [submission, setSubmission] = useState<Submission | null>(
+    () => cachedArticle?.submission ?? null,
+  );
+  const [config, setConfig] = useState<Config | null>(() => cachedRoom?.config ?? null);
+  const [connection, setConnection] = useState<Connection | null>(
+    () => cachedRoom?.connection ?? null,
+  );
   const mayConfirm = canPublish ?? role === "reviewer";
   const mayExecute = canPublish ?? (role === "writer" || role === "reviewer");
   const mayPrepare = role === "writer" || role === "owner" || canPublish === true;
   const canConfigureSite = role === "owner" || role === "admin";
-  const [schema, setSchema] = useState<SchemaResult | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [profile, setProfile] = useState<Profile>({});
+  const [schema, setSchema] = useState<SchemaResult | null>(() => cachedArticle?.schema ?? null);
+  const [jobs, setJobs] = useState<Job[]>(() => cachedArticle?.jobs ?? []);
+  const [profile, setProfile] = useState<Profile>(() => cachedRoom?.profile ?? {});
   const [author, setAuthor] = useState("");
   const [publisher, setPublisher] = useState("");
   const [profilePrefilled, setProfilePrefilled] = useState(false);
@@ -205,30 +323,28 @@ export default function PublicationPanel({
       if (inFlight.current && !force) return inFlight.current;
       const currentMount = mountId.current;
       const sequence = ++loadSequence.current;
+      const articleCacheKey = pubArticleKey(article, newsroomId);
       const task = (async () => {
-        const [s, c, m, j, p, w] = await Promise.all([
-          api<Submission>(`${base}/submission`),
-          api<Config>("/wordpress/publication-config"),
-          api<SchemaResult>(`${base}/schema`),
-          api<{ items: Job[] }>(`${base}/publication`),
-          api<Profile>("/brand/schema-profile"),
-          api<Connection>("/wordpress"),
-        ]);
+        const pendingPrefetch = !force ? inflightPrefetches.get(articleCacheKey) : undefined;
+        const bundle = await (pendingPrefetch ?? fetchPublicationBundle(article.id));
         if (currentMount !== mountId.current || sequence !== loadSequence.current) return;
+        const { submission: s, config: c, schema: m, jobs: items, profile: p, connection: w } =
+          bundle;
         if (!Array.isArray(s.contentGateReasons))
           throw new Error(
             "Backend đang dùng phiên bản cũ. Khởi động lại backend để nạp luồng duyệt mới.",
           );
+        storePublicationBundle(article, newsroomId, bundle);
         setSubmission(s);
         setConfig(c);
         setConnection(w);
         setSchema(m);
-        setJobs(j.items);
+        setJobs(items);
         setProfile(p);
         setLoadError("");
         hasActiveJobRef.current =
           (!!s.submissionId && !s.contentApproved) ||
-          j.items.some(
+          items.some(
             (item) =>
               item.state === "running" ||
               item.state === "queued" ||
@@ -242,7 +358,7 @@ export default function PublicationPanel({
         if (inFlight.current === task) inFlight.current = null;
       }
     },
-    [base],
+    [article.id, article.contentVersion, article.contentHash, newsroomId],
   );
 
   useEffect(() => {
@@ -268,13 +384,15 @@ export default function PublicationPanel({
       }, delay);
     };
 
-    void load(true)
+    void load(false)
       .catch((e) => {
         if (!stopped && activeMount === mountId.current) setLoadError((e as Error).message);
       })
       .finally(scheduleNext);
 
     const onUpdated = () => {
+      newsroomPubCache.clear();
+      articlePubCache.clear();
       void load(true).catch((e) => {
         if (!stopped && activeMount === mountId.current) setLoadError((e as Error).message);
       });
@@ -299,24 +417,34 @@ export default function PublicationPanel({
     }
   }, [profile.author?.name, profile.publisher?.name, brandName, profilePrefilled, submission]);
 
-  async function mutate(path: string, body: unknown, method = "POST", successToast?: string) {
-    if (gate.current || !connected || loadError) return;
+  async function mutate<T = unknown>(
+    path: string,
+    body: unknown,
+    method = "POST",
+    successToast?: string,
+  ): Promise<T | undefined> {
+    if (gate.current || !connected || loadError) return undefined;
     gate.current = true;
     setBusy(true);
     setError("");
     try {
-      if (method === "PUT") await api(path, { method, body: JSON.stringify(body) });
-      else if (path.endsWith("/reconcile")) {
+      let response: T | undefined;
+      if (method === "PUT") {
+        response = await api<T>(path, { method, body: JSON.stringify(body) });
+      } else if (path.endsWith("/reconcile")) {
         const job = await post<Job>(path, body);
         setReconciliation(job.reconcileReason ? { id: job.id, reason: job.reconcileReason } : null);
-      } else await post(path, body);
+        response = job as unknown as T;
+      } else {
+        response = await post<T>(path, body);
+      }
       requestKey.current = null;
       await load(true);
       setApprovalConfirm(null);
       setConfirm(null);
       await refresh();
       if (successToast) notify?.(successToast);
-      return true;
+      return (response ?? (true as unknown as T));
     } catch (e) {
       setError((e as Error).message);
       // Reload authoritative state after an ambiguous HTTP response. Never auto-execute.
@@ -325,6 +453,7 @@ export default function PublicationPanel({
       } catch {
         /* keep the original error visible */
       }
+      return undefined;
     } finally {
       gate.current = false;
       setBusy(false);
@@ -403,7 +532,11 @@ export default function PublicationPanel({
   const updating = !!savedId && latestResult?.result?.status === "publish";
   const remoteId = remoteIdInput ?? savedId;
 
-  const propose = async (operation: string, targetId = savedId) => {
+  const propose = async (
+    operation: string,
+    targetId = savedId,
+    options?: { openConfirm?: boolean },
+  ) => {
     if (!submission || !config?.site) return;
     const payload = {
       revisionId: submission.revisionId,
@@ -416,14 +549,26 @@ export default function PublicationPanel({
     if (requestKey.current?.fingerprint !== fingerprint) {
       requestKey.current = { fingerprint, id: crypto.randomUUID() };
     }
-    await mutate(
+    const created = await mutate<Job>(
       `${base}/publication`,
       { ...payload, requestId: requestKey.current.id },
       "POST",
       operation === "draft"
         ? "Đã tạo yêu cầu lưu bản nháp."
-        : "Hãy kiểm tra website và xác nhận trước khi gửi.",
+        : options?.openConfirm
+          ? undefined
+          : "Hãy kiểm tra website và xác nhận trước khi gửi.",
     );
+    if (
+      options?.openConfirm &&
+      mayConfirm &&
+      created &&
+      typeof created === "object" &&
+      created.state === "awaiting_approval"
+    ) {
+      setReason("");
+      setConfirm({ job: created, action: "confirm" });
+    }
   };
 
   const currentSchema = schema?.valid && schema.revisionId === submission?.revisionId;
@@ -445,6 +590,7 @@ export default function PublicationPanel({
           approvalConfirm.site?.url !== draftSite?.url ||
           JSON.stringify(approvalConfirm.warnings) !==
             JSON.stringify(submission?.contentWarnings ?? [])));
+  const missingSchemaProfile = !profile.author || !profile.publisher;
   const draftOutcome = !submission?.contentApproved
     ? null
     : shownDraft?.state === "uncertain"
@@ -454,7 +600,9 @@ export default function PublicationPanel({
         : shownDraft?.state === "succeeded"
           ? "Đã gửi bản nháp WordPress."
           : submission.draftError
-            ? `Chưa gửi bản nháp WordPress: ${submission.draftError}`
+            ? missingSchemaProfile && submission.draftError.includes("JSON-LD")
+              ? "Chưa gửi bản nháp WordPress vì tòa soạn chưa lưu tên tác giả và đơn vị xuất bản. Hãy mở mục Tác giả và đơn vị xuất bản bên trái để bổ sung."
+              : `Chưa gửi bản nháp WordPress: ${submission.draftError}`
             : shownDraft?.state === "queued"
               ? "Bản nháp chưa gửi. Kiểm tra yêu cầu ở bước tiếp theo."
               : shownDraft?.state === "cancelled"
@@ -515,7 +663,6 @@ export default function PublicationPanel({
             ? "Chờ duyệt"
             : "Chưa gửi";
 
-  const missingSchemaProfile = !profile.author || !profile.publisher;
   const contentDone = !!submission?.contentApproved;
   const submitted = !!submission?.submissionId || contentDone;
   const published =
@@ -528,6 +675,7 @@ export default function PublicationPanel({
   const showProfile = () => {
     setActivePreviewDrawer("profile");
     requestAnimationFrame(() => {
+      profilePanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       profilePanelRef.current?.querySelector("input")?.focus({ preventScroll: true });
     });
   };
@@ -574,15 +722,16 @@ export default function PublicationPanel({
       {canConfigureSite ? (
         <>
           <p>
-            Vui lòng xác nhận tên tác giả và đơn vị xuất bản trước khi gửi bài. Bạn chỉ cần làm một
-            lần cho tòa soạn.
+            Tòa soạn chưa lưu tên tác giả và đơn vị xuất bản nên chưa thể tạo dữ liệu đăng bài.
+            Mở mục Tác giả và đơn vị xuất bản ở góc dưới khung xem trước bên trái để bổ sung (chỉ
+            cần làm một lần).
           </p>
           <button className="text-link publication-link" onClick={showProfile}>
-            Kiểm tra thông tin tác giả <ArrowRight size={14} />
+            Mở mục Tác giả và đơn vị xuất bản <ArrowRight size={14} />
           </button>
         </>
       ) : (
-        <p>Nhờ chủ tòa soạn lưu thông tin tác giả và đơn vị xuất bản trước khi đăng.</p>
+        <p>Nhờ chủ tòa soạn lưu thông tin tác giả và đơn vị xuất bản ở góc dưới khung xem trước bên trái trước khi đăng.</p>
       )}
     </div>
   );
@@ -707,7 +856,11 @@ export default function PublicationPanel({
       )}
 
       <div className="publication-columns">
-        <PublicationPreview article={article} author={profile.author?.name || article.author}>
+        <PublicationPreview
+          article={article}
+          author={profile.author?.name || article.author}
+          onBackToArticle={onBackToArticle}
+        >
           <div
             className={`publication-drawer${activePreviewDrawer === "profile" ? " is-open" : ""}`}
             ref={profilePanelRef}
@@ -1107,7 +1260,11 @@ export default function PublicationPanel({
                           <button
                             className="button button-primary"
                             disabled={disabled}
-                            onClick={() => void propose(updating ? "update" : "publish")}
+                            onClick={() =>
+                              void propose(updating ? "update" : "publish", savedId, {
+                                openConfirm: mayConfirm,
+                              })
+                            }
                           >
                             <Send size={16} aria-hidden="true" />{" "}
                             {updating ? "Xem lại trước khi cập nhật" : "Xem lại trước khi đăng"}

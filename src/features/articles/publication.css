@@ -86,6 +86,7 @@
 }
 
 .publication-kicker span:first-child,
+.publication-back-article,
 .publication-copy,
 .publication-panel .publication-link {
   display: inline-flex;
@@ -95,6 +96,12 @@
   max-width: 100%;
   color: var(--accent-ink);
   text-align: start;
+}
+
+.publication-back-article {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
 }
 
 .publication-panel .publication-link svg {

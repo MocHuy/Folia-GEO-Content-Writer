@@ -37,7 +37,7 @@ def evaluate_content_gate(article: dict, brand: dict, revision_id: str, *, edito
         errors.append("Bài chưa có nội dung.")
     errors += article.get("validationIssues", [])
     errors += editor_gate_errors(article.get("editorReview") or {}, article, editor_revision_id or revision_id,
-                                 allow_fixture=article.get("engine") != "ai")
+                                 allow_fixture=article.get("engine") != "ai", brand=brand)
     return list(dict.fromkeys(errors))
 
 
@@ -62,7 +62,7 @@ def evaluate_publication_gate(article: dict, brand: dict, revision_id: str, allo
         errors.append("Xuất bản dữ liệu demo bị tắt; không dùng fixture làm bài AI thật.")
     errors += article.get("validationIssues", [])
     review = article.get("editorReview") or {}
-    editor_errors = editor_gate_errors(review, article, editor_revision_id or revision_id, allow_fixture)
+    editor_errors = editor_gate_errors(review, article, editor_revision_id or revision_id, allow_fixture, brand=brand)
     if editor_errors:
         errors.append("Thiếu EditorReview đạt, hiện hành (score ≥80, compliance=true, đúng revision/hash).")
         errors.extend(editor_errors)

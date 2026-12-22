@@ -35,7 +35,7 @@ class N5API:
     @staticmethod
     def handles(path):
         return path == 'brand/schema-profile' or path.startswith('publication-jobs/') or bool(re.fullmatch(
-            r'articles/[^/]+/(revisions(?:/[^/]+)?|structure|schema|submission|submit|withdraw|decide|publication|audit)', path))
+            r'articles/[^/]+/(revisions(?:/[^/]+)?|structure|schema|submission|submit|withdraw|decide|publication|publication-state|audit)', path))
 
     def article(self, article_id):
         article = next((a for a in self.store.state['articles'] if a['id'] == article_id), None)
@@ -46,14 +46,58 @@ class N5API:
     def current(self, article):
         return revision_data(article, self.store.state['brand'])['revisionId']
 
-    def gate(self, article):
-        return self.publication_gate(article, self.store.state['brand'])
+    def gate(self, article, *, approval=None):
+        return self.publication_gate(article, self.store.state['brand'], approval=approval)
 
-    def publication_gate(self, article, brand):
+    def publication_gate(self, article, brand, *, approval=None):
         revision = revision_data(article, brand)['revisionId']
-        approval = self.matching_approval(article, brand)
+        if approval is None:
+            approval = self.matching_approval(article, brand)
         return publication_reasons(article, brand, revision, self.connection.config.allow_fixture_publish,
                                    editor_revision_id=approval['revisionId'] if approval else None)
+
+    def _submission_view(self, article, user, *, db=None):
+        article_id = article['id']
+        grouped = self.repo.records_by_kinds(('submission', 'content-decision', 'approval-draft-error'), article_id, db=db)
+        records = grouped['submission']
+        approvals = grouped['content-decision']
+        revision = self.current(article)
+        brand = self.store.state['brand']
+        binding = content_binding(article, brand)
+        approved = self.matching_approval(article, brand, approvals=approvals, submissions=records)
+        blockers = self.content_gate(article, approval=approved)
+        submitted = next((item for item in records if item['id'] == article.get('n5SubmissionId')), None)
+        current_submission = bool(submitted and submitted['revisionId'] == revision and submitted['binding'] == binding)
+        internal = (self.internal_approval(approvals, article, revision, binding, blockers)
+                    if article['status'] == 'review' and not article.get('n5ApprovalId') and blockers else None)
+        draft_reports = grouped['approval-draft-error'] if approved and approved.get('draftSite') else []
+        draft_error = next((r['error'] for r in reversed(draft_reports) if r['approvalId'] == approved['id']), None)
+        return {'revisionId': revision, 'submissionId': article.get('n5SubmissionId'),
+                'approvalId': article.get('n5ApprovalId'), 'contentApproved': bool(approved),
+                'internalApprovalId': internal['id'] if internal else None,
+                'canApproveInternally': bool(current_submission and blockers and not article.get('n5ApprovalId')
+                                             and self.can_approve_internally(user, article)),
+                'approvedDraftSite': approved.get('draftSite') if approved else None, 'draftError': draft_error,
+                'contentGateReasons': blockers, 'contentWarnings': [] if blockers else content_warnings(article),
+                'gateReasons': self.publication_gate(article, brand, approval=approved or False),
+                'canSendDraftOnApproval': self.can_send_draft_on_approval(user),
+                'submissions': records, 'decisions': approvals}
+
+    def _config_view(self):
+        try:
+            target = self.posts.target()
+            error = None
+        except ApiError as issue:
+            target, error = None, issue.message
+        return {
+            'site': target,
+            'ready': target is not None,
+            'error': error,
+            'allowFixturePublish': self.connection.config.allow_fixture_publish,
+            'embedJsonld': self.connection.config.embed_jsonld,
+            'editorThreshold': 80,
+            'humanConfirmation': ['publish', 'update', 'delete', 'slug'],
+        }
 
     def content_gate(self, article, *, approval=None):
         return evaluate_content_gate(article, self.store.state['brand'], self.current(article),
@@ -115,14 +159,22 @@ class N5API:
                     profile(brand)
                 except ValueError as error:
                     raise ApiError(400, str(error)) from None
-                previous_profile = self.store.state['brand'].get('schemaProfile')
+                previous_brand = copy.deepcopy(self.store.state['brand'])
+                previous_profile = previous_brand.get('schemaProfile')
                 self.store.state['brand'] = brand
                 if previous_profile != body:
                     # Schema profile only affects JSON-LD author/publisher metadata; never wipe
                     # content verification/editorReview or mutate currently running AI articles.
+                    # Re-bind still-current editorReview revisionId so saving author/publisher
+                    # metadata does not invalidate editorial review of unchanged article content.
                     for article in self.store.state['articles']:
                         if article.get('status') in {'researching', 'writing', 'checking'}:
                             continue
+                        review = article.get('editorReview')
+                        if (isinstance(review, dict)
+                                and review.get('contentHash') == content_hash(article)
+                                and review.get('revisionId') == revision_data(article, previous_brand)['revisionId']):
+                            review['revisionId'] = revision_data(article, brand)['revisionId']
                         article.pop('schemaResult', None)
                 self.store.save()
                 self.repo.audit(user['username'], 'schema-profile', 'changed')
@@ -149,29 +201,26 @@ class N5API:
                     items = self.repo.jobs('wordpress', article_id)
                 return {'items': items}
             if action == 'submission' and method == 'GET':
-                grouped = self.repo.records_by_kinds(('submission', 'content-decision', 'approval-draft-error'), article_id)
-                records = grouped['submission']
-                approvals = grouped['content-decision']
-                revision = self.current(article)
-                binding = content_binding(article, self.store.state['brand'])
-                approved = self.matching_approval(article, self.store.state['brand'], approvals=approvals, submissions=records)
-                blockers = self.content_gate(article, approval=approved)
-                submitted = next((item for item in records if item['id'] == article.get('n5SubmissionId')), None)
-                current_submission = bool(submitted and submitted['revisionId'] == revision and submitted['binding'] == binding)
-                internal = (self.internal_approval(approvals, article, revision, binding, blockers)
-                            if article['status'] == 'review' and not article.get('n5ApprovalId') and blockers else None)
-                draft_reports = grouped['approval-draft-error'] if approved and approved.get('draftSite') else []
-                draft_error = next((r['error'] for r in reversed(draft_reports) if r['approvalId'] == approved['id']), None)
-                return {'revisionId': revision, 'submissionId': article.get('n5SubmissionId'),
-                        'approvalId': article.get('n5ApprovalId'), 'contentApproved': bool(approved),
-                        'internalApprovalId': internal['id'] if internal else None,
-                        'canApproveInternally': bool(current_submission and blockers and not article.get('n5ApprovalId')
-                                                     and self.can_approve_internally(user, article)),
-                        'approvedDraftSite': approved.get('draftSite') if approved else None, 'draftError': draft_error,
-                        'contentGateReasons': blockers, 'contentWarnings': [] if blockers else content_warnings(article),
-                        'gateReasons': self.gate(article),
-                        'canSendDraftOnApproval': self.can_send_draft_on_approval(user),
-                        'submissions': records, 'decisions': approvals}
+                return self._submission_view(article, user)
+            if action == 'publication-state' and method == 'GET':
+                with self.store.connect() as db:
+                    submission = self._submission_view(article, user, db=db)
+                    items = self.repo.jobs('wordpress', article_id, db=db)
+                if any(job.get('state') == 'running' for job in items):
+                    self.repo.recover()
+                    items = self.repo.jobs('wordpress', article_id)
+                config = self._config_view()
+                connection = self.connection.status()
+                schema = article.get('schemaResult') or {'valid': False, 'errors': ['Chưa sinh JSON-LD.']}
+                profile_data = self.store.state['brand'].get('schemaProfile', {})
+                return {
+                    'submission': submission,
+                    'config': config,
+                    'schema': schema,
+                    'jobs': items,
+                    'profile': profile_data,
+                    'connection': connection,
+                }
             if action == 'schema' and method == 'GET':
                 return article.get('schemaResult') or {'valid': False, 'errors': ['Chưa sinh JSON-LD.']}
             if action == 'schema' and method == 'POST' and body.get('mode') == 'ai':
@@ -205,7 +254,13 @@ class N5API:
                 decision = self.article_action(article, action, body, user)
                 schema = self.article_action(article, 'schema', {'revisionId': body['revisionId']}, user)
                 if not schema['valid']:
-                    return self.draft_failure(article_id, decision, 'JSON-LD chưa hợp lệ.')
+                    sp = (self.store.state['brand'].get('schemaProfile') or {})
+                    msg = (
+                        'Thiếu tên tác giả và đơn vị xuất bản. Hãy mở mục Tác giả và đơn vị xuất bản bên trái để lưu rồi gửi lại.'
+                        if not sp.get('author') or not sp.get('publisher')
+                        else 'JSON-LD chưa hợp lệ.'
+                    )
+                    return self.draft_failure(article_id, decision, msg)
                 captured = copy.deepcopy(article)
                 brand = copy.deepcopy(self.store.state['brand'])
                 previous_draft = next((j for j in reversed(self.repo.jobs('wordpress', article_id))

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BookOpen, ChevronDown, CodeXml, Copy, Check } from "lucide-react";
+import { ArrowLeft, ChevronDown, CodeXml, Copy, Check } from "lucide-react";
 import type { Article } from "../../types";
 
 export type SchemaResult = {
@@ -18,19 +18,29 @@ export type SchemaResult = {
 export function PublicationPreview({
   article,
   author,
+  onBackToArticle,
   children,
 }: {
   article: Article;
   author?: string;
+  onBackToArticle?: () => void;
   children: ReactNode;
 }) {
   return (
     <section className="publication-preview" aria-label="Xem trước bài viết">
       <div className="publication-preview-head">
         <div className="publication-kicker">
-          <span>
-            <BookOpen size={14} aria-hidden="true" /> Xem trước bài viết
-          </span>
+          {onBackToArticle ? (
+            <button
+              type="button"
+              className="text-link publication-back-article"
+              onClick={onBackToArticle}
+            >
+              <ArrowLeft size={14} aria-hidden="true" /> Quay lại bài viết
+            </button>
+          ) : (
+            <span>Xem trước bài viết</span>
+          )}
           <span>Bản {article.contentVersion ?? 0}</span>
         </div>
         <h1>{article.title}</h1>

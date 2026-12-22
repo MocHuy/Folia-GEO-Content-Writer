@@ -116,17 +116,19 @@ class N5Repository:
             return [json.loads(row[0]) for row in db.execute(
                 'SELECT data FROM n5_records WHERE kind=? AND article_id=? ORDER BY rowid', (kind, article_id))]
 
-    def records_by_kinds(self, kinds, article_id):
+    def records_by_kinds(self, kinds, article_id, *, db=None):
         result = {kind: [] for kind in kinds}
         if not kinds:
             return result
+        if db is None:
+            with self.store.connect() as conn:
+                return self.records_by_kinds(kinds, article_id, db=conn)
         placeholders = ','.join('?' for _ in kinds)
-        with self.store.connect() as db:
-            for kind, raw in db.execute(
-                f'SELECT kind, data FROM n5_records WHERE article_id=? AND kind IN ({placeholders}) ORDER BY rowid',
-                (article_id, *kinds),
-            ):
-                result[kind].append(json.loads(raw))
+        for kind, raw in db.execute(
+            f'SELECT kind, data FROM n5_records WHERE article_id=? AND kind IN ({placeholders}) ORDER BY rowid',
+            (article_id, *kinds),
+        ):
+            result[kind].append(json.loads(raw))
         return result
 
     def audit(self, actor, action, decision, db=None, **fields):

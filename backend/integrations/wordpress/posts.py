@@ -304,7 +304,17 @@ class WordPressPosts:
                 return None, 'status'
             if payload['action'] != 'delete':
                 body = payload['body']
-                if post.get('slug') != body['slug']:
+                actual_slug = post.get('slug')
+                expected_slug = body['slug']
+                slug_ok = (
+                    actual_slug == expected_slug
+                    or (
+                        payload['action'] != 'slug'
+                        and isinstance(actual_slug, str)
+                        and bool(re.fullmatch(re.escape(expected_slug) + r'-[2-9][0-9]*', actual_slug))
+                    )
+                )
+                if not slug_ok:
                     return None, 'slug'
                 content = post.get('content')
                 if not isinstance(content, str):

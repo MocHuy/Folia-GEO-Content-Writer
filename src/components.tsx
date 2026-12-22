@@ -2,7 +2,6 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  Archive,
   ArchiveRestore,
   ArrowDownToLine,
   ArrowRight,
@@ -56,13 +55,15 @@ export function StatusTag({
     ? articleStateLabel(article) || statusLabels[status]
     : statusLabels[status];
   const semanticState =
-    article?.status === "review" && label === "Sẵn sàng duyệt"
-      ? "status-ready"
-      : (article?.status === "review" && label === "Cần xử lý") ||
-          (article?.status === "published" && !article.approvalCurrent) ||
-          ["rejected", "failed"].includes(status)
-        ? "status-attention"
-        : "";
+    article?.status === "review" && label === "Đã duyệt"
+      ? "status-published"
+      : article?.status === "review" && label === "Sẵn sàng duyệt"
+        ? "status-ready"
+        : (article?.status === "review" && label === "Cần xử lý") ||
+            (article?.status === "published" && !article.approvalCurrent) ||
+            ["rejected", "failed"].includes(status)
+          ? "status-attention"
+          : "";
   return (
     <span className={`status-tag status-${status} ${semanticState}`}>
       {isRunning(status) ? (
@@ -402,8 +403,8 @@ export function ArticleTable({
       return;
     }
     const rect = trigger.getBoundingClientRect();
-    const menuWidth = 204;
-    const menuHeight = 160;
+    const menuWidth = 232;
+    const menuHeight = 112;
     const spaceBelow = window.innerHeight - rect.bottom - 12;
     const openUp = spaceBelow < menuHeight && rect.top > menuHeight;
     const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
@@ -667,23 +668,6 @@ export function ArticleTable({
               )}
             </button>
           )}
-          {!activeMenuArticle.archivedAt && onArchive && (
-            <button
-              type="button"
-              role="menuitem"
-              className="article-row-menu-item"
-              disabled={actionDisabled || activeMenuRunning}
-              title={activeMenuRunning ? "Chờ bài xử lý xong trước khi lưu trữ" : undefined}
-              onClick={() => {
-                const target = activeMenuArticle;
-                setOpenMenu(null);
-                onArchive(target);
-              }}
-            >
-              <Archive size={14} aria-hidden="true" />
-              <span className="article-row-menu-label">Lưu trữ</span>
-            </button>
-          )}
           {activeMenuArticle.archivedAt && onUnarchive && (
             <button
               type="button"
@@ -702,7 +686,8 @@ export function ArticleTable({
           )}
           {onDelete && (
             <>
-              {(onSchedule || onArchive || onUnarchive) && (
+              {((onSchedule && !activeMenuArticle.archivedAt) ||
+                (activeMenuArticle.archivedAt && onUnarchive)) && (
                 <div className="article-row-menu-sep" role="separator" />
               )}
               <button
@@ -710,7 +695,11 @@ export function ArticleTable({
                 role="menuitem"
                 className="article-row-menu-item is-danger"
                 disabled={deleteDisabled || activeMenuRunning}
-                title={activeMenuRunning ? "Chờ bài xử lý xong trước khi xóa" : undefined}
+                title={
+                  activeMenuRunning
+                    ? "Chờ bài xử lý xong trước khi xóa hoặc lưu trữ"
+                    : undefined
+                }
                 onClick={() => {
                   const target = activeMenuArticle;
                   setOpenMenu(null);
@@ -718,7 +707,9 @@ export function ArticleTable({
                 }}
               >
                 <Trash2 size={14} aria-hidden="true" />
-                <span className="article-row-menu-label">Xóa bài viết</span>
+                <span className="article-row-menu-label">
+                  {activeMenuArticle.archivedAt ? "Xóa bài viết" : "Xóa và lưu trữ"}
+                </span>
               </button>
             </>
           )}

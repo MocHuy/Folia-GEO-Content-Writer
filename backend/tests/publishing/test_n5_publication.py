@@ -653,6 +653,15 @@ def test_wordpress_render_uses_times_new_roman_and_avoids_duplicate_title():
     }
     res, mismatch = posts.verify_result(remote_post, payload)
     assert mismatch is None and res['remoteId'] == '123'
+    # WordPress wp_unique_post_slug may append -2 when an earlier trashed/draft post used the base slug.
+    dedup_post = {**remote_post, 'status': 'publish', 'slug': 'folio-test-2'}
+    pub_payload = {**payload, 'action': 'publish', 'desiredStatus': 'publish'}
+    res2, mismatch2 = posts.verify_result(dedup_post, pub_payload)
+    assert mismatch2 is None and res2['slug'] == 'folio-test-2'
+    # Explicit slug rename still requires an exact match, and unrelated slugs are rejected.
+    slug_payload = {**pub_payload, 'action': 'slug'}
+    assert posts.verify_result(dedup_post, slug_payload) == (None, 'slug')
+    assert posts.verify_result({**dedup_post, 'slug': 'other-slug'}, pub_payload) == (None, 'slug')
     tampered = {**remote_post, 'content': kses_html + '<p>Injected</p>'}
     assert posts.verify_result(tampered, payload) == (None, 'content')
 
@@ -674,3 +683,35 @@ def test_stale_embed_uncertain_job_can_be_cancelled_after_policy_change(tmp_path
         'payloadHash': job['payloadHash'], 'reason': 'Hủy yêu cầu lỗi nhúng JSON-LD cũ'
     }))
     assert cancelled['state'] == 'cancelled'
+    # Combined publication-state returns all panel fields in a single request.
+    state = ok(client.get('/api/articles/a1/publication-state'))
+    assert state['submission']['revisionId'] == revision
+    assert state['config']['ready'] is True and state['config']['embedJsonld'] is False
+    assert state['connection']['connected'] is True
+    assert state['schema']['valid'] is True
+    assert state['jobs'][0]['state'] == 'cancelled'
+    assert state['profile']['publisher']['name'] == app.state.store.state['brand']['name']
+
+
+def test_editor_review_from_before_schema_profile_stays_valid_for_approval(tmp_path):
+    from backend.storage.publication_repository import revision_data
+
+    app, client, remote, _ = prepare(tmp_path)
+    store = app.state.store
+    article = store.state['articles'][0]
+    brand_without_sp = {k: v for k, v in store.state['brand'].items() if k != 'schemaProfile'}
+    article['brandSnapshot'] = copy.deepcopy(brand_without_sp)
+    # Simulate Bé Cám finishing while brandSnapshot had no schemaProfile yet,
+    # before the owner filled in author/publisher in Đăng WordPress.
+    article['editorReview']['revisionId'] = revision_data(article, brand_without_sp)['revisionId']
+    store.save()
+
+    state = ok(client.get('/api/articles/a1/submission'))
+    assert state['contentGateReasons'] == []
+    assert state['gateReasons'] == []
+
+    # Real editorial brand edits (e.g. changing brand name) must still invalidate EditorReview.
+    store.state['brand']['name'] += ' đổi tên'
+    store.save()
+    stale = ok(client.get('/api/articles/a1/submission'))
+    assert any('EditorReview' in reason for reason in stale['contentGateReasons'])

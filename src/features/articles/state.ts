@@ -41,8 +41,12 @@ export function waitingForRefreshReview(article: Article) {
   return article.status === 'published' && proposal?.status === 'pending' && !proposal.requiresWriter;
 }
 
+export function isContentApproved(article: Article) {
+  return Boolean(readyToReview(article) && article.n5ApprovalId);
+}
+
 export function readyToSubmit(article: Article) {
-  return readyToReview(article) && !waitingForReview(article);
+  return readyToReview(article) && !waitingForReview(article) && !article.n5ApprovalId;
 }
 
 export type ArticleGroup = "drafting" | "approval" | "issues" | "calendar";
@@ -69,7 +73,7 @@ export function isArticleNeedsEvidence(article: Article): boolean {
 }
 
 export function isArticleCleanPublished(article: Article): boolean {
-  return article.status === "published" && !isArticleNeedsRefresh(article);
+  return (article.status === "published" && !isArticleNeedsRefresh(article)) || isContentApproved(article);
 }
 
 export function isArticleArchived(article: Article): boolean {
@@ -111,8 +115,10 @@ export function articleStateLabel(article: Article) {
   if (article.status === 'failed' && article.lastFailure &&
       (article.lastFailure.code === 'connection' || article.lastFailure.code.startsWith('timeout')))
     return 'Tạm dừng, chờ thử lại';
-  if (article.status === "review")
+  if (article.status === "review") {
+    if (isContentApproved(article)) return "Đã duyệt";
     return readyToReview(article) ? "Sẵn sàng duyệt" : "Cần xử lý";
+  }
   if (article.status === "published" && !article.approvalCurrent)
     return "Cần kiểm tra lại";
   return null;

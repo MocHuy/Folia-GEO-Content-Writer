@@ -116,6 +116,13 @@ async def decide_article(article_id: str, request: Request):
     return await asyncio.to_thread(n5.dispatch, f"articles/{article_id}/decide", "POST", body, user)
 
 
+@router.get("/articles/{article_id}/publication-state")
+async def get_article_publication_state(article_id: str, request: Request):
+    n5 = getattr(request.state, "services", request.app.state).n5
+    user = getattr(request.state, "user", None)
+    return await asyncio.to_thread(n5.dispatch, f"articles/{article_id}/publication-state", "GET", {}, user)
+
+
 @router.get("/articles/{article_id}/publication")
 async def get_article_publications(article_id: str, request: Request):
     n5 = getattr(request.state, "services", request.app.state).n5

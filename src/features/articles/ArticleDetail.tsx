@@ -36,7 +36,7 @@ import ResearchDisclosure from "./ResearchDisclosure";
 import RefreshProposalPanel from "./RefreshProposalPanel";
 import AIRefreshForm from "./AIRefreshForm";
 import "./editorial-desk.css";
-import PublicationPanel from "./PublicationPanel";
+import PublicationPanel, { prefetchPublicationState } from "./PublicationPanel";
 import "./writer.css";
 import EvidenceInspector from "../../EvidenceInspector";
 import SourceDetails from "../../SourceDetails";
@@ -220,6 +220,13 @@ export default function ArticleDetail({
   const showRunSettings =
     !archived && !running && (!article.content.length || article.status === "failed");
   const showPublication = !archived && !running && article.content.length > 0;
+  useEffect(() => {
+    if (!showPublication || !connected || tab === "publication") return;
+    const timer = window.setTimeout(() => {
+      prefetchPublicationState(article, newsroomId);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [showPublication, connected, tab, article.id, article.contentVersion, article.contentHash, newsroomId]);
   const activeTab =
     tab === "publication" && !showPublication ? "document" : tab;
   const showWorkflow = activeTab === "document" && (running || showRunSettings ||
@@ -967,6 +974,7 @@ export default function ArticleDetail({
               <PublicationPanel
                 key={article.id}
                 article={article}
+                newsroomId={newsroomId}
                 brandName={brandName}
                 role={role}
                 canPublish={canPublish}
@@ -975,6 +983,7 @@ export default function ArticleDetail({
                 notify={notify}
                 onOpenSettings={onOpenSettings}
                 onOpenReview={openPublicationReview}
+                onBackToArticle={() => switchTab("document")}
               />
             </div>
           ) : (

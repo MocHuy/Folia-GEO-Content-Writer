@@ -214,8 +214,10 @@ class WordPressConnection:
             return
         now_mono = time.monotonic()
         with self.lock:
-            if not force and self._token is not None and (now_mono - self._last_sync_at) < 3.0:
-                return
+            if not force and self._last_sync_at > 0:
+                ttl = 60.0 if self._token is not None else 15.0
+                if (now_mono - self._last_sync_at) < ttl:
+                    return
         try:
             with self.store.connect() as db:
                 self._ensure_table(db)

@@ -119,6 +119,12 @@ export function useWorkspace(
         changed = true;
         return { ...full, activeActivity: item.activeActivity ?? full.activeActivity };
       }
+      if (full && item.id === activeArticleIdRef.current) {
+        // Keep the open article mounted with its full body while fetchArticleDetail refreshes it,
+        // so actions like submit/approve on the WordPress tab never unmount ArticleDetail.
+        changed = true;
+        return hydrateInterceptedSummary(full, item);
+      }
       return item;
     });
     return changed ? { ...workspace, articles } : workspace;
@@ -189,7 +195,16 @@ export function useWorkspace(
       const openedId = activeArticleIdRef.current;
       if (openedId && isSummary) {
         const opened = (merged.articles || []).find((a) => a.id === openedId);
-        if (opened?.summaryOnly || bypassEtag) {
+        const cached = detailCacheRef.current.get(openedId);
+        const rawOpened = articlesList.find((a) => a.id === openedId);
+        const staleMeta = Boolean(
+          cached &&
+            rawOpened &&
+            (cached.updatedAt !== rawOpened.updatedAt ||
+              cached.contentVersion !== rawOpened.contentVersion ||
+              cached.status !== rawOpened.status),
+        );
+        if (opened?.summaryOnly || staleMeta || bypassEtag) {
           void fetchArticleDetail(openedId, signal).catch(() => {});
         }
       }
