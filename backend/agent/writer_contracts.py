@@ -66,6 +66,18 @@ def validate_outline(value, prompts):
         raise ProviderError('invalid_output', 'Outline phải ánh xạ đủ prompt, không thêm prompt ID.')
     if value['sections'][0]['level'] != 2:
         raise ProviderError('invalid_output', 'Outline phải bắt đầu từ H2.')
+    title_text = value['title'].strip()
+    if not 8 <= len(title_text) <= 70:
+        raise ProviderError(
+            'invalid_output',
+            'Tiêu đề dàn ý cần dài 8-70 ký tự.',
+            details=[{
+                'path': 'title',
+                'rule': 'maxLength' if len(title_text) > 70 else 'minLength',
+                'expected': f'Rút gọn hoặc bổ sung tiêu đề về 8-70 ký tự (hiện {len(title_text)} ký tự) và giữ nguyên từ khóa chính.',
+            }],
+            output=value,
+        )
     keyword = value['primary_keyword'].strip().casefold()
     missing_keyword = [
         {'path': path, 'rule': 'keyword', 'expected': value['primary_keyword']}
@@ -80,7 +92,55 @@ def validate_outline(value, prompts):
     eligible.update(pid for f in value['faq'] for pid in f['target_prompt_ids'])
     if eligible != expected:
         raise ProviderError('invalid_output', 'Target prompt phải được H2 hoặc FAQ trả lời.')
+    seen_headings = {' '.join(words('Câu hỏi thường gặp')): 'faq-intro'}
+    dup_details = []
+    for idx, sec in enumerate(value['sections']):
+        norm_h = ' '.join(words(sec['heading']))
+        if not norm_h or norm_h in seen_headings:
+            dup_details.append({
+                'path': f'sections.{idx}.heading',
+                'rule': 'duplicate_heading',
+                'expected': f"Đổi heading khác với '{seen_headings.get(norm_h, '')}'; mỗi mục H2/H3 phải có tiêu đề riêng.",
+            })
+        else:
+            seen_headings[norm_h] = f'sections.{idx}.heading'
+    for idx, item in enumerate(value['faq']):
+        norm_q = ' '.join(words(item['question']))
+        if not norm_q or norm_q in seen_headings:
+            dup_details.append({
+                'path': f'faq.{idx}.question',
+                'rule': 'duplicate_heading',
+                'expected': f"Đổi câu hỏi FAQ khác với '{seen_headings.get(norm_q, '')}'; không lặp nguyên văn heading H2 xuống FAQ.",
+            })
+        else:
+            seen_headings[norm_q] = f'faq.{idx}.question'
+    if dup_details:
+        raise ProviderError(
+            'invalid_output',
+            'Heading mục chính và câu hỏi FAQ không được rỗng hoặc trùng nhau.',
+            details=dup_details,
+            output=value,
+        )
     return value
+
+
+def shorten_primary_keyword(outline, max_words=6):
+    """A long keyword (often the whole title) is hard to keep verbatim in the meta description.
+
+    A word prefix of a phrase that already appears verbatim in title, first H2 and meta also appears there,
+    so shortening to a prefix keeps every keyword placement rule satisfied.
+    """
+    keyword = ' '.join(str(outline.get('primary_keyword') or '').split())
+    parts = keyword.split()
+    if len(parts) <= max_words:
+        return outline
+    fields = [outline['title'], outline['sections'][0]['heading'], outline['meta_description']]
+    for n in range(max_words, 2, -1):
+        prefix = ' '.join(parts[:n])
+        if all(prefix.casefold() in field.casefold() for field in fields):
+            outline['primary_keyword'] = prefix
+            return outline
+    return outline
 
 
 def draft_schema(sources, max_citations=None):
@@ -201,8 +261,9 @@ def validate_source_limits(value, sources, *, allowed_texts=()):
                     bad = [word for word in words(child)
                            if re.search(r'\d', word) and word.casefold() not in allowed_digit_tokens]
                     if bad:
+                        bad_sample = ', '.join(dict.fromkeys(bad[:4]))
                         errors.append({'path': '.'.join(path + [key]), 'rule': 'numeric_evidence',
-                                       'expected': 'Dùng diễn đạt định tính; evidence chưa có số liệu.'})
+                                       'expected': f'Bỏ các chữ số chưa có trong nguồn ({bad_sample}); dùng diễn đạt định tính.'})
                 else:
                     visit(child, path + [key])
         elif isinstance(node, list):
@@ -327,10 +388,25 @@ def _norm_block(text):
     return ' '.join(words(text))
 
 
+def _long_sentences(text):
+    return {
+        tuple(w)
+        for sent in re.split(r'(?<=[.!?])\s+', text.strip())
+        for w in [words(sent)]
+        if len(w) >= 12
+    }
+
+
 def expand_sections(value, sections):
     result = []
     for section in sections:
         body = copy.deepcopy(value['sections'][section['id']])
+        table = body.get('table') or []
+        if table and (len(table) < 2 or len({len(row) for row in table}) > 1 or max(len(row) for row in table) < 2):
+            raise ProviderError('invalid_output', 'Bảng phải có hàng tiêu đề và ít nhất một hàng dữ liệu, mỗi hàng là một mảng các ô cùng số cột.',
+                                output=value, details=[{
+                                    'path': f"sections.{section['id']}.table", 'rule': 'table_shape',
+                                    'expected': f'Hiện có {len(table)} hàng. table là mảng các hàng; mỗi hàng là mảng ô cùng số cột (ví dụ 3 cột, 1 hàng tiêu đề và 3 hàng dữ liệu).'}])
         if section['level'] == 2:
             answer = body.pop('answer_first')
             if not words(answer['text']):
@@ -339,6 +415,36 @@ def expand_sections(value, sections):
             answer_norm = _norm_block(answer['text'])
             body['paragraphs'] = [p for p in body['paragraphs'] if _norm_block(p['text']) != answer_norm]
             body['paragraphs'].insert(0, answer)
+
+        # Deduplicate verbatim overlap between paragraphs and list items within the same section
+        # so Bé Gạo does not trigger geo-duplicate-passages on format="list" / "steps" sections.
+        raw_list = body.get('list') or []
+        if raw_list and body.get('paragraphs'):
+            if section.get('format') in ('list', 'steps') and len(raw_list) >= 2:
+                list_norms = {_norm_block(item['text']) for item in raw_list}
+                list_sents = set().union(*(_long_sentences(item['text']) for item in raw_list))
+                kept_paras = [body['paragraphs'][0]]
+                for p in body['paragraphs'][1:]:
+                    p_norm = _norm_block(p['text'])
+                    p_sents = _long_sentences(p['text'])
+                    if p_norm in list_norms or (p_sents and p_sents <= list_sents):
+                        continue
+                    kept_paras.append(p)
+                body['paragraphs'] = kept_paras
+            para_norms = {_norm_block(p['text']) for p in body['paragraphs']}
+            para_sents = set().union(*(_long_sentences(p['text']) for p in body['paragraphs']))
+            dedup_list = []
+            seen_list = set()
+            for item in raw_list:
+                l_norm = _norm_block(item['text'])
+                l_sents = _long_sentences(item['text'])
+                if not l_norm or l_norm in seen_list or l_norm in para_norms or (l_sents and l_sents & para_sents):
+                    continue
+                seen_list.add(l_norm)
+                dedup_list.append(item)
+            if dedup_list or section.get('format') != 'steps':
+                body['list'] = dedup_list
+
         result.append({**{key: copy.deepcopy(section[key]) for key in ['id', 'level', 'format', 'target_prompt_ids']}, **body})
     return result
 

@@ -66,7 +66,7 @@ def reasons(a):
     from ...agent.brand_evidence import brand_chunks
     bank.update({p['id']: p for p in brand_chunks(a)})
     for c in r["claims"]:
-        if c["verdict"] != "supported":
+        if c.get("verdict") != "supported":
             continue
         ids = c.get("evidenceIds", [])
         if not ids or any((i not in bank or bank[i]["security"]["suspicious"] for i in ids)):

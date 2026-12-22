@@ -1318,7 +1318,7 @@ def test_supervisor_obvious_claim_acceptance_guardrails_and_approval_gate():
         'claimType': 'qualitative', 'text': 'Bảng dưới đây gợi ý cách pha cơ bản, có thể điều chỉnh theo khẩu vị.',
     }) is True
 
-    # 2. End-to-end: 9 supported + 1 obvious claim (90% supported, 10% obvious <= 15%) -> can_approve passes!
+    # 2. End-to-end: 8 supported + 2 valid-inference claims (80% supported, 20% accepted <= 20%) -> can_approve passes!
     article = _ready_article(stage_index=2, status='review')
     src = article['evidenceSources'][0]
     chunk = src['chunks'][0]
@@ -1329,13 +1329,20 @@ def test_supervisor_obvious_claim_acceptance_guardrails_and_approval_gate():
             'sourceId': src['id'], 'quote': chunk['quote'], 'evidenceIds': [chunk['id']],
             'evidence': [chunk], 'location': {'heading': 'Mục 1', 'path': f'content.0.paragraphs.{i}'},
         }
-        for i in range(9)
+        for i in range(8)
     ]
     obvious_claims = [
         {
             'id': 'c-obv-1', 'unitId': 'u-obv-1', 'checked': True, 'verdict': 'unverifiable',
             'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative', 'importance': 'minor',
             'text': 'Bạn có thể điều chỉnh theo khẩu vị để chọn độ đậm nhẹ phù hợp.',
+            'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
+            'location': {'heading': 'Lưu ý', 'path': 'content.0.paragraphs.8'},
+        },
+        {
+            'id': 'c-obv-2', 'unitId': 'u-obv-2', 'checked': True, 'verdict': 'unverifiable',
+            'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative', 'importance': 'minor',
+            'text': 'Tỷ lệ pha có thể linh hoạt theo sở thích hàng ngày.',
             'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
             'location': {'heading': 'Lưu ý', 'path': 'content.0.paragraphs.9'},
         },
@@ -1357,27 +1364,28 @@ def test_supervisor_obvious_claim_acceptance_guardrails_and_approval_gate():
     }
 
     accepted_n = accept_obvious_claims(article, call=None)
-    assert accepted_n == 1
+    assert accepted_n == 2
     c = next(x for x in article['claims'] if x['id'] == 'c-obv-1')
     assert c['verdict'] == 'unverifiable'  # NEVER mutated to supported!
     assert c['supervisorAccepted'] is True
+    assert c['acceptedBy'] == 'check'
     assert c['supervisorAcceptReason']
     assert claim_resolved(c, article['claims']) is True
     assert _claim_summary(article['claims']) == {
-        'total': 10, 'supported': 9, 'accepted': 1, 'unverifiable': 0, 'contradicted': 0,
+        'total': 10, 'supported': 8, 'accepted': 2, 'unverifiable': 0, 'contradicted': 0,
     }
     assert can_approve(article) == []
 
-    # 3. Server ratio guardrail: if accepted > 15% (e.g. tampered 2/10 = 20%, supported 80% < 85%), server gate MUST reject!
+    # 3. Server ratio guardrail: if accepted > 20% (e.g. tampered 3/10 = 30%, supported 70% < 80%), server gate MUST reject!
     tampered = copy.deepcopy(article)
-    tampered['claims'][8] = {
-        'id': 'c-obv-2', 'unitId': 'u-obv-2', 'checked': True, 'verdict': 'unverifiable',
+    tampered['claims'][7] = {
+        'id': 'c-obv-3', 'unitId': 'u-obv-3', 'checked': True, 'verdict': 'unverifiable',
         'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative',
-        'text': 'Tỷ lệ pha có thể linh hoạt theo khẩu vị.', 'supervisorAccepted': True,
-        'supervisorAcceptReason': 'Thử vượt trần 15%.', 'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
+        'text': 'Bảng dưới đây gợi ý cách pha cơ bản.', 'supervisorAccepted': True,
+        'supervisorAcceptReason': 'Thử vượt trần 20%.', 'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
     }
     tampered['verification']['claims'] = copy.deepcopy(tampered['claims'])
-    assert is_valid_supervisor_accepted_claim(tampered['claims'][8], tampered['claims']) is False
+    assert is_valid_supervisor_accepted_claim(tampered['claims'][7], tampered['claims']) is False
     assert can_approve(tampered)
 
     # 4. Partial coverage with explicit missingQuestions triggers 1 bounded recovery pass
@@ -1390,6 +1398,234 @@ def test_supervisor_obvious_claim_acceptance_guardrails_and_approval_gate():
         web_res,
         remaining_calls=20,
     ) is True
+
+
+def test_be_dau_valid_inference_with_premise_evidence_and_suggested_correction():
+    from backend.agent.supervisor import accept_obvious_claims, build_claim_guidance
+
+    article = _ready_article(stage_index=1, status='checking')
+    article['engine'] = 'ai'
+    article['writerContractVersion'] = 1
+    src = article['evidenceSources'][0]
+    chunk = src['chunks'][0]
+    chunk['quote'] = 'Lá trà khô nở đều khi ngâm trong nước nóng trên 80 độ C.'
+
+    claims = [
+        {
+            'id': f'c-sup-{i}', 'unitId': f'u-sup-{i}', 'checked': True, 'verdict': 'supported',
+            'claimType': 'qualitative', 'text': f'Khẳng định có nguồn số {i}.',
+            'sourceId': src['id'], 'quote': chunk['quote'], 'evidenceIds': [chunk['id']],
+            'evidence': [chunk], 'location': {'heading': 'Mục 1', 'path': f'content.0.paragraphs.{i}'},
+        }
+        for i in range(8)
+    ] + [
+        {
+            'id': 'c-infer-1', 'unitId': 'u-infer-1', 'checked': True, 'verdict': 'unverifiable',
+            'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative', 'importance': 'minor',
+            'text': 'Nước sôi có thể làm lá trà khô nở ra khi pha.',
+            'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
+            'location': {'heading': 'Cách pha', 'path': 'content.0.paragraphs.8'},
+        },
+        {
+            'id': 'c-sug-1', 'unitId': 'u-sug-1', 'checked': True, 'verdict': 'unverifiable',
+            'abstainReason': 'no_relevant_sources', 'claimType': 'qualitative', 'importance': 'important',
+            'text': 'Trà hoa cúc giữ trọn hương thơm suốt cả ngày dài dù để ngoài nắng.',
+            'sourceId': None, 'quote': '', 'evidenceIds': [], 'evidence': [],
+            'location': {'heading': 'Bảo quản', 'path': 'content.0.paragraphs.9'},
+        },
+    ]
+    article['claims'] = copy.deepcopy(claims)
+    article['verification'] = {
+        'id': 'ver-infer', 'policyVersion': 'grounding-python-v2',
+        'contentHash': content_hash(article), 'contentVersion': article.get('contentVersion'),
+        'evidenceHash': evidence_hash(article), 'mode': 'ai', 'complete': True, 'phase': 'complete',
+        'round': 1, 'claims': copy.deepcopy(claims),
+    }
+    # Even when Bé Lứt already used 2/2 strategic LLM calls, Bé Đậu's reasoning pass still runs once!
+    article['supervisor'] = {'llmCalls': 2, 'maxLlmCalls': 2, 'autoRevisions': 0}
+
+    seen_calls = []
+
+    def stub_call(node, system, payload, schema, name, max_tokens, **kwargs):
+        seen_calls.append((node, name, payload))
+        return {
+            'decisions': [
+                {
+                    'id': 'c-infer-1',
+                    'acceptable': True,
+                    'reason': 'Nguồn nêu lá trà nở khi gặp nước nóng trên 80 độ; nước sôi đạt ngưỡng nhiệt cao nên suy luận hợp lý.',
+                    'premiseEvidenceIds': [chunk['id'], 'non-existent-id'],
+                    'suggestedCorrection': '',
+                },
+                {
+                    'id': 'c-sug-1',
+                    'acceptable': False,
+                    'reason': 'Nguồn không hỗ trợ việc trà giữ hương suốt cả ngày ngoài nắng.',
+                    'premiseEvidenceIds': [],
+                    'suggestedCorrection': 'Nên bảo quản trà hoa cúc nơi khô ráo, tránh ánh nắng trực tiếp để giữ hương thơm lâu hơn.',
+                },
+            ],
+        }
+
+    accepted_n = accept_obvious_claims(article, call=stub_call)
+    assert accepted_n == 1
+    assert len(seen_calls) == 1
+    assert seen_calls[0][0] == 'fact-check'
+    assert seen_calls[0][1] == 'geo_verify_reasoning'
+    assert article['supervisor']['llmCalls'] == 2  # Bé Lứt's strategic LLM cap not consumed
+
+    inferred = next(c for c in article['claims'] if c['id'] == 'c-infer-1')
+    assert inferred['verdict'] == 'unverifiable'
+    assert inferred['supervisorAccepted'] is True
+    assert inferred['acceptedBy'] == 'check'
+    assert inferred['evidenceIds'] == [chunk['id']]  # invalid ID filtered out!
+    assert inferred['evidence'][0]['quote'] == chunk['quote']
+
+    suggested = next(c for c in article['claims'] if c['id'] == 'c-sug-1')
+    assert not suggested.get('supervisorAccepted')
+    assert suggested['action'] == 'rewrite'
+    assert 'tránh ánh nắng trực tiếp' in suggested['suggestedCorrection']
+
+    guidance = build_claim_guidance(article)
+    missing_entries = guidance['groups']['missing_source_claims']
+    assert any(item['id'] == 'c-sug-1' and 'tránh ánh nắng trực tiếp' in item.get('suggestion', '') for item in missing_entries)
+
+    # Logs are attributed to Bé Đậu (fact-check), not Bé Lứt
+    fc_logs = [e for e in article.get('trace', []) if e.get('node') == 'fact-check']
+    assert any('Suy luận hợp lệ' in e.get('message', '') for e in fc_logs)
+    assert any('đề xuất chỉnh lại câu chữ' in e.get('message', '') for e in fc_logs)
+
+
+def test_p0_p1_outline_title_dedup_dashes_heading_numbers_brand_and_verify_resilience():
+    from backend.agent.brand_evidence import brand_chunks, matches_profile
+    from backend.agent.supervisor import classify_outline_repair
+    from backend.agent.verification import validate_checking
+    from backend.agent.writer import materialize_draft
+    from backend.agent.writer_contracts import expand_sections, validate_outline
+    from backend.domains.editorial.validators import validate_article
+
+    # 1. validate_outline enforces <= 70 chars title and classify_outline_repair repairs it with maxLength=70
+    long_title = 'Dùng hộp kín nhỏ giữ trà lá khô khứu giác trong phòng nhiều người qua lại'
+    assert len(long_title) > 70
+    prompts = [{'id': 'p1', 'text': 'Giữ trà lá khô'}]
+    bad_outline = {
+        'title': long_title,
+        'meta_description': 'Hướng dẫn dùng hộp kín nhỏ giữ trà lá khô thơm lâu trong phòng nhiều người qua lại mỗi ngày.',
+        'primary_keyword': 'hộp kín nhỏ',
+        'secondary_keywords': [],
+        'target_prompts': prompts,
+        'sections': [{
+            'id': 's1', 'heading': 'Cách dùng hộp kín nhỏ cho trà', 'level': 2,
+            'answer_first': 'Dùng hộp kín nhỏ giúp trà giữ mùi.', 'points': ['Điểm 1'],
+            'format': 'list', 'needs_citation': True, 'target_prompt_ids': ['p1'],
+        }],
+        'faq': [{'question': f'Câu hỏi {i}?', 'target_prompt_ids': ['p1']} for i in range(4)],
+    }
+    with pytest.raises(ProviderError) as err:
+        validate_outline(bad_outline, prompts)
+    spec = classify_outline_repair(err.value)
+    assert spec is not None and 'title' in spec['fields']
+    assert spec['schema']['properties']['title']['maxLength'] == 70
+
+    # 2. expand_sections deduplicates verbatim paragraphs vs list overlap
+    dup_sentence = 'Trà khô dễ hút ẩm và hút mùi từ không khí, ánh sáng và nhiệt, khiến hương vị giảm dần khi pha.'
+    sec_payload = {
+        'sections': {
+            's1': {
+                'heading': 'Cách dùng hộp kín nhỏ cho trà',
+                'answer_first': {'text': 'Hộp kín nhỏ bảo vệ hương trà khô tốt hơn.', 'citations': []},
+                'paragraphs': [{'text': dup_sentence, 'citations': []}],
+                'list': [
+                    {'text': dup_sentence, 'citations': []},
+                    {'text': 'Đặt hộp trà xa gia vị nặng mùi và khu vực bếp nấu có hơi nước nóng.', 'citations': []},
+                ],
+                'table': [],
+            }
+        }
+    }
+    expanded = expand_sections(sec_payload, bad_outline['sections'])
+    # Duplicate paragraph dropped in favor of rich list, zero verbatim duplicates remain!
+    assert len(expanded[0]['paragraphs']) == 1
+    assert len(expanded[0]['list']) == 2
+
+    # 3. materialize_draft sanitizes em/en dashes AND geo-number-citation skips title/H2 headings
+    sources = [{
+        'id': 's1', 'title': 'Nguồn pha trà', 'origin': 'web', 'domain': 'example.org', 'trustTier': 'A',
+        'chunks': [{'id': 'c1', 'quote': 'Ngâm trà 1 đến 2 phút để có vị thanh.', 'security': {'suspicious': False}}],
+    }]
+    mat = materialize_draft({
+        'title': 'Hộp thử trà 12 vị, sắp xếp hoa và lá',
+        'meta_description': 'Cách sắp xếp hộp thử trà 12 vị hoa và lá đơn giản cho người mới bắt đầu tại nhà.',
+        'primary_keyword': 'hộp thử trà 12 vị',
+        'secondary_keywords': [],
+        'excerpt': {'text': 'Tóm tắt cách sắp xếp trà trong hộp thử.', 'citations': []},
+        'sections': [{
+            'id': 's1', 'heading': 'Hộp thử trà 12 vị thường xếp ra sao', 'level': 2, 'format': 'paragraph',
+            'target_prompt_ids': ['p1'],
+            'paragraphs': [{'text': 'Pha trà 1–2 phút — vị thanh dịu tự nhiên.', 'citations': [{'sourceId': 's1', 'chunkId': 'c1'}]}],
+            'list': [], 'table': [],
+        }],
+        'faq_intro': {'text': 'Giải đáp ngắn.', 'citations': []},
+        'faq': [{'question': f'Hỏi {lbl}?', 'target_prompt_ids': ['p1'], 'answer': {'text': f'Đáp {lbl}.', 'citations': []}}
+                for lbl in ('thứ nhất', 'thứ hai', 'thứ ba', 'thứ tư')],
+        'missing_info': [],
+    }, sources)
+    assert '–' not in mat['content'][0]['paragraphs'][0] and '—' not in mat['content'][0]['paragraphs'][0]
+    assert '1-2 phút, vị thanh dịu tự nhiên.' in mat['content'][0]['paragraphs'][0]
+    art_check = {
+        'id': 'art-p0', 'targetPrompts': prompts, 'evidenceSources': sources, 'sourceIds': ['s1'],
+        'aiDisclosure': True, 'brandSnapshot': {'name': 'Hiên Trà', 'voice': 'mình và bạn'}, **mat,
+    }
+    issue_ids = {i['rule_id'] for i in validate_article(art_check)['issues']}
+    assert 'ui-punctuation' not in issue_ids
+    assert 'geo-number-citation' not in issue_ids  # "12" in title & H2 heading NOT falsely flagged!
+
+    # 4. brand_evidence matches faithful brand description without allowing numbers/benefits
+    brand_art = {
+        'brandSnapshot': {
+            'name': 'Hiên Trà',
+            'description': 'Hiên Trà là góc nhỏ để tìm hiểu nguyên liệu và kể về những tách trà tự pha tại nhà. Từ hương cúc nhẹ đến vị gừng ấm.',
+            'products': [],
+        }
+    }
+    b_chunk = brand_chunks(brand_art)[0]
+    assert matches_profile(
+        {'text': 'Hiên Trà là góc nhỏ để tìm hiểu nguyên liệu và kể về những tách trà tự pha tại nhà, từ hương cúc nhẹ đến vị gừng ấm.'},
+        brand_art,
+        b_chunk,
+    ) is True
+    assert matches_profile(
+        {'text': 'Hiên Trà giúp chữa mất ngủ hiệu quả hơn.'},
+        brand_art,
+        b_chunk,
+    ) is False
+
+    # 5. advance_verification gracefully degrades a stubborn 1-claim invalid_batch instead of crashing all claims
+    from backend.agent.verification import advance_verification
+    v_art = _ready_article(stage_index=1, status='checking')
+    v_art['engine'] = 'ai'
+    v_art['runCallCount'] = 0
+    v_art['claims'] = [
+        {'id': 'cl-1', 'unitId': 'u1', 'checked': False, 'text': 'Câu kiểm chứng một.'},
+        {'id': 'cl-2', 'unitId': 'u2', 'checked': False, 'text': 'Câu kiểm chứng hai.'},
+    ]
+    v_art['verification'] = {
+        'id': 'ver-res', 'policyVersion': 'grounding-python-v2',
+        'contentHash': content_hash(v_art), 'contentVersion': v_art.get('contentVersion'),
+        'evidenceHash': evidence_hash(v_art), 'mode': 'ai', 'complete': False, 'phase': 'checking',
+        'units': [{'id': 'u1', 'category': 'paragraph', 'path': 'content.0.paragraphs.0', 'text': 'Câu kiểm chứng một.', 'context': ''},
+                  {'id': 'u2', 'category': 'paragraph', 'path': 'content.0.paragraphs.1', 'text': 'Câu kiểm chứng hai.', 'context': ''}],
+        'classifications': {'u1': {'kind': 'claim', 'claimIds': ['cl-1']}, 'u2': {'kind': 'claim', 'claimIds': ['cl-2']}},
+        'claims': copy.deepcopy(v_art['claims']),
+    }
+
+    def broken_single_check(_node, _prompt, _data, _schema, _name, _limit, *, validate_output):
+        raise ProviderError('invalid_batch', 'AI chưa trả đủ mỗi mã nội dung đúng một lần; kết quả chưa được chấp nhận.')
+
+    assert advance_verification(v_art, broken_single_check, 20) is False
+    # Claim 1 degraded safely to checked unverifiable; claim 2 remains pending rather than crashing the whole article!
+    assert v_art['claims'][0]['checked'] is True and v_art['claims'][0]['verdict'] == 'unverifiable'
+    assert v_art['claims'][1]['checked'] is False
 
 
 

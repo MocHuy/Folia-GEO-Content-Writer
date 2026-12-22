@@ -103,6 +103,8 @@ def validate_article(article, related=(), comparison_sources=None):
     check('compliance-citation', 'compliance', invalid, 'Chọn lại source/chunk hợp lệ tại đúng vị trí, sau đó kiểm chứng claim.')
     numerical = []
     for path, text in text_blocks:
+        if path == 'title' or path.endswith('.heading'):
+            continue
         for sentence in re.split(r'(?<=[.!?])\s+(?!\[\d+\])', text):
             if re.search(r'\d', clean(sentence)) and not any(marker in sentence for marker in valid_refs.get(path, set())):
                 numerical.append((path, 'Câu chứa số liệu chưa có citation hợp lệ ngay trong câu.'))

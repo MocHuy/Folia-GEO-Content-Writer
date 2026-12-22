@@ -11,6 +11,8 @@ def budget_stage(node, name=''):
         return 'metadata'
     if name == 'source_usage':
         return 'discovery'
+    if name == 'geo_research_brief':
+        return 'research'
     if node in {'outline', 'writer', 'editor', 'supervisor'}:
         return 'writing'
     if node in {'claim-extraction', 'fact-check'}:

@@ -86,6 +86,9 @@ class WorkspaceAPI:
             if method == 'GET':
                 return self.research_client.status()
             raise ApiError(409, 'Dùng Source Discovery để đánh giá và xét duyệt domain.')
+        if path == 'mascot-banter' and method == 'POST':
+            from ..agent.mascot_banter import generate_mascot_banter
+            return generate_mascot_banter(ai_client=ai_client, store=store, body=b, user=user)
         # Network requests must not hold the workspace lock or block polling.
         if method == 'POST' and re.fullmatch(r'articles/[^/]+/refresh', path) and b.get('mode') == 'ai':
             return self.articles.refresh_ai(path.split('/')[1], b, user)
@@ -359,7 +362,7 @@ class WorkspaceAPI:
                 return brand
             if path == 'articles' and method == 'POST':
                 return self.articles.create(b, ai, user)
-            match = re.fullmatch('articles/([^/]+)(?:/(progress|run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|claim-preview|claim-save|recheck))?', path)
+            match = re.fullmatch('articles/([^/]+)(?:/(progress|run|edit|revise|editor|validate|approve|reject|export|refresh|refresh-sources|refresh-approve|refresh-reject|refresh-restore|passage-note|claim-preview|claim-save|recheck|archive|unarchive|schedule))?', path)
             if match:
                 if match[2] == 'progress' and method == 'GET':
                     target = next((a for a in state['articles'] if a['id'] == match[1]), None)

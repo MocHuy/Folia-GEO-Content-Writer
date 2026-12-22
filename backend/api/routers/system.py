@@ -58,3 +58,13 @@ async def ai_test(request: Request):
     api_handlers = getattr(request.state, "services", request.app.state).api_handlers
     user = getattr(request.state, "user", None)
     return await asyncio.to_thread(api_handlers.dispatch, "ai/test", "POST", body, user)
+
+
+@router.post("/mascot-banter")
+async def mascot_banter(request: Request):
+    body = await parse_body(request)
+    services = getattr(request.state, "services", request.app.state)
+    user = getattr(request.state, "user", None)
+    return await asyncio.to_thread(
+        services.api_handlers.dispatch, "mascot-banter", "POST", body, user
+    )

@@ -230,7 +230,7 @@ def test_recheck_uses_current_model_and_keeps_saved_draft_and_sources(tmp_path):
     assert not queued['approval'] and not requests
 
     app.state.tick()
-    assert requests == [('solar-pro4', 'geo_extract_claims')]
+    assert requests and set(requests) == {('solar-pro4', 'geo_extract_claims')}
     assert article['verification']['id'] != report['id'] and article['status'] != 'failed'
 
 

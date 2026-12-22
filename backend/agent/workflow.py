@@ -83,6 +83,8 @@ def source_point(source, stored_ids):
 
 
 def advance(a, state, base_client, research_client=None, *, observe=None, editorial_context=None, library_search=None):
+    if a.get('archivedAt'):
+        raise ProviderError('archived', 'Bài viết đang trong kho lưu trữ. Hãy bỏ lưu trữ trước khi tiếp tục chạy AI.')
     model = a.get('model') or base_client.model
     if model not in getattr(base_client, 'models', (model,)):
         raise ProviderError(
@@ -190,6 +192,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             if name == 'geo_editorial_chat':
                 task = 'Đang xem nội dung bài để trả lời tin nhắn.'
             focus = {}
+            if name == 'geo_research_brief':
+                task = 'Đang phân tích câu hỏi chính, chọn câu hỏi phụ và chốt từ khóa tìm nguồn.'
             if name == 'geo_passage_review':
                 task = 'Đang kiểm chứng đoạn đã chọn trước khi chuyển Bé Gạo chỉnh sửa.'
                 focus = {'location': a['editorialRequest']['location'], 'subject': data['selection']}
@@ -269,12 +273,16 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     result = validate(schema, merged_draft, node)
                 if validate_output:
                     validate_output(result)
-                summary = {
-                    'outline': f"Đã đề xuất {len(result.get('sections', []))} mục và {len(result.get('faq', []))} câu hỏi.",
-                    'claim-extraction': f"Đã đọc {len(result.get('units', []))} đoạn để xác định thông tin cần kiểm chứng.",
-                    'fact-check': f"Đã đối chiếu {len(result.get('results', []))} khẳng định với nguồn.",
-                    'research-query': 'Đã mở rộng cụm từ tìm kiếm theo chủ đề.',
-                }.get(node, 'Đã hoàn tất phần việc.')
+                summary = (
+                    'Đã phân tích câu hỏi mục tiêu và chốt từ khóa định hướng tìm nguồn.'
+                    if request_name == 'geo_research_brief' else
+                    {
+                        'outline': f"Đã đề xuất {len(result.get('sections', []))} mục và {len(result.get('faq', []))} câu hỏi.",
+                        'claim-extraction': f"Đã đọc {len(result.get('units', []))} đoạn để xác định thông tin cần kiểm chứng.",
+                        'fact-check': f"Đã đối chiếu {len(result.get('results', []))} khẳng định với nguồn.",
+                        'research-query': 'Đã mở rộng cụm từ tìm kiếm theo chủ đề.',
+                    }.get(node, 'Đã hoàn tất phần việc.')
+                )
                 log(a, node, summary, 'completed', model=response['model'], operation=request_name, taskId=task_id,
                     attempt=attempt + 1, durationMs=round((time.monotonic() - attempt_started) * 1000),
                     inputTokens=response['usage'].get('promptTokens', response['usage'].get('inputTokens', 0)),
@@ -465,6 +473,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 entry['batches'] += 1
                 entry['elapsedMs'] += round((time.monotonic() - started) * 1000)
             progress(node, 'Đã kết thúc lượt xử lý.')
+    call._thread_safe = True
 
     request = a.get('editorialRequest') or {}
     recipient = request.get('recipient', 'writer')
@@ -507,6 +516,32 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     elif stage < 0:
         # Import here to keep the research service and content modules acyclic.
         from backend.domains.knowledge.research import ResearchService, real_sources
+        from .research_brief import prepare_research_brief
+        is_fixture_client = (
+            getattr(base_client, 'is_fixture', False)
+            or getattr(base_client, 'model', '') in {'fixture', 'offline-fixture'}
+        )
+        if not is_fixture_client:
+            brief_store = getattr(research_client, 'store', None) if isinstance(research_client, ResearchService) else None
+            brief_candidates = state.get('customerPrompts') if isinstance(state, dict) else None
+            if brief_store is not None or brief_candidates:
+                prepare_research_brief(
+                    a, call,
+                    store=brief_store,
+                    candidate_prompts=brief_candidates,
+                    observe=progress,
+                    sibling_articles=state.get('articles') if isinstance(state, dict) else None,
+                    calendar_prompts=state.get('calendarOwnedPrompts') if isinstance(state, dict) else None,
+                )
+        research_brief = a.get('researchBrief') if isinstance(a.get('researchBrief'), dict) else {}
+        brief_keywords = [
+            kw for kw in (research_brief.get('searchKeywords') or ())
+            if isinstance(kw, str) and kw.strip()
+        ]
+        brief_queries = [
+            q for q in (research_brief.get('searchQueries') or ())
+            if isinstance(q, str) and 3 <= len(q.strip()) <= 300
+        ]
         topic = research_topic(a)
         keyword = a.get('keyword') or topic
         brand = a['brandSnapshot']
@@ -527,6 +562,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     from .context_manager import compact_brand_summary
                     from backend.domains.knowledge.source_relation import brand_terms, _term_hits, should_fetch_competitors
                     payload['brandContext'] = compact_brand_summary(brand)
+                    if brief_keywords:
+                        payload['researchBriefKeywords'] = brief_keywords
+                        if research_brief.get('primaryKeyword'):
+                            payload['primaryKeyword'] = research_brief['primaryKeyword']
                     want_competitors = should_fetch_competitors(topic, intent=a.get('intent', 'informational'), brand=brand)
                     prompt_texts = ' '.join(
                         [topic, *[p.get('text', '') for p in (a.get('targetPrompts') or ()) if isinstance(p, dict)]]
@@ -546,15 +585,20 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         scope_rule = (
                             'The research question is a GENERAL topic/category question and does NOT ask exclusively about the newsroom brand. '
                             'Do NOT reject a relevant source merely because it does not mention the newsroom brand or discusses a general category / another reputable example. '
-                            'For general practice, grouping, or classification questions, complementary reputable sources covering the underlying categories and typical assortment/usage patterns '
-                            'can together adequately answer the question even when no single page states an arbitrary pack count (e.g. a specific number of flavors). '
+                            'When a question asks how to organize, sequence, brew, store, or distinguish categories in a practical scenario or sampler/collection '
+                            '(for example, grouping floral/leaf/warming herbal teas, tasting order from mild to strong, or telling floral vs leaf teas apart in a sampler box), '
+                            'reputable sources that directly explain those underlying principles, taxonomy of categories, sensory cues, or mild-to-strong tasting/grouping progression ARE sufficient (`sufficient: true`) '
+                            'even if no external page mentions the specific phrase "sampler box" or an arbitrary count like "12 flavors" (the writer will frame it as a general grouping principle without fabricating proprietary layouts). '
                         )
                     system += ('\nbrandContext is internal context for interpreting the field, audience, '
                                'brand and competitors. It is not evidence that a chunk answers a question, '
                                'and MUST NOT be used to invent a brand-specific requirement when the question itself is general. '
                                'Chunks may carry `sourceRelation`: "brand" (directly about the newsroom brand), '
                                '"competitor" (about declared competitors), or "general". '
-                               + scope_rule +
+                               + scope_rule
+                               + ('When `researchBriefKeywords` is provided by Bé Mè, use those keywords together with '
+                                  'the target questions to assess topical coverage; still reject keyword-only fluff with no concrete answers. '
+                                  if brief_keywords else '') +
                                'Prefer multiple independent domains rather than concentrating all chunks on one retailer site. '
                                'Still strictly reject pure unrelated off-topic lifestyle/discount news, spam, wrong subject/domain, or toxic content. '
                                'Write user-facing explanations in Vietnamese; keep JSON keys unchanged.')
@@ -610,7 +654,12 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     a.pop('researchAnswers', None)
                 queries = checkpoint.get('queries')
                 if queries is None:
-                    queries = build_queries(topic, prompts, client=BudgetedResearchClient())
+                    if brief_queries:
+                        base_queries = build_queries(topic, prompts)
+                        question_queries = [q for q in base_queries if q.strip() != topic.strip()]
+                        queries = list(dict.fromkeys([*brief_queries, *question_queries]))
+                    else:
+                        queries = build_queries(topic, prompts, client=BudgetedResearchClient())
                     checkpoint['queries'] = queries
                 a['researchQueries'] = queries
                 log(a, 'web-search', 'Truy vấn nghiên cứu', 'info', researchQueries=queries, points=queries)
@@ -639,6 +688,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                             on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
                             brand=brand, intent=a.get('intent', 'informational'), time_budget=600,
                             source_filter=allowed,
+                            **({'keywords': brief_keywords} if brief_keywords else {}),
                         )
                     except ProviderError as err:
                         if not is_retryable_technical_error(err) and not err.code.startswith('search_'):
@@ -669,6 +719,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                             brand=brand, intent=a.get('intent', 'informational'), time_budget=180,
                             allow_discovery=(a.get('researchConsent') or {}).get('status') != 'declined',
                             source_filter=allowed,
+                            **({'keywords': brief_keywords} if brief_keywords else {}),
                         )
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
@@ -688,11 +739,18 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             inputs = [source for source in inputs
                       if brand_words <= set(tokens(source['title'] + ' ' + source['content']))]
         def search(query):
+            lib_questions = [
+                p['text'] for p in (a.get('targetPrompts') or ())
+                if isinstance(p, dict) and p.get('text') and p.get('id') != 'topic'
+            ] or [topic]
             if library_search is None or a.get('researchMode') == 'web':
                 if isinstance(research_client, ResearchService):
-                    return research_client.retrieve(inputs, query, brand=brand, top_k=16, max_sources=8,
-                                                    questions=[topic], client=BudgetedResearchClient(),
-                                                    intent=a.get('intent', 'informational'), on_event=research_event)
+                    return research_client.retrieve(
+                        inputs, query, brand=brand, top_k=16, max_sources=8,
+                        questions=lib_questions, client=BudgetedResearchClient(),
+                        intent=a.get('intent', 'informational'), on_event=research_event,
+                        **({'keywords': brief_keywords} if brief_keywords else {}),
+                    )
                 return retrieve(inputs, query, brand=brand, top_k=16, max_sources=8)
             result, request_id, run_id = library_search(inputs, query, brand)
             log(a, 'kb-search', 'Đã gọi kb_search qua MCP.', tool='kb_search',
@@ -700,8 +758,8 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             if isinstance(research_client, ResearchService):
                 from backend.domains.knowledge.relevance import accept_evidence
                 research_client.project_policy(result)
-                result = research_client.assess_evidence(result, [topic], BudgetedResearchClient(), on_event=research_event)
-                return accept_evidence(result, [topic], BudgetedResearchClient())
+                result = research_client.assess_evidence(result, lib_questions, BudgetedResearchClient(), on_event=research_event)
+                return accept_evidence(result, lib_questions, BudgetedResearchClient())
             return result
 
         research = web.get('retrieval') if a.get('researchMode') == 'web' and isinstance(research_client, ResearchService) else None
@@ -744,6 +802,38 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                                           if chunk.get('quote') and not chunk.get('security', {}).get('suspicious')]}
                               for source in research['sources']],
             points=[source_point(source, stored_ids) for source in research['sources']])
+        # If the user's primary question has sufficient evidence and ONLY auto-added secondary prompts
+        # from Bé Mè's researchBrief are missing evidence, drop those unsupported auto-added prompts
+        # so the article can proceed cleanly without hallucinating or stalling at stage -1.
+        if a['sourceIds'] and research.get('coverage') == 'partial':
+            added_brief_prompts = (a.get('researchBrief') or {}).get('addedPrompts') or []
+            missing_qs = list(research.get('missingQuestions') or [])
+            if added_brief_prompts and missing_qs:
+                norm_q = lambda s: ' '.join(str(s or '').casefold().split())
+                missing_norm = {norm_q(q) for q in missing_qs}
+                added_norm = {norm_q(p.get('text')) for p in added_brief_prompts if isinstance(p, dict)}
+                primary_norm = norm_q(a.get('requestedTopic') or (a.get('targetPrompts') or [{}])[0].get('text'))
+                if primary_norm not in missing_norm and missing_norm <= added_norm:
+                    kept_prompts = [
+                        p for p in (a.get('targetPrompts') or [])
+                        if norm_q(p.get('text')) not in missing_norm
+                    ]
+                    pruned_prompts = [
+                        p for p in (a.get('targetPrompts') or [])
+                        if norm_q(p.get('text')) in missing_norm
+                    ]
+                    if kept_prompts and pruned_prompts:
+                        a['targetPrompts'] = kept_prompts
+                        research = {**research, 'coverage': 'sufficient', 'missingQuestions': []}
+                        a['researchResult'] = copy.deepcopy(research)
+                        a['researchBrief']['prunedPrompts'] = pruned_prompts
+                        log(
+                            a,
+                            'outline',
+                            'Câu hỏi chính đã đủ nguồn tin cậy; mình tạm rút câu hỏi phụ tự bổ sung chưa đủ bằng chứng để tiếp tục lập dàn ý và viết bài.',
+                            'info',
+                            points=[f'Tạm rút: {p["text"]}' for p in pruned_prompts],
+                        )
         if not a['sourceIds'] or research.get('coverage') in {'partial', 'insufficient'}:
             web_res = a.get('webResearch') or {}
             is_interrupted = (

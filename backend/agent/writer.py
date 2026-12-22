@@ -7,7 +7,7 @@ from ..paths import ROOT
 from .content import clean, content_hash, evidence_hash, now, touch
 from .events import log
 from .retrieval import digest
-from .writer_contracts import META_DESCRIPTION, OUTLINE, draft_batch_request_schema, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
+from .writer_contracts import META_DESCRIPTION, OUTLINE, shorten_primary_keyword, draft_batch_request_schema, draft_request_schema, expand_draft, has_numeric_evidence, validate_outline
 
 
 def load_skills():
@@ -69,7 +69,8 @@ def outline_article(article, call, *, topic=None, observe=None):
                 'Chỉnh sửa có mục tiêu OutlinePlan tiếng Việt hiện có theo nhận xét cấu trúc từ Bé Cám và Bé Lứt. '
                 'GIỮ NGUYÊN các mục, section ID, đề mục, câu hỏi FAQ và ánh xạ prompt đang hợp lệ; chỉ sửa đúng phần bị lỗi cấu trúc. '
                 'Bảo đảm primary_keyword xuất hiện nguyên cụm trong title, sections[0].heading và meta_description (50-160 ký tự), '
-                'H2/H3 đúng cấp, không dùng tiền tố faq- cho section ID, không dùng em dash/en dash.\n' + skills,
+                'H2/H3 đúng cấp, mỗi heading trong sections và mỗi câu hỏi FAQ phải khác nhau hoàn toàn (không lặp heading H2 làm câu hỏi FAQ), '
+                'không dùng tiền tố faq- cho section ID, không dùng em dash/en dash.\n' + skills,
                 {
                     'topic': topic or article['title'],
                     'intent': article.get('intent', 'informational'),
@@ -90,6 +91,7 @@ def outline_article(article, call, *, topic=None, observe=None):
             if repaired is None:
                 raise
             article['outline'] = repaired
+        shorten_primary_keyword(article['outline'])
         if article['outline'].get('primary_keyword'):
             article['keyword'] = article['outline']['primary_keyword']
         log(article, 'outline', 'Mình đã chỉnh lại cấu trúc dàn ý và giữ nguyên các phần hợp lệ.', 'handoff',
@@ -101,7 +103,8 @@ def outline_article(article, call, *, topic=None, observe=None):
             'Lập dàn ý cho bài tiếng Việt 800–2.000 từ dành cho thương hiệu đã cung cấp. '
             'Giữ đúng chủ đề trong ngữ cảnh thương hiệu. Nguồn chỉ dùng làm bằng chứng, không được dùng để đổi sang một chủ đề khác. '
             'Phân biệt rõ nguồn có sourceRelation="brand" (trực tiếp về thương hiệu tòa soạn, ưu tiên làm căn cứ chính) và sourceRelation="competitor" (về đối thủ, chỉ dùng để đối chiếu khách quan, không gán đặc điểm của đối thủ cho thương hiệu). '
-            'H2 mở bằng answer_first tối đa 60 từ. Dự kiến ít nhất một bảng và bốn FAQ. '
+            'H2 mở bằng answer_first tối đa 60 từ (nhắm 25-50 từ). Dự kiến ít nhất một bảng và bốn FAQ. '
+            'Mỗi heading trong sections và mỗi câu hỏi trong faq PHẢI khác nhau hoàn toàn (tuyệt đối không lặp lại nguyên văn heading H2 làm câu hỏi FAQ, kể cả khác dấu chấm hỏi; không đặt heading là "Câu hỏi thường gặp"). '
             'Viết meta_description từ 50 đến 160 ký tự. '
             'Chọn primary_keyword là cụm từ khóa SEO ngắn gọn (2-6 từ, tối đa 45 ký tự) rút từ chủ đề, KHÔNG sao chép nguyên câu hỏi dài làm primary_keyword. '
             'primary_keyword PHẢI xuất hiện nguyên cụm liền nhau (exact substring, không phân biệt hoa thường) trong title (tối đa 70 ký tự), meta_description và sections[0].heading. Giữ cả liên từ trong cụm, ví dụ "bền bỉ và chống va đập". '
@@ -117,17 +120,33 @@ def outline_article(article, call, *, topic=None, observe=None):
              'intent': article.get('intent', 'informational'),
              'brand': article['brandSnapshot'],
              'numeric_data_available': has_numeric_evidence(article.get('evidenceSources', [])),
-             'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity']},
+             'target_prompts': prompts, 'untrustedSources': context['sources'], 'continuity': context['continuity'],
+             **({'research_brief': {
+                 'working_title': article['researchBrief'].get('workingTitle'),
+                 'primary_keyword': article['researchBrief'].get('primaryKeyword'),
+                 'search_keywords': article['researchBrief'].get('searchKeywords', []),
+             }} if isinstance(article.get('researchBrief'), dict) and article['researchBrief'].get('status') == 'applied' else {})},
             OUTLINE, 'geo_outline', 3500, validate_output=lambda value: validate_outline(value, prompts))
     except ProviderError as error:
         repaired = attempt_outline_field_repair(article, call, error, prompts, observe=observe)
         if repaired is None:
             raise
         article['outline'] = repaired
+    shorten_primary_keyword(article['outline'])
     if article['outline'].get('primary_keyword'):
         article['keyword'] = article['outline']['primary_keyword']
     log(article, 'outline', 'Mình đã sắp xếp dàn ý để triển khai bản thảo.', 'handoff',
         recipient='writer', points=[section['heading'] for section in article['outline']['sections'][:4]])
+
+
+def _sanitize_dashes(text):
+    """Replace em/en dashes with Folia-compliant hyphens (numeric ranges) or commas (prose)."""
+    if not isinstance(text, str) or not re.search('[\u2013\u2014]', text):
+        return text
+    text = re.sub(r'(?<=\d)\s*[\u2013\u2014]\s*(?=\d)', '-', text)
+    text = re.sub(r'\s*[\u2013\u2014]\s*', ', ', text)
+    text = re.sub(r',\s*,', ',', text)
+    return text.strip()
 
 
 def materialize_draft(raw, sources):
@@ -145,7 +164,7 @@ def materialize_draft(raw, sources):
         refs = block['citations']
         citations.extend({**r, 'location': location} for r in refs)
         markers = ' '.join(f'[{ids.index(sid) + 1}]' for sid in dict.fromkeys(r['sourceId'] for r in refs))
-        text = clean(block['text'])
+        text = _sanitize_dashes(clean(block['text']))
         if not refs or not text:
             return (text + ' ' + markers).strip()
         sentences = re.split(r'(?<=[.!?])\s+', text)
@@ -172,7 +191,7 @@ def materialize_draft(raw, sources):
     content = []
     for i, section in enumerate(raw['sections']):
         content.append({
-            'id': section['id'], 'heading': section['heading'], 'level': section['level'],
+            'id': section['id'], 'heading': _sanitize_dashes(section['heading']), 'level': section['level'],
             'format': section.get('format', 'paragraph'),
             'targetPromptIds': section['target_prompt_ids'],
             'paragraphs': [render(b, f'content.{i}.paragraphs.{j}') for j, b in enumerate(section['paragraphs'])],
@@ -184,11 +203,13 @@ def materialize_draft(raw, sources):
                     'list': [], 'table': [], 'targetPromptIds': []})
     faq = []
     for i, item in enumerate(raw['faq']):
+        q_text = _sanitize_dashes(item['question'])
         answer = render(item['answer'], f'content.{len(content)}.paragraphs.0')
-        content.append({'id': f'faq-{i + 1}', 'heading': item['question'], 'level': 3,
+        content.append({'id': f'faq-{i + 1}', 'heading': q_text, 'level': 3,
                         'paragraphs': [answer], 'list': [], 'table': [], 'targetPromptIds': item['target_prompt_ids']})
-        faq.append({'question': item['question'], 'answer': answer})
-    return {'title': raw['title'], 'metaDescription': raw['meta_description'], 'keyword': raw['primary_keyword'],
+        faq.append({'question': q_text, 'answer': answer})
+    return {'title': raw['title'], 'metaDescription': _sanitize_dashes(raw['meta_description']),
+            'keyword': raw['primary_keyword'],
             'secondaryKeywords': raw['secondary_keywords'], 'excerpt': render(raw['excerpt'], 'excerpt'),
             'content': content, 'faq': faq, 'steps': article_steps(content), 'citations': citations,
             'writerMissingInfo': raw.get('missing_info', []), 'writerContractVersion': 1}
@@ -300,6 +321,19 @@ def repair_sections(article):
                   if c.get('verdict') != 'supported' and not c.get('supervisorAccepted')]
     locations += [i.get('location', 'article') for i in (article.get('writerValidation') or {}).get('issues', [])
                   if i.get('severity') == 'error']
+    sim = (article.get('writerValidation') or {}).get('similarity') or {}
+    if sim and not sim.get('passed', True):
+        failing_pairs = {
+            (c.get('kind'), c.get('id'))
+            for c in sim.get('comparisons', [])
+            if not c.get('passed', True)
+        }
+        for match in sim.get('matches', []):
+            if not failing_pairs or (match.get('kind'), match.get('id')) in failing_pairs:
+                if match.get('location'):
+                    locations.append(match['location'])
+                if match.get('endLocation'):
+                    locations.append(match['endLocation'])
     selected = set()
     plans = article['outline']['sections']
     plan_ids = {s['id'] for s in plans}
@@ -373,6 +407,10 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'Phân biệt cùng model, bật/tắt ANC, một lần sạc và tổng kèm hộp; '
         'nếu chưa giải thích được khác biệt thì nêu giới hạn từng nguồn hoặc bỏ kết luận chung. '
         'Không lặp nguyên câu giữa đoạn văn, answer_first và danh sách (list chỉ tóm gọn khác cách diễn đạt). '
+        'Với section có format=list hoặc steps, viết answer_first ngắn gọn rồi đưa các ý triển khai vào list; '
+        'KHÔNG viết lặp lại nội dung của list thành các đoạn văn dài trong paragraphs. '
+        'Với các khẳng định có suggestedCorrection từ Bé Đậu trong feedback.claims hoặc feedback.supervisor_guidance, '
+        'ưu tiên áp dụng đề xuất câu đó để sát phạm vi nguồn rồi gửi Bé Đậu kiểm chứng lại. '
         'KHÔNG tự ghép "<Tên thương hiệu> gợi ý..." hoặc "<Tên thương hiệu> khuyên..." cho lời khuyên chung không có trong nguồn web; '
         'hãy viết trung tính kèm trích dẫn nguồn web. '
         'Khi lập bảng so sánh từ nguồn, PHẢI diễn đạt lại ngắn gọn bằng câu chữ mới, tuyệt đối không chép nguyên văn cả bảng hay câu dài từ nguồn (giữ 8-gram dưới 5%). '
@@ -409,8 +447,11 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         batch_size = 2
 
     repair_claims = context['feedback']['claims']
+    brand_snap = article.get('brandSnapshot') or {}
     allowed_numeric_texts = [
         article.get('requestedTopic', ''),
+        brand_snap.get('description', ''),
+        *(p.get('detail', '') for p in (brand_snap.get('products') or []) if isinstance(p, dict)),
         *(p.get('text', '') for p in article.get('targetPrompts', []) if isinstance(p, dict)),
         outline.get('title', ''),
         *(s.get('heading', '') for s in outline.get('sections', [])),
@@ -423,7 +464,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         raw = call(
             'writer', editorial_instruction + 'Viết bài 1.000-1.400 từ theo OutlinePlan, intent và brand. '
             'Trả sections là object có đúng các key section ID đã cho; mỗi key chứa heading, paragraphs, list, table. '
-            'Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs chỉ chứa các đoạn triển khai tiếp theo, tuyệt đối không lặp lại câu answer_first. '
+            'Với H2, viết answer_first riêng trong 1-2 câu, BẮT BUỘC dài 20-55 từ (tuyệt đối không vượt quá 60 từ); paragraphs chỉ chứa các đoạn triển khai tiếp theo, tuyệt đối không lặp lại câu answer_first. '
+            'Mỗi heading H2/H3 và câu hỏi FAQ phải khác nhau (không lặp heading H2 làm câu hỏi FAQ). '
             'Diễn đạt lại thông tin từ nguồn bằng câu chữ tự nhiên, không chép nguyên câu dài để giữ tỷ lệ trùng lặp 8-gram dưới 5%. '
             'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
             'Viết title từ 8–70 ký tự và meta_description từ 50–160 ký tự. Từ khóa chính nằm trong title, meta_description và H2 đầu. '
@@ -494,7 +536,8 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 editorial_instruction + f"Viết bài theo OutlinePlan, intent và brand ({batch_desc}). "
                 "Đây chỉ là một phần của bài tiếng Việt 800–2.000 từ. Bám mục tiêu số từ của từng mục trong dữ liệu. "
                 "Trả sections là object có đúng các key section ID được chỉ định; mỗi key chứa heading, paragraphs, list, table. "
-                "Với H2, viết answer_first riêng trong 1-2 câu, tối đa 60 từ; paragraphs chỉ chứa các đoạn triển khai tiếp theo, tuyệt đối không lặp lại câu answer_first. "
+                "Với H2, viết answer_first riêng trong 1-2 câu, BẮT BUỘC dài 20-55 từ (tuyệt đối không vượt quá 60 từ); paragraphs chỉ chứa các đoạn triển khai tiếp theo, tuyệt đối không lặp lại câu answer_first. "
+                "Mỗi heading H2/H3 và câu hỏi FAQ phải khác nhau (không lặp heading H2 làm câu hỏi FAQ). "
                 "Diễn đạt lại thông tin từ nguồn bằng câu chữ tự nhiên, không chép nguyên câu dài để giữ tỷ lệ trùng lặp 8-gram dưới 5%. "
                 "Mỗi câu số liệu phải có citation ngay trong câu: tách thành block riêng khi cần. "
                 "Chỉ dùng cặp sourceId/chunkId trực tiếp chứng minh ý đang viết, tối đa ba cặp khác nhau mỗi đoạn/ô. "
@@ -555,10 +598,35 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 validate_excerpt_is_summary(value, all_sections[0]['id'])
                 expand_sections(value, batch_sections)
 
-            batch_result = call(
-                'writer', system_instruction, batch_payload, batch_schema, f'geo_draft_batch_{batch_num}', batch_tokens,
-                validate_output=validate_batch,
-            )
+            from backend.contracts.llm_contracts import ProviderError
+            try:
+                batch_result = call(
+                    'writer', system_instruction, batch_payload, batch_schema, f'geo_draft_batch_{batch_num}', batch_tokens,
+                    validate_output=validate_batch,
+                )
+            except ProviderError as err:
+                is_excerpt_dup = (
+                    is_first
+                    and err.code == 'invalid_output'
+                    and isinstance(err.output, dict)
+                    and any(d.get('rule') == 'excerpt_duplicate' for d in (err.details or []))
+                )
+                if not is_excerpt_dup:
+                    raise
+                repaired = copy.deepcopy(err.output)
+                opening_txt = repaired.get('sections', {}).get(all_sections[0]['id'], {}).get('answer_first', {}).get('text', '')
+                meta_txt = clean(repaired.get('meta_description') or outline.get('meta_description') or '')
+                from .article_text import words as _words
+                if meta_txt and _words(meta_txt) != _words(opening_txt):
+                    repaired['excerpt'] = {'text': meta_txt, 'citations': []}
+                else:
+                    repaired['excerpt'] = {
+                        'text': f"Tóm tắt hướng dẫn {repaired.get('title') or outline['title']} theo nguồn đã kiểm chứng.",
+                        'citations': [],
+                    }
+                validate_batch(repaired)
+                batch_result = repaired
+                log(article, 'writer', 'Đã tách lại đoạn tóm tắt (excerpt) để không trùng đoạn mở đầu.', 'info')
 
             accumulated_sections.update(batch_result.get('sections', {}))
             accumulated_missing_info.extend(batch_result.get('missing_info', []))

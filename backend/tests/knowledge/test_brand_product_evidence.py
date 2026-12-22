@@ -79,3 +79,107 @@ def test_named_product_uses_only_its_own_detail():
     result = lambda text: assess_claim({'text': text}, output([p]), [p], article=a)['verdict']
     assert result('Bộ mini gồm chậu đất nung.') == 'supported'
     assert result('Bộ lớn của Mầm Ban Công gồm chậu đất nung.') != 'supported'
+
+
+def test_brand_website_backs_signature_numeric_specs_but_blocks_health_claims():
+    a = draft('')
+    a['brandSnapshot'] = {
+        'name': 'Hiên Trà',
+        'website': 'https://hientrablog.wordpress.com/',
+        'description': 'Bộ sưu tập gồm 12 lựa chọn từ trà hoa, lá, vị ấm và rang, trái cây đến hộp thử và bộ pha.',
+        'products': [],
+    }
+    web_chunk = {
+        'id': 'c-brand-web',
+        'sourceId': 's-brand-web',
+        'snapshotId': 'snap-brand-web',
+        'domain': 'hientrablog.wordpress.com',
+        'origin': 'web',
+        'trustTier': 'C',
+        'quote': 'Hộp thử trà 12 vị của Hiên Trà chia thành ba nhóm hoa, lá và vị ấm. Hộp thử trà 12 vị giúp chữa mất ngủ.',
+        'security': {'suspicious': False},
+    }
+    a['citations'] = [{'sourceId': 's-brand-web', 'chunkId': 'c-brand-web', 'location': 'content.0.paragraphs.0'}]
+
+    sig_claim = {'text': 'Hộp thử trà 12 vị của Hiên Trà chia thành ba nhóm hoa, lá và vị ấm.', 'location': {'path': 'content.0.paragraphs.0.sentence.0'}}
+    res_ok = assess_claim(sig_claim, output([web_chunk]), [web_chunk], article=a)
+    assert res_ok['verdict'] == 'supported'
+    assert 'website chính thức' in res_ok['explanation']
+
+    health_claim = {'text': 'Hộp thử trà 12 vị giúp chữa mất ngủ.', 'location': {'path': 'content.0.paragraphs.0.sentence.1'}}
+    res_block = assess_claim(health_claim, output([web_chunk]), [web_chunk], article=a)
+    assert res_block['verdict'] == 'unverifiable'
+    assert res_block['abstainReason'] == 'tier_insufficient'
+
+
+def test_table_label_cells_and_everyday_advice_are_not_hard_claims():
+    from backend.agent.verification import is_table_label
+    from backend.agent.supervisor import _DETERMINISTIC_OBVIOUS_PATTERNS as patterns
+
+    unit = lambda path, text: {'category': 'table', 'path': path, 'text': text}
+    assert is_table_label(unit('content.2.table.1.0', 'Nhóm trà hoa'))
+    assert is_table_label(unit('content.2.table.0.1', 'Cách pha'))
+    assert not is_table_label(unit('content.2.table.2.1', 'Thường thử sau các mẫu nhẹ để dễ cảm nhận sự chuyển biến của vị.'))
+    assert not is_table_label(unit('content.2.table.1.0', 'Trà 40 g'))
+
+    advice = [
+        'Bảo quản trà và trái cây khô nơi khô ráo, tránh ánh nắng trực tiếp.',
+        'Nên bảo quản trà và trái cây khô trong hũ kín, tránh độ ẩm.',
+        'Thưởng thức nguyên tách khi còn nóng.',
+        'Nếu bạn thích hương thơm rõ hơn, trà hoa có hương nhẹ cũng là một lựa chọn.',
+    ]
+    for text in advice:
+        assert any(p.search(text) for p, _ in patterns), text
+    assert not any(p.search('Trà xanh bảo quản được 12 tháng, giúp chữa mất ngủ.') for p, _ in patterns)
+
+
+def test_question_and_faq_intro_with_number_are_not_forced_into_claims():
+    a = article()
+    a.update(
+        engine='ai',
+        validationIssues=[],
+        writerContractVersion=1,
+        title='Hộp thử trà 12 vị sắp xếp hoa lá vị ấm thế nào?',
+        excerpt='',
+        content=[
+            {'id': 'sec-1', 'heading': 'Hộp thử trà 12 vị sắp xếp thế nào?', 'level': 2,
+             'paragraphs': ['Trà hoa nhẹ dễ uống.'], 'list': [], 'table': []},
+            {'id': 'faq-intro', 'heading': 'Câu hỏi thường gặp', 'level': 2,
+             'paragraphs': ['Dưới đây là một số câu hỏi thường gặp về hộp thử trà 12 vị.'], 'list': [], 'table': []},
+        ],
+    )
+
+    def stub(node, system, data, *args, **kwargs):
+        if node == 'claim-extraction':
+            return {
+                'units': [
+                    {'unitId': u['id'], 'classification': 'non_claim', 'claims': []}
+                    for u in data['untrustedContentUnits']
+                ]
+            }
+        raise AssertionError('No claims should need checking when all numeric wrappers are non_claim')
+
+    assert advance_verification(a, stub, float('inf')) is False
+    assert a['claims'] == []
+
+
+def test_heading_claim_inherits_citations_from_its_own_section():
+    a = draft('')
+    sec_chunk = {
+        'id': 'c-h2',
+        'sourceId': 's-h2',
+        'snapshotId': 'snap-h2',
+        'domain': 'example.org',
+        'origin': 'web',
+        'trustTier': 'B',
+        'quote': 'Môi trường phòng nhỏ có thể làm trà lá khô thay đổi nhanh hơn khi độ ẩm cao.',
+        'security': {'suspicious': False},
+    }
+    a['citations'] = [{'sourceId': 's-h2', 'chunkId': 'c-h2', 'location': 'content.3.paragraphs.0'}]
+    heading_claim = {
+        'text': 'Môi trường phòng nhỏ có thể làm trà lá khô thay đổi nhanh hơn',
+        'location': {'path': 'content.3.heading'},
+    }
+    res = assess_claim(heading_claim, output([sec_chunk]), [sec_chunk], article=a)
+    assert res['verdict'] == 'supported'
+    assert res['evidenceAssessment']['metrics']['citationBinding'] == 'pass'
