@@ -21,6 +21,19 @@ Mặc định Azure user dùng `sudo docker` khi chưa có quyền socket. Chỉ
 
 Trong Azure NSG, giới hạn SSH 22 về IP quản trị và mở TCP 80/443 để Caddy xác minh domain và cấp chứng chỉ HTTPS. Backend và PostgreSQL không publish cổng. Proxy được backend tin cậy chỉ là IP Caddy `172.30.19.10` trong mạng Compose riêng. Nếu subnet này trùng mạng đang dùng, phải đổi đồng thời subnet, IP web và TRUSTED_PROXY_IPS.
 
+## Liên kết WordPress.com theo tòa soạn
+
+Quản trị viên Folia đăng ký ứng dụng tại [WordPress.com Applications](https://developer.wordpress.com/apps/). Đặt Redirect URL khớp chính xác với môi trường người dùng đang mở. Nếu mỗi ứng dụng chỉ cho khai báo một URL, đăng ký riêng từng môi trường và lưu đúng cặp Client ID và Client Secret ở máy chủ tương ứng.
+
+| Môi trường | FOLIA_PUBLIC_URL | WORDPRESS_REDIRECT_URI |
+| --- | --- | --- |
+| Phát triển | `http://localhost:5174` | `http://localhost:5174/api/wordpress/callback` |
+| Triển khai | `https://folia.pics` | `https://folia.pics/api/wordpress/callback` |
+
+Đặt `WORDPRESS_ALLOW_ANY_SITE=true` để chủ tòa soạn chọn blog lúc cấp quyền. Không cần mã blog hay URL blog cố định. Giữ `WORDPRESS_CLIENT_SECRET` và khóa mã hóa riêng `FOLIA_CREDENTIAL_KEY` trên máy chủ. Giữ ổn định khóa mã hóa khi đổi ứng dụng OAuth. Nếu thay khóa, cần kết nối lại các website đã lưu.
+
+Chạy `python -m backend.tools.diagnostics.wordpress_preflight --env-file .env.production` để kiểm tra cấu hình tĩnh. Khi đổi biến môi trường, tạo lại backend bằng Compose. Kiểm tra thực tế bằng tài khoản WordPress.com khác chủ ứng dụng. Từ cài đặt tòa soạn, chọn liên kết, chọn blog và chấp thuận. Sau khi quay lại, kiểm tra đúng website và đúng tòa soạn trước khi gửi bản nháp. Nếu gặp `Mismatch in redirect_uri`, so sánh cả cổng, giao thức, đường dẫn và dấu gạch chéo cuối URL với đăng ký của đúng Client ID.
+
 ## Dữ liệu và backup
 
 PostgreSQL nằm trong volume `folia-prod_postgres_data` trên managed OS disk của VM. Runtime/model cache nằm trong `folia-prod_runtime_data`; chứng chỉ Caddy có volume riêng. Stop/Start VM hoặc tạo lại container giữ nguyên các volume. Không dùng `down -v` trên dữ liệu cần giữ. Xóa VM kèm OS disk cũng xóa dữ liệu trên ổ đó.

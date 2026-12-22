@@ -151,6 +151,14 @@ CREATE TABLE IF NOT EXISTS chunk_embeddings (
     model_name VARCHAR(128) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS wordpress_connection (
+    id VARCHAR(64) PRIMARY KEY,
+    mode VARCHAR(32) NOT NULL,
+    site_json TEXT NOT NULL,
+    secret_enc TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL
+);
 """
 
 POSTGRES_SCHEMA_SQL += '\n' + ';\n'.join(ACCOUNT_SECURITY_SCHEMA) + ';\n'
@@ -162,37 +170,40 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS n5_brand_no_mod ON n5_brand_profiles;
-CREATE TRIGGER n5_brand_no_mod BEFORE UPDATE OR DELETE ON n5_brand_profiles
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS n5_revision_no_mod ON n5_revisions;
-CREATE TRIGGER n5_revision_no_mod BEFORE UPDATE OR DELETE ON n5_revisions
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS n5_record_no_mod ON n5_records;
-CREATE TRIGGER n5_record_no_mod BEFORE UPDATE OR DELETE ON n5_records
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS n5_audit_no_mod ON n5_audit;
-CREATE TRIGGER n5_audit_no_mod BEFORE UPDATE OR DELETE ON n5_audit
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS source_snapshots_no_mod ON source_snapshots;
-CREATE TRIGGER source_snapshots_no_mod BEFORE UPDATE OR DELETE ON source_snapshots
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS source_blobs_no_mod ON source_blobs;
-CREATE TRIGGER source_blobs_no_mod BEFORE UPDATE OR DELETE ON source_blobs
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS source_fetch_log_no_mod ON source_fetch_log;
-CREATE TRIGGER source_fetch_log_no_mod BEFORE UPDATE OR DELETE ON source_fetch_log
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
-
-DROP TRIGGER IF EXISTS llm_calls_no_mod ON llm_calls;
-CREATE TRIGGER llm_calls_no_mod BEFORE UPDATE OR DELETE ON llm_calls
-    FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'n5_brand_no_mod' AND tgrelid = 'n5_brand_profiles'::regclass) THEN
+        CREATE TRIGGER n5_brand_no_mod BEFORE UPDATE OR DELETE ON n5_brand_profiles
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'n5_revision_no_mod' AND tgrelid = 'n5_revisions'::regclass) THEN
+        CREATE TRIGGER n5_revision_no_mod BEFORE UPDATE OR DELETE ON n5_revisions
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'n5_record_no_mod' AND tgrelid = 'n5_records'::regclass) THEN
+        CREATE TRIGGER n5_record_no_mod BEFORE UPDATE OR DELETE ON n5_records
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'n5_audit_no_mod' AND tgrelid = 'n5_audit'::regclass) THEN
+        CREATE TRIGGER n5_audit_no_mod BEFORE UPDATE OR DELETE ON n5_audit
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'source_snapshots_no_mod' AND tgrelid = 'source_snapshots'::regclass) THEN
+        CREATE TRIGGER source_snapshots_no_mod BEFORE UPDATE OR DELETE ON source_snapshots
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'source_blobs_no_mod' AND tgrelid = 'source_blobs'::regclass) THEN
+        CREATE TRIGGER source_blobs_no_mod BEFORE UPDATE OR DELETE ON source_blobs
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'source_fetch_log_no_mod' AND tgrelid = 'source_fetch_log'::regclass) THEN
+        CREATE TRIGGER source_fetch_log_no_mod BEFORE UPDATE OR DELETE ON source_fetch_log
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'llm_calls_no_mod' AND tgrelid = 'llm_calls'::regclass) THEN
+        CREATE TRIGGER llm_calls_no_mod BEFORE UPDATE OR DELETE ON llm_calls
+            FOR EACH ROW EXECUTE FUNCTION prevent_modification();
+    END IF;
+END $$;
 """
 
 POSTGRES_INDEXES_SQL = """
@@ -294,8 +305,12 @@ class PostgresWorkspaceAdapter(Store):
             db.execute("INSERT INTO raw_source_html VALUES (?, ?) ON CONFLICT DO NOTHING", (digest, body))
         return {"storage": "postgresql", "byteSize": len(body), "sha256": digest}
 
-    def verify_raw_html(self, metadata):
+    def verify_raw_html(self, metadata, db=None):
         digest = metadata["sha256"]
-        with self.connect() as db:
-            row = db.execute("SELECT body FROM raw_source_html WHERE sha256=?", (digest,)).fetchone()
-        return bool(row and "sha256:" + hashlib.sha256(row[0]).hexdigest() == digest)
+        sql = "SELECT ('sha256:' || encode(sha256(body), 'hex')) = ? FROM raw_source_html WHERE sha256=?"
+        if db is not None:
+            row = db.execute(sql, (digest, digest)).fetchone()
+            return bool(row and row[0])
+        with self.connect() as conn:
+            row = conn.execute(sql, (digest, digest)).fetchone()
+        return bool(row and row[0])

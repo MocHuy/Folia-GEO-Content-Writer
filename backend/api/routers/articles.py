@@ -69,7 +69,7 @@ async def preview_article(article_id: str, request: Request):
 
 @router.post("/{article_id}/{action}")
 async def article_action(article_id: str, action: str, request: Request):
-    if action not in ("claim-preview", "claim-save", "run", "edit", "revise", "passage-note", "recheck", "editor", "validate", "approve", "reject", "refresh", "refresh-approve", "refresh-reject", "refresh-restore"):
+    if action not in ("claim-preview", "claim-save", "run", "edit", "revise", "passage-note", "recheck", "editor", "validate", "approve", "reject", "refresh", "refresh-approve", "refresh-reject", "refresh-restore", "archive", "unarchive", "schedule"):
         raise ApiError(404, "Không tìm thấy thao tác bài viết.")
     body = await parse_body(request)
     api_handlers = getattr(request.state, "services", request.app.state).api_handlers

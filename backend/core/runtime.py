@@ -3,6 +3,7 @@
 import copy
 import logging
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
@@ -20,9 +21,21 @@ from backend.core.workflow_failures import STAGE_LABELS, workflow_failure_messag
 ACTIVE = {"researching", "writing", "checking"}
 logger = logging.getLogger(__name__)
 WORKER_ID = f"worker-{os.getpid()}-{uuid4().hex[:6]}"
+_EXECUTOR_LOCK = threading.Lock()
+_EXECUTORS: dict[int, ThreadPoolExecutor] = {}
 
 
-def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None, ai_queue=None, worker_id=None):
+def _shared_executor(max_workers: int) -> ThreadPoolExecutor:
+    size = max(2, int(max_workers or 2))
+    with _EXECUTOR_LOCK:
+        pool = _EXECUTORS.get(size)
+        if pool is None:
+            pool = ThreadPoolExecutor(max_workers=size, thread_name_prefix='folio-ai')
+            _EXECUTORS[size] = pool
+        return pool
+
+
+def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None, ai_queue=None, worker_id=None, non_blocking=False):
     queue = ai_queue if ai_queue is not None else getattr(store, "ai_queue", None)
     nr_id = newsroom_id or getattr(store, "newsroom_id", "default")
     wid = worker_id or WORKER_ID
@@ -69,6 +82,17 @@ def tick(store, ai_client, *, on_failure=None, newsroom_id=None, membership=None
                 queue.requeue(job['id'], wid, reset_attempts=True)
         if not local_claimed:
             return
+        if non_blocking:
+            pool = _shared_executor(queue.max_concurrent)
+            for job in local_claimed:
+                fut = pool.submit(copy_context().run, run, job['articleId'], job_id=job['id'])
+                fut.add_done_callback(
+                    lambda f, aid=job['articleId']: (
+                        logger.exception("Unhandled error in background AI worker for article %s", aid, exc_info=f.exception())
+                        if not f.cancelled() and f.exception() is not None else None
+                    )
+                )
+            return
         if len(local_claimed) > 1:
             with ThreadPoolExecutor(max_workers=min(len(local_claimed), queue.max_concurrent), thread_name_prefix='folio-ai') as workers:
                 pending = [workers.submit(copy_context().run, run, job['articleId'], job_id=job['id']) for job in local_claimed]
@@ -108,9 +132,18 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
         candidate = copy.deepcopy(original)
         before = copy.deepcopy(original)
         context, compaction = copy.deepcopy(model_constraints(state, original))
+        calendar_owned_prompts = [
+            {'id': (item.get('targetPrompt') or {}).get('id', ''),
+             'text': (item.get('targetPrompt') or {}).get('text') or item.get('title', '')}
+            for plan in state.get('contentCalendars', [])
+            if plan.get('status') in {'draft', 'running', 'completed', 'completed_with_errors'}
+            for item in plan.get('items', [])
+            if item.get('status') != 'deleted' and item.get('articleId') != article_id
+        ]
         input_state = {"sources": copy.deepcopy(state["sources"]),
                        "brand": copy.deepcopy(state.get("brand", {})),
-                       "articles": [{key: copy.deepcopy(a[key]) for key in ('id', 'title', 'excerpt', 'content')}
+                       "calendarOwnedPrompts": calendar_owned_prompts,
+                       "articles": [{key: copy.deepcopy(a[key]) for key in ('id', 'title', 'excerpt', 'content', 'targetPrompts', 'requestedTopic', 'archivedAt') if key in a}
                                     for a in state['articles'] if a['id'] != article_id]}
         trace_start = len(candidate.get('trace', []))
         activities[article_id] = None
@@ -152,6 +185,18 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
     from backend.agent.events import bind_journal, unbind_journal
     journal = getattr(store, 'operations', None)
     binding = bind_journal(candidate, newsroom_id or getattr(store, 'newsroom_id', 'default'), journal) if journal else None
+    lease_stop = threading.Event()
+    lease_thread = None
+    if ai_queue and job_id and worker_id:
+        def _lease_heartbeat():
+            interval = max(10.0, min(30.0, getattr(ai_queue, 'lease_seconds', 120.0) / 3.0))
+            while not lease_stop.wait(interval):
+                try:
+                    ai_queue.renew_lease(job_id, worker_id)
+                except Exception:
+                    break
+        lease_thread = threading.Thread(target=_lease_heartbeat, daemon=True, name='folio-lease')
+        lease_thread.start()
     try:
         if candidate.get("engine") == "ai":
             search = None
@@ -197,6 +242,9 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
         if on_failure:
             on_failure(candidate['lastFailure'])
         log(candidate, "error", candidate["lastError"], "warning")
+    lease_stop.set()
+    if lease_thread is not None:
+        lease_thread.join(timeout=1.0)
     if binding:
         unbind_journal(binding)
     metrics = candidate.setdefault('pipelineMetrics', {'targetSeconds': 1200, 'nodes': {}})

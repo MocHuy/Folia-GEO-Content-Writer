@@ -34,6 +34,22 @@ from ..domains.authoring import (
     restore_revision,
 )
 
+DEFAULT_MAX_ACTIVE_ARTICLES = 5
+
+
+def configured_max_active_articles() -> int:
+    raw = os.environ.get('FOLIA_MAX_ACTIVE_ARTICLES', '').strip()
+    if raw:
+        try:
+            return max(1, min(16, int(raw)))
+        except ValueError:
+            pass
+    return DEFAULT_MAX_ACTIVE_ARTICLES
+
+
+def _active_limit_message(limit: int) -> str:
+    return f'Đã có {limit} bài đang xử lý.'
+
 
 def passage_note(article, body):
     location, offset, selection = (body.get(key) for key in ('location', 'offset', 'selection'))
@@ -281,8 +297,9 @@ class ArticleAPI:
         if engine == 'ai' and b.get('run') is not False and research_mode == 'web' and not (
                 getattr(store, 'research_client', None) and store.research_client.status()['configured']):
             raise ApiError(503, 'Tìm kiếm web chưa khả dụng. Hãy chọn kho nguồn đã lưu.')
-        if sum((a['status'] in ACTIVE for a in state['articles'])) >= 5:
-            raise ApiError(409, 'Đã có 5 bài đang xử lý.')
+        max_active = configured_max_active_articles()
+        if sum((a['status'] in ACTIVE for a in state['articles'])) >= max_active:
+            raise ApiError(409, _active_limit_message(max_active))
         a = {'id': article_id or str(uuid4()), 'title': title, 'requestedTopic': title, 'keyword': keyword, 'intent': intent, 'engine': engine, 'model': model, 'status': 'draft', 'score': None, 'content': [], 'excerpt': '', 'wordCount': 0, 'createdAt': now(), 'updatedAt': now(), 'author': 'Bạn', 'aiDisclosure': True, 'progress': 0, 'sourceIds': [], 'claims': [], 'trace': [], 'contentVersion': 0}
         try:
             a['targetPrompts'] = prompt_set(b.get('targetPrompts', [{'id': 'topic', 'text': title}]))
@@ -334,8 +351,9 @@ class ArticleAPI:
                    for source in real_sources(article.get('evidenceSources', []))
                    for chunk in source.get('chunks', [])):
             raise ApiError(409, 'Cần nguồn web đã đối chiếu trước khi AI sửa bài.')
-        if sum(a['status'] in ACTIVE for a in self.store.state['articles']) >= 5:
-            raise ApiError(409, 'Đã có 5 bài đang xử lý.')
+        max_active = configured_max_active_articles()
+        if sum(a['status'] in ACTIVE for a in self.store.state['articles']) >= max_active:
+            raise ApiError(409, _active_limit_message(max_active))
 
         kind = body.get('kind')
         model = configured_article_model(article, self.ai_client)
@@ -487,6 +505,39 @@ class ArticleAPI:
             return source_options(store, a)
         if method != 'POST':
             raise ApiError(405, 'Phương thức không hỗ trợ.')
+        actor = user['username'] if user else 'local-editor'
+        if action == 'archive':
+            if a['status'] in ACTIVE or a['id'] in store.live_activity:
+                raise ApiError(409, 'Dừng hoặc chờ bài xử lý xong trước khi lưu trữ.')
+            if not a.get('archivedAt'):
+                with store.atomic_change() as db:
+                    a['archivedAt'] = now()
+                    a['archivedBy'] = actor
+                    log(a, 'archive', 'Đã chuyển bài viết vào kho lưu trữ.', actor=actor)
+                    store.n5.audit(actor, 'archive-article', 'archived', db, articleId=a['id'])
+            return view(a)
+        if action == 'unarchive':
+            if a.get('archivedAt'):
+                with store.atomic_change() as db:
+                    a.pop('archivedAt', None)
+                    a.pop('archivedBy', None)
+                    log(a, 'unarchive', 'Đã khôi phục bài viết khỏi kho lưu trữ.', actor=actor)
+                    store.n5.audit(actor, 'unarchive-article', 'unarchived', db, articleId=a['id'])
+            return view(a)
+        if action == 'schedule':
+            from ..domains.editorial.content_calendar import schedule_article
+            from .routers.content_calendar import calendar_today
+            result = schedule_article(
+                store,
+                a['id'],
+                b,
+                actor,
+                ACTIVE,
+                not_before=calendar_today(),
+            )
+            return {'article': view(result['article']), 'calendar': result['calendar']}
+        if a.get('archivedAt'):
+            raise ApiError(409, 'Bài viết đang trong kho lưu trữ. Hãy bỏ lưu trữ trước khi tiếp tục thao tác.')
         if (action in ('approve', 'reject', 'refresh-approve', 'refresh-reject') and user and user.get('newsroomId')
                 and user.get('role') != 'owner' and account_matches(user, a.get('createdBy'))):
             raise ApiError(403, 'Không tự duyệt bài của chính mình.')

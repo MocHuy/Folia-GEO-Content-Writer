@@ -6,7 +6,7 @@ export default defineConfig({
   envDir: process.env.FOLIO_OFFLINE_TEST === "1" ? false : undefined,
   server: {
     host: process.env.VITE_HOST || "127.0.0.1",
-    port: 5173,
+    port: 5174,
     strictPort: true,
     watch: {
       ignored: ["**/.local/**", "**/.venv/**", "**/test-results/**"],

@@ -162,8 +162,14 @@ class Store:
             base_map = base_fp.get(table, {})
             local_map = local_fp.get(table, {})
             latest_map = latest_fp.get(table, {})
-            l_changed = {i for i in set(base_map) | set(local_map) if local_map.get(i) != base_map.get(i)}
-            r_changed = {i for i in set(base_map) | set(latest_map) if latest_map.get(i) != base_map.get(i)}
+            l_changed = {
+                i for i in set(base_map) | set(local_map)
+                if (local_map.get(i) or (None, None))[1] != (base_map.get(i) or (None, None))[1]
+            }
+            r_changed = {
+                i for i in set(base_map) | set(latest_map)
+                if (latest_map.get(i) or (None, None))[1] != (base_map.get(i) or (None, None))[1]
+            }
             if l_changed & r_changed:
                 raise ApiError(409, "Workspace đã thay đổi từ tiến trình khác.")
             local_table_changed[table] = l_changed
@@ -253,9 +259,21 @@ class Store:
         from ..domains.knowledge.article_sources import sync_usage
         old = getattr(self, '_saved_fingerprints', {})
         before = self._fingerprints(self.state)
-        changed = {key: [item for item in self.state[key]
-                         if before[key][item['id']] != old.get(key, {}).get(item['id'])]
-                   for key in ('articles', 'sources')}
+        changed = {}
+        reordered = {}
+        for key in ('articles', 'sources'):
+            old_map = old.get(key, {})
+            changed_items = []
+            reordered_items = []
+            for item in self.state[key]:
+                new_pos, new_hash = before[key][item['id']]
+                old_entry = old_map.get(item['id'])
+                if old_entry is None or old_entry[1] != new_hash:
+                    changed_items.append(item)
+                elif old_entry[0] != new_pos:
+                    reordered_items.append((new_pos, item['id']))
+            changed[key] = changed_items
+            reordered[key] = reordered_items
         for article in changed['articles']:
             sync_usage(article)
         for source in changed['sources']:
@@ -275,6 +293,21 @@ class Store:
                 packed = self.source_repo.pack(item, db, snapshots)
                 db.execute(f'INSERT INTO {table} (id, position, data) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET position=excluded.position, data=excluded.data',
                            (item['id'], before[table][item['id']][0], json.dumps(packed, ensure_ascii=False)))
+            # Position-only shifts (e.g. deleting or prepending an item) need only a lightweight position update,
+            # avoiding repacking/re-hydrating snapshots and re-uploading unchanged JSON rows.
+            for start in range(0, len(reordered[table]), 100):
+                batch = reordered[table][start:start + 100]
+                cases = " ".join("WHEN ? THEN ?" for _ in batch)
+                placeholders = ",".join("?" for _ in batch)
+                params = []
+                batch_ids = []
+                for pos, item_id in batch:
+                    params.extend((item_id, pos))
+                    batch_ids.append(item_id)
+                db.execute(
+                    f"UPDATE {table} SET position = CASE id {cases} END WHERE id IN ({placeholders})",
+                    tuple(params + batch_ids),
+                )
         for removed in set(old) - set(before):
             if removed not in ('articles', 'sources'):
                 db.execute('DELETE FROM workspace_meta WHERE key=?', (removed,))

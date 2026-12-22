@@ -15,7 +15,7 @@ COPY data/runtime ./data/runtime
 COPY backend/assets/contracts ./backend/assets/contracts
 
 # Mở cổng Vite dev server
-EXPOSE 5173
+EXPOSE 5174
 
 # Khởi chạy Vite với biến môi trường cho Docker
 ENV VITE_HOST=0.0.0.0

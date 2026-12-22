@@ -30,24 +30,31 @@ x-backend-env: &backend-env
   TOKENIZERS_PARALLELISM: "false"
 
 services:
-  # Optional local PostgreSQL fallback (only started with: --profile local-db).
-  # Default production uses external Supabase PostgreSQL via DATABASE_URL in .env.production.
   postgres:
-    image: postgres:16
-    profiles: ["local-db"]
+    image: pgvector/pgvector:pg17
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_connections=80
     environment:
       POSTGRES_USER: folia
       POSTGRES_DB: folia
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_db}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres17_data:/var/lib/postgresql/data
     healthcheck:
       test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U folia -d folia"]
       interval: 5s
       timeout: 5s
       retries: 12
-    mem_limit: 1g
+    mem_limit: 1536m
     logging: *logs
     networks: [app]
 
@@ -57,6 +64,9 @@ services:
       dockerfile: deploy/docker/Dockerfile.backend
     restart: unless-stopped
     init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
     env_file: .env.production
     environment: *backend-env
     volumes:
@@ -124,6 +134,7 @@ networks:
 
 volumes:
   postgres_data:
+  postgres17_data:
   runtime_data:
   caddy_data:
   caddy_config:
