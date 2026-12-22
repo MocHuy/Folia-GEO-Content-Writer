@@ -1,0 +1,263 @@
+/* Lucian UX/UI Prompt #406 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#406 */
+.u406,
+.u406 *,
+.u406 *::before,
+.u406 *::after {
+  box-sizing: border-box;
+}
+
+.u406 {
+  --ux-surface: light-dark(var(--surface-light), var(--login-field-dark));
+  --ux-ink: light-dark(var(--ink-light), var(--ink-dark));
+  --ux-ink-2: light-dark(var(--muted-light), var(--muted-dark));
+  --ux-ink-3: light-dark(var(--muted-light), var(--control-line-dark));
+  --ux-line-2: light-dark(var(--control-line-light), var(--line-dark));
+  --ux-accent: light-dark(var(--accent-light), var(--accent-dark));
+  --ux-accent-soft: light-dark(
+    color-mix(in srgb, var(--accent-light) 15%, transparent),
+    color-mix(in srgb, var(--accent-dark) 22%, transparent)
+  );
+  --ux-mint: light-dark(var(--green-light), var(--green-dark));
+  --ux-mint-ink: light-dark(var(--surface-light), var(--public-action-ink-dark));
+  --ux-danger: light-dark(var(--red-light), var(--red-dark));
+  --ux-ease: cubic-bezier(.2, .8, .2, 1);
+  --ux-spring: cubic-bezier(.34, 1.45, .64, 1);
+  --u406-w: 46px;
+  --u406-gap: 9px;
+
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ux-ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.u406-label {
+  display: block;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ux-ink-2);
+  line-height: 1.3;
+}
+
+.u406-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.u406-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, var(--u406-w));
+  gap: var(--u406-gap);
+}
+
+.u406-row.is-shake {
+  animation: u406-shake .45s cubic-bezier(.36, .07, .19, .97);
+}
+
+@keyframes u406-shake {
+  15% { transform: translateX(-8px); }
+  35% { transform: translateX(7px); }
+  55% { transform: translateX(-4px); }
+  75% { transform: translateX(2px); }
+}
+
+.u406-b {
+  --mx: calc((2.5 - var(--i)) * (var(--u406-w) + var(--u406-gap)));
+  position: relative;
+  width: var(--u406-w);
+  height: 54px;
+  border-radius: 12px;
+  background: var(--ux-surface);
+  box-shadow: inset 0 0 0 1px var(--ux-line-2);
+  transition:
+    box-shadow .2s,
+    background .3s,
+    transform .55s var(--ux-spring),
+    opacity .3s;
+  transition-delay: 0s, 0s, calc(var(--d, 0) * 35ms), calc(var(--d, 0) * 35ms);
+}
+
+.u406-b:hover {
+  box-shadow: inset 0 0 0 1px var(--ux-ink-3);
+}
+
+.u406-b.is-fill {
+  box-shadow: inset 0 0 0 1px var(--ux-ink-3);
+}
+
+.u406-b.is-cur {
+  box-shadow: inset 0 0 0 1.5px var(--ux-accent), 0 0 0 4px var(--ux-accent-soft);
+}
+
+.u406 input.u406-in {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  text-align: center;
+  font: inherit;
+  font-size: 22px;
+  color: transparent;
+  caret-color: var(--ux-accent);
+  outline: none;
+}
+
+.u406 input.u406-in:focus,
+.u406 input.u406-in:focus-visible {
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+.u406-g {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ux-ink);
+  pointer-events: none;
+}
+
+.u406-g.is-pop {
+  animation: u406-pop .45s var(--ux-spring);
+}
+
+@keyframes u406-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(.4);
+  }
+}
+
+.u406-row.is-err .u406-b {
+  box-shadow: inset 0 0 0 1px var(--ux-danger);
+  background: color-mix(in srgb, var(--ux-danger) 7%, var(--ux-surface));
+}
+
+.u406-row.is-busy .u406-b {
+  animation: u406-wave .8s var(--ux-ease) infinite;
+  animation-delay: calc(var(--i) * 70ms);
+}
+
+@keyframes u406-wave {
+  40% {
+    transform: translateY(-4px);
+  }
+}
+
+.u406-row.is-merge .u406-b {
+  transform: translateX(var(--mx)) scale(.35);
+  opacity: 0;
+  background: var(--ux-mint);
+  box-shadow: none;
+}
+
+.u406-row.is-merge .u406-g {
+  opacity: 0;
+  transition: opacity .15s;
+}
+
+.u406-ck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  opacity: 0;
+  transform: scale(.2);
+  pointer-events: none;
+  transition: transform .6s var(--ux-spring) .18s, opacity .2s .18s;
+}
+
+.u406-ck circle {
+  fill: var(--ux-mint);
+}
+
+.u406-ck path {
+  fill: none;
+  stroke: var(--ux-mint-ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  transition: stroke-dashoffset .45s var(--ux-ease) .45s;
+}
+
+.u406-row.is-merge + .u406-ck {
+  opacity: 1;
+  transform: none;
+}
+
+.u406-row.is-merge + .u406-ck path {
+  stroke-dashoffset: 0;
+}
+
+.u406-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .u406 {
+    --u406-w: 40px;
+    --u406-gap: 6px;
+  }
+  .u406-b {
+    height: 48px;
+  }
+  .u406-g,
+  .u406 input.u406-in {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 340px) {
+  .u406 {
+    --u406-w: 36px;
+    --u406-gap: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u406,
+  .u406 *,
+  .u406 *::before,
+  .u406 *::after,
+  .u406 .u406-b,
+  .u406 .u406-g,
+  .u406 .u406-row,
+  .u406 .u406-ck,
+  .u406 .u406-ck path {
+    animation-duration: .001ms;
+    animation-iteration-count: 1;
+    transition-duration: .001ms;
+    transition-delay: 0s;
+    scroll-behavior: auto;
+  }
+}

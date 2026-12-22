@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Loader2, WifiOff } from "lucide-react";
 import BrandMark, { BrandName } from "../../BrandMark";
 import { ApiError, post } from "../../api";
 import type { User } from "../../auth";
-import { PasswordReset, RecoveryCodes } from "./PasswordSecurity";
+import { PasswordReset } from "./PasswordSecurity";
 import RegistrationForm from "./RegistrationForm";
 
 type FieldName = "username" | "password";
@@ -26,7 +26,6 @@ export default function Login({
   const [error, setError] = useState<LoginError | null>(null);
   const [pending, setPending] = useState(false);
   const [signedIn, setSignedIn] = useState<User | null>(null);
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [resetting, setResetting] = useState(false);
   const [registering, setRegistering] = useState(initialRegister);
   const [showPassword, setShowPassword] = useState(false);
@@ -48,11 +47,11 @@ export default function Login({
   }, [error]);
 
   useEffect(() => {
-    if (!signedIn || recoveryCodes.length) return;
+    if (!signedIn) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const timer = window.setTimeout(() => onLogin(signedIn), reducedMotion ? 180 : 500);
     return () => window.clearTimeout(timer);
-  }, [onLogin, signedIn, recoveryCodes]);
+  }, [onLogin, signedIn]);
 
   const validateForm = (): LoginError | null => {
     if (!trimmedUsername) return { field: "username", message: "Vui lòng nhập email hoặc Tên tài khoản." };
@@ -173,9 +172,8 @@ export default function Login({
               <ArrowLeft size={14} aria-hidden="true" /> Về trang giới thiệu
             </button>
           </header>
-          {recoveryCodes.length ? <RecoveryCodes codes={recoveryCodes} onDone={() => setRecoveryCodes([])} />
-          : resetting ? <PasswordReset onBack={() => setResetting(false)} />
-          : registering ? <RegistrationForm invitation={invitation} onLogin={(user, codes) => { setSignedIn(user); setRecoveryCodes(codes); setRegistering(false); }}
+          {resetting ? <PasswordReset onBack={() => setResetting(false)} />
+          : registering ? <RegistrationForm invitation={invitation} onLogin={(user) => { onLogin(user); }}
             onSwitch={email => { setUsername(email); setRegistering(false); setError(null); }} /> : <>
           <p className="login-kicker">Không gian biên tập</p>
           <h1 id="login-title">{actionText}</h1>

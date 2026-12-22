@@ -58,7 +58,7 @@ export function PasswordReset({ onBack }: { onBack: () => void }) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [codes, setCodes] = useState<string[]>([]);
+  const [done, setDone] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent) {
@@ -69,21 +69,27 @@ export function PasswordReset({ onBack }: { onBack: () => void }) {
     if (policyError) { setError(policyError); return; }
     setPending(true); setError('');
     try {
-      const result = await post<{ recoveryCodes: string[] }>('/auth/reset-password', {
+      await post('/auth/reset-password', {
         username: username.trim(), recoveryCode: code, newPassword: password,
       });
-      setPassword(''); setConfirm(''); setCode(''); setCodes(result.recoveryCodes);
+      setPassword(''); setConfirm(''); setCode(''); setDone(true);
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setPending(false); }
   }
-  if (codes.length) return <RecoveryCodes codes={codes} onDone={onBack} />;
+  if (done) return <section className="password-security" aria-label="Đã đặt lại mật khẩu">
+    <h2>Đã đặt lại mật khẩu</h2>
+    <p>Mật khẩu mới đã được cập nhật. Bạn có thể đăng nhập ngay bây giờ.</p>
+    <div className="password-actions">
+      <button type="button" className="button button-primary" onClick={onBack}>Về đăng nhập</button>
+    </div>
+  </section>;
   return <section className="password-security password-reset" aria-label="Khôi phục mật khẩu">
     <h2>Khôi phục mật khẩu</h2>
-    <p>Dùng mã dự phòng đã lưu hoặc mã do quản trị viên cấp để đặt lại mật khẩu.</p>
+    <p>Nhập mã đặt lại do quản trị viên cấp để tạo mật khẩu mới.</p>
     <form className="form-stack" onSubmit={submit}>
       <label>Tài khoản cần khôi phục<input autoComplete="username" required maxLength={32} value={username}
         disabled={pending} onChange={event => setUsername(event.target.value)} /></label>
-      <label>Mã khôi phục<input type="password" autoComplete="off" required maxLength={200} value={code}
+      <label>Mã đặt lại<input type="password" autoComplete="off" required maxLength={200} value={code}
         disabled={pending} onChange={event => setCode(event.target.value)} /></label>
       <NewPasswordFields value={password} confirm={confirm} onChange={setPassword} onConfirm={setConfirm} disabled={pending} />
       {error && <p role="alert" className="error-inline">{error}</p>}
@@ -92,7 +98,7 @@ export function PasswordReset({ onBack }: { onBack: () => void }) {
         <button type="button" className="button button-secondary" disabled={pending} onClick={onBack}>Về đăng nhập</button>
       </div>
     </form>
-    <p className="password-reset-note">Mã do quản trị viên cấp có hạn 15 phút. Nếu chưa có mã, hãy liên hệ quản trị viên. Mã khôi phục không được gửi qua email.</p>
+    <p className="password-reset-note">Mã do quản trị viên cấp có hạn 15 phút. Nếu chưa có mã, hãy liên hệ quản trị viên.</p>
   </section>;
 }
 
@@ -100,8 +106,6 @@ export function AccountSecuritySettings({ hideHeading = false }: { hideHeading?:
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [recoveryPassword, setRecoveryPassword] = useState('');
-  const [codes, setCodes] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -119,36 +123,16 @@ export function AccountSecuritySettings({ hideHeading = false }: { hideHeading?:
     } catch (cause) { setError(errorMessage(cause)); }
     finally { setPending(false); }
   }
-  async function renew(event: FormEvent) {
-    event.preventDefault();
-    if (pending) return;
-    setPending(true); setError(''); setNotice('');
-    try {
-      const result = await post<{ recoveryCodes: string[] }>('/auth/recovery-codes', { password: recoveryPassword });
-      setRecoveryPassword(''); setCodes(result.recoveryCodes);
-    } catch (cause) { setError(errorMessage(cause)); }
-    finally { setPending(false); }
-  }
   return <section className="profile-card password-security" aria-label="Bảo mật tài khoản">
     {!hideHeading && <h2>Bảo mật tài khoản</h2>}
-    {codes.length ? <RecoveryCodes codes={codes} onDone={() => setCodes([])} /> : <>
-      <details><summary>Đổi mật khẩu</summary>
-        <form className="form-stack" onSubmit={change}>
-          <label>Mật khẩu hiện tại<input type="password" autoComplete="current-password" required maxLength={1000}
-            disabled={pending} value={current} onChange={event => setCurrent(event.target.value)} /></label>
-          <NewPasswordFields value={password} confirm={confirm} onChange={setPassword} onConfirm={setConfirm} disabled={pending} />
-          <button className="button button-primary" disabled={pending}>{pending ? 'Đang xử lý…' : 'Đổi mật khẩu'}</button>
-        </form>
-      </details>
-      <details><summary>Mã khôi phục</summary>
-        <p>Tạo bộ mã dự phòng để dùng khi quên mật khẩu. Thao tác này vô hiệu hóa toàn bộ mã cũ.</p>
-        <form className="form-stack" onSubmit={renew}>
-          <label>Xác nhận mật khẩu hiện tại<input type="password" autoComplete="current-password" required maxLength={1000}
-            disabled={pending} value={recoveryPassword} onChange={event => setRecoveryPassword(event.target.value)} /></label>
-          <button className="button button-secondary" disabled={pending}>Tạo bộ mã khôi phục mới</button>
-        </form>
-      </details>
-    </>}
+    <details><summary>Đổi mật khẩu</summary>
+      <form className="form-stack" onSubmit={change}>
+        <label>Mật khẩu hiện tại<input type="password" autoComplete="current-password" required maxLength={1000}
+          disabled={pending} value={current} onChange={event => setCurrent(event.target.value)} /></label>
+        <NewPasswordFields value={password} confirm={confirm} onChange={setPassword} onConfirm={setConfirm} disabled={pending} />
+        <button className="button button-primary" disabled={pending}>{pending ? 'Đang xử lý…' : 'Đổi mật khẩu'}</button>
+      </form>
+    </details>
     {error && <p role="alert" className="error-inline">{error}</p>}
     {notice && <p role="status">{notice}</p>}
   </section>;

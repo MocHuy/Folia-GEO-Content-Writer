@@ -5,6 +5,7 @@ import { roleLabels, type User } from "../../auth";
 import { passwordPolicyError } from "./PasswordSecurity";
 import { useAvailability } from "./useAvailability";
 import { HANDLE_RULES } from "./account-handle";
+import OtpCodeInput, { type OtpCodeStatus } from "../../components/OtpCodeInput";
 
 function suggestHandle(name: string) {
   return name.normalize("NFD").replace(/[đĐ]/g, letter => letter === "đ" ? "d" : "D")
@@ -15,7 +16,7 @@ type Invitation = { email: string; username: string; newsroomName: string; role:
 
 export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
   invitation?: string;
-  onLogin: (user: User, recoveryCodes: string[]) => void;
+  onLogin: (user: User) => void;
   onSwitch: (email: string) => void;
 }) {
   const [email, setEmail] = useState("");
@@ -28,6 +29,8 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
   const [emailTouched, setEmailTouched] = useState(false);
   const [visible, setVisible] = useState(false);
   const [code, setCode] = useState("");
+  const [otpStatus, setOtpStatus] = useState<OtpCodeStatus>("idle");
+  const [otpErrorSeq, setOtpErrorSeq] = useState(0);
   const [sent, setSent] = useState(false);
   const [sentTo, setSentTo] = useState("");
   const [remaining, setRemaining] = useState(0);
@@ -68,6 +71,7 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
       await post("/auth/otp", { email });
       setSentTo(email);
       setCode("");
+      setOtpStatus("idle");
       setSent(true);
       setRemaining(60);
     } catch (cause) {
@@ -83,13 +87,24 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
     if (!sent) return sendCode();
     if (!ready || busy || code.length !== 6) return;
     setBusy(true);
+    setOtpStatus("busy");
     setError("");
     try {
-      const result = await post<{ recoveryCodes: string[] }>("/auth/register", { email, username: handle, displayName: name.trim(), password, otp: code, invitation });
-      onLogin(await post<User>("/auth/login", { username: email, password }), result.recoveryCodes);
+      await post("/auth/register", { email, username: handle, displayName: name.trim(), password, otp: code, invitation });
+      const loggedInUser = await post<User>("/auth/login", { username: email, password });
+      setOtpStatus("success");
+      const holdMs = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 250 : 950;
+      await new Promise((resolve) => window.setTimeout(resolve, holdMs));
+      onLogin(loggedInUser);
       setPassword(""); setConfirm("");
     } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 409) setSent(false);
+      if (cause instanceof ApiError && cause.status === 409) {
+        setSent(false);
+        setOtpStatus("idle");
+      } else {
+        setOtpStatus("error");
+        setOtpErrorSeq((seq) => seq + 1);
+      }
       setError((cause as Error).message);
     } finally {
       setBusy(false);
@@ -157,13 +172,27 @@ export default function RegistrationForm({ invitation, onLogin, onSwitch }: {
         </div>
       </> : <>
         <p className="login-subtitle">Nhập 6 số đã gửi đến <strong>{email}</strong>. Mã có hiệu lực trong 10 phút.</p>
-        <div className="login-field">
-          <input id="register-code" autoComplete="one-time-code" inputMode="numeric" value={code}
-            disabled={busy} autoFocus required placeholder=" " onChange={e => { setCode(e.target.value.replace(/\D/g, "").slice(0, 6)); setError(""); }} />
-          <label htmlFor="register-code">Mã OTP</label>
-        </div>
+        <OtpCodeInput
+          id="register-code"
+          label="Mã OTP"
+          value={code}
+          disabled={busy}
+          autoFocus
+          required
+          status={otpStatus}
+          errorSeq={otpErrorSeq}
+          errorAnnouncement={error || "Mã OTP chưa đúng"}
+          successAnnouncement="Đã xác thực email"
+          onChange={(next) => {
+            setCode(next);
+            if (next) {
+              setError("");
+              setOtpStatus("idle");
+            }
+          }}
+        />
         <div className="registration-links">
-          <button className="login-switch-action" type="button" disabled={busy} onClick={() => { setSent(false); setError(""); }}>Sửa thông tin</button>
+          <button className="login-switch-action" type="button" disabled={busy} onClick={() => { setSent(false); setError(""); setOtpStatus("idle"); }}>Sửa thông tin</button>
           <button className="login-switch-action" type="button" disabled={busy || !!remaining} onClick={sendCode}>
             {remaining ? `Gửi lại sau ${remaining}s` : "Gửi lại mã"}
           </button>

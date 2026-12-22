@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { api, ApiError, post } from "../../api";
 import type { User } from "../../auth";
 import { Modal } from "../../components";
+import OtpCodeInput, { type OtpCodeStatus } from "../../components/OtpCodeInput";
 import { HANDLE_RULES, validHandle } from "../public/account-handle";
 import { passwordPolicyError } from "../public/PasswordSecurity";
 
@@ -81,6 +82,8 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
   const [oldPassword, setOldPassword] = useState("");
   const [proof, setProof] = useState("");
   const [otp, setOtp] = useState("");
+  const [otpStatus, setOtpStatus] = useState<OtpCodeStatus>("idle");
+  const [otpErrorSeq, setOtpErrorSeq] = useState(0);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [sent, setSent] = useState(false);
@@ -99,6 +102,7 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
     setProof("");
     setSent(false);
     setOtp("");
+    setOtpStatus("idle");
   }
 
   async function verifyCurrentPassword() {
@@ -126,6 +130,7 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
     try {
       await post("/auth/account/password/otp", { proof });
       setOtp("");
+      setOtpStatus("idle");
       setSent(true);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) clearVerification();
@@ -148,12 +153,20 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
     if (policyError) { setError(policyError); return; }
     setPending("save");
     setBusy(true);
+    setOtpStatus("busy");
     setError("");
     try {
       await post("/auth/account/password", { otp, password, proof });
+      setOtpStatus("success");
+      const holdMs = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 250 : 950;
+      await new Promise((resolve) => window.setTimeout(resolve, holdMs));
       onSaved();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 403) clearVerification();
+      else {
+        setOtpStatus("error");
+        setOtpErrorSeq((seq) => seq + 1);
+      }
       setError((cause as Error).message);
     } finally {
       setPending(null);
@@ -186,9 +199,25 @@ function ChangePassword({ setBusy, onSaved }: { setBusy: (value: boolean) => voi
         </div>
         {sent && <>
           <p role="status">Đã gửi mã 6 số. Kiểm tra hộp thư.</p>
-          <label htmlFor={`${id}-otp`}>Mã OTP</label>
-          <input id={`${id}-otp`} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
-            value={otp} onChange={e => setOtp(e.target.value.replace(/[^0-9]/g, ""))} required disabled={!!pending} />
+          <OtpCodeInput
+            id={`${id}-otp`}
+            label="Mã OTP"
+            value={otp}
+            disabled={!!pending}
+            autoFocus
+            required
+            status={otpStatus}
+            errorSeq={otpErrorSeq}
+            errorAnnouncement={error || "Mã OTP chưa đúng"}
+            successAnnouncement="Đã xác thực mã OTP"
+            onChange={(next) => {
+              setOtp(next);
+              if (next) {
+                setError("");
+                setOtpStatus("idle");
+              }
+            }}
+          />
           <label htmlFor={`${id}-new`}>Mật khẩu mới</label>
           <input id={`${id}-new`} type="password" autoComplete="new-password" minLength={8} maxLength={1000}
             value={password} onChange={e => setPassword(e.target.value)} required disabled={!!pending} />

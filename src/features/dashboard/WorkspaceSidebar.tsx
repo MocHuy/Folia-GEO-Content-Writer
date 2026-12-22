@@ -214,43 +214,46 @@ export default function WorkspaceSidebar({
     label: string;
     count: number;
     running?: boolean;
-  }[] = [
-    {
-      id: "group_drafting",
-      group: "drafting",
-      label: "Đang soạn",
-      count: articleList.filter((a) => articleGroup(a) === "drafting").length,
-    },
-    {
-      id: "group_approval",
-      group: "approval",
-      label: "Duyệt",
-      count: articleList.filter((a) => articleGroup(a) === "approval").length,
-    },
-    {
-      id: "group_issues",
-      group: "issues",
-      label: "Xử lý",
-      count: articleList.filter((a) => articleGroup(a) === "issues").length,
-    },
-    ...(calendarCount > 0
-      ? [
-          {
-            id: "group_calendar",
-            group: "calendar" as const,
-            label: "Lịch nội dung",
-            count: calendarCount,
-            running: hasRunningCalendar,
-          },
-        ]
-      : []),
-  ];
+  }[] = (
+    [
+      {
+        id: "group_drafting",
+        group: "drafting" as const,
+        label: "Đang soạn",
+        count: articleList.filter((a) => articleGroup(a) === "drafting").length,
+      },
+      {
+        id: "group_approval",
+        group: "approval" as const,
+        label: "Duyệt",
+        count: articleList.filter((a) => articleGroup(a) === "approval").length,
+      },
+      {
+        id: "group_issues",
+        group: "issues" as const,
+        label: "Xử lý",
+        count: articleList.filter((a) => articleGroup(a) === "issues").length,
+      },
+      {
+        id: "group_calendar",
+        group: "calendar" as const,
+        label: "Lịch nội dung",
+        count: calendarCount,
+        running: hasRunningCalendar,
+      },
+    ]
+  ).filter((sub) => sub.count > 0);
+  const visibleActiveArticleGroup = articleSubTabs.some((sub) => sub.group === activeArticleGroup)
+    ? activeArticleGroup
+    : null;
+  const articleSubTabsKey = articleSubTabs.map((sub) => sub.id).join(",");
   const navIndicator = useSlidingIndicator<HTMLElement>(
     ".ws-nav-item.is-active",
     [
       activePage,
       articleFilter,
       calendarCount,
+      articleSubTabsKey,
       articleControls?.tab,
       articleControls?.editing,
       inWorkspace,
@@ -375,8 +378,8 @@ export default function WorkspaceSidebar({
                 <>
                   <button
                     type="button"
-                    className={`ws-nav-item${articlesActive && !activeArticleGroup ? " is-active" : (articleControls || activeArticleGroup) ? " is-parent" : ""}`}
-                    aria-current={articlesActive && !activeArticleGroup ? "page" : undefined}
+                    className={`ws-nav-item${articlesActive && !visibleActiveArticleGroup ? " is-active" : (articleControls || visibleActiveArticleGroup) ? " is-parent" : ""}`}
+                    aria-current={articlesActive && !visibleActiveArticleGroup ? "page" : undefined}
                     onClick={navAction(() => {
                       if (onSelectArticleFilter) onSelectArticleFilter("all");
                       else onSelectArticles();
@@ -391,14 +394,14 @@ export default function WorkspaceSidebar({
                     ) : null}
                   </button>
                   <div
-                    className={`ws-nav-children-wrap${articlesActive ? " is-open" : ""}`}
+                    className={`ws-nav-children-wrap${articlesActive && articleSubTabs.length > 0 ? " is-open" : ""}`}
                     data-sliding-watch
-                    inert={!articlesActive}
+                    inert={!articlesActive || articleSubTabs.length === 0}
                   >
                     <div className="ws-nav-children-inner">
                       <div className="ws-nav-children" role="group" aria-label="Nhóm trạng thái bài viết">
                         {articleSubTabs.map((sub) => {
-                          const isSubActive = articlesActive && activeArticleGroup === sub.group;
+                          const isSubActive = articlesActive && visibleActiveArticleGroup === sub.group;
                           return (
                             <button
                               key={sub.id}
@@ -412,7 +415,7 @@ export default function WorkspaceSidebar({
                             >
                               <span>{sub.label}</span>
                               <span
-                                className={`ws-nav-count${sub.running ? " is-running" : sub.count === 0 ? " is-zero" : ""}`}
+                                className={`ws-nav-count${sub.running ? " is-running" : ""}`}
                               >
                                 {sub.count}
                               </span>
