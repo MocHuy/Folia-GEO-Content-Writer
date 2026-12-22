@@ -51,9 +51,18 @@ def main() -> None:
             or ""
         ).strip(),
     )
-    research = ResearchService(os.environ.get("TAVILY_API_KEY", ""))
+    from backend.llm.config import split_secret_keys
+
+    research = ResearchService(
+        os.environ.get("TAVILY_API_KEY", ""),
+        fallback_keys=(os.environ.get("TAVILY_API_KEY_FALLBACK", ""), os.environ.get("TAVILY_API_KEYS", "")),
+    )
     research.safety = SafeBrowsing(os.environ.get("GOOGLE_SAFE_BROWSING_API_KEY", ""))
-    upstage_key = os.environ.get("UPSTAGE_API_KEY", "").strip()
+    upstage_keys = split_secret_keys(
+        os.environ.get("UPSTAGE_API_KEY", ""),
+        os.environ.get("UPSTAGE_API_KEY_FALLBACK", ""),
+        os.environ.get("UPSTAGE_API_KEYS", ""),
+    )
     tick_seconds = float(os.environ.get("FOLIA_WORKER_TICK_SECONDS", "1.0"))
 
     app = create_app(
@@ -62,7 +71,7 @@ def main() -> None:
         tick_seconds=tick_seconds,
         wordpress_config=wordpress,
         research_client=research,
-        embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None,
+        embedding_factory=(lambda: UpstageEmbeddings(upstage_keys[0], fallback_keys=upstage_keys[1:])) if upstage_keys else None,
         seed_default_accounts=False,
         run_embedded_worker=False,
     )

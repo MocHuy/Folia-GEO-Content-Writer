@@ -126,10 +126,14 @@ class DiscoveryService:
         if not self.research.key:
             raise ProviderError('search_unconfigured', 'Chưa cấu hình Tavily.')
         try:
-            with httpx.Client(transport=self.research.transport, timeout=15, trust_env=False) as client:
-                response = client.post('https://api.tavily.com/search',
-                    headers={'Authorization': 'Bearer ' + self.research.key},
-                    json={'query': query, 'max_results': 10, 'include_answer': False, 'include_raw_content': False})
+            payload = {'query': query, 'max_results': 10, 'include_answer': False, 'include_raw_content': False}
+            if hasattr(self.research, 'search_api'):
+                response = self.research.search_api(payload, timeout=15)
+            else:
+                with httpx.Client(transport=self.research.transport, timeout=15, trust_env=False) as client:
+                    response = client.post('https://api.tavily.com/search',
+                        headers={'Authorization': 'Bearer ' + self.research.key},
+                        json=payload)
             if response.status_code != 200:
                 raise ProviderError('search_http', 'Không tìm kiếm được ứng viên nguồn.', response.status_code)
             results = response.json()['results']

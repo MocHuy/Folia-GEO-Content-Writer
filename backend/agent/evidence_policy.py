@@ -124,22 +124,47 @@ def numerical_tier_sufficient(chunks):
                 for left, right in combinations([c for c, t in tiers if t == 'B'], 2)))
 
 
+_HEADING_ORDINAL_RE = re.compile(
+    r"(?m)^\s*(?:#{1,6}\s*|\-\s*|\•\s*|\*\s*)?\d+(?:\.\d+)*\s*[.)]\s+"
+)
+_LABEL_ORDINAL_RE = re.compile(
+    r"(?i)\b(?:yếu\s+tố|bước|phần|mục|điểm|cách|nguyên\s+tắc|lưu\s+ý)\s+\d+(?:\.\d+)*\s*[:.]"
+)
+_UNIT_ALIASES = {
+    "°c": "°c", "độ c": "°c", "độ": "°c",
+    "%": "%", "phần trăm": "%",
+    "l": "l", "lít": "l",
+    "đồng": "đồng", "₫": "đồng", "vnđ": "đồng",
+}
+_RANGE_SEP_RE = re.compile(r"^\s*(?:[-–—~]|đến|tới|to)\s*$", re.IGNORECASE)
+
+
 def extract_quantities_and_units(text: str) -> List[Dict[str, Any]]:
     """Extract numbers, years, percentages, and units for semantic comparison."""
+    cleaned = _HEADING_ORDINAL_RE.sub(" ", text or "")
+    cleaned = _LABEL_ORDINAL_RE.sub(" ", cleaned)
     results = []
     # Match numbers with optional units
     pattern = re.compile(
-        r"(\d+(?:[.,]\d+)*)\s*(%|phần trăm|kg|g|ml|l|lít|°C|độ|đồng|₫|vnđ|\$|năm|tháng|ngày|giờ|phút|giây)?",
+        r"(\d+(?:[.,]\d+)*)\s*(%|phần trăm|kg|g|ml|lít|l(?=\b)|°C|độ\s*C|độ|đồng|₫|vnđ|\$|năm|tháng|ngày|giờ|phút|giây)?",
         re.IGNORECASE,
     )
-    for m in pattern.finditer(text):
+    for m in pattern.finditer(cleaned):
         val_str = m.group(1).replace(".", "").replace(",", ".")
         try:
             val = float(val_str)
         except ValueError:
             continue
-        unit = (m.group(2) or "").lower()
-        results.append({"raw": m.group(0), "value": val, "unit": unit, "pos": m.start()})
+        raw_unit = " ".join((m.group(2) or "").lower().split())
+        unit = _UNIT_ALIASES.get(raw_unit, raw_unit)
+        results.append({"raw": m.group(0), "value": val, "unit": unit, "pos": m.start(), "end": m.end()})
+    # Propagate shared unit across numeric ranges (e.g. "90-95°C" -> both 90 and 95 carry unit "°c").
+    for idx in range(len(results) - 1):
+        left, right = results[idx], results[idx + 1]
+        if not left["unit"] and right["unit"]:
+            between = cleaned[left["end"]:right["pos"]]
+            if _RANGE_SEP_RE.match(between):
+                left["unit"] = right["unit"]
     return results
 
 

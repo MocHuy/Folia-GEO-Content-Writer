@@ -308,21 +308,25 @@ def suggest_newsroom(body, client, research, emit=None):
             tavily_snippets = []
             if tavily_key:
                 try:
-                    import httpx
-                    with httpx.Client(transport=getattr(research, "transport", None), timeout=12, trust_env=False) as http_client:
-                        resp = http_client.post(
-                            "https://api.tavily.com/search",
-                            headers={"Authorization": f"Bearer {tavily_key}"},
-                            json={
-                                "query": f"{apex_host} giới thiệu thương hiệu sản phẩm",
-                                "search_depth": "basic",
-                                "max_results": 4,
-                                "include_domains": list(allowed_hosts),
-                                "include_answer": False,
-                                "include_raw_content": False,
-                                "include_images": False,
-                            },
-                        )
+                    search_payload = {
+                        "query": f"{apex_host} giới thiệu thương hiệu sản phẩm",
+                        "search_depth": "basic",
+                        "max_results": 4,
+                        "include_domains": list(allowed_hosts),
+                        "include_answer": False,
+                        "include_raw_content": False,
+                        "include_images": False,
+                    }
+                    if hasattr(research, "search_api"):
+                        resp = research.search_api(search_payload, timeout=12)
+                    else:
+                        import httpx
+                        with httpx.Client(transport=getattr(research, "transport", None), timeout=12, trust_env=False) as http_client:
+                            resp = http_client.post(
+                                "https://api.tavily.com/search",
+                                headers={"Authorization": f"Bearer {tavily_key}"},
+                                json=search_payload,
+                            )
                     if resp.status_code == 200:
                         rows = (resp.json() or {}).get("results") or []
                         for item in rows[:4]:

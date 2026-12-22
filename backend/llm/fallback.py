@@ -1,10 +1,16 @@
 """Provider failover with separate credentials and shared request budgets."""
+import hashlib
 import time
 
 from .client import Client
 from ..contracts.llm_contracts import ProviderError
 
 OUTPUT_ERRORS = {'invalid_json', 'invalid_output', 'invalid_response', 'token_limit'}
+
+
+def _client_key_tag(client):
+    key = str(getattr(client, 'key', '') or '')
+    return hashlib.sha256(key.encode('utf-8')).hexdigest()[:12]
 
 
 def can_failover(error):
@@ -26,7 +32,11 @@ class FallbackClient(Client):
         return getattr(self.primary, name)
 
     def for_model(self, model):
-        return FallbackClient([self.primary.for_model(model), *self.clients[1:]], self.cooldowns)
+        updated = [
+            c.for_model(model) if model in getattr(c, 'models', ()) else c
+            for c in self.clients
+        ]
+        return FallbackClient(updated, self.cooldowns)
 
     def with_budget(self, reserve):
         return FallbackClient([c.with_budget(reserve) for c in self.clients], self.cooldowns)
@@ -43,7 +53,7 @@ class FallbackClient(Client):
         failures, request_count = [], 0
         last_error = None
         for index, client in enumerate(self.clients):
-            identity = (client.provider, client.base_url, client.model)
+            identity = (client.provider, client.base_url, _client_key_tag(client))
             if self.cooldowns.get(identity, 0) > time.monotonic():
                 continue
             def reserve():
@@ -74,7 +84,8 @@ class FallbackClient(Client):
                 # Invalid content is request-specific. A cooldown here would
                 # suppress the workflow's subsequent validation/repair calls.
                 if error.code not in OUTPUT_ERRORS:
-                    self.cooldowns[identity] = time.monotonic() + 60
+                    ttl = 300 if getattr(error, 'http_status', None) in {401, 402, 403} else 60
+                    self.cooldowns[identity] = time.monotonic() + ttl
                 continue
             result['provider'] = client.provider
             result['model'] = result.get('model') or client.model

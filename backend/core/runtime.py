@@ -208,10 +208,14 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
         else:
             demo_step(candidate, input_state)
     except Exception as error:
+        skip_nodes = {'workflow'}
+        if candidate.get('status') == 'writing' and candidate.get('stageIndex') == 0:
+            # SealedDraftChecker appends background fact-check traces during writing; never mislabel a writer error as fact-check.
+            skip_nodes.update({'fact-check', 'claim-extraction'})
         stage = next(
             (event['node'] for event in reversed(candidate.get('trace', [])[trace_start:])
-             if event['node'] in STAGE_LABELS and event['node'] != 'workflow'),
-            'workflow',
+             if event['node'] in STAGE_LABELS and event['node'] not in skip_nodes),
+            'writer' if candidate.get('status') == 'writing' and candidate.get('stageIndex') == 0 else 'workflow',
         )
         detail = "Có lỗi xử lý nội bộ; hãy thử lại."
         if isinstance(error, ProviderError):

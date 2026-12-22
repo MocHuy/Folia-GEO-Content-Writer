@@ -397,6 +397,27 @@ def _long_sentences(text):
     }
 
 
+def _looks_like_table_header(row):
+    return bool(row) and all(
+        not cell.get('citations')
+        and 1 <= len(words(cell.get('text', ''))) <= 8
+        and not str(cell.get('text', '')).strip().endswith(('.', '!'))
+        for cell in row
+    )
+
+
+def _looks_like_table_data(row):
+    if not row:
+        return False
+    data_cells = sum(
+        1 for cell in row
+        if cell.get('citations')
+        or len(words(cell.get('text', ''))) >= 9
+        or str(cell.get('text', '')).strip().endswith('.')
+    )
+    return data_cells * 2 >= len(row)
+
+
 def expand_sections(value, sections):
     result = []
     for section in sections:
@@ -407,6 +428,8 @@ def expand_sections(value, sections):
                                 output=value, details=[{
                                     'path': f"sections.{section['id']}.table", 'rule': 'table_shape',
                                     'expected': f'Hiện có {len(table)} hàng. table là mảng các hàng; mỗi hàng là mảng ô cùng số cột (ví dụ 3 cột, 1 hàng tiêu đề và 3 hàng dữ liệu).'}])
+        if len(table) == 2 and _looks_like_table_data(table[0]) and _looks_like_table_header(table[1]):
+            body['table'] = [table[1], table[0]]
         if section['level'] == 2:
             answer = body.pop('answer_first')
             if not words(answer['text']):

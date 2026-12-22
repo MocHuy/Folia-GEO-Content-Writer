@@ -7,7 +7,31 @@ invalidates all entries, including newly discovered contradictory evidence.
 import copy
 from ...shared.crypto_utils import digest, evidence_hash
 
-CACHE_VERSION = 7
+CACHE_VERSION = 8
+
+
+def _brand_evidence_input(article):
+    """Only the brand fields that fact-checking actually reads (ignoring voice, personas, schemaProfile)."""
+    brand = article.get('brandSnapshot') or {}
+    if not isinstance(brand, dict):
+        return {}
+    return {
+        'name': brand.get('name', ''),
+        'website': brand.get('website', ''),
+        'description': brand.get('description', ''),
+        'products': brand.get('products') or [],
+    }
+
+
+def _context_common(article, policy_version):
+    return digest({
+        'version': CACHE_VERSION,
+        'policy': policy_version,
+        'model': article.get('model'),
+        'title': article.get('title'),
+        'brand': _brand_evidence_input(article),
+        'contract': article.get('writerContractVersion'),
+    }, sort_keys=True)
 
 
 def _claim_candidate_signature(article, claim_obj, unit, bank, profile, context_common):
@@ -68,12 +92,7 @@ def stamp_claim_candidate_key(article, report, claim_obj, unit, bank, profile):
     """Record the exact candidate signature at the moment a claim is verified against current evidence."""
     if not report or not claim_obj or not claim_obj.get('checked') or claim_obj.get('verdict') != 'supported':
         return
-    context_common = report.get('contextCommon') or digest({
-        'version': CACHE_VERSION, 'policy': report['policyVersion'],
-        'model': article.get('model'), 'title': article.get('title'),
-        'prompts': article.get('targetPrompts'), 'brand': article.get('brandSnapshot'),
-        'contract': article.get('writerContractVersion'),
-    }, sort_keys=True)
+    context_common = report.get('contextCommon') or _context_common(article, report['policyVersion'])
     report.setdefault('candidateKeys', {})[claim_obj['id']] = _claim_candidate_signature(
         article, claim_obj, unit, bank, profile, context_common,
     )
@@ -110,12 +129,7 @@ def remember(article, report=None):
                         from ...agent.brand_evidence import brand_chunks
                         bank = build_verification_bank(article)
                         profile = brand_chunks(article)
-                        context_common = report.get('contextCommon') or digest({
-                            'version': CACHE_VERSION, 'policy': report['policyVersion'],
-                            'model': article.get('model'), 'title': article.get('title'),
-                            'prompts': article.get('targetPrompts'), 'brand': article.get('brandSnapshot'),
-                            'contract': article.get('writerContractVersion'),
-                        }, sort_keys=True)
+                        context_common = report.get('contextCommon') or _context_common(article, report['policyVersion'])
                     ck = _claim_candidate_signature(
                         article, c, unit, bank, profile, context_common,
                     )
@@ -137,14 +151,8 @@ def seed(article, report):
     cache = article.get('verificationCache', {})
     extract_common = digest({'version': CACHE_VERSION, 'policy': report['policyVersion'],
                              'model': article.get('model'), 'title': article.get('title')}, sort_keys=True)
-    context_common = digest({'version': CACHE_VERSION, 'policy': report['policyVersion'],
-                             'model': article.get('model'), 'title': article.get('title'),
-                             'prompts': article.get('targetPrompts'), 'brand': article.get('brandSnapshot'),
-                             'contract': article.get('writerContractVersion')}, sort_keys=True)
-    common = digest({'version': CACHE_VERSION, 'policy': report['policyVersion'],
-                     'model': article.get('model'), 'title': article.get('title'),
-                     'prompts': article.get('targetPrompts'), 'brand': article.get('brandSnapshot'),
-                     'contract': article.get('writerContractVersion'), 'evidence': evidence_hash(article)}, sort_keys=True)
+    context_common = _context_common(article, report['policyVersion'])
+    common = digest({'context': context_common, 'evidence': evidence_hash(article)}, sort_keys=True)
     report['contextCommon'] = context_common
     report['candidateKeys'] = {}
     report['reuseKeys'] = {u['id']: signature(article, u, common) for u in report['units']}

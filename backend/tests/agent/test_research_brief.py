@@ -862,3 +862,72 @@ def test_repair_sections_includes_all_failing_similarity_match_locations():
     }
     dirty = repair_sections(article)
     assert dirty == {'sec-1', 'sec-3'}
+
+
+def test_verification_cache_survives_unrelated_brand_metadata_changes():
+    from backend.agent.content import begin
+    from backend.domains.editorial.verification_cache import remember
+
+    article = {
+        'id': 'art-recheck-fast',
+        'title': 'Pha cà phê phin buổi sáng',
+        'model': 'solar-pro4',
+        'brandSnapshot': {'name': 'Cà Phê', 'voice': 'Nhẹ nhàng', 'description': 'Cà phê phin rang mộc.', 'products': []},
+        'targetPrompts': [{'id': 'p1', 'text': 'Pha cà phê phin thế nào?'}],
+        'excerpt': 'Pha cà phê phin bằng nước nóng.',
+        'content': [{'id': 'sec-1', 'heading': 'Cách pha', 'level': 2, 'paragraphs': ['Tráng phin bằng nước nóng trước khi pha.']}],
+        'evidenceSources': [{'id': 's1', 'snapshotId': 'snap1', 'chunks': [{'id': 'c1', 'sourceId': 's1', 'quote': 'Tráng phin bằng nước nóng.', 'security': {'suspicious': False}}]}],
+        'citations': [],
+        'claims': [],
+        'contentVersion': 1,
+        'trace': [],
+    }
+    r1 = begin(article)
+    u0 = r1['units'][0]
+    c0 = {'id': 'cl-0', 'unitId': u0['id'], 'text': u0['text'], 'checked': True, 'verdict': 'supported',
+          'evidenceIds': ['c1'], 'evidence': [{'id': 'c1'}], 'explanation': 'OK'}
+    r1['classifications'][u0['id']] = {'kind': 'claim', 'claimIds': ['cl-0']}
+    r1['claims'] = [c0]
+    article['claims'] = [c0]
+    remember(article, r1)
+
+    # Updating unrelated brand metadata (voice, schemaProfile) must NOT bust cache on recheck
+    article['brandSnapshot']['voice'] = 'Thân thiện hơn'
+    article['brandSnapshot']['schemaProfile'] = {'author': {'@type': 'Person', 'name': 'Biên tập'}}
+    r2 = begin(article)
+    assert r2['reuse']['units'] == 1
+    assert r2['reuse']['checkedClaims'] == 1
+
+    # Changing actual brand description MUST invalidate
+    article['brandSnapshot']['description'] = 'Mô tả thương hiệu mới.'
+    r3 = begin(article)
+    assert r3['reuse']['units'] == 0
+
+
+def test_expand_sections_swaps_inverted_two_row_table():
+    from backend.agent.writer_contracts import expand_sections
+
+    sections = [{'id': 'sec-t', 'level': 2, 'format': 'table', 'target_prompt_ids': ['p1']}]
+    value = {
+        'sections': {
+            'sec-t': {
+                'heading': 'Bảng gợi ý',
+                'answer_first': {'text': 'Bảng tóm tắt các gợi ý pha cà phê phin.', 'citations': []},
+                'paragraphs': [],
+                'list': [],
+                'table': [
+                    [
+                        {'text': 'Thời điểm giữa buổi sáng thường được gợi ý sau bữa ăn.', 'citations': [{'sourceId': 's1', 'chunkId': 'c1'}]},
+                        {'text': 'Tráng phin bằng nước nóng trước khi pha để giữ nhiệt.', 'citations': [{'sourceId': 's1', 'chunkId': 'c1'}]},
+                    ],
+                    [
+                        {'text': 'Gợi ý thời điểm', 'citations': []},
+                        {'text': 'Cách giữ ấm', 'citations': []},
+                    ],
+                ],
+            }
+        }
+    }
+    expanded = expand_sections(value, sections)
+    assert [cell['text'] for cell in expanded[0]['table'][0]] == ['Gợi ý thời điểm', 'Cách giữ ấm']
+    assert 'giữa buổi sáng' in expanded[0]['table'][1][0]['text']

@@ -313,7 +313,7 @@ def _run_checking_batch(a, r, batch, bank, profile, call, limit):
                 'và tóm tắt nhóm trong một câu.',
                 checking_payload(batch, allowed, unit_context),
                 checking_schema(batch, {c['id']: allowed[c['id']] for c in batch}),
-                'geo_verify_claims', 6500, validate_output=lambda raw: validate_checking(raw, batch, allowed),
+                'geo_verify_claims', 8500, validate_output=lambda raw: validate_checking(raw, batch, allowed),
             )
             break
         except ProviderError as error:
@@ -471,6 +471,8 @@ def advance_verification(a, call, limit):
         a['claims'] = copy.deepcopy(r['claims'])
 
     r.update(complete=True, phase='complete', checkedAt=now())
+    from ..domains.editorial.verification_cache import remember as _remember_verification
+    _remember_verification(a, r)
     hist = a.setdefault('verificationHistory', [])
     if not any(h.get('id') == r.get('id') for h in hist):
         hist.append(copy.deepcopy(r))

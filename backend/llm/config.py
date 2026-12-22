@@ -79,9 +79,28 @@ def is_valid_http_url(url: str) -> bool:
         return False
 
 
+def split_secret_keys(*values) -> list[str]:
+    """Parse one or more env values (comma/newline/space-separated) into deduplicated secret keys."""
+    keys: list[str] = []
+    for raw in values:
+        if raw is None:
+            continue
+        items = raw if isinstance(raw, (list, tuple)) else [raw]
+        for item in items:
+            if not isinstance(item, str):
+                continue
+            for token in item.replace("\r", "\n").replace("\n", ",").split(","):
+                cleaned = token.strip().strip("'\"")
+                if not cleaned or cleaned.startswith("your_") or cleaned.startswith("replace_with_"):
+                    continue
+                if cleaned not in keys:
+                    keys.append(cleaned)
+    return keys
+
+
 def _setting(config: Mapping, name: str) -> str:
     value = str(config.get(name) or "").strip()
-    return "" if value.startswith("your_") else value
+    return "" if value.startswith("your_") or value.startswith("replace_with_") else value
 
 
 def _is_official_upstage_url(url: str) -> bool:
@@ -125,12 +144,23 @@ def resolve_llm_config(config: Mapping) -> Optional[dict]:
         return None
 
     endpoints = {model: model_urls.get(model, base_url).strip().rstrip("/") for model in models}
-    key = _setting(config, "API_KEY")
-    upstage_key = _setting(config, "UPSTAGE_API_KEY") if provider == "upstage" else ""
-    if upstage_key and _is_official_upstage_url(base_url) and all(
+    api_keys = split_secret_keys(_setting(config, "API_KEY"))
+    key = api_keys[0] if api_keys else ""
+    extra_keys = api_keys[1:] if len(api_keys) > 1 else []
+    upstage_keys = (
+        split_secret_keys(
+            _setting(config, "UPSTAGE_API_KEY"),
+            _setting(config, "UPSTAGE_API_KEY_FALLBACK"),
+            _setting(config, "UPSTAGE_API_KEYS"),
+        )
+        if provider == "upstage"
+        else []
+    )
+    if upstage_keys and _is_official_upstage_url(base_url) and all(
         _is_official_upstage_url(url) for url in endpoints.values()
     ):
-        key = upstage_key
+        key = upstage_keys[0]
+        extra_keys = upstage_keys[1:]
     if not key:
         return None
 
@@ -167,6 +197,7 @@ def resolve_llm_config(config: Mapping) -> Optional[dict]:
 
     return {
         "key": key,
+        "extra_keys": extra_keys,
         "default_model": default_model,
         "base_url": specs[default_model].base_url,
         "provider": provider_label,

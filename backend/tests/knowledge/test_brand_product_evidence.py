@@ -183,3 +183,47 @@ def test_heading_claim_inherits_citations_from_its_own_section():
     res = assess_claim(heading_claim, output([sec_chunk]), [sec_chunk], article=a)
     assert res['verdict'] == 'supported'
     assert res['evidenceAssessment']['metrics']['citationBinding'] == 'pass'
+
+
+def test_scope_mismatch_ignores_heading_ordinals_and_propagates_range_units():
+    from backend.agent.evidence_policy import detect_scope_mismatch
+
+    claim_text = 'Một số hướng dẫn ghi nhiệt độ nước pha khoảng 90-95°C tùy cách pha.'
+    quote_ok = '### 1.2. Cà phê\n### Yếu tố 3: Nhiệt độ nước pha cà phê phin\nNước pha cà phê phin nên ở khoảng 90-95°C để giữ hương.'
+    assert detect_scope_mismatch(claim_text, quote_ok)['mismatch'] is False
+
+    quote_other_temp = '### 1.2. Cà phê\nNước pha cà phê phin nên ở mức 80°C.'
+    res = detect_scope_mismatch(claim_text, quote_other_temp)
+    assert res['mismatch'] is True and res['type'] == 'quantity' and '80' in res['reason']
+
+
+def test_alternative_numeric_ranges_supported_across_sources_and_reports_tier():
+    c1 = {
+        'id': 'c-temp-1', 'sourceId': 's-1', 'snapshotId': 'snap-1', 'domain': 'a.example.org',
+        'origin': 'web', 'trustTier': 'B',
+        'quote': 'Nhiệt độ nước pha cà phê phin khoảng 90-95°C để giữ hương.',
+        'security': {'suspicious': False},
+    }
+    c2 = {
+        'id': 'c-temp-2', 'sourceId': 's-2', 'snapshotId': 'snap-2', 'domain': 'b.example.org',
+        'origin': 'web', 'trustTier': 'B',
+        'quote': 'Một số hướng dẫn dùng nước 92-98°C khi pha phin.',
+        'security': {'suspicious': False},
+    }
+    claim_obj = {'text': 'Một số hướng dẫn ghi nhiệt độ nước pha khoảng 90-95°C hoặc 92-98°C tùy cách pha.'}
+
+    # 1. Two independent Tier B sources covering each branch -> supported!
+    res_b = assess_claim(claim_obj, output([c1, c2]), [c1, c2])
+    assert res_b['verdict'] == 'supported'
+
+    # 2. Both branches covered only by Tier C -> unverifiable with tier_insufficient (not no_relevant_sources)
+    c1_c, c2_c = {**c1, 'trustTier': 'C'}, {**c2, 'trustTier': 'C'}
+    res_c = assess_claim(claim_obj, output([c1_c, c2_c]), [c1_c, c2_c])
+    assert res_c['verdict'] == 'unverifiable'
+    assert res_c['abstainReason'] == 'tier_insufficient'
+
+    # 3. One branch has fabricated number (150°C) -> rejected as no_relevant_sources!
+    bad_claim = {'text': 'Một số hướng dẫn ghi nhiệt độ nước pha khoảng 90-95°C hoặc 150°C.'}
+    res_bad = assess_claim(bad_claim, output([c1, c2]), [c1, c2])
+    assert res_bad['verdict'] == 'unverifiable'
+    assert res_bad['abstainReason'] == 'no_relevant_sources'

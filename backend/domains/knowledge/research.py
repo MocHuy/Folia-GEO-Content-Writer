@@ -44,8 +44,12 @@ def parse_domain_tiers(config_value):
 
 
 class ResearchService:
-    def __init__(self, key='', domains=None, cache_path=None, transport=None, fetcher=None, store=None, tiers=None, policy=None, client=None, reranker=None):
-        self.key = key.strip()
+    def __init__(self, key='', domains=None, cache_path=None, transport=None, fetcher=None, store=None, tiers=None, policy=None, client=None, reranker=None, fallback_keys=None):
+        from backend.llm.config import split_secret_keys
+
+        self.keys = split_secret_keys(key, fallback_keys)
+        self.key = self.keys[0] if self.keys else ''
+        self._key_cooldowns = {}
         self.store = store
         self.client = client
         self.reranker = reranker
@@ -803,6 +807,56 @@ class ResearchService:
                 'discoverySkipped': discovery_skipped if free_discovery else [],
                 'skipped': skipped, 'provider': 'Tavily', 'fetchedAt': now()}
 
+    def _ordered_keys(self):
+        if not self.keys:
+            return []
+        now_mono = time.monotonic()
+        with self.lock:
+            active = [k for k in self.keys if self._key_cooldowns.get(k, 0.0) <= now_mono]
+        return active or [self.keys[0]]
+
+    def _cooldown_key(self, api_key, status=None):
+        if len(self.keys) <= 1:
+            return
+        ttl = 300.0 if status in (401, 402, 403, 432) else 60.0
+        with self.lock:
+            self._key_cooldowns[api_key] = time.monotonic() + ttl
+
+    def search_api(self, payload, *, timeout=15.0):
+        """Post a Tavily search request with automatic failover across configured backup keys."""
+        keys = self._ordered_keys()
+        if not keys:
+            raise ProviderError('search_unconfigured', 'Chưa có TAVILY_API_KEY. Thêm khóa vào .env và khởi động lại backend, hoặc nhập URL trong Nguồn tài liệu.')
+        last_response = None
+        last_exc = None
+        for idx, active_key in enumerate(keys):
+            has_next = idx + 1 < len(keys)
+            try:
+                with httpx.Client(transport=self.transport, timeout=timeout, trust_env=False) as client:
+                    response = client.post(
+                        'https://api.tavily.com/search',
+                        headers={'Authorization': 'Bearer ' + active_key},
+                        json=payload,
+                    )
+            except (httpx.TimeoutException, httpx.HTTPError) as exc:
+                last_exc = exc
+                if has_next:
+                    self._cooldown_key(active_key)
+                    continue
+                raise
+            if response.status_code == 200:
+                return response
+            last_response = response
+            if has_next and response.status_code in (401, 402, 403, 429, 432, 502, 503, 504):
+                self._cooldown_key(active_key, response.status_code)
+                continue
+            return response
+        if last_response is not None:
+            return last_response
+        if last_exc is not None:
+            raise last_exc
+        raise ProviderError('search_unconfigured', 'Chưa có TAVILY_API_KEY.')
+
     def search(self, query, *, on_page=None, domains=None, fetch_pages=True, candidate_client=None, questions=None,
                discovery_candidates=None, on_event=None, crawl_deadline=None, max_pages=5, exclude_urls=(), max_results=10):
         if not self.key:
@@ -825,10 +879,10 @@ class ResearchService:
 
         def discover_once():
             try:
-                with httpx.Client(transport=self.transport, timeout=max(0.1, deadline - time.monotonic()), trust_env=False) as client:
-                    response = client.post('https://api.tavily.com/search', headers={'Authorization': 'Bearer ' + self.key}, json={
-                        'query': query, 'search_depth': 'basic', 'max_results': max_results, 'include_domains': list(search_domains),
-                        'include_answer': False, 'include_raw_content': False, 'include_images': False})
+                response = self.search_api({
+                    'query': query, 'search_depth': 'basic', 'max_results': max_results, 'include_domains': list(search_domains),
+                    'include_answer': False, 'include_raw_content': False, 'include_images': False},
+                    timeout=max(0.1, deadline - time.monotonic()))
                 if response.status_code != 200:
                     reason = 'Kiểm tra khóa API và hạn mức Tavily.' if response.status_code in (401, 403, 429, 432) else 'Hãy thử lại sau.'
                     raise ProviderError('search_http', f'Tavily không tìm kiếm được (HTTP {response.status_code}). {reason}', response.status_code)

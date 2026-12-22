@@ -1030,6 +1030,14 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 'handoff', recipient='editor', points=[clean(claim['text'])[:240] for claim in flagged[:2]])
     elif stage == 2 and a.get('writerContractVersion'):
         report, validation = review_article(a, call, state.get('articles', []), comparison_sources(a, state))
+        live_brand = state.get('brand')
+        snap_brand = a.get('brandSnapshot')
+        if (isinstance(live_brand, dict) and isinstance(snap_brand, dict)
+                and {k: v for k, v in live_brand.items() if k != 'schemaProfile'}
+                == {k: v for k, v in snap_brand.items() if k != 'schemaProfile'}
+                and live_brand.get('schemaProfile') != snap_brand.get('schemaProfile')):
+            from backend.storage.publication_repository import revision_data
+            report = {**report, 'revisionId': revision_data(a, live_brand)['revisionId']}
         a.update(editorReview=report, score=report['score'], writerValidation=validation, wordCount=validation['wordCount'])
         a['validationIssues'] = [i['message'] for i in validation['issues'] if i['severity'] == 'error']
         save_review(a)

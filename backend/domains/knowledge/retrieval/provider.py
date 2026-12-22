@@ -119,14 +119,20 @@ class UpstageEmbeddingProvider:
         base_url: str = "https://api.upstage.ai/v1",
         transport: Optional[httpx.BaseTransport] = None,
         timeout: float = 30.0,
+        fallback_keys: Optional[Any] = None,
     ) -> None:
-        if not api_key:
+        from backend.llm.config import split_secret_keys
+
+        self.api_keys = split_secret_keys(api_key, fallback_keys)
+        if not self.api_keys:
             raise ValueError("Upstage API key is required.")
         u = urlparse(base_url)
         if u.scheme != "https" or u.hostname != "api.upstage.ai":
             raise ValueError(f"URL Upstage không hợp lệ: {base_url}")
 
-        self.api_key = api_key
+        self.api_key = self.api_keys[0]
+        self._key_cooldowns: Dict[str, float] = {}
+        self._key_lock = threading.Lock()
         self._model_id = space_id
         self.passage_model = passage_model
         self.query_model = query_model
@@ -175,45 +181,86 @@ class UpstageEmbeddingProvider:
     def dimension(self) -> int:
         return self._dimension
 
+    def _ordered_keys(self) -> List[str]:
+        now_mono = time.monotonic()
+        with self._key_lock:
+            active = [k for k in self.api_keys if self._key_cooldowns.get(k, 0.0) <= now_mono]
+        return active or [self.api_keys[0]]
+
+    def _cooldown_key(self, key: str, status: Optional[int] = None) -> None:
+        if len(self.api_keys) <= 1:
+            return
+        ttl = 300.0 if status in (401, 402, 403) else 60.0
+        with self._key_lock:
+            self._key_cooldowns[key] = time.monotonic() + ttl
+
     def _call_api(self, model: str, input_texts: List[str]) -> List[List[float]]:
         url = f"{self.base_url}/embeddings"
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
         payload = {"model": model, "input": input_texts}
+        keys = self._ordered_keys()
+        last_error: Optional[ProviderError] = None
 
-        for attempt in range(3):
-            try:
-                resp = self._client.post(url, headers=headers, json=payload)
-            except httpx.TimeoutException:
-                raise ProviderError("timeout", "Upstage Embeddings phản hồi quá chậm.") from None
-            except httpx.HTTPError:
-                raise ProviderError("connection", "Không kết nối được Upstage Embeddings.") from None
+        for key_index, active_key in enumerate(keys):
+            has_next_key = key_index + 1 < len(keys)
+            headers = {
+                "Authorization": f"Bearer {active_key}",
+                "Content-Type": "application/json",
+            }
+            for attempt in range(3):
+                try:
+                    resp = self._client.post(url, headers=headers, json=payload)
+                except httpx.TimeoutException:
+                    last_error = ProviderError("timeout", "Upstage Embeddings phản hồi quá chậm.")
+                    if has_next_key:
+                        self._cooldown_key(active_key)
+                        break
+                    raise last_error from None
+                except httpx.HTTPError:
+                    last_error = ProviderError("connection", "Không kết nối được Upstage Embeddings.")
+                    if has_next_key:
+                        self._cooldown_key(active_key)
+                        break
+                    raise last_error from None
 
-            if resp.status_code in (429, 502, 503, 504) and attempt < 2:
-                time.sleep(2 ** attempt)
-                continue
+                if resp.status_code in (401, 402, 403) and has_next_key:
+                    self._cooldown_key(active_key, resp.status_code)
+                    last_error = ProviderError("provider_http", f"Upstage Embeddings HTTP {resp.status_code}", resp.status_code)
+                    break
 
-            if resp.status_code != 200:
-                msg = f"Upstage Embeddings HTTP {resp.status_code}"
-                if resp.status_code == 401:
-                    msg = "Khóa API Upstage không hợp lệ."
-                elif resp.status_code == 429:
-                    msg = "Upstage đang giới hạn lượt gọi (Rate limit)."
-                raise ProviderError("provider_http", msg, resp.status_code)
+                if resp.status_code in (429, 502, 503, 504):
+                    if has_next_key:
+                        self._cooldown_key(active_key, resp.status_code)
+                        last_error = ProviderError("provider_http", f"Upstage Embeddings HTTP {resp.status_code}", resp.status_code)
+                        break
+                    if attempt < 2:
+                        time.sleep(2 ** attempt)
+                        continue
 
-            try:
-                data = resp.json()
-                raw_items = data.get("data", [])
-                raw_items.sort(key=lambda item: item.get("index", 0))
-                embeddings = [item["embedding"] for item in raw_items]
-                if embeddings:
-                    self._dimension = len(embeddings[0])
-                return [l2_normalize(vec) for vec in embeddings]
-            except (ValueError, KeyError, TypeError):
-                raise ProviderError("invalid_response", "Phản hồi Upstage Embeddings sai cấu trúc.")
+                if resp.status_code != 200:
+                    msg = f"Upstage Embeddings HTTP {resp.status_code}"
+                    if resp.status_code == 401:
+                        msg = "Khóa API Upstage không hợp lệ."
+                    elif resp.status_code == 429:
+                        msg = "Upstage đang giới hạn lượt gọi (Rate limit)."
+                    raise ProviderError("provider_http", msg, resp.status_code)
 
+                try:
+                    data = resp.json()
+                    raw_items = data.get("data", [])
+                    raw_items.sort(key=lambda item: item.get("index", 0))
+                    embeddings = [item["embedding"] for item in raw_items]
+                    if embeddings:
+                        self._dimension = len(embeddings[0])
+                    return [l2_normalize(vec) for vec in embeddings]
+                except (ValueError, KeyError, TypeError):
+                    raise ProviderError("invalid_response", "Phản hồi Upstage Embeddings sai cấu trúc.")
+            else:
+                if has_next_key:
+                    self._cooldown_key(active_key)
+                    continue
+
+        if last_error is not None:
+            raise last_error
         raise ProviderError("retry_exhausted", "Hết lượt thử lại Upstage Embeddings.")
 
     def embed_query(self, query: str) -> List[float]:
@@ -429,27 +476,36 @@ class EmbeddingProviderFactory:
         transport: Optional[httpx.BaseTransport] = None,
         **kwargs: Any,
     ) -> EmbeddingProvider:
+        from backend.llm.config import split_secret_keys
+
         p_type = (provider_type or os.environ.get("EMBEDDING_PROVIDER") or "").lower().strip()
-        upstage_key = os.environ.get("UPSTAGE_API_KEY", "").strip()
+        upstage_keys = split_secret_keys(
+            os.environ.get("UPSTAGE_API_KEY", ""),
+            os.environ.get("UPSTAGE_API_KEY_FALLBACK", ""),
+            os.environ.get("UPSTAGE_API_KEYS", ""),
+        )
 
         if p_type == "f2llm":
             model_name = kwargs.get("model_name_or_path", os.environ.get("F2LLM_MODEL", "codefuse-ai/F2LLM-v2-330M"))
             device = kwargs.get("device") or os.environ.get("EMBEDDING_DEVICE") or "auto"
             return _local_provider(model_name, device)
 
-        if p_type == "upstage" or (not p_type and upstage_key):
-            key = kwargs.get("api_key") or upstage_key
-            if not key:
+        if p_type == "upstage" or (not p_type and upstage_keys):
+            raw_kw_key = kwargs.get("api_key")
+            raw_kw_fallback = kwargs.get("fallback_keys")
+            resolved_keys = split_secret_keys(raw_kw_key, raw_kw_fallback) if raw_kw_key else upstage_keys
+            if not resolved_keys:
                 # Fallback to mock if API key absent
                 return MockEmbeddingProvider()
+            combined_key = ",".join(resolved_keys)
             space_id = kwargs.get("space_id", os.environ.get("UPSTAGE_EMBEDDING_SPACE", "upstage:solar-embedding-2"))
             passage_model = kwargs.get("passage_model", os.environ.get("UPSTAGE_PASSAGE_MODEL", "solar-embedding-2-passage"))
             query_model = kwargs.get("query_model", os.environ.get("UPSTAGE_QUERY_MODEL", "solar-embedding-2-query"))
             base_url = kwargs.get("base_url", os.environ.get("UPSTAGE_BASE_URL", "https://api.upstage.ai/v1"))
             if transport is None:
-                return _cached_upstage_provider(key, space_id, passage_model, query_model, base_url)
+                return _cached_upstage_provider(combined_key, space_id, passage_model, query_model, base_url)
             return UpstageEmbeddingProvider(
-                api_key=key,
+                api_key=combined_key,
                 space_id=space_id,
                 passage_model=passage_model,
                 query_model=query_model,

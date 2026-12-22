@@ -33,18 +33,26 @@ def main():
             or ''
         ).strip(),
     )
-    research = ResearchService(os.environ.get('TAVILY_API_KEY', ''))
+    research = ResearchService(
+        os.environ.get('TAVILY_API_KEY', ''),
+        fallback_keys=(os.environ.get('TAVILY_API_KEY_FALLBACK', ''), os.environ.get('TAVILY_API_KEYS', '')),
+    )
     from .domains.knowledge.discovery import SafeBrowsing
     research.safety = SafeBrowsing(os.environ.get('GOOGLE_SAFE_BROWSING_API_KEY', ''))
+    from backend.llm.config import split_secret_keys
     from backend.llm.embeddings import UpstageEmbeddings
     from backend.security.web_security import WebSecurity
     production = os.environ.get('FOLIA_ENV', '').strip().lower() == 'production'
     security = WebSecurity.from_env(os.environ)
     if production and not security.public_origin.startswith('https://'):
         raise SystemExit('Production cần PUBLIC_ORIGIN là địa chỉ HTTPS chính xác.')
-    upstage_key = os.environ.get('UPSTAGE_API_KEY', '').strip()
+    upstage_keys = split_secret_keys(
+        os.environ.get('UPSTAGE_API_KEY', ''),
+        os.environ.get('UPSTAGE_API_KEY_FALLBACK', ''),
+        os.environ.get('UPSTAGE_API_KEYS', ''),
+    )
     app = create_app(database_url, client, wordpress_config=wordpress, research_client=research,
-                     embedding_factory=(lambda: UpstageEmbeddings(upstage_key)) if upstage_key else None,
+                     embedding_factory=(lambda: UpstageEmbeddings(upstage_keys[0], fallback_keys=upstage_keys[1:])) if upstage_keys else None,
                      web_security=security, seed_default_accounts=not production)
     if production:
         from backend.security.production_auth import require_safe_accounts

@@ -89,3 +89,91 @@ def test_http_errors_trigger_upstage_failover(status):
     assert seen == ['uit.test', 'api.openai.com', 'api.upstage.ai']
     assert result['provider'] == 'Upstage'
     assert result['providerFallbacks'][0]['httpStatus'] == status
+
+
+def test_upstage_multi_key_failover_switches_model_and_cools_down_exhausted_key():
+    seen = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        seen.append((request.headers['Authorization'], body['model']))
+        if request.headers['Authorization'] == 'Bearer upstage-primary':
+            return httpx.Response(429, json={'error': {'message': 'rate limit'}})
+        if request.headers['Authorization'] == 'Bearer upstage-backup-1':
+            return httpx.Response(401, json={'error': {'message': 'invalid key'}})
+        return httpx.Response(200, json={'model': body['model'], 'choices': [{'message': {'content': '{"ok":true}'}}]})
+
+    cfg = {
+        'LLM_PROVIDER': 'upstage',
+        'BASE_URL': 'https://api.upstage.ai/v1',
+        'MODEL': 'solar-pro4',
+        'MODELS': 'solar-pro4,solar-mini4',
+        'UPSTAGE_API_KEY': 'upstage-primary',
+        'UPSTAGE_API_KEY_FALLBACK': 'upstage-backup-1,upstage-backup-2',
+    }
+    client = configured_client(cfg, transport=httpx.MockTransport(handler))
+    res = client.for_model('solar-mini4').json('sys', '{}', SCHEMA, 'smoke', max_attempts=1)
+    assert res['data']['ok'] is True
+    assert seen == [
+        ('Bearer upstage-primary', 'solar-mini4'),
+        ('Bearer upstage-backup-1', 'solar-mini4'),
+        ('Bearer upstage-backup-2', 'solar-mini4'),
+    ]
+
+    seen.clear()
+    res2 = client.json('sys', '{}', SCHEMA, 'smoke', max_attempts=1)
+    assert res2['data']['ok'] is True
+    assert seen == [('Bearer upstage-backup-2', 'solar-pro4')]
+
+
+def test_upstage_embeddings_and_tavily_research_multi_key_failover():
+    from backend.domains.knowledge.research import ResearchService
+    from backend.domains.knowledge.retrieval.provider import EmbeddingProviderFactory
+    from backend.llm.embeddings import UpstageEmbeddings
+
+    emb_seen = []
+
+    def emb_handler(request):
+        emb_seen.append(request.headers['Authorization'])
+        if request.headers['Authorization'] == 'Bearer emb-1':
+            return httpx.Response(402)
+        return httpx.Response(200, json={'model': 'solar-embedding-2-query', 'data': [{'index': 0, 'embedding': [1.0, 0.0]}]})
+
+    emb = UpstageEmbeddings('emb-1', fallback_keys='emb-2', transport=httpx.MockTransport(emb_handler))
+    vec = emb.embed(['cà phê phin'])
+    assert emb_seen == ['Bearer emb-1', 'Bearer emb-2']
+    assert len(vec['vectors']) == 1
+
+    prov_seen = []
+
+    def prov_handler(request):
+        prov_seen.append(request.headers['Authorization'])
+        if request.headers['Authorization'] == 'Bearer p-1':
+            return httpx.Response(429)
+        return httpx.Response(200, json={'data': [{'index': 0, 'embedding': [3.0, 4.0]}]})
+
+    prov = EmbeddingProviderFactory.create(
+        'upstage',
+        api_key='p-1',
+        fallback_keys='p-2',
+        transport=httpx.MockTransport(prov_handler),
+    )
+    out = prov.embed_query('nhiệt độ pha')
+    assert prov_seen == ['Bearer p-1', 'Bearer p-2']
+    assert round(out[0], 2) == 0.6
+
+    tavily_seen = []
+
+    def tavily_handler(request):
+        if request.url.host == 'api.tavily.com':
+            tavily_seen.append(request.headers['Authorization'])
+            if request.headers['Authorization'] == 'Bearer tv-1':
+                return httpx.Response(432)
+            return httpx.Response(200, json={'results': [{'url': 'https://sca.coffee/guide', 'title': 'Guide', 'content': 'Brewing water 90-95C.'}]})
+        raise AssertionError(request.url)
+
+    research = ResearchService('tv-1', fallback_keys='tv-2', domains=['sca.coffee'], transport=httpx.MockTransport(tavily_handler))
+    found = research.search('ca phe phin', fetch_pages=False)
+    assert tavily_seen == ['Bearer tv-1', 'Bearer tv-2']
+    assert len(found['candidates']) == 1
+

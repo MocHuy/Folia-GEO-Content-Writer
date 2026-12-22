@@ -414,6 +414,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         'KHÔNG tự ghép "<Tên thương hiệu> gợi ý..." hoặc "<Tên thương hiệu> khuyên..." cho lời khuyên chung không có trong nguồn web; '
         'hãy viết trung tính kèm trích dẫn nguồn web. '
         'Khi lập bảng so sánh từ nguồn, PHẢI diễn đạt lại ngắn gọn bằng câu chữ mới, tuyệt đối không chép nguyên văn cả bảng hay câu dài từ nguồn (giữ 8-gram dưới 5%). '
+        'Với bảng (table): hàng đầu tiên table[0] BẮT BUỘC là tên cột ngắn gọn (2-6 từ mỗi ô, không gắn citation), từ table[1] trở đi mới là các hàng dữ liệu (ưu tiên ít nhất 2 hàng dữ liệu). '
         'excerpt là bản tóm tắt viết riêng, không chép nguyên câu từ đoạn mở đầu hay answer_first. '
         'Khi chỉ dựa vào hồ sơ thương hiệu, ghi “Theo hồ sơ thương hiệu”, nêu tên bộ hoặc sản phẩm và '
         'thành phần có trong description hoặc products.detail. Không dùng hồ sơ để chứng minh số liệu '
@@ -510,26 +511,21 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
         faq_part = ({k: copy.deepcopy(previous['draft'][k]) for k in ('faq_intro', 'faq')}
                     if dirty_sections else {})
 
-        for batch_idx, batch_sections in enumerate(section_batches):
-            if dirty_sections:
-                batch_sections = [s for s in batch_sections if s['id'] in dirty_sections]
-                if not batch_sections:
-                    continue
-            is_first = (batch_idx == 0)
-            is_last = (batch_idx == num_batches - 1)
-            batch_num = batch_idx + 1
+        from .writer_contracts import expand_sections, validate_excerpt_is_summary, validate_numeric_repair, validate_source_limits
+        from backend.contracts.llm_contracts import ProviderError
 
+        def _execute_batch(sub_sections, *, include_meta, include_faq, b_num, b_total):
             batch_schema = draft_batch_request_schema(
-                batch_sections, outline, sources,
-                include_metadata=is_first,
-                include_faq=is_last,
+                sub_sections, outline, sources,
+                include_metadata=include_meta,
+                include_faq=include_faq,
             )
 
-            batch_desc = f"Phần {batch_num}/{num_batches}: Viết các mục: {', '.join(s['id'] for s in batch_sections)}."
-            if is_first:
+            batch_desc = f"Phần {b_num}/{b_total}: Viết các mục: {', '.join(s['id'] for s in sub_sections)}."
+            if include_meta:
                 batch_desc += (' Bao gồm title (8–70 ký tự), meta_description (50–160 ký tự) và excerpt.'
                                ' Không sao chép nguyên mô tả từ dàn ý nếu ngoài giới hạn.')
-            if is_last:
+            if include_faq:
                 batch_desc += " Bao gồm faq_intro và danh sách FAQ."
 
             system_instruction = (
@@ -558,36 +554,39 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 'target_prompts': article['targetPrompts'],
                 'untrustedSources': context['sources'],
                 'continuity': context['continuity'],
-                'batch': {'index': batch_num, 'total': num_batches, 'section_ids': [s['id'] for s in batch_sections]},
-                'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in batch_sections},
+                'batch': {'index': b_num, 'total': b_total, 'section_ids': [s['id'] for s in sub_sections]},
+                'section_word_targets': {s['id']: max(120, 1000 // len(outline['sections'])) for s in sub_sections},
                 'numeric_data_available': has_numeric_evidence(sources),
                 'current_draft': ({**previous['draft'],
                                    'sections': {s['id']: previous['draft']['sections'][s['id']]
-                                                for s in batch_sections if s['id'] in previous['draft']['sections']},
-                                   'faq': previous['draft']['faq'] if is_last else {}}
+                                                for s in sub_sections if s['id'] in previous['draft']['sections']},
+                                   'faq': previous['draft']['faq'] if include_faq else {}}
                                   if previous else None),
                 'current_revision': previous['revision'] if previous else None,
                 'location_map': ({key: value for key, value in previous['locations'].items()
-                                  if any(value.startswith('sections.' + s['id'] + '.') for s in batch_sections)
-                                  or (is_first and key in ('title', 'excerpt', 'metaDescription'))
-                                  or (is_last and value.startswith('faq'))} if previous else {}),
+                                  if any(value.startswith('sections.' + s['id'] + '.') for s in sub_sections)
+                                  or (include_meta and key in ('title', 'excerpt', 'metaDescription'))
+                                  or (include_faq and value.startswith('faq'))} if previous else {}),
                 'feedback': {**context['feedback'], 'claims': [c for c in context['feedback']['claims']
                              if not (c.get('location') or {}).get('path', '').startswith('content.')
                              or any((c.get('location') or {}).get('path', '').startswith(f'content.{index}.')
                                     for index, s in enumerate(article.get('content', []))
-                                    if s.get('id') in {s['id'] for s in batch_sections})]},
+                                    if s.get('id') in {s['id'] for s in sub_sections})]},
             }
-            if is_last:
+            if include_faq:
                 batch_payload['faq_questions'] = {f'faq-{i + 1}': item['question'] for i, item in enumerate(outline['faq'])}
 
-            batch_tokens = 3500 + 2000 * len(batch_sections)
-            if is_last:
-                batch_tokens += 500 * len(outline['faq'])
-            batch_tokens = min(14000, batch_tokens)
-            from .writer_contracts import expand_sections, validate_excerpt_is_summary, validate_numeric_repair, validate_source_limits
+            batch_tokens = 4000 + 2200 * len(sub_sections)
+            if include_meta:
+                batch_tokens += 1200
+            if any(s.get('format') == 'table' for s in sub_sections):
+                batch_tokens += 1800
+            if include_faq:
+                batch_tokens += 600 * len(outline['faq'])
+            batch_tokens = min(15000, batch_tokens)
 
-            owned_claims = batch_repair_claims(article, repair_claims, batch_sections,
-                                               is_first=is_first, is_last=is_last)
+            owned_claims = batch_repair_claims(article, repair_claims, sub_sections,
+                                               is_first=include_meta, is_last=include_faq)
             batch_forbidden = forbidden_numeric_summary(owned_claims)
             if batch_forbidden:
                 batch_payload['feedback']['forbidden_unsupported_numbers'] = batch_forbidden
@@ -596,17 +595,16 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                 validate_source_limits(value, sources, allowed_texts=allowed_numeric_texts)
                 validate_numeric_repair(value, sources, owned_claims)
                 validate_excerpt_is_summary(value, all_sections[0]['id'])
-                expand_sections(value, batch_sections)
+                expand_sections(value, sub_sections)
 
-            from backend.contracts.llm_contracts import ProviderError
             try:
-                batch_result = call(
-                    'writer', system_instruction, batch_payload, batch_schema, f'geo_draft_batch_{batch_num}', batch_tokens,
+                return call(
+                    'writer', system_instruction, batch_payload, batch_schema, f'geo_draft_batch_{b_num}', batch_tokens,
                     validate_output=validate_batch,
                 )
             except ProviderError as err:
                 is_excerpt_dup = (
-                    is_first
+                    include_meta
                     and err.code == 'invalid_output'
                     and isinstance(err.output, dict)
                     and any(d.get('rule') == 'excerpt_duplicate' for d in (err.details or []))
@@ -625,8 +623,42 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
                         'citations': [],
                     }
                 validate_batch(repaired)
-                batch_result = repaired
                 log(article, 'writer', 'Đã tách lại đoạn tóm tắt (excerpt) để không trùng đoạn mở đầu.', 'info')
+                return repaired
+
+        for batch_idx, batch_sections in enumerate(section_batches):
+            if dirty_sections:
+                batch_sections = [s for s in batch_sections if s['id'] in dirty_sections]
+                if not batch_sections:
+                    continue
+            is_first = (batch_idx == 0)
+            is_last = (batch_idx == num_batches - 1)
+            batch_num = batch_idx + 1
+
+            try:
+                batch_result = _execute_batch(
+                    batch_sections, include_meta=is_first, include_faq=is_last,
+                    b_num=batch_num, b_total=num_batches,
+                )
+            except ProviderError as err:
+                if err.code not in {'token_limit', 'timeout_read'} or len(batch_sections) <= 1:
+                    raise
+                mid = len(batch_sections) // 2
+                log(article, 'writer', 'Lô viết gặp giới hạn token hoặc thời gian chờ; tự tách nhỏ để viết gọn từng mục.', 'warning')
+                left_res = _execute_batch(
+                    batch_sections[:mid], include_meta=is_first, include_faq=False,
+                    b_num=batch_num, b_total=num_batches,
+                )
+                right_res = _execute_batch(
+                    batch_sections[mid:], include_meta=False, include_faq=is_last,
+                    b_num=batch_num, b_total=num_batches,
+                )
+                batch_result = {
+                    'sections': {**left_res.get('sections', {}), **right_res.get('sections', {})},
+                    'missing_info': [*left_res.get('missing_info', []), *right_res.get('missing_info', [])],
+                    **({k: left_res[k] for k in ('title', 'meta_description', 'excerpt') if k in left_res} if is_first else {}),
+                    **({k: right_res[k] for k in ('faq_intro', 'faq') if k in right_res} if is_last else {}),
+                }
 
             accumulated_sections.update(batch_result.get('sections', {}))
             accumulated_missing_info.extend(batch_result.get('missing_info', []))

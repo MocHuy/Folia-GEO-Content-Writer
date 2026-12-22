@@ -878,6 +878,8 @@ class ArticleAPI:
                     query = ' '.join([a['title'], a['keyword'], *[p['text'] for p in a.get('targetPrompts', [])]])
                     research = retrieve(real_sources(sources_for_article(a, state)), query, brand=state['brand'], top_k=16, max_sources=8)
                     a.update(evidenceSources=research['sources'], sourceIds=[s['id'] for s in research['sources']], researchResult=research, brandSnapshot=copy.deepcopy(state['brand']))
+            from ..domains.editorial.verification_cache import remember as remember_verification
+            remember_verification(a)
             invalidate(a)
             touch(a)
             a.pop('saveAfterRevision', None)
