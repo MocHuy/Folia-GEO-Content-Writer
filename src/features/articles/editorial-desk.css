@@ -1051,7 +1051,7 @@
   font-weight: 600;
 }
 .agent-workflow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.agent-workflow-head h2 { margin: 0; font-size: 13px; line-height: 1.4; }
+.agent-workflow-head h2 { margin: 0; font-size: 13px; line-height: 1.4; white-space: nowrap; }
 .agent-workflow-timer { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 6px; background: var(--paper-warm); color: var(--muted); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.4; white-space: nowrap; }
 .agent-workflow-timer.is-running { color: var(--accent-ink); background: var(--accent-pale); }
 .agent-workflow-controls:empty { display: none; }

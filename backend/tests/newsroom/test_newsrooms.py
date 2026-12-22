@@ -311,7 +311,7 @@ def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     assert owner.put(f"/api/newsrooms/{newsroom_id}/members/writer1", json={
         "role": "writer", "canPublish": True
     }).status_code == 200
-    assert writer.post("/api/publication-jobs/anything/execute", headers=headers).status_code == 404
+    assert writer.post("/api/publication-jobs/anything/execute", headers=headers).status_code == 403
     assert owner.put(f"/api/newsrooms/{newsroom_id}/members/owner1", json={
         "role": "writer", "canPublish": False
     }).status_code == 404
@@ -340,7 +340,7 @@ def test_registration_and_newsroom_membership_are_scoped(tmp_path):
     assert draft.status_code == 201
     assignment = {"writer": "writer1", "reviewer": "outsider1"}
     assert writer.put(f"/api/newsrooms/{second_id}/articles/{draft.json()['id']}/assignment", json=assignment).json() == assignment
-    assert writer.post("/api/publication-jobs/anything/execute", headers=second_headers).status_code == 404
+    assert writer.post("/api/publication-jobs/anything/execute", headers=second_headers).status_code == 403
     assert writer.post(second_invites, json={"username": "owner1"}).status_code == 403
     assert writer.put(f"/api/newsrooms/{second_id}/members/outsider1", json={"role": "writer"}).status_code == 403
     assert writer.put("/api/brand", headers=second_headers, json={}).status_code == 403
@@ -447,7 +447,7 @@ def test_solo_and_team_approval_with_wordpress_stub(tmp_path):
     editor.app.state.auth.register(**credentials)
     assert editor.post("/api/auth/login", json=credentials).status_code == 200
     invite = client.post(f"/api/newsrooms/{room['id']}/invitations", json={
-        "username": credentials["username"], "role": "editor_in_chief",
+        "username": credentials["username"], "role": "reviewer",
     })
     assert invite.status_code == 201
     acceptance = editor.post(f"/api/newsrooms/invitations/{invite.json()['id']}/respond", json={"decision": "accept"})

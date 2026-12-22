@@ -253,6 +253,7 @@ export default function PublicationPanel({
   onOpenSettings,
   onOpenReview,
   onBackToArticle,
+  onStartRefresh,
 }: {
   article: Article;
   newsroomId?: string;
@@ -262,6 +263,7 @@ export default function PublicationPanel({
   onOpenSettings: () => void;
   onOpenReview: () => void;
   onBackToArticle?: () => void;
+  onStartRefresh?: () => void;
   connected: boolean;
   refresh: () => Promise<void>;
   notify?: (message: string) => void;
@@ -275,8 +277,8 @@ export default function PublicationPanel({
   const [connection, setConnection] = useState<Connection | null>(
     () => cachedRoom?.connection ?? null,
   );
-  const mayConfirm = canPublish ?? role === "reviewer";
-  const mayExecute = canPublish ?? (role === "writer" || role === "reviewer");
+  const mayConfirm = (role === "owner" || role === "reviewer") && canPublish !== false;
+  const mayExecute = mayConfirm;
   const mayPrepare = role === "writer" || role === "owner" || canPublish === true;
   const canConfigureSite = role === "owner" || role === "admin";
   const [schema, setSchema] = useState<SchemaResult | null>(() => cachedArticle?.schema ?? null);
@@ -615,7 +617,7 @@ export default function PublicationPanel({
   );
   const needsRemoteId = ["update", "delete", "slug"].includes(action);
   const mayRequest =
-    mayPrepare &&
+    mayConfirm &&
     config?.ready &&
     !unresolvedDraft &&
     currentSchema &&
@@ -788,7 +790,7 @@ export default function PublicationPanel({
               Xem và xác nhận đích
             </button>
           )}
-          {(role === "owner" || (role === "reviewer" && canPublish !== false) || mayConfirm) &&
+          {mayConfirm &&
             (["awaiting_approval", "queued"].includes(job.state) || staleEmbedPolicy) && (
               <button
                 className="button button-secondary"
@@ -1112,6 +1114,16 @@ export default function PublicationPanel({
               )}
               {submitted && profileHint}
               {submitted && contentProblems}
+              {contentDone && (
+                <div className="publication-stack">
+                  <p>Nội dung đã được duyệt trong Folia. Đăng WordPress là bước riêng, cần xác nhận xuất bản.</p>
+                  {onStartRefresh && (
+                    <button type="button" className="button button-secondary" disabled={disabled} onClick={onStartRefresh}>
+                      Làm mới bài (UC08)
+                    </button>
+                  )}
+                </div>
+              )}
               {(role === "reviewer" || role === "owner") &&
                 submission?.submissionId &&
                 !submission.approvalId &&
@@ -1231,6 +1243,7 @@ export default function PublicationPanel({
             <StepBadge step={3} done={published} />
             <div className="publication-stack">
               <h3>{published ? "Đã đăng công khai" : "Đăng lên WordPress"}</h3>
+              {!mayConfirm && <p>Chỉ reviewer hoặc chủ tòa soạn có quyền xuất bản mới được gửi bài lên WordPress.</p>}
               {activeJobs.map(jobControls)}
               {!activeJobs.length && (
                 <>

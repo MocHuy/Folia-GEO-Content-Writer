@@ -340,7 +340,7 @@ export function InvitationNotifications({
                           </p>
                           <p>
                             {roleLabels[invitation.role]}
-                            {invitation.canPublish && ", được đăng bài"}
+                            {invitation.role === "reviewer" && invitation.canPublish && ", được đăng bài"}
                           </p>
                           <div className="newsroom-invite-actions">
                             <button

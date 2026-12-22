@@ -49,7 +49,7 @@ export function readyToSubmit(article: Article) {
   return readyToReview(article) && !waitingForReview(article) && !article.n5ApprovalId;
 }
 
-export type ArticleGroup = "drafting" | "approval" | "issues" | "calendar";
+export type ArticleGroup = "drafting" | "approval" | "issues" | "refresh" | "published" | "wordpress" | "calendar";
 
 export function isArticleRunning(status: Article["status"]): boolean {
   return ["researching", "writing", "checking"].includes(status);
@@ -84,19 +84,24 @@ export function articleGroup(article: Article): Exclude<ArticleGroup, "calendar"
   if (article.status === "draft" || isArticleRunning(article.status)) return "drafting";
   if (
     readyToSubmit(article) ||
-    (waitingForReview(article) && !waitingForRefreshReview(article)) ||
-    isArticleCleanPublished(article)
+    (waitingForReview(article) && !waitingForRefreshReview(article))
   ) {
     return "approval";
   }
+  if (isArticleNeedsRefresh(article)) return "refresh";
+  if (isArticleCleanPublished(article) && article.wordpressPublication?.current) return "wordpress";
+  if (isArticleCleanPublished(article)) return "published";
   return "issues";
 }
 
 export function articleGroupForFilter(filter: string): ArticleGroup | null {
   if (filter === "group_calendar") return "calendar";
   if (["group_drafting", "running", "draft"].includes(filter)) return "drafting";
-  if (["group_approval", "ready", "submitted", "published"].includes(filter)) return "approval";
-  if (["group_issues", "attention", "needs_evidence", "review", "rejected", "failed"].includes(filter)) return "issues";
+  if (["group_approval", "ready", "submitted"].includes(filter)) return "approval";
+  if (["group_issues", "attention", "needs_evidence", "rejected", "failed"].includes(filter)) return "issues";
+  if (filter === "review") return "refresh";
+  if (filter === "published") return "published";
+  if (filter === "wordpress") return "wordpress";
   return null;
 }
 

@@ -820,7 +820,7 @@ export default function App() {
                       <ArticleDetail
                         role={user.role}
                         username={user.username}
-                        canPublish={room ? room.canPublish : undefined}
+                        canPublish={room ? room.role === "owner" || (room.role === "reviewer" && room.canPublish) : undefined}
                         newsroomId={room?.id}
                         key={`${listKey}:${article.id}`}
                         article={article}

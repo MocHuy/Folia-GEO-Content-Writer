@@ -161,11 +161,11 @@
 /* Body: profile fields on the left, what is still missing on the right. */
 .brief-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
 }
-.brief-profile-card { display: grid; gap: 28px; min-width: 0; }
+.brief-profile-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; min-width: 0; align-items: start; }
 .brief-field-group { display: grid; gap: 10px; min-width: 0; }
 .brief-field-group h3 { color: var(--accent-ink); font-size: 13px; font-weight: 600; }
 .brief-fields { display: grid; gap: 12px; margin: 0; }
@@ -231,6 +231,8 @@
 }
 .brief-side-note { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .brief-questions { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.brief-clarifications .brief-questions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+.brief-questions li { min-width: 0; }
 .brief-questions p { color: var(--muted); font-size: 13px; }
 .brief-optional { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .brief-optional > summary { color: var(--ink); font-size: 13px; }
@@ -312,21 +314,11 @@
 @media (prefers-reduced-motion: reduce) {
   .brief-analysis * { animation: none !important; transition: none !important; } /* ui-lint-ignore: reduced motion must override every rule */
 }
-/* The side column follows the reader down a long profile; it scrolls on its own when taller than the window. */
-@media (min-width: 1001px) {
-  .brief-side {
-    position: sticky;
-    top: 24px;
-    max-height: calc(100dvh - 48px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-  }
-}
 @media (max-width: 1000px) {
   .brief-columns { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
+  .brief-profile-card, .brief-clarifications .brief-questions { grid-template-columns: minmax(0, 1fr); }
   .brief-fields > div, .brief-source dl > div { grid-template-columns: minmax(0, 1fr); }
   .brief-source dl { padding-left: 0; }
   .brief-head-actions { justify-items: start; width: 100%; }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { post } from "../../api";
 import BrandFieldsEditor, { BrandEditForm, brandFieldsFrom, changedBrandFields } from "./BrandFieldsEditor";
 import PersonaRows, { usePersonaRows } from "./PersonaRows";
@@ -26,6 +26,7 @@ export default function BrandProfileEdit({ profile, onCancel, onSaved, onDirtyCh
   onSaved: (result: BriefAnalysisResult) => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const id = useId();
   const initial = brandFieldsFrom(profile.attributes);
   const [fields, setFields] = useState(() => initial);
   const personas = usePersonaRows(profile.attributes.personas);
@@ -58,19 +59,21 @@ export default function BrandProfileEdit({ profile, onCancel, onSaved, onDirtyCh
       }}>
       <div className="brand-profile-columns">
         <section aria-label="Thông tin hồ sơ">
+          <h3 className="brand-edit-section-title">Nhận diện và nội dung</h3>
+          <p className="brand-profile-note">Thông tin dùng để giữ đúng chủ đề và giọng văn khi tạo bài.</p>
           <BrandFieldsEditor versioned values={fields} onChange={setFields} />
-        </section>
-        <section className="brand-profile-personas" aria-label="Chân dung khách hàng">
-          <h3>Chân dung khách hàng</h3>
-          <p className="brand-profile-note">Cần ít nhất một chân dung để tạo câu hỏi.</p>
-          <PersonaRows min={0} model={personas} disabled={false} />
           <div className="brand-profile-competitors">
-            <h3 id="brand-competitors-title">Đối thủ</h3>
-            <p className="brand-profile-note" id="brand-competitors-note">Câu hỏi điều hướng không nhắc thương hiệu chỉ tìm trang của đối thủ ở đây. Cần ít nhất một đối thủ có thật để tạo câu hỏi. Mỗi dòng một đối thủ, bí danh đặt sau dấu hai chấm.</p>
+            <h3 id={`${id}-competitors-title`}>Đối thủ tham khảo</h3>
+            <p className="brand-profile-note" id={`${id}-competitors-note`}>Cần ít nhất một thương hiệu có thật để tạo câu hỏi điều hướng. Mỗi dòng một tên; tên gọi khác đặt sau dấu hai chấm.</p>
             <textarea rows={3} maxLength={2000} value={competitors} placeholder="Ví dụ: Lá Xanh: LX"
-              aria-labelledby="brand-competitors-title" aria-describedby="brand-competitors-note"
+              aria-labelledby={`${id}-competitors-title`} aria-describedby={`${id}-competitors-note`}
               onChange={event => setCompetitors(event.target.value)} />
           </div>
+        </section>
+        <section className="brand-profile-personas" aria-label="Chân dung khách hàng">
+          <div className="brand-personas-heading"><h3>Chân dung khách hàng</h3><span>{rows.filter(row => row.name && row.need).length}/{rows.length} hoàn tất</span></div>
+          <p className="brand-profile-note">Mô tả người đọc và nhu cầu cụ thể. Cần ít nhất một chân dung để tạo câu hỏi.</p>
+          <PersonaRows min={0} model={personas} disabled={false} />
         </section>
       </div>
     </BrandEditForm>
