@@ -2710,7 +2710,7 @@ body{color:#fff6e9}
   --text-secondary:#65554a;
   --rule-day:rgba(92,65,46,.22);
 }
-html{color-scheme:light;scrollbar-color:#a68d78 var(--paper)}
+html{color-scheme:light;scrollbar-width:none}
 ::selection{background:#efd0bb;color:var(--text)}
 #pre{background:var(--paper)}
 .pre-jp,.pre-meta,.pre-meta b{color:var(--text-secondary)}
@@ -2725,6 +2725,7 @@ html{color-scheme:light;scrollbar-color:#a68d78 var(--paper)}
 .nav .folia-account:hover{color:var(--vermilion)}
 .nav-burger i{background:var(--text)}
 @media(min-width:821px){.nav-burger{display:none}}
+.display,.fin h2{letter-spacing:-.02em;line-height:1.2}
 .hero::before{
   height:100%;
   background:linear-gradient(90deg,rgba(28,29,28,.28),transparent 46%);
@@ -2795,9 +2796,12 @@ body[data-layout-footer="b"] .foot-grid{gap:16px clamp(18px,3vw,40px)}
 .sec .arrowlink path{stroke:currentColor}
 .sec .arrowlink:hover .ar{background:var(--vermilion);border-color:var(--vermilion)}
 .sec .arrowlink:hover .ar path{stroke:var(--paper)}
+.card,.les{cursor:default}
+.card-ar{display:none}
 .card-lab{color:#fff6e9}
-.card-fr{outline-color:rgba(255,246,233,.26)}
-.card:hover .card-fr{outline-color:#ffc4a6}
+.card-fr{outline-color:rgba(255,246,233,.22)}
+.card-fr:not(.on-cloth){border-radius:10px;overflow:hidden}
+.card:hover .card-fr{outline-color:rgba(255,246,233,.28)}
 .les p{font-weight:400}
 .les::before{background:rgba(20,17,15,.34)}
 .fin .cta{color:var(--paper);background:var(--vermilion);border-color:var(--vermilion)}
@@ -3135,7 +3139,7 @@ body[data-layout-footer="b"] .foot-base > span:last-child{text-align:right}
       .no-webgl .sec::before,
       .no-webgl #pathways::before,
       .no-webgl #eternity::before {
-        background: var(--paper)
+        background: rgba(20, 16, 13, .82);
       }
 
       .nav-login-mobile, .nav-dismiss { display: none; }
@@ -3223,8 +3227,199 @@ body[data-layout-footer="b"] .foot-base > span:last-child{text-align:right}
           font-weight: 600;
         }
         .nav-links .folia-account:hover { color: var(--paper); }
+        .hero {
+          padding-inline: clamp(16px, 4.5vw, 24px);
+        }
         .hero::before {
-          background: linear-gradient(90deg, rgba(28, 29, 28, .28), transparent)
+          background: linear-gradient(90deg, rgba(28, 29, 28, .28), transparent);
+        }
+        .hero-top {
+          padding-top: calc(var(--nav-h) + 18px);
+        }
+        .h-hero {
+          font-size: clamp(28px, 7.6vw, 38px);
+          line-height: 1.22;
+        }
+        .hero-sub {
+          font-size: 14.5px;
+          line-height: 1.62;
+        }
+        .chapters {
+          gap: 14px 12px;
+          padding-top: 14px;
+        }
+        .chip b {
+          font-size: 12.5px;
+          margin-bottom: 3px;
+        }
+        .chip p {
+          font-size: 11.5px;
+          line-height: 1.48;
+          max-width: none;
+        }
+        .sec {
+          padding: clamp(64px, 10vh, 96px) clamp(16px, 4.5vw, 24px) clamp(104px, 19vh, 148px);
+        }
+        .sec-head {
+          margin-bottom: 20px;
+        }
+        .h-sec {
+          font-size: clamp(25px, 6.8vw, 34px);
+          line-height: 1.24;
+        }
+        body[data-layout-story="b"] .gate-grid {
+          gap: 18px;
+        }
+        body[data-layout-story="b"] .gate-grid h2 {
+          max-width: none;
+        }
+        .gate-copy {
+          padding: 16px 15px;
+          border: 1px solid rgba(255, 246, 233, .14);
+          border-radius: 12px;
+          background: rgba(20, 16, 13, .42);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+        }
+        .gate-copy .lead {
+          font-size: 15px;
+          line-height: 1.62;
+        }
+        .gate-copy .body {
+          font-size: 14px;
+          line-height: 1.62;
+        }
+        .gate-copy .arrowlink {
+          margin-top: 18px;
+          font-size: 12px;
+        }
+        body[data-layout-gallery="b"] .cards {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 12px;
+        }
+        body[data-layout-gallery="b"] .card {
+          border: 1px solid rgba(255, 246, 233, .14);
+          border-radius: 12px;
+          background: rgba(20, 16, 13, .42);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+          overflow: hidden;
+        }
+        body[data-layout-gallery="b"] .card:first-child .card-fr,
+        body[data-layout-gallery="b"] .card:not(:first-child) .card-fr {
+          height: clamp(138px, 37vw, 178px);
+          aspect-ratio: auto;
+          min-height: 0;
+          border-radius: 0;
+          outline: 0;
+        }
+        .card-lab {
+          left: 14px;
+          right: 14px;
+          bottom: 10px;
+        }
+        .card-lab b {
+          font-size: 15px;
+          font-weight: 600;
+        }
+        .card-meta {
+          margin: 0;
+          padding: 9px 14px 11px;
+          font-size: 12.5px;
+          line-height: 1.45;
+          color: #f3e8d9;
+        }
+        .cur-head {
+          gap: 12px;
+          margin-bottom: 20px;
+        }
+        .cur-head .body-lg {
+          font-size: 14.5px;
+          line-height: 1.62;
+        }
+        .cur {
+          padding: 2px 14px;
+          border: 1px solid rgba(255, 246, 233, .14);
+          border-radius: 12px;
+          background: rgba(20, 16, 13, .42);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+        }
+        .les {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 5px;
+          padding: 14px 0;
+        }
+        .les h3 {
+          font-size: 17.5px;
+          line-height: 1.3;
+        }
+        .les p {
+          display: block;
+          font-size: 13.5px;
+          line-height: 1.55;
+        }
+        .fin {
+          min-height: min(82svh, 600px);
+          padding-block: 68px 104px;
+        }
+        .fin h2 {
+          font-size: clamp(28px, 8vw, 42px);
+          line-height: 1.22;
+        }
+        .fin p {
+          font-size: 14.5px;
+          line-height: 1.62;
+          margin-top: 16px;
+        }
+        .fin .cta {
+          margin-top: 26px;
+          padding: 14px 24px;
+          font-size: 12px;
+        }
+        .fg.fg-active,
+        .fg.fg-retiring {
+          height: min(22svh, 168px);
+        }
+        .fg-el > img {
+          opacity: .88;
+        }
+        .foot {
+          margin-top: clamp(44px, 9vh, 96px);
+          padding: 26px clamp(16px, 4.5vw, 24px) max(22px, env(safe-area-inset-bottom));
+        }
+        body[data-layout-footer="b"] .foot-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 18px 16px;
+        }
+        body[data-layout-footer="b"] .foot-brand {
+          grid-column: 1 / -1;
+          grid-template-columns: 36px minmax(0, 1fr);
+          gap: 12px;
+          padding-bottom: 14px;
+        }
+      }
+      @media(max-width:560px) {
+        [data-fg="gate"] .fg-grass,
+        [data-fg="lessons"] .fg-grass,
+        [data-fg="eternity"] .fg-grass {
+          display: none;
+        }
+        [data-fg="gate"] .fg-wall {
+          width: min(52vw, 220px);
+          bottom: -18px;
+        }
+        [data-fg="pathways"] .fg-lantern {
+          width: min(26vw, 108px);
+        }
+        [data-fg="pathways"] .fg-bush {
+          width: min(34vw, 150px);
+        }
+        [data-fg="lessons"] .fg-stones {
+          width: min(30vw, 132px);
+        }
+        [data-fg="eternity"] .fg-ruins {
+          width: min(36vw, 158px);
         }
       }
       @media(max-width:350px) {
@@ -3379,33 +3574,24 @@ body[data-layout-footer="b"] .foot-base > span:last-child{text-align:right}
               <span class="k">Cách làm việc</span><span class="rule"></span>
             </div>
             <div class="cards" id="cards">
-              <article class="card" data-cursor="" data-rv="up" data-view="0">
+              <article class="card" data-rv="up" data-view="0">
                 <div class="card-fr" data-frame="">
-                  <span class="card-ar"><svg fill="none" viewbox="0 0 14 14">
-                      <path d="M3 11 11 3M5 3h6v6" stroke="#dfe7e0" stroke-width="1.3"></path>
-                    </svg></span>
                   <i class="glow"
                     style="--gx:80.2%; --gy:23.9%; --gr:22%; --gt:6.1s; --gt2:9.7s; --gc1:rgba(255,142,108,.50); --gc2:rgba(212,56,38,.24)"></i>
                   <div class="card-lab"><b>Nghiên cứu</b></div>
                 </div>
                 <div class="card-meta"><span>Đọc nguồn trước khi viết</span></div>
               </article>
-              <article class="card" data-cursor="" data-rv="up" data-view="1">
+              <article class="card" data-rv="up" data-view="1">
                 <div class="card-fr" data-frame="">
-                  <span class="card-ar"><svg fill="none" viewbox="0 0 14 14">
-                      <path d="M3 11 11 3M5 3h6v6" stroke="#dfe7e0" stroke-width="1.3"></path>
-                    </svg></span>
                   <i class="glow glow--flame"
                     style="--gx:70.5%; --gy:47.2%; --gr:14%; --gt:3.7s; --gt2:5.3s; --gc1:rgba(255,198,124,.62); --gc2:rgba(226,118,40,.30)"></i>
                   <div class="card-lab"><b>Biên tập</b></div>
                 </div>
                 <div class="card-meta"><span>Giữ đúng giọng thương hiệu</span></div>
               </article>
-              <article class="card" data-cursor="" data-rv="up" data-view="2">
+              <article class="card" data-rv="up" data-view="2">
                 <div class="card-fr" data-frame="">
-                  <span class="card-ar"><svg fill="none" viewbox="0 0 14 14">
-                      <path d="M3 11 11 3M5 3h6v6" stroke="#dfe7e0" stroke-width="1.3"></path>
-                    </svg></span>
                   <i class="glow"
                     style="--gx:48.0%; --gy:16.8%; --gr:20%; --gt:7.3s; --gt2:11.2s; --gc1:rgba(255,138,104,.52); --gc2:rgba(208,54,36,.24)"></i>
                   <div class="card-lab"><b>Kiểm duyệt</b></div>
@@ -3441,31 +3627,31 @@ body[data-layout-footer="b"] .foot-base > span:last-child{text-align:right}
                 nguồn, sửa bản thảo và duyệt đúng phiên bản trước khi xuất bản.</p>
             </div>
             <div class="cur" id="cur">
-              <div class="les" data-cursor="" data-les="0">
+              <div class="les" data-les="0">
 
                 <h3>Hiểu thương hiệu</h3>
                 <p>Lưu giọng văn, độc giả và những điều cần tránh.</p>
                 <i class="bar"></i>
               </div>
-              <div class="les" data-cursor="" data-les="1">
+              <div class="les" data-les="1">
 
                 <h3>Nghiên cứu nguồn</h3>
                 <p>Tìm căn cứ trong kho tài liệu của tòa soạn.</p>
                 <i class="bar"></i>
               </div>
-              <div class="les" data-cursor="" data-les="2">
+              <div class="les" data-les="2">
 
                 <h3>Viết cho tìm kiếm AI</h3>
                 <p>Câu trả lời rõ ràng, trích dẫn và dữ liệu có cấu trúc.</p>
                 <i class="bar"></i>
               </div>
-              <div class="les" data-cursor="" data-les="3">
+              <div class="les" data-les="3">
 
                 <h3>Đối chiếu thông tin</h3>
                 <p>Xem nguồn và xử lý những điểm chưa đủ căn cứ.</p>
                 <i class="bar"></i>
               </div>
-              <div class="les" data-cursor="" data-les="4">
+              <div class="les" data-les="4">
 
                 <h3>Duyệt &amp; xuất bản</h3>
                 <p>Theo dõi phiên bản và xác nhận đưa bài lên WordPress.</p>
