@@ -2,8 +2,9 @@
 import copy
 import re
 
-from backend.security.auth import account_matches
+from backend.security.auth import account_matches, can_publish_wordpress, require_wordpress_publisher
 from backend.agent.content import content_hash, evidence_hash, invalidate, now, reasons, touch
+from backend.domains.editorial.approval_gate import approve as approve_local
 from backend.agent.retrieval import digest
 from backend.api.errors import ApiError, text
 from backend.storage.publication_repository import revision_data
@@ -66,6 +67,10 @@ class N5API:
         binding = content_binding(article, brand)
         approved = self.matching_approval(article, brand, approvals=approvals, submissions=records)
         blockers = self.content_gate(article, approval=approved)
+        # Keep older valid N5 approvals usable by the UC08 local-state gate.
+        if approved and not blockers and article['status'] == 'review':
+            with self.store.atomic_change():
+                self.mark_content_approved(article, approved)
         submitted = next((item for item in records if item['id'] == article.get('n5SubmissionId')), None)
         current_submission = bool(submitted and submitted['revisionId'] == revision and submitted['binding'] == binding)
         internal = (self.internal_approval(approvals, article, revision, binding, blockers)
@@ -105,8 +110,7 @@ class N5API:
 
     @staticmethod
     def can_send_draft_on_approval(user):
-        return bool(user and user.get('newsroomId') and user.get('canPublish')
-                    and user.get('role') in {'owner', 'reviewer'})
+        return bool(user and user.get('newsroomId') and can_publish_wordpress(user))
 
     @staticmethod
     def can_approve_internally(user, article):
@@ -125,6 +129,15 @@ class N5API:
         if body.get('revisionId') != self.current(article):
             raise ApiError(409, 'Phiên bản đã đổi hoặc thiếu revisionId; tải lại trước khi thao tác.')
 
+    @staticmethod
+    def mark_content_approved(article, decision):
+        """Use the same version-bound approval for N5 and the UC08 entry gate.
+
+        'published' is the local editorial state, not proof of a WordPress post.
+        """
+        approve_local(article, decision['actor'])
+        article.update(status='published', updatedAt=article['approvedAt'])
+
     def dispatch(self, path, method, body, user):
         if path.startswith('publication-jobs/'):
             parts = path.split('/')
@@ -139,11 +152,10 @@ class N5API:
             if action in ('confirm', 'cancel'):
                 return self.decide_job(job, action, body, user)
             if action == 'execute':
-                require(user, 'writer', 'reviewer')
+                require_wordpress_publisher(user)
                 return self.execute(job, user)
             if action == 'reconcile':
-                if not user.get('newsroomId') or not user.get('canPublish'):
-                    require(user, 'reviewer')
+                require_wordpress_publisher(user)
                 return self.reconcile(job, user)
             raise ApiError(404, 'Không tìm thấy thao tác job.')
         with self.store.lock:
@@ -343,7 +355,7 @@ class N5API:
                 'revisionId': self.current(article), 'binding': content_binding(article, self.store.state['brand']),
                 'actor': user['username'], 'snapshot': snapshot,
                 'brand': copy.deepcopy(self.store.state['brand'])})
-            article.update(n5SubmissionId=submission['id'], status='review')
+            article.update(n5SubmissionId=submission['id'], status='review', approval=None, approvedAt=None)
             article.pop('n5ApprovalId', None)
             self.store.save()
             self.repo.audit(user['username'], 'submit', 'pending', articleId=article_id,
@@ -415,8 +427,10 @@ class N5API:
                 }, db=db)
                 if decision != 'approve_internal':
                     article['n5ApprovalId'] = record['id']
+                if decision == 'approve':
+                    self.mark_content_approved(article, record)
                 if decision == 'reject':
-                    article.update(status='rejected')
+                    article.update(status='rejected', approval=None, approvedAt=None)
                 self.repo.audit(user['username'], 'content-review', decision, db, articleId=article_id,
                                 revisionId=self.current(article), submissionId=submission_id, reason=reason,
                                 **details,
@@ -551,8 +565,7 @@ class N5API:
             raise ApiError(409, 'Cấu hình nhúng JSON-LD đã đổi. Lập yêu cầu WordPress mới.')
 
     def decide_job(self, job, action, body, user):
-        if not user.get('newsroomId') or not user.get('canPublish'):
-            require(user, 'reviewer')
+        require_wordpress_publisher(user)
         if body.get('payloadHash') != job['payloadHash']:
             raise ApiError(409, 'Thiếu/sai payloadHash; quyết định phải khớp payload đã xem.')
         reason = text(body.get('reason'), 'Lý do', 5, 1000)
@@ -595,15 +608,16 @@ class N5API:
                                 reportIds=job['payload']['reportIds'], payloadHash=job['payloadHash'], reason=reason)
                 return result
 
-    def check_current_draft(self, payload):
+    def check_current_publication(self, payload):
         article = self.article(payload['articleId'])
         brand = self.store.state['brand']
         if (self.current(article) != payload['revisionId'] or
                 report_binding(article, brand) != payload['binding'] or
                 self.approved(article, brand)['id'] != payload.get('contentApprovalId') or self.gate(article)):
-            raise ApiError(409, 'Bài hoặc điều kiện đã đổi. Chưa gửi bản nháp cũ.')
+            raise ApiError(409, 'Bài hoặc điều kiện duyệt đã đổi. Tạo yêu cầu xuất bản mới.')
 
     def execute(self, job, user):
+        require_wordpress_publisher(user)
         job = self.repo.job(job['id'])
         if job['state'] == 'succeeded':
             return job
@@ -620,7 +634,8 @@ class N5API:
             if newsroom_draft:
                 if not user.get('canPublish'):
                     raise ApiError(403, 'Tài khoản không có quyền gửi bản nháp WordPress.')
-                self.check_current_draft(payload)
+            if newsroom_draft or payload['action'] != 'draft':
+                self.check_current_publication(payload)
             claimed = self.repo.claim(job['id'], user['username'], lease_seconds=120)
         token = claimed['leaseToken']
         try:
@@ -636,9 +651,9 @@ class N5API:
                     if matched:
                         return self.repo.finish(job['id'], token, result=matched)
                     raise ApiError(409, 'Slug đã tồn tại với nội dung khác; không tạo trùng/ghi đè.')
-            if newsroom_draft:
+            if newsroom_draft or payload['action'] != 'draft':
                 with self.store.lock:
-                    self.check_current_draft(payload)
+                    self.check_current_publication(payload)
             response = self.posts.write(payload)
             remote_id = str(response.get('ID', ''))
             try:
@@ -661,6 +676,7 @@ class N5API:
             raise ApiError(502, 'Chưa xác định kết quả WordPress; cần đối soát.') from None
 
     def reconcile(self, job, user):
+        require_wordpress_publisher(user)
         self.repo.recover()
         job = self.repo.job(job['id'])
         if job['state'] == 'succeeded':

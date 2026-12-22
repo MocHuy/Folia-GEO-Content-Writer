@@ -1,6 +1,5 @@
 import {
   Archive,
-  ArrowDownWideNarrow,
   ArrowLeft,
   Building2,
   ChevronLeft,
@@ -19,15 +18,7 @@ import {
 import DeleteConfirmDialog from "../../components/DeleteConfirmDialog";
 import {
   articleGroup,
-  articleGroupForFilter,
-  isArticleCleanPublished,
-  isArticleFailed,
-  isArticleNeedsEvidence,
   isArticleNeedsRefresh,
-  needsAttention,
-  readyToSubmit,
-  waitingForReview,
-  waitingForRefreshReview,
 } from "./state";
 import type { Article, Brand } from "../../types";
 import type { Role } from "../../auth";
@@ -389,66 +380,33 @@ export default function Articles({
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[đĐ]/g, "d")
       .toLowerCase();
-  const submitted = (article: Article) => waitingForReview(article) && !waitingForRefreshReview(article);
-  const activeGroup = articleGroupForFilter(filter);
+  // One stable list, with mutually exclusive categories and no repeated subfilters.
+  const statusOptions = [
+    { id: "all", label: "Tất cả bài viết", count: articles.length },
+    { id: "group_drafting", label: "Đang soạn", count: articles.filter((a) => articleGroup(a) === "drafting").length },
+    { id: "group_approval", label: "Duyệt bản thảo", count: articles.filter((a) => articleGroup(a) === "approval").length },
+    { id: "group_issues", label: "Cần xử lý", count: articles.filter((a) => articleGroup(a) === "issues").length },
+    { id: "review", label: "Làm mới bài", count: articles.filter(isArticleNeedsRefresh).length },
+    { id: "published", label: "Đã duyệt", count: articles.filter((a) => articleGroup(a) === "published").length },
+    { id: "wordpress", label: "Đã đăng WordPress", count: articles.filter((a) => articleGroup(a) === "wordpress").length },
+  ];
 
-  const groupDraftingCount = articles.filter((a) => articleGroup(a) === "drafting").length;
-  const groupApprovalCount = articles.filter((a) => articleGroup(a) === "approval").length;
-  const groupIssuesCount = articles.filter((a) => articleGroup(a) === "issues").length;
-
-  const statusOptions =
-    activeGroup === "drafting"
-      ? [
-          { id: "group_drafting", label: "Tất cả đang soạn", count: groupDraftingCount },
-          { id: "running", label: "Đang xử lý AI", count: articles.filter((a) => isRunning(a.status)).length },
-          { id: "draft", label: "Chưa chạy", count: articles.filter((a) => a.status === "draft").length },
-        ]
-      : activeGroup === "approval"
-        ? [
-            { id: "group_approval", label: "Tất cả mục duyệt", count: groupApprovalCount },
-            { id: "ready", label: "Sẵn sàng duyệt", count: articles.filter(readyToSubmit).length },
-            { id: "submitted", label: "Đã gửi duyệt", count: articles.filter(submitted).length },
-            { id: "published", label: "Đã duyệt", count: articles.filter(isArticleCleanPublished).length },
-          ]
-        : activeGroup === "issues"
-          ? [
-              { id: "group_issues", label: "Tất cả cần xử lý", count: groupIssuesCount },
-              { id: "needs_evidence", label: "Thiếu bằng chứng", count: articles.filter(isArticleNeedsEvidence).length },
-              { id: "failed", label: "Lỗi xử lý", count: articles.filter(isArticleFailed).length },
-              { id: "rejected", label: "Được yêu cầu sửa", count: articles.filter((a) => a.status === "rejected").length },
-              { id: "review", label: "Chờ làm mới", count: articles.filter(isArticleNeedsRefresh).length },
-            ]
-          : [
-              { id: "all", label: "Tất cả bài viết", count: articles.length },
-              { id: "group_drafting", label: "Đang soạn", count: groupDraftingCount },
-              { id: "group_approval", label: "Duyệt", count: groupApprovalCount },
-              { id: "group_issues", label: "Xử lý", count: groupIssuesCount },
-              { id: "running", label: "Đang xử lý AI", count: articles.filter((a) => isRunning(a.status)).length },
-              { id: "draft", label: "Chưa chạy", count: articles.filter((a) => a.status === "draft").length },
-              { id: "ready", label: "Sẵn sàng duyệt", count: articles.filter(readyToSubmit).length },
-              { id: "submitted", label: "Đã gửi duyệt", count: articles.filter(submitted).length },
-              { id: "published", label: "Đã duyệt", count: articles.filter(isArticleCleanPublished).length },
-              { id: "needs_evidence", label: "Thiếu bằng chứng", count: articles.filter(isArticleNeedsEvidence).length },
-              { id: "failed", label: "Lỗi xử lý", count: articles.filter(isArticleFailed).length },
-              { id: "rejected", label: "Được yêu cầu sửa", count: articles.filter((a) => a.status === "rejected").length },
-              { id: "review", label: "Chờ làm mới", count: articles.filter(isArticleNeedsRefresh).length },
-            ];
+  // Preserve older shortcuts while showing the corresponding category in the menu.
+  const categoryFilter = ["running", "draft"].includes(filter) ? "group_drafting"
+    : ["ready", "submitted"].includes(filter) ? "group_approval"
+    : ["attention", "needs_evidence", "failed", "rejected"].includes(filter) ? "group_issues"
+    : filter;
 
   const matchesFilter = (a: Article) => {
     if (archiveView) return true;
-    if (filter === "all") return true;
-    if (filter === "group_drafting") return articleGroup(a) === "drafting";
-    if (filter === "group_approval") return articleGroup(a) === "approval";
-    if (filter === "group_issues") return articleGroup(a) === "issues";
-    if (filter === "attention") return needsAttention(a);
-    if (filter === "needs_evidence") return isArticleNeedsEvidence(a);
-    if (filter === "failed") return isArticleFailed(a);
-    if (filter === "ready") return readyToSubmit(a);
-    if (filter === "review") return isArticleNeedsRefresh(a);
-    if (filter === "submitted") return submitted(a);
-    if (filter === "published") return isArticleCleanPublished(a);
-    if (filter === "running") return isRunning(a.status);
-    return a.status === filter;
+    if (categoryFilter === "all") return true;
+    if (categoryFilter === "group_drafting") return articleGroup(a) === "drafting";
+    if (categoryFilter === "group_approval") return articleGroup(a) === "approval";
+    if (categoryFilter === "group_issues") return articleGroup(a) === "issues";
+    if (categoryFilter === "review") return isArticleNeedsRefresh(a);
+    if (categoryFilter === "published") return articleGroup(a) === "published";
+    if (categoryFilter === "wordpress") return articleGroup(a) === "wordpress";
+    return false;
   };
 
   const filtered = articles
@@ -484,8 +442,8 @@ export default function Articles({
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const selectValue = statusOptions.some((opt) => opt.id === filter)
-    ? filter
+  const selectValue = statusOptions.some((opt) => opt.id === categoryFilter)
+    ? categoryFilter
     : statusOptions[0].id;
 
   const canCreate = role === "writer" || role === "owner";
@@ -682,103 +640,106 @@ export default function Articles({
     </>
   );
 
-  const mainContent = (
-    <div className="article-library">
-      {/* Unified Sticky Top Toolbar (Search + Status Dropdown + Filters + Sort + Count + Create) */}
-      <div className="list-toolbar articles-sticky-toolbar">
-        <div className="articles-toolbar-controls">
-          <div className="list-search">
-            <Search size={15} />
-            <input
-              aria-label="Tìm bài viết"
-              placeholder={calendarView ? "Tìm bài trong lịch…" : "Tìm tên bài hoặc từ khóa…"}
-              value={query}
-              onChange={(e) => onStateChange({ query: e.target.value })}
-            />
-            {query && (
-              <button
-                type="button"
-                className="search-clear-btn"
-                onClick={() => onStateChange({ query: "" })}
-                aria-label="Xóa tìm kiếm"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
+  const totalCount = (archiveView ? archivedArticles : activeArticles).length;
 
-          {!archiveView && !calendarView && (
-            <label className="article-status-filter">
-              <span className="sr-only">Lọc nhanh trạng thái</span>
-              <select
-                aria-label="Lọc nhanh trạng thái"
-                value={selectValue}
-                onChange={(e) => onStateChange({ filter: e.target.value })}
-              >
-                {statusOptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label} ({item.count})
-                  </option>
-                ))}
+  const toolbar = (
+    <div className="list-toolbar articles-sticky-toolbar">
+      <div className="articles-toolbar-controls">
+        <div className="list-search">
+          <Search size={15} />
+          <input
+            aria-label="Tìm bài viết"
+            placeholder={calendarView ? "Tìm bài trong lịch…" : "Tìm tên bài hoặc từ khóa…"}
+            value={query}
+            onChange={(e) => onStateChange({ query: e.target.value })}
+          />
+          {query && (
+            <button
+              type="button"
+              className="search-clear-btn"
+              onClick={() => onStateChange({ query: "" })}
+              aria-label="Xóa tìm kiếm"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+
+        {!archiveView && !calendarView && (
+          <label className="article-status-filter">
+            <span className="sr-only">Lọc nhanh trạng thái</span>
+            <select
+              aria-label="Lọc nhanh trạng thái"
+              value={selectValue}
+              onChange={(e) => onStateChange({ filter: e.target.value })}
+            >
+              {statusOptions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label} ({item.count})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {!calendarView && (
+          <>
+            <details ref={filtersRef} className="article-filter-disclosure">
+              <summary data-plain aria-label={advancedLabel}>
+                <SlidersHorizontal size={14} aria-hidden="true" /> <span>{advancedLabel}</span>
+              </summary>
+              <div className="list-advanced-filters">
+                <label>
+                  Chế độ
+                  <select
+                    aria-label="Lọc chế độ"
+                    value={mode}
+                    onChange={(e) => onStateChange({ mode: e.target.value })}
+                  >
+                    <option value="all">Tất cả chế độ</option>
+                    <option value="demo">Dữ liệu mẫu</option>
+                    <option value="ai">Nội dung AI</option>
+                  </select>
+                </label>
+                <div className="article-date-filters" aria-label="Lọc theo thời điểm cập nhật">
+                  <DateTimeFilter label="Từ" value={updatedAfter} onChange={value => onStateChange({ updatedAfter: value })} />
+                  <DateTimeFilter label="Đến" value={updatedBefore} onChange={value => onStateChange({ updatedBefore: value })} />
+                </div>
+              </div>
+            </details>
+
+            <label className="article-sort">
+              <span className="sr-only">Sắp xếp bài viết</span>
+              <select aria-label="Sắp xếp bài viết" value={sort} onChange={e => onStateChange({ sort: e.target.value })}>
+                <option value="newest">Mới cập nhật</option>
+                <option value="oldest">Cũ nhất</option>
               </select>
             </label>
-          )}
+          </>
+        )}
 
-          {!calendarView && (
-            <>
-              <details ref={filtersRef} className="article-filter-disclosure">
-                <summary data-plain aria-label={advancedLabel}>
-                  <SlidersHorizontal size={14} aria-hidden="true" /> <span>{advancedLabel}</span>
-                </summary>
-                <div className="list-advanced-filters">
-                  <label>
-                    Chế độ
-                    <select
-                      aria-label="Lọc chế độ"
-                      value={mode}
-                      onChange={(e) => onStateChange({ mode: e.target.value })}
-                    >
-                      <option value="all">Tất cả chế độ</option>
-                      <option value="demo">Dữ liệu mẫu</option>
-                      <option value="ai">Nội dung AI</option>
-                    </select>
-                  </label>
-                  <div className="article-date-filters" aria-label="Lọc theo thời điểm cập nhật">
-                    <DateTimeFilter label="Từ" value={updatedAfter} onChange={value => onStateChange({ updatedAfter: value })} />
-                    <DateTimeFilter label="Đến" value={updatedBefore} onChange={value => onStateChange({ updatedBefore: value })} />
-                  </div>
-                </div>
-              </details>
-
-              <label className="article-sort">
-                <ArrowDownWideNarrow size={14} aria-hidden="true" />
-                <span className="sr-only">Sắp xếp bài viết</span>
-                <select aria-label="Sắp xếp bài viết" value={sort} onChange={e => onStateChange({ sort: e.target.value })}>
-                  <option value="newest">Cập nhật gần nhất</option>
-                  <option value="oldest">Lâu chưa cập nhật</option>
-                </select>
-              </label>
-            </>
-          )}
-
+        {calendarView ? (
           <span className="article-result-count">
-            {calendarView ? (
-              <>
-                <strong>{calendars.length}</strong> lịch nội dung
-              </>
-            ) : (
-              <>
-                <strong>{filtered.length}</strong> bài viết
-              </>
-            )}
+            <strong>{calendars.length}</strong> lịch nội dung
           </span>
-        </div>
-        {articleActions}
+        ) : filtered.length !== totalCount && (
+          <span className="article-result-count">
+            <strong>{filtered.length}/{totalCount}</strong> bài viết
+          </span>
+        )}
       </div>
+      {articleActions}
+    </div>
+  );
 
+  const mainContent = (
+    <div className="article-library">
       {hasInspector ? (
         <div className={`articles-stage${panelOpen ? " is-panel-open" : ""}`}>
-          <div className="articles-stage-main article-library">{articleBody}</div>
+          <div className="articles-stage-main article-library">
+            {toolbar}
+            {articleBody}
+          </div>
           <ArticleInspectorPanel
             open={mobile ? panelOpen : true}
             mobile={mobile}
@@ -799,7 +760,10 @@ export default function Articles({
           />
         </div>
       ) : (
-        articleBody
+        <>
+          {toolbar}
+          {articleBody}
+        </>
       )}
     </div>
   );

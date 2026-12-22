@@ -956,6 +956,18 @@ export default function ArticleDetail({
           </div>
         </div>
       </Modal>
+      {activeTab === "document" && showPublication && article.status === "review" && (
+        <div className="publication-actions">
+          <p className="muted">
+            {article.n5SubmissionId
+              ? "Bài đã gửi duyệt. Người duyệt xem báo cáo và quyết định trước khi xuất bản."
+              : "Kiểm chứng không tự duyệt bài. Mở bước duyệt để xem điều kiện và gửi bản thảo."}
+          </p>
+          <button type="button" className="button button-secondary" onClick={() => switchTab("publication")}>
+            {article.n5SubmissionId ? "Xem duyệt nội dung" : "Mở bước duyệt nội dung"}
+          </button>
+        </div>
+      )}
       <div className={`article-desk-grid${showWorkflow && !mobile ? "" : " article-desk-no-rail"}`}>
         {!mobile && showWorkflow && <div className="article-desk-rail">{workflowRail}</div>}
         <div className="article-desk-main">
@@ -968,7 +980,7 @@ export default function ArticleDetail({
             <div
               id="article-tab-panel"
               role="tabpanel"
-              aria-label="Đăng WordPress"
+              aria-label="Duyệt và xuất bản"
               className="article-publication-view"
             >
               <PublicationPanel
@@ -984,6 +996,9 @@ export default function ArticleDetail({
                 onOpenSettings={onOpenSettings}
                 onOpenReview={openPublicationReview}
                 onBackToArticle={() => switchTab("document")}
+                onStartRefresh={canRefresh ? () => {
+                  if (switchTab("document")) setRefreshOpen(true);
+                } : undefined}
               />
             </div>
           ) : (

@@ -91,7 +91,8 @@ export function BrandEditForm({ children, dirty, invalid, onCancel, onSave, onDi
     <fieldset className="brand-edit-fields" disabled={busy}>
       <legend className="sr-only">Chỉnh sửa hồ sơ thương hiệu</legend>
       {children}
-      <div className="brand-profile-actions brand-profile-submit">
+      <div className="brand-edit-actions">
+        <p role="status">{dirty ? "Có thay đổi chưa lưu." : "Chưa có thay đổi."}</p>
         <button type="button" className="button button-secondary" onClick={onCancel}>Hủy</button>
         <button className="button button-primary" disabled={!dirty || invalid}>
           {version !== undefined ? "Lưu bản mới" : "Lưu thay đổi"}

@@ -1287,3 +1287,31 @@
     transition: none;
   }
 }
+
+/* Thanh công cụ là đầu bảng, hồ sơ tòa soạn nằm ngang hàng */
+.articles-stage-main.article-library > .list-toolbar.articles-sticky-toolbar {
+  position: relative;
+  z-index: 7;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  margin-bottom: 12px;
+}
+
+@media (min-width: 961px) {
+  .articles-stage-main.article-library > .list-toolbar.articles-sticky-toolbar:has(+ .article-list-panel) {
+    margin-bottom: 0;
+    border-bottom: 0;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .articles-stage-main.article-library > .list-toolbar + .article-list-panel {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .articles-stage-main.article-library > .list-toolbar + .article-list-panel .article-table thead th {
+    border-radius: 0;
+  }
+}

@@ -26,6 +26,19 @@ def account_matches(user, username):
     return bool(username) and username in (user["username"], user.get("previousUsername"))
 
 
+def can_publish_wordpress(user):
+    if not user:
+        return False
+    role = user.get('newsroomRole') or user.get('role')
+    return role == 'owner' or (role == 'reviewer' and
+                              (not user.get('newsroomId') or user.get('canPublish') is True))
+
+
+def require_wordpress_publisher(user):
+    if not can_publish_wordpress(user):
+        raise ApiError(403, 'Chỉ reviewer hoặc chủ tòa soạn có quyền xuất bản mới được gửi bài lên WordPress.')
+
+
 def require_article_delete_owner(user):
     if (not user or not user.get('newsroomId') or user.get('newsroomRole') != 'owner'
             or user.get('newsroomOwner') != user['username']):
@@ -73,6 +86,9 @@ def authorize(user, path, method):
     if method == 'DELETE' and re.fullmatch(r'articles/[^/]+', path):
         require_article_delete_owner(user)
         return
+    if path.startswith('publication-jobs/') and method == 'POST':
+        require_wordpress_publisher(user)
+        return
     if role == "owner":
         return
     if role not in {"writer", "reviewer", "admin"}:
@@ -86,12 +102,6 @@ def authorize(user, path, method):
         allowed = role == 'admin'
     elif path == 'brand/schema-profile' and method == 'PUT':
         allowed = role == 'admin'
-    elif path.startswith('publication-jobs/') and method == 'POST':
-        action = path.rsplit('/', 1)[-1]
-        if user.get("newsroomId"):
-            allowed = (action in {'confirm', 'cancel', 'reconcile', 'execute'} and user.get('canPublish')) or (action == 'cancel' and role == 'reviewer')
-        else:
-            allowed = (action in {'confirm', 'cancel', 'reconcile'} and role == 'reviewer') or (action == 'execute' and role in {'writer', 'reviewer'})
     elif path in {'b04/inputs', 'b04/runs'} and method == 'POST':
         allowed = role in {'writer', 'admin'}
     elif path.startswith('b04/sets/') and method in {'PATCH', 'DELETE'}:
@@ -101,6 +111,8 @@ def authorize(user, path, method):
     elif path.startswith("articles/") and method == "POST":
         action = path.rsplit("/", 1)[-1]
         if action == "passage-note" and role in {"writer", "reviewer"} and user.get("newsroomId"):
+            return
+        if action == 'publication' and can_publish_wordpress(user):
             return
         allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"claim-preview", "claim-save", "run", "edit", "revise", "recheck", "refresh", "refresh-restore", "archive", "unarchive", "schedule", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
     elif path == "brand" and method == "PUT":

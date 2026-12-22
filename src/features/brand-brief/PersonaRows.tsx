@@ -54,7 +54,7 @@ export default function PersonaRows({ model, min, disabled }: {
         <Trash2 size={14} aria-hidden="true" />Xóa
       </button>}
     </fieldset>)}
-    <div className="brand-profile-actions">
+    <div className="brand-persona-actions">
       <button type="button" className="button button-secondary" disabled={disabled || rows.length >= MAX_PERSONAS} onClick={add}>
         <Plus size={14} aria-hidden="true" />Thêm chân dung
       </button>

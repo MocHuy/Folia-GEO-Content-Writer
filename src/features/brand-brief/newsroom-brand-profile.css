@@ -116,6 +116,85 @@
 .brand-profile-competitors .brand-profile-note {
   margin: 0;
 }
+.brand-profile-competitors textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 96px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--control-r);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 var(--control-fs)/1.6 "Be Vietnam Pro", sans-serif;
+  resize: vertical;
+}
+.brand-version-editor .brand-profile-columns {
+  gap: 24px;
+  align-items: start;
+}
+.brand-version-editor .brand-profile-columns > section {
+  padding: 24px 0 0;
+}
+.brand-version-editor .brand-profile-columns > .brand-profile-personas {
+  margin: 0;
+  padding: 24px 0 0 24px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+.brand-version-editor .brand-edit-section-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.brand-version-editor .brand-personas-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.brand-version-editor .brand-personas-heading span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.brand-version-editor .brand-profile-personas .brand-profile-note {
+  margin-bottom: 16px;
+}
+.brand-version-editor .brand-profile-personas .brand-persona-row {
+  margin: 0 0 16px;
+  padding: 16px;
+  gap: 12px;
+}
+.brand-edit-form .brand-edit-actions,
+.brand-persona-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.brand-edit-form .brand-edit-actions {
+  position: static;
+  margin-top: 24px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.brand-edit-actions p {
+  flex: 1 1 180px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.brand-edit-actions .button,
+.brand-persona-actions .button {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
 .brand-persona-row {
   display: grid;
   gap: 10px;
@@ -196,6 +275,11 @@
   font-size: 12px;
 }
 @media (max-width: 760px) {
+  .brand-version-editor .brand-profile-columns > .brand-profile-personas {
+    padding: 24px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
   .brand-profile-columns {
     grid-template-columns: minmax(0, 1fr);
   }

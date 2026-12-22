@@ -247,7 +247,7 @@ export default function ArticleWorkflow({
             aria-label={`${running ? "Thời gian lượt hiện tại" : "Thời gian lượt gần nhất"} ${formatElapsed(elapsedMs)}`}
           >
             <Clock size={12} aria-hidden="true" />
-            <span>{running ? "Lượt này" : "Lượt gần nhất"} {formatElapsed(elapsedMs)}</span>
+            <span>{formatElapsed(elapsedMs)}</span>
           </span>
         )}
       </div>

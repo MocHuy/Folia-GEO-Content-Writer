@@ -131,7 +131,10 @@ def proposal(client, revision_id, action='publish', request_id='request-one', re
     payload = {'revisionId': revision_id, 'action': action, 'site': SITE, 'requestId': request_id, **extra}
     if remote_id:
         payload['remoteId'] = remote_id
-    return client.post('/api/articles/a1/publication', json=payload)
+    response = client.post('/api/articles/a1/publication', json=payload)
+    # Preparing a request does not send it. Only the reviewer executes CMS writes.
+    login(client, 'reviewer')
+    return response
 
 
 def confirm(client, job):
@@ -202,6 +205,7 @@ def test_forbidden_site_and_direct_writer_admin_publish_are_denied(tmp_path):
     app, client, remote, revision = prepare(tmp_path)
     approve_content(client, revision)
     job = ok(proposal(client, revision))
+    login(client, 'writer')
     assert client.post('/api/publication-jobs/' + job['id'] + '/confirm', json={
         'payloadHash': job['payloadHash'], 'reason': 'Tự duyệt không hợp lệ'}).status_code == 403
     login(client, 'admin')
@@ -260,7 +264,7 @@ def test_content_changed_before_confirmation_requires_new_decision(tmp_path):
     assert confirm(client, job).status_code == 409 and remote.writes == 0
 
 
-def test_confirmed_old_revision_keeps_immutable_payload(tmp_path):
+def test_confirmed_old_revision_stays_immutable_but_requires_current_approval(tmp_path):
     app, client, remote, revision = prepare(tmp_path)
     approve_content(client, revision)
     job = ok(proposal(client, revision))
@@ -270,9 +274,10 @@ def test_confirmed_old_revision_keeps_immutable_payload(tmp_path):
     article['title'] += ' Bản mới chưa duyệt'
     touch(article)
     app.state.store.save()
-    result = ok(client.post('/api/publication-jobs/' + job['id'] + '/execute'))
-    assert result['state'] == 'succeeded'
-    assert next(iter(remote.posts.values()))['title'] == original_title
+    response = client.post('/api/publication-jobs/' + job['id'] + '/execute')
+    assert response.status_code == 409
+    assert app.state.store.n5.job(job['id'])['payload']['body']['title'] == original_title
+    assert remote.writes == 0
 
 
 def test_draft_publish_update_slug_delete_and_remote_conflict(tmp_path):

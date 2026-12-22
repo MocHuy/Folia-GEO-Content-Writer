@@ -565,12 +565,13 @@ class ArticleAPI:
             a.update(status='published', updatedAt=a['approvedAt'])
             log(a, 'publish-local', f"{user['username'] if user else 'Người duyệt'} duyệt bản local; không gọi WordPress.", 'approval')
         elif action == 'reject':
-            if a['status'] != 'review':
+            if a['status'] != 'review' and not (a['status'] == 'published' and a.get('n5ApprovalId')):
                 raise ApiError(409, 'Chỉ trả lại bài chờ duyệt.')
             reason = text(b.get('reason'), 'Lý do', 5, 1000)
             a.update(status='rejected', updatedAt=now(), rejectedBy=user['username'] if user else 'local-editor')
             a.pop('n5SubmissionId', None)
             a.pop('n5ApprovalId', None)
+            a.update(approval=None, approvedAt=None)
             log(a, 'review', 'Yêu cầu sửa: ' + reason, 'warning')
         elif action == 'run':
             if 'researchDecision' in b:

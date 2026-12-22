@@ -79,6 +79,7 @@ def run(directory):
         assert schema['valid']
         job = call('POST', 'articles/a1/publication', {
             'revisionId': revision, 'site': site, 'requestId': 'offline-demo-request', 'action': 'publish'})
+        login('user2')
         blocked = client.post('/api/publication-jobs/' + job['id'] + '/execute').status_code
         writes_before_confirmation = calls['writes']
         login('user2')

@@ -210,39 +210,53 @@ export default function WorkspaceSidebar({
   const articleList = (articles ?? []).filter((a) => !a.archivedAt);
   const articleSubTabs: {
     id: string;
-    group: "drafting" | "approval" | "issues" | "calendar";
+    group: "drafting" | "approval" | "issues" | "refresh" | "published" | "wordpress" | "calendar";
     label: string;
     count: number;
     running?: boolean;
-  }[] = (
-    [
-      {
-        id: "group_drafting",
-        group: "drafting" as const,
-        label: "Đang soạn",
-        count: articleList.filter((a) => articleGroup(a) === "drafting").length,
-      },
-      {
-        id: "group_approval",
-        group: "approval" as const,
-        label: "Duyệt",
-        count: articleList.filter((a) => articleGroup(a) === "approval").length,
-      },
-      {
-        id: "group_issues",
-        group: "issues" as const,
-        label: "Xử lý",
-        count: articleList.filter((a) => articleGroup(a) === "issues").length,
-      },
-      {
-        id: "group_calendar",
-        group: "calendar" as const,
-        label: "Lịch nội dung",
-        count: calendarCount,
-        running: hasRunningCalendar,
-      },
-    ]
-  ).filter((sub) => sub.count > 0);
+  }[] = ([
+    {
+      id: "group_drafting",
+      group: "drafting" as const,
+      label: "Đang soạn",
+      count: articleList.filter((a) => articleGroup(a) === "drafting").length,
+    },
+    {
+      id: "group_approval",
+      group: "approval" as const,
+      label: "Duyệt bản thảo",
+      count: articleList.filter((a) => articleGroup(a) === "approval").length,
+    },
+    {
+      id: "group_issues",
+      group: "issues" as const,
+      label: "Cần xử lý",
+      count: articleList.filter((a) => articleGroup(a) === "issues").length,
+    },
+    {
+      id: "review", group: "refresh" as const, label: "Làm mới bài",
+      count: articleList.filter((a) => articleGroup(a) === "refresh").length,
+    },
+    {
+      id: "published", group: "published" as const, label: "Đã duyệt",
+      count: articleList.filter((a) => articleGroup(a) === "published").length,
+    },
+    {
+      id: "wordpress", group: "wordpress" as const, label: "Đã đăng WordPress",
+      count: articleList.filter((a) => articleGroup(a) === "wordpress").length,
+    },
+    ...(calendarCount > 0
+      ? [
+          {
+            id: "group_calendar",
+            group: "calendar" as const,
+            label: "Lịch nội dung",
+            count: calendarCount,
+            running: hasRunningCalendar,
+          },
+        ]
+      : []),
+  ]).filter((sub) => sub.count > 0);
   const visibleActiveArticleGroup = articleSubTabs.some((sub) => sub.group === activeArticleGroup)
     ? activeArticleGroup
     : null;
@@ -530,7 +544,7 @@ export default function WorkspaceSidebar({
                     onClick={navAction(onArticlePublish)}
                   >
                     <Send size={15} aria-hidden="true" />
-                    <span>Đăng WordPress</span>
+                    <span>Duyệt và xuất bản</span>
                   </button>
                 )}
                 <ArticleRevisions
