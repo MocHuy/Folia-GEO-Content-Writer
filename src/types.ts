@@ -181,6 +181,7 @@ export interface Claim {
   quote: string;
   checked?: boolean;
   supervisorAccepted?: boolean;
+  acceptedBy?: string | null;
   supervisorAcceptReason?: string | null;
   supervisorAcceptedAt?: string | null;
   explanation?: string;
@@ -433,6 +434,15 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  calendarId?: string;
+  scheduledPublish?: {
+    plannedFor: string;
+    plannedTime: string;
+    calendarId?: string | null;
+    autoPublishOnApprove?: boolean;
+    updatedAt?: string;
+    updatedBy?: string;
+  } | null;
   calendarRelatedArticles?: { articleId: string; title: string }[];
   researchConsent?: { id: string; status: 'pending' | 'accepted' | 'declined' | 'consumed'; requests: { text: string; reason: string; section_id: string }[] };
   stageBudgets?: Record<string, { limit: number; calls: number; retries: number; fallbacks: number }>;
@@ -456,6 +466,8 @@ export interface Article {
   author: string;
   createdBy?: string;
   lastEditedBy?: string;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
   assignment?: ArticleAssignment;
   n5SubmissionId?: string;
   n5ApprovalId?: string;

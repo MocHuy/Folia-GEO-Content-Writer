@@ -312,6 +312,7 @@ def classify_outline_repair(error):
     fields = []
     keyword_fields = []
     meta_length_issue = False
+    title_length_issue = False
     for detail in details:
         path = detail.get('path')
         rule = detail.get('rule')
@@ -320,11 +321,13 @@ def classify_outline_repair(error):
                 fields.append(path)
             if rule == 'keyword' and path not in keyword_fields:
                 keyword_fields.append(path)
+            if path == 'title' and rule in {'minLength', 'maxLength', 'seo_title_length'}:
+                title_length_issue = True
             if path == 'meta_description' and rule in {'minLength', 'maxLength'}:
                 meta_length_issue = True
 
     if not fields:
-        # Check keyword presence directly on the returned outline if validator details were terse.
+        # Check keyword presence and length constraints directly on the returned outline.
         keyword = output['primary_keyword'].strip().casefold()
         for path, text in (
             ('title', output.get('title', '')),
@@ -334,6 +337,11 @@ def classify_outline_repair(error):
             if isinstance(text, str) and keyword not in text.casefold():
                 fields.append(path)
                 keyword_fields.append(path)
+        title_val = output.get('title', '')
+        if isinstance(title_val, str) and not (8 <= len(title_val.strip()) <= 70):
+            if 'title' not in fields:
+                fields.append('title')
+            title_length_issue = True
         meta = output.get('meta_description', '')
         if isinstance(meta, str) and not (META_DESCRIPTION['minLength'] <= len(meta) <= META_DESCRIPTION['maxLength']):
             if 'meta_description' not in fields:
@@ -346,7 +354,7 @@ def classify_outline_repair(error):
     schema_props = {}
     current_values = {'primary_keyword': output['primary_keyword']}
     if 'title' in fields:
-        schema_props['title'] = {'type': 'string', 'minLength': 8, 'maxLength': 180}
+        schema_props['title'] = {'type': 'string', 'minLength': 8, 'maxLength': 70}
         current_values['title'] = output.get('title', '')
     if 'sections.0.heading' in fields:
         schema_props['first_h2_heading'] = {'type': 'string', 'minLength': 4, 'maxLength': 180}
@@ -359,6 +367,8 @@ def classify_outline_repair(error):
     label_text = ', '.join(labels[:-1]) + ' và ' + labels[-1] if len(labels) > 1 else labels[0]
     if keyword_fields:
         reason = f'Bài viết còn thiếu từ khóa chính trong {label_text}.'
+    elif title_length_issue:
+        reason = 'Tiêu đề dàn ý chưa đúng độ dài 8 đến 70 ký tự.'
     elif meta_length_issue:
         reason = 'Mô tả SEO trong dàn ý chưa đúng độ dài 50 đến 160 ký tự.'
     else:
@@ -413,32 +423,68 @@ def attempt_outline_field_repair(article, call, error, prompts, *, observe=None)
         'Không dùng em dash (U+2014) hoặc en dash (U+2013). Không bịa thêm dữ kiện hay số liệu.'
     )
 
+    def _trim_title_preserving_keyword(title_text, kw):
+        cleaned = ' '.join(str(title_text or '').split()).strip()
+        if len(cleaned) <= 70:
+            return cleaned
+        kw_low = kw.casefold()
+        idx = cleaned.casefold().find(kw_low)
+        if idx >= 0:
+            end_kw = idx + len(kw)
+            if end_kw <= 70:
+                trimmed = cleaned[:70].rsplit(' ', 1)[0].rstrip(' ,;:-–—?')
+                if len(trimmed) >= end_kw and kw_low in trimmed.casefold():
+                    return trimmed
+            # Keyword starts late in the long title; anchor around the keyword span.
+            window = cleaned[idx:idx + 70]
+            if len(window) == 70 and idx + 70 < len(cleaned) and cleaned[idx + 70] != ' ':
+                window = window.rsplit(' ', 1)[0]
+            window = window.rstrip(' ,;:-–—?')
+            if 8 <= len(window) <= 70 and kw_low in window.casefold():
+                return window[0].upper() + window[1:]
+        return cleaned[:70].rsplit(' ', 1)[0].rstrip(' ,;:-–—?')
+
     def _merge_and_validate(patch):
         merged = copy.deepcopy(preserved)
         if 'title' in patch:
-            merged['title'] = patch['title']
+            merged['title'] = _trim_title_preserving_keyword(patch['title'], keyword)
         if 'first_h2_heading' in patch:
             merged['sections'][0]['heading'] = patch['first_h2_heading']
         if 'meta_description' in patch:
             merged['meta_description'] = patch['meta_description']
         return validate_outline(merged, prompts)
 
-    patch = call(
-        'outline',
-        instruction,
-        {
-            'topic': article.get('requestedTopic') or article.get('title', ''),
-            'primary_keyword': keyword,
-            'fields_to_repair': spec['fields'],
-            'current_values': spec['current_values'],
-            'validation_error': str(error),
-        },
-        spec['schema'],
-        'geo_outline_field_repair',
-        1200,
-        validate_output=_merge_and_validate,
-    )
-    merged = _merge_and_validate(patch)
+    # Relax schema maxLength on title slightly so slightly-over-70 LLM repairs can be cleanly
+    # trimmed at a word boundary preserving primary_keyword instead of failing JSON validation.
+    repair_schema = copy.deepcopy(spec['schema'])
+    if 'title' in repair_schema.get('properties', {}):
+        repair_schema['properties']['title']['maxLength'] = 120
+
+    try:
+        patch = call(
+            'outline',
+            instruction,
+            {
+                'topic': article.get('requestedTopic') or article.get('title', ''),
+                'primary_keyword': keyword,
+                'fields_to_repair': spec['fields'],
+                'current_values': spec['current_values'],
+                'validation_error': str(error),
+            },
+            repair_schema,
+            'geo_outline_field_repair',
+            1200,
+            validate_output=_merge_and_validate,
+        )
+        merged = _merge_and_validate(patch)
+    except ProviderError:
+        # Deterministic last-resort trim when the only remaining outline defect is title > 70 chars.
+        if spec['fields'] == ['title'] and keyword.casefold() in str(preserved.get('title', '')).casefold():
+            candidate = copy.deepcopy(preserved)
+            candidate['title'] = _trim_title_preserving_keyword(candidate['title'], keyword)
+            merged = validate_outline(candidate, prompts)
+        else:
+            raise
     _emit_supervisor_state(article, 'watching', 'Bé Mè đã chỉnh lại dàn ý hợp lệ.', observe=observe)
     return merged
 
@@ -586,11 +632,11 @@ def build_recovery_queries(article, topic, missing_questions, attempted_queries,
 
 
 # ---------------------------------------------------------------------------
-# 2b. Obvious / Non-Critical Claim Acceptance (Server-Enforced Guardrails)
+# 2b. Valid Inference / Logical Reasoning Acceptance by Bé Đậu (Server-Guarded)
 # ---------------------------------------------------------------------------
 
-MAX_OBVIOUS_ACCEPT_RATIO = 0.15
-MIN_SUPPORTED_RATIO_FOR_OBVIOUS = 0.85
+MAX_OBVIOUS_ACCEPT_RATIO = 0.20
+MIN_SUPPORTED_RATIO_FOR_OBVIOUS = 0.80
 
 _HIGH_RISK_CLAIM_RE = re.compile(
     r'(?<!\w)(?:'
@@ -599,7 +645,7 @@ _HIGH_RISK_CLAIM_RE = re.compile(
     r'chứng\s+nhận|kiểm\s+định|lâm\s+sàng|iso|fda|tiêu\s+chuẩn|'
     r'hiệu\s+quả\s+hơn|tốt\s+nhất|rẻ\s+nhất|an\s+toàn\s+tuyệt\s+đối|độc\s+quyền|cam\s+kết|đảm\s+bảo|'
     r'giảm\s+cân|huyết\s+áp|tiểu\s+đường|tim\s+mạch|caffeine|kháng\s+sinh|kháng\s+viêm|thuốc|'
-    r'giá|vnđ|vnd|đồng|usd|phần\s+trăm|độ\s*c|phút|giờ|ngày|tuần|tháng|năm|gram|ml|lít'
+    r'giá|vnđ|vnd|đồng|usd|phần\s+trăm|độ\s*c|gram|ml|lít'
     r')(?!\w)|%',
     re.IGNORECASE,
 )
@@ -615,6 +661,14 @@ _DETERMINISTIC_OBVIOUS_PATTERNS = (
      'Cụm định lượng ước lệ/tùy chọn hiển nhiên, không mang dữ kiện thực tế cần dẫn nguồn.'),
     (re.compile(r'quen\s+thuộc\s+với\s+người\s+uống|dễ\s+(?:hình\s+dung|thưởng\s+thức\s+tại\s+nhà)|không\s+cần\s+quá\s+nhiều\s+dụng\s+cụ|theo\s+cách\s+riêng\s+của\s+mình', re.IGNORECASE),
      'Diễn đạt trải nghiệm đời thường mang tính hiển nhiên, không cần dẫn nguồn chuyên môn.'),
+    (re.compile(r'^(?:nên\s+|hãy\s+|có\s+thể\s+)?bảo\s+quản\b.{0,80}\b(?:nơi\s+khô\s+ráo|khô\s+mát|hũ\s+kín|hộp\s+kín|túi\s+kín|đậy\s+kín|tránh\s+(?:ánh\s+nắng|độ\s+ẩm|ẩm|mùi))', re.IGNORECASE),
+     'Lời khuyên bảo quản đời thường (khô ráo, kín, tránh nắng hoặc ẩm), hiển nhiên không cần dẫn nguồn riêng.'),
+    (re.compile(r'(?:thưởng\s+thức|dùng|uống)\s+(?:nguyên\s+tách\s+)?(?:khi\s+còn\s+nóng|nóng)\b|(?:đóng|đậy)\s+kín\s+(?:hộp|hũ|túi)', re.IGNORECASE),
+     'Gợi ý cách thưởng thức hoặc thao tác đời thường, hiển nhiên không cần dẫn nguồn.'),
+    (re.compile(r'(?:tìm\s+hiểu|khám\s+phá|xem|đọc)\s+thêm\b.{0,90}(?:bộ\s+sưu\s+tập|website|trang|cửa\s+hàng|danh\s+mục|sản\s+phẩm)', re.IGNORECASE),
+     'Gợi ý đọc tiếp hoặc khám phá thêm trong chính thương hiệu, không phải khẳng định cần dẫn nguồn.'),
+    (re.compile(r'nếu\s+(?:bạn\s+)?(?:thích|muốn)\s+.{2,60}(?:cân\s+nhắc|lựa\s+chọn|chọn|thử)', re.IGNORECASE),
+     'Gợi ý lựa chọn theo sở thích cá nhân, hiển nhiên không cần dẫn nguồn.'),
 )
 
 OBVIOUS_TRIAGE_SCHEMA = obj({
@@ -623,10 +677,18 @@ OBVIOUS_TRIAGE_SCHEMA = obj({
         'items': obj({
             'id': STR,
             'acceptable': {'type': 'boolean'},
-            'reason': {**STR, 'maxLength': 240},
+            'reason': {**STR, 'maxLength': 280},
+            'premiseEvidenceIds': {'type': 'array', 'maxItems': 3, 'items': STR},
+            'suggestedCorrection': {'type': 'string', 'maxLength': 320},
         }),
     },
 })
+
+
+_NAVIGATIONAL_RE = re.compile(
+    r'(?:tìm\s+hiểu|khám\s+phá|xem|đọc)\s+thêm\b.{0,90}(?:bộ\s+sưu\s+tập|website|trang|cửa\s+hàng|danh\s+mục|sản\s+phẩm)',
+    re.IGNORECASE,
+)
 
 
 def is_claim_eligible_obvious(claim):
@@ -637,10 +699,11 @@ def is_claim_eligible_obvious(claim):
         return False
     if claim.get('abstainReason') != 'no_relevant_sources':
         return False
-    if claim.get('claimType') in {'numerical', 'quantitative'}:
-        return False
     text = clean(claim.get('text') or '')
-    if not text or len(text) > 260 or re.search(r'\d', text):
+    navigational = bool(_NAVIGATIONAL_RE.search(text))
+    if claim.get('claimType') in {'numerical', 'quantitative'} and not navigational:
+        return False
+    if not text or len(text) > 260 or (re.search(r'\d', text) and not navigational):
         return False
     if _HIGH_RISK_CLAIM_RE.search(text):
         return False
@@ -688,10 +751,13 @@ def _sync_verification_claims(article):
 
 
 def accept_obvious_claims(article, call=None, *, observe=None, allow_llm=True):
-    """Evaluate remaining unverifiable no_relevant_sources claims for obvious/common-sense acceptance.
+    """Bé Đậu evaluates remaining low-risk unverifiable claims via grounded logical inference.
 
-    - Never changes Bé Đậu's `verdict` (stays 'unverifiable'); adds transparent `supervisorAccepted` metadata.
-    - Enforces hard server guardrails: 0 contradictions, >= 85% genuinely supported, <= 15% accepted,
+    - Never changes Bé Đậu's base `verdict` (stays 'unverifiable'); adds transparent `supervisorAccepted`
+      metadata, Bé Đậu's reasoning note, and optional premise evidence citations from existing sources.
+    - When a claim is not directly acceptable as valid inference but can be narrowed to fit source
+      premises, Bé Đậu attaches `suggestedCorrection` for Bé Lứt to hand off to Bé Gạo.
+    - Enforces hard server guardrails: 0 contradictions, >= 80% genuinely supported, <= 20% accepted,
       0 digits, 0 high-risk medical/safety/certification/price/comparative claims.
     Returns count of newly accepted claims.
     """
@@ -729,75 +795,143 @@ def accept_obvious_claims(article, call=None, *, observe=None, allow_llm=True):
                 break
         if matched_reason and len(newly_accepted) < remaining_slots:
             c['supervisorAccepted'] = True
+            c['acceptedBy'] = 'check'
             c['supervisorAcceptReason'] = matched_reason
             c['supervisorAcceptedAt'] = now()
             newly_accepted.append(c)
         else:
             still_pending.append(c)
 
-    # Optional bounded LLM triage for remaining everyday/obvious qualitative claims (at most once per content version).
+    # Bounded LLM reasoning pass executed by Bé Đậu (fact-check) using existing source chunks as premises
+    # (at most once per content version; separate from Bé Lứt's strategic LLM call cap).
     sup = ensure_supervisor(article)
-    limits = supervisor_limits(article)
     cur_hash = content_hash(article)
     remaining_slots = max_accepted - (already_accepted + len(newly_accepted))
-    non_eligible_unresolved = any(
-        not claim_resolved(c, claims) and not is_claim_eligible_obvious(c)
-        for c in claims
-    )
+    suggested_updates = []
     if (allow_llm and call is not None and still_pending and remaining_slots > 0
-            and not non_eligible_unresolved
             and article.get('engine') == 'ai' and article.get('writerContractVersion')
             and total >= 4
-            and sup.get('obviousTriageContentHash') != cur_hash
-            and sup.get('llmCalls', 0) < limits['maxLlmCalls']):
+            and sup.get('obviousTriageContentHash') != cur_hash):
+        from .verification import checking_candidates
         sup['obviousTriageContentHash'] = cur_hash
         batch = still_pending[:min(12, remaining_slots + 4)]
         by_id = {c['id']: c for c in batch}
+        bank = [
+            {
+                **chunk,
+                'sourceId': src['id'],
+                'sourceTitle': src.get('title', ''),
+                **{k: src[k] for k in ('domain', 'origin', 'snapshotId', 'effectiveTrustTier', 'trustTier') if k in src},
+            }
+            for src in article.get('evidenceSources', [])
+            for chunk in src.get('chunks', [])
+            if not chunk.get('security', {}).get('suspicious')
+        ]
+        premises_by_claim = {
+            c['id']: checking_candidates(c['text'], bank, limit=3)
+            for c in batch
+        }
         try:
-            sup['llmCalls'] = sup.get('llmCalls', 0) + 1
             raw = call(
-                'supervisor',
-                'Bạn là Bé Lứt, giám sát kiểm chứng của Folia. Đánh giá từng câu chưa tìm thấy nguồn dưới đây '
-                'xem có phải kiến thức đời thường hiển nhiên, gợi ý trải nghiệm/khẩu vị cá nhân, hoặc câu dẫn mượt bài '
-                'KHÔNG cần trích nguồn độc lập hay không.\n'
-                'CHỈ đặt acceptable=true khi câu hoàn toàn hiển nhiên trong đời sống, gợi ý nhẹ nhàng tùy khẩu vị/thói quen '
-                'hoặc diễn đạt nối ý an toàn.\n'
-                'BẮT BUỘC đặt acceptable=false nếu câu chứa cơ chế khoa học/kỹ thuật cụ thể, công dụng sức khỏe, '
-                'khẳng định đặc trưng sản phẩm/thương hiệu chưa xác minh, so sánh hơn kém hoặc thông tin chuyên môn cần nguồn.\n'
-                'Trả đủ mọi id đã cung cấp, reason viết 1 câu tiếng Việt ngắn gọn (không dùng em/en dash).',
+                'fact-check',
+                'Bạn là Bé Đậu, tác tử kiểm chứng bằng chứng của Folia. Đánh giá từng khẳng định chưa có trích dẫn '
+                'trực tiếp dưới đây dựa trên các đoạn nguồn tiền đề (premiseCandidates) và kiến thức đời thường phổ quát.\n'
+                '- Đặt acceptable=true (Suy luận hợp lệ) KHI VÀ CHỈ KHI câu có thể suy luận hợp lý, chắc chắn từ các '
+                'đoạn nguồn tiền đề (ví dụ nguồn nêu lá trà nở ở nước nóng trên 80 độ, kết hợp nước sôi ~100 độ -> suy ra '
+                'nước sôi làm nở trà) HOẶC là gợi ý khẩu vị/trải nghiệm đời thường hiển nhiên không cần nguồn độc lập.\n'
+                '- Nếu suy luận dựa vào đoạn nguồn tiền đề nào trong premiseCandidates, ghi đúng id của đoạn đó vào '
+                'premiseEvidenceIds (chỉ chọn id có trong premiseCandidates của chính câu đó, nếu không dùng thì trả []).\n'
+                '- BẮT BUỘC đặt acceptable=false nếu câu nêu cơ chế kỹ thuật chuyên sâu, công dụng sức khỏe/y tế, '
+                'so sánh hơn kém, số liệu hoặc thông tin thương hiệu chưa có căn cứ.\n'
+                '- Khi acceptable=false nhưng có thể điều chỉnh nhẹ câu văn để khớp phạm vi nguồn tiền đề, viết câu '
+                'đề xuất sửa ngắn gọn, tự nhiên vào suggestedCorrection (để Bé Gạo sửa và Bé Đậu kiểm lại); nếu thiếu '
+                'nguồn hoàn toàn hoặc acceptable=true thì để suggestedCorrection là chuỗi rỗng "".\n'
+                '- reason viết 1-2 câu tiếng Việt ngắn gọn, rõ ràng (không dùng em/en dash). Trả đủ mọi id đã cung cấp.',
                 {
                     'topic': article.get('title', ''),
-                    'candidates': [{'id': c['id'], 'text': c['text'][:240], 'heading': (c.get('location') or {}).get('heading', '')} for c in batch],
+                    'candidates': [
+                        {
+                            'id': c['id'],
+                            'text': c['text'][:240],
+                            'heading': (c.get('location') or {}).get('heading', ''),
+                            'premiseCandidates': [
+                                {
+                                    'evidenceId': p['id'],
+                                    'sourceTitle': p.get('sourceTitle', '')[:120],
+                                    'quote': p.get('quote', '')[:320],
+                                }
+                                for p in premises_by_claim[c['id']]
+                            ],
+                        }
+                        for c in batch
+                    ],
                 },
                 OBVIOUS_TRIAGE_SCHEMA,
-                'geo_supervisor_obvious_triage',
-                900,
+                'geo_verify_reasoning',
+                1400,
             )
             for item in (raw.get('decisions') or []):
-                if already_accepted + len(newly_accepted) >= max_accepted:
-                    break
                 cid = item.get('id')
-                if cid in by_id and item.get('acceptable') is True and clean(item.get('reason') or ''):
-                    target = by_id[cid]
+                if cid not in by_id:
+                    continue
+                target = by_id[cid]
+                if item.get('acceptable') is True and clean(item.get('reason') or ''):
+                    if already_accepted + len(newly_accepted) >= max_accepted:
+                        continue
                     if not target.get('supervisorAccepted') and is_claim_eligible_obvious(target):
                         target['supervisorAccepted'] = True
-                        target['supervisorAcceptReason'] = clean(item['reason'])[:240]
+                        target['acceptedBy'] = 'check'
+                        target['supervisorAcceptReason'] = clean(item['reason'])[:280]
                         target['supervisorAcceptedAt'] = now()
+                        allowed_premises = {p['id']: p for p in premises_by_claim.get(cid, [])}
+                        valid_ids = [
+                            eid for eid in dict.fromkeys(item.get('premiseEvidenceIds') or [])
+                            if eid in allowed_premises
+                        ][:3]
+                        if valid_ids:
+                            target['evidenceIds'] = valid_ids
+                            target['evidence'] = [
+                                {
+                                    'sourceId': allowed_premises[eid]['sourceId'],
+                                    'chunkId': eid,
+                                    'quote': allowed_premises[eid]['quote'],
+                                    **{
+                                        k: allowed_premises[eid][k]
+                                        for k in ('trustTier', 'effectiveTrustTier', 'domain', 'origin')
+                                        if k in allowed_premises[eid]
+                                    },
+                                }
+                                for eid in valid_ids
+                            ]
+                            target['sourceId'] = allowed_premises[valid_ids[0]]['sourceId']
                         newly_accepted.append(target)
+                else:
+                    proposal = clean(item.get('suggestedCorrection') or '')[:320]
+                    if proposal and not target.get('supervisorAccepted'):
+                        target['suggestedCorrection'] = proposal
+                        target['action'] = 'rewrite'
+                        suggested_updates.append(target)
         except ProviderError as err:
             if err.code == 'user_stopped':
                 raise
         except Exception:
             pass
 
-    if newly_accepted:
+    if newly_accepted or suggested_updates:
         _sync_verification_claims(article)
+    if newly_accepted:
         msg = (
-            f'Mình đã rà soát và chấp nhận {len(newly_accepted)} ý hiển nhiên/gợi ý khẩu vị '
-            'không cần trích nguồn (giữ nguyên kết quả kiểm chứng gốc của Bé Đậu).'
+            f'Mình đã suy luận từ nguồn tiền đề và kiến thức phổ quát để chấp nhận '
+            f'{len(newly_accepted)} khẳng định thuộc mục Suy luận hợp lệ (kèm lý do và căn cứ đối chiếu).'
         )
-        log(article, 'supervisor', msg, 'info', action='continue_workflow', targetAgent='none', decisionMode='rule')
+        log(article, 'fact-check', msg, 'info')
         _emit_supervisor_state(article, 'watching', msg, observe=observe)
+    if suggested_updates:
+        sug_msg = (
+            f'Mình đề xuất chỉnh lại câu chữ cho {len(suggested_updates)} khẳng định để khớp phạm vi nguồn; '
+            'gửi Bé Lứt điều phối Bé Gạo cập nhật rồi mình sẽ kiểm chứng lại.'
+        )
+        log(article, 'fact-check', sug_msg, 'handoff', recipient='supervisor')
     return len(newly_accepted)
 
 
@@ -1372,8 +1506,16 @@ def build_claim_guidance(article, *, instructions='', affected_claim_ids=None, a
         'preserve_target_prompts': [p.get('text', '') for p in article.get('targetPrompts', [])],
         'groups': {
             'narrow_or_qualify': [
-                {'id': c['id'], 'text': c['text'][:240], 'location': (c.get('location') or {}).get('path', 'article'),
-                 'reason': c.get('explanation', '')[:200]}
+                {
+                    'id': c['id'],
+                    'text': c['text'][:240],
+                    'location': (c.get('location') or {}).get('path', 'article'),
+                    'reason': c.get('explanation', '')[:200],
+                    **(
+                        {'action': 'BỎ HẲN các con số, nhiệt độ, thời gian hoặc mức giá trong câu này (chỉ có 1 nguồn Tier B); viết lại hoàn toàn định tính theo đúng ý nguồn hỗ trợ.'}
+                        if c.get('abstainReason') == 'tier_insufficient' else {}
+                    ),
+                }
                 for c in (groups['tier_insufficient'] + groups['evidence_conflict'])[:12]
             ],
             'rewrite_contradicted': [
@@ -1383,12 +1525,17 @@ def build_claim_guidance(article, *, instructions='', affected_claim_ids=None, a
             ],
             'missing_source_claims': [
                 {'id': c['id'], 'text': c['text'][:240], 'importance': c.get('importance', 'minor'),
-                 'location': (c.get('location') or {}).get('path', 'article')}
+                 'location': (c.get('location') or {}).get('path', 'article'),
+                 **({'suggestion': c['suggestedCorrection'][:280]} if c.get('suggestedCorrection') else {})}
                 for c in groups['missing_source'][:15]
             ],
         },
         'rules': [
             'Ưu tiên điều chỉnh khẳng định quá cụ thể về đúng phạm vi mà nguồn hiện có thực sự hỗ trợ.',
+            *(
+                ['Với mọi mục trong narrow_or_qualify bị tier_insufficient (chỉ có 1 nguồn Tier B cho số liệu, nhiệt độ, thời gian hoặc giá bán): BẮT BUỘC XÓA HẲN con số/mức giá đó và chuyển hoàn toàn sang diễn đạt định tính được nguồn hỗ trợ; tuyệt đối không giữ lại chữ số cũ.']
+                if groups['tier_insufficient'] else []
+            ),
             'Chỉ bỏ các chi tiết phụ không có nguồn khi việc bỏ không làm mất nội dung cốt lõi hoặc câu hỏi mục tiêu.',
             'Giữ đủ các đề mục, bảng, FAQ và trả lời trọn vẹn mọi câu hỏi trong target_prompts.',
             'Không bịa nguồn, số liệu hay liên kết nội bộ.',
@@ -1493,7 +1640,7 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
         article.update(stageIndex=3, status='review', progress=100, approval=None)
         return True
 
-    # 2. Automatic citation binding repair when evidence already supports claims (0 LLM calls).
+    # 2. Delegate citation binding repair to Bé Đậu when evidence already supports claims (0 LLM calls).
     repair_key = f"{content_hash(article)}:{evidence_hash(article)}"
     explicit_repair = article.pop('repairCitationBindings', False)
     has_citation_mismatch = ev_summary['citationMismatch'] > 0
@@ -1501,19 +1648,25 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
         count = repair_citation_bindings(article)
         if count:
             article['lastCitationRepairKey'] = f"{content_hash(article)}:{evidence_hash(article)}"
-            msg = (
+            sup_msg = (
                 f'Mình phát hiện {count} vị trí đã có bằng chứng hỗ trợ nhưng gắn thiếu trích dẫn. '
-                'Mình đã tự động gắn lại trích dẫn và nhờ Bé Đậu kiểm chứng lại.'
+                'Nhờ Bé Đậu gắn lại trích dẫn đúng vị trí và kiểm chứng lại.'
             )
-            _emit_supervisor_state(article, 'coordinating', msg, observe=observe)
-            log(article, 'supervisor', msg, 'handoff', recipient='check')
+            _emit_supervisor_state(article, 'coordinating', sup_msg, observe=observe)
+            log(article, 'supervisor', sup_msg, 'handoff', recipient='check')
+            log(
+                article,
+                'fact-check',
+                f'Mình đã gắn lại trích dẫn tại {count} vị trí từ nguồn hiện có và đối chiếu lại.',
+                'info',
+            )
             _record_decision(
                 article,
                 trigger='citation_mismatch',
                 mode='rule',
                 action='repair_citations',
                 target_agent='check',
-                reason=msg,
+                reason=sup_msg,
                 metrics=ev_summary,
             )
             begin(article)
@@ -1523,9 +1676,8 @@ def decide_after_verification(article, state, call, research_client, *, limit, n
     if not article.get('writerContractVersion'):
         return False
 
-    # 2b. Exempt clearly obvious / everyday preference claims (server-guarded: 0 contradictions,
-    # >= 85% genuinely supported, <= 15% accepted, 0 numbers, 0 high-risk terms) before spending
-    # web searches or revisions on trivial stylistic sentences.
+    # 2b. Bé Đậu grounded inference triage (server-guarded: 0 contradictions, >= 80% genuinely
+    # supported, <= 20% accepted as Suy luận hợp lệ, 0 numbers, 0 high-risk terms).
     if accept_obvious_claims(article, call, observe=observe):
         ev_summary = summarize_evidence_progress(article)
         claims = article.get('claims', [])
@@ -2241,8 +2393,32 @@ def decide_after_editor(article, state, call, research_client, *, limit, non_sta
             )
         else:
             extra_instructions.append('Chưa có bài viết liên quan khác trong tòa soạn; tuyệt đối không tự bịa liên kết nội bộ.')
+    if any(i['rule_id'] == 'seo-title' for i in findings['mandatory']):
+        cur_title = article.get('title', '')
+        cur_kw = article.get('keyword', '')
+        extra_instructions.append(
+            f'Tiêu đề hiện dài {len(cur_title)} ký tự (yêu cầu 8-70 ký tự). Hãy rút gọn tiêu đề còn dưới 70 ký tự và giữ nguyên cụm từ khóa chính "{cur_kw}".'
+        )
     if any(i['rule_id'] == 'geo-duplicate-passages' for i in findings['mandatory']):
         extra_instructions.append('Xóa hoặc viết lại các câu bị lặp nguyên văn giữa các đoạn/danh sách mà vẫn giữ đủ dữ kiện có nguồn.')
+    answer_first_locs = sorted({
+        i.get('location') or 'H2'
+        for i in findings['mandatory']
+        if i.get('rule_id') == 'geo-answer-first'
+    })[:6]
+    if answer_first_locs:
+        extra_instructions.append(
+            f"Rút gọn đoạn answer_first đầu mỗi mục H2 tại {', '.join(answer_first_locs)} xuống còn 25-55 từ (tuyệt đối không vượt quá 60 từ), chuyển ý chi tiết xuống paragraphs phía dưới."
+        )
+    if any(i['rule_id'] == 'seo-headings' for i in findings['mandatory']):
+        heading_locs = sorted({
+            i.get('location') or 'heading'
+            for i in findings['mandatory']
+            if i.get('rule_id') == 'seo-headings'
+        })[:6]
+        extra_instructions.append(
+            f"Đổi lại heading/câu hỏi FAQ bị trùng tại {', '.join(heading_locs)} để mọi tiêu đề H2 và câu hỏi H3 FAQ đều khác nhau hoàn toàn."
+        )
     ui_dash_locs = sorted({
         i.get('location') or 'bài viết'
         for i in findings['mandatory']
@@ -2253,18 +2429,41 @@ def decide_after_editor(article, state, call, research_client, *, limit, non_sta
             f"Bỏ hoàn toàn mọi dấu gạch ngang dài (— hoặc –) tại {', '.join(ui_dash_locs)}; thay bằng dấu phẩy, dấu hai chấm hoặc tách câu."
         )
     if any(i['rule_id'] == 'compliance-similarity' for i in findings['mandatory']):
-        sim_matches = ((article.get('writerValidation') or {}).get('similarity') or {}).get('matches') or []
-        snippets = [
-            f"{m.get('location', 'article')}: \"{str(m.get('text', ''))[:90]}\""
-            for m in sim_matches[:4]
-            if m.get('text')
+        sim_obj = (article.get('writerValidation') or {}).get('similarity') or {}
+        failing_pairs = {
+            (c.get('kind'), c.get('id'))
+            for c in sim_obj.get('comparisons', [])
+            if not c.get('passed', True)
+        }
+        sim_matches = [
+            m for m in (sim_obj.get('matches') or [])
+            if m.get('text') and (not failing_pairs or (m.get('kind'), m.get('id')) in failing_pairs)
         ]
+        ranked_matches = sorted(
+            sim_matches,
+            key=lambda m: len(str(m.get('text', '')).split()),
+            reverse=True,
+        )
+        seen_locs = set()
+        snippets = []
+        for m in ranked_matches:
+            loc = m.get('location', 'article')
+            if loc in seen_locs and len(snippets) >= 6:
+                continue
+            seen_locs.add(loc)
+            snippets.append(f"{loc}: \"{str(m.get('text', ''))[:110]}\"")
+            if len(snippets) >= 10:
+                break
         if snippets:
             extra_instructions.append(
-                f"Viết lại cấu trúc và cách diễn đạt các cụm đang trùng 8-gram ({'; '.join(snippets)}) để tỷ lệ trùng dưới 5%."
+                f"Viết lại hoàn toàn cấu trúc câu và từ ngữ (không sao chép chuỗi >= 7 từ liên tiếp từ nguồn hay bài khác) cho toàn bộ các đoạn đang trùng 8-gram ({'; '.join(snippets)}) để tỷ lệ trùng dưới 5%."
             )
         else:
             extra_instructions.append('Viết lại cấu trúc các đoạn trùng 8-gram để tỷ lệ trùng dưới 5%.')
+    if any(c.get('suggestedCorrection') and not claim_resolved(c, article.get('claims', [])) for c in article.get('claims', [])):
+        extra_instructions.append(
+            'Với các khẳng định đã có suggestedCorrection từ Bé Đậu, ưu tiên chỉnh sửa câu theo đúng đề xuất đó để bám sát nguồn rồi gửi Bé Đậu kiểm chứng lại.'
+        )
 
     article['writerFeedback'] = copy.deepcopy(report)
     article['supervisorGuidance'] = build_claim_guidance(

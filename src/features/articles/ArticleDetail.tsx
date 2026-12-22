@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   ChevronRight,
   CircleAlert,
-  ExternalLink,
   Loader2,
   MousePointer2,
   PencilLine,
@@ -42,8 +43,6 @@ import SourceDetails from "../../SourceDetails";
 import SourceManager from "../research/SourceManager";
 import {
   Modal,
-  StatusTag,
-  WordPressTag,
   isRunning,
 } from "../../components";
 import type { Article, OutlinePlan, Source } from "../../types";
@@ -80,6 +79,7 @@ export interface ArticleSidebarActions {
 
 export default function ArticleDetail({
   article: loadedArticle,
+  brandName,
   sources,
   refresh,
   notify,
@@ -97,6 +97,7 @@ export default function ArticleDetail({
   sidebarActionsRef,
 }: {
   article: Article;
+  brandName?: string;
   sources: Source[];
   refresh: () => Promise<void>;
   notify: (message: string) => void;
@@ -124,7 +125,17 @@ export default function ArticleDetail({
   const [dismissedResearchConsent, setDismissedResearchConsent] = useState('');
   const researchConsentKey = `${article.id}:${article.researchConsent?.id}`;
   const sourceWarningKey = article.id + JSON.stringify(article.sourceWarnings);
-  const [tab, setTab] = useState<"document" | "publication">("document");
+  const [tab, setTab] = useState<"document" | "publication">(() => {
+    try {
+      if (sessionStorage.getItem("folio.wp.returnArticle") === loadedArticle.id) {
+        sessionStorage.removeItem("folio.wp.returnArticle");
+        return "publication";
+      }
+    } catch {
+      /* ignore */
+    }
+    return "document";
+  });
   const [pending, setPending] = useState("");
   const [refreshOpen, setRefreshOpen] = useState(false);
   const [requestQueued, setRequestQueued] = useState(false);
@@ -204,10 +215,11 @@ export default function ArticleDetail({
       : [];
   const activeTitleAgent =
     activity?.location === "title" ? agentByNode[activity.node] : undefined;
-  const editing = editorOpen;
+  const archived = Boolean(article.archivedAt);
+  const editing = editorOpen && !archived;
   const showRunSettings =
-    !running && (!article.content.length || article.status === "failed");
-  const showPublication = !running && article.content.length > 0;
+    !archived && !running && (!article.content.length || article.status === "failed");
+  const showPublication = !archived && !running && article.content.length > 0;
   const activeTab =
     tab === "publication" && !showPublication ? "document" : tab;
   const showWorkflow = activeTab === "document" && (running || showRunSettings ||
@@ -216,17 +228,19 @@ export default function ArticleDetail({
     activeTab === "document";
   const sourceReady = !live || researchConfigured;
   const canEdit =
+    !archived &&
     (role === "writer" || role === "owner") &&
     live &&
     !busy &&
     article.status !== "published" &&
     !!article.content.length &&
     connected;
-  const canManageKnowledge = (role === 'owner' || (role === 'writer' && (!article.assignment?.writer || article.assignment.writer === username)))
+  const canManageKnowledge = !archived && (role === 'owner' || (role === 'writer' && (!article.assignment?.writer || article.assignment.writer === username)))
     && connected && !busy && !pending && article.status !== 'published';
   const removedSourceIds = new Set(article.articleSources?.filter(m => m.removedAt).map(m => m.sourceId));
   const activeSourceCount = article.sourceIds.filter(id => !removedSourceIds.has(id)).length;
   const canRevise =
+    !archived &&
     (role === "writer" || role === "owner") &&
     live &&
     aiConfigured &&
@@ -240,14 +254,15 @@ export default function ArticleDetail({
         !source.duplicateOf &&
         source.chunks?.some((chunk) => !chunk.security?.suspicious),
     );
-  const canRefresh = connected && !busy &&
+  const canRefresh = !archived && connected && !busy &&
     (role === "writer" || role === "owner") && article.status === "published";
-  const canApproveRefresh = connected && !busy &&
+  const canApproveRefresh = !archived && connected && !busy &&
     (role === "reviewer" || role === "owner") &&
     article.refreshProposal?.status === "pending";
-  const canSavePassage = connected && !!newsroomId && !busy &&
+  const canSavePassage = !archived && connected && !!newsroomId && !busy &&
     (role === "owner" || role === "writer" || role === "reviewer");
   const canResumeWriting =
+    !archived &&
     live &&
     article.status === "failed" &&
     article.stageIndex === 0 &&
@@ -256,12 +271,13 @@ export default function ArticleDetail({
     !!article.evidenceSources?.length &&
     !article.editorialRequest;
   const canRun =
+    !archived &&
     (role === "writer" || role === "owner") &&
     !busy &&
     article.status !== "published" &&
     (!live || aiConfigured) &&
     connected;
-  const canResumeEditor = live && article.status === 'failed' && article.stageIndex === 2 &&
+  const canResumeEditor = !archived && live && article.status === 'failed' && article.stageIndex === 2 &&
     article.lastFailure?.stage === 'editor' && !!article.writerContractVersion &&
     !!article.content.length && !!article.evidenceSources?.length;
   const unresolved = article.claims.filter((claim) => !isClaimResolved(claim));
@@ -473,6 +489,7 @@ export default function ArticleDetail({
       if (name === "refresh-approve") notify(article.refreshProposal?.decision === "keep"
         ? "Đã duyệt giữ nguyên bài." : "Đã áp dụng đề xuất; bài đang chờ kiểm tra và duyệt lại.");
       if (name === "refresh-reject") notify("Đã từ chối đề xuất làm mới.");
+      if (name === "unarchive") notify("Đã bỏ lưu trữ bài viết. Bạn có thể chỉnh sửa hoặc tiếp tục tạo bài.");
       if (name === "editor" || name === "recheck") {
         setEditorOpen(false);
         setEvidenceOpen(false);
@@ -522,7 +539,33 @@ export default function ArticleDetail({
         </AgentDocumentMark>
       </h1>
     </header>
-    {!!article.sourceWarnings?.length && dismissedSourceWarning !== sourceWarningKey && <p className="warning-banner source-dismissible"><span>Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</span><button className="icon-button" aria-label="Đóng thông báo nguồn" onClick={() => setDismissedSourceWarning(sourceWarningKey)}><X size={14} /></button></p>}
+    {archived && (
+      <div className="article-archived-banner" role="status">
+        <div className="article-archived-banner-copy">
+          <Archive size={16} aria-hidden="true" />
+          <div>
+            <strong>Bài viết đang trong kho lưu trữ</strong>
+            <p>Đang ở chế độ chỉ xem. Bỏ lưu trữ để chỉnh sửa, gọi AI viết tiếp hoặc gửi duyệt.</p>
+          </div>
+        </div>
+        {(role === "writer" || role === "owner") && (
+          <button
+            type="button"
+            className="button button-primary article-unarchive-btn"
+            disabled={!connected || !!pending}
+            onClick={() => void action("unarchive")}
+          >
+            {pending === "unarchive" ? (
+              <Loader2 size={14} className="spin" aria-hidden="true" />
+            ) : (
+              <ArchiveRestore size={14} aria-hidden="true" />
+            )}
+            <span>{pending === "unarchive" ? "Đang khôi phục…" : "Bỏ lưu trữ"}</span>
+          </button>
+        )}
+      </div>
+    )}
+    {!!article.sourceWarnings?.length && !archived && dismissedSourceWarning !== sourceWarningKey && <p className="warning-banner source-dismissible"><span>Nguồn đã thay đổi, cần cập nhật nghiên cứu/kiểm chứng.</span><button className="icon-button" aria-label="Đóng thông báo nguồn" onClick={() => setDismissedSourceWarning(sourceWarningKey)}><X size={14} /></button></p>}
     {(requestQueued || article.editorialRequest) && activeTab === "document" && (
       <div className="article-editorial-status" role="status">
         <Loader2 size={15} className="spin" />
@@ -542,9 +585,9 @@ export default function ArticleDetail({
     </>
   );
   const isAuthorRole = role === "writer" || role === "owner";
-  const showEditControl = isAuthorRole && live && article.status !== "published";
+  const showEditControl = !archived && isAuthorRole && live && article.status !== "published";
   const editDisabled = running || !canEdit;
-  const showRecheckControl = isAuthorRole && live && article.status !== "published";
+  const showRecheckControl = !archived && isAuthorRole && live && article.status !== "published";
   const recheckLabel =
     article.status === "failed" &&
     article.stageIndex === 1 &&
@@ -735,8 +778,8 @@ export default function ArticleDetail({
     onSidebarStateChange?.({
       articleId: article.id,
       newsroomId,
-      revisionKey: `${article.contentVersion}:${article.contentHash}:${running}`,
-      canRestore: connected && !busy && !editing && !pending && (role === "writer" || role === "owner"),
+      revisionKey: `${article.contentVersion}:${article.contentHash}:${running}:${archived}`,
+      canRestore: !archived && connected && !busy && !editing && !pending && (role === "writer" || role === "owner"),
       actionHint,
       tab: activeTab,
       running,
@@ -772,6 +815,7 @@ export default function ArticleDetail({
     recheckDisabled,
     showRefreshControl,
     refreshDisabled,
+    archived,
   ]);
 
   useEffect(() => {
@@ -920,38 +964,15 @@ export default function ArticleDetail({
               aria-label="Đăng WordPress"
               className="article-publication-view"
             >
-              <header className="publication-article-header">
-                <button type="button" className="text-link article-back" onClick={onBack}>
-                  <ArrowLeft size={14} aria-hidden="true" /> Về danh sách bài viết
-                </button>
-                <h1>{article.title}</h1>
-                <div className="article-meta">
-                  <StatusTag status={article.status} article={article} />
-                  <WordPressTag article={article} />
-                  <span>Bản {article.contentVersion ?? 0}</span>
-                  {!live && <span className="engine-label">Dữ liệu mẫu</span>}
-                  {article.status === "published" && article.approvalCurrent && (
-                    <a
-                      className="text-link"
-                      href={
-                        newsroomId
-                          ? `/api/articles/${article.id}/preview?newsroom=${encodeURIComponent(newsroomId)}`
-                          : `/preview/${article.id}`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Xem bản duyệt local <ExternalLink size={14} aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              </header>
               <PublicationPanel
+                key={article.id}
                 article={article}
+                brandName={brandName}
                 role={role}
                 canPublish={canPublish}
                 connected={connected}
                 refresh={refresh}
+                notify={notify}
                 onOpenSettings={onOpenSettings}
                 onOpenReview={openPublicationReview}
               />
@@ -1096,7 +1117,7 @@ export default function ArticleDetail({
                         <ArticleDraftPlaceholder
                           running={running}
                           activity={activity}
-                          canRun={role === "writer" || role === "owner"}
+                          canRun={!archived && (role === "writer" || role === "owner")}
                           savedOutline={canResumeWriting}
                         />
                       ))}
@@ -1124,7 +1145,7 @@ export default function ArticleDetail({
                   {workflowRail}
                 </>}>
                 <div className="article-side-column">
-                  {(live || showRefreshControl) && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
+                  {!archived && (live || showRefreshControl) && isAuthorRole && (showRunningActions || showPausedActions || showFinishedActions || showRefreshControl) && (
                     <div className="article-quick-actions" role="toolbar" aria-label="Thao tác bản thảo">
                       {showRunningActions && (
                         <div key="running" className="article-quick-group is-pop">
@@ -1268,7 +1289,7 @@ export default function ArticleDetail({
                       onLocate={locateIssue}
                       onOutline={visibleOutline ? () => setOutlineOpen(true) : undefined}
                       draftMessage={composerDraft}
-                      onSend={live && !!visibleOutline && !!article.content.length && article.status !== "published" &&
+                      onSend={!archived && live && !!visibleOutline && !!article.content.length && article.status !== "published" &&
                         (role === "owner" || role === "writer")
                         ? (note, recipient) => requestRevision({ kind: "chat", note, recipient })
                         : undefined}

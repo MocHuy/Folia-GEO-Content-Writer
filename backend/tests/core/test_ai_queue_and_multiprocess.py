@@ -169,3 +169,54 @@ def test_runtime_tick_respects_ai_queue_concurrency_limit(tmp_path, monkeypatch)
     tick(store, object(), newsroom_id="room-1", ai_queue=q)
     assert all(a["status"] == "review" for a in store.state["articles"])
     assert q.stats()["completed"] == 4
+
+
+def test_non_blocking_tick_avoids_head_of_line_blocking(tmp_path, monkeypatch):
+    import threading
+
+    store = Store(tmp_path / "nb.sqlite3")
+    q = AIJobQueue(store, max_concurrent=4)
+    store.ai_queue = q
+    base = copy.deepcopy(store.state["articles"][0])
+    store.state["articles"] = []
+    for aid in ("slow-1", "fast-2"):
+        art = copy.deepcopy(base)
+        art["id"] = aid
+        art["engine"] = "ai"
+        art["status"] = "checking"
+        art["stageIndex"] = 1
+        store.state["articles"].append(art)
+    store.save()
+
+    release_slow = threading.Event()
+    fast_steps = []
+
+    def fake_advance(candidate, input_state, ai_client, research_client=None, **kwargs):
+        if candidate["id"] == "slow-1":
+            release_slow.wait(timeout=3.0)
+            candidate["status"] = "review"
+        else:
+            fast_steps.append(len(fast_steps) + 1)
+            if len(fast_steps) >= 2:
+                candidate["status"] = "review"
+
+    monkeypatch.setattr("backend.core.runtime.advance", fake_advance)
+    # First non-blocking tick claims both; fast-2 finishes step 1 & requeues while slow-1 is still blocked!
+    tick(store, object(), newsroom_id="room-nb", ai_queue=q, non_blocking=True)
+    deadline = time.time() + 2.0
+    while len(fast_steps) < 1 and time.time() < deadline:
+        time.sleep(0.02)
+    assert len(fast_steps) == 1
+    # Wait for fast-2 to requeue itself, then tick again while slow-1 is STILL running!
+    while q.stats()["queued"] < 1 and time.time() < deadline:
+        time.sleep(0.02)
+    tick(store, object(), newsroom_id="room-nb", ai_queue=q, non_blocking=True)
+    while len(fast_steps) < 2 and time.time() < deadline:
+        time.sleep(0.02)
+    assert len(fast_steps) == 2
+    release_slow.set()
+    while q.stats()["completed"] < 2 and time.time() < time.time() + 2.0:
+        if q.stats()["completed"] >= 2:
+            break
+        time.sleep(0.02)
+    assert q.stats()["completed"] == 2

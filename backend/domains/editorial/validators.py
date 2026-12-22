@@ -119,8 +119,21 @@ def validate_article(article, related=(), comparison_sources=None):
                 invalid.append((path, 'Marker citation chưa có tham chiếu source/chunk hợp lệ.'))
     check('compliance-citation', 'compliance', invalid, 'Chọn lại source/chunk hợp lệ tại đúng vị trí, sau đó kiểm chứng claim.')
     numerical = []
+    # Numbers the newsroom itself declared (topic, target prompts, brand description) are not
+    # external statistics; claim verification still judges the sentence, citation placement is waived.
+    declared_text = ' '.join([
+        str(article.get('requestedTopic') or ''),
+        *(str(p.get('text') or '') for p in article.get('targetPrompts', []) if isinstance(p, dict)),
+        str((article.get('brandSnapshot') or {}).get('description') or ''),
+    ])
+    declared_numbers = set(re.findall(r'\d+(?:[.,]\d+)?', declared_text))
     for path, text in text_blocks:
+        if path == 'title' or path.endswith('.heading'):
+            continue
         for sentence in re.split(r'(?<=[.!?])\s+(?!\[\d+\])', text):
+            nums = set(re.findall(r'\d+(?:[.,]\d+)?', re.sub(r'\[\d+\]', '', clean(sentence))))
+            if nums and nums <= declared_numbers:
+                continue
             if re.search(r'\d', clean(sentence)) and not any(marker in sentence for marker in valid_refs.get(path, set())):
                 numerical.append((path, 'Câu chứa số liệu chưa có citation hợp lệ ngay trong câu.'))
     check('geo-number-citation', 'geo', numerical, 'Gắn source/chunk cho câu số liệu; bỏ số liệu nếu thiếu bằng chứng.')

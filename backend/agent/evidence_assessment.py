@@ -3,7 +3,15 @@ import re
 
 from .evidence_policy import are_sources_independent, detect_scope_mismatch, numerical_tier_sufficient, resolve_trust_tier, negation_conflict
 from .retrieval import assess_evidence
-from .brand_evidence import LABEL, brand_chunks, is_brand_chunk, matches_profile
+from .brand_evidence import (
+    BRAND_WEBSITE_LABEL,
+    LABEL,
+    brand_chunks,
+    brand_website_claim_eligible,
+    is_brand_chunk,
+    is_brand_website_chunk,
+    matches_profile,
+)
 
 
 def number_tokens(text):
@@ -22,7 +30,15 @@ def overlapping_ranges(left, right):
 
 def citation_pairs(article, claim):
     path = (claim.get('location') or {}).get('path', '').split('.sentence.')[0]
-    return {(r['sourceId'], r['chunkId']) for r in article.get('citations', []) if r.get('location') == path}
+    refs = article.get('citations', [])
+    if path == 'title':
+        allowed = {'title', 'excerpt', 'content.0.paragraphs.0'}
+        return {(r['sourceId'], r['chunkId']) for r in refs if r.get('location') in allowed}
+    if path.startswith('content.') and path.endswith('.heading'):
+        prefix = path.removesuffix('.heading') + '.'
+        return {(r['sourceId'], r['chunkId']) for r in refs
+                if r.get('location') == path or str(r.get('location') or '').startswith(prefix)}
+    return {(r['sourceId'], r['chunkId']) for r in refs if r.get('location') == path}
 
 
 def assess_claim(claim, output, candidates, *, article=None):
@@ -77,9 +93,18 @@ def assess_claim(claim, output, candidates, *, article=None):
                      'currency': judgment.get('currency', 'unknown') if judgment and published else 'unknown',
                      'publishedAt': published})
 
+    def _first_party_numeric_ok(passages):
+        if any(is_brand_chunk(e) for e in passages):
+            return True
+        return bool(
+            article is not None
+            and brand_website_claim_eligible(claim)
+            and any(is_brand_website_chunk(e, article) for e in passages)
+        )
+
     numerical = claim.get('claimType') == 'numerical' or bool(re.search(r'\d', claim['text']))
     a = [e for e in supports if resolve_trust_tier(e)[0] == 'A']
-    sufficient_tier = not numerical or numerical_tier_sufficient(supports)
+    sufficient_tier = not numerical or numerical_tier_sufficient(supports) or _first_party_numeric_ok(supports)
     bound_supports = supports
     reason = None
     if supports and refutes:
@@ -103,7 +128,7 @@ def assess_claim(claim, output, candidates, *, article=None):
         # sentence did not cite is only a hint to cite it; it must not lower an adequately cited claim.
         cited = [e for e in supports if is_brand_chunk(e) or (e['sourceId'], e['id']) in pairs]
         bound_supports = cited
-        cited_sufficient = bool(cited) and (not numerical or numerical_tier_sufficient(cited))
+        cited_sufficient = bool(cited) and (not numerical or numerical_tier_sufficient(cited) or _first_party_numeric_ok(cited))
         binding = 'pass' if cited and len(cited) == len(supports) else 'partial' if cited_sufficient else 'fail'
         if verdict == 'supported' and not cited_sufficient:
             verdict, reason = 'unverifiable', 'citation_mismatch'
@@ -115,8 +140,8 @@ def assess_claim(claim, output, candidates, *, article=None):
     metrics = {
         'directSupport': 'pass' if supports else 'fail',
         'scope': 'pass' if supports else 'unknown',
-        'independence': 'pass' if are_sources_independent(supports) else 'fail' if numerical and not a else 'unknown',
-        'tierSufficiency': 'pass' if bound_supports and (not numerical or numerical_tier_sufficient(bound_supports)) else 'fail',
+        'independence': 'pass' if (are_sources_independent(supports) or _first_party_numeric_ok(supports)) else 'fail' if numerical and not a else 'unknown',
+        'tierSufficiency': 'pass' if bound_supports and (not numerical or numerical_tier_sufficient(bound_supports) or _first_party_numeric_ok(bound_supports)) else 'fail',
         'currency': 'fail' if 'fail' in dates else 'pass' if dates and set(dates) == {'pass'} else 'unknown',
         'consistency': 'fail' if supports and refutes else 'pass' if supports or refutes else 'unknown',
         'citationBinding': binding,
@@ -128,6 +153,8 @@ def assess_claim(claim, output, candidates, *, article=None):
                                  is_brand_chunk(e)))
     if verdict == 'supported' and any(is_brand_chunk(e) for e in supports):
         explanation = LABEL + ': hồ sơ mô tả thành phần của sản phẩm, không xác nhận công dụng. ' + explanation
+    elif verdict == 'supported' and article is not None and any(is_brand_website_chunk(e, article) for e in supports) and not numerical_tier_sufficient(supports):
+        explanation = BRAND_WEBSITE_LABEL + ': xác nhận quy cách/signature sản phẩm của thương hiệu. ' + explanation
     return {'verdict': verdict, 'abstainReason': reason, 'explanation': explanation,
             'evidenceAssessment': {'method': 'claim-evidence-rubric-v1', 'metrics': metrics, 'items': rows},
             'checks': output['checks'], 'evidence': selected, 'evidenceIds': [e['id'] for e in selected],

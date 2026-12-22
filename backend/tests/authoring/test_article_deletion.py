@@ -124,3 +124,56 @@ def test_deleting_calendar_article_preserves_schedule_history(tmp_path):
     assert calendar['items'][0]['status'] == 'deleted'
     assert calendar['items'][1]['internalLinks'] == []
     assert [event['status'] for event in calendar['events']] == ['deleted', 'completed']
+
+
+def test_archive_blocks_mutations_until_unarchived_and_allows_delete(tmp_path):
+    app = create_app(tmp_path / 'workspace.db')
+    owner = login(app, 'room_owner')
+    room = create_room(owner)
+    headers = {'X-Folio-Newsroom': room['id']}
+    article_id = create_article(owner, headers)
+    base = '/api/articles/' + article_id
+
+    archived = owner.post(base + '/archive', headers=headers, json={})
+    assert archived.status_code == 200, archived.text
+    body = archived.json()
+    assert body['archivedAt']
+    assert body['archivedBy'] == 'room_owner'
+
+    # Summary endpoint exposes archivedAt
+    ws = owner.get('/api/workspace', headers=headers).json()
+    assert ws['articles'][0]['archivedAt'] == body['archivedAt']
+
+    # Read-only endpoints continue to work
+    assert owner.get(base, headers=headers).status_code == 200
+    assert owner.get(base + '/export', headers=headers).status_code == 200
+    assert owner.get(base + '/revisions', headers=headers).status_code == 200
+
+    # AI / edit / review / publish mutations are blocked until unarchived
+    for action, payload in (
+        ('run', {}),
+        ('edit', {'title': 'Sửa khi đang lưu trữ', 'excerpt': '', 'content': []}),
+        ('revise', {'kind': 'chat', 'note': 'Sửa đoạn đầu'}),
+        ('recheck', {}),
+        ('approve', {}),
+        ('submit', {'revisionId': 'rev-1'}),
+    ):
+        resp = owner.post(f'{base}/{action}', headers=headers, json=payload)
+        assert resp.status_code == 409, f'{action} should be blocked while archived: {resp.status_code} {resp.text}'
+        assert 'kho lưu trữ' in resp.json()['error']
+
+    # Unarchiving restores normal operations
+    unarchived = owner.post(base + '/unarchive', headers=headers, json={})
+    assert unarchived.status_code == 200, unarchived.text
+    assert not unarchived.json().get('archivedAt')
+    started = owner.post(base + '/run', headers=headers, json={})
+    assert started.status_code == 200, started.text
+
+    # Archiving an actively running article is rejected
+    running_id = create_article(owner, headers, run=True)
+    assert owner.post(f'/api/articles/{running_id}/archive', headers=headers, json={}).status_code == 409
+
+    # Deleting an archived article directly is allowed
+    deletable_id = create_article(owner, headers)
+    assert owner.post(f'/api/articles/{deletable_id}/archive', headers=headers, json={}).status_code == 200
+    assert owner.delete(f'/api/articles/{deletable_id}', headers=headers).status_code == 200

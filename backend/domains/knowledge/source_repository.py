@@ -270,7 +270,7 @@ class SourceRepository:
 
     def _hydrate(self, db, record):
         raw = record.get('rawHtml')
-        if raw and not (self.store.verify_raw_html(raw) if raw.get('storage') == 'postgresql' else verify_raw_html(raw)):
+        if raw and not (self.store.verify_raw_html(raw, db=db) if raw.get('storage') == 'postgresql' else verify_raw_html(raw)):
             raise ValueError('Raw HTML sidecar hash mismatch or missing raw source proof.')
         if record.get('blobId'):
             row = db.execute('SELECT content FROM source_blobs WHERE id=?', (record['blobId'],)).fetchone()

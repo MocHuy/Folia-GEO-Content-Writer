@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16
+    image: pgvector/pgvector:pg17
     container_name: folio-test-postgres
     restart: unless-stopped
     environment:
@@ -10,7 +10,7 @@ services:
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - folio_pgdata:/var/lib/postgresql/data
+      - folio_pgdata17:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U folio -d folio_db"]
       interval: 5s
@@ -29,11 +29,18 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://folio@postgres:5432/folio_db
+      DATABASE_URL: ${DEV_DATABASE_URL:-postgresql://folio@postgres:5432/folio_db}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       PORT: "3001"
       HOST: 0.0.0.0
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-upstage}
       EMBEDDING_DEVICE: cpu
+      FOLIA_PG_POOL_MAX: ${FOLIA_PG_POOL_MAX:-16}
+      FOLIA_RUN_EMBEDDED_WORKER: ${FOLIA_RUN_EMBEDDED_WORKER:-true}
+      FOLIA_AI_MAX_CONCURRENT: ${FOLIA_AI_MAX_CONCURRENT:-8}
+      FOLIA_AI_MAX_PER_USER: ${FOLIA_AI_MAX_PER_USER:-8}
+      FOLIA_MAX_ACTIVE_ARTICLES: ${FOLIA_MAX_ACTIVE_ARTICLES:-8}
+      FOLIA_CALENDAR_PARALLELISM: ${FOLIA_CALENDAR_PARALLELISM:-8}
       HF_HOME: /app/.local/huggingface
     ports:
       - "127.0.0.1:3002:3001"
@@ -62,7 +69,7 @@ services:
       - BACKEND_HOST=backend
       - PORT=3001
     ports:
-      - "127.0.0.1:5174:5173"
+      - "127.0.0.1:5174:5174"
     volumes:
       - ./src:/app/src:z
       - ./public:/app/public:z
@@ -101,4 +108,5 @@ services:
 
 volumes:
   folio_pgdata:
+  folio_pgdata17:
   folio_runtime:

@@ -725,8 +725,10 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   expect(fixture.ok()).toBeTruthy();
   const { articleId } = await fixture.json();
   await page.goto(`/#newsrooms/${newsroomId}/articles/${articleId}`);
-  await expect(page.getByRole("tabpanel", { name: "Nội dung", exact: true }).getByText("Dữ liệu mẫu", { exact: true })).toBeVisible();
+  // Refresh the workspace after seeding the article outside the UI.
+  await page.reload();
   await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
+  await expect(page.getByRole("tabpanel", { name: "Đăng WordPress" }).getByText("Dữ liệu mẫu", { exact: true })).toBeVisible();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await panel.getByLabel("Nhận xét quyết định").fill("Đã kiểm tra báo cáo mẫu");
@@ -743,10 +745,15 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await approveButton.click();
   await approval.getByRole("button", { name: "Xác nhận duyệt và gửi nháp" }).click();
   await expect(panel.getByText("Nội dung đã được duyệt cho bản hiện tại.")).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Đã đăng công khai" })).toHaveCount(0);
+  await expect(panel.getByText("JSON-LD hợp lệ cho bản hiện tại.")).toBeHidden();
+  await panel.getByText("Thông tin kỹ thuật", { exact: true }).click();
+  await expect(panel.getByLabel("Mã JSON-LD", { exact: true })).toContainText('"@graph"');
   await expect(panel.getByText("JSON-LD hợp lệ cho bản hiện tại.")).toBeVisible();
   await expect(panel.getByText("Đã gửi bản nháp WordPress.")).toBeVisible();
   const { items: [draft] } = await (await page.request.get(publications, { headers })).json();
   expect(draft.result.status).toBe("draft");
+  await panel.getByText("Tùy chọn nâng cao", { exact: true }).click();
   await panel.getByLabel("Thao tác", { exact: true }).selectOption("publish");
   await expect(panel.getByLabel("ID bài WordPress (nếu dùng lại bài đã có)")).toHaveValue(draft.result.remoteId);
   await panel.getByRole("button", { name: "Lập yêu cầu WordPress" }).click();
@@ -757,6 +764,8 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await panel.getByRole("button", { name: "Gửi thao tác đã xác nhận" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận gửi" }).click();
   const history = panel.getByRole("region", { name: "Lịch sử yêu cầu" });
+  await expect(panel.getByRole("heading", { name: "Đã đăng công khai" })).toBeVisible();
+  await history.getByText(/Lịch sử yêu cầu WordPress/).click();
   const publicJob = history.locator(".publication-job").filter({ has: page.getByRole("heading", { name: "Xuất bản", exact: true }) });
   await expect(publicJob.getByText("Hoàn tất", { exact: true })).toBeVisible();
   const { items } = await (await page.request.get(publications, { headers })).json();
@@ -766,7 +775,7 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
 for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-reviewer", "disconnected", "stale", "review-only"]) {
   test(`newsroom draft approval: ${scenario}`, async ({ page }) => {
     const asReviewer = scenario === "review-only" || scenario === "blocked-reviewer";
-    const account = { username: `draft_${scenario.replace("-", "_")}_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
+    const account = { username: `draft_${scenario.slice(0, 6)}_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
     expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
     expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
     const room = await (await page.request.post("/api/newsrooms", {
@@ -819,13 +828,13 @@ for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-revie
         await approve.click();
         await internal.getByRole("button", { name: "Vẫn duyệt nội bộ" }).click();
         await expect(panel.getByText("Đã duyệt nội bộ, còn mục cần xử lý")).toBeVisible();
-        await expect(panel.getByRole("button", { name: "Lập yêu cầu WordPress" })).toBeDisabled();
+        await expect(panel.getByRole("button", { name: "Xem lại trước khi đăng" })).toHaveCount(0);
         await expect(approve).toBeDisabled();
         await page.reload();
         await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
         await expect(panel.getByText("Đã duyệt nội bộ, còn mục cần xử lý")).toBeVisible();
         await panel.getByText("Lịch sử quyết định", { exact: true }).click();
-        await expect(panel.getByText(/Duyệt nội bộ: Đã kiểm tra báo cáo mẫu/)).toBeVisible();
+        await expect(panel.getByText(/Duyệt nội bộ\): Đã kiểm tra báo cáo mẫu/)).toBeVisible();
       }
       expect(await getJobs()).toHaveLength(0);
       return;
@@ -849,7 +858,7 @@ for (const scenario of ["invalid-schema", "uncertain", "blocked", "blocked-revie
     await expect(panel.getByText("Nội dung đã được duyệt cho bản hiện tại.")).toBeVisible();
     if (scenario === "uncertain") {
       await expect(panel.getByText(/Chưa rõ kết quả gửi bản nháp/)).toBeVisible();
-      await expect(panel.getByRole("button", { name: "Lập yêu cầu WordPress" })).toBeDisabled();
+      await expect(panel.getByRole("button", { name: "Xem lại trước khi đăng" })).toHaveCount(0);
       await panel.getByRole("button", { name: "Đối soát kết quả (chỉ đọc)" }).click();
       await expect(panel.getByText("Đã gửi bản nháp WordPress.")).toBeVisible();
       const jobs = await getJobs();

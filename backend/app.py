@@ -99,7 +99,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                 return save_raw_html(sid, body, store.path.parent / (store.path.stem + '-raw'))
 
         store.research_client.fetcher.save_raw_html = save_local_html
-    wordpress = WordPressConnection(wordpress_config, wordpress_transport)
+    wordpress = WordPressConnection(wordpress_config, wordpress_transport, store=store)
     n5 = N5API(store, wordpress, ai_client)
     store.n5.recover()
     brand_profiles = BrandProfilesAPI(store, brief_client if brief_client is not None else ai_client)
@@ -138,12 +138,17 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
         async def worker():
             while True:
                 await asyncio.sleep(tick_seconds)
-                await asyncio.to_thread(app.state.tick)
+                if shared_queue is not None:
+                    try:
+                        await asyncio.to_thread(shared_queue.reclaim_expired)
+                    except Exception:
+                        record_workflow_error({"code": "ai_queue_reclaim_failed"})
+                await asyncio.to_thread(app.state.tick, non_blocking=True)
                 for newsroom_id, tenant in newsroom_services.active_items():
                     try:
                         await asyncio.to_thread(newsroom_services.run_background, newsroom_id, tenant, tenant.tick,
                                                 on_failure=record_workflow_error, newsroom_id=newsroom_id,
-                                                membership=newsrooms.membership)
+                                                membership=newsrooms.membership, non_blocking=True)
                     except Exception:
                         record_workflow_error({"code": "newsroom_worker_failed"})
 
@@ -183,10 +188,10 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
     app.state.store = store
     app.state.auth = auth
 
-    def workspace_tick(*, on_failure=record_workflow_error, newsroom_id=None, membership=None):
+    def workspace_tick(*, on_failure=record_workflow_error, newsroom_id=None, membership=None, non_blocking=False):
         purge_expired_notes(store)
         queue_next(store, api_handlers.articles, ai_client, ACTIVE)
-        tick(store, ai_client, on_failure=on_failure, newsroom_id=newsroom_id, membership=membership)
+        tick(store, ai_client, on_failure=on_failure, newsroom_id=newsroom_id, membership=membership, non_blocking=non_blocking)
 
     app.state.tick = workspace_tick
     app.state.ai_queue = shared_queue
@@ -291,7 +296,7 @@ def create_app(data_file=".local/workspace.sqlite3", ai_client=None, tick_second
                     newsroom_id = request.headers.get("X-Folio-Newsroom")
                     if not newsroom_id and re.fullmatch(r"/api/articles/[^/]+/preview", request.url.path):
                         newsroom_id = request.query_params.get("newsroom")
-                    if request.url.path == "/api/wordpress/callback" and not newsroom_id:
+                    if request.url.path in ("/api/wordpress/callback", "/api/wordpress/site-callback") and not newsroom_id:
                         newsroom_id = request.cookies.get("folio_oauth_newsroom")
                     if newsroom_id and not request.url.path.startswith(("/api/auth/", "/api/newsrooms", "/api/admin/", "/api/operations")):
                         membership = await asyncio.to_thread(newsrooms.membership, user["username"], newsroom_id)

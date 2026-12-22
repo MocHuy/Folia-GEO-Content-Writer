@@ -78,6 +78,12 @@
   font-size: 12px;
   line-height: 1.45;
 }
+.evidence-inspector .evidence-premise-label {
+  margin: 8px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
 
 .evidence-inspector .evidence-badge {
   padding: 2px 8px;
@@ -138,19 +144,111 @@
   border-radius: 8px;
   background: var(--paper);
 }
-.evidence-inspector .claim-filters button {
+.evidence-inspector .claim-filter-slot {
+  position: relative;
+  min-width: 0;
+}
+.evidence-inspector .claim-filter-slot > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
   padding: 4px 8px;
   min-height: 30px;
   min-width: 0;
-  border-color: transparent;
+  border: 1px solid transparent;
   border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
   font-size: 12px;
+  cursor: pointer;
 }
-.evidence-inspector .claim-filters button[aria-pressed="true"] {
+.evidence-inspector .claim-filter-slot > button[aria-pressed="true"] {
   border-color: var(--accent-border);
   background: var(--accent-pale);
   color: var(--accent-ink);
 }
+.evidence-inspector .claim-filter-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.evidence-inspector .claim-filter-caret {
+  flex: none;
+  transition: transform 0.16s ease;
+}
+.evidence-inspector .claim-filter-caret.is-open {
+  transform: rotate(180deg);
+}
+.evidence-inspector .claim-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 25;
+  min-width: 196px;
+  width: max-content;
+  max-width: 240px;
+  padding: 4px;
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.evidence-inspector .claim-filter-menu.is-right {
+  left: auto;
+  right: 0;
+}
+.evidence-inspector .claim-filter-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.evidence-inspector .claim-filter-menu button:hover:not(:disabled),
+.evidence-inspector .claim-filter-menu button:focus-visible {
+  background: var(--paper-warm);
+  outline: none;
+}
+.evidence-inspector .claim-filter-menu button.is-active {
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.evidence-inspector .claim-filter-menu strong {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.evidence-inspector .claim-filter-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.evidence-inspector .claim-filter-opt .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+.evidence-inspector .claim-filter-opt .dot.supported { background: var(--green); }
+.evidence-inspector .claim-filter-opt .dot.accepted { background: var(--muted); }
+.evidence-inspector .claim-filter-opt .dot.unresolved { background: var(--amber); }
+.evidence-inspector .claim-filter-opt .dot.contradicted { background: var(--red); }
 .evidence-inspector button:disabled { opacity: .5; }
 
 .evidence-inspector .evidence-claim-toolbar {

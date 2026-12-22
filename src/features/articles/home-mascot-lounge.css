@@ -1,0 +1,618 @@
+/* Unified framed interactive living lounge for the 7 Folia mascots on Workspace Home */
+
+.mascot-lounge {
+  position: relative;
+  margin-top: clamp(14px, 2.4vh, 24px);
+  padding: 10px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px -20px color-mix(in srgb, var(--ink) 16%, transparent);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.mascot-lounge-corner-controls {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mascot-lounge-ctrl {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.65;
+  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.mascot-lounge-ctrl:hover,
+.mascot-lounge-ctrl[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--line);
+  background: var(--paper-warm);
+  color: var(--ink);
+}
+
+.mascot-lounge-ctrl:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Smoothly collapses to 0 when quiet and expands below the 7 mascots when speaking */
+.mascot-lounge-bubble-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease;
+}
+
+.mascot-lounge-bubble-wrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.mascot-lounge-bubble-inner {
+  overflow: hidden;
+}
+
+.mascot-lounge-bubble-zone {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 11px 6px 2px;
+  box-sizing: border-box;
+}
+
+.mascot-lounge-bubble {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  max-width: min(100%, 520px);
+  padding: 8px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 8px 18px -14px color-mix(in srgb, var(--ink) 24%, transparent);
+  animation: lounge-bubble-in 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) both;
+}
+
+.mascot-lounge-bubble.is-left {
+  margin-right: auto;
+}
+
+.mascot-lounge-bubble.is-right {
+  margin-left: auto;
+}
+
+.mascot-lounge-bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+.mascot-lounge-bubble-who {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.mascot-lounge-bubble-who strong {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.mascot-lounge-bubble-to {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.mascot-lounge-bubble-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mascot-lounge-bubble-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 21px;
+  padding: 0 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-pale);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.mascot-lounge-bubble-cta:hover {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.mascot-lounge-bubble-tail {
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border-left: 1px solid var(--accent-border);
+  border-top: 1px solid var(--accent-border);
+  border-top-left-radius: 2px;
+  background: var(--paper);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.mascot-lounge-bubble.is-col-0 .mascot-lounge-bubble-tail { left: 36px; }
+.mascot-lounge-bubble.is-col-1 .mascot-lounge-bubble-tail { left: min(116px, calc(100% - 28px)); }
+.mascot-lounge-bubble.is-col-2 .mascot-lounge-bubble-tail { left: 34%; }
+.mascot-lounge-bubble.is-col-3 .mascot-lounge-bubble-tail { left: 50%; }
+.mascot-lounge-bubble.is-col-4 .mascot-lounge-bubble-tail { left: 66%; }
+.mascot-lounge-bubble.is-col-5 .mascot-lounge-bubble-tail { left: max(28px, calc(100% - 116px)); }
+.mascot-lounge-bubble.is-col-6 .mascot-lounge-bubble-tail { left: calc(100% - 36px); }
+
+@keyframes lounge-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 7 mascot lineup directly at the top of the card */
+.mascot-lounge-crew {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 6px 0 0;
+  list-style: none;
+  align-items: end;
+}
+
+.mascot-lounge-slot {
+  --crew-duration: 3.1s;
+  --crew-delay: calc(var(--crew-index, 0) * -0.44s);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 6px 3px 5px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.22s ease;
+}
+
+.mascot-lounge-slot:nth-child(2n) {
+  --crew-duration: 3.45s;
+}
+
+.mascot-lounge-slot:nth-child(3n) {
+  --crew-duration: 2.9s;
+}
+
+.mascot-lounge-slot:hover {
+  background: var(--paper);
+}
+
+.mascot-lounge-slot.is-speaking {
+  background: color-mix(in srgb, var(--accent-pale) 65%, transparent);
+}
+
+.mascot-lounge-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 60px;
+  margin-bottom: 4px;
+  perspective: 220px;
+}
+
+.mascot-lounge-bob {
+  position: relative;
+  display: grid;
+  place-items: center;
+  transform-origin: 50% 88%;
+  will-change: transform;
+  animation: lounge-idle-sway var(--crew-duration) ease-in-out var(--crew-delay) infinite;
+}
+
+.mascot-lounge-avatar .agent-mascot-ground {
+  display: none;
+}
+
+.mascot-lounge-shadow {
+  position: absolute;
+  bottom: 2px;
+  width: 32px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  pointer-events: none;
+  animation: lounge-idle-shadow var(--crew-duration) ease-in-out var(--crew-delay) infinite;
+}
+
+/* Turning head and gaze toward neighbor or user */
+.mascot-lounge-slot.is-look-right .mascot-lounge-avatar {
+  --mascot-yaw: 22deg;
+  --mascot-roll: 4deg;
+  --mascot-eye-x: 4px;
+}
+
+.mascot-lounge-slot.is-look-left .mascot-lounge-avatar {
+  --mascot-yaw: -22deg;
+  --mascot-roll: -4deg;
+  --mascot-eye-x: -4px;
+}
+
+.mascot-lounge-slot.is-look-user .mascot-lounge-avatar {
+  --mascot-pitch: 4deg;
+  --mascot-yaw: 0deg;
+  --mascot-eye-y: -1px;
+}
+
+/* Rhythmic open-and-close mouth chatter while speaking */
+.mascot-lounge-slot.is-speaking .agent-mascot-expression {
+  opacity: 1;
+}
+
+.mascot-lounge-slot.is-speaking .agent-mascot-mouth {
+  animation: lounge-mouth-talk 0.36s ease-in-out infinite;
+}
+
+.mascot-lounge-slot.is-speaking .agent-mascot[data-character="check"] .agent-mascot-mouth {
+  animation-name: lounge-mouth-talk-sm;
+}
+
+.mascot-lounge-slot.is-speaking .agent-mascot[data-character="writer"] .agent-mascot-mouth {
+  animation-name: lounge-mouth-talk-md;
+}
+
+.mascot-lounge-slot.is-speaking.is-pose-cheer .agent-mascot-lids,
+.mascot-lounge-slot.is-speaking.is-pose-blush .agent-mascot-lids {
+  opacity: 1;
+}
+
+.mascot-lounge-slot.is-listening .mascot-lounge-bob {
+  animation: lounge-listen 1.6s ease-in-out infinite;
+}
+
+/* Expressive speaking poses */
+.mascot-lounge-slot.is-pose-talk .mascot-lounge-bob {
+  animation: lounge-talk 1.15s ease-in-out infinite;
+}
+
+.mascot-lounge-slot.is-pose-wave .mascot-lounge-bob {
+  animation: lounge-wave 1.1s ease-in-out infinite;
+}
+
+.mascot-lounge-slot.is-pose-jump .mascot-lounge-bob {
+  animation: lounge-jump 0.92s cubic-bezier(0.3, 0.9, 0.4, 1) infinite;
+}
+
+.mascot-lounge-slot.is-pose-jump .mascot-lounge-shadow {
+  animation: lounge-jump-shadow 0.92s cubic-bezier(0.3, 0.9, 0.4, 1) infinite;
+}
+
+.mascot-lounge-slot.is-pose-cheer .mascot-lounge-bob {
+  animation: lounge-cheer 0.85s ease-in-out infinite;
+}
+
+.mascot-lounge-slot.is-pose-blush .mascot-lounge-bob {
+  animation: lounge-blush 1.2s ease-in-out infinite;
+}
+
+.mascot-lounge-slot.is-pose-peek .mascot-lounge-bob {
+  animation: lounge-peek 1.3s ease-in-out infinite;
+}
+
+.mascot-lounge-slot.is-pose-peek .mascot-lounge-avatar {
+  --mascot-pitch: 12deg;
+  --mascot-eye-y: -4px;
+}
+
+.mascot-lounge-blush {
+  position: absolute;
+  inset: 52% 18% auto;
+  display: flex;
+  justify-content: space-between;
+  height: 8px;
+  pointer-events: none;
+}
+
+.mascot-lounge-blush::before,
+.mascot-lounge-blush::after {
+  content: "";
+  width: 9px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 32%, transparent);
+}
+
+.mascot-lounge-name {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.mascot-lounge-role {
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mascot-lounge-slot.is-speaking .mascot-lounge-name,
+.mascot-lounge-slot:hover .mascot-lounge-name {
+  color: var(--accent-ink);
+}
+
+@keyframes lounge-mouth-talk {
+  0%,
+  100% {
+    transform: scale(0.88, 0.26);
+  }
+  28% {
+    transform: scale(1.06, 0.92);
+  }
+  52% {
+    transform: scale(0.86, 0.4);
+  }
+  78% {
+    transform: scale(1.12, 1.04);
+  }
+}
+
+@keyframes lounge-mouth-talk-sm {
+  0%,
+  100% {
+    transform: scale(0.62, 0.22);
+  }
+  30% {
+    transform: scale(0.76, 0.68);
+  }
+  55% {
+    transform: scale(0.64, 0.34);
+  }
+  80% {
+    transform: scale(0.8, 0.78);
+  }
+}
+
+@keyframes lounge-mouth-talk-md {
+  0%,
+  100% {
+    transform: scale(0.74, 0.24);
+  }
+  30% {
+    transform: scale(0.88, 0.78);
+  }
+  55% {
+    transform: scale(0.76, 0.38);
+  }
+  80% {
+    transform: scale(0.94, 0.9);
+  }
+}
+
+@keyframes lounge-idle-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotateZ(-4.5deg) rotateY(-8deg);
+  }
+  25% {
+    transform: translateY(-4px) rotateZ(0deg) rotateY(0deg) scale(0.98, 1.03);
+  }
+  50% {
+    transform: translateY(0) rotateZ(4.5deg) rotateY(8deg);
+  }
+  75% {
+    transform: translateY(-4px) rotateZ(0deg) rotateY(0deg) scale(0.98, 1.03);
+  }
+}
+
+@keyframes lounge-idle-shadow {
+  0%,
+  50%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.85;
+  }
+  25%,
+  75% {
+    transform: scaleX(0.8);
+    opacity: 0.52;
+  }
+}
+
+@keyframes lounge-talk {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  35% {
+    transform: translateY(-4px) scale(0.97, 1.04);
+  }
+  70% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+}
+
+@keyframes lounge-wave {
+  0%,
+  100% {
+    transform: translateY(0) rotateZ(0deg);
+  }
+  25% {
+    transform: translateY(-5px) rotateZ(-8deg);
+  }
+  65% {
+    transform: translateY(-3px) rotateZ(8deg);
+  }
+}
+
+@keyframes lounge-jump {
+  0%,
+  100% {
+    transform: translateY(0) scale(1.06, 0.92);
+  }
+  18% {
+    transform: translateY(2px) scale(1.09, 0.88);
+  }
+  48% {
+    transform: translateY(-14px) rotateZ(-8deg) scale(0.94, 1.08);
+  }
+  66% {
+    transform: translateY(-10px) rotateZ(8deg) scale(0.96, 1.05);
+  }
+  88% {
+    transform: translateY(1px) scale(1.06, 0.93);
+  }
+}
+
+@keyframes lounge-jump-shadow {
+  0%,
+  100% {
+    transform: scaleX(1.08);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scaleX(0.55);
+    opacity: 0.3;
+  }
+}
+
+@keyframes lounge-cheer {
+  0%,
+  100% {
+    transform: translateY(0) rotateZ(0deg);
+  }
+  25% {
+    transform: translateY(-7px) rotateZ(-7deg) scale(0.97, 1.05);
+  }
+  50% {
+    transform: translateY(0) rotateZ(0deg) scale(1.04, 0.95);
+  }
+  75% {
+    transform: translateY(-6px) rotateZ(7deg) scale(0.97, 1.05);
+  }
+}
+
+@keyframes lounge-blush {
+  0%,
+  100% {
+    transform: translateY(0) rotateZ(-5deg);
+  }
+  50% {
+    transform: translateY(-2px) rotateZ(5deg);
+  }
+}
+
+@keyframes lounge-peek {
+  0%,
+  100% {
+    transform: translateY(-2px) scale(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+
+@keyframes lounge-listen {
+  0%,
+  100% {
+    transform: translateY(0) rotateZ(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotateZ(3deg);
+  }
+}
+
+@media (max-width: 720px) {
+  .mascot-lounge-crew {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 4px;
+    padding-top: 22px;
+  }
+
+  .mascot-lounge-bubble-zone {
+    padding: 10px 2px 2px;
+  }
+
+  .mascot-lounge-bubble-tail {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-lounge-bubble-wrap,
+  .mascot-lounge-bob,
+  .mascot-lounge-shadow,
+  .mascot-lounge-bubble,
+  .mascot-lounge-slot.is-speaking .agent-mascot-mouth {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Shared-element flight overlay from Home lounge to ArticleWorkflow left rail */
+.mascot-flight-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.mascot-flight-item {
+  position: fixed;
+  margin: 0;
+  object-fit: contain;
+  transform-origin: 50% 50%;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--ink) 22%, transparent));
+}
+
+:root[data-mascot-flight="active"] .mascot-lounge-avatar,
+:root[data-mascot-flight="active"] .article-desk-rail .agent-mascot:not([data-flight-landed="true"]) {
+  opacity: 0;
+}

@@ -22,6 +22,11 @@
   padding-bottom: 16px;
 }
 
+.app-shell.has-sidebar .main-content:has(.newsroom-articles-list) {
+  padding-top: 0;
+  padding-bottom: 16px;
+}
+
 .app-shell.has-sidebar .main-content.page-detail {
   padding: 12px clamp(14px, 2.2vw, 28px) 36px;
 }
@@ -258,6 +263,7 @@ html:has(.main-content.page-detail .article-desk-grid) {
 
 /* Vertical nav list */
 .ws-sidebar-nav {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -265,6 +271,25 @@ html:has(.main-content.page-detail .article-desk-grid) {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.ws-nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-pale);
+  pointer-events: none;
+}
+
+.ws-nav-indicator[data-animated="true"] {
+  transition:
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ws-nav-section {
@@ -317,6 +342,8 @@ html:has(.main-content.page-detail .article-desk-grid) {
 }
 
 .ws-nav-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -332,11 +359,13 @@ html:has(.main-content.page-detail .article-desk-grid) {
   font-weight: 500;
   text-align: left;
   cursor: pointer;
+  transition: color 0.18s ease, background-color 0.15s ease;
 }
 
 .ws-nav-item svg {
   color: var(--muted);
   flex-shrink: 0;
+  transition: color 0.18s ease;
 }
 
 .ws-nav-item>span:first-of-type {
@@ -358,7 +387,94 @@ html:has(.main-content.page-detail .article-desk-grid) {
   font-weight: 600;
 }
 
+.ws-sidebar-nav.has-sliding-indicator .ws-nav-item.is-active,
+.ws-sidebar-nav.has-sliding-indicator .ws-nav-item.is-active:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-nav-indicator[data-animated="true"] {
+    transition: none;
+  }
+}
+
 .ws-nav-item.is-active svg {
+  color: var(--accent-ink);
+}
+
+.ws-nav-item.is-parent {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.ws-nav-item.is-parent svg {
+  color: var(--accent-ink);
+}
+
+.ws-nav-children-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.ws-nav-children-wrap.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ws-nav-children-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ws-nav-children {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 4px 17px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  transform: translateY(-6px);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ws-nav-children-wrap.is-open .ws-nav-children {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-nav-children-wrap,
+  .ws-nav-children {
+    transition: none;
+  }
+}
+
+.ws-nav-item.ws-nav-subitem {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ws-nav-item.ws-nav-subitem:hover {
+  color: var(--ink);
+}
+
+.ws-nav-item.ws-nav-subitem.is-active {
+  color: var(--accent-ink);
+}
+
+.ws-nav-count.is-zero {
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.72;
+}
+
+.ws-nav-count.is-running {
+  background: var(--accent-pale);
   color: var(--accent-ink);
 }
 
@@ -701,7 +817,7 @@ html:has(.main-content.page-detail .article-desk-grid) {
     pointer-events: none;
     transform: translateX(-6px);
   }
-  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) :is(.ws-nav-label, .ws-nav-label-row, .ws-nav-questions-copy, .ws-gs-row, .ws-gs-bar, .ws-brand-btn .brand-name) { display: none; }
+  .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) :is(.ws-nav-label, .ws-nav-label-row, .ws-nav-children-wrap, .ws-nav-questions-copy, .ws-gs-row, .ws-gs-bar, .ws-brand-btn .brand-name) { display: none; }
   .ws-sidebar[data-compact="true"][data-expanded="false"]:not(:has([aria-expanded="true"])) .ws-sidebar-pinbar {
     position: absolute;
     right: 12px;

@@ -459,3 +459,118 @@ def test_create_new_calendar_same_start_date_after_previous_calendar_deleted(tmp
         third_plan = next(p for p in store.state['contentCalendars'] if p['id'] == third['id'])
         shift_calendar_window(store.state, third_plan, date(2026, 12, 22))
     assert third_plan['startDate'] == '2026-12-22'
+
+
+def test_default_publish_time_plus_5h_today_and_midnight_later(tmp_path):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from backend.api.prompt_dedup import PromptDedupAPI
+    from backend.domains.editorial.content_calendar import (
+        default_planned_time,
+        save_calendar,
+        schedule_article,
+    )
+
+    tz = ZoneInfo('Asia/Ho_Chi_Minh')
+    now_13 = datetime(2026, 12, 22, 13, 0, tzinfo=tz)
+    assert default_planned_time(date(2026, 12, 22), now_13) == '18:00'
+    assert default_planned_time(date(2026, 12, 23), now_13) == '00:00'
+    now_late = datetime(2026, 12, 22, 20, 30, tzinfo=tz)
+    assert default_planned_time(date(2026, 12, 22), now_late) == '23:59'
+
+    path = tmp_path / 'publish-time.sqlite3'
+    store = Store(path, initial_state={**eval_calendar.TEMPLATE, 'sources': []})
+    prompt_input = json.loads((eval_calendar.FIXTURE_DIR / 'prompt-set.json').read_text(encoding='utf-8'))
+    key = PromptDedupAPI(store).import_input(prompt_input)['key']
+
+    plan = save_calendar(
+        store,
+        {'promptSetKey': key, 'startDate': '2026-12-22', 'engine': 'demo'},
+        'writer',
+        not_before=date(2026, 12, 22),
+        now_local=now_13,
+    )
+    assert plan['items'][0]['plannedFor'] == '2026-12-22'
+    assert plan['items'][0]['plannedTime'] == '18:00'
+    assert all(item['plannedTime'] == '00:00' for item in plan['items'][1:])
+
+    first_article = store.state['articles'][0]['id']
+    second_article = store.state['articles'][1]['id']
+    created = schedule_article(
+        store,
+        first_article,
+        {'mode': 'new', 'plannedFor': '2026-12-22'},
+        'writer',
+        {'researching', 'writing', 'checking'},
+        not_before=date(2026, 12, 22),
+        now_local=now_13,
+    )
+    assert created['article']['scheduledPublish']['plannedFor'] == '2026-12-22'
+    assert created['article']['scheduledPublish']['plannedTime'] == '18:00'
+    manual_cal_id = created['calendar']['id']
+    assert created['calendar']['origin'] == 'manual'
+
+    attached = schedule_article(
+        store,
+        second_article,
+        {'mode': 'existing', 'calendarId': manual_cal_id, 'plannedFor': '2026-12-24'},
+        'writer',
+        {'researching', 'writing', 'checking'},
+        not_before=date(2026, 12, 22),
+        now_local=now_13,
+    )
+    assert attached['article']['scheduledPublish']['plannedTime'] == '00:00'
+    assert len(attached['calendar']['items']) == 2
+
+    cleared = schedule_article(
+        store,
+        second_article,
+        {'mode': 'clear'},
+        'writer',
+        {'researching', 'writing', 'checking'},
+        not_before=date(2026, 12, 22),
+        now_local=now_13,
+    )
+    assert 'scheduledPublish' not in cleared['article']
+
+
+def test_stop_all_and_delete_calendar_guardrail(tmp_path):
+    from backend.api.errors import ApiError
+    from backend.api.prompt_dedup import PromptDedupAPI
+    from backend.domains.editorial.content_calendar import (
+        delete_calendar,
+        queue_next,
+        save_calendar,
+        start_calendar,
+        stop_calendar,
+    )
+    from backend.api.articles import ArticleAPI
+    from backend.core.runtime import ACTIVE
+    import pytest
+
+    path = tmp_path / 'stop-delete-calendar.sqlite3'
+    store = Store(path, initial_state={**eval_calendar.TEMPLATE, 'articles': [], 'sources': []})
+    prompt_input = json.loads((eval_calendar.FIXTURE_DIR / 'prompt-set.json').read_text(encoding='utf-8'))
+    key = PromptDedupAPI(store).import_input(prompt_input)['key']
+    plan = save_calendar(store, {'promptSetKey': key, 'startDate': '2026-12-23', 'engine': 'demo'}, 'writer')
+    start_calendar(store, plan['id'], 'writer', None)
+    queue_next(store, ArticleAPI(store, None), None, ACTIVE)
+    assert len(store.state['articles']) == 1
+
+    # Cannot delete while calendar is still running / has queued items
+    with pytest.raises(ApiError) as err:
+        delete_calendar(store, plan['id'], ACTIVE)
+    assert err.value.status == 409
+
+    # Stop all articles in the calendar
+    stopped = stop_calendar(store, plan['id'], ACTIVE)
+    assert stopped['status'] == 'cancelled'
+    assert all(item['status'] == 'cancelled' for item in stopped['items'])
+    assert store.state['articles'][0]['status'] == 'failed'
+
+    # Now delete succeeds and detaches calendar references from existing articles
+    deleted = delete_calendar(store, plan['id'], ACTIVE)
+    assert deleted == {'ok': True, 'deletedId': plan['id']}
+    assert store.state['contentCalendars'] == []
+    assert 'calendarId' not in store.state['articles'][0]
+    assert 'scheduledPublish' not in store.state['articles'][0]

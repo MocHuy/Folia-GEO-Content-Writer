@@ -60,7 +60,7 @@ def test_workspace_summary_shrinks_payload_and_supports_etag_304(tmp_path):
         assert first["claims"] == []
         assert first["trace"] == []
         assert first["sectionCount"] == 6
-        assert first["claimSummary"] == {"total": 25, "supported": 25, "unverifiable": 0, "contradicted": 0}
+        assert first["claimSummary"] == {"total": 25, "supported": 25, "accepted": 0, "unverifiable": 0, "contradicted": 0}
         assert first["traceCount"] == 40
 
         # Conditional GET with ETag returns 304 Not Modified (0 bytes)

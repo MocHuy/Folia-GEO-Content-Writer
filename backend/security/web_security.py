@@ -55,7 +55,7 @@ class WebSecurity:
                 value = normalized_origin(origin)
                 parsed = urlsplit(value)
                 local = (not self.public_origin and parsed.hostname in {'localhost', '127.0.0.1', '::1'}
-                         and parsed.port in (5173, 5174, 3001, 3002, request.url.port))
+                         and parsed.port in (5174, 3001, 3002, request.url.port))
                 if value not in allowed_origins and not local:
                     raise ValueError('outside configured origins')
             except ValueError:

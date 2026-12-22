@@ -13,6 +13,7 @@ import {
 import NewsroomOnboarding from "./NewsroomOnboarding";
 import Activity from "./Activity";
 import { useDrawerContent, useMobileDrawerFocus, useMobileViewport } from "./useMobileDrawer";
+import { useSlidingIndicator } from "../../components/useSlidingIndicator";
 import { ManageNewsroomMembers, NewsroomMembers } from "../newsrooms/members/NewsroomMembers";
 import ArticleComposer from "../articles/ArticleComposer";
 import { ContentCalendar } from "../articles/ContentCalendar";
@@ -59,6 +60,9 @@ export default function WorkspaceHome({
   navigate,
   initialCalendarId,
   onProfileOpenChange,
+  calendarCount = 0,
+  runningCalendarCount = 0,
+  onOpenCalendarList,
 }: {
   username?: string;
   accountName?: string;
@@ -76,24 +80,49 @@ export default function WorkspaceHome({
   navigate: (hash: string) => void;
   initialCalendarId?: string;
   onProfileOpenChange?: (open: boolean) => void;
+  calendarCount?: number;
+  runningCalendarCount?: number;
+  onOpenCalendarList?: () => void;
 }) {
   const room =
     rooms?.find((item) => item.id === activeRoomId) ??
     rooms?.[0];
   const [overview, setOverview] = useState<{ id: string; data?: Overview }>();
-  const [drawer, setDrawer] = useState<"profile" | "activity" | "calendar" | null>(() => initialCalendarId ? "calendar" : null);
+  const [drawer, setDrawer] = useState<"suggestions" | "profile" | "activity" | "calendar" | null>(() => initialCalendarId ? "calendar" : null);
+  const [leftDrawerInner, setLeftDrawerInner] = useState<HTMLDivElement | null>(null);
   const [calendarView, setCalendarView] = useState<{ roomId: string; planId: string; reviewing: boolean }>();
   const activeCalendar = calendarView?.roomId === room?.id ? calendarView : undefined;
   const returnToCalendar = () => setCalendarView(view => view && { ...view, reviewing: false });
   const [membersRevision, setMembersRevision] = useState(0);
-  const shownDrawer = useDrawerContent(drawer);
+  const rightDrawer = drawer === "suggestions" ? null : drawer;
+  const shownDrawer = useDrawerContent(rightDrawer);
   const mobile = useMobileViewport();
   const closeDrawer = () => { returnToCalendar(); setDrawer(null); };
-  const mobileFocus = useMobileDrawerFocus(mobile && drawer !== null, closeDrawer);
+  const rightMobileFocus = useMobileDrawerFocus(mobile && rightDrawer !== null, closeDrawer);
+  const leftMobileFocus = useMobileDrawerFocus(mobile && drawer === "suggestions", closeDrawer);
+  const suggestionsOpen = drawer === "suggestions";
   const profileOpen = drawer === "profile";
   const activityOpen = drawer === "activity" || drawer === "calendar";
+  const anyDrawerOpen = suggestionsOpen || profileOpen || activityOpen;
+  const activityTabIndicator = useSlidingIndicator<HTMLDivElement>(
+    "button.is-active",
+    [shownDrawer, activityOpen, room?.id],
+  );
   const activityControls = (!!room && room.role !== "reviewer") && (
-    <div className="home-activity-scope" role="group" aria-label="Nội dung bảng bên phải">
+    <div
+      ref={activityTabIndicator.containerRef}
+      className={`home-activity-scope${activityTabIndicator.visible ? " has-sliding-indicator" : ""}`}
+      role="group"
+      aria-label="Nội dung bảng bên phải"
+    >
+      {activityTabIndicator.visible && (
+        <span
+          className="sliding-indicator"
+          data-animated={activityTabIndicator.animated ? "true" : "false"}
+          style={activityTabIndicator.style}
+          aria-hidden="true"
+        />
+      )}
       <button type="button" className={shownDrawer === "activity" ? "is-active" : undefined}
         aria-pressed={shownDrawer === "activity"} onClick={() => { returnToCalendar(); setDrawer("activity"); }}>Tất cả</button>
       <button type="button" className={shownDrawer === "calendar" ? "is-active" : undefined}
@@ -187,7 +216,31 @@ export default function WorkspaceHome({
             </div>
           </header>
 
-          <div className={`workspace-home-stage${profileOpen || activityOpen ? " is-drawer-open" : ""}`}>
+          <div className={`workspace-home-stage${anyDrawerOpen ? " is-drawer-open" : ""}`}>
+            <div
+              ref={(element) => { leftMobileFocus.panel.current = element; }}
+              role={mobile ? "dialog" : undefined}
+              aria-modal={mobile && suggestionsOpen ? true : undefined}
+              aria-label={mobile ? "Gợi ý chủ đề" : undefined}
+              onKeyDown={leftMobileFocus.onKeyDown}
+              className={`workspace-home-drawer is-left${suggestionsOpen ? " is-open" : ""}`}
+              inert={!suggestionsOpen}
+            >
+              <div className="workspace-home-drawer-toolbar">
+                <strong>Gợi ý chủ đề</strong>
+                <button
+                  type="button"
+                  className="icon-button"
+                  data-drawer-close
+                  aria-label="Đóng gợi ý chủ đề"
+                  onClick={closeDrawer}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <div ref={setLeftDrawerInner} className="workspace-home-drawer-inner" />
+            </div>
+
             <div className="workspace-home-composer-col">
               <div className="workspace-home-writing">
               {canCreateInSelected ? (
@@ -198,7 +251,22 @@ export default function WorkspaceHome({
                     connected={workspaceConnected}
                     newsroomId={room.id}
                     embedded
+                    displayName={displayName}
+                    role={room.role}
+                    activeDrawer={drawer}
+                    brandVoice={brand?.voice}
+                    brandAudience={brand?.audience}
+                    sourceCount={brand?.sourceCount ?? workspace.sourceMembershipCount ?? workspace.sources.length}
+                    calendarCount={calendarCount}
+                    runningCalendarCount={runningCalendarCount}
+                    suggestionsOpen={suggestionsOpen}
+                    suggestionsPortal={leftDrawerInner}
+                    onToggleSuggestions={() => setDrawer(suggestionsOpen ? null : "suggestions")}
+                    onCloseSuggestions={closeDrawer}
+                    mobileViewport={mobile}
                     onCreated={onArticleCreated}
+                    onOpenArticle={(articleId) => navigate(`newsrooms/${room.id}/articles/${articleId}`)}
+                    onOpenCalendarList={onOpenCalendarList}
                     onOpenSources={() => navigate(`newsrooms/${room.id}/knowledge`)}
                     onOpenQuestions={() => navigate(`newsrooms/${room.id}/prompt-dedup`)}
                     onOpenCalendar={() => setDrawer("calendar")}
@@ -231,11 +299,11 @@ export default function WorkspaceHome({
             <div className={`workspace-home-drawer-backdrop${drawer ? " is-open" : ""}`}
               aria-hidden="true" onMouseDown={event => event.preventDefault()} onClick={closeDrawer} />
             <div
-              ref={element => { mobileFocus.panel.current = element; }}
+              ref={element => { rightMobileFocus.panel.current = element; }}
               role={mobile ? "dialog" : undefined}
-              aria-modal={mobile && drawer ? true : undefined}
+              aria-modal={mobile && rightDrawer ? true : undefined}
               aria-label={mobile ? (shownDrawer === "profile" ? "Hồ sơ tòa soạn" : "Hoạt động") : undefined}
-              onKeyDown={mobileFocus.onKeyDown}
+              onKeyDown={rightMobileFocus.onKeyDown}
               className={`workspace-home-drawer${profileOpen || activityOpen ? " is-open" : ""}${shownDrawer === "calendar" ? " is-calendar" : ""}`}
               inert={!profileOpen && !activityOpen}
             >
@@ -264,7 +332,8 @@ export default function WorkspaceHome({
                         <CalendarTopicPage key={`${room.id}:${activeCalendar.planId}`} compact
                           planId={activeCalendar.planId} newsroomId={room.id} canEdit={canCreateInSelected}
                           aiConfigured={workspace.mode === "ai-enabled"} connected={workspaceConnected}
-                          onCancel={returnToCalendar} onOpenArticle={id => navigate(`newsrooms/${room.id}/articles/${id}`)} />
+                          onCancel={returnToCalendar} onOpenArticle={id => navigate(`newsrooms/${room.id}/articles/${id}`)}
+                          onStarted={onOpenCalendarList} />
                       ) : (
                         <ContentCalendar key={room.id} newsroomId={room.id} initialPlanId={activeCalendar?.planId ?? initialCalendarId}
                           aiConfigured={workspace.mode === "ai-enabled"}

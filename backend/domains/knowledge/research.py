@@ -267,7 +267,7 @@ class ResearchService:
                  reason=report['reason'], sourceCredibility=report)
         return rerank_pool(result, reports)
 
-    def retrieve(self, sources, query, brand=None, top_k=16, max_sources=8, *, questions=None, client=None, intent='informational', on_event=None, retrieval_query=None, priority_source_ids=None):
+    def retrieve(self, sources, query, brand=None, top_k=16, max_sources=8, *, questions=None, client=None, intent='informational', on_event=None, retrieval_query=None, priority_source_ids=None, keywords=()):
         """Tenant-bound ingestion retrieval. Unbound callers use a private transient index."""
         from .hybrid import retrieve
         scope = getattr(self.store, 'newsroom_id', 'default')
@@ -295,6 +295,13 @@ class ResearchService:
         pools = []
         for question in objectives:
             q_lookup = retrieval_query if (retrieval_query and len(objectives) == 1) else question
+            if keywords:
+                kw_extra = [
+                    k.strip() for k in keywords
+                    if isinstance(k, str) and k.strip() and k.strip().casefold() not in q_lookup.casefold()
+                ]
+                if kw_extra:
+                    q_lookup = (q_lookup + ' ' + ' '.join(kw_extra[:4]))[:450]
             pool = retrieve(sources, q_lookup, brand, per_q_k, per_q_sources, db_path=self.store)
             # Guarantee freshly fetched pages from this search run are evaluated by Bé Bắp
             # instead of being buried unseen behind dozens of older newsroom sources.
@@ -492,7 +499,7 @@ class ResearchService:
                 chunk['effectiveTrustTier'] = source['effectiveTrustTier']
 
     def search_topic(self, topic, prompts=(), *, on_page=None, queries=None,
-                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational', allow_discovery=True, source_filter=None, skip_brand_queries=False):
+                     translate=None, max_searches=20, time_budget=600, client=None, library_sources=(), on_event=None, checkpoint=None, on_selection=None, brand=None, intent='informational', allow_discovery=True, source_filter=None, skip_brand_queries=False, keywords=()):
         from .research_answers import build_queries
         from .source_relation import build_entity_queries
         checkpoint = checkpoint if checkpoint is not None else {}
@@ -657,7 +664,7 @@ class ResearchService:
             return self.retrieve(
                 sources, retrieval_query, brand=brand, questions=questions, client=client,
                 intent=intent, on_event=on_event, retrieval_query=retrieval_hint,
-                priority_source_ids=fresh_ids,
+                priority_source_ids=fresh_ids, keywords=keywords,
             )
         ret_started = time.monotonic()
         result = run_retrieve()
@@ -706,6 +713,8 @@ class ResearchService:
                 break
             before_searches = searches
             fu_started = time.monotonic()
+            pending_new_pages = 0
+            pending_queries = 0
             for index, followup in enumerate(followups):
                 if searches >= max_searches or urls_found >= url_limit or time.monotonic() >= deadline:
                     break
@@ -718,10 +727,25 @@ class ResearchService:
                 result_cap = (max(2, (remaining_urls + 1) // 2)
                               if index + 1 < len(followups) and searches + 1 < max_searches and remaining_urls >= 4
                               else remaining_urls)
+                before_fetched = len(all_sources)
                 if not discover(followup, 'followup', primary, recovery=True, result_cap=result_cap):
                     break
                 attempted.add(followup)
                 queries.append(followup)
+                pending_new_pages += max(0, len(all_sources) - before_fetched)
+                pending_queries += 1
+                is_last = (
+                    index + 1 >= len(followups)
+                    or searches >= max_searches
+                    or urls_found >= url_limit
+                    or time.monotonic() >= deadline
+                )
+                if not is_last and (pending_new_pages == 0 or pending_queries < 2):
+                    continue
+                if pending_new_pages == 0:
+                    continue
+                pending_new_pages = 0
+                pending_queries = 0
                 result = run_retrieve()
                 emit(on_event, 'coverage', 'complete', 'Đã đánh giá bằng chứng sau truy vấn bổ sung.',
                      coverage=result['coverage'], missingQuestions=result['missingQuestions'], searched=searches)

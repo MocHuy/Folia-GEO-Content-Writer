@@ -23,16 +23,19 @@ import BrandMark, { BrandName } from "../../BrandMark";
 import { roleLabels, type Role } from "../../auth";
 import { newsroomDisplayName } from "../../app/newsroomIdentity";
 import type { Newsroom } from "../newsrooms/types";
+import type { Article } from "../../types";
 import ArticleRevisions from "../articles/ArticleRevisions";
 import type { ArticleSidebarState } from "../articles/ArticleDetail";
+import { articleGroup, articleGroupForFilter } from "../articles/state";
 import { InvitationNotifications } from "../newsrooms/members/InvitationNotifications";
 import {
   isBackgroundPromptRunning,
   useBackgroundPromptJob,
 } from "../prompt-generation/backgroundPromptJob";
 import AccountMenu from "./AccountMenu";
-import { readSidebarMode, sidebarIsPinned, sidebarPreferenceKey, type SidebarMode } from "./sidebarMode";
+import { sidebarIsPinned, sidebarPreferenceKey, type SidebarMode } from "./sidebarMode";
 import { useDrawerContent, useMobileDrawerFocus, useMobileViewport } from "./useMobileDrawer";
+import { useSlidingIndicator } from "../../components/useSlidingIndicator";
 import "./sidebar.css";
 
 interface WorkspaceSidebarProps {
@@ -43,6 +46,10 @@ interface WorkspaceSidebarProps {
   activeRoom?: Newsroom;
   activeBrandName?: string;
   activePage: string;
+  articles?: Article[];
+  articleFilter?: string;
+  calendarCount?: number;
+  hasRunningCalendar?: boolean;
   sourceCount?: number;
   reviewBadge?: number;
   setupCompleted?: number;
@@ -56,6 +63,8 @@ interface WorkspaceSidebarProps {
   onSelectRoom: (room: Newsroom) => void;
   onCreateNewsroom: () => void;
   onSelectArticles: () => void;
+  onSelectArticleFilter?: (filter: string) => void;
+  onOpenArticle?: (articleId: string) => void;
   onSelectBrand?: () => void;
   onArticleDocument?: () => void;
   onArticlePublish?: () => void;
@@ -69,6 +78,9 @@ interface WorkspaceSidebarProps {
   onOpenHelp: () => void;
   onLogout: () => void;
   onAcceptInvitation: (room: Newsroom) => void;
+  connected?: boolean;
+  lastSyncedAt?: string;
+  onRetryConnection?: () => void;
 }
 
 export default function WorkspaceSidebar({
@@ -79,6 +91,10 @@ export default function WorkspaceSidebar({
   activeRoom,
   activeBrandName,
   activePage,
+  articles,
+  articleFilter,
+  calendarCount = 0,
+  hasRunningCalendar = false,
   sourceCount,
   reviewBadge,
   setupCompleted,
@@ -92,6 +108,8 @@ export default function WorkspaceSidebar({
   onSelectRoom,
   onCreateNewsroom,
   onSelectArticles,
+  onSelectArticleFilter,
+  onOpenArticle,
   onSelectBrand,
   onArticleDocument,
   onArticlePublish,
@@ -105,29 +123,39 @@ export default function WorkspaceSidebar({
   onOpenHelp,
   onLogout,
   onAcceptInvitation,
+  connected = true,
+  lastSyncedAt,
+  onRetryConnection,
 }: WorkspaceSidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarMode, setSidebarMode] = useState<SidebarMode>(() => readSidebarMode(username));
+  const [sidebarMode, setSidebarMode] = useState<SidebarMode>("auto");
   const [hovered, setHovered] = useState(false);
   const [keyboardFocus, setKeyboardFocus] = useState(false);
-  const pinned = sidebarIsPinned(sidebarMode, !!articleControls);
+  const isCompactArticleView = Boolean(articleControls && articleControls.tab !== "publication");
+  const pinned = sidebarIsPinned(sidebarMode, isCompactArticleView);
   const compact = !pinned;
   const expanded = !compact || hovered || keyboardFocus || switcherOpen;
   const switcherRef = useRef<HTMLDivElement>(null);
   const articleKey = articleControls
-    ? `${articleControls.newsroomId ?? "default"}:${articleControls.articleId}`
+    ? `${articleControls.newsroomId ?? "default"}:${articleControls.articleId}:${articleControls.tab}`
     : null;
 
   useEffect(() => {
-    setSidebarMode(readSidebarMode(username));
+    setSidebarMode("auto");
+    try {
+      localStorage.removeItem(sidebarPreferenceKey(username));
+    } catch {
+      /* Ignore storage errors. */
+    }
   }, [username]);
 
   useEffect(() => {
+    setSidebarMode("auto");
     setHovered(false);
     setKeyboardFocus(false);
     setSwitcherOpen(false);
-  }, [articleKey]);
+  }, [articleKey, activePage]);
 
   const currentRoom = activeRoom ?? rooms[0];
   const promptJob = useBackgroundPromptJob(activeRoom?.id);
@@ -178,8 +206,65 @@ export default function WorkspaceSidebar({
   const accountSubtitle = activeRoom ? switcherTitle : effectiveRoleLabel;
   const articleLabel = userRole === "reviewer" ? "Hàng chờ duyệt" : "Bài viết";
   const articlesActive = activePage === "articles" && !articleControls;
+  const activeArticleGroup = articlesActive && articleFilter ? articleGroupForFilter(articleFilter) : null;
+  const articleList = (articles ?? []).filter((a) => !a.archivedAt);
+  const articleSubTabs: {
+    id: string;
+    group: "drafting" | "approval" | "issues" | "calendar";
+    label: string;
+    count: number;
+    running?: boolean;
+  }[] = [
+    {
+      id: "group_drafting",
+      group: "drafting",
+      label: "Đang soạn",
+      count: articleList.filter((a) => articleGroup(a) === "drafting").length,
+    },
+    {
+      id: "group_approval",
+      group: "approval",
+      label: "Duyệt",
+      count: articleList.filter((a) => articleGroup(a) === "approval").length,
+    },
+    {
+      id: "group_issues",
+      group: "issues",
+      label: "Xử lý",
+      count: articleList.filter((a) => articleGroup(a) === "issues").length,
+    },
+    ...(calendarCount > 0
+      ? [
+          {
+            id: "group_calendar",
+            group: "calendar" as const,
+            label: "Lịch nội dung",
+            count: calendarCount,
+            running: hasRunningCalendar,
+          },
+        ]
+      : []),
+  ];
+  const navIndicator = useSlidingIndicator<HTMLElement>(
+    ".ws-nav-item.is-active",
+    [
+      activePage,
+      articleFilter,
+      calendarCount,
+      articleControls?.tab,
+      articleControls?.editing,
+      inWorkspace,
+      showArticles,
+      canManageBrand,
+      compact,
+      expanded,
+      mobile,
+      mobileOpen,
+      promptJob?.phase,
+    ],
+  );
 
-  const sidebarContent = (
+  const renderSidebarContent = (attachIndicator: boolean) => (
     <div className="ws-sidebar-inner">
       <div className="ws-sidebar-top">
         <div className="ws-switcher" ref={switcherRef}>
@@ -250,7 +335,6 @@ export default function WorkspaceSidebar({
             onClick={(event) => {
               const next = pinned ? "collapsed" : "pinned";
               setSidebarMode(next);
-              try { localStorage.setItem(sidebarPreferenceKey(username), next); } catch { /* Keep the current session usable if storage is unavailable. */ }
               setHovered(false);
               setSwitcherOpen(false);
               setKeyboardFocus(event.detail === 0);
@@ -260,7 +344,19 @@ export default function WorkspaceSidebar({
         </div>
       </div>
 
-      <nav className="ws-sidebar-nav" aria-label="Điều hướng tòa soạn">
+      <nav
+        ref={attachIndicator ? navIndicator.containerRef : undefined}
+        className={`ws-sidebar-nav${attachIndicator && navIndicator.visible ? " has-sliding-indicator" : ""}`}
+        aria-label="Điều hướng tòa soạn"
+      >
+        {attachIndicator && navIndicator.visible && (
+          <span
+            className="ws-nav-indicator"
+            data-animated={navIndicator.animated ? "true" : "false"}
+            style={navIndicator.style}
+            aria-hidden="true"
+          />
+        )}
         <button
           type="button"
           className={`ws-nav-item${activePage === "home" || activePage === "newsrooms" ? " is-active" : ""}`}
@@ -275,18 +371,59 @@ export default function WorkspaceSidebar({
           <>
             <div className="ws-nav-section">
               <span className="ws-nav-label">Biên tập</span>
-              {showArticles && <button
-                type="button"
-                className={`ws-nav-item${articlesActive ? " is-active" : articleControls ? " is-parent" : ""}`}
-                aria-current={articlesActive ? "page" : undefined}
-                onClick={navAction(onSelectArticles)}
-              >
-                <FileText size={15} aria-hidden="true" />
-                <span>{articleLabel}</span>
-                {!!reviewBadge && reviewBadge > 0 && (
-                  <span className="ws-nav-badge">{reviewBadge}</span>
-                )}
-              </button>}
+              {showArticles && (
+                <>
+                  <button
+                    type="button"
+                    className={`ws-nav-item${articlesActive && !activeArticleGroup ? " is-active" : (articleControls || activeArticleGroup) ? " is-parent" : ""}`}
+                    aria-current={articlesActive && !activeArticleGroup ? "page" : undefined}
+                    onClick={navAction(() => {
+                      if (onSelectArticleFilter) onSelectArticleFilter("all");
+                      else onSelectArticles();
+                    })}
+                  >
+                    <FileText size={15} aria-hidden="true" />
+                    <span>{articleLabel}</span>
+                    {!!reviewBadge && reviewBadge > 0 ? (
+                      <span className="ws-nav-badge">{reviewBadge}</span>
+                    ) : articleList.length > 0 ? (
+                      <span className="ws-nav-count">{articleList.length}</span>
+                    ) : null}
+                  </button>
+                  <div
+                    className={`ws-nav-children-wrap${articlesActive ? " is-open" : ""}`}
+                    data-sliding-watch
+                    inert={!articlesActive}
+                  >
+                    <div className="ws-nav-children-inner">
+                      <div className="ws-nav-children" role="group" aria-label="Nhóm trạng thái bài viết">
+                        {articleSubTabs.map((sub) => {
+                          const isSubActive = articlesActive && activeArticleGroup === sub.group;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              className={`ws-nav-item ws-nav-subitem${isSubActive ? " is-active" : ""}`}
+                              aria-current={isSubActive ? "page" : undefined}
+                              onClick={navAction(() => {
+                                if (onSelectArticleFilter) onSelectArticleFilter(sub.id);
+                                else onSelectArticles();
+                              })}
+                            >
+                              <span>{sub.label}</span>
+                              <span
+                                className={`ws-nav-count${sub.running ? " is-running" : sub.count === 0 ? " is-zero" : ""}`}
+                              >
+                                {sub.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <button
                 type="button"
@@ -436,7 +573,20 @@ export default function WorkspaceSidebar({
             <BrandName />
           </button>
           <div className="ws-sidebar-foot-actions">
-            {!mobile && <InvitationNotifications key={username} onAccept={onAcceptInvitation} />}
+            {!mobile && (
+              <InvitationNotifications
+                key={username}
+                onAccept={onAcceptInvitation}
+                articles={articles}
+                role={userRole}
+                newsroomName={activeRoom ? switcherTitle : undefined}
+                onOpenArticle={onOpenArticle ? (articleId) => { closeMobile(); onOpenArticle(articleId); } : undefined}
+                onOpenArticles={inWorkspace ? navAction(onSelectArticles) : undefined}
+                connected={connected}
+                lastSyncedAt={lastSyncedAt}
+                onRetryConnection={onRetryConnection}
+              />
+            )}
             <AccountMenu
               username={username}
               accountName={accountName}
@@ -478,7 +628,20 @@ export default function WorkspaceSidebar({
           <BrandMark />
           <BrandName />
         </button>
-        {mobile && <InvitationNotifications key={`mobile-${username}`} onAccept={onAcceptInvitation} />}
+        {mobile && (
+          <InvitationNotifications
+            key={`mobile-${username}`}
+            onAccept={onAcceptInvitation}
+            articles={articles}
+            role={userRole}
+            newsroomName={activeRoom ? switcherTitle : undefined}
+            onOpenArticle={onOpenArticle ? (articleId) => { closeMobile(); onOpenArticle(articleId); } : undefined}
+            onOpenArticles={inWorkspace ? navAction(onSelectArticles) : undefined}
+            connected={connected}
+            lastSyncedAt={lastSyncedAt}
+            onRetryConnection={onRetryConnection}
+          />
+        )}
       </div>
 
       <aside className="ws-sidebar" aria-label="Thanh điều hướng chính"
@@ -487,7 +650,7 @@ export default function WorkspaceSidebar({
         onPointerLeave={() => setHovered(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setKeyboardFocus(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}>
-        {sidebarContent}
+        {renderSidebarContent(!mobile)}
       </aside>
 
       <div className={`ws-mobile-overlay${mobileOpen ? " is-open" : ""}`} onClick={closeMobile} onMouseDown={event => { if (event.target === event.currentTarget) event.preventDefault(); }} inert={!mobileOpen}>
@@ -510,7 +673,7 @@ export default function WorkspaceSidebar({
           >
             <X size={16} aria-hidden="true" />
           </button>
-          {renderMobile && sidebarContent}
+          {renderMobile && renderSidebarContent(mobile)}
         </aside>
       </div>
     </>

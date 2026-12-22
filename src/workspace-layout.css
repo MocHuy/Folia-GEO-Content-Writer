@@ -416,8 +416,9 @@
   .workspace-home .workspace-home-greeting.is-compact { padding-bottom: 12px; }
   .workspace-home .workspace-home-stage { overflow: hidden; align-items: stretch; padding-top: 14px; }
   .workspace-home .workspace-home-composer-col { display: grid; grid-template-rows: minmax(0, 1fr); }
-  .workspace-home-writing { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
+  .workspace-home-writing { width: 100%; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: thin; }
   .workspace-home .workspace-home-drawer-inner { height: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .workspace-home .workspace-home-drawer-inner:has(> .workspace-home-suggestions) { overflow: hidden; }
 }
 
 .workspace-home .workspace-home-calendar .content-calendar-create {

@@ -41,7 +41,7 @@ def authorize(user, path, method):
         return
     if path == "newsrooms" or path.startswith("newsrooms/"):
         return
-    if path in {"auth/logout", "auth/change-password", "auth/recovery-codes", "auth/account", "auth/account/password/verify", "auth/account/password/otp", "auth/account/password"}:
+    if path in {"auth/logout", "auth/change-password", "auth/recovery-codes", "auth/account", "auth/account/password/verify", "auth/account/password/otp", "auth/account/password", "mascot-banter"}:
         return
     if path == 'research/policy':
         if method == 'GET' or (method == 'PUT' and user.get('newsroomId') and user.get('newsroomRole', role) in {'owner', 'editor_in_chief'}):
@@ -77,7 +77,7 @@ def authorize(user, path, method):
         return
     if role not in {"writer", "reviewer", "admin"}:
         raise ApiError(403, "Vai trò không được hỗ trợ.")
-    if path == "wordpress/callback" and role != "admin":
+    if path in {"wordpress/callback", "wordpress/site-callback"} and role != "admin":
         raise ApiError(403, "Chỉ quản trị viên được kết nối WordPress.")
     if method == "GET" or path == "auth/logout":
         return
@@ -102,14 +102,14 @@ def authorize(user, path, method):
         action = path.rsplit("/", 1)[-1]
         if action == "passage-note" and role in {"writer", "reviewer"} and user.get("newsroomId"):
             return
-        allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"claim-preview", "claim-save", "run", "edit", "revise", "recheck", "refresh", "refresh-restore", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
+        allowed = (action in {"approve", "reject", "refresh-approve", "refresh-reject", 'decide'} and role == "reviewer") or (action in {"claim-preview", "claim-save", "run", "edit", "revise", "recheck", "refresh", "refresh-restore", "archive", "unarchive", "schedule", 'editor', 'validate', 'structure', 'schema', 'submit', 'withdraw', 'publication'} and role == "writer") or (action in {"schema", "publication"} and user.get("canPublish"))
     elif path == "brand" and method == "PUT":
         allowed = role == "admin"
     elif path.startswith('sources/') and method == 'DELETE':
         allowed = role in {'writer', 'admin'}
     elif path in {"research/search", "research/fetch", "research/website", "research/answers", "research/query-and-answer"} and method == "POST":
         allowed = role in {"writer", "admin"}
-    elif path in {"ai/test", "wordpress/connect", "wordpress/disconnect"} and method == "POST":
+    elif path in {"ai/test", "wordpress/connect", "wordpress/connect-site", "wordpress/connect-site-authorize", "wordpress/disconnect"} and method == "POST":
         allowed = role == "admin"
     if not allowed:
         raise ApiError(403, "Tài khoản không có quyền thực hiện thao tác này.")

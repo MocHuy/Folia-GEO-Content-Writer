@@ -177,6 +177,8 @@ Mở [http://localhost:5174](http://localhost:5174). API: [http://localhost:3002
 
 Dừng: `docker compose stop`. Khi sửa Python: `docker compose restart backend`. Khi đổi `.env`: `docker compose up -d backend`.
 
+Để liên kết WordPress.com khi chạy Docker hoặc Vite, mở Folia tại `http://localhost:5174`. Trong [WordPress.com Applications](https://developer.wordpress.com/apps/), đặt Redirect URL của ứng dụng trùng chính xác với `WORDPRESS_REDIRECT_URI` trong `.env`, kể cả cổng và đường dẫn. Địa chỉ dùng khi phát triển là `http://localhost:5174/api/wordpress/callback`. Nếu WordPress báo `Mismatch in redirect_uri`, kiểm tra cả hai giá trị và Client ID rồi bắt đầu lại từ nút liên kết trong Folia.
+
 ### Cách 2: Chạy code cục bộ
 
 Cài **Python 3.12**, **Node.js từ 22.12** và **PostgreSQL 16**. Tạo môi trường Python theo hệ điều hành:
@@ -211,7 +213,7 @@ npm ci
 npm run dev
 ```
 
-Mở [http://localhost:5173](http://localhost:5173); API ở cổng `3001`. Không cần kích hoạt `.venv`, script tự chọn Python theo hệ điều hành. Nếu chuyển từ Docker sang chạy cục bộ, dừng hai dịch vụ bằng `docker compose stop frontend backend` trước.
+Mở [http://localhost:5174](http://localhost:5174); API ở cổng `3001`. Không cần kích hoạt `.venv`, script tự chọn Python theo hệ điều hành. Nếu chuyển từ Docker sang chạy cục bộ, dừng hai dịch vụ bằng `docker compose stop frontend backend` trước.
 
 **Về macOS:** cấu hình Docker hiện có thể chạy trên Mac Intel và Apple Silicon; PyTorch 2.6 dùng trong image có [wheel CPU cho Linux x86_64 và ARM64](https://download.pytorch.org/whl/cpu/torch/). Ưu tiên [Docker Desktop cho Mac](https://docs.docker.com/desktop/setup/install/mac-install/); nếu chạy trực tiếp trên Apple Silicon, dùng Python ARM64. Embedding hiện dùng CPU trên Mac.
 

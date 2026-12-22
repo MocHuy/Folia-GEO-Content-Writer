@@ -1,8 +1,10 @@
-import { ArrowUpRight, FileText, Globe2, PanelRightClose, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Archive, ArchiveRestore, ArrowUpRight, Clock, FileText, Globe2, Loader2, X } from "lucide-react";
 import {
   StatusTag,
   WordPressTag,
   dateLabel,
+  isRunning,
   timeLabel,
   verificationLabel,
 } from "../../components";
@@ -10,7 +12,8 @@ import type { Article, Brand } from "../../types";
 import { isClaimResolved } from "./state";
 import { newsroomDisplayName, newsroomWebsite } from "../../app/newsroomIdentity";
 import { useMobileDrawerFocus } from "../dashboard/useMobileDrawer";
-import ArticleWorkflow from "./ArticleWorkflow";
+import { useSlidingIndicator } from "../../components/useSlidingIndicator";
+import ArticleWorkflow, { computeTotalElapsedMs, formatElapsed } from "./ArticleWorkflow";
 import "./articles-inspector.css";
 
 export type ArticlesInspectorTab = "newsroom" | "article";
@@ -27,6 +30,11 @@ export default function ArticleInspectorPanel({
   sourceCount,
   selectedArticle,
   openArticle,
+  archiveView = false,
+  archivedCount = 0,
+  onToggleArchiveView,
+  onUnarchiveArticle,
+  unarchivingId,
 }: {
   open: boolean;
   mobile: boolean;
@@ -39,15 +47,53 @@ export default function ArticleInspectorPanel({
   sourceCount: number;
   selectedArticle?: Article;
   openArticle: (id: string) => void;
+  archiveView?: boolean;
+  archivedCount?: number;
+  onToggleArchiveView?: () => void;
+  onUnarchiveArticle?: (article: Article) => Promise<void>;
+  unarchivingId?: string | null;
 }) {
   const mobileFocus = useMobileDrawerFocus(mobile && open, onClose);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const tabIndicator = useSlidingIndicator<HTMLDivElement>(
+    "button.is-active",
+    [tab, open, mobile],
+  );
+
+  useEffect(() => {
+    const node = drawerRef.current;
+    if (!node || mobile || !open) return;
+    const target = node.parentElement ?? node;
+    let raf = 0;
+    const syncTop = () => {
+      raf = 0;
+      const top = Math.max(16, Math.round(node.getBoundingClientRect().top));
+      target.style.setProperty("--articles-drawer-top", `${top}px`);
+    };
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(syncTop);
+    };
+    syncTop();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [mobile, open]);
   const title = newsroomDisplayName(newsroomName || brand?.name || "", brand?.name);
   const website = newsroomWebsite(brand?.website || newsroomName || "");
   const showBrandSubtitle =
     Boolean(brand?.name) && brand?.name !== title && !newsroomWebsite(brand?.name || "");
-  const hasProfileDetails = Boolean(brand?.audience?.trim() || brand?.voice?.trim());
+  const products = (brand?.products ?? []).filter((item) => item.name?.trim());
+  const visibleProducts = products.slice(0, 4);
+  const extraProductCount = Math.max(0, products.length - visibleProducts.length);
+  const hasProfileDetails = Boolean(
+    brand?.audience?.trim() || brand?.voice?.trim() || brand?.forbidden?.trim(),
+  );
   const hasAnyProfileText = Boolean(
-    brand?.tagline?.trim() || brand?.description?.trim() || hasProfileDetails,
+    brand?.tagline?.trim() || brand?.description?.trim() || hasProfileDetails || products.length > 0,
   );
 
   const showKeyword =
@@ -64,6 +110,15 @@ export default function ArticleInspectorPanel({
   const hasDraft = Boolean(
     selectedArticle && (selectedArticle.sectionCount ?? selectedArticle.content.length),
   );
+  const articleRunning = Boolean(selectedArticle && isRunning(selectedArticle.status));
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!articleRunning) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [articleRunning, selectedArticle?.id, selectedArticle?.activityId]);
+  const totalElapsedMs = computeTotalElapsedMs(selectedArticle, articleRunning, nowMs);
 
   return (
     <>
@@ -75,6 +130,7 @@ export default function ArticleInspectorPanel({
       />
       <aside
         ref={(element) => {
+          drawerRef.current = element;
           mobileFocus.panel.current = element;
         }}
         id="articles-inspector-drawer"
@@ -88,10 +144,19 @@ export default function ArticleInspectorPanel({
         <div className="articles-inspector-inner">
           <div className="articles-inspector-head">
             <div
-              className="home-activity-scope articles-inspector-tabs"
+              ref={tabIndicator.containerRef}
+              className={`home-activity-scope articles-inspector-tabs${tabIndicator.visible ? " has-sliding-indicator" : ""}`}
               role="tablist"
               aria-label="Chuyển đổi giữa hồ sơ tòa soạn và thông tin bài viết"
             >
+              {tabIndicator.visible && (
+                <span
+                  className="sliding-indicator"
+                  data-animated={tabIndicator.animated ? "true" : "false"}
+                  style={tabIndicator.style}
+                  aria-hidden="true"
+                />
+              )}
               <button
                 type="button"
                 role="tab"
@@ -105,26 +170,47 @@ export default function ArticleInspectorPanel({
                 type="button"
                 role="tab"
                 aria-selected={tab === "article"}
+                disabled={!selectedArticle}
+                title={!selectedArticle ? "Chọn một bài viết trong danh sách để xem" : undefined}
                 className={tab === "article" ? "is-active" : undefined}
-                onClick={() => onTabChange("article")}
+                onClick={() => {
+                  if (selectedArticle) onTabChange("article");
+                }}
               >
                 Bài viết
               </button>
             </div>
-            <button
-              type="button"
-              className="articles-inspector-close"
-              data-drawer-close
-              aria-label={mobile ? "Đóng bảng bên phải" : "Thu gọn bảng bên phải"}
-              title={mobile ? "Đóng" : "Thu gọn"}
-              onClick={onClose}
-            >
-              {mobile ? (
-                <X size={18} aria-hidden="true" />
-              ) : (
-                <PanelRightClose size={15} aria-hidden="true" />
+            <div className="articles-inspector-head-actions">
+              {onToggleArchiveView && (
+                <button
+                  type="button"
+                  className={`articles-inspector-archive-btn${archiveView ? " is-active" : ""}`}
+                  aria-pressed={archiveView}
+                  aria-label={archiveView ? "Đóng kho lưu trữ" : "Mở kho lưu trữ"}
+                  title={archiveView ? "Quay lại danh sách bài viết" : "Kho lưu trữ bài viết"}
+                  onClick={onToggleArchiveView}
+                >
+                  <Archive size={15} aria-hidden="true" />
+                  {archivedCount > 0 && (
+                    <span className="articles-inspector-archive-badge" aria-hidden="true">
+                      {archivedCount}
+                    </span>
+                  )}
+                </button>
               )}
-            </button>
+              {mobile && (
+                <button
+                  type="button"
+                  className="articles-inspector-close"
+                  data-drawer-close
+                  aria-label="Đóng bảng bên phải"
+                  title="Đóng"
+                  onClick={onClose}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="articles-inspector-body">
@@ -134,23 +220,35 @@ export default function ArticleInspectorPanel({
                 role="tabpanel"
                 aria-label="Hồ sơ tòa soạn"
               >
-                <h2>{title || "Tòa soạn"}</h2>
-                <div className="workspace-home-brand">
-                  {showBrandSubtitle && <span>{brand?.name}</span>}
-                  {website && (
-                    <a
-                      href={website.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      tabIndex={open ? 0 : -1}
-                    >
-                      <Globe2 size={13} aria-hidden="true" /> {website.hostname}{" "}
-                      <ArrowUpRight size={12} aria-hidden="true" />
-                    </a>
+                <div className="newsroom-profile-hero">
+                  <h2>{title || "Tòa soạn"}</h2>
+                  {(showBrandSubtitle || website) && (
+                    <div className="workspace-home-brand">
+                      {showBrandSubtitle && <span>{brand?.name}</span>}
+                      {website && (
+                        <a
+                          href={website.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          tabIndex={open ? 0 : -1}
+                        >
+                          <Globe2 size={13} aria-hidden="true" /> {website.hostname}{" "}
+                          <ArrowUpRight size={12} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
                   )}
-                  <span className="workspace-home-counts">
-                    {articleCount} bài viết, {sourceCount} nguồn
-                  </span>
+                </div>
+
+                <div className="newsroom-profile-stats" aria-label="Tổng quan tòa soạn">
+                  <div>
+                    <strong>{articleCount}</strong>
+                    <span>Bài viết</span>
+                  </div>
+                  <div>
+                    <strong>{sourceCount}</strong>
+                    <span>Nguồn tri thức</span>
+                  </div>
                 </div>
 
                 {brand?.tagline?.trim() && (
@@ -174,7 +272,34 @@ export default function ArticleInspectorPanel({
                         <dd>{brand.voice}</dd>
                       </div>
                     )}
+                    {brand?.forbidden?.trim() && (
+                      <div>
+                        <dt>Nguyên tắc cần tránh</dt>
+                        <dd>{brand.forbidden}</dd>
+                      </div>
+                    )}
                   </dl>
+                )}
+
+                {visibleProducts.length > 0 && (
+                  <div className="newsroom-profile-products">
+                    <h3>Sản phẩm và dịch vụ</h3>
+                    <ul>
+                      {visibleProducts.map((product, index) => (
+                        <li key={`${product.name}-${index}`}>
+                          <span className="newsroom-profile-product-name">{product.name}</span>
+                          {product.price?.trim() && (
+                            <span className="newsroom-profile-product-price">{product.price}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {extraProductCount > 0 && (
+                      <p className="newsroom-profile-products-more">
+                        Và {extraProductCount} mục khác trong hồ sơ thương hiệu.
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {!hasAnyProfileText && (
@@ -193,19 +318,52 @@ export default function ArticleInspectorPanel({
                   <>
                     <div className="articles-inspector-article-summary">
                       <div className="articles-inspector-status-row">
-                        <StatusTag status={selectedArticle.status} article={selectedArticle} />
-                        <WordPressTag article={selectedArticle} />
+                        <div className="articles-inspector-status-tags">
+                          {selectedArticle.archivedAt && (
+                            <span className="articles-inspector-archived-pill">
+                              <Archive size={11} aria-hidden="true" />
+                              Đã lưu trữ
+                            </span>
+                          )}
+                          <StatusTag status={selectedArticle.status} article={selectedArticle} />
+                          <WordPressTag article={selectedArticle} />
+                        </div>
+                        {totalElapsedMs !== null && (
+                          <span
+                            className={`agent-workflow-timer articles-inspector-total-timer${articleRunning ? " is-running" : ""}`}
+                            title="Tổng thời gian viết và kiểm chứng bài qua tất cả các lượt chạy (không đặt lại khi chạy tiếp)"
+                            aria-label={`Tổng thời gian viết bài ${formatElapsed(totalElapsedMs)}`}
+                          >
+                            <Clock size={12} aria-hidden="true" />
+                            <span>Tổng {formatElapsed(totalElapsedMs)}</span>
+                          </span>
+                        )}
                       </div>
                       <h2 className="articles-inspector-article-title">{selectedArticle.title}</h2>
                       <div className="articles-inspector-article-meta">
                         <div className="articles-inspector-meta-line">
                           <span>
-                            {selectedArticle.engine === "ai" ? "Nội dung AI" : "Dữ liệu mẫu"},{" "}
-                            {hasDraft ? `${selectedArticle.wordCount} từ` : "chưa có bản thảo"}
+                            {selectedArticle.engine !== "ai" ? "Dữ liệu mẫu, " : ""}
+                            {hasDraft ? `${selectedArticle.wordCount} từ` : "Chưa có bản thảo"}
                           </span>
                         </div>
                         {showKeyword && (
                           <span>Từ khóa: {selectedArticle.keyword}</span>
+                        )}
+                        {selectedArticle.archivedAt && (
+                          <time
+                            dateTime={selectedArticle.archivedAt}
+                            title={new Date(selectedArticle.archivedAt).toLocaleString("vi-VN")}
+                          >
+                            Lưu trữ: {dateLabel(selectedArticle.archivedAt)},{" "}
+                            {timeLabel(selectedArticle.archivedAt)}
+                          </time>
+                        )}
+                        {selectedArticle.scheduledPublish && (
+                          <span>
+                            Lịch đăng: {dateLabel(`${selectedArticle.scheduledPublish.plannedFor}T00:00:00Z`)},{" "}
+                            {selectedArticle.scheduledPublish.plannedTime || "00:00"}
+                          </span>
                         )}
                         <time
                           dateTime={selectedArticle.updatedAt}
@@ -225,14 +383,31 @@ export default function ArticleInspectorPanel({
                       {selectedArticle.excerpt?.trim() && (
                         <p className="articles-inspector-excerpt">{selectedArticle.excerpt}</p>
                       )}
-                      <button
-                        type="button"
-                        className="button button-primary articles-inspector-open-btn"
-                        onClick={() => openArticle(selectedArticle.id)}
-                      >
-                        <span>Mở bài viết</span>
-                        <ArrowUpRight size={15} aria-hidden="true" />
-                      </button>
+                      <div className="articles-inspector-article-actions">
+                        <button
+                          type="button"
+                          className="button button-primary articles-inspector-open-btn"
+                          onClick={() => openArticle(selectedArticle.id)}
+                        >
+                          <span>{selectedArticle.archivedAt ? "Xem bài viết" : "Mở bài viết"}</span>
+                          <ArrowUpRight size={15} aria-hidden="true" />
+                        </button>
+                        {selectedArticle.archivedAt && onUnarchiveArticle && (
+                          <button
+                            type="button"
+                            className="button button-secondary articles-inspector-restore-btn"
+                            disabled={unarchivingId === selectedArticle.id}
+                            onClick={() => void onUnarchiveArticle(selectedArticle)}
+                          >
+                            {unarchivingId === selectedArticle.id ? (
+                              <Loader2 size={14} className="spin" aria-hidden="true" />
+                            ) : (
+                              <ArchiveRestore size={14} aria-hidden="true" />
+                            )}
+                            <span>{unarchivingId === selectedArticle.id ? "Đang khôi phục…" : "Bỏ lưu trữ"}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="articles-inspector-workflow">

@@ -38,13 +38,17 @@
 }
 
 .composer-shell.is-embedded {
-  width: min(100%, 720px);
-  max-width: 720px;
+  width: min(100%, 780px);
+  max-width: 780px;
   height: 100%;
   max-height: 100%;
   min-height: 0;
   margin: 0 auto;
-  padding-top: clamp(28px, 7vh, 72px);
+  padding-top: clamp(12px, 3vh, 34px);
+}
+
+.workspace-home-stage.is-drawer-open .composer-shell.is-embedded {
+  padding-top: clamp(10px, 2.4vh, 26px);
 }
 
 .composer-shell.is-embedded.is-browsing {
@@ -52,7 +56,7 @@
 }
 
 .composer-shell.is-embedded .composer-head {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .composer-shell.is-embedded.is-browsing .composer-head {
@@ -60,7 +64,33 @@
 }
 
 .composer-shell.is-embedded .composer-head h2 {
-  font-size: clamp(28px, 3vw, 35px);
+  font-size: clamp(30px, 3.2vw, 40px);
+}
+
+.composer-shell.is-embedded .composer-head p {
+  margin-top: 6px;
+  max-width: 58ch;
+  font-size: 13.5px;
+}
+
+.composer-shell.is-embedded .composer-box {
+  border-radius: 16px;
+}
+
+.composer-shell.is-embedded .composer-sentence-row {
+  padding: 16px 20px 4px;
+  font-size: 14.5px;
+}
+
+.composer-shell.is-embedded .composer-textarea {
+  min-height: calc(2.4lh + 18px);
+  padding: 8px 20px 14px;
+  font-size: 16px;
+}
+
+.composer-shell.is-embedded .composer-toolbar {
+  padding: 10px 18px;
+  border-radius: 0 0 15px 15px;
 }
 
 .composer-shell.is-embedded.is-browsing .composer-head h2 {
@@ -175,6 +205,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.composer-topic-btn-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--paper-warm);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.composer-topic-btn.is-selected .composer-topic-btn-count {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-ink);
+}
+
+.composer-inline-suggestions {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .composer-topic-menu {
