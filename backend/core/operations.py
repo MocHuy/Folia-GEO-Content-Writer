@@ -37,6 +37,15 @@ def safe_text(value, length=400):
     return text[:length]
 
 
+def clip(value, length):
+    """Redact, then shorten at a word boundary and say so."""
+    text = safe_text(value, 20000)
+    if len(text) <= length:
+        return text
+    head = text[:length - 1]
+    return (head.rsplit(' ', 1)[0] if ' ' in head else head).rstrip(' ,;:') + '…'
+
+
 def safe_url(value):
     try:
         p = urlsplit(value)
@@ -76,7 +85,7 @@ def compact_article_diagnostics(article):
             value.update({k: safe_text(e[k], 100) for k in ('tool', 'mcpRequestId', 'mcpRunId') if k in e})
         value['message'] = safe_text(e.get('message'), 600)
         if e.get('points'):
-            value['points'] = [safe_text(p, 300) for p in e['points'][:4]]
+            value['points'] = [clip(p, 1200) for p in e['points'][:4]]
         if e.get('researchEvent'):
             r = e['researchEvent']
             value['researchEvent'] = {k: r[k] for k in ('researchStage', 'phase', 'scope', 'status', 'check', 'domain', 'code', 'coverage', 'stopReason', 'trustTier', 'sourceType', 'targetDomains', 'maxAssessments') if k in r}

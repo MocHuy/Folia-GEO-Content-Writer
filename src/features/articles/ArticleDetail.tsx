@@ -27,7 +27,7 @@ import PassageComment, {
   type Passage,
 } from "./PassageComment";
 import { AgentDocumentMark } from "./AgentDocumentMark";
-import { agentByNode, articleAgents, type ArticleAgent } from "./articleAgents";
+import { agentByNode } from "./articleAgents";
 import { isClaimResolved, readyToReview, waitingForReview } from "./state";
 import ArticleActivity from "./ArticleActivity";
 import ArticleToolsDrawer from "./ArticleToolsDrawer";
@@ -162,9 +162,8 @@ export default function ArticleDetail({
   const [locationMessage, setLocationMessage] = useState("");
   const [rewriteModalOpen, setRewriteModalOpen] = useState(false);
   const [rewriteTargetId, setRewriteTargetId] = useState("");
-  const [rewriteRecipient, setRewriteRecipient] = useState<ArticleAgent>("writer");
   const [rewriteNote, setRewriteNote] = useState("");
-  const [composerDraft, setComposerDraft] = useState<{ id: number; recipient: ArticleAgent; note: string } | null>(null);
+  const [composerDraft, setComposerDraft] = useState<{ id: number; note: string } | null>(null);
   const live = article.engine === "ai";
   const currentSourceIds = article.articleSources
     ? [...new Set(article.articleSources.filter(source => !source.removedAt && source.sourceId).map(source => source.sourceId!))]
@@ -230,7 +229,8 @@ export default function ArticleDetail({
   const activeTab =
     tab === "publication" && !showPublication ? "document" : tab;
   const showWorkflow = activeTab === "document" && (running || showRunSettings ||
-    (live && (!!visibleOutline || !!article.supervisor)));
+    (live && (!!visibleOutline || !!article.supervisor)) ||
+    (!live && article.trace.some(event => ['research', 'writer', 'fact-check'].includes(event.node ?? ''))));
   const showActivity =
     activeTab === "document";
   const sourceReady = !live || researchConfigured;
@@ -360,7 +360,7 @@ export default function ArticleDetail({
     body:
       | { kind: "outline"; outline: OutlinePlan }
       | ({ kind: "comment"; note: string; recipient: "writer" | "check" } & Passage)
-      | { kind: "chat"; note: string; recipient: ArticleAgent }
+      | { kind: "chat"; note: string; recipient: "supervisor" }
       | { kind: "retry" | "feedback" },
   ) {
     if (editorDirty.current) {
@@ -515,7 +515,7 @@ export default function ArticleDetail({
   }
   const articleHeading = (
     <>
-    <header className="article-heading article-desk-heading">
+    <header className={`article-heading article-desk-heading${!live ? " is-demo" : ""}`}>
       <div className="article-heading-actions">
         <button type="button" className="text-link article-back" onClick={onBack}>
           <ArrowLeft size={14} aria-hidden="true" /> Về danh sách bài viết
@@ -529,6 +529,7 @@ export default function ArticleDetail({
           </button>
         )}
       </div>
+      {!live && <span className="article-demo-status">Dữ liệu mẫu, không gọi AI</span>}
       <h1>
         <AgentDocumentMark
           text={
@@ -718,7 +719,6 @@ export default function ArticleDetail({
   function openRewriteModal() {
     const firstSection = outlineTargets.find((item) => item.id !== "excerpt" && item.id !== "all") ?? outlineTargets[0];
     setRewriteTargetId(firstSection?.id ?? "all");
-    setRewriteRecipient("writer");
     setRewriteNote("");
     setRewriteModalOpen(true);
   }
@@ -741,7 +741,6 @@ export default function ArticleDetail({
     if (mobile) setToolsOpen(true);
     setComposerDraft({
       id: Date.now(),
-      recipient: rewriteRecipient,
       note: message,
     });
   }
@@ -909,9 +908,6 @@ export default function ArticleDetail({
                   className={`rewrite-outline-item${selected ? " is-selected" : ""}${item.level === 3 ? " is-child" : ""}`}
                   onClick={() => {
                     setRewriteTargetId(item.id);
-                    if (item.id === "all" && rewriteRecipient === "writer") {
-                      setRewriteRecipient("writer");
-                    }
                   }}
                 >
                   <span className="rewrite-outline-code">{item.code}</span>
@@ -920,17 +916,6 @@ export default function ArticleDetail({
               );
             })}
           </div>
-          <label className="rewrite-outline-field">
-            <span>Gửi đến</span>
-            <select
-              value={rewriteRecipient}
-              onChange={(event) => setRewriteRecipient(event.target.value as ArticleAgent)}
-            >
-              {Object.entries(articleAgents).map(([id, agent]) => (
-                <option key={id} value={id}>{agent.name} ({agent.role})</option>
-              ))}
-            </select>
-          </label>
           <label className="rewrite-outline-field">
             <span>Ghi chú thêm (tùy chọn)</span>
             <textarea
@@ -956,18 +941,6 @@ export default function ArticleDetail({
           </div>
         </div>
       </Modal>
-      {activeTab === "document" && showPublication && article.status === "review" && (
-        <div className="publication-actions">
-          <p className="muted">
-            {article.n5SubmissionId
-              ? "Bài đã gửi duyệt. Người duyệt xem báo cáo và quyết định trước khi xuất bản."
-              : "Kiểm chứng không tự duyệt bài. Mở bước duyệt để xem điều kiện và gửi bản thảo."}
-          </p>
-          <button type="button" className="button button-secondary" onClick={() => switchTab("publication")}>
-            {article.n5SubmissionId ? "Xem duyệt nội dung" : "Mở bước duyệt nội dung"}
-          </button>
-        </div>
-      )}
       <div className={`article-desk-grid${showWorkflow && !mobile ? "" : " article-desk-no-rail"}`}>
         {!mobile && showWorkflow && <div className="article-desk-rail">{workflowRail}</div>}
         <div className="article-desk-main">
@@ -1012,6 +985,17 @@ export default function ArticleDetail({
                 className={`document-panel ${tab !== "document" && !editing ? "panel-non-document" : ""}`}
               >
                 {articleHeading}
+                {showPublication && article.status === "review" && (
+                  <div className="article-review-entry">
+                    <p>{article.n5SubmissionId
+                      ? "Bản thảo đã gửi, đang chờ người duyệt quyết định."
+                      : live ? "Xem điều kiện kiểm chứng và gửi bản thảo cho người duyệt."
+                        : "Bản thảo mẫu để xem giao diện. Báo cáo kiểm chứng cũng là dữ liệu giả lập."}</p>
+                    <button type="button" className="button button-secondary" onClick={() => switchTab("publication")}>
+                      {article.n5SubmissionId ? "Xem duyệt nội dung" : "Mở bước duyệt nội dung"}
+                    </button>
+                  </div>
+                )}
                 {showWorkflow && showRunSettings && isAuthorRole && (
                   <div className="article-run-actions">
                     {live && !aiConfigured ? (
@@ -1315,7 +1299,7 @@ export default function ArticleDetail({
                       draftMessage={composerDraft}
                       onSend={!archived && live && !!visibleOutline && !!article.content.length && article.status !== "published" &&
                         (role === "owner" || role === "writer")
-                        ? (note, recipient) => requestRevision({ kind: "chat", note, recipient })
+                        ? (note) => requestRevision({ kind: "chat", note, recipient: "supervisor" })
                         : undefined}
                     />
                   </div>

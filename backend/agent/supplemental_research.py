@@ -102,7 +102,7 @@ def request_sources(article, state, call, service, requests, *, requester, obser
     for cid in covered_ids:
         if cid not in ledger['coveredClaimIds']:
             ledger['coveredClaimIds'].append(cid)
-    role = 'writer' if requester == 'writer' else 'fact-check'
+    role = requester if requester in ('writer', 'supervisor') else 'fact-check'
     def emit(node, message, kind='info', **details):
         log(article, node, message, kind, supplementalRound=len(rounds), **details)
         if observe:

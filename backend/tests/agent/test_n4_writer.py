@@ -1155,7 +1155,7 @@ def test_editorial_request_applies_only_to_current_draft_and_is_logged(tmp_path,
         if kind == "check-passage":
             payload["recipient"] = "check"
     else:
-        payload["note"] = "Rút gọn tiêu đề bài."
+        payload.update(note="Rút gọn tiêu đề bài.", recipient="writer")
 
     client = TestClient(app, base_url="http://localhost")
     path = "/api/articles/editorial/revise"

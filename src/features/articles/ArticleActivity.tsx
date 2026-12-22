@@ -13,7 +13,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   agentByNode,
   articleAgents,
-  type ArticleAgent,
 } from "./articleAgents";
 import { dateLabel, isRunning, Modal, timeLabel } from "../../components";
 import type { ActivityPage, Article, Trace } from "../../types";
@@ -113,6 +112,18 @@ function PageRow({ page }: { page: ActivityPage }) {
   );
 }
 
+function ChatPoint({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 110;
+  return (
+    <li>
+      <span className={long && !open ? "activity-point-clamp" : undefined}>{text}</span>
+      {long && <button type="button" className="text-link activity-point-more" aria-expanded={open}
+        onClick={() => setOpen(!open)}>{open ? "Thu gọn" : "Xem thêm"}</button>}
+    </li>
+  );
+}
+
 export default function ArticleActivity({
   article,
   onLocate,
@@ -128,15 +139,14 @@ export default function ArticleActivity({
   onLocate: (location: string) => void;
   onRevise?: () => void;
   onOutline?: () => void;
-  onSend?: (note: string, recipient: ArticleAgent) => Promise<void>;
-  draftMessage?: { id: number; recipient: ArticleAgent; note: string } | null;
+  onSend?: (note: string) => Promise<void>;
+  draftMessage?: { id: number; note: string } | null;
   onUpdated?: () => Promise<void>;
   onSources?: () => void;
   mode?: "chat" | "notes";
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [note, setNote] = useState("");
-  const [recipient, setRecipient] = useState<ArticleAgent>("writer");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const [draftFlash, setDraftFlash] = useState(false);
@@ -160,7 +170,6 @@ export default function ArticleActivity({
 
   useEffect(() => {
     if (!draftMessage) return;
-    setRecipient(draftMessage.recipient);
     setNote(draftMessage.note);
     setSendError("");
     setDraftFlash(true);
@@ -470,12 +479,12 @@ export default function ArticleActivity({
                           item.supplementalRound === event.supplementalRound && item.node === "source-curation" &&
                           item.kind === "handoff" && (item.recipient === "writer" || item.recipient === "check"))) &&
                         researchKey([...events].reverse().find(item => item.researchEvent) ?? event) === researchKey(event)} />}
-                    {event.recipient && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
+                    {event.recipient && event.kind !== "editorial-chat" && event.kind !== "passage-note" && <strong className="activity-mention">@{articleAgents[event.recipient].name}</strong>}
                     {event.selection && <q className="activity-chat-selection">{event.selection}</q>}
                     {body && !event.page && <p>{body}</p>}
                     {!!event.points?.length && !(agent === "check" && event.recipient) && (
                       <ul className="activity-chat-points">
-                        {event.points.map((point, index) => <li key={index}>{point}</li>)}
+                        {event.points.map((point, index) => <ChatPoint key={index} text={point} />)}
                       </ul>
                     )}
                     {event.kind === "focus" && event.subject && (
@@ -558,7 +567,7 @@ export default function ArticleActivity({
           setSending(true);
           setSendError("");
           try {
-            await onSend(note.trim(), recipient);
+            await onSend(note.trim());
             jumpToLatest();
             setNote("");
           } catch (error) {
@@ -567,18 +576,9 @@ export default function ArticleActivity({
             setSending(false);
           }
         }}>
-          <label className="activity-recipient">
-            Gửi đến
-            <select value={recipient} onChange={(event) => setRecipient(event.target.value as ArticleAgent)}>
-              {Object.entries(articleAgents).map(([id, agent]) => (
-                <option key={id} value={id}>{agent.name} ({agent.role})</option>
-              ))}
-            </select>
-          </label>
           <div className="activity-composer-input">
             <textarea ref={composerInputRef} aria-label="Tin nhắn" rows={2} maxLength={1000} value={note}
-              placeholder={running ? "Soạn tin nhắn trong khi các bé làm việc…" : recipient === "writer"
-                ? "Ví dụ: Rút gọn mở bài còn hai câu." : `Nhắn ${articleAgents[recipient].name}…`}
+              placeholder={running ? "Soạn tin nhắn trong khi các bé làm việc…" : "Bé Lứt có thể giúp gì cho bạn?"}
               onChange={(event) => setNote(event.target.value)} />
             <button type="submit" className="button button-primary" aria-label="Gửi tin nhắn"
               disabled={running || sending || note.trim().length < 3}>

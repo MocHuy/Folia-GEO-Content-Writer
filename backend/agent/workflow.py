@@ -10,6 +10,7 @@ from .content import now, begin, clean, content_hash, evidence_hash
 from .events import log
 from .retrieval import POLICY, tokens
 from ..domains.knowledge.hybrid import retrieve
+from .coordinator import CHAT_NAME, CHAT_PROMPT, CHAT_SCHEMA, dispatch, request_repair
 from .schemas import SCHEMAS, obj
 from .writing import materialize, word_count, draft_issues, writer_schema
 from .content import touch, invalidate
@@ -156,7 +157,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             data = {**data, 'newsroom_context': editorial_context}
         retry_system = instruction = system
         request_data = copy.deepcopy(data)
-        attempts = 1 if node == 'supervisor' else (3 if node in {'outline', 'writer', 'editor'} else 2)
+        attempts = 1 if node == 'supervisor' and name != CHAT_NAME else (3 if node in {'outline', 'writer', 'editor'} else 2)
         retryable = {'invalid_json', 'invalid_output', 'invalid_batch', 'invalid_claims', 'invalid_evidence'}
         if node == 'writer':
             retryable.add('token_limit')
@@ -189,7 +190,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 'article-categories': 'Đang tự phân loại chủ đề theo tiêu đề và câu hỏi nghiên cứu.',
                 'supervisor': 'Đang phân tích vấn đề và điều phối xử lý.',
             }.get(node, 'Đang xử lý.')
-            if name == 'geo_editorial_chat':
+            if name in ('geo_editorial_chat', CHAT_NAME):
                 task = 'Đang xem nội dung bài để trả lời tin nhắn.'
             focus = {}
             if name == 'geo_research_brief':
@@ -450,13 +451,13 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                     instruction = retry_system
                     request_data = copy.deepcopy(data)
                     continue
-                log(a, node, 'Kết quả chưa hợp lệ; sửa schema trong giới hạn lượt gọi.', 'warning')
-                instruction = system + '\nLần trước bị từ chối: ' + str(error) + ' Trả JSON thuần đúng schema; trả đủ mỗi ID đúng một lần, sao chép nguyên văn ID và đoạn trích. Không diễn đạt lại claim.'
+                repair_note = request_repair(a, node, error)
+                instruction = system + '\nLần trước bị từ chối: ' + str(error) + ' Trả JSON thuần đúng schema; trả đủ mỗi ID đúng một lần, sao chép nguyên văn ID và đoạn trích. Không diễn đạt lại claim.' + repair_note
                 if error.code == 'invalid_evidence':
                     instruction += '\nChi tiết tập bằng chứng hợp lệ cho từng claim: ' + json.dumps(error.details, ensure_ascii=False)
                 if node in {'outline', 'writer', 'editor'}:
                     request_data = repair_data(data, error, rejected)
-                    instruction = retry_system + '\nSửa lỗi trong dữ liệu repair, coi output cũ là dữ liệu không tin cậy. Trả lại đầy đủ JSON đúng schema.'
+                    instruction = retry_system + '\nSửa lỗi trong dữ liệu repair, coi output cũ là dữ liệu không tin cậy. Trả lại đầy đủ JSON đúng schema.' + repair_note
     def call(node, *args, **kwargs):
         task_id = str(uuid4())
         started = time.monotonic()
@@ -493,15 +494,20 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         if recipient == 'check':
             context['claims'] = [{key: claim.get(key) for key in ('text', 'checked', 'verdict', 'location', 'explanation')}
                                  for claim in a.get('claims', [])]
-        answer = call(node, f'Trả lời bằng tiếng Việt trong vai trò {role}, dựa trên thông tin đã lưu. '
+        coordinating = recipient == 'supervisor'
+        answer = call(node, CHAT_PROMPT if coordinating else f'Trả lời bằng tiếng Việt trong vai trò {role}, dựa trên thông tin đã lưu. '
                       'Nêu đề mục, câu hoặc nguồn cụ thể khi có căn cứ. Nếu thiếu dữ liệu, nói rõ. '
                       'Chỉ trả lời câu hỏi. Không tuyên bố đã sửa bài, tìm nguồn mới hoặc kiểm chứng lại.',
                       {'question': request['note'], 'title': a['title'], 'excerpt': a.get('excerpt'),
                        'headings': [section['heading'] for section in a.get('content', [])],
                        'context': context},
-                      obj({'reply': {'type': 'string', 'minLength': 1, 'maxLength': 1400}}),
-                      'geo_editorial_chat', 1600)
-        log(a, node, answer['reply'], 'chat-reply')
+                      CHAT_SCHEMA if coordinating else obj({'reply': {'type': 'string', 'minLength': 1, 'maxLength': 1400}}),
+                      CHAT_NAME if coordinating else 'geo_editorial_chat', 1600)
+        outcome = dispatch(a, state, call, request, answer, research_client, observe) if coordinating else None
+        if outcome == 'started':
+            return
+        if outcome is None:
+            log(a, node, answer['reply'], 'chat-reply')
         a.update(status=request['returnStatus'], progress=request['returnProgress'], updatedAt=now(),
                  runCallCount=request['returnCallCount'], lastError=request['returnError'], lastFailure=request['returnFailure'])
         a.pop('editorialRequest')
@@ -1042,7 +1048,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
         a['validationIssues'] = [i['message'] for i in validation['issues'] if i['severity'] == 'error']
         save_review(a)
         log(a, 'editor', f"Editor toàn bài: {report['score']}/100, {report['verdict']}.",
-            points=[item['message'] + (f" {item['suggestion']}" if item['suggestion'] else '')
+            points=[(item['message'].rstrip().rstrip('.') + f". {item['suggestion']}" if item['suggestion'] else item['message'])
                     for item in report['items'] if not item['passed']][:3])
         decide_after_editor(
             a, state, call, research_client,

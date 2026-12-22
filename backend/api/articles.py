@@ -24,6 +24,7 @@ from ..agent.schemas import STR, STRINGS, obj
 from ..agent.writer_contracts import META_DESCRIPTION, REF, validate_outline
 from ..agent.writer import article_steps
 from ..agent.events import begin_activity
+from ..agent.coordinator import refresh_evidence, start_recheck
 from ..domains.authoring.ai_refresh import generate_refresh
 from ..domains.authoring import (
     RefreshDomainError,
@@ -382,8 +383,8 @@ class ArticleAPI:
             kind = request['kind']
         elif kind == 'chat':
             if not article.get('outline') or not article.get('writerContractVersion') or not article.get('content'):
-                raise ApiError(409, 'Cần có bản thảo trước khi nhắn Bé Gạo sửa bài.')
-            recipient = body.get('recipient', 'writer')
+                raise ApiError(409, 'Cần có bản thảo trước khi nhắn Bé Lứt.')
+            recipient = body.get('recipient', 'supervisor')
             if recipient not in ('research', 'curator', 'outline', 'writer', 'check', 'editor', 'supervisor'):
                 raise ApiError(400, 'Chọn một bé trong tòa soạn.')
             request = {'kind': kind, 'recipient': recipient, 'note': text(body.get('note'), 'Tin nhắn', 3, 1000)}
@@ -859,22 +860,9 @@ class ArticleAPI:
                 if switched_model:
                     # Recheck the saved draft against its original sources, without mixing model verdicts.
                     a.pop('editorialRequest', None)
-                from ..domains.knowledge.article_sources import attached_sources, source_is_active, sources_for_article
+                from ..domains.knowledge.article_sources import sources_for_article
                 if a.get('evidenceSources') or removed:
-                    # Keep historical marker numbers, but never use removed evidence for recheck.
-                    allowed = source_is_active(a)
-                    sources = copy.deepcopy(list(filter(allowed, a.get('evidenceSources', []))))
-                    ids = list(a.get('sourceIds') or [s['id'] for s in sources])
-                    active_ids = {s['id'] for s in sources}
-                    for source in real_sources(attached_sources(a, state.get('sources', []))):
-                        if allowed(source) and source['id'] not in active_ids:
-                            sources.append(copy.deepcopy(source))
-                            active_ids.add(source['id'])
-                            if source['id'] not in ids:
-                                ids.append(source['id'])
-                    a.update(evidenceSources=sources, sourceIds=ids)
-                    if not switched_model:
-                        a['brandSnapshot'] = copy.deepcopy(state['brand'])
+                    refresh_evidence(a, state, keep_brand=switched_model)
                 else:
                     query = ' '.join([a['title'], a['keyword'], *[p['text'] for p in a.get('targetPrompts', [])]])
                     research = retrieve(real_sources(sources_for_article(a, state)), query, brand=state['brand'], top_k=16, max_sources=8)
@@ -890,19 +878,7 @@ class ArticleAPI:
                 log(a, 'draft', 'Đã lưu bản sửa của bạn.')
                 store.save()
                 return view(a)
-            # An explicit check starts a new bounded session, retaining earlier reports.
-            a['repairCitationBindings'] = bool(a.get('writerContractVersion'))
-            # An explicit retry should reconsider unresolved claims even if nothing was edited.
-            if 'verificationCache' in a:
-                a['verificationCache'] = {uid: entry for uid, entry in a['verificationCache'].items()
-                                          if all(c.get('checked') and c.get('verdict') == 'supported'
-                                                 for c in entry['claims'])}
-            (a.get('stageBudgets') or {}).pop('verification', None)
-            a['factcheckHistoryStart'] = len(a.get('verificationHistory', []))
-            if a.get('researchMode') == 'web' and (a.get('researchConsent') or {}).get('status') != 'declined':
-                a.setdefault('webExpansionPolicy', 'autonomous')
-            a.update(status='checking', stageIndex=1, progress=65, model=model, claims=[], score=None, review=None, validationIssues=[], revisionCount=1, runCallCount=0, lastError=None, lastFailure=None, updatedAt=now())
-            a['editorRevisionCount'] = 2
+            start_recheck(a, model)
             begin_activity(a, 'Đã nhận yêu cầu kiểm chứng lại.')
         else:
             raise ApiError(404, 'Hành động không tồn tại.')

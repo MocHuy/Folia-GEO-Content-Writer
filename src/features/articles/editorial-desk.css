@@ -573,6 +573,38 @@
   min-width: 0;
 }
 .article-desk-main { min-width: 0; }
+.article-demo-status {
+  display: inline-flex;
+  margin: 12px 0 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper-warm);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.article-heading.article-desk-heading.is-demo h1 {
+  font-size: clamp(28px, 2.4vw, 32px);
+  overflow-wrap: anywhere;
+}
+.article-review-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.article-review-entry p {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.article-review-entry .button { flex: none; }
 .article-rail-toc {
   min-width: 0;
   padding: 8px;
@@ -1506,4 +1538,25 @@
 .article-unarchive-btn {
   flex: none;
   gap: 6px;
+}
+
+/* Khung chat: avatar cùng hàng tên, nội dung trải hết chiều ngang */
+.activity-chat-message > div:has(> .activity-chat-byline) { display: contents; }
+.activity-chat-message .activity-chat-run-title { grid-column: 1 / -1; }
+.activity-chat-message .activity-role-icon { grid-column: 1; align-self: center; }
+.activity-chat-message .activity-chat-byline { grid-column: 2; align-self: center; margin: 0; }
+.activity-chat-message .activity-chat-caption,
+.activity-chat-message .activity-chat-body { grid-column: 1 / -1; min-width: 0; }
+.activity-chat-message .activity-chat-body { border-radius: 8px; font-size: 12px; }
+.activity-point-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.activity-point-more { display: block; margin-top: 2px; padding: 0; font-size: 11px; }
+.activity-composer-input { align-items: flex-end; padding: 6px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--surface); }
+.activity-composer-input:focus-within { border-color: var(--accent); }
+.activity-composer .activity-composer-input textarea { border: 0; outline: 0; background: transparent; font-size: 13px; }
+
+/* Có thanh "Mở bước duyệt nội dung" phía trên thì cột phải thấp lại để ô chat không bị cắt */
+@media (min-width: 1121px) {
+  .publication-actions ~ .article-desk-grid .article-side-column:has(#article-activity-panel:not([hidden])) {
+    height: calc(100dvh - 80px);
+  }
 }
