@@ -13,6 +13,36 @@ from .visibility import host, normalized, snapshot_id
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = ROOT / 'data/mini-web-seed/snapshots/manifest.json'
 SUPPLEMENT = ROOT / 'data/mini-web-uc07/corpus.json'
+GEO_EXPERIMENT = ROOT / 'data/mini-web-geo-experiment/articles.json'
+HIENTRA_HOST = 'hientrablog.wordpress.com'
+
+
+def _norm_host(value):
+    raw = str(value or '').strip()
+    if not raw:
+        return None
+    candidate = raw if '://' in raw else f'https://{raw}'
+    parsed = host(candidate)
+    if not parsed:
+        return None
+    return parsed[4:] if parsed.startswith('www.') else parsed
+
+
+def is_hientra_newsroom(brand=None, *, wp_url=None):
+    """True when the newsroom website or connected WordPress site is hientrablog.wordpress.com."""
+    candidates = []
+    if isinstance(brand, dict):
+        if brand.get('website'):
+            candidates.append(brand['website'])
+        attrs = brand.get('attributes')
+        if isinstance(attrs, dict):
+            if attrs.get('website'):
+                candidates.append(attrs['website'])
+            for domain in attrs.get('website_domains') or []:
+                candidates.append(domain)
+    if wp_url:
+        candidates.append(wp_url)
+    return any(_norm_host(item) == HIENTRA_HOST for item in candidates)
 
 
 @lru_cache(maxsize=2)
@@ -32,6 +62,19 @@ def _load(manifest, supplement, _stamps):
     return tuple(sorted(entries, key=lambda entry: entry['id']))
 
 
+@lru_cache(maxsize=2)
+def _load_geo(path, _stamp):
+    pages = json.loads(Path(path).read_text(encoding='utf-8'))
+    entries = []
+    for page in pages:
+        entry = {'id': page['id'], 'title': page['title'], 'content': page['content'], 'originalUrl': page['originalUrl']}
+        entries.append(dict(entry, source_snapshot=snapshot_id(entry), source_version=1,
+                            origin='synthetic', site=page.get('site'), group=page.get('group')))
+    if len({entry['id'] for entry in entries}) != len(entries):
+        raise ValueError('Mini-web đối chứng Hiên Trà có mã nguồn trùng nhau.')
+    return tuple(sorted(entries, key=lambda entry: entry['id']))
+
+
 def mini_web_corpus(manifest=None, supplement=None):
     """Corpus entries in a stable order, or an empty list when the package is absent."""
     manifest, supplement = Path(manifest or MANIFEST), Path(supplement or SUPPLEMENT)
@@ -39,6 +82,14 @@ def mini_web_corpus(manifest=None, supplement=None):
         return []
     stamps = tuple(path.stat().st_mtime_ns for path in (manifest, supplement))
     return [dict(entry) for entry in _load(str(manifest), str(supplement), stamps)]
+
+
+def geo_experiment_corpus(path=None):
+    """50-page synthetic Hien Tra chamomile tea corpus for controlled GEO experiments."""
+    target = Path(path or GEO_EXPERIMENT)
+    if not target.is_file():
+        return []
+    return [dict(entry) for entry in _load_geo(str(target), target.stat().st_mtime_ns)]
 
 
 def simulated_article_url(brand, title):

@@ -1,0 +1,813 @@
+[
+ {
+  "id": "geo01",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo01",
+  "sources": [
+   "S152",
+   "S099",
+   "S043",
+   "S050",
+   "S109"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "294c171e69e89928d091c0096d6b1f8f405ed0d9d090f583dae67d406ebcbe17",
+  "manualEdits": 2,
+  "rewrittenSentences": 0,
+  "words": 1232
+ },
+ {
+  "id": "geo02",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo02",
+  "sources": [
+   "S152",
+   "S011",
+   "S107",
+   "S156",
+   "S088",
+   "S158"
+  ],
+  "author": "solar-pro4 viết lại toàn bài ở corpus-v2",
+  "v1Hash": "1e83047713e25fa37fac582d52d11c315b3a27d12da44a5f8ceb1925d7e784dc",
+  "manualEdits": 0,
+  "rewrittenSentences": 6,
+  "words": 1082
+ },
+ {
+  "id": "geo03",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo03",
+  "sources": [
+   "S152",
+   "S161",
+   "S160",
+   "S088",
+   "S155"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "bebd6dc808136dc44262284f15c82a6001b883a24896dda1792078edd1aac253",
+  "manualEdits": 1,
+  "rewrittenSentences": 0,
+  "words": 799
+ },
+ {
+  "id": "geo04",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo04",
+  "sources": [
+   "S152",
+   "S161",
+   "S158",
+   "S135",
+   "S109"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "e07dc1cb285c2e8262cfe3b1e76d834488fa63b31473a448f8ed0ac943c602f8",
+  "manualEdits": 0,
+  "rewrittenSentences": 1,
+  "words": 934
+ },
+ {
+  "id": "geo05",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo05",
+  "sources": [
+   "S152",
+   "S050",
+   "S135",
+   "S128",
+   "S156"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "8da965a76febf1545db9b6513df4133a17358cf856c9a9263d21556f9c677ab5",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 1100
+ },
+ {
+  "id": "geo06",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo06",
+  "sources": [
+   "S152",
+   "S153",
+   "S154",
+   "S128",
+   "S043"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "a208c5f41a866b6ccc85892a1ad3c739e9ef3595656d74434a911b735377983c",
+  "manualEdits": 0,
+  "rewrittenSentences": 3,
+  "words": 1264
+ },
+ {
+  "id": "geo07",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo07",
+  "sources": [
+   "S152",
+   "S050",
+   "S081",
+   "S032",
+   "S156"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "3ef3c6e0701ab81eef80a1fd37d27ce091f92b25be758778c76c19ea70fcf8a7",
+  "manualEdits": 0,
+  "rewrittenSentences": 1,
+  "words": 855
+ },
+ {
+  "id": "geo08",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo08",
+  "sources": [
+   "S152",
+   "S159",
+   "S162",
+   "S107",
+   "S157"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "cd0a5731f10be47344ed58f21facec9b17cba0da58d3a5da1a7a9357dff3d416",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 1355
+ },
+ {
+  "id": "geo09",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo09",
+  "sources": [
+   "S152",
+   "S153",
+   "S154",
+   "S156",
+   "S109"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "ab9047bdf0b3044557540f5f3c055a0b742f91a32673a713c67d58bc4a030aae",
+  "manualEdits": 0,
+  "rewrittenSentences": 2,
+  "words": 1073
+ },
+ {
+  "id": "geo10",
+  "site": "Sổ Tay Gian Bếp",
+  "url": "https://sotaygianbep.example/geo10",
+  "sources": [
+   "S152",
+   "S050",
+   "S088",
+   "S158",
+   "S155"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "652111937335ca2e2b47fdd7fb4178a261619f53a9af0bc65d2c8e46b17f97b0",
+  "manualEdits": 0,
+  "rewrittenSentences": 2,
+  "words": 1320
+ },
+ {
+  "id": "geo11",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo11",
+  "sources": [
+   "S152",
+   "S158",
+   "S161",
+   "S085"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "d7ec06cb3e3e5850abfeaadcc3d9cd5820e07e45b0da6a23e5119be46f2702e6",
+  "manualEdits": 2,
+  "rewrittenSentences": 1,
+  "words": 844
+ },
+ {
+  "id": "geo12",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo12",
+  "sources": [
+   "S152",
+   "S085",
+   "S050",
+   "S161"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "5ddf5133f9ea481955d9d9a0997144f84cbdda378c93a69a9bf294272c3a9f3a",
+  "manualEdits": 0,
+  "rewrittenSentences": 3,
+  "words": 601
+ },
+ {
+  "id": "geo13",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo13",
+  "sources": [
+   "S152",
+   "S088",
+   "S050",
+   "S099"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "f4c91acf79f4f3ef4f1d693fb3405e0fb20bb43c0f1268ce55026dedb231e4cf",
+  "manualEdits": 1,
+  "rewrittenSentences": 2,
+  "words": 828
+ },
+ {
+  "id": "geo14",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo14",
+  "sources": [
+   "S152",
+   "S161",
+   "S158",
+   "S135"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "712caf7d38f18994a5d6f0a350c5effb4a4d610dd7e856ed66019139ad93b24f",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 729
+ },
+ {
+  "id": "geo15",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo15",
+  "sources": [
+   "S152",
+   "S160",
+   "S157",
+   "S155"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "d7500cd93ce3acea0171511773e8cdf7595f55f1ee388a53e7ac65b4c5816749",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 447
+ },
+ {
+  "id": "geo16",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo16",
+  "sources": [
+   "S152",
+   "S156",
+   "S109",
+   "S107"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "fb8d9682b0ff188127d4801bdac28e82658780f64da74c8ac54585b049c12c08",
+  "manualEdits": 0,
+  "rewrittenSentences": 6,
+  "words": 689
+ },
+ {
+  "id": "geo17",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo17",
+  "sources": [
+   "S152",
+   "S153",
+   "S154"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "a1f22f1ba8f61ad7c2c44875786890c289507a6056df24a91751b1a00c61d99b",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 535
+ },
+ {
+  "id": "geo18",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo18",
+  "sources": [
+   "S152",
+   "S014",
+   "S099",
+   "S107",
+   "S160"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "55b2c52dac715a5505695d9444d1910e9a1b0e5194c508309346dbd206f0199c",
+  "manualEdits": 0,
+  "rewrittenSentences": 1,
+  "words": 623
+ },
+ {
+  "id": "geo19",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo19",
+  "sources": [
+   "S152",
+   "S128",
+   "S043",
+   "S011",
+   "S107"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "0efc1547fa9b59aeb0c27aba2819a97697a93074bbaa5459b18667a65b5b4814",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 645
+ },
+ {
+  "id": "geo20",
+  "site": "Góc Hiểu Trà",
+  "url": "https://gochieutra.example/geo20",
+  "sources": [
+   "S152",
+   "S161",
+   "S050",
+   "S158"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "44ce3e1c451a8d826b531a87ac0b2b427daafa884b451421ec206894bf04b9b5",
+  "manualEdits": 2,
+  "rewrittenSentences": 4,
+  "words": 600
+ },
+ {
+  "id": "geo21",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo21",
+  "sources": [
+   "S152",
+   "S050",
+   "S135",
+   "S128"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "3250cc9919aeeef4cf108a26f9aeab91d7add96d29637d141fd089100d0db2f2",
+  "manualEdits": 0,
+  "rewrittenSentences": 4,
+  "words": 461
+ },
+ {
+  "id": "geo22",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo22",
+  "sources": [
+   "S152",
+   "S043",
+   "S085",
+   "S158"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "284f045e05b76a8eeb723c47657ee48ca15fbbccb8c8ade4fbf66e412081ae77",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 738
+ },
+ {
+  "id": "geo23",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo23",
+  "sources": [
+   "S152",
+   "S050",
+   "S088"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "7b3f67558099cfea855ddfc50b936f1a7755978afd5defa843d6265aa042409a",
+  "manualEdits": 2,
+  "rewrittenSentences": 1,
+  "words": 352
+ },
+ {
+  "id": "geo24",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo24",
+  "sources": [
+   "S152",
+   "S050",
+   "S081",
+   "S135"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "f90a19754e5d45250d0095c26aef65a3112ff174f9a0dd4b9308ed2132075c25",
+  "manualEdits": 0,
+  "rewrittenSentences": 4,
+  "words": 502
+ },
+ {
+  "id": "geo25",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo25",
+  "sources": [
+   "S152",
+   "S032",
+   "S081",
+   "S031"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "e1fa566f6c4da7874b7ebebd42c260f10908e7bd0315aeca44e46492fe3c8c6d",
+  "manualEdits": 0,
+  "rewrittenSentences": 5,
+  "words": 357
+ },
+ {
+  "id": "geo26",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo26",
+  "sources": [
+   "S152",
+   "S088",
+   "S050"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "f2dca99c0827d58ccdb0ce51a2b9ceef62a9ade9d448906c777f13c26c8c8ea3",
+  "manualEdits": 0,
+  "rewrittenSentences": 2,
+  "words": 268
+ },
+ {
+  "id": "geo27",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo27",
+  "sources": [
+   "S152",
+   "S154",
+   "S128",
+   "S153"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "3f97c7022a176d4bfcec4dd07050ce62c7fb23b702761228362528d39b4b48ac",
+  "manualEdits": 1,
+  "rewrittenSentences": 0,
+  "words": 673
+ },
+ {
+  "id": "geo28",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo28",
+  "sources": [
+   "S152",
+   "S153",
+   "S156",
+   "S128"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "6161a398ea533a9432e086e384a482d1bf201c920b6432de9123869d580ad5f6",
+  "manualEdits": 0,
+  "rewrittenSentences": 6,
+  "words": 379
+ },
+ {
+  "id": "geo29",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo29",
+  "sources": [
+   "S152",
+   "S158",
+   "S161",
+   "S135"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "473fd287dee5fc15653b3cb625954de7b71b829796f3fdefd39cc65eb6434b13",
+  "manualEdits": 0,
+  "rewrittenSentences": 5,
+  "words": 338
+ },
+ {
+  "id": "geo30",
+  "site": "Pha Thử Mỗi Ngày",
+  "url": "https://phathumoingay.example/geo30",
+  "sources": [
+   "S152",
+   "S156",
+   "S107",
+   "S088"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "ec06dec96694031c4b9fef06c1413b61d1b7436d444e0065ed2bca58880075e6",
+  "manualEdits": 1,
+  "rewrittenSentences": 0,
+  "words": 473
+ },
+ {
+  "id": "geo31",
+  "site": "Hỏi Nhanh Đáp Gọn",
+  "url": "https://hoinhanhdapgon.example/geo31",
+  "sources": [
+   "S152",
+   "S085",
+   "S158"
+  ],
+  "author": "viết tay khi dựng kho v1",
+  "v1Hash": "858bc35db619521aedce0f50897a93808c632aad644e6d860424634ba3c03d80",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 188
+ },
+ {
+  "id": "geo32",
+  "site": "Hỏi Nhanh Đáp Gọn",
+  "url": "https://hoinhanhdapgon.example/geo32",
+  "sources": [
+   "S152",
+   "S032",
+   "S085"
+  ],
+  "author": "viết tay khi dựng kho v1",
+  "v1Hash": "2221e024432ec9e30603503d48f04cc72c0191881055d027cf238cdf8cb94579",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 184
+ },
+ {
+  "id": "geo33",
+  "site": "Hỏi Nhanh Đáp Gọn",
+  "url": "https://hoinhanhdapgon.example/geo33",
+  "sources": [
+   "S152",
+   "S107",
+   "S011",
+   "S109"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "7affdfdcc0db80bd041a6c9103ee513c9748f86dd591d6966eaa15234a894585",
+  "manualEdits": 1,
+  "rewrittenSentences": 1,
+  "words": 167
+ },
+ {
+  "id": "geo34",
+  "site": "Hỏi Nhanh Đáp Gọn",
+  "url": "https://hoinhanhdapgon.example/geo34",
+  "sources": [
+   "S152",
+   "S011",
+   "S107"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "23ab5509a82dfa5695d02078bd50476c612fd964cbec80a6ff0fa1d007998b7c",
+  "manualEdits": 0,
+  "rewrittenSentences": 1,
+  "words": 257
+ },
+ {
+  "id": "geo35",
+  "site": "Hỏi Nhanh Đáp Gọn",
+  "url": "https://hoinhanhdapgon.example/geo35",
+  "sources": [
+   "S152",
+   "S088",
+   "S135",
+   "S161"
+  ],
+  "author": "viết tay khi dựng kho v1",
+  "v1Hash": "4b58169716b50d62ebabdbb30ca8bdd9b34bfe7c98afd59fc309483b5534e70d",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 177
+ },
+ {
+  "id": "geo36",
+  "site": "Vườn Sớm",
+  "url": "https://vuonsom.example/geo36",
+  "sources": [
+   "S152",
+   "S050",
+   "S099",
+   "S085",
+   "S109"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "3f790fc36e1d4db4674cb7c7219449069843d89805980a70c3f200439b5bafe6",
+  "manualEdits": 2,
+  "rewrittenSentences": 8,
+  "words": 915
+ },
+ {
+  "id": "geo37",
+  "site": "Vườn Sớm",
+  "url": "https://vuonsom.example/geo37",
+  "sources": [
+   "S152",
+   "S050",
+   "S160",
+   "S161"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "2b3227d833c89d231c55e563cbbdf99e5111ba66d9e606228c6fd5ac3625aa10",
+  "manualEdits": 1,
+  "rewrittenSentences": 2,
+  "words": 647
+ },
+ {
+  "id": "geo38",
+  "site": "Vườn Sớm",
+  "url": "https://vuonsom.example/geo38",
+  "sources": [
+   "S152",
+   "S156",
+   "S109",
+   "S011"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "08da305866a23f31b6f24e8a1385d1913edc2c665bf6bff77ef75c550d00a3f5",
+  "manualEdits": 0,
+  "rewrittenSentences": 5,
+  "words": 341
+ },
+ {
+  "id": "geo39",
+  "site": "Vườn Sớm",
+  "url": "https://vuonsom.example/geo39",
+  "sources": [
+   "S152",
+   "S107",
+   "S011",
+   "S099",
+   "S014"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "c7299514128a894d46f322999859dcd5b02cb4c7a8d2098a7cce512cc60d7d3f",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 605
+ },
+ {
+  "id": "geo40",
+  "site": "Vườn Sớm",
+  "url": "https://vuonsom.example/geo40",
+  "sources": [
+   "S152",
+   "S088",
+   "S160",
+   "S161"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "992ce380b620d89a0916aa63ba11cdb74eeae419fc1daa109b9f9cb3c45f0a32",
+  "manualEdits": 1,
+  "rewrittenSentences": 1,
+  "words": 493
+ },
+ {
+  "id": "geo41",
+  "site": "Trà Mộc Thềm",
+  "url": "https://tramocthem.example/geo41",
+  "sources": [
+   "S152",
+   "S088",
+   "S050",
+   "S107",
+   "S156"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "82df549450beea71e860b8667b49a76763f98f8066039c1daff206d3769306cd",
+  "manualEdits": 1,
+  "rewrittenSentences": 2,
+  "words": 886
+ },
+ {
+  "id": "geo42",
+  "site": "Trà Mộc Thềm",
+  "url": "https://tramocthem.example/geo42",
+  "sources": [
+   "S152",
+   "S085",
+   "S158",
+   "S161"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "112b804abccdef84d024996056bd66a2098d4dc921345ec6f276af25bde1426f",
+  "manualEdits": 0,
+  "rewrittenSentences": 5,
+  "words": 711
+ },
+ {
+  "id": "geo43",
+  "site": "Trà Mộc Thềm",
+  "url": "https://tramocthem.example/geo43",
+  "sources": [
+   "S152",
+   "S153",
+   "S154",
+   "S128"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "6cd928df72ee25b05332a4dc484098792da434d3cba5995ae9e23322eb2d9b43",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 551
+ },
+ {
+  "id": "geo44",
+  "site": "Trà Mộc Thềm",
+  "url": "https://tramocthem.example/geo44",
+  "sources": [
+   "S152",
+   "S159",
+   "S162",
+   "S011"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "7192629effcf799f858b9b8e95c97afe421fd654090c4a735a4b4a0d7554ccb1",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 829
+ },
+ {
+  "id": "geo45",
+  "site": "Trà Mộc Thềm",
+  "url": "https://tramocthem.example/geo45",
+  "sources": [
+   "S152",
+   "S135",
+   "S158",
+   "S161"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "2a8562ef67144a4acec26db688c52239747a7bbd66165c3cf57a339677c0b9e3",
+  "manualEdits": 0,
+  "rewrittenSentences": 6,
+  "words": 515
+ },
+ {
+  "id": "geo46",
+  "site": "Lá Thong Thả",
+  "url": "https://lathongtha.example/geo46",
+  "sources": [
+   "S152",
+   "S153",
+   "S154",
+   "S156",
+   "S081"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "769dd80a39d7429e497314d857c1ae81b9ee02973b8689e4ff92183c4e890c9e",
+  "manualEdits": 1,
+  "rewrittenSentences": 3,
+  "words": 810
+ },
+ {
+  "id": "geo47",
+  "site": "Lá Thong Thả",
+  "url": "https://lathongtha.example/geo47",
+  "sources": [
+   "S152",
+   "S128",
+   "S050",
+   "S154"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "e17a00f8053ce53b4adb4968b487c253de9b68c79b01060d4847e556053bd5af",
+  "manualEdits": 2,
+  "rewrittenSentences": 0,
+  "words": 590
+ },
+ {
+  "id": "geo48",
+  "site": "Lá Thong Thả",
+  "url": "https://lathongtha.example/geo48",
+  "sources": [
+   "S152",
+   "S109",
+   "S156",
+   "S155"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "fede7decefb79a4c44e4cd166099371041e5519749543d749d7462e3d7996f6e",
+  "manualEdits": 1,
+  "rewrittenSentences": 0,
+  "words": 482
+ },
+ {
+  "id": "geo49",
+  "site": "Lá Thong Thả",
+  "url": "https://lathongtha.example/geo49",
+  "sources": [
+   "S152",
+   "S107",
+   "S128",
+   "S011"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "06af8411afd176cf5c26c71ef3faf730de8bd2cae247b33671c89186f45ab0e3",
+  "manualEdits": 0,
+  "rewrittenSentences": 0,
+  "words": 362
+ },
+ {
+  "id": "geo50",
+  "site": "Lá Thong Thả",
+  "url": "https://lathongtha.example/geo50",
+  "sources": [
+   "S152",
+   "S032",
+   "S081",
+   "S161"
+  ],
+  "author": "solar-pro4 khi dựng kho v1",
+  "v1Hash": "a136d5a607cdf389eea341fc53599d95ae9dc35c7082691d548ccf1abea46720",
+  "manualEdits": 2,
+  "rewrittenSentences": 9,
+  "words": 473
+ }
+]

@@ -487,7 +487,8 @@ def facts(detail, article, previous=None):
                    "stop_reason": STOPPED.get(detail["stop_reason"])},
         "scope": {"article": detail["article_title"], "brand": detail["brand_name"],
                   "questions": shown(len(config["prompt_ids"])), "repeats": shown(config["repeats"]),
-                  "corpus": "mini-web đóng băng" if detail["corpus_kind"] == "mini_web" else "kho nguồn của tòa soạn",
+                  "corpus": ("mini-web đối chứng Hiên Trà (50 trang mô phỏng)" if detail["corpus_kind"] == "mini_web_geo"
+                             else "mini-web đóng băng" if detail["corpus_kind"] == "mini_web" else "kho nguồn của tòa soạn"),
                   "pages": shown(detail["source_count"]), "self_written_pages": shown(detail["sample_source_count"]),
                   "other_pages": shown(detail["source_count"] - detail["sample_source_count"])},
         "metrics": metric_rows(detail),

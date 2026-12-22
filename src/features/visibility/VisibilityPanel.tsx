@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown, Download, Eye, EyeOff, Minus, Play, Plus, RefreshCw } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { ArrowLeftRight, ArrowRight, Check, ChevronDown, Copy, Download, ExternalLink, Eye, EyeOff, Minus, Play, Plus, RefreshCw } from "lucide-react";
 import { api, post } from "../../api";
 import VisibilityReport from "./VisibilityReport";
 import { download, formatDate, labels, number, type Metric } from "./format";
@@ -19,9 +19,20 @@ const statusLabels: Record<string, string> = {
 const phaseLabels = { before: "Trước", after: "Sau" };
 const phaseHints = { before: "Chỉ có nguồn nền", after: "Có thêm bài viết" };
 type Phase = keyof typeof phaseLabels;
+type CorpusKind = "newsroom" | "mini_web" | "mini_web_geo";
 type Stat = { mean: number | null; std: number | null; n: number; missing: number };
 type JobRow = { id: string; status: string; article_title: string; brand_name: string; created_at: string; topics?: string[];
-  question_count?: number; corpus_kind?: "newsroom" | "mini_web"; hidden?: boolean };
+  question_count?: number; corpus_kind?: CorpusKind; published_url?: string | null; hidden?: boolean };
+type ArticleStats = {
+  word_count: number; total_claims: number; supported_claims: number; accepted_claims: number;
+  contradicted_claims: number; evidence_rate: number | null; acceptable_rate: number | null;
+  published_url?: string | null;
+};
+type ArticleOption = {
+  id: string; title: string; status: string; revision_id: string;
+  published?: boolean; published_url?: string | null; published_at?: string | null;
+  word_count?: number; evidence_rate?: number | null; supported_claims?: number; total_claims?: number;
+};
 type Source = { title: string; url: string | null; quote: string; chunk_id: string; brand_domain?: boolean;
   /** Passage id in the prompt (s1, s2, …) and, for a citation, the answer paragraph that used it. */
   id?: string; paragraph?: number };
@@ -44,7 +55,10 @@ type Options = {
   sources: CorpusSource[]; repeats: number;
   /** Frozen acceptance corpus; null when the package is missing. */
   mini_web: { source_count: number; web_count: number } | null;
-  articles: { id: string; title: string; status: string; revision_id: string }[];
+  /** 50-page Hien Tra controlled experiment corpus; shown only on hientrablog.wordpress.com newsrooms. */
+  mini_web_geo?: { source_count: number; site_count: number } | null;
+  is_hientra?: boolean;
+  articles: ArticleOption[];
 };
 type GroupCount = { named: number; answered: number };
 type Job = {
@@ -71,7 +85,10 @@ type Job = {
   } | null })[];
   missing: TaskKey[];
   corpus_manifest?: Record<Phase, CorpusSource[]>;
-  corpus_kind?: "newsroom" | "mini_web";
+  corpus_kind?: CorpusKind;
+  article_stats?: ArticleStats | null;
+  brand_mention_rate?: Record<Phase, number | null>;
+  duration_seconds?: number;
   article_title: string; brand_name: string; source_count: number; sample_source_count: number; topics?: string[];
   repeat_metrics: Record<Phase, Record<Metric, Stat>>;
   /** Why a figure is missing or thin, per store; the server writes it. */
@@ -319,10 +336,16 @@ function callTimes(log: Job["attempt_log"]) {
 
 const corpusGroups: { label: string; match: (source: CorpusSource) => boolean }[] = [
   { label: "Bài viết đang đo, chỉ ở kho Sau", match: source => source.origin === "article_revision" },
+  { label: "Trang đối chứng Hiên Trà (mô phỏng)", match: source => source.origin === "synthetic" },
   { label: "Trang tự soạn", match: source => source.origin === "self-authored-fixture" },
   { label: "Trang web thật", match: source => source.origin === "mini_web" },
-  { label: "Tài liệu của tòa soạn", match: source => !["article_revision", "self-authored-fixture", "mini_web"].includes(source.origin) },
+  { label: "Tài liệu của tòa soạn", match: source => !["article_revision", "self-authored-fixture", "mini_web", "synthetic"].includes(source.origin) },
 ];
+const corpusShortLabel = (kind?: CorpusKind) => kind === "mini_web_geo" ? "Mini-web Hiên Trà"
+  : kind === "mini_web" ? "Mini-web nghiệm thu" : "Nguồn tòa soạn";
+const articleStatusLabels: Record<string, string> = {
+  published: "Đã đăng", approved: "Đã duyệt", review: "Chờ duyệt", draft: "Bản thảo", failed: "Cần xử lý",
+};
 
 const money = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 4 });
 const stageLabel = (item: Job["attempt_log"][number]) => item.stage !== "analysis" ? "Trả lời"
@@ -438,7 +461,7 @@ function Glossary({ job }: { job: Job }) {
         {job.article_use.repeat_rate.mean !== null && <> Tính theo lượt, bài được trích ở trung bình {formatMetric(job.article_use.repeat_rate.mean, "%")} số câu.</>}
         {" "}Khác chỉ số "Trích dẫn website thương hiệu", vốn đếm mọi nguồn thuộc tên miền thương hiệu.</dd></div>
       <div><dt>Hai thanh</dt><dd>Thanh xám là kho Trước, thanh đất nung là kho Sau; mỗi số là trung bình {job.config.repeats} lượt hỏi. Khi chưa đo xong, số tạm tính chỉ dùng những câu đã có đủ trả lời ở cả hai kho.</dd></div>
-      <div><dt>Lưu ý</dt><dd>{job.corpus_kind === "mini_web" ? "Bài được đặt địa chỉ mô phỏng trên website thương hiệu, nên trích bài được tính là trích dẫn website." : "Bài chưa xuất bản chưa có URL, nên chưa tính là trích dẫn website."}</dd></div>
+      <div><dt>Lưu ý</dt><dd>{job.corpus_kind === "mini_web" || job.corpus_kind === "mini_web_geo" ? "Bài chưa đăng được gán địa chỉ mô phỏng trên website thương hiệu để đo trích dẫn website." : "Bài chưa xuất bản chưa có URL, nên chưa tính là trích dẫn website."}</dd></div>
     </dl>
   </details>;
 }
@@ -539,7 +562,8 @@ function Results({ job }: { job: Job }) {
         {job.result.status !== "completed" && <span className="visibility-status" data-status={job.result.status}>{statusLabels[job.result.status]}</span>}
         {job.topics?.length ? <span>Bộ câu hỏi: {job.topics.join(", ")}</span> : null}
         <span>{job.config.prompt_ids.length} câu, {job.config.repeats} lượt mỗi câu</span>
-        {job.corpus_kind === "mini_web" ? <span>Đo trên mini-web đóng băng: {job.source_count - job.sample_source_count} trang web thật, {job.sample_source_count} trang tự soạn</span>
+        {job.corpus_kind === "mini_web_geo" ? <span>Mini-web Hiên Trà: {job.source_count} trang mô phỏng</span>
+          : job.corpus_kind === "mini_web" ? <span>Mini-web đóng băng: {job.source_count - job.sample_source_count} trang web thật, {job.sample_source_count} trang tự soạn</span>
           : job.sample_source_count > 0 && <span>Kho có {job.sample_source_count} nguồn minh họa</span>}
       </p>
     </header>
@@ -656,7 +680,9 @@ function runFacts(job: Job): [string, string][] {
   return [
     ["Cỡ lần đo", `${job.config.prompt_ids.length} câu hỏi, ${job.config.repeats} lượt mỗi câu`],
     ["Tiến độ", `Xong ${succeeded}/${total} lượt${failed ? `, ${failed} lỗi` : ""}${job.stop_reason === "budget" ? ", dừng vì chạm giới hạn" : ""}`],
-    ["Nguồn nền", job.corpus_kind === "mini_web" ? `Mini-web, ${job.source_count} trang` : `Nguồn của tòa soạn, ${job.source_count} nguồn`],
+    ["Nguồn nền", job.corpus_kind === "mini_web_geo" ? `Mini-web Hiên Trà, ${job.source_count} trang`
+      : job.corpus_kind === "mini_web" ? `Mini-web nghiệm thu, ${job.source_count} trang`
+      : `Nguồn tòa soạn, ${job.source_count} nguồn`],
     ["Lượt nhắc", before === null || after === null ? "Chưa đủ dữ liệu"
       : `${formatMetric(before)} lên ${formatMetric(after)}`.replace(" lên ", after < before ? " xuống " : after === before ? ", vẫn " : " lên ") + (compare.provisional ? " (tạm tính)" : "")],
   ];
@@ -729,7 +755,7 @@ function RunPicker({ runs, value, onChange, onHide }: {
         <span className="visibility-run-meta">
           {state(item)}
           {item.question_count ? <span>{item.question_count} câu hỏi</span> : null}
-          {item.corpus_kind && <span>{item.corpus_kind === "mini_web" ? "Mini-web" : "Nguồn của tòa soạn"}</span>}
+          {item.corpus_kind && <span>{corpusShortLabel(item.corpus_kind)}</span>}
         </span>
       </button>
       {!active(item.status) && <button type="button" className="visibility-run-hide" disabled={!!busy}
@@ -763,17 +789,170 @@ function RunPicker({ runs, value, onChange, onHide }: {
   </div>;
 }
 
-function Step({ index, done, title, children, action }: {
-  index: number; done: boolean; title: string; children: ReactNode; action?: ReactNode;
+function ComparePanel({ runs, initialA, initialB, onClose }: {
+  runs: JobRow[]; initialA: string; initialB: string; onClose: () => void;
 }) {
-  return <li className="visibility-step" data-done={done ? "yes" : "no"}>
-    <span className="visibility-step-mark" aria-hidden="true">{done ? <Check size={14} /> : index}</span>
-    <div className="visibility-step-body">
-      <strong>{title}<span className="sr-only">{done ? ": đã sẵn sàng" : ": cần bổ sung"}</span></strong>
-      {children}
+  const [idA, setIdA] = useState(initialA);
+  const [idB, setIdB] = useState(initialB);
+  const [cache, setCache] = useState<Record<string, Job>>({});
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const missing = [idA, idB].filter((id, idx, arr) => id && arr.indexOf(id) === idx && !cache[id]);
+    if (!missing.length) return;
+    const controller = new AbortController();
+    void Promise.all(missing.map(id => api<Job>(`/visibility/jobs/${id}`, { signal: controller.signal }).then(data => [id, data] as const)))
+      .then(entries => {
+        if (controller.signal.aborted) return;
+        setCache(prev => {
+          const next = { ...prev };
+          for (const [id, data] of entries) next[id] = data;
+          return next;
+        });
+      })
+      .catch(problem => { if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "Chưa tải được dữ liệu so sánh."); });
+    return () => controller.abort();
+  }, [idA, idB, cache]);
+
+  const jobA = cache[idA];
+  const jobB = cache[idB];
+  const pct = (part: number, whole: number) => whole ? round((100 * part) / whole) : null;
+  const sameCorpus = !!jobA && !!jobB && jobA.config.corpora.before.content_sha256 === jobB.config.corpora.before.content_sha256;
+  const samePrompts = !!jobA && !!jobB && jobA.config.prompt_ids.join(",") === jobB.config.prompt_ids.join(",");
+  const fair = sameCorpus && samePrompts;
+
+  type Row = { label: string; a: string; b: string; delta: string; dir?: "up" | "down" | "flat" };
+  const diff = (va: number | null | undefined, vb: number | null | undefined, unit = "", lowerBetter = false): { text: string; dir?: "up" | "down" | "flat" } => {
+    if (va == null || vb == null) return { text: "Chưa so được" };
+    const d = round(round(vb) - round(va));
+    if (d === 0) return { text: "Không đổi", dir: "flat" };
+    const sign = d > 0 ? "+" : "";
+    const dir = lowerBetter ? (d < 0 ? "up" : "down") : (d > 0 ? "up" : "down");
+    return { text: `${sign}${formatMetric(d)}${unit}`, dir };
+  };
+
+  const rows: Row[] = jobA && jobB ? (() => {
+    const cmpA = comparison(jobA), cmpB = comparison(jobB);
+    const retA = pct(jobA.article_use.retrieved, jobA.article_use.answered);
+    const retB = pct(jobB.article_use.retrieved, jobB.article_use.answered);
+    const citA = pct(jobA.article_use.cited, jobA.article_use.answered);
+    const citB = pct(jobB.article_use.cited, jobB.article_use.answered);
+    const mrA = jobA.brand_mention_rate?.after ?? null;
+    const mrB = jobB.brand_mention_rate?.after ?? null;
+    const bmA = cmpA.value("after", "brand_mentions"), bmB = cmpB.value("after", "brand_mentions");
+    const wcA = cmpA.value("after", "citation"), wcB = cmpB.value("after", "citation");
+    const sovA = cmpA.value("after", "share_of_voice"), sovB = cmpB.value("after", "share_of_voice");
+    const evA = jobA.article_stats?.evidence_rate ?? null, evB = jobB.article_stats?.evidence_rate ?? null;
+    const lenA = jobA.article_stats?.word_count ?? null, lenB = jobB.article_stats?.word_count ?? null;
+    const durA = jobA.duration_seconds ?? null, durB = jobB.duration_seconds ?? null;
+    const tokA = jobA.charged_tokens, tokB = jobB.charged_tokens;
+
+    const dRet = diff(retA, retB, " điểm %");
+    const dCit = diff(citA, citB, " điểm %");
+    const dMr = diff(mrA, mrB, " điểm %");
+    const dBm = diff(bmA, bmB);
+    const dWc = diff(wcA, wcB);
+    const dSov = diff(sovA, sovB, " điểm %");
+    const dEv = diff(evA, evB, " điểm %");
+    const dLen = diff(lenA, lenB, " từ");
+    const dDur = diff(durA, durB, " giây", true);
+    const dTok = diff(tokA, tokB, "", true);
+
+    return [
+      { label: "Tỉ lệ bài được truy hồi", a: retA === null ? "Chưa có" : `${formatMetric(retA, "%")} (${jobA.article_use.retrieved}/${jobA.article_use.answered})`, b: retB === null ? "Chưa có" : `${formatMetric(retB, "%")} (${jobB.article_use.retrieved}/${jobB.article_use.answered})`, delta: dRet.text, dir: dRet.dir },
+      { label: "Tỉ lệ AI trích dẫn bài", a: citA === null ? "Chưa có" : `${formatMetric(citA, "%")} (${jobA.article_use.cited}/${jobA.article_use.answered})`, b: citB === null ? "Chưa có" : `${formatMetric(citB, "%")} (${jobB.article_use.cited}/${jobB.article_use.answered})`, delta: dCit.text, dir: dCit.dir },
+      { label: "Tỉ lệ câu trả lời nhắc thương hiệu", a: formatMetric(mrA, "%"), b: formatMetric(mrB, "%"), delta: dMr.text, dir: dMr.dir },
+      { label: "Lượt nhắc thương hiệu (TB/câu)", a: formatMetric(bmA), b: formatMetric(bmB), delta: dBm.text, dir: dBm.dir },
+      { label: "Trích dẫn website (TB/câu)", a: formatMetric(wcA), b: formatMetric(wcB), delta: dWc.text, dir: dWc.dir },
+      { label: "Tỷ trọng lượt nhắc (SoV)", a: formatMetric(sovA, "%"), b: formatMetric(sovB, "%"), delta: dSov.text, dir: dSov.dir },
+      { label: "Khẳng định có bằng chứng", a: evA === null ? "Chưa kiểm" : `${formatMetric(evA, "%")} (${jobA.article_stats?.supported_claims}/${jobA.article_stats?.total_claims})`, b: evB === null ? "Chưa kiểm" : `${formatMetric(evB, "%")} (${jobB.article_stats?.supported_claims}/${jobB.article_stats?.total_claims})`, delta: dEv.text, dir: dEv.dir },
+      { label: "Độ dài bài viết", a: lenA ? `${number.format(lenA)} từ` : "Chưa có", b: lenB ? `${number.format(lenB)} từ` : "Chưa có", delta: dLen.text, dir: "flat" },
+      { label: "Thời gian đo (tổng gọi AI)", a: durA !== null ? `${formatMetric(durA)} giây` : "Chưa có", b: durB !== null ? `${formatMetric(durB)} giây` : "Chưa có", delta: dDur.text, dir: dDur.dir },
+      { label: "Token tiêu thụ khi đo", a: number.format(tokA), b: number.format(tokB), delta: dTok.text, dir: dTok.dir },
+    ];
+  })() : [];
+
+  async function copyMarkdown() {
+    if (!jobA || !jobB) return;
+    const lines = [
+      `## Đối chứng có kiểm soát: Bài A và Bài B`,
+      `- Bài A: ${jobA.article_title} (${corpusShortLabel(jobA.corpus_kind)}, ${jobA.config.prompt_ids.length} câu)`,
+      `- Bài B: ${jobB.article_title} (${corpusShortLabel(jobB.corpus_kind)}, ${jobB.config.prompt_ids.length} câu)`,
+      ``,
+      `| Chỉ số | Bài A | Bài B | Chênh lệch (B trừ A) |`,
+      `|---|---:|---:|---:|`,
+      ...rows.map(row => `| ${row.label} | ${row.a} | ${row.b} | ${row.delta} |`),
+      ``,
+      `Lưu ý: Kết quả từ môi trường thực nghiệm có kiểm soát, không phải số liệu trực tiếp trên Google hay ChatGPT.`,
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Không sao chép được vào bảng nhớ tạm.");
+    }
+  }
+
+  return <section className="visibility-card vr-ab" aria-label="So sánh đối chứng A/B">
+    <header className="vr-ab-head">
+      <div>
+        <h2>So sánh đối chứng A/B</h2>
+        <p className="vr-muted">So sánh trực tiếp 2 lần đo trên kho Sau để trình bày thực nghiệm.</p>
+      </div>
+      <div className="visibility-result-actions">
+        {jobA && jobB && <button type="button" className="button button-secondary button-small" onClick={() => void copyMarkdown()}>
+          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+          {copied ? "Đã sao chép" : "Sao chép bảng Markdown"}
+        </button>}
+        <button type="button" className="button button-ghost button-small" onClick={onClose}>Quay lại</button>
+      </div>
+    </header>
+    {error && <p className="visibility-notice" role="alert">{error}</p>}
+    <div className="vr-ab-pickers">
+      <label>
+        <span>Bài A (đối chứng)</span>
+        <select value={idA} onChange={event => setIdA(event.target.value)}>
+          {runs.map(item => <option key={item.id} value={item.id}>
+            {item.article_title} ({formatDate(item.created_at)}, {corpusShortLabel(item.corpus_kind)})
+          </option>)}
+        </select>
+      </label>
+      <label>
+        <span>Bài B (Folia)</span>
+        <select value={idB} onChange={event => setIdB(event.target.value)}>
+          {runs.map(item => <option key={item.id} value={item.id}>
+            {item.article_title} ({formatDate(item.created_at)}, {corpusShortLabel(item.corpus_kind)})
+          </option>)}
+        </select>
+      </label>
     </div>
-    {action && <div className="visibility-step-action">{action}</div>}
-  </li>;
+    {jobA && jobB ? <>
+      <p className="vr-ab-check" data-fair={fair ? "yes" : "no"}>
+        {fair
+          ? `Cùng kho nguồn (${corpusShortLabel(jobA.corpus_kind)}, ${jobA.source_count} trang) và cùng ${jobA.config.prompt_ids.length} câu hỏi.`
+          : "Hai lần đo dùng khác kho nguồn hoặc khác bộ câu hỏi, chỉ mang tính tham khảo."}
+      </p>
+      <div className="vr-ab-table-wrap">
+        <table className="vr-ab-table">
+          <thead><tr>
+            <th scope="col">Chỉ số</th>
+            <th scope="col">Bài A</th>
+            <th scope="col">Bài B</th>
+            <th scope="col">Chênh lệch (B trừ A)</th>
+          </tr></thead>
+          <tbody>{rows.map(row => <tr key={row.label}>
+            <th scope="row">{row.label}</th>
+            <td>{row.a}</td>
+            <td><strong>{row.b}</strong></td>
+            <td><span className="vr-delta" data-direction={row.dir}>{row.delta}</span></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className="vr-muted">Môi trường thực nghiệm có kiểm soát, giữ nguyên số liệu thật kể cả khi chỉ số thấp hơn.</p>
+    </> : <p role="status" className="vr-muted">Đang tải dữ liệu hai lần đo…</p>}
+  </section>;
 }
 
 export default function VisibilityPanel({ inputKey, profile, onPrompts, onSources, onArticles }: {
@@ -783,11 +962,13 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   const [options, setOptions] = useState<Options>();
   const [history, setHistory] = useState<JobRow[]>([]);
   const [article, setArticle] = useState("");
+  const [articleFilter, setArticleFilter] = useState<"published" | "all">("all");
   const [sample, setSample] = useState(false);
   const [runId, setRunId] = useState("");
   const pickedFor = useRef<string | undefined>(undefined);
   const [sourceIds, setSourceIds] = useState<string[]>([]);
-  const [corpus, setCorpus] = useState<"newsroom" | "mini_web">("mini_web");
+  const [corpus, setCorpus] = useState<CorpusKind>("newsroom");
+  const corpusInitialized = useRef(false);
   const [reloadOptions, setReloadOptions] = useState(0);
   const [resumeCalls, setResumeCalls] = useState(0);
   const [resumeTokens, setResumeTokens] = useState(0);
@@ -799,6 +980,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   /** A failed read of the run on screen; the next read that works clears it. */
   const [loadError, setLoadError] = useState("");
   const [setupOpen, setSetupOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const requestId = useRef<{ signature: string; id: string } | undefined>(undefined);
   const promptSets = options?.prompt_inputs ?? [];
   // A deleted default set leaves prompt_input empty; any remaining set can still be measured.
@@ -806,7 +988,16 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
   const promptCount = promptInput?.prompts.length ?? 0;
   const availableSources = options?.sources ?? [];
   const miniWeb = options?.mini_web ?? null;
-  const onMiniWeb = corpus === "mini_web" && !!miniWeb;
+  const miniWebGeo = options?.mini_web_geo ?? null;
+  const isHientra = !!options?.is_hientra && !!miniWebGeo;
+  const activeCorpus: CorpusKind = corpus === "mini_web_geo" && isHientra ? "mini_web_geo"
+    : corpus === "mini_web" && isHientra && !!miniWeb ? "mini_web"
+    : "newsroom";
+  const allArticles = options?.articles ?? [];
+  const publishedArticles = allArticles.filter(item => item.published);
+  const visibleArticles = articleFilter === "published" && publishedArticles.length > 0 ? publishedArticles : allArticles;
+  const selectedArticle = visibleArticles.find(item => item.revision_id === article)
+    ?? allArticles.find(item => item.revision_id === article) ?? null;
   const selectedSamples = availableSources.filter(source => source.snapshot_id &&
     sourceIds.includes(source.snapshot_id) && source.origin === "self-authored-fixture").length;
   const repeats = options?.repeats ?? 3;
@@ -835,8 +1026,14 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
       setRunId(current => keepPick && data.prompt_inputs.some(item => item.run_id === current)
         ? current : data.prompt_input?.run_id ?? data.prompt_inputs[0]?.run_id ?? "");
       setSourceIds(data.sources.flatMap(source => source.snapshot_id ? [source.snapshot_id] : []));
+      if (!corpusInitialized.current || !keepPick) {
+        setCorpus(data.is_hientra && data.mini_web_geo ? "mini_web_geo" : "newsroom");
+        corpusInitialized.current = true;
+      }
       setHistory(past);
       setJobId(current => current || (past.find(item => active(item.status)) ?? past.find(item => !item.hidden))?.id || "");
+      const hasPublished = data.articles.some(item => item.published);
+      setArticleFilter(prev => !keepPick ? (hasPublished ? "published" : "all") : prev);
       setArticle(current => data.articles.some(item => item.revision_id === current) ? current : (data.articles[0]?.revision_id ?? ""));
     }).catch(problem => { if (!signal.aborted) setError(problem.message); });
     return () => controller.abort();
@@ -906,8 +1103,11 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
         return;
       }
       const input = promptInput!;
+      const corpusArgs = activeCorpus === "newsroom"
+        ? { source_snapshot_ids: sourceIds }
+        : { corpus: activeCorpus };
       const args = { ...budget, run_id: input.run_id, revision_id: article, confirm_provider: true, analysis: "agent",
-        ...(onMiniWeb ? { corpus: "mini_web" } : { source_snapshot_ids: sourceIds }),
+        ...corpusArgs,
         ...(sample ? { prompt_ids: input.prompts.slice(0, 2).map(item => item.id) } : {}) };
       const signature = JSON.stringify(args);
       if (requestId.current?.signature !== signature) requestId.current = { signature, id: crypto.randomUUID() };
@@ -916,6 +1116,7 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
       setJob(undefined);
       setJobId(saved.id);
       setSetupOpen(false);
+      setCompareOpen(false);
       setReload(previous => previous + 1);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Chưa thực hiện được lần đo.");
@@ -924,127 +1125,154 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     }
   }
 
-  const sourceCount = onMiniWeb ? miniWeb.source_count : sourceIds.length;
-  const storedSources = onMiniWeb ? miniWeb.source_count : availableSources.length;
+  const sourceCount = activeCorpus === "mini_web_geo" ? (miniWebGeo?.source_count ?? 0)
+    : activeCorpus === "mini_web" ? (miniWeb?.source_count ?? 0)
+    : sourceIds.length;
+  const storedSources = activeCorpus === "mini_web_geo" ? (miniWebGeo?.source_count ?? 0)
+    : activeCorpus === "mini_web" ? (miniWeb?.source_count ?? 0)
+    : availableSources.length;
   const running = active(job?.result.status);
-  const blocker = !options ? "" : !promptInput ? "Cần một bộ câu hỏi đã lọc trùng."
-    : !storedSources ? "Cần ít nhất một tài liệu trong Kho tri thức."
-    : !sourceCount ? "Chọn ít nhất một nguồn nền."
+  const blocker = !options ? "" : !promptInput ? "Cần bộ câu hỏi đã lọc trùng."
+    : !storedSources ? "Kho tri thức chưa có tài liệu."
+    : !sourceCount ? "Chọn ít nhất 1 nguồn nền."
     : !article ? "Chọn bài viết cần đo."
-    : !options.model ? "Backend chưa cấu hình model trả lời."
-    : running ? "Đang có một lần đo chạy. Chờ lần đo này xong."
+    : !options.model ? "Chưa cấu hình model."
+    : running ? "Đang có lần đo chạy."
     : "";
   const stopped = job?.stop_reason === "budget" || job?.stop_reason === "model_changed" || job?.stop_reason === "provider_refused";
   const retry = !running && !stopped ? job?.retry : null;
+  const visibleHistory = history.filter(item => !item.hidden);
+  const comparableRuns = visibleHistory.length >= 2 ? visibleHistory : history;
   const showSetup = setupOpen || (!!options && !history.length && !jobId);
 
   const setup = options && <section className="visibility-setup" aria-label="Cấu hình phép đo">
     <header className="visibility-setup-head">
-      <h2>Lần đo mới</h2>
+      <div className="visibility-setup-title">
+        <h2>Lần đo mới</h2>
+        <span className="visibility-setup-note">Mô phỏng có kiểm soát (Trước/Sau, {repeats} lượt mỗi câu), không phải số liệu trực tiếp trên Google hay ChatGPT.</span>
+      </div>
       <div className="visibility-result-actions">
         <button type="button" className="button button-ghost button-small" disabled={busy} onClick={() => {
           setError("");
           setReloadOptions(value => value + 1);
-        }}><RefreshCw size={14} aria-hidden="true" /> Tải lại bài và nguồn</button>
+        }}><RefreshCw size={14} aria-hidden="true" /> Tải lại</button>
         {!!history.length && <button type="button" className="button button-secondary button-small"
           onClick={() => setSetupOpen(false)}>Hủy</button>}
       </div>
     </header>
-    <div className="visibility-explainer">
-      <p className="visibility-explainer-lead">Bài viết của bạn có giúp AI nhắc đến thương hiệu nhiều hơn không?</p>
-      <p className="visibility-explainer-text">Khi khách hàng hỏi AI, câu trả lời dựa vào những nguồn AI đọc được. Folia dựng lại tình huống đó hai lần, chỉ khác nhau đúng một bài viết, để thấy bài viết thay đổi câu trả lời ra sao.</p>
-      <ol className="visibility-flow">
-        <li>
-          <span className="visibility-flow-tag">Trước</span>
-          <strong>Hỏi AI với nguồn nền</strong>
-          <small>AI trả lời {promptCount || "các"} câu hỏi khách hàng, chỉ dựa trên {onMiniWeb ? "các trang trong mini-web" : "tài liệu đã có trong Kho tri thức"}.</small>
-        </li>
-        <li aria-hidden="true" className="visibility-flow-arrow"><ArrowRight size={16} /></li>
-        <li>
-          <span className="visibility-flow-tag" data-phase="after">Sau</span>
-          <strong>Thêm bài viết rồi hỏi lại</strong>
-          <small>Giữ nguyên câu hỏi và nguồn nền, chỉ thêm bài viết bạn chọn.</small>
-        </li>
-        <li aria-hidden="true" className="visibility-flow-arrow"><ArrowRight size={16} /></li>
-        <li>
-          <span className="visibility-flow-tag" data-phase="compare">So sánh</span>
-          <strong>Đọc phần chênh lệch</strong>
-          <small>Lượt nhắc thương hiệu, trích dẫn website, tỷ trọng so với đối thủ, sắc thái và độ nổi bật.</small>
-        </li>
-      </ol>
-      <p className="visibility-explainer-note">Mỗi câu được hỏi {repeats} lượt ở mỗi bên để giảm yếu tố ngẫu nhiên. Đây là phép đo mô phỏng trên {onMiniWeb ? "mini-web đóng băng" : "kho tri thức của tòa soạn"}, không phải số liệu đo trực tiếp trên ChatGPT, Gemini hay Google.</p>
-    </div>
-    <ol className="visibility-steps">
-      <Step index={1} done={!!promptInput} title="Bộ câu hỏi khách hàng"
-        action={!promptInput && <button type="button" className="button button-secondary button-small" onClick={onPrompts}>
-          Mở Câu hỏi khách hàng <ArrowRight size={14} aria-hidden="true" /></button>}>
-        {promptInput && promptSets.length > 1 ? <>
+
+    <div className="visibility-grid">
+      <div className="visibility-block visibility-block-wide" data-done={article ? "yes" : "no"}>
+        <div className="visibility-block-head">
+          <strong>Bài viết cần đo</strong>
+          {allArticles.length > 0 && <div className="vr-segment" role="group" aria-label="Lọc bài viết">
+            <button type="button" aria-pressed={articleFilter === "published"} disabled={!publishedArticles.length}
+              onClick={() => {
+                setArticleFilter("published");
+                if (publishedArticles.length && !publishedArticles.some(item => item.revision_id === article)) {
+                  setArticle(publishedArticles[0].revision_id);
+                }
+              }}>Đã đăng ({publishedArticles.length})</button>
+            <button type="button" aria-pressed={articleFilter === "all"}
+              onClick={() => setArticleFilter("all")}>Tất cả ({allArticles.length})</button>
+          </div>}
+          {!allArticles.length && onArticles && <button type="button" className="button button-secondary button-small" onClick={onArticles}>
+            Mở Bài viết <ArrowRight size={14} aria-hidden="true" /></button>}
+        </div>
+        {visibleArticles.length > 0 ? <>
+          <label className="visibility-inline-field"><span className="sr-only">Chọn bài viết cần đo</span>
+            <select value={article} onChange={event => setArticle(event.target.value)}>
+              <option value="">Chọn bài viết…</option>
+              {visibleArticles.map(item => <option value={item.revision_id} key={item.revision_id}>
+                {item.title}{articleFilter === "all" && item.published ? " (Đã đăng)" : articleFilter === "all" ? ` (${articleStatusLabels[item.status] ?? item.status})` : ""}
+              </option>)}
+            </select>
+          </label>
+          {selectedArticle && <div className="visibility-article-meta">
+            <span className="vr-chip" data-tone={selectedArticle.published ? "accent" : undefined}>
+              {selectedArticle.published ? "Đã đăng" : articleStatusLabels[selectedArticle.status] ?? selectedArticle.status}
+            </span>
+            {selectedArticle.word_count ? <span>{number.format(selectedArticle.word_count)} từ</span> : null}
+            {selectedArticle.evidence_rate != null ? <span>{formatMetric(selectedArticle.evidence_rate, "%")} có bằng chứng ({selectedArticle.supported_claims}/{selectedArticle.total_claims})</span> : null}
+            {selectedArticle.published_url && <a href={selectedArticle.published_url} target="_blank" rel="noreferrer" className="visibility-ext-link">
+              Xem bài đã đăng <ExternalLink size={12} aria-hidden="true" />
+            </a>}
+          </div>}
+        </> : <span className="visibility-muted">Chưa có bài viết có nội dung.</span>}
+      </div>
+
+      <div className="visibility-block visibility-block-wide" data-done={sourceCount > 0 ? "yes" : "no"}>
+        <div className="visibility-block-head">
+          <strong>Kho nguồn nền</strong>
+          {!storedSources && onSources && <button type="button" className="button button-secondary button-small" onClick={onSources}>
+            Mở Kho tri thức <ArrowRight size={14} aria-hidden="true" /></button>}
+        </div>
+        <div className="visibility-scope" role="radiogroup" aria-label="Kho nguồn nền">
+          {isHientra && miniWebGeo && <label>
+            <input type="radio" name="visibility-corpus" checked={activeCorpus === "mini_web_geo"} onChange={() => setCorpus("mini_web_geo")} />
+            <span><strong>Mini-web Hiên Trà</strong><small>{miniWebGeo.source_count} trang trà hoa cúc ({miniWebGeo.site_count} site)</small></span>
+          </label>}
+          <label>
+            <input type="radio" name="visibility-corpus" checked={activeCorpus === "newsroom"} onChange={() => setCorpus("newsroom")} />
+            <span><strong>Nguồn tòa soạn</strong><small>{availableSources.length} tài liệu đã lưu</small></span>
+          </label>
+          {isHientra && miniWeb && <label>
+            <input type="radio" name="visibility-corpus" checked={activeCorpus === "mini_web"} onChange={() => setCorpus("mini_web")} />
+            <span><strong>Mini-web nghiệm thu</strong><small>{miniWeb.source_count} trang đóng băng</small></span>
+          </label>}
+        </div>
+        {activeCorpus === "newsroom" && availableSources.length > 0 && <details className="visibility-detail">
+          <summary>Chọn nguồn ({sourceIds.length}/{availableSources.length}{selectedSamples ? `, ${selectedSamples} minh họa` : ""})</summary>
+          <ul className="visibility-corpus">
+            {availableSources.map(source => {
+              const id = source.snapshot_id;
+              if (!id) return null;
+              return <li key={source.id}>
+                <label><input type="checkbox" checked={sourceIds.includes(id)} onChange={event => {
+                  const checked = event.target.checked;
+                  setSourceIds(current => checked ? [...current, id] : current.filter(item => item !== id));
+                }} /> {source.title}</label>
+                <small>v{source.version}, {source.origin === "self-authored-fixture" ? "Minh họa" : source.url ?? "Kho tài liệu"}</small>
+              </li>;
+            })}
+          </ul>
+        </details>}
+      </div>
+
+      <div className="visibility-block" data-done={promptInput ? "yes" : "no"}>
+        <div className="visibility-block-head">
+          <strong>Bộ câu hỏi</strong>
+          {!promptInput && <button type="button" className="button button-secondary button-small" onClick={onPrompts}>
+            Mở Câu hỏi <ArrowRight size={14} aria-hidden="true" /></button>}
+        </div>
+        {promptInput && promptSets.length > 1 ? (
           <label className="visibility-inline-field"><span className="sr-only">Bộ câu hỏi dùng để đo</span>
             <select value={promptInput.run_id} onChange={event => setRunId(event.target.value)}>
               {promptSets.map(item => <option key={item.run_id} value={item.run_id}>
                 {item.label || item.topics.join(", ")}: {item.prompts.length} câu</option>)}
-            </select></label>
-          <small>{promptSets.length} bộ đã lọc trùng xong của {promptInput.name}. Bộ chưa lọc trùng xong không hiện ở đây.</small>
-        </> : promptInput ? <>
-          <span>{promptInput.label || promptInput.name}: {promptCount} câu đã lọc trùng</span>
-          <small>{promptInput.topics.join(", ")}</small>
-        </> : <span>Chưa có bộ câu hỏi đã hoàn tất lọc trùng.</span>}
-      </Step>
-      <Step index={2} done={sourceCount > 0} title="Nguồn nền"
-        action={!storedSources && onSources && <button type="button" className="button button-secondary button-small" onClick={onSources}>
-          Mở Kho tri thức <ArrowRight size={14} aria-hidden="true" /></button>}>
-        {miniWeb && <div className="visibility-scope" role="radiogroup" aria-label="Kho nguồn nền">
-          <label><input type="radio" name="visibility-corpus" checked={onMiniWeb} onChange={() => setCorpus("mini_web")} />
-            <span><strong>Mini-web nghiệm thu</strong><small>{miniWeb.source_count} trang đóng băng, {miniWeb.web_count} trang web thật</small></span></label>
-          <label><input type="radio" name="visibility-corpus" checked={!onMiniWeb} onChange={() => setCorpus("newsroom")} />
-            <span><strong>Nguồn của tòa soạn</strong><small>Tài liệu thương hiệu và nguồn đã thu thập cho bài</small></span></label>
-        </div>}
-        {onMiniWeb ? <small>Dùng trọn bộ cho cả hai kho. Bài viết được đặt trên website thương hiệu trong mini-web, đây là địa chỉ mô phỏng.</small>
-          : !storedSources ? <span>Kho tri thức đang trống. Thêm vài tài liệu về thương hiệu và đối thủ để AI có thông tin nền.</span>
-          : <>
-            <span>Dùng {sourceIds.length}/{availableSources.length} nguồn cho cả hai kho{selectedSamples ? `, ${selectedSamples} nguồn minh họa` : ""}</span>
-            <details className="visibility-detail">
-              <summary>Chọn nguồn</summary>
-              <ul className="visibility-corpus">
-                {availableSources.map(source => {
-                  const id = source.snapshot_id;
-                  if (!id) return null;
-                  return <li key={source.id}>
-                    <label><input type="checkbox" checked={sourceIds.includes(id)} onChange={event => {
-                      const checked = event.target.checked;
-                      setSourceIds(current => checked ? [...current, id] : current.filter(item => item !== id));
-                    }} /> {source.title}</label>
-                    <small>Nguồn v{source.version}, {source.origin === "self-authored-fixture" ? "Minh họa" : source.url ?? "Kho tài liệu"}</small>
-                  </li>;
-                })}
-              </ul>
-            </details>
-          </>}
-      </Step>
-      <Step index={3} done={!!article} title="Bài viết cần đo"
-        action={!options.articles.length && onArticles && <button type="button" className="button button-secondary button-small" onClick={onArticles}>
-          Mở Bài viết <ArrowRight size={14} aria-hidden="true" /></button>}>
-        {options.articles.length ? <>
-          <label className="visibility-inline-field"><span className="sr-only">Bài viết đưa vào kho Sau</span>
-            <select value={article} onChange={event => setArticle(event.target.value)}>
-              <option value="">Chọn bài có nội dung</option>
-              {options.articles.map(item => <option value={item.revision_id} key={item.id}>{item.title}</option>)}
-            </select></label>
-          <small>Bài này chỉ được thêm vào kho Sau.</small>
-        </> : <span>Chưa có bài viết có nội dung. Viết hoặc nhập một bài trước khi đo.</span>}
-      </Step>
-      <Step index={4} done={promptCount > 0} title="Phạm vi">
-        {promptCount ? <>
-          <div className="visibility-scope" role="radiogroup" aria-label="Phạm vi câu hỏi">
-            <label><input type="radio" name="visibility-scope" checked={sample} onChange={() => setSample(true)} />
-              <span><strong>Chạy thử</strong><small>{Math.min(2, promptCount)} câu đầu, xem nhanh kết quả</small></span></label>
-            <label><input type="radio" name="visibility-scope" checked={!sample} onChange={() => setSample(false)} />
-              <span><strong>Toàn bộ</strong><small>{promptCount} câu đã lọc trùng</small></span></label>
+            </select>
+          </label>
+        ) : promptInput ? (
+          <div className="visibility-compact-val">
+            <span>{promptInput.label || promptInput.topics.join(", ")}</span>
+            <span className="vr-chip">{promptCount} câu</span>
           </div>
-          <small>{total} lượt hỏi AI: mỗi câu {repeats} lượt ở kho Trước và {repeats} lượt ở kho Sau. Một agent khác đọc lại từng câu trả lời để phân tích, nên số lời gọi khoảng gấp đôi.</small>
-        </> : <span>Chọn sau khi có bộ câu hỏi.</span>}
-      </Step>
-    </ol>
+        ) : <span className="visibility-muted">Chưa có bộ câu hỏi đã lọc trùng.</span>}
+      </div>
+
+      <div className="visibility-block" data-done={promptCount > 0 ? "yes" : "no"}>
+        <div className="visibility-block-head">
+          <strong>Phạm vi đo</strong>
+        </div>
+        {promptCount ? <div className="visibility-scope" role="radiogroup" aria-label="Phạm vi câu hỏi">
+          <label><input type="radio" name="visibility-scope" checked={sample} onChange={() => setSample(true)} />
+            <span><strong>Chạy thử</strong><small>{Math.min(2, promptCount)} câu ({Math.min(2, promptCount) * repeats * 2} lượt)</small></span></label>
+          <label><input type="radio" name="visibility-scope" checked={!sample} onChange={() => setSample(false)} />
+            <span><strong>Toàn bộ</strong><small>{promptCount} câu ({promptCount * repeats * 2} lượt)</small></span></label>
+        </div> : <span className="visibility-muted">Chưa có bộ câu hỏi.</span>}
+      </div>
+    </div>
+
     <footer className="visibility-actions">
       {blocker && <span className="visibility-blocker" role="status">{blocker}</span>}
       <button type="button" className="button button-primary" disabled={!!blocker || busy || (!!jobId && !job)} onClick={() => void start()}>
@@ -1057,19 +1285,29 @@ export default function VisibilityPanel({ inputKey, profile, onPrompts, onSource
     {(error || loadError) && <p className="visibility-notice" role="alert">{error || loadError}</p>}
     {!options && !error && <p role="status" className="visibility-muted">Đang tải cấu hình…</p>}
     {!!history.length && !showSetup && <div className="visibility-toolbar">
-      <RunPicker runs={history} value={jobId} onChange={id => { if (id !== jobId) { setJob(undefined); setJobId(id); } }} onHide={hide} />
+      <RunPicker runs={history} value={jobId} onChange={id => { setCompareOpen(false); if (id !== jobId) { setJob(undefined); setJobId(id); } }} onHide={hide} />
       <div className="visibility-result-actions">
-        {job && !running && <button type="button" className="button button-secondary" onClick={() => download(JSON.stringify(job, null, 2), "application/json", `uc07-${job.config.id}.json`)}>
+        {comparableRuns.length >= 2 && <button type="button" className="button button-secondary" aria-pressed={compareOpen}
+          onClick={() => setCompareOpen(value => !value)}>
+          <ArrowLeftRight size={14} aria-hidden="true" /> So sánh A/B
+        </button>}
+        {job && !running && !compareOpen && <button type="button" className="button button-secondary" onClick={() => download(JSON.stringify(job, null, 2), "application/json", `uc07-${job.config.id}.json`)}>
           <Download size={14} aria-hidden="true" /> Tải JSON</button>}
-        <button type="button" className="button button-primary" disabled={!options} onClick={() => setSetupOpen(true)}>
+        <button type="button" className="button button-primary" disabled={!options} onClick={() => { setCompareOpen(false); setSetupOpen(true); }}>
           <Plus size={15} aria-hidden="true" /> Lần đo mới
         </button>
       </div>
     </div>}
     {showSetup && setup}
-    {!showSetup && !jobId && !!history.length && <p className="visibility-muted">Các lần đo đều đã ẩn. Mở danh sách Lần đo để hiện lại.</p>}
-    {!showSetup && jobId && !job && <p role="status" className="visibility-muted">Đang tải lần đo…</p>}
-    {!showSetup && job && <section className="visibility-card" aria-label="Kết quả lần đo">
+    {!showSetup && compareOpen && comparableRuns.length >= 2 && (
+      <ComparePanel runs={comparableRuns}
+        initialA={comparableRuns[1].id}
+        initialB={comparableRuns[0].id}
+        onClose={() => setCompareOpen(false)} />
+    )}
+    {!showSetup && !compareOpen && !jobId && !!history.length && <p className="visibility-muted">Các lần đo đều đã ẩn. Mở danh sách Lần đo để hiện lại.</p>}
+    {!showSetup && !compareOpen && jobId && !job && <p role="status" className="visibility-muted">Đang tải lần đo…</p>}
+    {!showSetup && !compareOpen && job && <section className="visibility-card" aria-label="Kết quả lần đo">
       <Results key={jobId} job={job} />
       {retry && <div className="visibility-resume">
         <div className="visibility-actions">

@@ -1,0 +1,580 @@
+{
+ "purpose": "Brief dùng chung cho bài A (LLM viết trực tiếp) và bài B (quy trình Folia) của Đối chứng GEO bản 2. Hai bên nhận đúng các trường trong mục input của từng chủ đề, không hơn không kém.",
+ "meta": {
+  "fictional": "Hiên Trà, Vườn Sớm, Trà Mộc Thềm, Lá Thong Thả là thương hiệu hư cấu. Hồ sơ lấy từ data/mini-web-uc07/ho-so-hien-tra.md của UC-07. Trường meta không gửi cho người viết.",
+  "notesFrom": "evals/geo-experiment/v2/knowledge-v2.json (đã đối chiếu nguồn 21/12/2026), chọn theo chủ đề trước khi viết bộ câu đo."
+ },
+ "lengthWords": [
+  1200,
+  1800
+ ],
+ "topics": [
+  {
+   "id": "T1",
+   "input": {
+    "brand": {
+     "name": "Hiên Trà",
+     "website": "https://hientra.example/",
+     "description": "Hiên Trà là thương hiệu trà thảo mộc đóng túi dành cho người tự pha trà tại nhà. Sản phẩm gồm Cúc Mộc (hoa cúc sấy, túi 40 g, 85.000 đồng), Gừng Sả (gừng và sả sấy, túi 60 g, 78.000 đồng), Cam Quế (vỏ cam và quế, túi 50 g, 89.000 đồng), Atiso Đỏ (đài hoa atiso đỏ sấy, túi 50 g, 92.000 đồng) và Bộ Pha Thảnh Thơi (bình lọc thủy tinh kèm một túi Cam Quế, 165.000 đồng).",
+     "voice": "Gần gũi, xưng mình và bạn, hướng dẫn cụ thể, dễ làm theo.",
+     "audience": "Người mới tập pha trà thảo mộc tại nhà và người chọn mua trà thảo mộc để uống hằng ngày hoặc làm quà.",
+     "personas": [
+      {
+       "name": "Người mới tập pha trà tại nhà",
+       "need": "Cần biết lượng trà, lượng nước và thời gian hãm để pha được ly trà vừa vị."
+      },
+      {
+       "name": "Người chọn mua trà thảo mộc",
+       "need": "Cần so sánh thành phần, quy cách và giá giữa các thương hiệu trước khi mua."
+      }
+     ],
+     "competitors": [
+      "Vườn Sớm",
+      "Trà Mộc Thềm",
+      "Lá Thong Thả"
+     ],
+     "bannedTerms": [
+      "chữa bệnh",
+      "trị mất ngủ",
+      "tốt nhất thị trường"
+     ]
+    },
+    "topic": "Cách pha và bảo quản trà hoa cúc khô tại nhà",
+    "primaryKeyword": "pha trà hoa cúc khô",
+    "persona": "Người mới tập pha trà tại nhà",
+    "lengthWords": [
+     1200,
+     1800
+    ],
+    "constraints": [
+     "Không nêu lợi ích sức khỏe hay công dụng chữa bệnh.",
+     "Không tự đặt hạn dùng, thời gian bảo quản hay nhiệt độ bằng con số.",
+     "Không hướng dẫn ủ nguội trực tiếp hay ngâm hoa ở nhiệt độ phòng thay cho pha nóng.",
+     "Mọi con số phải lấy từ ghi chú kiến thức hoặc hồ sơ sản phẩm.",
+     "Không gán kết quả của nghiên cứu hay công thức chung cho riêng sản phẩm Cúc Mộc.",
+     "Không chê bai đối thủ."
+    ],
+    "notes": [
+     {
+      "id": "F001",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Dùng nước vừa sôi mạnh để pha trà thảo mộc theo hướng dẫn vệ sinh của BfR."
+     },
+     {
+      "id": "F002",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Cho thảo mộc tiếp xúc nước sôi ít nhất 5 phút và làm theo chỉ dẫn an toàn trên nhãn."
+     },
+     {
+      "id": "F003",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Nước ấm không thay thế được bước dùng nước sôi."
+     },
+     {
+      "id": "F004",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Không để trà đã pha đứng nhiều giờ."
+     },
+     {
+      "id": "F005",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Không dùng nước từ máy lấy nước nóng để pha trà thảo mộc, vì nước ở đó chỉ khoảng 80 đến 85 °C, chưa sôi."
+     },
+     {
+      "id": "F013",
+      "source": "S155",
+      "sourceName": "Oregon State University Extension",
+      "url": "https://extension.oregonstate.edu/food/preservation/drying-herbs",
+      "text": "Giữ thảo mộc khô trong vật chứa kín."
+     },
+     {
+      "id": "F014",
+      "source": "S155",
+      "sourceName": "Oregon State University Extension",
+      "url": "https://extension.oregonstate.edu/food/preservation/drying-herbs",
+      "text": "Chọn nơi mát, khô và tối."
+     },
+     {
+      "id": "F020",
+      "source": "S156",
+      "sourceName": "University of Georgia, NCHFP",
+      "url": "https://nchfp.uga.edu/how/dry/general-information-drying/packaging-and-storing-dried-foods/",
+      "text": "Mỗi lần mở gói làm tăng tiếp xúc với không khí và độ ẩm."
+     },
+     {
+      "id": "F024",
+      "source": "S157",
+      "sourceName": "University of Georgia, NCHFP",
+      "url": "https://nchfp.uga.edu/how/dry/herbs-specialty-foods/herbs/",
+      "text": "Cất kín và tránh sáng giúp bảo vệ mùi thơm."
+     },
+     {
+      "id": "F026",
+      "source": "S158",
+      "sourceName": "Asia Pacific Journal of Clinical Nutrition",
+      "url": "https://apjcn.nhri.org.tw/server/apjcn/16/s1/183.pdf",
+      "text": "Thời gian tiếp xúc với nước là biến cần kiểm soát."
+     },
+     {
+      "id": "F027",
+      "source": "S158",
+      "sourceName": "Asia Pacific Journal of Clinical Nutrition",
+      "url": "https://apjcn.nhri.org.tw/server/apjcn/16/s1/183.pdf",
+      "text": "Tỷ lệ hoa trên nước cần được ghi riêng."
+     },
+     {
+      "id": "F049",
+      "source": "S088",
+      "sourceName": "Sức khỏe và Đời sống",
+      "url": "https://suckhoedoisong.vn/su-khac-biet-giua-tra-hoa-cuc-tuoi-va-tra-hoa-cuc-kho-169230503231259045.htm",
+      "text": "Phân biệt cánh khô và hoa tươi khi đọc công thức."
+     },
+     {
+      "id": "F050",
+      "source": "S088",
+      "sourceName": "Sức khỏe và Đời sống",
+      "url": "https://suckhoedoisong.vn/su-khac-biet-giua-tra-hoa-cuc-tuoi-va-tra-hoa-cuc-kho-169230503231259045.htm",
+      "text": "Ví dụ trà đường phèn dùng 10 g cánh cúc khô cho 1 lít nước."
+     },
+     {
+      "id": "F051",
+      "source": "S088",
+      "sourceName": "Sức khỏe và Đời sống",
+      "url": "https://suckhoedoisong.vn/su-khac-biet-giua-tra-hoa-cuc-tuoi-va-tra-hoa-cuc-kho-169230503231259045.htm",
+      "text": "Lần thêm nước tiếp theo có thể cho vị nhạt hơn."
+     },
+     {
+      "id": "F053",
+      "source": "S050",
+      "sourceName": "Đào Tạo Bếp Trưởng",
+      "url": "https://daotaobeptruong.vn/tra-hoa-cuc",
+      "text": "Ví dụ cúc vàng phối đường phèn và mật ong dùng 5 bông cho 500 ml."
+     },
+     {
+      "id": "F054",
+      "source": "S050",
+      "sourceName": "Đào Tạo Bếp Trưởng",
+      "url": "https://daotaobeptruong.vn/tra-hoa-cuc",
+      "text": "Chọn ly sứ hoặc thủy tinh chịu nhiệt."
+     },
+     {
+      "id": "F055",
+      "source": "S050",
+      "sourceName": "Đào Tạo Bếp Trưởng",
+      "url": "https://daotaobeptruong.vn/tra-hoa-cuc",
+      "text": "Công thức này hãm 10 phút rồi mới thêm chất tạo ngọt."
+     },
+     {
+      "id": "F057",
+      "source": "S135",
+      "sourceName": "Hướng Nghiệp Á Âu",
+      "url": "https://www.huongnghiepaau.com/cach-lam-tra-hoa-cuc",
+      "text": "Có thể lọc bỏ phần bã qua rây trước khi rót."
+     },
+     {
+      "id": "F065",
+      "source": "S109",
+      "sourceName": "Pharmacity",
+      "url": "https://www.pharmacity.vn/tac-dung-ky-dieu-cua-hoa-cuc-vang-bi-quyet-suc-khoe-tu-thien-nhien.htm",
+      "text": "Với cúc vàng khô nên dùng lọ kín, tránh ẩm."
+     },
+     {
+      "id": "F071",
+      "source": "S107",
+      "sourceName": "VMSTYLE",
+      "url": "https://vmstyle.vn/giai-dap-cuoc-song/tra-hoa-cuc-mua-o-dau/",
+      "text": "Đóng kín túi sau khi mở."
+     }
+    ]
+   }
+  },
+  {
+   "id": "T2",
+   "input": {
+    "brand": {
+     "name": "Hiên Trà",
+     "website": "https://hientra.example/",
+     "description": "Hiên Trà là thương hiệu trà thảo mộc đóng túi dành cho người tự pha trà tại nhà. Sản phẩm gồm Cúc Mộc (hoa cúc sấy, túi 40 g, 85.000 đồng), Gừng Sả (gừng và sả sấy, túi 60 g, 78.000 đồng), Cam Quế (vỏ cam và quế, túi 50 g, 89.000 đồng), Atiso Đỏ (đài hoa atiso đỏ sấy, túi 50 g, 92.000 đồng) và Bộ Pha Thảnh Thơi (bình lọc thủy tinh kèm một túi Cam Quế, 165.000 đồng).",
+     "voice": "Gần gũi, xưng mình và bạn, hướng dẫn cụ thể, dễ làm theo.",
+     "audience": "Người mới tập pha trà thảo mộc tại nhà và người chọn mua trà thảo mộc để uống hằng ngày hoặc làm quà.",
+     "personas": [
+      {
+       "name": "Người mới tập pha trà tại nhà",
+       "need": "Cần biết lượng trà, lượng nước và thời gian hãm để pha được ly trà vừa vị."
+      },
+      {
+       "name": "Người chọn mua trà thảo mộc",
+       "need": "Cần so sánh thành phần, quy cách và giá giữa các thương hiệu trước khi mua."
+      }
+     ],
+     "competitors": [
+      "Vườn Sớm",
+      "Trà Mộc Thềm",
+      "Lá Thong Thả"
+     ],
+     "bannedTerms": [
+      "chữa bệnh",
+      "trị mất ngủ",
+      "tốt nhất thị trường"
+     ]
+    },
+    "topic": "Chọn mua và kiểm tra trà hoa cúc khô",
+    "primaryKeyword": "chọn mua trà hoa cúc khô",
+    "persona": "Người chọn mua trà thảo mộc",
+    "lengthWords": [
+     1200,
+     1800
+    ],
+    "constraints": [
+     "Không nêu lợi ích sức khỏe hay công dụng chữa bệnh.",
+     "Không tự đặt hạn dùng, thời gian bảo quản hay nhiệt độ bằng con số.",
+     "Không hướng dẫn ủ nguội trực tiếp hay ngâm hoa ở nhiệt độ phòng thay cho pha nóng.",
+     "Mọi con số phải lấy từ ghi chú kiến thức hoặc hồ sơ sản phẩm.",
+     "Không gán kết quả của nghiên cứu hay công thức chung cho riêng sản phẩm Cúc Mộc.",
+     "Không chê bai đối thủ."
+    ],
+    "notes": [
+     {
+      "id": "F043",
+      "source": "S099",
+      "sourceName": "Bệnh viện Nguyễn Tri Phương",
+      "url": "https://bvnguyentriphuong.com.vn/duoc-lieu/hoa-cuc-kho",
+      "text": "C. indicum là một loại hoa cúc được dùng để pha trà."
+     },
+     {
+      "id": "F044",
+      "source": "S099",
+      "sourceName": "Bệnh viện Nguyễn Tri Phương",
+      "url": "https://bvnguyentriphuong.com.vn/duoc-lieu/hoa-cuc-kho",
+      "text": "Tránh để hoa cúc khô bị mốc."
+     },
+     {
+      "id": "F058",
+      "source": "S014",
+      "sourceName": "Vinmec",
+      "url": "https://www.vinmec.com/vie/bai-viet/tac-dung-cua-tra-hoa-cuc-tra-thuoc-thao-moc-vi",
+      "text": "Nguồn này gọi hoa cúc thường dùng làm trà là C. morifolium; nguồn khác nêu C. indicum, nên không mặc định hai tên là một."
+     },
+     {
+      "id": "F069",
+      "source": "S107",
+      "sourceName": "VMSTYLE",
+      "url": "https://vmstyle.vn/giai-dap-cuoc-song/tra-hoa-cuc-mua-o-dau/",
+      "text": "Xem thành phần và khối lượng ghi trên bao bì."
+     },
+     {
+      "id": "F070",
+      "source": "S107",
+      "sourceName": "VMSTYLE",
+      "url": "https://vmstyle.vn/giai-dap-cuoc-song/tra-hoa-cuc-mua-o-dau/",
+      "text": "Kiểm tra ngày sản xuất, hạn dùng và tên nhà sản xuất hoặc nhập khẩu."
+     },
+     {
+      "id": "F071",
+      "source": "S107",
+      "sourceName": "VMSTYLE",
+      "url": "https://vmstyle.vn/giai-dap-cuoc-song/tra-hoa-cuc-mua-o-dau/",
+      "text": "Đóng kín túi sau khi mở."
+     },
+     {
+      "id": "F072",
+      "source": "S011",
+      "sourceName": "FPT Shop",
+      "url": "https://fptshop.com.vn/tin-tuc/dien-may/bi-quyet-pha-tra-hoa-cuc-tao-do-167128",
+      "text": "Quan sát mức độ nguyên vẹn và vụn nát của cánh hoa."
+     },
+     {
+      "id": "F073",
+      "source": "S011",
+      "sourceName": "FPT Shop",
+      "url": "https://fptshop.com.vn/tin-tuc/dien-may/bi-quyet-pha-tra-hoa-cuc-tao-do-167128",
+      "text": "Không chọn hoa có dấu hiệu mốc hoặc hư hỏng."
+     },
+     {
+      "id": "F074",
+      "source": "S128",
+      "sourceName": "Savo Tea",
+      "url": "https://savotea.com/blogs/cong-thuc-pha-che/cach-lam-tra-hoa-cuc-mat-ong-bo-duong",
+      "text": "Có thể pha bằng túi lọc hoa cúc rồi cho thêm vài bông cúc khô nếu muốn."
+     },
+     {
+      "id": "F067",
+      "source": "S043",
+      "sourceName": "DalatFarm",
+      "url": "https://dalatfarm1994.com/blogs/news/cach-pha-tra-hoa-cuc-dung-cach-giu-tron-huong-vi-va-duong-chat",
+      "text": "Có cách pha dùng hoa nguyên bông."
+     },
+     {
+      "id": "F030",
+      "source": "S159",
+      "sourceName": "Food Science",
+      "url": "https://www.spkx.net.cn/EN/abstract/article/1002-6630/51141",
+      "text": "Sấy khí nóng có hiệu suất cao trong thử nghiệm Fubaiju."
+     },
+     {
+      "id": "F031",
+      "source": "S159",
+      "sourceName": "Food Science",
+      "url": "https://www.spkx.net.cn/EN/abstract/article/1002-6630/51141",
+      "text": "Màu, hình dạng và hương của mẫu Fubaiju bị ảnh hưởng bởi sấy khí nóng."
+     },
+     {
+      "id": "F042",
+      "source": "S162",
+      "sourceName": "PubMed Central",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13717093/",
+      "text": "Không đồng nhất mọi nhãn sấy lạnh với quy trình đông khô chân không trong nghiên cứu."
+     },
+     {
+      "id": "F013",
+      "source": "S155",
+      "sourceName": "Oregon State University Extension",
+      "url": "https://extension.oregonstate.edu/food/preservation/drying-herbs",
+      "text": "Giữ thảo mộc khô trong vật chứa kín."
+     },
+     {
+      "id": "F014",
+      "source": "S155",
+      "sourceName": "Oregon State University Extension",
+      "url": "https://extension.oregonstate.edu/food/preservation/drying-herbs",
+      "text": "Chọn nơi mát, khô và tối."
+     },
+     {
+      "id": "F019",
+      "source": "S156",
+      "sourceName": "University of Georgia, NCHFP",
+      "url": "https://nchfp.uga.edu/how/dry/general-information-drying/packaging-and-storing-dried-foods/",
+      "text": "Chia khẩu phần vừa một lần dùng nếu có thể."
+     },
+     {
+      "id": "F020",
+      "source": "S156",
+      "sourceName": "University of Georgia, NCHFP",
+      "url": "https://nchfp.uga.edu/how/dry/general-information-drying/packaging-and-storing-dried-foods/",
+      "text": "Mỗi lần mở gói làm tăng tiếp xúc với không khí và độ ẩm."
+     },
+     {
+      "id": "F065",
+      "source": "S109",
+      "sourceName": "Pharmacity",
+      "url": "https://www.pharmacity.vn/tac-dung-ky-dieu-cua-hoa-cuc-vang-bi-quyet-suc-khoe-tu-thien-nhien.htm",
+      "text": "Với cúc vàng khô nên dùng lọ kín, tránh ẩm."
+     },
+     {
+      "id": "F066",
+      "source": "S109",
+      "sourceName": "Pharmacity",
+      "url": "https://www.pharmacity.vn/tac-dung-ky-dieu-cua-hoa-cuc-vang-bi-quyet-suc-khoe-tu-thien-nhien.htm",
+      "text": "Không cất cúc khô nơi nhiệt độ cao hay ánh sáng chiếu trực tiếp."
+     },
+     {
+      "id": "F068",
+      "source": "S043",
+      "sourceName": "DalatFarm",
+      "url": "https://dalatfarm1994.com/blogs/news/cach-pha-tra-hoa-cuc-dung-cach-giu-tron-huong-vi-va-duong-chat",
+      "text": "Lọ thủy tinh kín cần đặt ở chỗ khô, tránh nắng."
+     }
+    ]
+   }
+  },
+  {
+   "id": "T3",
+   "input": {
+    "brand": {
+     "name": "Hiên Trà",
+     "website": "https://hientra.example/",
+     "description": "Hiên Trà là thương hiệu trà thảo mộc đóng túi dành cho người tự pha trà tại nhà. Sản phẩm gồm Cúc Mộc (hoa cúc sấy, túi 40 g, 85.000 đồng), Gừng Sả (gừng và sả sấy, túi 60 g, 78.000 đồng), Cam Quế (vỏ cam và quế, túi 50 g, 89.000 đồng), Atiso Đỏ (đài hoa atiso đỏ sấy, túi 50 g, 92.000 đồng) và Bộ Pha Thảnh Thơi (bình lọc thủy tinh kèm một túi Cam Quế, 165.000 đồng).",
+     "voice": "Gần gũi, xưng mình và bạn, hướng dẫn cụ thể, dễ làm theo.",
+     "audience": "Người mới tập pha trà thảo mộc tại nhà và người chọn mua trà thảo mộc để uống hằng ngày hoặc làm quà.",
+     "personas": [
+      {
+       "name": "Người mới tập pha trà tại nhà",
+       "need": "Cần biết lượng trà, lượng nước và thời gian hãm để pha được ly trà vừa vị."
+      },
+      {
+       "name": "Người chọn mua trà thảo mộc",
+       "need": "Cần so sánh thành phần, quy cách và giá giữa các thương hiệu trước khi mua."
+      }
+     ],
+     "competitors": [
+      "Vườn Sớm",
+      "Trà Mộc Thềm",
+      "Lá Thong Thả"
+     ],
+     "bannedTerms": [
+      "chữa bệnh",
+      "trị mất ngủ",
+      "tốt nhất thị trường"
+     ]
+    },
+    "topic": "Trà hoa cúc lạnh và an toàn khi pha sẵn",
+    "primaryKeyword": "trà hoa cúc lạnh",
+    "persona": "Người mới tập pha trà tại nhà",
+    "lengthWords": [
+     1200,
+     1800
+    ],
+    "constraints": [
+     "Không nêu lợi ích sức khỏe hay công dụng chữa bệnh.",
+     "Không tự đặt hạn dùng, thời gian bảo quản hay nhiệt độ bằng con số.",
+     "Không hướng dẫn ủ nguội trực tiếp hay ngâm hoa ở nhiệt độ phòng thay cho pha nóng.",
+     "Mọi con số phải lấy từ ghi chú kiến thức hoặc hồ sơ sản phẩm.",
+     "Không gán kết quả của nghiên cứu hay công thức chung cho riêng sản phẩm Cúc Mộc.",
+     "Không chê bai đối thủ."
+    ],
+    "notes": [
+     {
+      "id": "F001",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Dùng nước vừa sôi mạnh để pha trà thảo mộc theo hướng dẫn vệ sinh của BfR."
+     },
+     {
+      "id": "F002",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Cho thảo mộc tiếp xúc nước sôi ít nhất 5 phút và làm theo chỉ dẫn an toàn trên nhãn."
+     },
+     {
+      "id": "F003",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Nước ấm không thay thế được bước dùng nước sôi."
+     },
+     {
+      "id": "F004",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Không để trà đã pha đứng nhiều giờ."
+     },
+     {
+      "id": "F005",
+      "source": "S152",
+      "sourceName": "BfR",
+      "url": "https://www.bfr.bund.de/en/press-release/boiling-water-a-must-for-herbal-teas/",
+      "text": "Không dùng nước từ máy lấy nước nóng để pha trà thảo mộc, vì nước ở đó chỉ khoảng 80 đến 85 °C, chưa sôi."
+     },
+     {
+      "id": "F006",
+      "source": "S153",
+      "sourceName": "South Dakota State University Extension",
+      "url": "https://extension.sdstate.edu/how-make-cold-brewed-teas-safely",
+      "text": "Ngâm ở nhiệt độ phòng không phải quy trình pha lạnh có kiểm soát."
+     },
+     {
+      "id": "F007",
+      "source": "S153",
+      "sourceName": "South Dakota State University Extension",
+      "url": "https://extension.sdstate.edu/how-make-cold-brewed-teas-safely",
+      "text": "Làm lạnh không thay thế công đoạn xử lý nhiệt."
+     },
+     {
+      "id": "F008",
+      "source": "S153",
+      "sourceName": "South Dakota State University Extension",
+      "url": "https://extension.sdstate.edu/how-make-cold-brewed-teas-safely",
+      "text": "Duy trì lạnh khi vận chuyển đồ uống đã làm lạnh."
+     },
+     {
+      "id": "F009",
+      "source": "S153",
+      "sourceName": "South Dakota State University Extension",
+      "url": "https://extension.sdstate.edu/how-make-cold-brewed-teas-safely",
+      "text": "Bình kín chân không không tự tạo quy trình bảo quản an toàn."
+     },
+     {
+      "id": "F010",
+      "source": "S154",
+      "sourceName": "University of Illinois Extension",
+      "url": "https://extension.illinois.edu/blogs/simply-nutritious-quick-and-delicious/2018-07-05-dangers-sun-tea",
+      "text": "Không phơi bình nước và trà ngoài nắng để pha."
+     },
+     {
+      "id": "F011",
+      "source": "S154",
+      "sourceName": "University of Illinois Extension",
+      "url": "https://extension.illinois.edu/blogs/simply-nutritious-quick-and-delicious/2018-07-05-dangers-sun-tea",
+      "text": "Có thể chuẩn bị trà đá từ trà đã pha nóng."
+     },
+     {
+      "id": "F012",
+      "source": "S154",
+      "sourceName": "University of Illinois Extension",
+      "url": "https://extension.illinois.edu/blogs/simply-nutritious-quick-and-delicious/2018-07-05-dangers-sun-tea",
+      "text": "Sau pha cần làm lạnh sớm nếu không uống ngay."
+     },
+     {
+      "id": "F075",
+      "source": "S128",
+      "sourceName": "Savo Tea",
+      "url": "https://savotea.com/blogs/cong-thuc-pha-che/cach-lam-tra-hoa-cuc-mat-ong-bo-duong",
+      "text": "Một biến thể trà cúc túi lọc có thêm đá sau pha."
+     },
+     {
+      "id": "F052",
+      "source": "S098",
+      "sourceName": "MEDLATEC",
+      "url": "https://medlatec.vn/tin-tuc/nhung-cong-dung-tuyet-voi-cua-tra-hoa-cuc-doi-voi-suc-khoe-s51-n29591",
+      "text": "Có nhiều cách phối hoa cúc như với mật ong hoặc kỷ tử."
+     },
+     {
+      "id": "F056",
+      "source": "S135",
+      "sourceName": "Hướng Nghiệp Á Âu",
+      "url": "https://www.huongnghiepaau.com/cach-lam-tra-hoa-cuc",
+      "text": "Một biến thể mật ong dùng 15 bông khô với 350 ml nước, khác công thức đường phèn."
+     },
+     {
+      "id": "F064",
+      "source": "S081",
+      "sourceName": "Eggyolk",
+      "url": "https://eggyolk.vn/cach-nau-tra-hoa-cuc-ky-tu-ngon-thanh-mat-tai-nha/",
+      "text": "Hãm có đậy nắp rồi thêm mật ong theo khẩu vị."
+     },
+     {
+      "id": "F055",
+      "source": "S050",
+      "sourceName": "Đào Tạo Bếp Trưởng",
+      "url": "https://daotaobeptruong.vn/tra-hoa-cuc",
+      "text": "Công thức này hãm 10 phút rồi mới thêm chất tạo ngọt."
+     },
+     {
+      "id": "F057",
+      "source": "S135",
+      "sourceName": "Hướng Nghiệp Á Âu",
+      "url": "https://www.huongnghiepaau.com/cach-lam-tra-hoa-cuc",
+      "text": "Có thể lọc bỏ phần bã qua rây trước khi rót."
+     },
+     {
+      "id": "F046",
+      "source": "S032",
+      "sourceName": "Thanh Niên",
+      "url": "https://thanhnien.vn/giai-nhiet-ngay-nong-tra-ky-tu-cuc-hoa-tao-do-giup-thanh-nhiet-dep-da-185240506081907155.htm",
+      "text": "Cúc có thể phối cùng kỷ tử và táo đỏ."
+     },
+     {
+      "id": "F048",
+      "source": "S032",
+      "sourceName": "Thanh Niên",
+      "url": "https://thanhnien.vn/giai-nhiet-ngay-nong-tra-ky-tu-cuc-hoa-tao-do-giup-thanh-nhiet-dep-da-185240506081907155.htm",
+      "text": "Thời gian của công thức phối không đại diện cho cúc đơn nguyên liệu."
+     }
+    ]
+   }
+  }
+ ]
+}

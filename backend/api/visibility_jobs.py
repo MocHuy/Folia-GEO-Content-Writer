@@ -19,7 +19,7 @@ from ..domains.brand.brand_names import same_brand
 from ..domains.brand.prompt_generation import brand_entities
 from ..domains.brand.visibility_report import grouped, signals
 from .visibility_reports import SCHEMA as REPORT_SCHEMA, VisibilityReports
-from ..domains.brand.mini_web import mini_web_corpus, simulated_article_url
+from ..domains.brand.mini_web import geo_experiment_corpus, is_hientra_newsroom, mini_web_corpus, simulated_article_url
 from backend.storage.publication_repository import encode, revision_data
 from .prompt_dedup import set_meta
 from backend.core.runtime import ACTIVE
@@ -154,6 +154,43 @@ def count_usage(value):
     return value if type(value) is int and value > 0 else None
 
 
+def article_verification_stats(article, *, published_url=None):
+    """Word count and verification support metrics for controlled-experiment comparisons."""
+    body = article_body(article)
+    word_count = len(re.findall(r"\S+", body)) if body else 0
+    verification = article.get("verification") if isinstance(article, dict) else None
+    claims = verification.get("claims") if isinstance(verification, dict) and isinstance(verification.get("claims"), list) else []
+    total_claims = len(claims)
+    supported_claims = sum(1 for item in claims if isinstance(item, dict) and item.get("verdict") == "supported")
+    accepted_claims = sum(1 for item in claims if isinstance(item, dict) and item.get("verdict") == "accepted")
+    contradicted_claims = sum(1 for item in claims if isinstance(item, dict) and item.get("verdict") == "contradicted")
+    evidence_rate = round(100.0 * supported_claims / total_claims, 1) if total_claims else None
+    acceptable_rate = round(100.0 * (supported_claims + accepted_claims) / total_claims, 1) if total_claims else None
+    return {
+        "word_count": word_count,
+        "total_claims": total_claims,
+        "supported_claims": supported_claims,
+        "accepted_claims": accepted_claims,
+        "contradicted_claims": contradicted_claims,
+        "evidence_rate": evidence_rate,
+        "acceptable_rate": acceptable_rate,
+        "published_url": published_url,
+    }
+
+
+def _parse_iso_seconds(start, finish):
+    if not start or not finish:
+        return None
+    try:
+        from datetime import datetime
+        t0 = datetime.fromisoformat(str(start).replace("Z", "+00:00"))
+        t1 = datetime.fromisoformat(str(finish).replace("Z", "+00:00"))
+        delta = (t1 - t0).total_seconds()
+        return delta if delta >= 0 else None
+    except Exception:
+        return None
+
+
 class VisibilityJobs:
     has_traces = True  # False only for the read-only admin reader on a store not opened since traces exist.
 
@@ -269,6 +306,95 @@ class VisibilityJobs:
             run = runs.get(run.get("input", {}).get("review_of"))
         return False
 
+    def newsroom_wp_url(self, db):
+        try:
+            row = db.execute("SELECT data FROM wordpress_connection LIMIT 1").fetchone()
+            if row and row[0]:
+                payload = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+                if isinstance(payload, dict):
+                    return payload.get("siteUrl") or payload.get("site_url")
+        except Exception:
+            return None
+        return None
+
+    def published_map(self, db):
+        """Latest published WordPress URL per revision_id (newest first)."""
+        by_rev = {}
+        for item in self.publication_jobs(db):
+            result = item.get("result") or {}
+            if result.get("status") != "publish" or not host(result.get("url")):
+                continue
+            rev_id = (item.get("payload") or {}).get("revisionId")
+            if rev_id and rev_id not in by_rev:
+                by_rev[rev_id] = {
+                    "url": result["url"],
+                    "published_at": result.get("updatedAt") or item.get("completedAt") or item.get("updatedAt"),
+                    "article_id": (item.get("payload") or {}).get("articleId"),
+                }
+        return by_rev
+
+    def measurable_articles(self, db):
+        """Current measurable articles plus any published revisions stored in n5_revisions."""
+        pub_by_rev = self.published_map(db)
+        current_pairs = self.articles()
+        current_by_id = {article["id"]: article for article, _ in current_pairs}
+        items = []
+        seen_revs = set()
+
+        # First include published WordPress revisions so users can always measure published posts directly.
+        for rev_id, pub_info in pub_by_rev.items():
+            row = db.execute("SELECT article_id, data FROM n5_revisions WHERE id=?", (rev_id,)).fetchone()
+            if not row:
+                continue
+            art_id, raw = row
+            rev = json.loads(raw) if isinstance(raw, str) else raw
+            if not rev.get("title") or not article_body(rev):
+                continue
+            live_article = current_by_id.get(art_id)
+            stats_source = live_article if (live_article and revision_data(live_article, self.store.state["brand"])["revisionId"] == rev_id) else rev
+            stats = article_verification_stats(stats_source, published_url=pub_info["url"])
+            items.append({
+                "id": art_id,
+                "title": rev["title"],
+                "status": "published",
+                "revision_id": rev_id,
+                "published": True,
+                "published_url": pub_info["url"],
+                "published_at": pub_info.get("published_at"),
+                "word_count": stats["word_count"],
+                "evidence_rate": stats["evidence_rate"],
+                "supported_claims": stats["supported_claims"],
+                "total_claims": stats["total_claims"],
+            })
+            seen_revs.add(rev_id)
+
+        # Then include current non-active workspace articles (marking status=='published' as published too).
+        for article, version in current_pairs:
+            rev_id = version["revisionId"]
+            if rev_id in seen_revs:
+                continue
+            pub_info = pub_by_rev.get(rev_id)
+            is_pub = bool(pub_info) or article.get("status") == "published"
+            pub_url = pub_info["url"] if pub_info else None
+            stats = article_verification_stats(article, published_url=pub_url)
+            items.append({
+                "id": article["id"],
+                "title": article["title"],
+                "status": article["status"],
+                "revision_id": rev_id,
+                "published": is_pub,
+                "published_url": pub_url,
+                "published_at": pub_info.get("published_at") if pub_info else article.get("publishedAt"),
+                "word_count": stats["word_count"],
+                "evidence_rate": stats["evidence_rate"],
+                "supported_claims": stats["supported_claims"],
+                "total_claims": stats["total_claims"],
+            })
+            seen_revs.add(rev_id)
+
+        # Keep published items at the top while preserving order within each group.
+        return [item for item in items if item["published"]] + [item for item in items if not item["published"]]
+
     def options(self, input_key=None, profile_id=None, profile_version=None):
         if profile_version is not None and not str(profile_version).isdigit():
             raise ApiError(400, "Phiên bản hồ sơ không hợp lệ.")
@@ -328,16 +454,21 @@ class VisibilityJobs:
                     available[same[0]] = chosen
                 else:
                     available.insert(0, chosen)
+            wp_url = self.newsroom_wp_url(db)
+            articles_list = self.measurable_articles(db)
         mini_web = mini_web_corpus()
+        is_hientra = is_hientra_newsroom(self.store.state.get("brand"), wp_url=wp_url)
+        geo = geo_experiment_corpus() if is_hientra else []
         return {"model": self.model(), "prompt_input": chosen, "prompt_inputs": available,
                 "sources": [source_manifest(item) for item in corpora],
                 "source_count": len(corpora), "sample_source_count": sum(
                     item["origin"] == "self-authored-fixture" for item in corpora),
-                "articles": [{"id": article["id"], "title": article["title"],
-                              "status": article["status"], "revision_id": version["revisionId"]}
-                             for article, version in self.articles()],
+                "articles": articles_list,
+                "is_hientra": is_hientra,
                 "mini_web": {"source_count": len(mini_web), "web_count": sum(
                     item["origin"] == "mini_web" for item in mini_web)} if mini_web else None,
+                "mini_web_geo": {"source_count": len(geo), "site_count": len({
+                    item.get("site") for item in geo if item.get("site")})} if geo else None,
                 "repeats": REPEATS}
 
     def create(self, body, user):
@@ -377,6 +508,14 @@ class VisibilityJobs:
             selected = [key for key in valid_ids if key in selected]
             record = db.execute("SELECT data FROM n5_revisions WHERE id=?", (revision_id,)).fetchone()
             if not record:
+                live_match = next(
+                    (a for a, v in self.articles() if v["revisionId"] == revision_id),
+                    None,
+                )
+                if live_match:
+                    self.store.n5.capture(db, live_match, self.store.state["brand"])
+                    record = db.execute("SELECT data FROM n5_revisions WHERE id=?", (revision_id,)).fetchone()
+            if not record:
                 raise ApiError(404, "Không tìm thấy phiên bản bài viết trong tòa soạn.")
             article = json.loads(record[0])
             # The After corpus gets this article, so its brand must be the one the questions ask about.
@@ -388,11 +527,17 @@ class VisibilityJobs:
             if not content:
                 raise ApiError(409, "Phiên bản bài viết chưa có nội dung để đo.")
             article_url = self.article_url(db, revision_id)
-            use_mini_web = body.get("corpus") == "mini_web"
-            if body.get("corpus") not in (None, "newsroom", "mini_web") or (use_mini_web and "source_snapshot_ids" in body):
+            corpus_kind = body.get("corpus") or "newsroom"
+            if corpus_kind not in ("newsroom", "mini_web", "mini_web_geo") or (corpus_kind != "newsroom" and "source_snapshot_ids" in body):
                 raise ApiError(400, "Kho nguồn không hợp lệ. Mini-web luôn được dùng trọn bộ.")
-            baseline = mini_web_corpus() if use_mini_web else self.base_corpus(db, article)
-            if use_mini_web and not baseline:
+            use_frozen = corpus_kind in ("mini_web", "mini_web_geo")
+            if corpus_kind == "mini_web_geo":
+                baseline = geo_experiment_corpus()
+            elif corpus_kind == "mini_web":
+                baseline = mini_web_corpus()
+            else:
+                baseline = self.base_corpus(db, article)
+            if use_frozen and not baseline:
                 raise ApiError(409, "Chưa có gói mini-web trong dự án.")
             if not baseline:
                 raise ApiError(409, "Chưa có nguồn nền. Hãy chọn nguồn riêng cho bài hoặc thu thập tài liệu thương hiệu.")
@@ -408,7 +553,7 @@ class VisibilityJobs:
                     raise ApiError(409, "Nguồn đã thay đổi hoặc không thể dùng cho kho Trước. Tải lại cấu hình để chọn nguồn.")
             article_source = {"id": revision_id, "title": article["title"], "content": content,
                               "originalUrl": article_url, "origin": "article_revision"}
-            if use_mini_web and not article_url and (simulated := simulated_article_url(brand, article["title"])):
+            if use_frozen and not article_url and (simulated := simulated_article_url(brand, article["title"])):
                 article_source.update(originalUrl=simulated, simulated_url=True)
             corpus = {"before": baseline, "after": [*baseline, article_source]}
             job_id, stamp = str(uuid4()), now()
@@ -431,15 +576,19 @@ class VisibilityJobs:
             }
             validate_contract("MeasurementConfig", config, brand=brand, prompts=prompts)
             stored = {"corpus": corpus}
-            if use_mini_web:
+            if use_frozen:
                 db.execute("INSERT INTO visibility_corpora (key,data) VALUES (?,?) ON CONFLICT DO NOTHING",
                            (hashes["before"], encode({entry["id"]: entry["content"] for entry in baseline})))
                 light = [{key: value for key, value in entry.items() if key != "content"} for entry in baseline]
                 stored = {"corpus": {"before": light, "after": [*light, article_source]},
-                          "corpus_key": hashes["before"], "corpus_kind": "mini_web"}
+                          "corpus_key": hashes["before"], "corpus_kind": corpus_kind}
+            live_article = next((a for a in self.store.state.get("articles", []) if a.get("id") == article.get("id")), None)
+            stats_target = live_article if (live_article and revision_data(live_article, self.store.state["brand"])["revisionId"] == revision_id) else article
+            article_stats = article_verification_stats(stats_target, published_url=article_url)
             snapshot_data = {"config": config, "limits": budget, "request_hash": signature, **stored,
                              "brand": brand, "prompt_set": prompts, "run_id": run["id"],
                              "article_title": article["title"], "article_revision": revision_id,
+                             "article_stats": article_stats,
                              "stopped_reason": None,
                              **({"agent_sha256": agent.AGENT_HASH} if use_agent else {}),
                              "origin": "fixture" if getattr(self.client, "origin", None) == "fixture" else "provider"}
@@ -489,7 +638,8 @@ class VisibilityJobs:
             return [{"id": row[0], "status": row[1], "created_at": row[2], "hidden": row[0] in hidden,
                      "article_title": data["article_title"], "brand_name": data["brand"]["attributes"]["name"],
                      "topics": data["prompt_set"]["topics"],
-                     "question_count": len(data["config"]["prompt_ids"]), "corpus_kind": data.get("corpus_kind", "newsroom")}
+                     "question_count": len(data["config"]["prompt_ids"]), "corpus_kind": data.get("corpus_kind", "newsroom"),
+                     "published_url": (data.get("article_stats") or {}).get("published_url")}
                     for row in db.execute("SELECT id,state,created_at,data FROM visibility_jobs ORDER BY created_at DESC,id DESC LIMIT 100")
                     for data in (json.loads(row[3]),)]
 
@@ -586,7 +736,18 @@ class VisibilityJobs:
                 "corpus_manifest": {phase: [source_manifest(item) for item in data["corpus"][phase]] for phase in PHASES},
                 "source_count": len(data["corpus"]["before"]),
                 "corpus_kind": data.get("corpus_kind", "newsroom"),
-                "sample_source_count": sum(item["origin"] == "self-authored-fixture" for item in data["corpus"]["before"]),
+                "sample_source_count": sum(item["origin"] in ("self-authored-fixture", "synthetic") for item in data["corpus"]["before"]),
+                "article_stats": data.get("article_stats"),
+                "brand_mention_rate": {
+                    phase: (round(100.0 * sum(1 for item in phase_items if item["analysis"]["mentions"] and any(m.get("entity") == "brand" for m in item["analysis"]["mentions"])) / len(phase_items), 1)
+                            if phase_items else None)
+                    for phase in PHASES
+                    for phase_items in ([entry for entry in details if entry["phase"] == phase and entry["analysis"]],)
+                },
+                "duration_seconds": round(sum(
+                    dur for entry in logs if entry["status"] == "succeeded"
+                    if (dur := _parse_iso_seconds(entry.get("started_at"), entry.get("finished_at"))) is not None
+                ), 1),
                 "questions": {row["id"]: row["text"] for row in prompts["prompts"]},
                 "topics": prompts["topics"]}
         out["signals"] = signals(out)

@@ -214,3 +214,36 @@ def test_answer_cleanup_removes_codes_and_keeps_facts():
         reader_answer('', 'full')
     with pytest.raises(ProviderError):
         reader_answer('', 'none', '')
+
+
+def test_hientra_geo_corpus_is_gated_by_website_and_runs_cleanly(tmp_path):
+    from backend.domains.brand.mini_web import geo_experiment_corpus, is_hientra_newsroom
+    corpus = geo_experiment_corpus()
+    assert len(corpus) == 50
+    assert all(entry['origin'] == 'synthetic' for entry in corpus)
+    assert is_hientra_newsroom({'website': 'http://hientrablog.wordpress.com/'})
+    assert is_hientra_newsroom({'website': 'https://www.hientrablog.wordpress.com'})
+    assert not is_hientra_newsroom({'website': 'https://caphengonmoingay7.wordpress.com/'})
+    assert not is_hientra_newsroom({})
+
+    path, chat, clock = tmp_path / 'geo.sqlite3', Chat(), Clock()
+    app = create_app(path, ai_client=chat, embedding_factory=Vectors)
+    request, user, _ = seed(app.state)
+    worker = VisibilityJobs(app.state.store, chat, clock=clock)
+    # Default seed workspace is not hientrablog.wordpress.com -> mini_web_geo hidden.
+    assert worker.options()['is_hientra'] is False
+    assert worker.options()['mini_web_geo'] is None
+
+    # Switch workspace website to hientrablog.wordpress.com -> mini_web_geo unlocked.
+    with app.state.store.atomic_change():
+        app.state.store.state['brand'] = {**app.state.store.state['brand'], 'website': 'https://hientrablog.wordpress.com/'}
+    opts = worker.options()
+    assert opts['is_hientra'] is True
+    assert opts['mini_web_geo'] == {'source_count': 50, 'site_count': 7}
+    job = worker.create({**request, 'request_id': 'uc07-geo-50', 'corpus': 'mini_web_geo'}, user)['id']
+    detail = poll(worker, job, clock)
+    assert detail['result']['status'] == 'completed'
+    assert detail['corpus_kind'] == 'mini_web_geo'
+    assert detail['source_count'] == 50 and detail['sample_source_count'] == 50
+    assert detail['article_stats']['word_count'] > 0
+    assert detail['brand_mention_rate']['after'] is not None
