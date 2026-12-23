@@ -1560,3 +1560,9 @@
     height: calc(100dvh - 80px);
   }
 }
+
+/* Thời gian làm việc của từng bé, nằm bên phải hàng tên */
+.agent-workflow :is(.agent-supervisor, .agent-steps li) .agent-step-copy { flex: 1; min-width: 0; }
+.agent-workflow .agent-step-name { display: flex; align-items: center; width: 100%; }
+.agent-step-time { margin-left: auto; padding-left: 6px; color: var(--muted); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.agent-step-time.is-running { color: var(--accent); }

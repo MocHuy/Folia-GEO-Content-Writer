@@ -1,5 +1,11 @@
 import type { NewsroomRole } from "./features/newsrooms/types";
 
+export type AgentTiming = {
+  runId: string;
+  spans: [string, number, number][];
+  active?: [string, number][];
+};
+
 export type Role = "admin" | "editor" | "writer" | "reviewer";
 export type Status =
   | "draft"
@@ -345,6 +351,7 @@ export interface SupervisorSummary {
 }
 
 export interface ActiveArticleActivity {
+  agentTiming?: AgentTiming;
   verificationSnapshot?: { claims: Claim[] };
   claimIds?: string[];
   runningNodes?: string[];
@@ -434,6 +441,7 @@ export interface RefreshProposal {
 }
 
 export interface Article {
+  agentTiming?: AgentTiming;
   calendarId?: string;
   scheduledPublish?: {
     plannedFor: string;

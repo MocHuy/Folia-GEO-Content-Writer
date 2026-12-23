@@ -162,6 +162,8 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
                 preview['researchSnapshot'] = previous['researchSnapshot']
             if previous.get('verificationSnapshot'):
                 preview['verificationSnapshot'] = previous['verificationSnapshot']
+            if previous.get('agentTiming'):
+                preview['agentTiming'] = previous['agentTiming']
             research_events = previous.get('researchEvents', [])
             if event.get('researchEventEntry'):
                 research_events = [*research_events, copy.deepcopy(event['researchEventEntry'])]
@@ -176,7 +178,7 @@ def _tick_article(store, ai_client, article_id, *, on_failure, newsroom_id, memb
             last_db_activity_write[0] = now_m
             compact_act = {
                 k: v for k, v in updated_activity.items()
-                if k in ("node", "message", "at", "location", "runningNodes", "supervisorState", "stopRequested")
+                if k in ("node", "message", "at", "location", "runningNodes", "supervisorState", "stopRequested", "agentTiming")
             }
             ai_queue.upsert_live_activity(nr_id, article_id, compact_act)
             if job_id and worker_id:

@@ -12,6 +12,7 @@ import {
   editorialRounds,
   type ArticleAgent,
 } from "./articleAgents";
+import { computeAgentTiming } from "./agentTiming";
 
 const steps: ArticleAgent[] = [
   "research",
@@ -150,7 +151,13 @@ export default function ArticleWorkflow({
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [running, article?.id, article?.activityId]);
-  const elapsedMs = computeRunElapsedMs(article, running, nowMs);
+  const timing = computeAgentTiming(article, running, nowMs);
+  const elapsedMs = timing ? timing.total : computeRunElapsedMs(article, running, nowMs);
+  const agentTime = (agent: string) => timing && agent in timing.agents && (
+    <span className={`agent-step-time${timing.working.has(agent) ? " is-running" : ""}`}>
+      {formatElapsed(timing.agents[agent])}
+    </span>
+  );
   const isAI = article?.engine !== "demo";
   const active = activeArticleAgents(article, running);
   const events = article?.trace.filter((event) => !article.activityId || event.activityId === article.activityId) ?? [];
@@ -241,8 +248,8 @@ export default function ArticleWorkflow({
             className={`agent-workflow-timer${running ? " is-running" : ""}`}
             title={
               running
-                ? "Thời gian của lượt chạy hiện tại (tự tính lại từ 0 mỗi khi chạy mới hoặc kiểm chứng lại)"
-                : "Thời gian của lượt chạy gần nhất (tự tính lại từ 0 mỗi khi chạy mới hoặc kiểm chứng lại)"
+                ? "Thời gian các bé làm việc trong lượt hiện tại, không tính lúc chờ"
+                : "Thời gian các bé làm việc trong lượt gần nhất, không tính lúc chờ"
             }
             aria-label={`${running ? "Thời gian lượt hiện tại" : "Thời gian lượt gần nhất"} ${formatElapsed(elapsedMs)}`}
           >
@@ -285,6 +292,7 @@ export default function ArticleWorkflow({
           <div className="agent-step-copy">
             <div className="agent-step-name">
               <strong>{articleAgents.supervisor.name}</strong>
+              {agentTime("supervisor")}
             </div>
             <small>{articleAgents.supervisor.role}</small>
             {supervisorState.mode !== "idle" && (
@@ -321,6 +329,7 @@ export default function ArticleWorkflow({
                     <button type="button" className="agent-outline-link" onClick={onOutline}>{agent.name}</button>
                   ) : <strong>{isAI ? agent.name : agent.role}</strong>}
                   {working && <span className="sr-only">Đang làm việc</span>}
+                  {agentTime(step)}
                 </div>
                 {isAI && <small>{agent.role}</small>}
                 {!!turns.length && <div className="agent-step-turns" aria-label="Các lượt chỉnh sửa">

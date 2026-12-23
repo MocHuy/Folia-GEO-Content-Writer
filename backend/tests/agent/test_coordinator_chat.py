@@ -71,7 +71,10 @@ def test_default_chat_goes_to_lut_who_answers_or_delegates(tmp_path, action):
     if action == 'answer':
         assert article['status'] == 'review' and article['contentVersion'] == version and not handed
         assert any(e['kind'] == 'chat-reply' and e['message'] == 'Lời của Lứt.' for e in article['trace'])
+        assert 'agentTiming' not in article or article['agentTiming']['runId'] != article['activityId']
         return
+    assert article['agentTiming']['runId'] == article['activityId']
+    assert 'supervisor' in [span[0] for span in article['agentTiming']['spans']]
     assert handed[0] == {'revise': 'writer', 'outline': 'outline', 'verify': 'check',
                        'review': 'editor', 'research': 'research'}[action]
     if action == 'research':

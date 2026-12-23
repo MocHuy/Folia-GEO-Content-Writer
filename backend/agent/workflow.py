@@ -12,6 +12,7 @@ from .retrieval import POLICY, tokens
 from ..domains.knowledge.hybrid import retrieve
 from .coordinator import CHAT_NAME, CHAT_PROMPT, CHAT_SCHEMA, dispatch, request_repair
 from .schemas import SCHEMAS, obj
+from .timing import RunTimer, now_ms
 from .writing import materialize, word_count, draft_issues, writer_schema
 from .content import touch, invalidate
 from .verification import advance_verification, cover
@@ -114,11 +115,14 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
     budget_lock = threading.RLock()
     llm_slots = threading.BoundedSemaphore(2)
     active_calls = {}
+    timer = RunTimer(a)
     def progress(node, message, **details):
         if observe:
             with budget_lock:
                 nodes = list(dict.fromkeys(active_calls.values()))
-            observe({'node': node, 'message': message, 'at': now(), 'runningNodes': nodes, **details})
+            timing = timer.snapshot()
+            observe({'node': node, 'message': message, 'at': now(), 'runningNodes': nodes,
+                     **({'agentTiming': timing} if timing else {}), **details})
 
     def reserve_call():
         with budget_lock:
@@ -465,7 +469,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             active_calls[task_id] = node
         try:
             with llm_slots:
-                return _call(node, *args, **kwargs, task_id=task_id)
+                # A chat question alone must not restart the progress clock.
+                name = args[3] if len(args) > 3 else kwargs.get('name')
+                with timer.busy(None if name in ('geo_editorial_chat', CHAT_NAME) else node):
+                    return _call(node, *args, **kwargs, task_id=task_id)
         finally:
             with budget_lock:
                 active_calls.pop(task_id, None)
@@ -475,6 +482,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 entry['elapsedMs'] += round((time.monotonic() - started) * 1000)
             progress(node, 'Đã kết thúc lượt xử lý.')
     call._thread_safe = True
+    call.busy = timer.busy
 
     request = a.get('editorialRequest') or {}
     recipient = request.get('recipient', 'writer')
@@ -495,6 +503,7 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
             context['claims'] = [{key: claim.get(key) for key in ('text', 'checked', 'verdict', 'location', 'explanation')}
                                  for claim in a.get('claims', [])]
         coordinating = recipient == 'supervisor'
+        asked = now_ms()
         answer = call(node, CHAT_PROMPT if coordinating else f'Trả lời bằng tiếng Việt trong vai trò {role}, dựa trên thông tin đã lưu. '
                       'Nêu đề mục, câu hoặc nguồn cụ thể khi có căn cứ. Nếu thiếu dữ liệu, nói rõ. '
                       'Chỉ trả lời câu hỏi. Không tuyên bố đã sửa bài, tìm nguồn mới hoặc kiểm chứng lại.',
@@ -503,7 +512,10 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                        'context': context},
                       CHAT_SCHEMA if coordinating else obj({'reply': {'type': 'string', 'minLength': 1, 'maxLength': 1400}}),
                       CHAT_NAME if coordinating else 'geo_editorial_chat', 1600)
+        answered = now_ms()
         outcome = dispatch(a, state, call, request, answer, research_client, observe) if coordinating else None
+        if outcome:
+            timer.add('supervisor', asked, answered)
         if outcome == 'started':
             return
         if outcome is None:
@@ -688,14 +700,15 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                 web = checkpoint.get('web')
                 if web is None:
                     try:
-                        web = research_client.search_topic(
-                            topic, prompts, on_page=read_page, queries=queries,
-                            client=BudgetedResearchClient(), library_sources=inputs,
-                            on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
-                            brand=brand, intent=a.get('intent', 'informational'), time_budget=600,
-                            source_filter=allowed,
-                            **({'keywords': brief_keywords} if brief_keywords else {}),
-                        )
+                        with call.busy('web-search'):
+                            web = research_client.search_topic(
+                                topic, prompts, on_page=read_page, queries=queries,
+                                client=BudgetedResearchClient(), library_sources=inputs,
+                                on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
+                                brand=brand, intent=a.get('intent', 'informational'), time_budget=600,
+                                source_filter=allowed,
+                                **({'keywords': brief_keywords} if brief_keywords else {}),
+                            )
                     except ProviderError as err:
                         if not is_retryable_technical_error(err) and not err.code.startswith('search_'):
                             raise
@@ -718,15 +731,16 @@ def advance(a, state, base_client, research_client=None, *, observe=None, editor
                         recovery_queries = build_recovery_queries(
                             a, topic, [p['text'] for p in prompts], queries, call
                         ) or queries[:2]
-                        web = research_client.search_topic(
-                            topic, prompts, on_page=read_page, queries=recovery_queries,
-                            client=BudgetedResearchClient(), library_sources=inputs,
-                            on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
-                            brand=brand, intent=a.get('intent', 'informational'), time_budget=180,
-                            allow_discovery=(a.get('researchConsent') or {}).get('status') != 'declined',
-                            source_filter=allowed,
-                            **({'keywords': brief_keywords} if brief_keywords else {}),
-                        )
+                        with call.busy('web-search'):
+                            web = research_client.search_topic(
+                                topic, prompts, on_page=read_page, queries=recovery_queries,
+                                client=BudgetedResearchClient(), library_sources=inputs,
+                                on_event=research_event, checkpoint=checkpoint, on_selection=selected_sources,
+                                brand=brand, intent=a.get('intent', 'informational'), time_budget=180,
+                                allow_discovery=(a.get('researchConsent') or {}).get('status') != 'declined',
+                                source_filter=allowed,
+                                **({'keywords': brief_keywords} if brief_keywords else {}),
+                            )
                 checkpoint['web'] = web
                 checkpoint['domains'] = list(research_client.domains)
             else:

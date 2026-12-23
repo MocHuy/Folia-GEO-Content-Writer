@@ -2,6 +2,7 @@
 import copy
 import json
 import time
+from contextlib import nullcontext
 
 from backend.contracts.llm_contracts import ProviderError
 from .content import invalidate, now
@@ -170,11 +171,12 @@ def request_sources(article, state, call, service, requests, *, requester, obser
             allow_disc = expansion if requester == 'check' else (
                 False if (article.get('researchConsent') or {}).get('status') in {'pending', 'declined'} else True
             )
-            result = service.search_topic(query, [{'id': f'gap-{i}', 'text': q} for i, q in enumerate(questions)],
-                queries=questions, library_sources=library, client=client, on_event=event,
-                checkpoint=round_.setdefault('checkpoint', {}), max_searches=min(3, available), time_budget=90,
-                brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'), source_filter=allowed,
-                allow_discovery=allow_disc)
+            with getattr(call, 'busy', nullcontext)('web-search'):
+                result = service.search_topic(query, [{'id': f'gap-{i}', 'text': q} for i, q in enumerate(questions)],
+                    queries=questions, library_sources=library, client=client, on_event=event,
+                    checkpoint=round_.setdefault('checkpoint', {}), max_searches=min(3, available), time_budget=90,
+                    brand=article.get('brandSnapshot'), intent=article.get('intent', 'informational'), source_filter=allowed,
+                    allow_discovery=allow_disc)
             round_['searches'] = result.get('budget', {}).get('searches', min(3, available))
             discovered = list(filter(allowed, real_sources(result.get('allSources', result.get('sources', [])))))
             article['_ingestedSources'] = article.get('_ingestedSources', []) + discovered
