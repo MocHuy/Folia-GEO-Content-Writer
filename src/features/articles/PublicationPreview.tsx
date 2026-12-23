@@ -19,9 +19,15 @@ export function PublicationPreview({
   article,
   author,
   onBackToArticle,
+  previewHtml,
+  extra,
+  afterStory,
   children,
 }: {
   article: Article;
+  previewHtml?: string;
+  extra?: ReactNode;
+  afterStory?: ReactNode;
   author?: string;
   onBackToArticle?: () => void;
   children: ReactNode;
@@ -46,52 +52,79 @@ export function PublicationPreview({
         <h1>{article.title}</h1>
         <div className="publication-byline">
           {author && <span>{author}</span>}
-          {article.wordCount > 0 && <span>{article.wordCount.toLocaleString("vi-VN")} từ</span>}
+          {article.wordCount > 0 && (
+            <span>{article.wordCount.toLocaleString("vi-VN")} từ</span>
+          )}
         </div>
       </div>
       <div className="publication-story" id="publication-story" tabIndex={0}>
-        {article.excerpt && <p>{article.excerpt}</p>}
-        {article.content.map((section, index) => {
-          const List = section.format === "steps" ? "ol" : "ul";
-          const Heading = section.level === 3 ? "h3" : "h2";
-          return (
-            <div key={section.id ?? index}>
-              {section.heading && <Heading>{section.heading}</Heading>}
-              {section.paragraphs.map((paragraph, i) =>
-                !index && !i && paragraph === article.excerpt ? null : <p key={i}>{paragraph}</p>,
-              )}
-              {!!section.list?.length && (
-                <List>
-                  {section.list.map((item, i) => (
-                    <li key={i}>{item}</li>
-                  ))}
-                </List>
-              )}
-              {!!section.table?.length && (
-                <div className="publication-table">
-                  <table>
-                    <thead>
-                      <tr>
-                        {section.table[0].map((x, i) => (
-                          <th key={i}>{x}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.table.slice(1).map((row, i) => (
-                        <tr key={i}>
-                          {row.map((x, j) => (
-                            <td key={j}>{x}</td>
-                          ))}
-                        </tr>
+        {extra}
+        {previewHtml ? (
+          // Only the server renderer's escaped, script-free preview, not job or remote HTML.
+          <div
+            dangerouslySetInnerHTML={{ __html: previewHtml }}
+            onClick={(event) => {
+              if (!(event.target instanceof Element)) return;
+              const href = event.target.closest("a")?.getAttribute("href");
+              if (!href?.startsWith("#")) return;
+              // Folia routes with location.hash. Scroll inside the preview, not the app router.
+              event.preventDefault();
+              const target = document.getElementById(href.slice(1));
+              if (!target || !event.currentTarget.contains(target)) return;
+              target.tabIndex = -1;
+              target.focus({ preventScroll: true });
+              target.scrollIntoView({ block: "nearest" });
+            }}
+          />
+        ) : (
+          <>
+            {article.excerpt && <p>{article.excerpt}</p>}
+            {article.content.map((section, index) => {
+              const List = section.format === "steps" ? "ol" : "ul";
+              const Heading = section.level === 3 ? "h3" : "h2";
+              return (
+                <div key={section.id ?? index}>
+                  {section.heading && <Heading>{section.heading}</Heading>}
+                  {section.paragraphs.map((paragraph, i) =>
+                    !index && !i && paragraph === article.excerpt ? null : (
+                      <p key={i}>{paragraph}</p>
+                    ),
+                  )}
+                  {!!section.list?.length && (
+                    <List>
+                      {section.list.map((item, i) => (
+                        <li key={i}>{item}</li>
                       ))}
-                    </tbody>
-                  </table>
+                    </List>
+                  )}
+                  {!!section.table?.length && (
+                    <div className="publication-table">
+                      <table>
+                        <thead>
+                          <tr>
+                            {section.table[0].map((x, i) => (
+                              <th key={i}>{x}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {section.table.slice(1).map((row, i) => (
+                            <tr key={i}>
+                              {row.map((x, j) => (
+                                <td key={j}>{x}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          );
-        })}
+              );
+            })}
+          </>
+        )}
+        {afterStory}
       </div>
       <div className="publication-preview-foot">{children}</div>
     </section>
@@ -142,12 +175,17 @@ export function PublicationTechnical({
     ["Mã JSON-LD", schema?.id],
     ["Phiên bản tạo JSON-LD", schema?.revisionId],
     ["Phương pháp", schema?.method],
-    ["Thời điểm kiểm tra", schema?.at && new Date(schema.at).toLocaleString("vi-VN")],
+    [
+      "Thời điểm kiểm tra",
+      schema?.at && new Date(schema.at).toLocaleString("vi-VN"),
+    ],
     ["Mã hồ sơ thương hiệu", schema?.brandHash],
     ["Mã nội dung khi tạo JSON-LD", schema?.contentHash],
   ];
   return (
-    <div className={`publication-drawer publication-tech${open ? " is-open" : ""}`}>
+    <div
+      className={`publication-drawer publication-tech${open ? " is-open" : ""}`}
+    >
       <button
         type="button"
         className="publication-drawer-trigger"
@@ -157,7 +195,11 @@ export function PublicationTechnical({
       >
         <CodeXml size={15} aria-hidden="true" />
         <span>Thông tin kỹ thuật</span>
-        <ChevronDown size={15} className="publication-drawer-chevron" aria-hidden="true" />
+        <ChevronDown
+          size={15}
+          className="publication-drawer-chevron"
+          aria-hidden="true"
+        />
       </button>
       <div
         id="publication-tech-panel"
@@ -208,7 +250,9 @@ export function PublicationTechnical({
                     }}
                   >
                     {copied === json ? <Check size={14} /> : <Copy size={14} />}
-                    {copied === json ? "Đã sao chép JSON-LD" : "Sao chép JSON-LD"}
+                    {copied === json
+                      ? "Đã sao chép JSON-LD"
+                      : "Sao chép JSON-LD"}
                   </button>
                   {copied === "error" && (
                     <p role="alert">Hãy chọn và sao chép nội dung bên dưới.</p>

@@ -220,6 +220,16 @@ def test_self_hosted_wordpress_connect_and_publish_lifecycle(tmp_path):
         assert request.headers.get("authorization") == expected_auth
         if request.url.path == "/wp-json/wp/v2/users/me":
             return httpx.Response(200, json={"id": 4, "name": "Editor", "capabilities": {"edit_posts": True}})
+        if request.url.path == "/wp-json/wp/v2/media/9":
+            assert request.method == "GET"
+            return httpx.Response(200, json={"id": 9, "mime_type": "image/webp", "alt_text": "Bìa bài",
+                                            "source_url": "https://blog.example.com/image.webp"})
+        if request.url.path == "/wp-json/wp/v2/categories":
+            assert request.method == "GET"
+            return httpx.Response(200, json=[{"id": 2, "name": "Hướng dẫn"}])
+        if request.url.path == "/wp-json/wp/v2/tags":
+            assert request.method == "GET"
+            return httpx.Response(403, json={})
         if request.url.path == "/wp-json/wp/v2/posts":
             if request.method == "GET":
                 slug = request.url.params.get("slug")
@@ -235,7 +245,9 @@ def test_self_hosted_wordpress_connect_and_publish_lifecycle(tmp_path):
                 "modified_gmt": f"2026-12-22T12:00:0{writes}",
                 "slug": body["slug"],
                 "title": {"raw": body["title"], "rendered": body["title"]},
-                "content": {"raw": body["content"], "rendered": body["content"]},
+                "content": {"raw": body["content"], "rendered": '<p>Preview formatting differs from raw content</p>'},
+                "featured_media": body["featured_media"],
+                "categories": body["categories"],
             }
             posts[str(pid)] = post
             return httpx.Response(201, json=post)
@@ -330,8 +342,14 @@ def test_self_hosted_wordpress_connect_and_publish_lifecycle(tmp_path):
     article["schemaResult"] = generate(article, store.state["brand"], revision)
     store.save()
     site_target = rclient.get("/api/wordpress/publication-config").json()["site"]
+    rclient.post("/api/auth/login", json={"username": "user2", "password": "123"})
+    options = rclient.get("/api/articles/a1/publication-options").json()
+    assert options['site'] == site_target and options['categories'][0]['id'] == 2
+    assert not options['tags'] and 'tags' in options['errors']
+    rclient.post("/api/auth/login", json={"username": "user", "password": "123"})
     job = rclient.post("/api/articles/a1/publication", json={
         "revisionId": revision, "site": site_target, "action": "publish", "requestId": "self-host-pub-1",
+        "metadata": {"imageId": 9, "categories": [2]},
     }).json()
     assert job["state"] == "awaiting_approval"
     rclient.post("/api/auth/login", json={"username": "user2", "password": "123"})

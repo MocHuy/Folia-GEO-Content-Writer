@@ -1,5 +1,6 @@
 from ...shared.crypto_utils import content_hash, digest, evidence_hash
 from ..editorial.approval_gate import reasons
+from ..editorial.readability import opening_findings
 from backend.domains.publishing.contracts import GROUPS, editor_gate_errors
 from backend.domains.publishing.schema import validate as validate_schema_jsonld
 
@@ -42,13 +43,15 @@ def evaluate_content_gate(article: dict, brand: dict, revision_id: str, *, edito
 
 
 def content_warnings(article: dict) -> list[str]:
-    """Only non-compliance findings on a report that already passed the gate."""
+    """Advisory publication warnings; do not change the editorial score or gate."""
     review = article.get("editorReview") or {}
-    return list(dict.fromkeys(
+    warnings = [message for _, message in opening_findings(article)]
+    warnings.extend(
         f"{item['message']} {item['suggestion']}".strip()
         for item in review.get("items", [])
         if not item["passed"] and GROUPS[item["group"]] in {"seo", "geo", "brand"}
-    ))
+    )
+    return list(dict.fromkeys(warnings))
 
 
 def evaluate_publication_gate(article: dict, brand: dict, revision_id: str, allow_fixture: bool = False,

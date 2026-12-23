@@ -715,20 +715,21 @@ test("an invited editor finds the shared draft in collaboration without access t
 });
 
 test("newsroom owner reviews and publishes a labelled fixture", async ({ page }) => {
-  const username = `solo_${Date.now().toString(36)}`;
-  await page.goto("/#newsrooms");
-  await registerByEmail(page, username);
-  await completeOnboarding(page, { roomName: "Tòa soạn solo", brandName: "Thương hiệu solo" });
-  const newsroomId = await page.evaluate((name) => sessionStorage.getItem(`folio.newsroom.${name}`), username);
-  expect(newsroomId).toBeTruthy();
+  const account = { username: `solo_${Date.now().toString(36)}`, password: "Folia sample password 2026!" };
+  expect((await page.request.post("/api/__qa/account", { data: account })).status()).toBe(201);
+  expect((await page.request.post("/api/auth/login", { data: account })).ok()).toBeTruthy();
+  const room = await page.request.post("/api/newsrooms", {
+    data: { name: "Tòa soạn solo", brand: { name: "Thương hiệu solo", ...brandDetails } },
+  });
+  expect(room.ok()).toBeTruthy();
+  const { id: newsroomId } = await room.json();
   const fixture = await page.request.post(`/api/__qa/newsroom-fixture?newsroom=${newsroomId}`);
   expect(fixture.ok()).toBeTruthy();
   const { articleId } = await fixture.json();
   await page.goto(`/#newsrooms/${newsroomId}/articles/${articleId}`);
   // Refresh the workspace after seeding the article outside the UI.
   await page.reload();
-  await page.getByRole("button", { name: "Đăng WordPress", exact: true }).click();
-  await expect(page.getByRole("tabpanel", { name: "Đăng WordPress" }).getByText("Dữ liệu mẫu", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Mở bước duyệt nội dung", exact: true }).click();
   const panel = page.getByRole("region", { name: "Duyệt và xuất bản" });
   await panel.getByRole("button", { name: "Gửi duyệt nội dung" }).click();
   await panel.getByLabel("Nhận xét quyết định").fill("Đã kiểm tra báo cáo mẫu");
@@ -753,13 +754,27 @@ test("newsroom owner reviews and publishes a labelled fixture", async ({ page })
   await expect(panel.getByText("Đã gửi bản nháp WordPress.")).toBeVisible();
   const { items: [draft] } = await (await page.request.get(publications, { headers })).json();
   expect(draft.result.status).toBe("draft");
-  await panel.getByText("Tùy chọn nâng cao", { exact: true }).click();
-  await panel.getByLabel("Thao tác", { exact: true }).selectOption("publish");
-  await expect(panel.getByLabel("ID bài WordPress (nếu dùng lại bài đã có)")).toHaveValue(draft.result.remoteId);
-  await panel.getByRole("button", { name: "Lập yêu cầu WordPress" }).click();
-  await panel.getByRole("button", { name: "Xem và xác nhận đích" }).click();
+  const preview = panel.getByRole("region", { name: "Xem trước bài viết" });
+  await expect(preview.locator(".publication-story h2[id^='folio-']").first()).toBeVisible();
+  await expect(preview.getByText(/Nội dung có AI hỗ trợ/)).toHaveCount(1);
+  // Legacy seed uses unbound markers, not a verified source mapping.
+  await expect(preview.locator(".publication-story a[href^='#ref-']")).toHaveCount(0);
+  await page.route("https://media.example/tra.jpg", (route) => route.fulfill({
+    contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAIABAAAAAP///yH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==", "base64"),
+  }));
+  await panel.getByText("Ảnh, chuyên mục, thẻ và liên kết (tùy chọn)", { exact: true }).click();
+  await panel.getByLabel("ID ảnh có sẵn trong thư viện WordPress").fill("55");
+  await panel.getByRole("button", { name: "Xem và chọn ảnh" }).click();
+  await expect(preview.getByRole("img", { name: "Chén trà đặt trên bàn gỗ" })).toHaveCount(1);
+  await panel.getByRole("button", { name: "Tải chuyên mục, thẻ và liên kết" }).click();
+  await panel.getByRole("checkbox", { name: /^Trà/ }).check();
+  await panel.getByRole("checkbox", { name: /^Thử trà/ }).check();
+  await panel.getByRole("button", { name: "Xem lại trước khi đăng" }).click();
   const modal = page.getByRole("dialog");
-  await modal.getByLabel("Lý do xác nhận").fill("Đã kiểm tra đích giả lập");
+  await expect(modal).toContainText("Mô tả ảnh: Chén trà đặt trên bàn gỗ");
+  await expect(modal).toContainText("Chuyên mục: Trà");
+  await expect(modal).toContainText("Thẻ: Thử trà");
+  await modal.getByRole("textbox", { name: "Lý do xác nhận", exact: true }).fill("Đã kiểm tra đích giả lập");
   await modal.getByRole("button", { name: "Xác nhận đích và nội dung" }).click();
   await panel.getByRole("button", { name: "Gửi thao tác đã xác nhận" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Xác nhận gửi" }).click();

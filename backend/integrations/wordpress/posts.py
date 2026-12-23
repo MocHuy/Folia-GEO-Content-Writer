@@ -13,56 +13,18 @@ from backend.api.errors import ApiError
 from backend.agent.retrieval import digest
 from backend.contracts.llm_contracts import ProviderError
 from backend.domains.knowledge.research_fetch import public_addresses
-from backend.domains.publishing.schema import script
 from backend.integrations.wordpress.connection import API, site_origin
+from backend.integrations.wordpress.renderer import render, safe_url
 
 
 class UncertainWrite(Exception):
     pass
 
 
-_WP_FONT = 'Times New Roman,Times,Georgia,serif'
-_WP_WRAP_STYLE = (
-    f'font-family:{_WP_FONT};font-size:18px;line-height:1.75;'
-    'color:#2b241d;max-width:740px;margin:0 auto;text-align:left'
-)
-_WP_LEAD_STYLE = (
-    f'font-family:{_WP_FONT};font-size:17px;font-style:italic;line-height:1.72;'
-    'color:#4a3f35;margin:0 0 22px;padding:12px 16px;'
-    'border-left:3px solid #9c4a2d;background-color:#faf6f0'
-)
-_WP_H2_STYLE = (
-    f'font-family:{_WP_FONT};font-size:24px;font-weight:700;line-height:1.35;'
-    'color:#1f1914;margin:28px 0 12px;padding-bottom:6px;border-bottom:1px solid #e6ddd0'
-)
-_WP_H3_STYLE = (
-    f'font-family:{_WP_FONT};font-size:19px;font-weight:700;line-height:1.4;'
-    'color:#2b241d;margin:20px 0 8px'
-)
-_WP_P_STYLE = f'font-family:{_WP_FONT};font-size:17px;line-height:1.78;color:#2b241d;margin:0 0 14px'
-_WP_LIST_STYLE = (
-    f'font-family:{_WP_FONT};font-size:17px;line-height:1.75;'
-    'color:#2b241d;margin:0 0 16px;padding-left:24px'
-)
-_WP_LI_STYLE = 'margin:0 0 6px'
-_WP_TABLE_STYLE = (
-    f'width:100%;border-collapse:collapse;margin:18px 0 22px;'
-    f'font-family:{_WP_FONT};font-size:15px;line-height:1.55;color:#2b241d'
-)
-_WP_TH_STYLE = (
-    'text-align:left;padding:10px 12px;border:1px solid #d8cfc2;'
-    'background-color:#f4ede3;font-weight:700;color:#1f1914'
-)
-_WP_TD_STYLE = 'text-align:left;padding:9px 12px;border:1px solid #e2dad0;vertical-align:top'
-_WP_DISCLOSURE_STYLE = (
-    f'font-family:{_WP_FONT};font-size:14px;font-style:italic;line-height:1.6;'
-    'color:#6e6256;margin:28px 0 0;padding-top:14px;border-top:1px solid #e6ddd0'
-)
 _STYLE_ATTR_RE = re.compile(r'style="([^"]*)"', re.IGNORECASE)
-
-
-def _norm_text(value):
-    return ' '.join(str(value or '').split()).strip().casefold()
+_RAW_HTML = re.compile(r'(<!--.*?-->|<script\b[^>]*>.*?</script\s*>)', re.I | re.S)
+_ENTITY = re.compile(r'&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);')
+_STRUCTURAL_SPACE = re.compile(r'(</?(?:thead|tbody|tr|table)>)\s+(?=</?(?:thead|tbody|tr|table|th|td)\b)')
 
 
 def _canonical_wp_html(raw):
@@ -81,48 +43,44 @@ def _canonical_wp_html(raw):
                 declarations.append(f'{prop}:{val}')
         return 'style="' + ';'.join(declarations) + '"'
 
-    return _STYLE_ATTR_RE.sub(_norm_style, text)
+    # Normalize spellings, not markup. Never decode escaped delimiters into tags
+    # and never normalize JSON-LD or comments as if their contents were HTML text.
+    def normalize_entity(match):
+        value = html.unescape(match[0])
+        if len(value) != 1:
+            return match[0]
+        return html.escape(value) if value.isprintable() or value == '\xa0' else f'&#{ord(value)};'
+
+    pieces = _RAW_HTML.split(text)
+    for i in range(0, len(pieces), 2):
+        part = _STRUCTURAL_SPACE.sub(r'\1', pieces[i])
+        pieces[i] = _STYLE_ATTR_RE.sub(_norm_style, _ENTITY.sub(normalize_entity, part))
+    return ''.join(pieces)
 
 
-def render(article, jsonld, *, embed_jsonld=True):
-    esc = html.escape
-    title_norm = _norm_text(article.get('title'))
-    excerpt = str(article.get('excerpt') or '').strip()
-    excerpt_norm = _norm_text(excerpt)
-    parts = [f'<div style="{_WP_WRAP_STYLE}">']
-    if excerpt:
-        parts.append(f'<p style="{_WP_LEAD_STYLE}">' + esc(excerpt) + '</p>')
-    for index, section in enumerate(article['content']):
-        heading_text = str(section.get('heading') or '').strip()
-        if heading_text and not (index == 0 and _norm_text(heading_text) == title_norm):
-            heading = 'h3' if section.get('level') == 3 else 'h2'
-            heading_style = _WP_H3_STYLE if heading == 'h3' else _WP_H2_STYLE
-            parts.append(f'<{heading} style="{heading_style}">' + esc(heading_text) + f'</{heading}>')
-        for p_index, value in enumerate(section.get('paragraphs', [])):
-            if index == 0 and p_index == 0 and excerpt_norm and _norm_text(value) == excerpt_norm:
-                continue
-            parts.append(f'<p style="{_WP_P_STYLE}">' + esc(value) + '</p>')
-        if section.get('list'):
-            tag = 'ol' if section.get('format') == 'steps' else 'ul'
-            items_html = ''.join(f'<li style="{_WP_LI_STYLE}">' + esc(v) + '</li>' for v in section['list'])
-            parts.append(f'<{tag} style="{_WP_LIST_STYLE}">' + items_html + f'</{tag}>')
-        if section.get('table'):
-            rows = section['table']
-            header = '<thead><tr>' + ''.join(f'<th style="{_WP_TH_STYLE}">' + esc(c) + '</th>' for c in rows[0]) + '</tr></thead>'
-            body_rows = ''.join(
-                '<tr>' + ''.join(f'<td style="{_WP_TD_STYLE}">' + esc(c) + '</td>' for c in row) + '</tr>'
-                for row in rows[1:]
-            )
-            tbody = f'<tbody>{body_rows}</tbody>' if body_rows else ''
-            parts.append(f'<table style="{_WP_TABLE_STYLE}">' + header + tbody + '</table>')
-    parts.append(
-        f'<p style="{_WP_DISCLOSURE_STYLE}">Nội dung có AI hỗ trợ, được người dùng kiểm duyệt.' +
-        (' Dữ liệu mẫu; chưa gọi LLM.' if article.get('engine') != 'ai' else '') + '</p>'
-    )
-    parts.append('</div>')
-    if embed_jsonld:
-        parts.append(script(jsonld))
-    return '\n'.join(parts)
+def metadata_id(value):
+    if type(value) not in (str, int) or not re.fullmatch(r'[1-9][0-9]{0,14}', str(value)):
+        return None
+    return int(value)
+
+
+def _term_ids(raw):
+    if isinstance(raw, dict):
+        raw = [item.get('ID') for item in raw.values() if isinstance(item, dict)]
+    return {metadata_id(item) for item in raw} if isinstance(raw, list) else set()
+
+
+def _metadata_mismatch(post, options):
+    if 'image' in options:
+        image = post.get('featured_media')
+        if image is None and isinstance(post.get('post_thumbnail'), dict):
+            image = post['post_thumbnail'].get('ID')
+        if metadata_id(image) != options['image']['id']:
+            return 'featured image'
+    for field in ('categories', 'tags'):
+        if field in options and _term_ids(post.get(field)) != {item['id'] for item in options[field]}:
+            return field
+    return None
 
 
 def remote_fingerprint(post):
@@ -149,6 +107,7 @@ def _normalize_wp_v2_post(post):
         'slug': post.get('slug', ''),
         'title': _v2_text(post.get('title')),
         'content': _v2_text(post.get('content')),
+        **{key: post[key] for key in ('featured_media', 'categories', 'tags') if key in post},
     }
 
 
@@ -192,13 +151,15 @@ class WordPressPosts:
                 raise ApiError(503, 'Cần kết nối lại WordPress trước khi gửi thao tác.')
             return mode, header
 
-    def _request_wpcom(self, method, target, suffix, auth_header, body=None, write=False):
+    def _request_wpcom(self, method, target, suffix, auth_header, body=None, write=False, *,
+                       resource='posts', params=None):
         try:
             with httpx.Client(transport=self.connection.transport, timeout=20,
                               trust_env=False, follow_redirects=False) as client:
-                response = client.request(method, API + f"/rest/v1.1/sites/{target['id']}/posts/{suffix}",
-                                          headers={'Authorization': auth_header},
-                                          data=body, params={'context': 'edit'})
+                path = f"/rest/v1.1/sites/{target['id']}/{resource}" + ('/' + suffix if suffix else '')
+                response = client.request(method, API + path, headers={'Authorization': auth_header},
+                                          data=body,
+                                          params={'context': 'edit', **(params or {})})
                 if method == 'GET' and response.status_code == 404:
                     return None
                 if response.status_code >= 500:
@@ -214,14 +175,15 @@ class WordPressPosts:
                 raise UncertainWrite('Mất xác nhận sau khi gửi. Cần đối soát; không tự gửi lại.') from None
             raise ApiError(502, 'Không đọc được trạng thái WordPress; hãy thử đối soát lại.') from None
 
-    def _request_self_hosted(self, method, target, path_suffix, auth_header, *, params=None, json_body=None, write=False):
+    def _request_self_hosted(self, method, target, path_suffix, auth_header, *, params=None,
+                             json_body=None, write=False, resource='posts'):
         hostname = urlsplit(target['url']).hostname or ''
         if self.connection.transport is None:
             try:
                 public_addresses(hostname)
             except ProviderError as err:
                 raise ApiError(403, err.message) from None
-        url = target['url'] + '/wp-json/wp/v2/posts' + path_suffix
+        url = target['url'] + '/wp-json/wp/v2/' + resource + path_suffix
         query = {'context': 'edit', **(params or {})}
         try:
             with httpx.Client(transport=self.connection.transport, timeout=20,
@@ -260,10 +222,51 @@ class WordPressPosts:
             return _normalize_wp_v2_post(match) if match is not None else None
         return self._request_wpcom('GET', target, 'slug:' + slug, auth_header)
 
+    def _read_option(self, target, resource, identifier='', **params):
+        mode, auth = self._credentials(target)
+        try:
+            if mode == 'self_hosted':
+                return self._request_self_hosted('GET', target, '/' + identifier if identifier else '', auth,
+                                                 resource=resource, params={'context': 'view', **params})
+            return self._request_wpcom('GET', target, identifier, auth, resource=resource,
+                                       params={'context': 'display', **params})
+        except ApiError as error:
+            raise ApiError(error.status, 'Không đọc được ảnh/chuyên mục/thẻ WordPress. Kiểm tra quyền và REST API.') from None
+
+    def image_option(self, target, value):
+        identifier = metadata_id(value)
+        if identifier is None:
+            raise ApiError(400, 'ID ảnh WordPress không hợp lệ.')
+        row = self._read_option(target, 'media', str(identifier))
+        if not isinstance(row, dict) or metadata_id(row.get('ID', row.get('id'))) != identifier:
+            raise ApiError(409, 'Không tìm thấy ảnh trên website đã kết nối.')
+        url = safe_url(row.get('URL', row.get('source_url')), https_only=True)
+        alt = row.get('alt', row.get('alt_text'))
+        if (not url or row.get('mime_type') not in {'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'}
+                or not isinstance(alt, str) or not alt.strip()):
+            raise ApiError(409, 'Chọn ảnh HTTPS có mô tả thay thế trong thư viện WordPress.')
+        return {'id': identifier, 'url': url, 'alt': alt}
+
+    def term_options(self, target, resource, *, page=1):
+        mode, _ = self._credentials(target)
+        params = {'per_page' if mode == 'self_hosted' else 'number': 100, 'page': page}
+        rows = self._read_option(target, resource, **params)
+        if isinstance(rows, dict):
+            rows = rows.get(resource)
+        if not isinstance(rows, list):
+            raise ApiError(409, 'Website không cung cấp danh sách chuyên mục/thẻ.')
+        return [{'id': identifier, 'name': row['name']} for row in rows if isinstance(row, dict)
+                and (identifier := metadata_id(row.get('ID', row.get('id')))) is not None
+                and isinstance(row.get('name'), str) and row['name'].strip()]
+
     def write(self, payload):
         target = payload['site']
         mode, auth_header = self._credentials(target)
         remote_id = payload.get('remoteId')
+        options = payload.get('metadata', {})
+        assignments = {field: [item['id'] for item in options[field]]
+                       for field in ('categories', 'tags') if field in options}
+        image = options.get('image')
         if mode == 'self_hosted':
             if payload['action'] == 'delete':
                 data = self._request_self_hosted('DELETE', target, '/' + str(remote_id), auth_header, write=True)
@@ -275,6 +278,8 @@ class WordPressPosts:
                 'excerpt': body.get('excerpt', ''),
                 'status': body['status'],
                 'slug': body['slug'],
+                **assignments,
+                **({'featured_media': image['id']} if image else {}),
             }
             suffix = '/' + str(remote_id) if remote_id else ''
             data = self._request_self_hosted('POST', target, suffix, auth_header, json_body=wp_body, write=True)
@@ -282,7 +287,11 @@ class WordPressPosts:
         suffix = str(remote_id) if remote_id else 'new'
         if payload['action'] == 'delete':
             suffix += '/delete'  # WordPress.com moves the post to trash.
-        return self._request_wpcom('POST', target, suffix, auth_header, payload['body'], write=True)
+            return self._request_wpcom('POST', target, suffix, auth_header, payload['body'], write=True)
+        wp_body = {**payload['body'], 'publicize': 'false',
+                   **{field: ','.join(map(str, ids)) for field, ids in assignments.items()},
+                   **({'featured_image': str(image['id'])} if image else {})}
+        return self._request_wpcom('POST', target, suffix, auth_header, wp_body, write=True)
 
     def verify_result(self, post, payload):
         """Return (result, mismatched field). Never return remote content in diagnostics."""
@@ -310,6 +319,7 @@ class WordPressPosts:
                     actual_slug == expected_slug
                     or (
                         payload['action'] != 'slug'
+                        and not payload.get('remoteId')
                         and isinstance(actual_slug, str)
                         and bool(re.fullmatch(re.escape(expected_slug) + r'-[2-9][0-9]*', actual_slug))
                     )
@@ -328,6 +338,8 @@ class WordPressPosts:
                 title = post.get('title')
                 if not isinstance(title, str) or html.unescape(title) != html.unescape(body['title']):
                     return None, 'title'
+                if mismatch := _metadata_mismatch(post, payload.get('metadata', {})):
+                    return None, mismatch
             return {'remoteId': remote_id, 'url': url, 'status': post['status'],
                     'slug': post.get('slug'), 'fingerprint': remote_fingerprint(post)}, None
         except (KeyError, ValueError, TypeError):

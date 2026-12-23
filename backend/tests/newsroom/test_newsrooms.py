@@ -524,7 +524,8 @@ def test_approval_sends_only_a_valid_draft(draft_approval, case, monkeypatch):
     attach_editor_review(tenant.store, article["id"], report)
     body = submit()
     assert client.get(path + "/submission", headers=headers).json()["contentWarnings"] == [
-        "Tiêu đề dài. Rút gọn tiêu đề."
+        "Tóm tắt gần trùng đoạn mở đầu. Viết tóm tắt ngắn, không chép lại đoạn mở đầu.",
+        "Tiêu đề dài. Rút gọn tiêu đề.",
     ]
     remote.timeout_after_write = case == "uncertain"
     remote.redirect = case == "remote-error"

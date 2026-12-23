@@ -18,6 +18,7 @@ import type { Article } from "../../types";
 import type { Role } from "../../auth";
 import { Modal } from "../../components";
 import { PublicationPreview, PublicationTechnical, type SchemaResult } from "./PublicationPreview";
+import { MetadataPreview, PublicationMetadata, type SelectedMetadata } from "./PublicationMetadata";
 import "./publication.css";
 
 type Submission = {
@@ -64,7 +65,8 @@ type Job = {
     targetUrl: string;
     remoteId?: string;
     site: { id: string; url: string };
-    body: { status?: string };
+    body: { status?: string; title?: string };
+    metadata?: SelectedMetadata;
   };
   result?: { url?: string; remoteId?: string; status?: string };
 };
@@ -134,6 +136,7 @@ function jobTone(state: string) {
 }
 
 type PublicationBundle = {
+  previewHtml?: string;
   submission: Submission;
   config: Config;
   schema: SchemaResult;
@@ -283,6 +286,11 @@ export default function PublicationPanel({
   const canConfigureSite = role === "owner" || role === "admin";
   const [schema, setSchema] = useState<SchemaResult | null>(() => cachedArticle?.schema ?? null);
   const [jobs, setJobs] = useState<Job[]>(() => cachedArticle?.jobs ?? []);
+  const [preview, setPreview] = useState<{ key: string; html?: string }>();
+  const [metadataChoice, setMetadataChoice] = useState<{ key: string; value: SelectedMetadata }>();
+  const previewKey = pubArticleKey(article, newsroomId);
+  const metadataKey = JSON.stringify([previewKey, submission?.revisionId, config?.site]);
+  const selection = metadataChoice?.key === metadataKey ? metadataChoice.value : undefined;
   const [profile, setProfile] = useState<Profile>(() => cachedRoom?.profile ?? {});
   const [author, setAuthor] = useState("");
   const [publisher, setPublisher] = useState("");
@@ -342,6 +350,7 @@ export default function PublicationPanel({
         setConnection(w);
         setSchema(m);
         setJobs(items);
+        setPreview({ key: articleCacheKey, html: bundle.previewHtml });
         setProfile(p);
         setLoadError("");
         hasActiveJobRef.current =
@@ -546,6 +555,14 @@ export default function PublicationPanel({
       action: operation,
       ...(targetId ? { remoteId: targetId } : {}),
       ...(operation === "slug" ? { slug } : {}),
+      ...(selection && ["publish", "update"].includes(operation) ? {
+        metadata: {
+          imageId: selection.image?.id,
+          categories: selection.categories?.map((item) => item.id),
+          tags: selection.tags?.map((item) => item.id),
+          linkIds: selection.links?.map((item) => item.id),
+        },
+      } : {}),
     };
     const fingerprint = JSON.stringify(payload);
     if (requestKey.current?.fingerprint !== fingerprint) {
@@ -860,6 +877,9 @@ export default function PublicationPanel({
       <div className="publication-columns">
         <PublicationPreview
           article={article}
+          previewHtml={preview?.key === previewKey ? preview.html : undefined}
+          extra={selection?.image && <MetadataPreview metadata={{ image: selection.image }} />}
+          afterStory={selection && <MetadataPreview metadata={{ ...selection, image: undefined }} />}
           author={profile.author?.name || article.author}
           onBackToArticle={onBackToArticle}
         >
@@ -1250,6 +1270,17 @@ export default function PublicationPanel({
                   {contentDone && !config?.ready && (
                     <p>Kết nối website để gửi bài lên WordPress.</p>
                   )}
+                  {mayRequest && config?.site && submission && (
+                    <PublicationMetadata
+                      key={metadataKey}
+                      base={base}
+                      site={config.site}
+                      revisionId={submission.revisionId}
+                      value={selection ?? {}}
+                      onChange={(value) => setMetadataChoice({ key: metadataKey, value })}
+                      disabled={disabled}
+                    />
+                  )}
                   {latestResult?.result?.url && (published || draftSaved) && (
                     <a
                       className="publication-link"
@@ -1624,7 +1655,7 @@ export default function PublicationPanel({
         {confirm && (
           <div className="form-stack">
             <p>
-              <strong>{article.title}</strong>
+              <strong>{confirm.job.payload.body.title ?? article.title}</strong>
             </p>
             {confirm.action === "execute" && confirm.job.payload.action === "publish" && (
               <p>Mọi người có thể đọc bài này ngay sau khi đăng.</p>
@@ -1635,6 +1666,7 @@ export default function PublicationPanel({
             </p>
             <p>Website: {confirm.job.payload.site.url}</p>
             <p>URL bài: {confirm.job.payload.targetUrl}</p>
+            {confirm.action !== "cancel" && <MetadataPreview metadata={confirm.job.payload.metadata} />}
             {confirm.action !== "cancel" &&
               confirm.job.payload.action !== "delete" &&
               confirm.job.payload.jsonldEmbedded === false && <p>{jsonldOmitted}</p>}

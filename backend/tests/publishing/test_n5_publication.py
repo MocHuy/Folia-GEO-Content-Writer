@@ -33,10 +33,22 @@ class FakeWordPress:
         self.strip_markup = False
         self.strip_marker = False
         self.redirect = False
+        self.image_alt = 'Chén trà đặt trên bàn gỗ'
 
     def __call__(self, request):
         assert request.url.host == 'public-api.wordpress.com'
         assert request.headers['authorization'] == 'Bearer n5-stub-token'
+        resource = request.url.path.removeprefix('/rest/v1.1/sites/77/')
+        if resource in {'categories', 'tags'}:
+            assert request.method == 'GET'
+            data = {'categories': [{'ID': 12, 'name': 'Trà'}], 'tags': [{'ID': 20, 'name': 'Thử trà'}]}
+            return httpx.Response(200, json={resource: data[resource]})
+        if resource.startswith('media/'):
+            assert request.method == 'GET'
+            if resource != 'media/55':
+                return httpx.Response(404, json={})
+            return httpx.Response(200, json={'ID': 55, 'URL': 'https://media.example/tra.jpg', 'mime_type': 'image/jpeg',
+                                            'alt': self.image_alt})
         prefix = '/rest/v1.1/sites/77/posts/'
         assert request.url.path.startswith(prefix)
         suffix = request.url.path.removeprefix(prefix)
@@ -63,6 +75,11 @@ class FakeWordPress:
             post = {**self.posts[post_id], **values}
             if suffix.endswith('/delete'):
                 post['status'] = 'trash'
+        if 'featured_image' in values:
+            post['post_thumbnail'] = {'ID': int(values['featured_image'])}
+        for field in ('categories', 'tags'):
+            if field in values:
+                post[field] = {value: {'ID': int(value)} for value in values[field].split(',')}
         post['modified'] = 'version-' + str(self.writes)
         stored = post.copy()
         if self.strip_markup:
@@ -160,6 +177,91 @@ def test_approved_publish_and_duplicate_execute_one_write(tmp_path):
     assert any(item.get('url') == result['result']['url'] for item in audit)
     data = (tmp_path / 'workspace.sqlite3').read_bytes()
     assert b'n5-stub-token' not in data
+
+
+def test_metadata_is_site_bound_confirmed_and_reconciled_after_timeout(tmp_path):
+    app, client, remote, revision = prepare(tmp_path)
+    options = '/api/articles/a1/publication-options'
+    assert client.get(options).status_code == 403
+    approve_content(client, revision)
+    catalog = ok(client.get(options))
+    assert catalog['site'] == SITE and catalog['revisionId'] == revision
+    assert [row['id'] for row in catalog['categories']] == [12]
+    image = ok(client.get(options, params={'image_id': '55'}))['image']
+    assert image['id'] == 55 and image['alt']
+    assert client.get(options, params={'image_id': '99'}).status_code == 409
+    assert proposal(client, revision, metadata={'categories': [20]}).status_code == 409
+    assert proposal(client, revision, metadata={'linkIds': ['https://example.com/improvised']}).status_code == 409
+    assert proposal(client, revision, metadata={'imageId': 'https://example.com/remote.jpg'}).status_code == 400
+    job = ok(proposal(client, revision, metadata={'imageId': 55, 'categories': [12, 12], 'tags': [20]}))
+    assert job['payload']['metadata'] == {'image': image, 'categories': [{'id': 12, 'name': 'Trà'}],
+                                          'tags': [{'id': 20, 'name': 'Thử trà'}]}
+    assert remote.writes == 0
+    ok(confirm(client, job))
+    remote.timeout_after_write = True
+    endpoint = '/api/publication-jobs/' + job['id']
+    assert ok(client.post(endpoint + '/execute'))['state'] == 'uncertain'
+    post = next(iter(remote.posts.values()))
+    assert post['featured_image'] == '55' and post['publicize'] == 'false'
+    post['tags'], tags = {}, post['tags']
+    assert ok(client.post(endpoint + '/reconcile'))['state'] == 'uncertain'
+    post['tags'] = tags
+    assert ok(client.post(endpoint + '/reconcile'))['state'] == 'succeeded'
+    assert remote.writes == 1
+
+
+def test_changed_image_alt_blocks_write_after_confirmation(tmp_path):
+    _, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision, metadata={'imageId': 55}))
+    ok(confirm(client, job))
+    remote.image_alt = 'Ảnh đã đổi mô tả'
+    response = client.post('/api/publication-jobs/' + job['id'] + '/execute')
+    assert response.status_code == 409 and remote.writes == 0
+
+
+def test_approval_rejects_changed_citation_number_order(tmp_path):
+    from backend.domains.publishing.schema import generate
+
+    app, client, remote, _ = prepare(tmp_path)
+    store = app.state.store
+    article, brand = store.state['articles'][0], store.state['brand']
+    sid = article['sourceIds'][0]
+    source = next(s for s in article['evidenceSources'] if s['id'] == sid)
+    article['citations'] = [{'sourceId': sid, 'chunkId': source['chunks'][0]['id'],
+                             'location': 'content.0.paragraphs.0'}]
+    touch(article)
+    stamp_demo(article)
+    revision = app.state.n5.current(article)
+    attach_editor_review(store, article['id'], {
+        'id': 'editor-with-citation', 'revisionId': revision, 'contentHash': content_hash(article),
+        'score': 90, 'verdict': 'pass', 'compliance': True, 'rubricVersion': 'n5-test-only', 'method': 'fixture', 'issues': [],
+    })
+    article['schemaResult'] = generate(article, brand, revision)
+    store.save()
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    # This field is not in the historical content hash. The approved snapshot still binds it.
+    article['sourceIds'] = list(reversed(article['sourceIds']))
+    store.save()
+    assert app.state.n5.current(article) == revision
+    assert confirm(client, job).status_code == 409
+    assert remote.writes == 0
+
+
+def test_existing_slug_collision_is_not_overwritten(tmp_path):
+    _, client, remote, revision = prepare(tmp_path)
+    approve_content(client, revision)
+    job = ok(proposal(client, revision))
+    remote.posts['100'] = {'ID': 100, 'slug': job['payload']['body']['slug'],
+                           'URL': SITE['url'] + '/existing/', 'title': 'Bài thuộc tác giả khác',
+                           'content': 'Không được ghi đè', 'status': 'publish'}
+    ok(confirm(client, job))
+    endpoint = '/api/publication-jobs/' + job['id']
+    assert client.post(endpoint + '/execute').status_code == 409
+    assert remote.writes == 0 and remote.posts['100']['content'] == 'Không được ghi đè'
+    response = proposal(client, revision, action='update', remote_id='100', request_id='no-rename', slug='changed')
+    assert response.status_code == 400 and remote.posts['100']['URL'].endswith('/existing/')
 
 
 def test_rejection_withdrawal_and_stale_submissions_cannot_publish(tmp_path):
@@ -599,7 +701,7 @@ def test_outbound_redirect_is_not_followed(tmp_path):
     assert remote.writes == 1 and not remote.posts
 
 
-def test_wordpress_render_uses_times_new_roman_and_avoids_duplicate_title():
+def test_wordpress_render_inherits_theme_and_preserves_approved_heading():
     from backend.integrations.wordpress.posts import WordPressPosts, render
 
     article = {
@@ -625,19 +727,17 @@ def test_wordpress_render_uses_times_new_roman_and_avoids_duplicate_title():
         ],
     }
     rendered = render(article, {'@context': 'https://schema.org', '@graph': []}, embed_jsonld=False)
-    assert 'Times New Roman' in rendered
+    assert 'style=' not in rendered and '<h1' not in rendered
     assert '<h2' in rendered and 'Bảng so sánh nhanh' in rendered
-    assert rendered.count('Dấu hiệu trà hoa nhẹ đạt chuẩn') == 0
+    assert rendered.count('Dấu hiệu trà hoa nhẹ đạt chuẩn') == 1
     assert rendered.count('Trà hoa nhẹ cho nước trong và mùi dịu.') == 1
-    assert '<thead><tr><th ' in rendered and '<tbody><tr><td ' in rendered
+    assert '<thead><tr><th scope="col">' in rendered and '<tbody>\n<tr><td>' in rendered
     assert 'application/ld+json' not in rendered
 
     marker = '<!-- folio-action:test -->'
     full_html = rendered + '\n' + marker
-    # Simulate harmless WordPress KSES spacing/trailing-semicolon normalization inside style=""
-    kses_html = full_html.replace('style="font-family:Times New Roman,Times,Georgia,serif;',
-                                  'style="font-family: Times New Roman, Times, Georgia, serif; ')
-    kses_html = kses_html.replace('text-align:left"', 'text-align: left;"')
+    # Fixture for harmless entity and table whitespace normalization in edit context.
+    kses_html = full_html.replace('Bảng', 'B&#7843;ng').replace('<thead><tr>', '<thead>\r\n <tr>')
     posts = WordPressPosts(connection=None)
     payload = {
         'action': 'draft',

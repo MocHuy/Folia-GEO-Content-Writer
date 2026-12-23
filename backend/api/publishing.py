@@ -1,8 +1,10 @@
 """N5 backend boundary. Network calls are deliberately outside the workspace lock."""
 import copy
+import html
 import re
 
 from backend.security.auth import account_matches, can_publish_wordpress, require_wordpress_publisher
+from backend.agent.article_text import has_phrase
 from backend.agent.content import content_hash, evidence_hash, invalidate, now, reasons, touch
 from backend.domains.editorial.approval_gate import approve as approve_local
 from backend.agent.retrieval import digest
@@ -10,7 +12,9 @@ from backend.api.errors import ApiError, text
 from backend.storage.publication_repository import revision_data
 from backend.domains.editorial.revisions import completed_revisions
 from backend.domains.publishing.schema import generate, generate_with_client, profile, structure_errors, validate
-from backend.integrations.wordpress.posts import WordPressPosts, UncertainWrite, remote_fingerprint, render
+from backend.domains.publishing.related_links import link_candidates
+from backend.integrations.wordpress.posts import WordPressPosts, UncertainWrite, metadata_id, remote_fingerprint
+from backend.integrations.wordpress.renderer import render
 from backend.domains.publishing.contracts import PUBLICATION_POLICY, editor_gate_errors
 
 
@@ -229,6 +233,7 @@ class N5API:
                     'submission': submission,
                     'config': config,
                     'schema': schema,
+                    'previewHtml': render(article, None, embed_jsonld=False) if article.get('content') else '',
                     'jobs': items,
                     'profile': profile_data,
                     'connection': connection,
@@ -463,11 +468,12 @@ class N5API:
             return None
         revision = revision_data(article, brand)['revisionId']
         binding = content_binding(article, brand)
-        if approval['revisionId'] == revision and approval['binding'] == binding:
+        if approval['revisionId'] == revision and approval['binding'] == binding and not article.get('citations'):
             return approval
 
-        # Legacy hashes depended on object key order. Only trust the original
-        # server-side submission, never a client-provided snapshot or a stale hash alone.
+        # Citation numbers are positional in sourceIds, a field not in legacy
+        # content/evidence hashes. Compare against the original approved snapshot.
+        # Also support legacy hashes whose brand encoding depended on key order.
         if submissions is None:
             submissions = self.repo.records('submission', article['id'])
         submission = next((s for s in submissions if s['id'] == submission_id
@@ -479,6 +485,7 @@ class N5API:
             return None
         if (snapshot.get('id') == article['id'] and revision_data(snapshot, saved_brand)['revisionId'] == revision
                 and content_binding(snapshot, saved_brand) == binding
+                and (not article.get('citations') or snapshot.get('sourceIds', []) == article.get('sourceIds', []))
                 and not evaluate_content_gate(article, brand, revision, editor_revision_id=approval['revisionId'])):
             return approval
         return None
@@ -488,6 +495,58 @@ class N5API:
         if not approval:
             raise ApiError(409, 'Cần duyệt nội dung đúng snapshot/báo cáo trước khi xuất bản.')
         return approval
+
+    def wordpress_options(self, article_id, user, *, image_id=None, page=1):
+        require_wordpress_publisher(user)
+        with self.store.lock:
+            article = copy.deepcopy(self.article(article_id))
+            brand = copy.deepcopy(self.store.state['brand'])
+        target = self.posts.target()
+        if image_id is not None:
+            return {'site': target, 'image': self.posts.image_option(target, image_id)}
+        result = {'site': target, 'revisionId': revision_data(article, brand)['revisionId'],
+                  'links': link_candidates(article, brand), 'errors': {}}
+        topic = ' '.join(filter(None, (article.get('title'), article.get('keyword'), *article.get('secondaryKeywords', []))))
+        for field in ('categories', 'tags'):
+            try:
+                result[field] = [{**term, 'suggested': has_phrase(topic, html.unescape(term['name']))}
+                                 for term in self.posts.term_options(target, field, page=page)]
+            except ApiError as error:
+                result['errors'][field] = error.message
+                result[field] = []
+        return result
+
+    def publication_options(self, raw, article, brand, target, action):
+        if raw is None:
+            return {}
+        if (not isinstance(raw, dict) or set(raw) - {'imageId', 'categories', 'tags', 'linkIds', 'page'}
+                or action not in {'publish', 'update'}):
+            raise ApiError(400, 'Metadata tùy chọn chỉ áp dụng khi đăng hoặc cập nhật bài WordPress.')
+        options = {}
+        if 'imageId' in raw:
+            options['image'] = self.posts.image_option(target, raw['imageId'])
+        page = raw.get('page', 1)
+        if type(page) is not int or not 1 <= page <= 100:
+            raise ApiError(400, 'Trang chuyên mục/thẻ không hợp lệ.')
+        for field in ('categories', 'tags'):
+            values = raw.get(field, [])
+            if not isinstance(values, list) or len(values) > 12 or any(metadata_id(v) is None for v in values):
+                raise ApiError(400, 'Chọn tối đa 12 chuyên mục hoặc 12 thẻ có sẵn trên site.')
+            if values:
+                ids = list(dict.fromkeys(map(metadata_id, values)))
+                valid = {item['id']: item for item in self.posts.term_options(target, field, page=page)}
+                if any(i not in valid for i in ids):
+                    raise ApiError(409, 'Chuyên mục/thẻ không còn khớp website đích. Tải lại danh sách.')
+                options[field] = [valid[i] for i in ids]
+        ids = raw.get('linkIds', [])
+        if not isinstance(ids, list) or len(ids) > 3 or any(not isinstance(i, str) for i in ids):
+            raise ApiError(400, 'Chọn tối đa ba liên kết nội bộ.')
+        known = {item['id']: item for item in link_candidates(article, brand)}
+        if any(i not in known for i in ids):
+            raise ApiError(409, 'Liên kết không thuộc nguồn phù hợp của tòa soạn cho bản này.')
+        if ids:
+            options['links'] = [known[i] for i in dict.fromkeys(ids)]
+        return options
 
     def propose(self, article, brand, body, user, *, draft_approval_id=None, previous_draft=None):
         action = body.get('action')
@@ -524,6 +583,8 @@ class N5API:
             raise ApiError(409, 'Bài đã ở thùng rác.')
         desired = 'draft' if action == 'draft' else 'trash' if action == 'delete' else 'publish'
         slug = body.get('slug') or (remote or {}).get('slug') or 'folio-' + digest({'site': target, 'articleId': article['id']})[:24]
+        if remote and action != 'slug' and body.get('slug') not in (None, '', remote.get('slug')):
+            raise ApiError(400, 'Giữ permalink hiện tại; đổi slug cần thao tác và xác nhận riêng.')
         if not isinstance(slug, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,100}', slug):
             raise ApiError(400, 'Slug chỉ gồm chữ thường ASCII, số và dấu gạch ngang; tối đa 101 ký tự.')
         # A new create always uses a deterministic slug; arbitrary slugs are a separate approved action.
@@ -531,7 +592,11 @@ class N5API:
             raise ApiError(400, 'Tạo mới dùng slug ổn định của Folia; đổi slug qua action=slug.')
         marker = '<!-- folio-action:' + digest({'request': request_id, 'articleId': article['id'], 'revision': revision_data(article, brand)['revisionId'], 'action': action, 'site': target}) + ' -->'
         embed_jsonld = action != 'delete' and self.connection.config.embed_jsonld
-        content = render(article, article['schemaResult']['jsonld'], embed_jsonld=embed_jsonld) + '\n' + marker
+        options = self.publication_options(body.get('metadata'), article, brand, target, action)
+        content = '' if action == 'delete' else (
+            render(article, article['schemaResult']['jsonld'], embed_jsonld=embed_jsonld,
+                   links=options.get('links', ())) + '\n' + marker
+        )
         payload = {'articleId': article['id'], 'revisionId': revision_data(article, brand)['revisionId'],
                    'publicationPolicy': PUBLICATION_POLICY, 'jsonldEmbedded': embed_jsonld,
                    'binding': report_binding(article, brand),
@@ -544,8 +609,9 @@ class N5API:
                    'targetUrl': remote.get('URL') if remote else target['url'] + '/?name=' + slug,
                    'expectedRemoteState': {key: remote.get(key) for key in ('ID', 'URL', 'status', 'modified', 'slug')} if remote else None,
                    'desiredStatus': desired, 'marker': marker,
+                   **({'metadata': options} if options else {}),
                    'body': {} if action == 'delete' else {'title': article['title'], 'content': content,
-                                                        'excerpt': article.get('excerpt', ''), 'status': desired, 'slug': slug}}
+                                                        'excerpt': html.escape(article.get('excerpt') or ''), 'status': desired, 'slug': slug}}
         # For delete/slug, the confirmed target is still bound to this reviewed content.
         with self.store.lock:
             current = self.article(article['id'])
@@ -651,6 +717,9 @@ class N5API:
                     if matched:
                         return self.repo.finish(job['id'], token, result=matched)
                     raise ApiError(409, 'Slug đã tồn tại với nội dung khác; không tạo trùng/ghi đè.')
+            image = payload.get('metadata', {}).get('image')
+            if image and self.posts.image_option(payload['site'], image['id']) != image:
+                raise ApiError(409, 'Ảnh hoặc mô tả thay thế đã đổi sau khi xem trước. Tạo yêu cầu mới.')
             if newsroom_draft or payload['action'] != 'draft':
                 with self.store.lock:
                     self.check_current_publication(payload)

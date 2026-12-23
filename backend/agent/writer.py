@@ -469,6 +469,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
             'Mỗi heading H2/H3 và câu hỏi FAQ phải khác nhau (không lặp heading H2 làm câu hỏi FAQ). '
             'Diễn đạt lại thông tin từ nguồn bằng câu chữ tự nhiên, không chép nguyên câu dài để giữ tỷ lệ trùng lặp 8-gram dưới 5%. '
             'Được sửa title, meta_description và heading để xử lý lỗi SEO; giữ ý nghĩa, section ID, level và prompt mapping. '
+            'H2 mở đầu phải nêu ý riêng, không lặp lại hoặc chỉ thay vài từ trong title. '
             'Viết title từ 8–70 ký tự và meta_description từ 50–160 ký tự. Từ khóa chính nằm trong title, meta_description và H2 đầu. '
             'Không sao chép nguyên mô tả từ dàn ý nếu ngoài giới hạn. '
             'Trả faq là object có đúng các key faq-1, faq-2... đã cho, mỗi key có question, text, citations. '
@@ -523,7 +524,7 @@ def write_article(article, call, batch_size=None, *, edited_outline=False, previ
 
             batch_desc = f"Phần {b_num}/{b_total}: Viết các mục: {', '.join(s['id'] for s in sub_sections)}."
             if include_meta:
-                batch_desc += (' Bao gồm title (8–70 ký tự), meta_description (50–160 ký tự) và excerpt.'
+                batch_desc += (' Bao gồm title (8–70 ký tự), meta_description (50–160 ký tự) và excerpt. H2 mở đầu phải nêu ý riêng, không lặp title.'
                                ' Không sao chép nguyên mô tả từ dàn ý nếu ngoài giới hạn.')
             if include_faq:
                 batch_desc += " Bao gồm faq_intro và danh sách FAQ."

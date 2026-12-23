@@ -176,24 +176,47 @@
   margin-top: 4px;
 }
 
-.publication-table {
+.publication-table,
+.publication-story .wp-block-table {
   overflow: auto;
   margin-top: 10px;
 }
 
-.publication-table table {
+.publication-story .wp-block-table {
+  margin-inline: 0;
+}
+
+.publication-metadata-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.publication-metadata-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.publication-table table,
+.publication-story .wp-block-table table {
   border-collapse: collapse;
   width: 100%;
   font: 400 12px/1.45 var(--ui-font);
 }
 
-.publication-table :is(th, td) {
+.publication-table :is(th, td),
+.publication-story .wp-block-table :is(th, td) {
   padding: 5px 8px;
   border: 1px solid var(--line);
   text-align: left;
 }
 
-.publication-table th {
+.publication-table th,
+.publication-story .wp-block-table th {
   background: var(--paper-warm);
   font-weight: 600;
 }

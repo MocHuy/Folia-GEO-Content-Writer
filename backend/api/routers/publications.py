@@ -123,6 +123,15 @@ async def get_article_publication_state(article_id: str, request: Request):
     return await asyncio.to_thread(n5.dispatch, f"articles/{article_id}/publication-state", "GET", {}, user)
 
 
+@router.get("/articles/{article_id}/publication-options")
+async def wordpress_options(article_id: str, request: Request, image_id: str | None = None, page: int = 1):
+    if not 1 <= page <= 100:
+        raise ApiError(400, 'Trang chuyên mục/thẻ không hợp lệ.')
+    n5 = getattr(request.state, "services", request.app.state).n5
+    user = getattr(request.state, "user", None)
+    return await asyncio.to_thread(n5.wordpress_options, article_id, user, image_id=image_id, page=page)
+
+
 @router.get("/articles/{article_id}/publication")
 async def get_article_publications(article_id: str, request: Request):
     n5 = getattr(request.state, "services", request.app.state).n5
