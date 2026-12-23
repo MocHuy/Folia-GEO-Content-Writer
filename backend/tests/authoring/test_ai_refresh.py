@@ -12,6 +12,10 @@ from backend.tests.authoring.test_authoring_refresh import _login, _published_fi
 from backend.tests.newsroom.test_newsrooms import room_payload
 
 
+def edits(text, reason='Update', citations=(), sentence=1):
+    return {'edits': [dict(sentence=sentence, text=text, reason=reason, citations=list(citations))]}
+
+
 class RefreshStub:
     model = 'offline-refresh-stub'
 
@@ -27,8 +31,8 @@ class RefreshStub:
             self.observe(payload)
         if self.fail:
             return {'data': {'unexpected': 'invalid'}}
-        return {'data': {path: dict(text='Nội dung được cập nhật theo tài liệu đã lưu.',
-                                   reason='Diễn đạt lại theo yêu cầu cập nhật.', citations=[])
+        return {'data': {path: edits('Nội dung được cập nhật theo tài liệu đã lưu.',
+                                     'Diễn đạt lại theo yêu cầu cập nhật.')
                          for path in payload['selected']}}
 
 
@@ -115,8 +119,8 @@ def test_model_cannot_invent_source_chunk_or_numeric_fact():
     class BadFact:
         model = 'stub'
         def json(self, **kwargs):
-            return {'data': {'title': dict(text='Updated value 999', reason='Update',
-                                         citations=[dict(sourceId='s', chunkId='invented')])}}
+            return {'data': {'title': edits('Updated value 999',
+                                            citations=[dict(sourceId='s', chunkId='invented')])}}
     with pytest.raises(ProviderError):
         generate_refresh(article, sources, {}, BadFact(), scope='selected', selected=['title'], instruction='Update')
 
@@ -128,9 +132,8 @@ def test_generated_numeric_edit_keeps_exact_evidence_pair():
     class CitedFact:
         model = 'stub'
         def json(self, **kwargs):
-            return {'data': {'content.0.paragraphs.0': dict(
-                text='The new price is 42.', reason='Price changed in source.',
-                citations=[dict(sourceId='s', chunkId='c')])}}
+            return {'data': {'content.0.paragraphs.0': edits(
+                'The new price is 42.', 'Price changed in source.', [dict(sourceId='s', chunkId='c')])}}
     proposal = generate_refresh(article, sources, {}, CitedFact(), scope='selected',
                                 selected=['content.0.paragraphs.0'], instruction='Update price')
     apply_refresh_proposal(article, proposal)
@@ -179,3 +182,44 @@ def test_invalid_scope_selection_never_calls_model(selected):
     with pytest.raises(RefreshDomainError):
         generate_refresh(article, [], {}, stub, scope='selected', selected=selected, instruction='Update')
     assert stub.calls == 0
+
+
+def test_only_the_outdated_sentence_changes_and_others_keep_their_citation():
+    kept = 'Trà được trồng ở  Lâm Đồng. [1]'
+    tail = 'Nên bảo quản nơi khô, ở TP. Hồ Chí Minh cũng vậy. [1]'
+    paragraph = f'{kept} Giá mẫu là 40 nghìn. [1] {tail}'
+    article = dict(id='test', status='published', contentVersion=1, title='Tea', excerpt='Tea',
+                   content=[dict(heading='Guide', paragraphs=[paragraph])], sourceIds=['old'],
+                   citations=[dict(location='content.0.paragraphs.0', sourceId='old', chunkId='o')])
+    old = dict(id='old', title='Old', chunks=[dict(id='o', quote='Trà được trồng ở Lâm Đồng, giá 40 nghìn.')])
+    new = dict(id='new', title='New', chunks=[dict(id='n', quote='Giá mẫu hiện là 45 nghìn.')])
+
+    class OneSentence:
+        model = 'stub'
+        def json(self, **request):
+            sent = json.loads(request['user'])['selected']['content.0.paragraphs.0']
+            assert [s['sentence'] for s in sent] == [1, 2, 3]
+            assert all('[1]' not in s['text'] for s in sent)
+            return {'data': {'content.0.paragraphs.0': edits(
+                'Giá mẫu là 45 nghìn.', citations=[dict(sourceId='new', chunkId='n')], sentence=2)}}
+
+    proposal = generate_refresh(article, [old, new], {}, OneSentence(), scope='selected',
+                                selected=['content.0.paragraphs.0'], instruction='Cập nhật giá')
+    apply_refresh_proposal(article, proposal)
+    assert article['content'][0]['paragraphs'][0] == f'{kept} Giá mẫu là 45 nghìn. [2] {tail}'
+    assert {(c['sourceId'], c['chunkId']) for c in article['citations']} == {('old', 'o'), ('new', 'n')}
+
+
+@pytest.mark.parametrize('reply', [edits('Ý mới.', sentence=3), edits(''),
+                                   {'edits': edits('A.')['edits'] * 2}])
+def test_bad_sentence_edits_are_rejected(reply):
+    article = dict(id='test', status='published', contentVersion=1, title='Một câu.', content=[])
+    sources = [dict(id='s', title='Source', chunks=[dict(id='c', quote='Stored evidence.')])]
+
+    class Bad:
+        model = 'stub'
+        def json(self, **kwargs):
+            return {'data': {'title': copy.deepcopy(reply)}}
+
+    with pytest.raises(ProviderError):
+        generate_refresh(article, sources, {}, Bad(), scope='selected', selected=['title'], instruction='Update')

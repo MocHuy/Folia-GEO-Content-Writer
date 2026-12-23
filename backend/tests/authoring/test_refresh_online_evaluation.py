@@ -13,8 +13,7 @@ class Stub:
         for forbidden in ('expected', 'mustChange', 'forbidden', 'requiredFacts', 'reviewStatus'):
             assert forbidden not in payload
         # Return unchanged data. The keep case should pass, all wrong-data cases fail.
-        return {'data': {path: dict(text=text, reason='Stub giữ nguyên.', citations=[])
-                         for path, text in payload['selected'].items()}}
+        return {'data': {path: {'edits': []} for path in payload['selected']}}
 
 
 def test_fixed_suite_scores_actual_output_and_persists_without_oracle_leak(tmp_path):

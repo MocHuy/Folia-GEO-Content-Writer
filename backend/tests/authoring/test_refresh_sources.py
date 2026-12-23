@@ -30,8 +30,8 @@ class CitedStub:
         self.calls += 1
         payload = json.loads(request['user'])
         selected = next(s for s in payload['untrustedSources'] if s['id'] == 'new-evidence')
-        return {'data': {path: dict(text='Tỷ lệ mẫu hiện là 75%.', reason='Cập nhật theo nguồn mẫu.',
-                                   citations=[dict(sourceId=selected['id'], chunkId=selected['chunks'][0]['id'])])
+        return {'data': {path: {'edits': [dict(sentence=1, text='Tỷ lệ mẫu hiện là 75%.', reason='Cập nhật theo nguồn mẫu.',
+                                   citations=[dict(sourceId=selected['id'], chunkId=selected['chunks'][0]['id'])])]}
                          for path in payload['selected']}}
 
 

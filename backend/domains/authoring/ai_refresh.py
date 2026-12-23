@@ -14,6 +14,39 @@ from ...shared.crypto_utils import clean, evidence_hash, now
 from .refresh_service import RefreshDomainError, build_refresh_proposal
 
 
+# Markers stay with the sentence they cite, so an untouched sentence keeps its source.
+_BOUNDARY = re.compile(r'[.!?\u2026](?:\s*\[\d+\])*(\s+)(?!\[\d+\])')
+_ABBREVIATION = re.compile(r'(?<!\w)(?:TP|Q|PGS|GS|TS|ThS|BS|Dr|Mr|Mrs|Ms)\.$')
+
+
+def sentence_spans(block):
+    spans, start = [], 0
+    for match in _BOUNDARY.finditer(block):
+        if _ABBREVIATION.search(block[:match.start(1)]):
+            continue
+        spans.append((start, match.start(1)))
+        start = match.end(1)
+    spans.append((start, len(block)))
+    return spans
+
+
+def _plain(sentence):
+    return clean(re.sub(r'\s*\[\d+\]', '', sentence))
+
+
+def _splice(block, spans, replacements):
+    """Swap only the edited spans; every other character of the block is copied as is."""
+    out, cursor = '', 0
+    for index, (start, end) in enumerate(spans):
+        gap = block[cursor:start]
+        if index not in replacements:
+            out += gap + block[start:end]
+        elif replacements[index]:
+            out += gap + replacements[index]
+        cursor = end
+    return (out + block[cursor:]).strip()
+
+
 def generate_refresh(article, sources, brand, client, *, scope, selected, instruction):
     original = dict(blocks(article))
     if scope not in ('all', 'selected'):
@@ -42,18 +75,24 @@ def generate_refresh(article, sources, brand, client, *, scope, selected, instru
     skills = load_skills()
     for offset in range(0, len(paths), 4):
         batch = paths[offset:offset + 4]
-        schema = obj({path: obj({'text': STR, 'reason': STR,
-                                'citations': {'type': 'array', 'maxItems': 3, 'uniqueItems': True, 'items': REF}})
+        spans = {path: sentence_spans(original[path]) for path in batch}
+        edit = obj({'sentence': {'type': 'integer', 'minimum': 1}, 'text': STR, 'reason': STR,
+                    'citations': {'type': 'array', 'maxItems': 3, 'uniqueItems': True, 'items': REF}})
+        schema = obj({path: obj({'edits': {'type': 'array', 'maxItems': len(spans[path]), 'items': edit}})
                       for path in batch})
+        numbered = {path: [{'sentence': i + 1, 'text': _plain(original[path][start:end])}
+                           for i, (start, end) in enumerate(spans[path])] for path in batch}
         payload = dict(instruction=instruction, brand=brand, scope=scope,
-                       article=dict(blocks(article)), selected={path: original[path] for path in batch},
+                       article=dict(blocks(article)), selected=numbered,
                        untrustedSources=safe_sources)
         for attempt in range(3):
             try:
                 response = client.json(
                     system=POLICY + '\nLàm mới bài đã đăng theo yêu cầu người dùng, giữ cấu trúc. '
-                    'Chỉ trả các vị trí được chọn. Giữ nguyên văn nếu chưa cần đổi. '
-                    'Mỗi phần sửa cần lý do; chỉ dùng sourceId/chunkId thực sự hỗ trợ nội dung. '
+                    'Mỗi vị trí được chọn đã được đánh số từng câu. Chỉ trả trong edits những câu đã lỗi thời, '
+                    'bị nguồn bác bỏ hoặc người dùng yêu cầu đổi; câu còn đúng thì không đưa vào edits. '
+                    'text là câu thay thế cho đúng một câu, không gộp câu bên cạnh. Trả text rỗng để bỏ câu. '
+                    'Mỗi câu sửa cần lý do; chỉ dùng sourceId/chunkId thực sự hỗ trợ câu đó. '
                     'Không gõ marker [n]; server gắn citation. Không bịa số liệu hay dữ kiện còn thiếu. '
                     'Nêu nguồn mâu thuẫn trong lý do và bỏ khẳng định chưa đủ căn cứ.\n' + skills,
                     user=json.dumps(payload, ensure_ascii=False), schema=schema,
@@ -65,17 +104,37 @@ def generate_refresh(article, sources, brand, client, *, scope, selected, instru
                 forbidden = brand.get('forbiddenTerms', brand.get('forbidden', []))
                 if isinstance(forbidden, str):
                     forbidden = re.split('[,;\n]', forbidden)
+                results = {}
                 for path, item in data.items():
-                    refs = [(r['sourceId'], r['chunkId']) for r in item['citations']]
-                    if any(pair not in bank for pair in refs):
-                        raise ValueError('Citation phải trỏ source/chunk có thật và an toàn.')
-                    if any(has_phrase(item['text'], term) for term in forbidden if term.strip()):
-                        raise ValueError('Nội dung còn từ cấm theo hồ sơ thương hiệu.')
-                    if clean(item['text']) != clean(original[path]):
-                        numbers = re.findall(r'\d+(?:[.,]\d+)*', clean(item['text']))
+                    block, replacements, applied, seen = original[path], {}, [], set()
+                    for change in item['edits']:
+                        index = change['sentence'] - 1
+                        if index >= len(spans[path]) or index in seen:
+                            raise ValueError('Số thứ tự câu không hợp lệ hoặc bị lặp.')
+                        seen.add(index)
+                        refs = [(r['sourceId'], r['chunkId']) for r in change['citations']]
+                        if any(pair not in bank for pair in refs):
+                            raise ValueError('Citation phải trỏ source/chunk có thật và an toàn.')
+                        sentence = block[slice(*spans[path][index])]
+                        replacement = _plain(change['text'])
+                        if replacement == _plain(sentence):
+                            continue
+                        if any(has_phrase(replacement, term) for term in forbidden if term.strip()):
+                            raise ValueError('Nội dung còn từ cấm theo hồ sơ thương hiệu.')
+                        numbers = re.findall(r'\d+(?:[.,]\d+)*', replacement)
                         evidence_numbers = re.findall(r'\d+(?:[.,]\d+)*', ' '.join(bank[p]['quote'] for p in refs))
                         if any(n not in evidence_numbers for n in numbers):
                             raise ValueError('Số liệu mới phải có trong các đoạn nguồn được trích dẫn.')
+                        markers = ' '.join(f'[{source_ids.index(sid) + 1}]' for sid in dict.fromkeys(r[0] for r in refs))
+                        replacements[index] = (replacement + ' ' + markers).strip() if replacement else ''
+                        applied.append(dict(sentence=index + 1, before=sentence, after=replacements[index],
+                                            reason=change['reason'], citations=copy.deepcopy(change['citations'])))
+                    if not replacements:
+                        continue
+                    after = _splice(block, spans[path], replacements)
+                    if not after:
+                        raise ValueError('Không được xóa trống cả đoạn.')
+                    results[path] = (after, applied, len(replacements) < len(spans[path]))
                 break
             except (ValueError, KeyError, TypeError) as error:
                 if isinstance(error, ProviderError) and error.code != 'invalid_output':
@@ -83,13 +142,11 @@ def generate_refresh(article, sources, brand, client, *, scope, selected, instru
                 if attempt == 2:
                     raise ProviderError('invalid_output', 'AI chưa tạo được bản làm mới hợp lệ sau ba lần thử.') from None
                 payload = repair_data(payload, error)
-        for path, item in data.items():
-            if clean(item['text']) == clean(original[path]):
-                continue
-            refs = item['citations']
-            markers = ' '.join(f'[{source_ids.index(sid) + 1}]' for sid in dict.fromkeys(r['sourceId'] for r in refs))
-            changes.append(dict(id=uuid4().hex, location=path, before=original[path],
-                                after=(clean(item['text']) + ' ' + markers).strip(), reason=item['reason'],
+        for path, (after, applied, keeps_sentences) in results.items():
+            refs = list({(r['sourceId'], r['chunkId']): r for e in applied for r in e['citations']}.values())
+            changes.append(dict(id=uuid4().hex, location=path, before=original[path], after=after,
+                                reason=' '.join(dict.fromkeys(e['reason'] for e in applied)),
+                                edits=applied, keepsSentences=keeps_sentences,
                                 categories=['ai_refresh'], citations=copy.deepcopy(refs),
                                 evidence=[dict(sourceId=r['sourceId'], chunkId=r['chunkId'],
                                                quote=bank[(r['sourceId'], r['chunkId'])]['quote'],

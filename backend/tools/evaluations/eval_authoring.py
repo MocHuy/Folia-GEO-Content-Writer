@@ -26,10 +26,11 @@ class RefreshFixtureClient:
         if self.invalid:
             return {'data': {'invalid': True}}
         selected = json.loads(request['user'])['selected']
-        return {'data': {path: {
+        return {'data': {path: {'edits': [{
+            'sentence': 1,
             'text': 'Nội dung mẫu được diễn đạt lại để kiểm thử luồng làm mới.',
             'reason': 'Thay đổi giả lập theo yêu cầu kiểm thử.', 'citations': [],
-        } for path in selected}}
+        }]} for path in selected}}
 
 
 def fixture():

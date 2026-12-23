@@ -336,6 +336,24 @@ def prepare_rewrite(article, proposal, edits, reason):
     proposal.update(id=f"refresh-{uuid4().hex}", changes=changes, requiresWriter=False)
 
 
+def _untouched_citations(previous, proposal):
+    """Citations still needed by sentences that a sentence-level edit left alone."""
+    source_ids = previous.get('sourceIds') or []
+    kept = []
+    for change in proposal.get('changes', []):
+        if not change.get('keepsSentences'):
+            continue
+        for citation in previous.get('citations') or []:
+            if citation.get('location') != change['location']:
+                continue
+            sid = citation.get('sourceId')
+            marker = f'[{source_ids.index(sid) + 1}]' if sid in source_ids else None
+            # A citation without an inline marker covers the whole block, so it stays.
+            if marker is None or marker not in change['before'] or marker in change['after']:
+                kept.append(citation)
+    return kept
+
+
 def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
     """Only apply the server-stored diff the reviewer identified."""
     _check_current(article, proposal)
@@ -364,9 +382,10 @@ def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
         if set(change.get("categories", [])) & {"stale_claim", "broken_link", "ai_refresh"}
     }
     if invalidated_locations:
+        kept = _untouched_citations(previous, proposal)
         article["citations"] = [
             citation for citation in article.get("citations", [])
-            if citation.get("location") not in invalidated_locations
+            if citation.get("location") not in invalidated_locations or citation in kept
         ]
 
     if proposal.get("retrievedSources"):
@@ -374,7 +393,9 @@ def apply_refresh_proposal(article, proposal, *, actor="local-editor"):
         article["sourceIds"] = proposal.get('sourceIds', [source.get("id") for source in proposal["retrievedSources"] if source.get("id")])
     for change in proposal['changes']:
         for ref in change.get('citations', []):
-            article.setdefault('citations', []).append({**ref, 'location': change['location']})
+            citation = {**ref, 'location': change['location']}
+            if citation not in article.setdefault('citations', []):
+                article['citations'].append(citation)
     if proposal.get('brandSnapshot'):
         article['brandSnapshot'] = copy.deepcopy(proposal['brandSnapshot'])
     faq = {item['question']: item for item in article.get('faq', [])}
